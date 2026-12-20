@@ -213,11 +213,23 @@ describe("listAlertedOpenDepsPrs (the briefing's read)", () => {
     });
   });
 
-  test("only markers evaluated after the cutoff", () => {
+  test("only markers evaluated at or after the cutoff (inclusive: shown twice, never lost)", () => {
     const db = freshDb();
     seed(db);
-    expect(listAlertedOpenDepsPrs(db, NOW - 10).map((r) => r.itemId)).toEqual([id("p3"), id("p2")]);
-    expect(listAlertedOpenDepsPrs(db, NOW)).toEqual([]);
+    expect(listAlertedOpenDepsPrs(db, NOW - 11).map((r) => r.itemId)).toEqual([
+      id("p3"),
+      id("p2"),
+      id("p1"),
+    ]);
+    // A marker stamped in the cutoff's own millisecond is still listed.
+    expect(listAlertedOpenDepsPrs(db, NOW - 10).map((r) => r.itemId)).toEqual([
+      id("p3"),
+      id("p2"),
+      id("p1"),
+    ]);
+    expect(listAlertedOpenDepsPrs(db, NOW - 9).map((r) => r.itemId)).toEqual([id("p3"), id("p2")]);
+    expect(listAlertedOpenDepsPrs(db, NOW).map((r) => r.itemId)).toEqual([id("p3"), id("p2")]);
+    expect(listAlertedOpenDepsPrs(db, NOW + 1)).toEqual([]);
   });
 
   test("a PR row with no repo or number reads as '' and 0, and a bad summary as null", () => {

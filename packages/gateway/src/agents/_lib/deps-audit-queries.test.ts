@@ -5,12 +5,14 @@ import { describe, expect, test } from "bun:test";
 
 import { upsertIndexedItem } from "../../index/item-store.ts";
 import { dependencyItem, freshDb, linkRoot, NOW } from "./__fixtures__/deps-seed.ts";
+import { localArrivals, localSteps } from "./deps-audit-local.ts";
 import {
   DEPS_AUDIT_LOCAL_HISTORY_CAP,
   DEPS_AUDIT_LOCAL_ITEM_CAP,
   sqlDepsAuditLocalReaders,
 } from "./deps-audit-queries.ts";
 import { DEPS_AUDIT_REMOVED_CAP } from "./deps-audit-removed.ts";
+import { DEPS_AUDIT_BOUNDS } from "./render/deps-audit-history.ts";
 
 function rawDependency(db: Database, id: string, metadata: Record<string, unknown>): void {
   upsertIndexedItem(db, {
@@ -79,6 +81,87 @@ describe("localHistory", () => {
     expect(capped.truncated).toBe(true);
     expect(capped.rows).toHaveLength(DEPS_AUDIT_LOCAL_HISTORY_CAP);
     expect(reader.localHistory([])).toEqual({ rows: [], truncated: false });
+  });
+});
+
+describe("localHistory under a cap", () => {
+  function seedHistory(db: Database): void {
+    const ins = db.prepare(
+      `INSERT INTO item_history (item_id, service, type, key, old_value, new_value, observed_at_ms)
+       VALUES (?, 'filesystem', 'dependency', ?, ?, ?, ?)`,
+    );
+    // "a" was created at 10 and changed three times; its current version is 4.
+    ins.run("a", "__created", null, null, 10);
+    ins.run("a", "version", "1", "2", 20);
+    ins.run("a", "version", "2", "3", 30);
+    ins.run("a", "version", "3", "4", 40);
+    ins.run("b", "__created", null, null, 5);
+    ins.finalize();
+  }
+
+  test("a cut item keeps its newest rows, in observation order, so its current version is never a prefix's", () => {
+    const db = freshDb();
+    seedHistory(db);
+    const read = sqlDepsAuditLocalReaders(db, 3).localHistory(["a"]);
+    expect(read.truncated).toBe(true);
+    expect(read.rows.map((r) => [r.key, r.observedAtMs])).toEqual([
+      ["version", 20],
+      ["version", 30],
+      ["version", 40],
+    ]);
+    const steps = localSteps({ version: "4" }, read.rows);
+    // The oldest kept version's arrival is before the kept history; the newest is the current one, still in place.
+    expect(steps[0]).toEqual({
+      version: "1",
+      from: null,
+      arrivedAtMs: null,
+      departedAtMs: 20,
+      ongoing: false,
+    });
+    expect(steps.at(-1)).toEqual({
+      version: "4",
+      from: "3",
+      arrivedAtMs: 40,
+      departedAtMs: null,
+      ongoing: true,
+    });
+    expect(steps.filter((s) => s.ongoing)).toHaveLength(1);
+  });
+
+  test("an uncut read keeps every item's rows in observation order", () => {
+    const db = freshDb();
+    seedHistory(db);
+    const read = sqlDepsAuditLocalReaders(db, 5).localHistory(["a", "b"]);
+    expect(read.truncated).toBe(false);
+    const of = (id: string): number[] =>
+      read.rows.filter((r) => r.itemId === id).map((r) => r.observedAtMs);
+    expect(of("a")).toEqual([10, 20, 30, 40]);
+    expect(of("b")).toEqual([5]);
+  });
+});
+
+describe("rootLastSyncedAt (stated bound: a root whose manifests now declare nothing)", () => {
+  test("a sync that writes no dependency row for the root does not move its latest sync, so its entries stay current", () => {
+    const db = freshDb();
+    // The last sync that read the root's manifest wrote lodash at NOW; a later sync read an empty manifest and wrote
+    // nothing for the root, which the index cannot see.
+    dependencyItem(db, "/w", "package.json", "lodash");
+    const reader = sqlDepsAuditLocalReaders(db);
+    expect(reader.rootLastSyncedAt("/w")).toBe(NOW);
+    const [arrival] = localArrivals(reader, "lodash").arrivals;
+    expect(arrival).toMatchObject({
+      version: "^1.0.0",
+      ongoing: true,
+      noLongerDeclared: false,
+      lastSeenAtMs: NOW,
+    });
+    expect(reader.rootLastSyncedAt("/nowhere")).toBeNull();
+  });
+
+  test("the bound is stated in the rendered bounds", () => {
+    expect(DEPS_AUDIT_BOUNDS).toContain(
+      "A root whose manifests now declare nothing keeps its last entries as current: a root's latest sync is read from the dependency entries that sync wrote, so a sync that writes none (every dependency removed, or no manifest read) does not move it.",
+    );
   });
 });
 

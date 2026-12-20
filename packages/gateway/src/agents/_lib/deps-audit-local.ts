@@ -7,6 +7,10 @@
  * invalid JSON, a directory not listed, past the manifest count or depth cap). It is shown with its own sync time.
  * An entry whose row is gone but whose history is left (`deps-audit-removed.ts`) ends at its `__deleted` row: "its
  * index entry was deleted".
+ *
+ * Stated bound (DEPS_AUDIT_BOUNDS): a root's latest sync is the newest `synced_at` of its dependency rows, since the
+ * filesystem sync records no per-root sync time of its own. A sync that writes no dependency row for the root (its
+ * manifests now declare nothing, or none was read) does not move it, so that root's last entries still show as current.
  */
 
 import type {

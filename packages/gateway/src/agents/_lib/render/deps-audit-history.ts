@@ -31,6 +31,7 @@ export const DEPS_AUDIT_BOUNDS: readonly string[] = [
   "A merged PR's version is in place until the next merged bump of the same manifest that the index holds; a change made outside a dependency-bot PR is not seen.",
   "An incident is counted when a service that owns the repository opened it within 7 days after the arrival; incidents are service-level, not file-level, and none found is not proof of no effect.",
   "A local entry the root's latest sync did not write shows as not seen at that sync, with the last sync that saw it: it was removed from the manifest, or the manifest was not read that sync (unreadable or invalid JSON, a directory that could not be listed, or past the walk's manifest count or depth cap). The index cannot tell these apart.",
+  "A root whose manifests now declare nothing keeps its last entries as current: a root's latest sync is read from the dependency entries that sync wrote, so a sync that writes none (every dependency removed, or no manifest read) does not move it.",
   "A merged bump whose manifest is not known joins the repository's only manifest; when the repository's bumps name several manifests it is a timeline of its own, so it neither ends nor is ended by a bump of a named manifest.",
 ];
 
@@ -131,7 +132,7 @@ function readNotes(h: DepsAuditHistory): string[] {
   }
   if (h.localTruncated) {
     notes.push(
-      "- More local manifest entries or history rows matched than one read takes; some were not read.",
+      "- More local manifest entries or history rows matched than one read takes; some were not read (for history, the oldest rows: a version whose arrival was cut shows as arriving before the kept history).",
     );
   }
   return [...notes, ...groupedGaps(h)];

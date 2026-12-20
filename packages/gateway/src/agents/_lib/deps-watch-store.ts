@@ -208,7 +208,7 @@ const ALERTED_OPEN_SQL = `SELECT m.item_id, m.to_key, m.evaluated_at_ms, m.score
     item.title, item.url,
     json_extract(item.metadata, '$.repo') AS repo, json_extract(item.metadata, '$.number') AS number
   FROM deps_watch_marker m JOIN item ON item.id = m.item_id
-  WHERE m.alerted = 1 AND m.score IS NOT NULL AND m.evaluated_at_ms > ?
+  WHERE m.alerted = 1 AND m.score IS NOT NULL AND m.evaluated_at_ms >= ?
     AND item.service = 'github' AND item.type = 'pr' AND json_valid(item.metadata)
     AND json_extract(item.metadata, '$.state') = 'open'`;
 
@@ -226,8 +226,12 @@ export function compareAlertedDepsPrs(a: DepsWatchAlertedPr, b: DepsWatchAlerted
 }
 
 /**
- * The alerted markers of PRs still open, evaluated after `cutoffMs` (every one when it is null), in
+ * The alerted markers of PRs still open, evaluated at or after `cutoffMs` (every one when it is null), in
  * {@link compareAlertedDepsPrs} order. A PR closed or merged since its evaluation, or deleted, is not listed.
+ *
+ * The boundary is inclusive on purpose: a marker stamped in the same millisecond as the cutoff briefing's `fired_at`
+ * cannot be ordered against that briefing, so it is listed again rather than risk never being listed. The cost is
+ * that such a marker can appear in two consecutive briefings; "shown twice" is acceptable, "never shown" is not.
  */
 export function listAlertedOpenDepsPrs(
   db: Database,

@@ -79,7 +79,7 @@ export interface DepsAuditHistory {
   readonly reposTotal: number;
   /** The merged bot-PR scan hit its cap: older merged bumps were not read. */
   readonly mergedScanTruncated: boolean;
-  /** A local read hit its cap: some local entries or history rows were not read. */
+  /** A local read hit its cap: some local entries, or the oldest history rows, were not read. */
   readonly localTruncated: boolean;
   readonly gaps: readonly DepsGap[];
 }

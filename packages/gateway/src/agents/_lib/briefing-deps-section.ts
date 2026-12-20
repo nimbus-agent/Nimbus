@@ -4,7 +4,9 @@
 // grouped by it, never delivered to it.
 //
 // Stated bound: the cutoff is the newest ok `briefing_run`; after a gap longer than briefing run retention
-// (`pruneRuns`) no such row remains, the cutoff is null, and every still-open alerted PR is shown again.
+// (`pruneRuns`) no such row remains, the cutoff is null, and every still-open alerted PR is shown again. The cutoff is
+// inclusive (`listAlertedOpenDepsPrs`): a marker stamped in the same millisecond as that run's `fired_at` is listed in
+// the next briefing even if that run already showed it - shown twice rather than never.
 
 import type { Database } from "bun:sqlite";
 import { canonicalOwner } from "../../servicecatalog/owner-ref.ts";

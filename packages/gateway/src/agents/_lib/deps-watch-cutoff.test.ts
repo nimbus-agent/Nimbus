@@ -70,6 +70,40 @@ describe("deps-watch: each batch is stamped when it is written", () => {
     expect(listAlertedOpenDepsPrs(db, cutoff).map((p) => p.itemId)).toContain(id("risky"));
   });
 
+  test("a marker stamped in the same millisecond as the briefing's fired_at is listed in the next briefing", async () => {
+    const db = freshDb();
+    service(db, "pay", ["github:acme/pay"]);
+    pr(db, {
+      id: "past",
+      number: 7,
+      state: "merged",
+      mergedAt: NOW - 30 * DAY,
+      bumps: [bump({ from: "4.17.19", to: "4.17.20" })],
+    });
+    incident(db, "pay", NOW - 29 * DAY);
+    pr(db, { id: "risky", number: 42, bumps: [bump({ from: "4.17.21", to: "5.0.0" })] });
+
+    const stamp = NOW + 5;
+    await runDepsWatchPass(db, {
+      threshold: 0.6,
+      projectRepos: {},
+      nowMs: NOW,
+      clock: () => stamp,
+    });
+    // A briefing completes in the same millisecond the marker was stamped: the two cannot be ordered.
+    createBriefingStore(db).insertRun({
+      firedAt: stamp,
+      firedBy: "schedule",
+      status: "ok",
+      headline: "h",
+    });
+    expect(readDepsWatchMarkers(db, [id("risky")]).get(id("risky"))?.evaluatedAtMs).toBe(stamp);
+
+    const cutoff = lastOkBriefingFiredAt(db, stamp + 1000);
+    expect(cutoff).toBe(stamp);
+    expect(listAlertedOpenDepsPrs(db, cutoff).map((p) => p.itemId)).toContain(id("risky"));
+  });
+
   test("without an injected clock, the stamp is the wall clock at write time, not the read time", async () => {
     const db = freshDb();
     pr(db, { id: "p" });
