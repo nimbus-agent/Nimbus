@@ -213,6 +213,18 @@ describe("3. the merged-PR read is filtered by package", () => {
     expect(run(db).repos[0]?.versions.map((v) => v.version)).toEqual(["4.8.0"]);
   });
 
+  test("a tab- and newline-padded package name passes the SQL pre-filter", () => {
+    const db = freshDb();
+    pr(db, {
+      id: "tab",
+      number: 9,
+      state: "merged",
+      mergedAt: NOW - 30 * DAY,
+      bumps: [bump({ package: "\tlodash\r\n", to: "4.7.0" })],
+    });
+    expect(run(db).repos[0]?.versions.map((v) => v.version)).toEqual(["4.7.0"]);
+  });
+
   test("the loose SQL match keeps pip spellings for the exact match in code", () => {
     const db = freshDb();
     pr(db, {

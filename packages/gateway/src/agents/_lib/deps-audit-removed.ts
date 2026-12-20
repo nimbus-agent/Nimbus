@@ -4,9 +4,10 @@
  * where `rootKey` is the first 16 hex digits of the root path's SHA-256 (`filesystem-v2-sync.ts`). So the history of
  * a deleted entry is found by an id pattern, and its root by hashing the roots the index still knows of.
  *
- * Stated bound: the filesystem sync itself never deletes a dependency row (a dependency dropped from its manifest stays
- * as a row the sync stops refreshing; `deps-audit-queries.ts` reports it as no longer seen), and an owner erasure
- * deletes the history with the rows. This recovers entries deleted by any other path.
+ * Stated bound: the filesystem sync itself never deletes a dependency row (an entry removed from its manifest, or one
+ * whose manifest was not read, stays as a row the sync stops refreshing; `deps-audit-local.ts` reports it as not seen
+ * at its root's latest sync), and an owner erasure deletes the history with the rows. This recovers entries deleted by
+ * any other path; each one ends "its index entry was deleted".
  */
 
 import type { Database } from "bun:sqlite";

@@ -4,8 +4,9 @@
  *
  * An entry the sync did not write at its root's latest sync (the filesystem sync never deletes a dependency row; it
  * stops refreshing it) is "not seen": removed from the manifest, or the manifest was not read that sync (unreadable,
- * invalid JSON, a directory not listed, past the manifest count or depth cap). It is shown with its own sync time. An entry whose row is gone but whose
- * history is left (`deps-audit-removed.ts`) is "no longer declared" from its `__deleted` row.
+ * invalid JSON, a directory not listed, past the manifest count or depth cap). It is shown with its own sync time.
+ * An entry whose row is gone but whose history is left (`deps-audit-removed.ts`) ends at its `__deleted` row: "its
+ * index entry was deleted".
  */
 
 import type {
