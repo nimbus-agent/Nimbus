@@ -1,5 +1,5 @@
 {
-  "$comment": "Identity fixtures for the cost-kit shapes (@nimbus-dev/connectors 0.27). `expected` was produced by the gateway's cost mappers from the connectors' RAW output before the change; `newShape` is what 0.27 returns for the same vendor reply. Generated once (2026-12-20); never regenerate `expected` from the new mappers. See cost-shape-identity.test.ts.",
+  "$comment": "Identity fixtures for the cost-kit shapes (@nimbus-dev/connectors 0.27). `expected` was produced by the gateway's cost mappers from the connectors' RAW output before the change; `newShape` is what 0.27 returns for the same vendor reply. Generated once (2026-12-20); never regenerate `expected` from the new mappers. See cost-shape-identity.test.ts. The connectors repo keeps the raw vendor inputs and these same newShape values in scripts/cost-shape-golden.json, and its test fails a connector change that would alter one.",
   "syncedAt": 1797768000000,
   "vantageCostCases": [
     {

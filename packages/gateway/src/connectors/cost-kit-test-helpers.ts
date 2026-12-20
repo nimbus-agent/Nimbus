@@ -5,7 +5,7 @@
  * send.
  *
  * This is a test convenience, not the proof: `cost-shape-identity.test.ts` maps the connectors' REAL
- * output (captured in `cost-shape-identity.fixtures.ts`) and is what pins every series key and item.
+ * output (captured in `cost-shape-identity.fixtures.json`) and is what pins every series key and item.
  * Only tests import this file.
  */
 import type { CostPoint } from "../finops/cost-item-contract.ts";
