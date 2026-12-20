@@ -35,7 +35,11 @@ export interface DepsAuditVersion {
   readonly departedAtMs: number | null;
   /** Local only: still the declared version at the last sync of its root. */
   readonly ongoing: boolean;
-  /** Local only: the entry was not in its manifest at its root's latest sync, or its row is gone. */
+  /**
+   * Local only: the root's latest sync did not write the entry (it was removed from the manifest, or that manifest was
+   * not read: unreadable or invalid JSON, a directory not listed, past the manifest count or depth cap), or its row is
+   * gone. The index cannot tell these apart.
+   */
   readonly noLongerDeclared: boolean;
   /** Local only: the last sync that wrote the entry, for the version in place then; null otherwise. */
   readonly lastSeenAtMs: number | null;

@@ -110,7 +110,7 @@ describe("2. local entries no longer declared", () => {
     expect(v?.noLongerDeclared).toBe(true);
     expect(v?.lastSeenAtMs).toBe(NOW - 30 * DAY);
     expect(renderDepsAuditHistory(run(db))).toContain(
-      "no longer declared; last seen at the sync of 2026-11-01",
+      "not seen at its root's latest sync (removed from the manifest, or the manifest was not read); last seen at the sync of 2026-11-01",
     );
   });
 
@@ -154,7 +154,7 @@ describe("2. local entries no longer declared", () => {
       ["^4.1.0", NOW - 10 * DAY, true],
       ["^4.0.0", NOW - 20 * DAY, false],
     ]);
-    expect(renderDepsAuditHistory(h)).toContain(", then no longer declared");
+    expect(renderDepsAuditHistory(h)).toContain(", then its index entry was deleted");
   });
 
   test("parseDependencyId splits an id and refuses another package or shape", () => {
@@ -187,6 +187,30 @@ describe("3. the merged-PR read is filtered by package", () => {
     const h = run(db);
     expect(h.mergedScanTruncated).toBe(false);
     expect(h.repos[0]?.versions.map((v) => v.version)).toEqual(["4.1.0"]);
+  });
+
+  test("a string or number element in dependency_bumps neither fails the read nor hides the real bump", () => {
+    const db = freshDb();
+    pr(db, {
+      id: "odd",
+      number: 6,
+      state: "merged",
+      mergedAt: NOW - 30 * DAY,
+      bumps: ["lodash", 5, bump({ to: "4.9.0" })] as unknown as Record<string, unknown>[],
+    });
+    expect(run(db).repos[0]?.versions.map((v) => v.version)).toEqual(["4.9.0"]);
+  });
+
+  test("a whitespace-padded package name passes the SQL pre-filter", () => {
+    const db = freshDb();
+    pr(db, {
+      id: "pad",
+      number: 8,
+      state: "merged",
+      mergedAt: NOW - 30 * DAY,
+      bumps: [bump({ package: "  lodash ", to: "4.8.0" })],
+    });
+    expect(run(db).repos[0]?.versions.map((v) => v.version)).toEqual(["4.8.0"]);
   });
 
   test("the loose SQL match keeps pip spellings for the exact match in code", () => {

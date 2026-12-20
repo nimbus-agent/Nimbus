@@ -29,7 +29,7 @@ export const DEPS_AUDIT_BOUNDS: readonly string[] = [
   "A local manifest version arrives when a sync first saw it, not when it was committed.",
   "A merged PR's version is in place until the next merged bump of the same manifest that the index holds; a change made outside a dependency-bot PR is not seen.",
   "An incident is counted when a service that owns the repository opened it within 7 days after the arrival; incidents are service-level, not file-level, and none found is not proof of no effect.",
-  "A dependency dropped from its manifest stays in the index as last seen: it shows as no longer declared, with the last sync that saw it, not the moment it was dropped.",
+  "A local entry the root's latest sync did not write shows as not seen at that sync, with the last sync that saw it: it was removed from the manifest, or the manifest was not read that sync (unreadable or invalid JSON, a directory that could not be listed, or past the walk's manifest count or depth cap). The index cannot tell these apart.",
   "A merged bump whose manifest is not known joins the repository's only manifest; when the repository's bumps name several manifests it is a timeline of its own, so it neither ends nor is ended by a bump of a named manifest.",
 ];
 
@@ -54,13 +54,13 @@ function arrivalText(v: DepsAuditVersion): string {
 
 function untilText(v: DepsAuditVersion): string {
   const span = v.spanMs === null ? "" : ` (${spanText(v.spanMs)})`;
-  const gone = v.noLongerDeclared ? ", then no longer declared" : "";
+  const gone = v.noLongerDeclared ? ", then its index entry was deleted" : "";
   if (v.departedAtMs !== null) return `until ${isoDay(v.departedAtMs)}${span}${gone}`;
   const seen = v.lastSeenAtMs === null ? null : isoDay(v.lastSeenAtMs);
   if (v.noLongerDeclared) {
     return seen === null
-      ? "no longer declared"
-      : `no longer declared; last seen at the sync of ${seen}`;
+      ? "its index entry was deleted (end not known)"
+      : `not seen at its root's latest sync (removed from the manifest, or the manifest was not read); last seen at the sync of ${seen}`;
   }
   const seenNote = seen === null ? "" : ` (${seen})`;
   if (v.ongoing) return `still declared at the last sync${seenNote}${span}`;

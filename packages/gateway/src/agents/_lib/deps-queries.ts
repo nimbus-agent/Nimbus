@@ -205,9 +205,12 @@ const MERGED_BOT_PRS_SQL = `SELECT id, title, url, modified_at, metadata FROM it
   ORDER BY json_extract(metadata, '$.merged_at') IS NULL, json_extract(metadata, '$.merged_at') DESC, id ASC
   LIMIT ?`;
 
-/** Separators pip folds (`-`, `_`, `.`) dropped and the case folded: a superset key of every ecosystem's match. */
+/**
+ * Trimmed, separators pip folds (`-`, `_`, `.`) dropped and the case folded: a superset key of every ecosystem's match.
+ * SQLite's `LOWER` folds ASCII only, so a non-ASCII name must match by case exactly here (the code match then decides).
+ */
 const LOOSE_PACKAGE_SQL = (expr: string): string =>
-  `REPLACE(REPLACE(REPLACE(LOWER(${expr}), '-', ''), '_', ''), '.', '')`;
+  `REPLACE(REPLACE(REPLACE(LOWER(TRIM(${expr})), '-', ''), '_', ''), '.', '')`;
 
 // lane-census: scope=pr service=github
 const MERGED_BOT_PRS_FOR_PACKAGE_SQL = `SELECT id, title, url, modified_at, metadata FROM item
@@ -215,7 +218,7 @@ const MERGED_BOT_PRS_FOR_PACKAGE_SQL = `SELECT id, title, url, modified_at, meta
     AND json_extract(metadata, '$.bot_pr') IS NOT NULL AND json_extract(metadata, '$.state') = 'merged'
     AND json_type(metadata, '$.dependency_bumps') = 'array'
     AND EXISTS (SELECT 1 FROM json_each(metadata, '$.dependency_bumps') b
-      WHERE json_type(b.value) = 'object' AND json_type(b.value, '$.package') = 'text'
+      WHERE b.type = 'object' AND json_type(b.value, '$.package') = 'text'
         AND ${LOOSE_PACKAGE_SQL("json_extract(b.value, '$.package')")} = ${LOOSE_PACKAGE_SQL("?")})
   ORDER BY json_extract(metadata, '$.merged_at') IS NULL, json_extract(metadata, '$.merged_at') DESC, id ASC
   LIMIT ?`;

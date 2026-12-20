@@ -178,7 +178,7 @@ describe("renderDepsAuditHistory", () => {
         ],
       }),
     );
-    expect(gone).toContain("· no longer declared ·");
+    expect(gone).toContain("· its index entry was deleted (end not known) ·");
     expect(gone).toContain("· still declared at the last sync ·");
   });
 

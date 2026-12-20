@@ -7,8 +7,9 @@
  * version arriving at the merge; (b) the `version` history of the local `package.json` entries that declare it
  * (`item_history`, tracked since this release; npm only), the version arriving when a sync first saw it. A version's
  * span runs from its arrival to the next arrival in the same source and manifest. Stated bounds: no deploy record per
- * package exists, so a span is "in the merged branch" or "in the local manifest", never "deployed"; a local entry
- * removed from its manifest leaves the index and its history is not shown.
+ * package exists, so a span is "in the merged branch" or "in the local manifest", never "deployed"; a local entry the
+ * root's latest sync did not write is "not seen" (dropped from the manifest, or the manifest was not read), and one
+ * whose row is gone is recovered from its history (`deps-audit-local.ts`, `deps-audit-removed.ts`).
  */
 
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
