@@ -144,7 +144,14 @@ export function createVercelSyncable(options: VercelSyncableOptions): Syncable {
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,
-        fetchPage: (c, _page, pageCursor) => vercelGet(ctx, c, projectsPath(c, pageCursor)),
+        fetchPage: async (c, _page, pageCursor) => {
+          try {
+            return await vercelGet(ctx, c, projectsPath(c, pageCursor));
+          } catch (error) {
+            ctx.logger.warn({ serviceId: SERVICE_ID, error }, "Vercel project fetch failed");
+            return { kind: "http_error", bytes: 0, status: 0 };
+          }
+        },
         parsePage: (parsed) => parseVercelProjectsPage(parsed),
         map: (raw, _c, now) => mapVercelProjectToItem(raw, { syncedAt: now }),
       });

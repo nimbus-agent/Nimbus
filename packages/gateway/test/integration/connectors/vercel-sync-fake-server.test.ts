@@ -140,7 +140,6 @@ function deployment(uid: string, over: Record<string, unknown> = {}): Record<str
   };
 }
 
-
 function project(id: string, over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id,
@@ -154,10 +153,13 @@ function project(id: string, over: Record<string, unknown> = {}): Record<string,
   };
 }
 
-function withRewrittenFetch(fakeBase: string): () => void {
+function withRewrittenFetch(fakeBase: string, rejectProjects = false): () => void {
   const original = globalThis.fetch;
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const urlStr = requestUrl(input);
+    if (rejectProjects && new URL(urlStr).pathname === "/v10/projects") {
+      return Promise.reject(new Error("Simulated Vercel project transport failure"));
+    }
     const rewritten = urlStr.replace("https://api.vercel.com", fakeBase);
     return original(rewritten, init);
   };
@@ -242,20 +244,35 @@ describe("vercel-sync against Bun.serve fake API", () => {
     expect(result.itemsUpserted).toBe(1);
 
     const rows = h.db
-      .query<{ id: string; type: string }, []>(
-        "SELECT id, type FROM item WHERE service = 'vercel'",
-      )
+      .query<{ id: string; type: string }, []>("SELECT id, type FROM item WHERE service = 'vercel'")
       .all();
 
     expect(rows).toEqual([{ id: "vercel:dpl_1", type: "deployment" }]);
     expect(h.fake.requests.some((r) => r.path === "/v10/projects")).toBe(true);
   });
 
+  test("project transport rejection does not fail deployment indexing", async () => {
+    h = startHarness({
+      pages: { "": { deployments: [deployment("dpl_transport")], next: null } },
+    });
+    restoreFetch = withRewrittenFetch(h.fake.baseUrl, true);
+    await h.vault.set("vercel.token", "t");
+
+    const syncable = createVercelSyncable({ ensureVercelMcpRunning: async () => {} });
+    const result = await syncable.sync(h.ctx, null);
+
+    expect(result.itemsUpserted).toBe(1);
+    const rows = h.db
+      .query<{ id: string }, []>("SELECT id FROM item WHERE service = 'vercel'")
+      .all();
+    expect(rows).toEqual([{ id: "vercel:dpl_transport" }]);
+  });
+
   test("project pagination uses pagination.next as the next from cursor", async () => {
     h = startHarness({
       projectPages: {
         "": { projects: [project("prj_1")], next: "project_cursor_2" },
-        "project_cursor_2": { projects: [project("prj_2")], next: null },
+        project_cursor_2: { projects: [project("prj_2")], next: null },
       },
     });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
@@ -277,10 +294,7 @@ describe("vercel-sync against Bun.serve fake API", () => {
       )
       .all();
 
-    expect(rows.map((r) => r.external_id)).toEqual([
-      "project/prj_1",
-      "project/prj_2",
-    ]);
+    expect(rows.map((r) => r.external_id)).toEqual(["project/prj_1", "project/prj_2"]);
   });
 
   test("multi-page pagination: pagination.next drives the next page's until", async () => {
