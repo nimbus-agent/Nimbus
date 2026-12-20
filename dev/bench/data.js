@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797770402507,
+  "lastUpdate": 1797772069462,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "87ec34f87a862071e9c16153d9222ecaa45e8b4c",
-          "message": "feat(registry): registry CI scores extension evals in a secret-free job and signs a quality score; search and info show it (#1822)\n\nPR 4 of 5 of `nimbus eval` (Phase 9.5 project 5). A registry's CI can\nnow measure each new extension version's eval score itself, in a job\nthat holds no secret, and sign that score into the version's index entry\nas `quality`. `nimbus extension search` and `nimbus extension info` show\nit, with the registry that measured it.\n\nNo live registry has adopted the new workflows yet, nimbus-mcp-servers\nincluded, so no index carries a score today and every version shows `not\nevaluated` until one does. Adopting them is a follow-up PR in that\nrepository, after the next release.\n\n## What ships\n\n**Registry action** (`packages/github-actions/registry-action`)\n- New `score` mode. For every unsigned candidate that ships\n`evals/<name>.eval.json`, validated exactly as `sign` validates it\n(shared `candidates.ts`), it runs `<gateway> __nimbus-eval --package\n<dir> --json` and writes `scores.json` atomically, always, as `{}` when\nthere is nothing to score.\n- The gateway path must be absolute. The role gets an argv array and a\nminimal env: `PATH` plus a fresh private `HOME`.\n- The role runs in its own process group, and on a deadline or a stdout\noverflow the whole group is SIGKILLed. A sandboxed grandchild that holds\nthe role's stderr can therefore not keep the job alive.\n  - Every kill bounds the run, and no kill is sent after exit.\n- Each role run has a 12-minute deadline inside a 14-minute run budget.\nVersions past the budget get `ERR_EVAL_BUDGET` and are left for a later\nrun, so hanging suites cannot turn the job red.\n  - It refuses `root-key` and `github-token` inputs (ruling R8).\n- `sign` takes an optional `scores` input, read as untrusted data:\n  - It is capped at 4 MiB and read into a `Map`.\n- Each entry is bound to the candidate's `<id>@<version>` and\n`packageSha256`.\n- What gets signed is the object `parseEvalQuality` rebuilds, never the\nraw one.\n- A version with evals and no valid score is not signed and not bound,\nand the rest of the run proceeds.\n  - Without `scores`, the entry is byte-identical to before.\n- `check` scores the PR's version when given `nimbus-gateway`. In that\nconfiguration it refuses `github-token` and leaves provenance to `sign`.\n\n**Workflow templates** (`nimbus registry maintain init --github`)\n- The sign workflow gains a `score` job:\n- It runs on `ubuntu-24.04` with `permissions: contents: read`, no\nenvironment, no secrets and `persist-credentials: false`.\n- The bubblewrap setup is inlined, and the smoke probe runs as the\nrunner user.\n- It downloads the release gateway and verifies only its own\n`SHA256SUMS` line.\n  - The upload/download-artifact actions are pinned by SHA.\n- `sign` needs `score`, and downloads the scores to `runner.temp`,\noutside the checkout, so the score job cannot write into the root-key\njob's `.git`.\n- The check workflow passes `nimbus-gateway` and no token.\n\n**Gateway and CLI**\n- `registry.info` versions carry `quality: {score, cases, passed} |\nnull`, plus `qualityInvalid` (capped at 200 characters).\n- `registry.search` carries the offered version's `quality`: the newest\nstable, else the newest beta, else the newest version.\n- A malformed `quality` never fails the call.\n- The CLI shows `quality N/100 (measured by <registry>)`, `not\nevaluated`, and a `Quality` column in search. Third-party strings pass\nthrough the control-character stripper.\n\n**registry-format**\n- One shared eval role-document validator.\n- Read-once package files: this closes I49 bound (3), the suite-swap\nwindow inside one load.\n- `PublishVerdict.hasEvals`, true when the package holds at least one\nsuite file.\n\n## Known limits (documented)\n- A red score job, from an infra failure such as apt or the release\ndownload, skips that whole sign run, trust requests included, until the\nworkflow is re-run.\n- A version whose eval failed is re-scored on every run until its\ndirectory is removed from `main`, and it spends budget later versions\nneed. The score summary names it with that remedy.\n- The registry repository must be public, because the score and check\njobs fetch without credentials.\n\n## Verification\n- **Released binary in Docker.** The published v10.10.0\n`nimbus-gateway-linux-x64`, checksum-verified the way the template does\nit, run under bubblewrap as a non-root user in ubuntu:24.04, scored the\ne2e fixture at exactly the expected numbers: 71/100, 7 cases, 5 passed.\n- **Real-role tests on Linux.** In oven/bun:1.4 with bubblewrap: the\nthree real-process tests pass (a SIGTERM-ignoring role with a\nstderr-holding grandchild, a grandchild that outlives a normal exit, and\nstdout overflow), and so does the real-role score test.\n- **Unit run on Windows** (registry-format, github-actions, gateway/src,\ncli/src, scripts): 30207 pass, 0 unexpected failures. The 5 failures are\nthe PowerShell-script tests that need `pwsh`, which also fail on main\nlocally.\n- **gateway/test and cli/test** (integration and e2e): 3224 pass, 0\nfail.\n- **Static checks:** `typecheck`, `typecheck:tests` (0 new),\n`audit:action-dist`, `preflight:fast`, `audit:doc-refs` and\n`audit:status-drift` all pass.\n- **Review.** Each task got a spec-and-quality review and a scoped\nre-review of its fixes, then a whole-branch review. Its three Important\nfindings are fixed in d99c817b0: the scores download moved outside the\ncheckout, the budget reporting was made honest, and a score-to-sign\nround-trip test was added.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Registry publishing workflows can evaluate eligible package versions\nin a separate sandboxed job and include verified quality scores in\nsigned registry listings.\n* Registry search and version details display quality scores;\nunavailable or invalid scores are labeled “not evaluated.”\n* **Bug Fixes**\n* Versions with evaluation suites are not signed when their score is\nmissing or invalid. Packages without suites retain existing behavior.\n* **Documentation**\n* Updated CLI references, registry setup guidance, security notes, and\nrelease tracking to cover quality scoring and display.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-30T07:38:37Z",
-          "tree_id": "c60ecec4c48e7af1611a3b76057c3065b7de81c4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/87ec34f87a862071e9c16153d9222ecaa45e8b4c"
-        },
-        "date": 1793346545992,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 287.3771128000015,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 285.4773020500008,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 208.1810959500006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c03ab3bf5e237befca770a76cae8a6d8da271182",
+          "message": "chore(trust): refresh the baked Sigstore trusted roots (#2448)\n\n## Summary\n\nThe daily release-health job reported that the Sigstore trusted roots\nbaked into the next release are out of step with `gh attestation\ntrusted-root` (#2341). This regenerates\n`packages/gateway/src/extensions/registry/sigstore-trusted-roots.ts`\nwith `bun run trust:refresh-sigstore-roots` (OR-PROV-5). Until it lands,\na registry provenance bundle signed under a newer certificate authority\nreads \"not re-verified\" offline.\n\nThe script validates the live output before writing (both `public-good`\nand `github` instances present). The diff is the one generated literal.\n\n## Verification\n\n- `bun run audit:sigstore-roots -- --live`: `ok`\n- `bun test scripts/trust packages/gateway/src/extensions/registry`: 410\npass, 0 fail\n- `bun run preflight:fast`: passed\n\nRefs #2341. The bot updates and closes the alert on its next run once\n`main` matches.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security Updates**\n* Updated the trusted certificate data used for Sigstore verification.\nThe refreshed data retains existing public-good roots and includes\nadditional certificate entries for Fulcio and timestamp authorities,\nincluding certificates that become valid in November 2026. These updates\nkeep the trusted-root information current for supported verification\nscenarios.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T12:55:46Z",
+          "tree_id": "734238851c7673a42fe15e119d3b655a9b85a591",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c03ab3bf5e237befca770a76cae8a6d8da271182"
+        },
+        "date": 1797772062803,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 284.92096905000034,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 282.08037489999987,
             "unit": "ms"
           }
         ]
