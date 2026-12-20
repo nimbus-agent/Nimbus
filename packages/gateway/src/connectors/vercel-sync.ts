@@ -1,9 +1,10 @@
-import type { Syncable, SyncContext } from "../sync/types.ts";
+import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { type ParsedPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField } from "./unknown-record.ts";
 import { mapVercelDeploymentToItem } from "./vercel-deployment-mapping.ts";
+import { mapVercelProjectToItem } from "./vercel-project-mapping.ts";
 
 const SERVICE_ID = "vercel";
 const CURSOR_PREFIX = "nimbus-vercel1:";
@@ -46,6 +47,44 @@ function deploymentsPath(creds: VercelCreds, until: number | null): string {
   return `/v6/deployments?${params.toString()}`;
 }
 
+function projectsPath(creds: VercelCreds, from: string): string {
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  if (from !== "") {
+    params.set("from", from);
+  }
+  if (creds.teamId !== null) {
+    params.set("teamId", creds.teamId);
+  }
+  return `/v10/projects?${params.toString()}`;
+}
+
+function parseVercelProjectsPage(parsed: unknown): ParsedPage {
+  if (Array.isArray(parsed)) {
+    return { items: parsed, hasMore: false };
+  }
+
+  const root = asRecord(parsed);
+  const items = root !== undefined && Array.isArray(root["projects"]) ? root["projects"] : [];
+  const pagination = asRecord(root?.["pagination"]);
+  const nextValue = pagination?.["next"];
+  const next =
+    typeof nextValue === "string"
+      ? nextValue
+      : typeof nextValue === "number" && Number.isFinite(nextValue)
+        ? String(nextValue)
+        : "";
+
+  return {
+    items,
+    hasMore: next !== "" && items.length > 0,
+    nextPageCursor: next,
+  };
+}
+
+function bytesOf(result: SyncResult): number {
+  return result.bytesTransferred ?? 0;
+}
+
 function vercelGet(ctx: SyncContext, creds: VercelCreds, path: string) {
   return connectorFetch(ctx, SERVICE_ID, `${BASE}${path}`, {
     headers: { Authorization: `Bearer ${creds.token}`, Accept: "application/json" },
@@ -75,21 +114,47 @@ export function createVercelSyncable(options: VercelSyncableOptions): Syncable {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 10 * 60 * 1000,
     initialSyncDepthDays: 30,
-    sync: (ctx, cursor) =>
-      runSinglePassPaginatedSync(ctx, cursor, {
-        ensureRunning: options.ensureVercelMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+    async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
+      const t0 = performance.now();
+      await options.ensureVercelMcpRunning();
+
+      const creds = await loadCreds(ctx);
+      if (creds === null) {
+        return syncNoopResult(cursor, t0);
+      }
+
+      const alreadyRunning = async (): Promise<void> => {};
+      const alreadyLoaded = (): Promise<VercelCreds> => Promise.resolve(creds);
+
+      const deployments = await runSinglePassPaginatedSync(ctx, cursor, {
+        ensureRunning: alreadyRunning,
+        loadCreds: alreadyLoaded,
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,
-        fetchPage: (creds, _page, pageCursor) =>
-          vercelGet(
-            ctx,
-            creds,
-            deploymentsPath(creds, pageCursor === "" ? null : Number(pageCursor)),
-          ),
+        fetchPage: (c, _page, pageCursor) =>
+          vercelGet(ctx, c, deploymentsPath(c, pageCursor === "" ? null : Number(pageCursor))),
         parsePage: (parsed) => parseVercelPage(parsed),
-        map: (raw, _creds, now) => mapVercelDeploymentToItem(raw, { syncedAt: now }),
-      }),
+        map: (raw, _c, now) => mapVercelDeploymentToItem(raw, { syncedAt: now }),
+      });
+
+      const projects = await runSinglePassPaginatedSync(ctx, cursor, {
+        ensureRunning: alreadyRunning,
+        loadCreds: alreadyLoaded,
+        pass1Cursor,
+        maxPages: MAX_PAGES,
+        startPage: 0,
+        fetchPage: (c, _page, pageCursor) => vercelGet(ctx, c, projectsPath(c, pageCursor)),
+        parsePage: (parsed) => parseVercelProjectsPage(parsed),
+        map: (raw, _c, now) => mapVercelProjectToItem(raw, { syncedAt: now }),
+      });
+
+      return {
+        ...deployments,
+        itemsUpserted: deployments.itemsUpserted + projects.itemsUpserted,
+        bytesTransferred: bytesOf(deployments) + bytesOf(projects),
+        durationMs: Math.round(performance.now() - t0),
+      };
+    },
   };
 }

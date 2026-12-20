@@ -22,10 +22,18 @@ interface DeploymentsPage {
   next?: number | null;
 }
 
+interface ProjectsPage {
+  projects: unknown[];
+  next?: number | string | null;
+}
+
 interface FakeVercelConfig {
   pages?: Record<string, DeploymentsPage>;
+  projectPages?: Record<string, ProjectsPage>;
   status?: number;
   badJson?: boolean;
+  projectStatus?: number;
+  projectBadJson?: boolean;
 }
 
 interface FakeVercel {
@@ -47,6 +55,7 @@ function startFakeVercel(config: FakeVercelConfig): FakeVercel {
         query: u.search,
         authorization: req.headers.get("authorization"),
       });
+
       if (u.pathname === "/v6/deployments") {
         if (config.status !== undefined && config.status !== 200) {
           return new Response("error", { status: config.status });
@@ -56,10 +65,27 @@ function startFakeVercel(config: FakeVercelConfig): FakeVercel {
         }
         const until = u.searchParams.get("until") ?? "";
         const page = config.pages?.[until] ?? { deployments: [] };
-        const body: Record<string, unknown> = { deployments: page.deployments };
-        body["pagination"] = { count: page.deployments.length, next: page.next ?? null };
-        return Response.json(body);
+        return Response.json({
+          deployments: page.deployments,
+          pagination: { count: page.deployments.length, next: page.next ?? null },
+        });
       }
+
+      if (u.pathname === "/v10/projects") {
+        if (config.projectStatus !== undefined && config.projectStatus !== 200) {
+          return new Response("error", { status: config.projectStatus });
+        }
+        if (config.projectBadJson === true) {
+          return new Response("{not json", { status: 200 });
+        }
+        const from = u.searchParams.get("from") ?? "";
+        const page = config.projectPages?.[from] ?? { projects: [] };
+        return Response.json({
+          projects: page.projects,
+          pagination: { count: page.projects.length, next: page.next ?? null },
+        });
+      }
+
       return new Response("not found", { status: 404 });
     },
   });
@@ -114,6 +140,20 @@ function deployment(uid: string, over: Record<string, unknown> = {}): Record<str
   };
 }
 
+
+function project(id: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id,
+    name: "my-app",
+    framework: "nextjs",
+    owner: { username: "acme" },
+    link: { org: "acme", repo: "my-app", type: "github" },
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_100_000,
+    ...over,
+  };
+}
+
 function withRewrittenFetch(fakeBase: string): () => void {
   const original = globalThis.fetch;
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -161,6 +201,86 @@ describe("vercel-sync against Bun.serve fake API", () => {
       .all();
     expect(rows.map((r) => r.external_id)).toEqual(["dpl_1", "dpl_2"]);
     expect(rows.map((r) => r.id)).toEqual(["vercel:dpl_1", "vercel:dpl_2"]);
+  });
+
+  test("projects and deployments are both indexed", async () => {
+    h = startHarness({
+      pages: { "": { deployments: [deployment("dpl_1")], next: null } },
+      projectPages: { "": { projects: [project("prj_1")], next: null } },
+    });
+    restoreFetch = withRewrittenFetch(h.fake.baseUrl);
+    await h.vault.set("vercel.token", "t");
+
+    const syncable = createVercelSyncable({ ensureVercelMcpRunning: async () => {} });
+    const result = await syncable.sync(h.ctx, null);
+
+    expect(result.itemsUpserted).toBe(2);
+
+    const rows = h.db
+      .query<{ id: string; external_id: string; type: string }, []>(
+        "SELECT id, external_id, type FROM item WHERE service = 'vercel' ORDER BY external_id",
+      )
+      .all();
+
+    expect(rows).toEqual([
+      { id: "vercel:dpl_1", external_id: "dpl_1", type: "deployment" },
+      { id: "vercel:project/prj_1", external_id: "project/prj_1", type: "project" },
+    ]);
+  });
+
+  test("project API failure does not prevent deployment indexing", async () => {
+    h = startHarness({
+      pages: { "": { deployments: [deployment("dpl_1")], next: null } },
+      projectStatus: 503,
+    });
+    restoreFetch = withRewrittenFetch(h.fake.baseUrl);
+    await h.vault.set("vercel.token", "t");
+
+    const syncable = createVercelSyncable({ ensureVercelMcpRunning: async () => {} });
+    const result = await syncable.sync(h.ctx, null);
+
+    expect(result.itemsUpserted).toBe(1);
+
+    const rows = h.db
+      .query<{ id: string; type: string }, []>(
+        "SELECT id, type FROM item WHERE service = 'vercel'",
+      )
+      .all();
+
+    expect(rows).toEqual([{ id: "vercel:dpl_1", type: "deployment" }]);
+    expect(h.fake.requests.some((r) => r.path === "/v10/projects")).toBe(true);
+  });
+
+  test("project pagination uses pagination.next as the next from cursor", async () => {
+    h = startHarness({
+      projectPages: {
+        "": { projects: [project("prj_1")], next: "project_cursor_2" },
+        "project_cursor_2": { projects: [project("prj_2")], next: null },
+      },
+    });
+    restoreFetch = withRewrittenFetch(h.fake.baseUrl);
+    await h.vault.set("vercel.token", "t");
+
+    const syncable = createVercelSyncable({ ensureVercelMcpRunning: async () => {} });
+    const result = await syncable.sync(h.ctx, null);
+
+    expect(result.itemsUpserted).toBe(2);
+
+    const reqs = h.fake.requests.filter((r) => r.path === "/v10/projects");
+    expect(reqs).toHaveLength(2);
+    expect(reqs[0]?.query).not.toContain("from=");
+    expect(reqs[1]?.query).toContain("from=project_cursor_2");
+
+    const rows = h.db
+      .query<{ external_id: string }, []>(
+        "SELECT external_id FROM item WHERE service = 'vercel' AND type = 'project' ORDER BY external_id",
+      )
+      .all();
+
+    expect(rows.map((r) => r.external_id)).toEqual([
+      "project/prj_1",
+      "project/prj_2",
+    ]);
   });
 
   test("multi-page pagination: pagination.next drives the next page's until", async () => {
@@ -270,8 +390,12 @@ describe("vercel-sync against Bun.serve fake API", () => {
     const syncable = createVercelSyncable({ ensureVercelMcpRunning: async () => {} });
     await syncable.sync(h.ctx, null);
 
-    const reqs = h.fake.requests.filter((r) => r.path === "/v6/deployments");
-    expect(reqs).toHaveLength(1);
-    expect(reqs[0]?.query).toContain("teamId=team_xyz");
+    const deploymentReqs = h.fake.requests.filter((r) => r.path === "/v6/deployments");
+    const projectReqs = h.fake.requests.filter((r) => r.path === "/v10/projects");
+
+    expect(deploymentReqs).toHaveLength(1);
+    expect(deploymentReqs[0]?.query).toContain("teamId=team_xyz");
+    expect(projectReqs).toHaveLength(1);
+    expect(projectReqs[0]?.query).toContain("teamId=team_xyz");
   });
 });
