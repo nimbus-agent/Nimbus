@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797775030602,
+  "lastUpdate": 1797793940321,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "17c7ce700f8dc65b7043af111959cc65b7b9feff",
-          "message": "fix(sandbox): let bubblewrap start on stock Ubuntu 24.04, and detect when it cannot (#1827)\n\nOn stock Ubuntu 24.04, nothing sandboxed can start. This PR fixes that\nfor `.deb` and tarball installs, and makes the failure visible\neverywhere else.\n\n## The bug\n\nUbuntu 23.10 and later set\n`kernel.apparmor_restrict_unprivileged_userns=1`, and the bubblewrap\npackage ships no AppArmor profile. `bwrap` then fails before it starts\nits child. The released v10.11.0 gateway's sandbox role, on a GitHub\n`ubuntu-24.04` runner with default settings:\n\n```\nno network declared:  bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted   exit 1\nnetwork declared:     bwrap: setting up uid map: Permission denied                   exit 1\n```\n\nThat run used `/usr/bin/echo` as the child, not a real connector.\n\nCI never saw this because `scripts/linux/install-sandbox-deps.sh` turns\nthe restriction off before the tests run. `canConfine` did not see it\neither, because it only ran `bwrap --version`, so an owner could approve\nsomething that then failed to start.\n\n## The fix\n\n- **Profile:** `/etc/apparmor.d/nimbus-bwrap` lets `/usr/bin/bwrap`\ncreate user namespaces and names nothing else. It has one definition, in\n`doctor-bwrap.ts`.\n- **`.deb`:** `postinst` installs and loads it, and `postrm` removes it\non `remove` or `purge` only, so an upgrade keeps it.\n- **Tarball:** `linux-postinstall.sh` does the same through `sudo`.\n`install.sh` now says this script is required on Ubuntu 23.10 and later,\nand still never runs it by itself. `uninstall.sh` prints how to remove\nthe profile.\n- **`canConfine`:** it now runs the namespaces, so it refuses before the\nowner is asked, and says why.\n- **`nimbus doctor`:** a new check fails when bubblewrap cannot start,\nand prints the commands when the AppArmor fix applies. AppImage has no\ninstall step, so this is how those users get the fix.\n- **CI:** `check-bwrap-apparmor.sh` runs with the restriction ON, using\nthe `.deb`'s own script blocks. It proves that `bwrap` and `canConfine`\nfail without the profile, work with it, survive a second install, and\nfail again after removal.\n\nThe install block does nothing where the restriction does not exist,\nwhere the `userns` rule cannot parse (an older AppArmor would fail to\nload the file at every boot), or where a bwrap profile already exists.\nIt cannot fail the package install.\n\n## The security trade-off\n\nThis was the owner's decision. The kernel restriction stays on for every\nother program, but the profile applies to anything on the machine that\nruns `/usr/bin/bwrap`, not only to Nimbus, so code run through `bwrap`\ncan create user namespaces again. The alternatives were turning the\nrestriction off machine-wide, or a manual step before anything works.\n\n## What this does not do\n\n- It does not make per-host network filtering work on Linux. Connectors\nthat declare network still get the whole internet there. No released\nLinux package contains the helper, and the helper cannot start children\n(#1826). A separate spec covers that.\n- Not tested: a reboot, where AppArmor should reload the profile from\n`/etc/apparmor.d`, and a real desktop install.\n- The `.rpm` does not install the profile, because it targets distros\nwithout this restriction.\n- Linux distros other than Ubuntu are untested.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Ubuntu 23.10 and later users can set up Bubblewrap confinement through\nthe Linux installer. Debian packages configure the AppArmor profile\nautomatically; tarball users can run the post-install script.\n* The diagnostic command checks whether Bubblewrap can start a sandbox\nand provides setup guidance when needed.\n* **Bug Fixes**\n* Sandbox availability checks now verify that Bubblewrap can create a\nsandbox, rather than relying on a version check.\n* **Documentation**\n* Updated Linux setup instructions with guidance for AppImage users and\ninstructions for removing the AppArmor profile.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-30T19:17:44+02:00",
-          "tree_id": "57ae41703850190b6d7a91670120569c4289d4b3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/17c7ce700f8dc65b7043af111959cc65b7b9feff"
-        },
-        "date": 1793381311260,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 281.4776032999962,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 278.8134473500031,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 259.29692634999844,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4aa8ff112a423bbe7e909f213a34824623f930b2",
+          "message": "feat(agents): nimbus deps update — what a dependency-bot PR changes for you, scored (#2449)\n\nPhase 12, Wave 3.5, slice 7: `nimbus deps update [<pkg>] [--service\n<id>] [--offline] [--json]`, the twentieth built-in agent. For each open\nDependabot or Renovate PR in the index it builds a brief and a risk\nscore.\n\n## What the brief says, per bump\n1. **Your code that uses it:** files under the local checkouts linked to\nthe PR's repo that import the package (`code_import`; npm and Python).\n2. **What the bump fixes:** open security findings on that repo at the\nold version that the new version fixes.\n3. **What is known at the target version:** findings there. \"No finding\"\nis never shown as \"clean\".\n4. **Your history:** past merged bumps of the package, reverts (exact\n`Revert \"<title>\"`), and incidents on an owning service within 7 days of\na past merge.\n5. **CI:** this PR's runs on its head commit.\n6. **Upstream:** open issues in the package's own GitHub repo that\nmention the target version (titles only).\n\n**Score:** a weighted mean over the factors that are *known* (jump,\nimports, incidents, reverts, CI, upstream), minus 0.2 when the bump\nfixes an open finding. It is `unknown` when the known factors weigh less\nthan half, so missing data never reads as low risk. `## Verdict` is the\nonly section a model may rewrite, and only a **local** model (owner\nruling 2026-12-15).\n\n## Security: new invariant I66, static rule D53\nThe only outbound call is `github.deps.read`, at most 5 per run:\n- It reaches only the GitHub connector's `github_issue_search`, enforced\nby a dispatcher guard.\n- It runs through a read-only executor that asks nobody and allows no\ndelegate, bound at boot only on a gateway that is not demo-rooted.\n- Each call writes its I29 egress row before dispatch.\n- The reader re-validates `source_repo_url` as exactly\n`https://github.com/<owner>/<repo>`. It refuses the owner's watched and\nindexed repos, any non-github.com base (GHES or invalid), and version\nstrings that are not plain.\n- Titles are hardened, and links are rebuilt by us (never `html_url`).\n\n`--offline`, a demo gateway and an unbound reader make no call, and the\nbrief names which. The IPC method is served to `cli`/`ui` callers only.\nIt is excluded from HTTP, ChatOps and MCP, refused over LAN, not a fleet\njob (`excluded_side_effects`), and its notifications go to the caller\nonly.\n\n## Commits\nTasks 7.1–7.4 (earlier commits on this branch): version comparison\n(semver, Go, PEP 440); `github.deps.read` + I66/D53 + the late-bound\nexecutor slot; the sections and the score; the brief kind and renderer.\n\nTask 7.5–7.6 (last commit):\n- **IPC:** `agents.depsUpdate`, with `params-deps.ts` and\n`handlers-deps.ts`. Registered in the handler map, external exclusion,\nfleet, unicast, LAN and the catalog. An unknown `--service` is `-32602`\nbefore any work.\n- **CLI:** `nimbus deps update` (`commands/deps.ts` and\n`deps-update.ts`), registered with help.\n- **Connectors:** pin moved to `^0.26.0`, which contains only\n`github_issue_search` (nimbus-mcp-servers #154). `bun.lock` has only the\nconnectors hunks.\n- **Fix:** `listGithubReposFromIndex` (now used for the owner's own\nrepos) gained a `json_valid` guard. A malformed row used to make\n`json_extract` throw. It has a test.\n\n## Tests\n- `ipc/agents-rpc.deps.test.ts`: owner kinds (7 refused before any\nwork), params, the `--service` refusal, each upstream mode (demo beats a\nbound slot, `--offline` beats a bound slot, absent and unbound slots, an\nown repo never searched) and the registrations. **Acceptance criterion\n5** runs through the IPC dispatcher and the real deps-read executor with\na fake connector. The brief names the importing file, the fixed CVE, the\nincident, CI and the upstream issue with its rebuilt link. Exactly one\negress row, under 15 s; `--offline` writes none.\n- `connectors/github-issue-search-installed.test.ts`: the installed\npackage registers the tool, the reader's input passes the tool's own\nschema (strict), and the schema still refuses text that could break out\nof its quotes.\n- LAN refusal, the unicast fail-closed path, CLI parsing, params, the\nbrief guard and help.\n- Agent counts moved 19 → 20 in four tests. The catalog description is\ncut to the 120-character limit.\n\n## Docs\n`CHANGELOG.md`, `roadmap.md` (header, agent counts, the Wave 3.5 row\nticked with its as-built differences, AC5 ticked), `cli-reference.md`\n(new section), `architecture.md` (agents table), `README.md` (agent\ncount), the user guide `agents.mdx`, and the skills `nimbus-ipc`,\n`nimbus-agent-patterns`, `nimbus-commands` and `nimbus-file-map`. I66,\nD53 and the ceilings landed in Task 7.2 (`SECURITY-INVARIANTS.md`,\n`CLAUDE.md`, `GEMINI.md`, the ceiling surfaces).\n`docs/structure-audit/index-lane-census.json` is regenerated: it was\nstale against this branch's earlier commits, and the census gate passes.\n\n## Verification\n- `bun run preflight:fast` passed; `bun run typecheck:tests` 0 new\nerrors.\n- Affected suites: gateway `ipc`, `agents`, `catalog`,\n`security-invariants`, `servicecatalog`, `platform`, the deps connector\ntests, `scripts/structure-audit`, and `packages/cli/src`. 19,370 passed\nwith `--parallel`. The 11 failures there were whole-repo scans hitting\ntheir 5 s timeout under local load, plus 3 count assertions (19 → 20),\nnow fixed. Re-run serially, `security-invariants` and\n`scripts/structure-audit` pass (2,864/2,864).\n- `audit:lane-census --check`, the D53 static rule\n(`check-nimbus-invariants`), `check-agent-param-kinds`, `audit:doc-refs`\nand `audit:status-drift` all pass.\n- Not run: the full `bun run preflight` (CI parity), and no real GitHub\ncall. The search is proven against a fake connector and the installed\ntool's schema.\n\n## Not in this PR\nSlice 8 (`deps-watch`, `nimbus deps audit-history`) and slice 9\n(scorecard lane, close-out).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus deps update` to review open Dependabot and Renovate pull\nrequests, assess dependency bumps, and summarize risk scores with\nrelevant code, security, history, and CI evidence.\n* Filter assessments by package or service. Offline mode skips upstream\nissue searches.\n* When available, bounded GitHub issue searches add context; the brief\nindicates search coverage and limitations.\n* **Bug Fixes**\n* Improved handling of malformed GitHub repository metadata so valid\nrepositories remain available.\n* **Documentation**\n* Added command usage, options, and assessment details to the user guide\nand CLI reference.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T19:05:18Z",
+          "tree_id": "b4a99ac95dba344738c08db16cdcc2875b690e50",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/4aa8ff112a423bbe7e909f213a34824623f930b2"
+        },
+        "date": 1797793935603,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.07825644999957,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 188.72735265000483,
             "unit": "ms"
           }
         ]
