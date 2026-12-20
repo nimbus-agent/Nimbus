@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusItem } from "@nimbus-dev/sdk";
 
+import {
+  deleteDepsWatchMarkersForItems,
+  deleteDepsWatchMarkersForService,
+} from "../agents/_lib/deps-watch-store.ts";
 import { dbRun } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
@@ -343,6 +347,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
     if (row !== null) {
       deleteGraphEntitiesForItemKeys(db, [row.id]);
       deleteSecurityFindingsForItems(db, [row.id]);
+      deleteDepsWatchMarkersForItems(db, [row.id]);
       // An upstream deletion of a tracked item is part of its history (Phase 10 IC1).
       recordItemDeleteHistory(db, row, nowMs);
     }
@@ -370,6 +375,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
       );
     }
     deleteSecurityFindingsForService(db, service);
+    deleteDepsWatchMarkersForService(db, service);
     dbRun(db, "DELETE FROM item WHERE service = ?", [service]);
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);

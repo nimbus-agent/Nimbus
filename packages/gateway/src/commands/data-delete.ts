@@ -1,3 +1,4 @@
+import { deleteDepsWatchMarkersForService } from "../agents/_lib/deps-watch-store.ts";
 import { dbRun } from "../db/write.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import {
@@ -115,6 +116,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
   input.index.rawDb.transaction(() => {
     // Before the item delete: the findings are found through the service's item rows.
     deleteSecurityFindingsForService(input.index.rawDb, input.service);
+    deleteDepsWatchMarkersForService(input.index.rawDb, input.service);
     dbRun(input.index.rawDb, `DELETE FROM item WHERE service = ?`, [input.service]);
     // An owner erasure: the service's item-history change log goes with it (Phase 10 IC1).
     deleteItemHistoryForService(input.index.rawDb, input.service);
