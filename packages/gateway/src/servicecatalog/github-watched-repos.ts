@@ -5,6 +5,7 @@
 
 import type { Database } from "bun:sqlite";
 import { loadNimbusGithubFromConfigDir } from "../config/nimbus-toml.ts";
+import { listGithubReposFromIndex } from "../connectors/github-index-repos.ts";
 import { compareCodeUnits } from "../security/findings/normalize.ts";
 import { isValidRepoId } from "./repo-file-fetch.ts";
 
@@ -63,4 +64,15 @@ export function listAllWatchedGithubRepos(db: Database, configDir: string | unde
     if (!byKey.has(key)) byKey.set(key, id);
   }
   return [...byKey.entries()].toSorted(([a], [b]) => compareCodeUnits(a, b)).map(([, id]) => id);
+}
+
+/**
+ * Every `owner/repo` the owner has on GitHub as far as Nimbus knows (I66, U3a): {@link listAllWatchedGithubRepos}
+ * plus each `metadata.repo` of an indexed GitHub item, lower-cased. The deps-update upstream read refuses all of
+ * them, so a bot PR's `source_repo_url` can never point the search at one of the owner's own repositories.
+ */
+export function listOwnGithubRepos(db: Database, configDir: string | undefined): Set<string> {
+  const out = new Set(listAllWatchedGithubRepos(db, configDir).map((id) => id.toLowerCase()));
+  for (const repo of listGithubReposFromIndex(db)) out.add(repo.toLowerCase());
+  return out;
 }

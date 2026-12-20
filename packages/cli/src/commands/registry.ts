@@ -18,6 +18,7 @@ export const COMMAND_NAMES = [
   "connector",
   "cost",
   "data",
+  "deps",
   "db",
   "decisions",
   "demo",

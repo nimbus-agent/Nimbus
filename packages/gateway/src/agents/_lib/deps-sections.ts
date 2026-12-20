@@ -66,6 +66,29 @@ function findService(views: readonly ServiceView[], id: string): ServiceView | "
   return folded.length > 1 ? "ambiguous" : (folded[0] ?? null);
 }
 
+/**
+ * The `--service` id resolved against the service views, or the refusal. The IPC handler calls it before any work, so
+ * an unknown or ambiguous id is `-32602` there (as `agents.security` does); {@link selectDepsScope} calls it again.
+ */
+export function resolveDepsService(
+  views: readonly ServiceView[],
+  service: string,
+):
+  | { readonly ok: true; readonly view: ServiceView }
+  | { readonly ok: false; readonly message: string } {
+  const found = findService(views, service.trim());
+  const shown = hardenedPlain(service, 64);
+  if (found === "ambiguous") {
+    return {
+      ok: false,
+      message: `service '${shown}' matches more than one service by case; use the exact id`,
+    };
+  }
+  return found === null
+    ? { ok: false, message: `unknown service '${shown}'` }
+    : { ok: true, view: found };
+}
+
 /** Open bot PRs in scope: the `<pkg>` and `--service` filters apply BEFORE the {@link DEPS_PR_CAP} cap. */
 export function selectDepsScope(
   readers: DepsReaders,
@@ -74,17 +97,10 @@ export function selectDepsScope(
   let repos: ReadonlySet<string> | null = null;
   let serviceId: string | null = null;
   if (input.service !== undefined) {
-    const found = findService(readers.serviceViews(), input.service.trim());
-    const shown = hardenedPlain(input.service, 64);
-    if (found === "ambiguous") {
-      return {
-        ok: false,
-        message: `service '${shown}' matches more than one service by case; use the exact id`,
-      };
-    }
-    if (found === null) return { ok: false, message: `unknown service '${shown}'` };
-    repos = new Set(found.repos.map((r) => r.toLowerCase()));
-    serviceId = found.id;
+    const found = resolveDepsService(readers.serviceViews(), input.service);
+    if (!found.ok) return found;
+    repos = new Set(found.view.repos.map((r) => r.toLowerCase()));
+    serviceId = found.view.id;
   }
   const pkg = input.pkg?.trim();
   const scan = readers.openBotPrs();

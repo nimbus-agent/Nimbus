@@ -65,6 +65,7 @@ const OWN_LEADING_HELP: ReadonlySet<string> = new Set([
   "config",
   "connector",
   "db",
+  "deps",
   "diag",
   "iac",
   "llm",

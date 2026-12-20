@@ -395,6 +395,7 @@ Each predicate **refuses** — exit `1` with a structured `missing_substrate` do
 nimbus changelog [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.changelog
 nimbus standup [--since <duration>] [--format markdown|slack|plain] [--json]                        # IPC: agents.standup
 nimbus security [<target>] [--service <id>|--repo <repo>|--team <owner>] [--severity <level>] [--limit <n>] [--include-suppressed] [--json]   # IPC: agents.security (scan/help/triage are reserved words)
+nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]   # IPC: agents.depsUpdate (≤5 github.deps.read searches, I66; --offline makes none)
 nimbus oncall [--incident <item-id>] [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.oncall
 nimbus oncall pushed [list] [--json] | nimbus oncall pushed <incident-id> [--retry] [--json]       # IPC: oncall.pushedList/pushedGet/pushedRetry
 nimbus tail [--filter connector,watcher,sync,extension,hitl,oncall] [--json]                       # follow-only gateway event stream

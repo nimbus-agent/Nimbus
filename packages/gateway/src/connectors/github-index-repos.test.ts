@@ -130,4 +130,11 @@ describe("listGithubReposFromIndex", () => {
     const result = listGithubReposFromIndex(db);
     expect(result).toEqual([]);
   });
+
+  test("skips a row whose metadata is not JSON instead of failing the whole read", () => {
+    const db = createMemoryIndexDb();
+    insertItem(db, "github:bad", "github", "{not json");
+    insertItem(db, "github:good", "github", JSON.stringify({ repo: "owner/repo" }));
+    expect(listGithubReposFromIndex(db)).toEqual(["owner/repo"]);
+  });
 });

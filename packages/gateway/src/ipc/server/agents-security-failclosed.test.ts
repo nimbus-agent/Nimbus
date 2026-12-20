@@ -1,5 +1,5 @@
 /**
- * `agents.security` notifications fail closed: a context with no per-client send drops the brief,
+ * `agents.security` and `agents.depsUpdate` notifications fail closed: a context with no per-client send drops the brief,
  * it never broadcasts it to every session.
  */
 
@@ -47,7 +47,21 @@ describe("agents.security with no per-client send", () => {
     db.close();
   });
 
-  test("another agent still broadcasts (the unicast set is only agents.security)", async () => {
+  test("agents.depsUpdate is unicast too: with no per-client send its brief is dropped", async () => {
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    const broadcasts: string[] = [];
+    const ctx = ctxWithoutNotifyClient(db, broadcasts);
+    const out = (await tryDispatchAgentsRpc(ctx, "agents.depsUpdate", { offline: true }, "c1")) as {
+      sessionId: string;
+    };
+    expect(out.sessionId).toMatch(/^deps_/);
+    await Bun.sleep(150);
+    expect(broadcasts).toEqual([]);
+    db.close();
+  });
+
+  test("another agent still broadcasts (the unicast set is security and depsUpdate only)", async () => {
     const db = new Database(":memory:");
     runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const broadcasts: string[] = [];

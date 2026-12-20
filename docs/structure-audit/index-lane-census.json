@@ -6,10 +6,10 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 644,
+    "reads": 681,
     "writes": 158,
-    "unmatchedItemReads": 90,
-    "totalAbsence": 35,
+    "unmatchedItemReads": 96,
+    "totalAbsence": 41,
     "partialCoverage": 55,
     "ambiguousReadCount": 10,
     "parameterizedReads": 37,
@@ -100,14 +100,14 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/github-watched-repos.ts",
-      "line": 14
+      "line": 15
     },
     {
       "table": "item",
       "kind": "type",
       "value": "catalog_entity",
       "file": "packages/gateway/src/servicecatalog/github-watched-repos.ts",
-      "line": 32
+      "line": 33
     },
     {
       "table": "item",
@@ -2613,21 +2613,21 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/connectors/github-index-repos.ts",
-      "line": 7
+      "line": 8
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/connectors/github-index-repos.ts",
-      "line": 10
+      "line": 12
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/connectors/github-index-repos.ts",
-      "line": 11
+      "line": 13
     },
     {
       "table": "item",
@@ -3939,6 +3939,265 @@
       "line": 21
     },
     {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 190
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 191
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 191
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 196
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 197
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 197
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 198
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 198
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "code_import",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 234
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "dependency",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 269
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "manifestPath",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 268
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "packageName",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 270
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repoRoot",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 271
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 287
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 286
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 288
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 305
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "workflow_name",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 303
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "conclusion",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 304
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 306
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "head_sha",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 306
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 312
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "workflow_name",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 310
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "conclusion",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 311
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 313
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 313
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "dependency_bumps",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 142
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 156
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 158
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 164
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr_kind",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 166
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 168
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "head_sha",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 170
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 172
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repoRoot",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 221
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "file",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 223
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "modules",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 225
+    },
+    {
       "table": "graph_relation",
       "kind": "type",
       "value": "depends_on",
@@ -4667,7 +4926,7 @@
         "anomaly"
       ],
       "file": "packages/gateway/src/connectors/bigeye-dq-mapping.ts",
-      "line": 51
+      "line": 55
     },
     {
       "service": "bigquery",
@@ -5810,7 +6069,7 @@
         "firstSeenAt"
       ],
       "file": "packages/gateway/src/connectors/monte-carlo-dq-mapping.ts",
-      "line": 97
+      "line": 98
     },
     {
       "service": "netlify",
@@ -6993,7 +7252,7 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/github-watched-repos.ts",
-      "line": 14,
+      "line": 15,
       "matchState": "unmatched"
     },
     {
@@ -7865,6 +8124,54 @@
       "partialCoverage": [
         "github"
       ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 191,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 197,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "dependency_bumps",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 142,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 164,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr_kind",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 166,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "head_sha",
+      "file": "packages/gateway/src/agents/_lib/deps-queries.ts",
+      "line": 170,
+      "matchState": "unmatched"
     },
     {
       "table": "item",
