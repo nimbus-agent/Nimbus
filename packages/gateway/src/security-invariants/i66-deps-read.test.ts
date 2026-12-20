@@ -181,9 +181,12 @@ describe("I66 - the deps-update upstream read is one gated, ledgered GitHub issu
     expect(src).toMatch(/mcpToolId: mcpClientToolKey\("github", DEPS_READ_TOOL_ID\)/);
     // The four refusals precede the search, in order: the URL, the owner's own repos, the GitHub base, the version.
     const v = src.slice(src.indexOf("async function validate("));
-    const order = ["parseGithubSourceRepo(", "own().has(", "await dotcom()", "VERSION_RE.test("].map(
-      (m) => v.indexOf(m),
-    );
+    const order = [
+      "parseGithubSourceRepo(",
+      "own().has(",
+      "await dotcom()",
+      "VERSION_RE.test(",
+    ].map((m) => v.indexOf(m));
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // The issue link is rebuilt from the validated owner/repo; the reply's html_url is never read.
