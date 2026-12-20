@@ -20,6 +20,12 @@ export interface DataExportResult {
   readonly recoverySeed: string;
   readonly recoverySeedGenerated: boolean;
   readonly itemsExported: number;
+  /**
+   * Vault key NAMES the gateway left out of the backup because this build cannot read them (macOS
+   * Vault recovery). Always an array here: the client turns an older gateway's missing field, or a
+   * malformed one, into `[]`.
+   */
+  readonly skippedUnreadable: readonly string[];
 }
 
 /** A backup the owner chose in the shell's native dialog: a token for it, and its file name. */

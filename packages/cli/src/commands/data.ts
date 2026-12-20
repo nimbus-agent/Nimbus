@@ -99,6 +99,7 @@ export function printDataExportResult(result: DataExportResultLike): void {
     console.error(
       `warning: ${String(skipped.length)} secret(s) were left out of this export because this build cannot read them: ${skipped.map(stripControlChars).join(", ")}.`,
     );
+    console.error("Run nimbus doctor for the command that replaces each one, then export again.");
   }
   if (result.recoverySeedGenerated) {
     console.log("");
