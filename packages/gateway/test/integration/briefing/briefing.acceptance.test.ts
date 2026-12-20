@@ -284,13 +284,13 @@ describe("the briefing, end to end", () => {
     expect(out).not.toContain("NB_");
   });
 
-  test("2. gaps: no chat reader gives the chat Gaps line and still seven blocks; a missing iCloud row leaves the others", async () => {
+  test("2. gaps: no chat reader gives the chat Gaps line and still eight blocks (deps shows with GitHub connected); a missing iCloud row leaves the others", async () => {
     seedMorning();
     now = z(2026, 11, 12, 8, 40);
     const rt = runtime(LONDON);
     const run = await rt.runNow();
     expect(run.markdown).toContain("Unread Slack threads are not available yet");
-    expect(run.markdown?.match(/^## /gm) ?? []).toHaveLength(9); // 7 sections + Gaps + Data freshness
+    expect(run.markdown?.match(/^## /gm) ?? []).toHaveLength(10); // 8 sections (deps included: GitHub is connected) + Gaps + Data freshness
     expect(run.markdown).toContain("NB_Standup");
   });
 
