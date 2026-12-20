@@ -80,7 +80,7 @@ export type IncidentCache = Map<
 >;
 
 function incidentsOf(
-  readers: DepsReaders,
+  readers: IncidentReaders,
   svc: string,
   cache: IncidentCache,
   gaps: DepsGap[],
@@ -110,52 +110,78 @@ function coversFrom(read: DepsCapped<DepsIncidentRow>, start: number): boolean {
   return oldest !== null && start > oldest;
 }
 
-function owningServices(views: readonly ServiceView[], repo: string): string[] {
-  const urn = `github:${repo}`.toLowerCase();
+/** Service ids whose `ServiceView.repos` contain the repository URN (`<provider>:<id>`), case-folded, sorted. */
+export function owningServicesOfUrn(views: readonly ServiceView[], repoUrn: string): string[] {
+  const urn = repoUrn.toLowerCase();
   return views
     .filter((v) => v.repos.some((r) => r.toLowerCase() === urn))
     .map((v) => v.id)
     .sort(codeUnitCompare);
 }
 
-interface PastContext {
-  readonly readers: DepsReaders;
-  readonly views: readonly ServiceView[];
+function owningServices(views: readonly ServiceView[], repo: string): string[] {
+  return owningServicesOfUrn(views, `github:${repo}`);
+}
+
+export type IncidentReaders = Pick<DepsReaders, "incidentRecords" | "undatedIncident">;
+
+/** What the incident rule reads and where it reports its gaps (shared with `nimbus deps audit-history`). */
+export interface IncidentWindowContext {
+  readonly readers: IncidentReaders;
   readonly incidents: IncidentCache;
   readonly gaps: DepsGap[];
   /** When the brief reads the index (epoch ms): a window that has not ended by then is not yet known clear. */
   readonly readAtMs: number;
 }
 
-type PastIncidents = Pick<DepsPastBump, "incidents" | "incidentsComplete">;
+interface PastContext extends IncidentWindowContext {
+  readonly readers: DepsReaders;
+  readonly views: readonly ServiceView[];
+}
+
+export type PastIncidents = Pick<DepsPastBump, "incidents" | "incidentsComplete">;
 
 function pastIncidents(p: DepsPrRow, services: readonly string[], ctx: PastContext): PastIncidents {
   if (p.mergedAt === null) {
     ctx.gaps.push(depsGap("history_no_merged_at", prSubject(p)));
     return { incidents: [], incidentsComplete: false };
   }
-  const end = p.mergedAt + DEPS_INCIDENT_WINDOW_MS;
+  return incidentsAfter(p.mergedAt, services, ctx, prSubject(p));
+}
+
+/**
+ * Slice 7's incident rule for one arrival at `start` (a merge): incidents of the given services opened within
+ * {@link DEPS_INCIDENT_WINDOW_MS} after it. Incomplete (never "none followed") when a read does not cover the window,
+ * a service has an undated record, or the window has not ended by `readAtMs`; each reason is a gap on `subject`.
+ */
+export function incidentsAfter(
+  start: number,
+  services: readonly string[],
+  ctx: IncidentWindowContext,
+  subject: string,
+): PastIncidents {
+  const end = start + DEPS_INCIDENT_WINDOW_MS;
   const incidents: { service: string; title: string; openedAtMs: number }[] = [];
   let partial = false;
   let undated = false;
   for (const svc of services) {
     const read = incidentsOf(ctx.readers, svc, ctx.incidents, ctx.gaps);
-    if (!coversFrom(read, p.mergedAt)) partial = true;
+    if (!coversFrom(read, start)) partial = true;
     // An undated record may have opened inside the window: its absence from the list is not "none followed".
     if (read.undated) undated = true;
     for (const r of read.rows) {
       const at = r.openedAtMs;
-      if (at !== null && at >= p.mergedAt && at <= end) {
+      if (at !== null && at >= start && at <= end) {
         incidents.push({ service: svc, title: r.title, openedAtMs: at });
       }
     }
   }
-  if (partial) ctx.gaps.push(depsGap("history_incidents_partial", prSubject(p)));
+  if (partial) ctx.gaps.push(depsGap("history_incidents_partial", subject));
   const complete = !partial && !undated;
   // A window still open at read time can still gain an incident: an incident found so far counts, but none found
   // yet is not "none followed".
   if (end > ctx.readAtMs) {
-    ctx.gaps.push(depsGap("history_window_open", prSubject(p)));
+    ctx.gaps.push(depsGap("history_window_open", subject));
     return { incidents, incidentsComplete: false };
   }
   return { incidents, incidentsComplete: complete };

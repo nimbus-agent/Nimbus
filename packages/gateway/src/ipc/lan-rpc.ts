@@ -79,6 +79,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `services.list` / `services.show` (Phase 8 S1d-1): the owner's service catalog (declared services, catalog-info
   // owners, CODEOWNERS), from the local index. CLI-only; a peer has no reason to enumerate the owner's services.
   "services",
+  // `deps.auditHistory` (Phase 12 slice 8): the owner's package version history per repository, with the incidents
+  // that followed each version, from the local index. The whole namespace: a peer has no reason to read it.
+  "deps",
   // `items.resolve` / `items.fetch` (Phase 8.5) - the WHOLE namespace: resolve reveals what the owner's index holds,
   // and fetch makes a credentialed outbound call with the owner's connector tokens. Owner surfaces only.
   "items",

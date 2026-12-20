@@ -2,6 +2,7 @@ export type { RenderOpts } from "./render/_shared.ts";
 export { renderGaps } from "./render/_shared.ts";
 export { renderChangelog } from "./render/changelog.ts";
 export { renderDecisions } from "./render/decisions.ts";
+export { DEPS_AUDIT_BOUNDS, renderDepsAuditHistory } from "./render/deps-audit-history.ts";
 export { depsPlain } from "./render/deps-text.ts";
 export {
   DEPS_PULL_REQUESTS_HEADING,
