@@ -328,7 +328,7 @@ export function createIpcClient(): NimbusIpcClient {
         passphrase: args.passphrase,
         includeIndex: args.includeIndex,
       });
-      return assertShape<DataExportResult>(
+      const res = assertShape<DataExportResult>(
         raw,
         "data.export",
         (r) =>
@@ -337,6 +337,14 @@ export function createIpcClient(): NimbusIpcClient {
           typeof r.recoverySeedGenerated === "boolean" &&
           typeof r.itemsExported === "number",
       );
+      // An older gateway sends no `skippedUnreadable`; keep only its strings either way (#2348).
+      const skipped: unknown = (raw as { skippedUnreadable?: unknown }).skippedUnreadable;
+      return {
+        ...res,
+        skippedUnreadable: Array.isArray(skipped)
+          ? skipped.filter((k): k is string => typeof k === "string")
+          : [],
+      };
     },
     async pickImportBundle() {
       const raw = await invoke<unknown>("data_import_pick").catch((e: unknown) => {

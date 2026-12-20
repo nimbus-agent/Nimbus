@@ -418,7 +418,8 @@ describe("data.getExportPreflight — numeric lastExportAt", () => {
   });
 });
 
-// Every data.* wrapper validates the reply before a wizard renders it. Each invalid reply below
+// Every data.* wrapper validates the reply before a wizard renders it (data.export's own cases,
+// whose reply the client normalises, are in client-ws5c-plan5.test.ts). Each invalid reply below
 // breaks exactly ONE field of an otherwise well-formed reply, so every individual check must hold.
 interface ShapeGuardCase {
   readonly method: string;
@@ -428,12 +429,6 @@ interface ShapeGuardCase {
 }
 
 const DELETE_PREFLIGHT = { service: "github", itemCount: 12, embeddingCount: 3, vaultKeyCount: 1 };
-const EXPORTED = {
-  outputPath: "/mock-output/nimbus.tar.gz",
-  recoverySeed: "one two three",
-  recoverySeedGenerated: true,
-  itemsExported: 5,
-};
 const DELETED_PREFLIGHT = { service: "github", itemsToDelete: 4, vaultEntriesToDelete: 1 };
 const DELETED = { deleted: true, preflight: DELETED_PREFLIGHT };
 
@@ -456,18 +451,6 @@ const SHAPE_GUARDS: readonly ShapeGuardCase[] = [
       ["itemCount", { ...DELETE_PREFLIGHT, itemCount: "12" }],
       ["embeddingCount", { ...DELETE_PREFLIGHT, embeddingCount: null }],
       ["vaultKeyCount", { ...DELETE_PREFLIGHT, vaultKeyCount: undefined }],
-    ],
-  },
-  {
-    method: "data.export",
-    run: (c) =>
-      c.dataExport({ output: "/mock-output/nimbus.tar.gz", passphrase: "pw", includeIndex: true }),
-    valid: EXPORTED,
-    invalid: [
-      ["outputPath", { ...EXPORTED, outputPath: null }],
-      ["recoverySeed", { ...EXPORTED, recoverySeed: 7 }],
-      ["recoverySeedGenerated", { ...EXPORTED, recoverySeedGenerated: "true" }],
-      ["itemsExported", { ...EXPORTED, itemsExported: "5" }],
     ],
   },
   {
