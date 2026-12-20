@@ -394,7 +394,7 @@ function newTurnExecutor(
 }
 
 /** The shared construction behind every executor here: the same arguments, on the consent channel named. */
-function newExecutorOnChannel(
+export function newExecutorOnChannel(
   p: Omit<ExecutorBuildParams, "clientId" | "consentCoordinator" | "localIndex">,
   consent: ConsentChannel,
   delegation: ExecutorDelegationDep | undefined,
@@ -609,7 +609,7 @@ export function buildIacAcceptExecutor(p: ExecutorBuildParams): ToolExecutor {
 }
 
 /** A consent channel that is never answered by a person: every request is denied, nobody is asked. */
-const NEVER_ASKED_CONSENT: ConsentChannel = {
+export const NEVER_ASKED_CONSENT: ConsentChannel = {
   requestApproval: () => Promise.resolve({ approved: false, answerSource: "none" }),
 };
 

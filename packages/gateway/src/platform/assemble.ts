@@ -194,6 +194,7 @@ import {
   appendBootMarkerOrWarn,
   assignIfPresent,
   bootCaptureStore,
+  loadDependsOnMapOrEmpty,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
   pushSchedulerMeshStops,
@@ -256,6 +257,7 @@ import { autoUpdateIpcOpts, maybeStartAutoUpdateRuntime } from "./assemble/updat
 import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./assemble/vault-recovery-boot.ts";
 import { openUrlInDefaultBrowser } from "./browser.ts";
 import { bootPolicyFor } from "./demo-boot.ts";
+import { createDepsReadExecutorSlot } from "./deps-read-executor-slot.ts";
 import { ensurePlatformDirectories } from "./dirs.ts";
 import { processEnvGet } from "./env-access.ts";
 import { createGatewayPinoLogger } from "./gateway-log-file.ts";
@@ -1408,19 +1410,15 @@ export async function assemblePlatformServices(
   // Phase 12 slice 5: the security triage executor, late-bound the same way by `gateway-main.ts` (never in a demo).
   const securityTriage = createSecurityTriageExecutorSlot();
   ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
+  const depsRead = createDepsReadExecutorSlot(); // I66: the deps-update upstream read, bound the same way
+  ipcOpts.depsRead = depsRead;
   const remediation = createRemediation({
     db,
     makeExecutor: incidentExecutor,
     ready: () => incidentExecutorFactory !== undefined,
     bindingsFor: (service) => loadServiceBindings(paths.configDir, service),
     // A malformed block degrades to an empty blast radius here (the listing must still work).
-    dependsOn: () => {
-      try {
-        return loadDependsOnMap(paths.configDir);
-      } catch {
-        return new Map();
-      }
-    },
+    dependsOn: () => loadDependsOnMapOrEmpty(paths.configDir),
   });
   // IC6: the owner's runbooks (the TOML files under `<configDir>/runbooks`), run one step at a time on the SAME executor
   // factory as remediation (human-only consent on the asking connection, no delegation, no standing rule).
@@ -1896,6 +1894,7 @@ export async function assemblePlatformServices(
     },
     bindSecurityTriageExecutor: securityTriage.bind,
     securityTriageExecutor: securityTriage.make,
+    depsRead,
     bindIacDriftRunner: (runner: IacDriftRunner): void => {
       iacDriftRunner = runner;
     },

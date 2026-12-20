@@ -1,8 +1,9 @@
 // The `bot_pr` exemptions of the index lane-coverage gate (Phase 12 slice 6), split out of
 // `exemptions.ts` (file size); `exemptions.ts` spreads them into `LANE_EXEMPTIONS` in place, so the
-// rules there apply unchanged. Every one is the same read: a `pr` query skipping the rows the
-// dependency-bot PR pass wrote, through `CASE WHEN json_valid(metadata) THEN json_extract(metadata,
-// '$.bot_pr') IS NULL ELSE 1 END`.
+// rules there apply unchanged. The `skipsBotPrs` ones are the same read: a `pr` query skipping the
+// rows the dependency-bot PR pass wrote, through `CASE WHEN json_valid(metadata) THEN
+// json_extract(metadata, '$.bot_pr') IS NULL ELSE 1 END`; the deps-update ones (slice 7) read the
+// bot keys themselves.
 import type { LaneExemption } from "./exemption-types.ts";
 
 /**
@@ -32,6 +33,24 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
   skipsBotPrs("metrics/stats.ts", "the merges series (PRs merged per bucket)"),
   skipsBotPrs("agents/premortem.ts", "repoPrDurations (the pre-mortem's repo-wide baseline)"),
   skipsBotPrs("agents/expert.ts", "subPrAuthored (the expert's pr_authored lane)"),
+  // `nimbus deps update` (Phase 12 slice 7) reads the bot keys themselves: the open and merged scans select on
+  // `bot_pr` (two SQL reads), and `toPrRow` reads `bot_pr`, `bot_pr_kind`, `dependency_bumps` and `head_sha`.
+  ...(
+    [
+      ["bot_pr", 3, "the open/merged bot-PR scans and toPrRow"],
+      ["bot_pr_kind", 1, "toPrRow (a maintenance PR is listed with no per-bump sections)"],
+      ["dependency_bumps", 1, "toPrRow (absent or empty: the PR is listed in Gaps as not parsed)"],
+      ["head_sha", 1, "toPrRow (absent: this PR's CI is a Gap, ci_no_head_sha)"],
+    ] as const
+  ).map(
+    ([key, reads, reader]): LaneExemption => ({
+      file: "packages/gateway/src/agents/_lib/deps-queries.ts",
+      key,
+      category: "census-blind",
+      reads,
+      reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+    }),
+  ),
   {
     file: "packages/gateway/src/metrics/dora.ts",
     key: "merged_from_search",

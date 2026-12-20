@@ -4,6 +4,7 @@ import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.
 import { KnownNamespaceStore } from "../../index/known-namespace-store.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import type { DepsReadExecutorSlot } from "../../platform/deps-read-executor-slot.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
 import type { sendFederatedOverWire } from "../lan-client.ts";
 import type { BoxKeypair } from "../lan-crypto.ts";
@@ -34,6 +35,13 @@ export type AgentsRpcContext = {
    * (`agents/_lib/brief-latency.ts`). A duration only. Absent records nothing.
    */
   agentLatencyRecorder?: AgentLatencyRecorder;
+  /**
+   * The deps-update upstream read (I66): bound on a gateway that is not demo-rooted. Absent or unbound, the
+   * deps-update brief makes no upstream call and says so.
+   */
+  depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
+  /** True on a demo-rooted gateway (I41): the deps-update brief makes no upstream call. */
+  demo?: boolean;
 };
 
 /** Zero keypair used as a degraded-path fallback when federation is not configured. */
@@ -52,6 +60,7 @@ export function newSessionId(
     | "oncall"
     | "excellence"
     | "security"
+    | "deps"
     | "ghost"
     | "glossary"
     | "conflicts"

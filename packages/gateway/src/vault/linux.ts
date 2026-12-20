@@ -98,8 +98,25 @@ function spawnSecretTool(
     (child as unknown as EventEmitter).on("error", (err: Error) => {
       reject(err);
     });
+    // A secret-tool that exits before reading all of its stdin makes the write fail (EPIPE). Unheard, that error is
+    // thrown out of the stream and takes the process down. For a store it means the value was not taken whole, even if
+    // the tool then exits 0, so the call is refused; a read writes nothing, so there it means nothing. The error's own
+    // message never leaves here (it is replaced by a fixed one), and nothing here logs it. A value that fits the pipe
+    // buffer is accepted by the OS before the tool reads it: a tool that drops one is caught only by its exit code.
+    let writeFailed = false;
+    inStream.on("error", () => {
+      writeFailed = options.stdin !== undefined;
+    });
+    // `close` on the child does not wait for its stdin, so the write's outcome is awaited too (bounded, never a hang).
+    const stdinClosed = new Promise<void>((done) => {
+      inStream.once("close", () => done());
+      (child as unknown as EventEmitter).once("close", () => setTimeout(done, 1000).unref());
+    });
     (child as unknown as EventEmitter).on("close", (code: number | null) => {
-      resolve({ code, stdout, stderr });
+      void stdinClosed.then(() => {
+        if (writeFailed) reject(new Error("Vault operation failed"));
+        else resolve({ code, stdout, stderr });
+      });
     });
     if (options.stdin !== undefined) {
       inStream.write(options.stdin, "utf8");

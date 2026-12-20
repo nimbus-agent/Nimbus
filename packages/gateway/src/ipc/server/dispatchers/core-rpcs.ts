@@ -74,7 +74,10 @@ export async function tryDispatchLlmRpc(
  * desktop renderer relay and the editor included) would otherwise receive a ranked map of the
  * owner's exploitable weaknesses that only the caller asked for.
  */
-const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set(["agents.security"]);
+const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set([
+  "agents.security",
+  "agents.depsUpdate",
+]);
 
 export async function tryDispatchAgentsRpc(
   ctx: ServerCtx,
@@ -117,6 +120,8 @@ export async function tryDispatchAgentsRpc(
       ...(ctx.options.agentLatencyRecorder === undefined
         ? {}
         : { agentLatencyRecorder: ctx.options.agentLatencyRecorder }),
+      ...(ctx.options.depsRead === undefined ? {} : { depsRead: ctx.options.depsRead }),
+      ...(ctx.options.demo === true ? { demo: true } : {}),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

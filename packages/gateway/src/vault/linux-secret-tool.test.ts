@@ -37,6 +37,8 @@ const attr = (name) => {
 if (mode === "fail") {
   process.stderr.write("secret-tool: simulated failure\\n");
   process.exitCode = 3;
+} else if (mode === "exit0") {
+  process.exitCode = 0;
 } else if (cmd === "store") {
   const value = await Bun.stdin.text();
   store[attr("nimbus-key")] = { label: attr("--label"), value };
@@ -67,7 +69,7 @@ afterEach(() => {
 
 type FakeStore = Record<string, { label: string; value: string }>;
 
-function fakeSecretTool(mode: "ok" | "fail" = "ok"): {
+function fakeSecretTool(mode: "ok" | "fail" | "exit0" = "ok"): {
   command: SecretToolCommand;
   argvLog: () => string[][];
   store: () => FakeStore;
@@ -187,6 +189,19 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     // `clear` failing (e.g. the key is absent) is a no-op, not an error.
     await expect(vault.delete("ci.gamma")).resolves.toBeUndefined();
     expect(fake.argvLog().map((argv) => argv[0])).toEqual(["store", "lookup", "search", "clear"]);
+  });
+
+  test("a store that exits 0 without reading a value larger than the pipe buffer: set rejects", async () => {
+    const vault = new LinuxSecretToolVault(fakeSecretTool("exit0").command);
+    const big = "s".repeat(4 * 1024 * 1024);
+    const err = await vault.set("ci.big", big).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe("Vault operation failed");
+    // A read writes nothing to stdin, so the same early exit is not a write failure.
+    expect(await vault.get("ci.big")).toBe("");
   });
 
   test("an executable that cannot be spawned at all: set rejects, the rest degrade", async () => {

@@ -14,3 +14,13 @@ describe("agents.security over LAN", () => {
     }
   });
 });
+
+describe("agents.depsUpdate over LAN", () => {
+  test("is refused as a full-method entry, read-only peers and write peers alike", () => {
+    for (const writeAllowed of [true, false]) {
+      expect(() =>
+        checkLanMethodAllowed("agents.depsUpdate", { peerId: "p", writeAllowed }),
+      ).toThrow(/not callable over LAN/);
+    }
+  });
+});
