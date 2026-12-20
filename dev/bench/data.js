@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797772069462,
+  "lastUpdate": 1797772980737,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c5d015721130beb46ea8c29f0135dbb5a3330c40",
-          "message": "feat(eval): nimbus eval --installed compares every installed extension's local score with its registry's, behind one approval (#1824)\n\nPR 5 of 5 of `nimbus eval`. It closes Phase 9.5 project 5.\n\n`nimbus eval --installed [--threshold <n>] [--json]` evaluates every\nenabled installed extension behind ONE owner approval. It then compares\neach local score with the score the extension's source registry signed\nfor the same version. It exits 1 when any extension's score is more than\n`--threshold` points below the registry's (default 5). This is a\nCLI-only change: the gateway's `extension.eval`, `extension.list` and\n`registry.info` already did what this needs.\n\n## Behaviour\n- **Candidates.** Enabled, non-starter-pack rows from `extension.list`.\nThey are sent to `extension.eval` together in one call (at most 50,\notherwise `ERR_EVAL_TOO_MANY_EXTENSIONS`). The gateway asks once for\nevery extension that prepared. An extension without suites reports `no\neval suites` and never reaches the prompt. With no candidates, nothing\nis called and no prompt appears.\n- **Consent.** Exactly as for `--extension`: terminal-only. `--yes` and\nnon-TTY are refused before any connection.\n- **Comparison.** For each evaluated extension that has a source\nregistry, `registry.info { id, registry }` runs after the eval call and\nuses the EVALUATED version's signed `quality.score`. \"No registry score\"\ncarries its reason:\n  - local install;\n  - version not in the registry;\n  - not evaluated;\n  - invalid score;\n  - registry unreadable.\n\n  None of these affects the exit code. A denial reads no registry.\n- **Exit codes,** highest wins:\n- 2: an eval error, a usage error, a denial, an IPC failure, a bad\ngateway answer, or more than 50 extensions;\n  - 1: a regression;\n  - 0: otherwise.\n- **Output.** Text output is a table, `id version local registry delta\nstatus`. Third-party strings are control-stripped and kept to one line,\nand error detail goes to stderr. The summary reads `threshold N: k\nregression(s) in m compared`. `--json` prints exactly one document on\nevery path.\n\n## Honest state\nThe comparison needs a registry that publishes scores, and no live\nregistry does today. The official registry in nimbus-mcp-servers\npublishes through its own script rather than the registry action's\nworkflows, and its one extension has no eval suites. So every evaluated\nrow currently reports a reason for having no registry score. The docs\nsay this wherever they describe the comparison.\n\n## Verification\n- **Unit tests.** `eval-installed.test.ts` and `eval.test.ts`: 133 pass.\nCases cover the threshold boundary, versions that differ, malformed\nanswers, a short or reordered gateway answer, denial with no registry\nread, control-sequence injection, JSON documents, and exit precedence.\n- **End to end through a real gateway.** `eval-extension.e2e.test.ts`:\none prompt listing only the extension with suites, a real sandboxed\nscore of 71, `no eval suites` for the other extension, and a denial that\nstages nothing. Results: Windows 8 pass; Docker oven/bun:1.4 with\nbubblewrap 8 pass.\n- **Full run.** `registry-format`, github-actions, `gateway/src`,\n`cli/src` and scripts: 30282 pass. The 5 failures are the\nPowerShell-script tests that need `pwsh`, which also fail locally on\nmain. `gateway/test` and `cli/test`: 3227 pass, 0 fail. `typecheck`\npasses, `typecheck:tests` reports 0 new, and `preflight:fast`,\n`audit:doc-refs` and `audit:status-drift` pass.\n- **Review.** Antigravity reviewed the plan and spec delta first: 10\nfindings, all applied. Each task then had a task review, plus a\nwhole-branch review whose fixes are in f98909681.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus eval --installed` to evaluate enabled extensions in one\nowner-approved run, with support for JSON output and configurable\nregression thresholds.\n* Results compare local evaluation scores with published registry scores\nfor the same version when available. Runs support up to 50 extensions;\nerrors take precedence in the exit status.\n  * Registry-published scores are not currently available.\n* **Documentation**\n* Updated the CLI help, reference, architecture guide, roadmap,\nchangelog, and project status to describe installed-extension evaluation\nand its limits.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-30T09:29:58Z",
-          "tree_id": "5d6e98a1de23ec31099900abd6555e88fb847fbd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c5d015721130beb46ea8c29f0135dbb5a3330c40"
-        },
-        "date": 1793353053741,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 197.8357427000015,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 193.9754534500018,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 282.08037489999987,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "013c1cb4f0dbe7571371de1fdc0bf7409a657b32",
+          "message": "docs: sync status for Phase 9 closed and Phase 12 in progress; carry AppImage tool pinning into Phase 12 (#2445)\n\nBrings the status docs up to date and moves a leftover Phase 9\nbuild-hardening note into Phase 12.\n\n## Status sync\n- `docs/README.md`: Phase 9 ✅ (2026-12-13), Phase 11 deferred, Phase 12\nin progress; invariant count I1–I65; Bun 1.4+ badge; extensions reach\nthe model with `--model`; 19 built-in agents; the Homebrew cask and\nwinget lines no longer say \"from the first release after v12.6.0\".\n- `docs/architecture.md`: schema V116, the abridged HITL set's live size\n(210), the latest-migration line.\n- `docs/cli-reference.md`: two small wording updates.\n- `docs/roadmap.md`: Phase 12 row and the current build position say \"in\nprogress\"; the satellite version table moves to `nimbus-vscode` v0.32.0\nand `nimbus-web-clipper` v0.14.0.\n- `CLAUDE.md` / `GEMINI.md`: the status line says Phase 12 is in\nprogress instead of \"next is 12\".\n\n## Phase 9 leftover → Phase 12\nPhase 9's slice 1 notes left \"pin and verify linuxdeploy and NSIS\" for\nthe signing and hardening slice. That slice moved to Phase 12 on\n2026-12-13, but only its signing rows went with it, so this note was\nleft without a home. `release-desktop.yml` still lets `tauri build`\ndownload linuxdeploy and `linuxdeploy-plugin-appimage` with no pin or\nchecksum.\n\nThis adds a row for it under **Phase 12 § Carried in from Phase 9**, and\nthe old note now points there. Unlike the signing rows, this one needs\nnothing from the owner. NSIS needs no work: the Tauri CLI 2.12.6 bundler\nbinary carries fixed URLs for `nsis-3.13.zip` and `nsis_tauri_utils.dll`\nv0.5.3, each with a SHA-1 digest beside it.\n\n## Verification\n`bun run preflight:fast` passed (it includes `audit:doc-refs` and\n`audit:status-drift`).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated project status and roadmap to show Phase 12 in progress and\nPhase 11 deferred.\n* Revised the minimum Bun version and refreshed extension and desktop\ndistribution details, including planned desktop build-tool verification.\n  * Updated architecture and schema references through migration V116.\n* Refreshed CLI documentation for connector-write categories and\nbrief-type coverage, along with documented security-invariant and\nbuilt-in-agent counts.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T13:15:40Z",
+          "tree_id": "10f69097115b4c4edacff46b7cc9018c14328c7a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/013c1cb4f0dbe7571371de1fdc0bf7409a657b32"
+        },
+        "date": 1797772976519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.81125730000204,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.73940559999792,
             "unit": "ms"
           }
         ]
