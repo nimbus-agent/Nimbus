@@ -2,6 +2,9 @@
 // pass alerted on since the last good briefing, each labelled with the team that owns its repository. Built in, over
 // the stored markers: nothing is scored, fetched or sent at delivery (D45), so "routed to the team" means labelled and
 // grouped by it, never delivered to it.
+//
+// Stated bound: the cutoff is the newest ok `briefing_run`; after a gap longer than briefing run retention
+// (`pruneRuns`) no such row remains, the cutoff is null, and every still-open alerted PR is shown again.
 
 import type { Database } from "bun:sqlite";
 import { canonicalOwner } from "../../servicecatalog/owner-ref.ts";
@@ -101,7 +104,7 @@ export function depsSection(ctx: Ctx): SectionOut {
     return notConnected("deps", "Risky dependency PRs");
   const { db, nowMs } = ctx.input;
   const alerted = listAlertedOpenDepsPrs(db, lastOkBriefingFiredAt(db, nowMs));
-  const views = buildServiceViews(db);
+  const views = alerted.length === 0 ? [] : buildServiceViews(db);
   const shown: Listed[] = alerted
     .slice(0, DEPS_SECTION_CAP)
     .map((pr) => ({ pr, teams: owningTeams(views, pr.repo) }))

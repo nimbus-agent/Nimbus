@@ -1,13 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
+import { dayRange } from "../../briefing/briefing-day.ts";
 import { createBriefingStore } from "../../briefing/briefing-store.ts";
 import { dbRun } from "../../db/write.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
 import { markSynced } from "../../testing/briefing-fixtures.ts";
 import { bump, freshDb, NOW, pr } from "./__fixtures__/deps-seed.ts";
 import { buildMorningBriefing } from "./briefing-build.ts";
+import { depsSection, lastOkBriefingFiredAt } from "./briefing-deps-section.ts";
 import { renderBriefing } from "./briefing-render.ts";
+import type { Ctx } from "./briefing-section-kit.ts";
 import type { BriefingBrief, BriefingBuildInput, RowPart } from "./briefing-types.ts";
 import { upsertDepsWatchMarker } from "./deps-watch-store.ts";
 
@@ -124,6 +126,8 @@ describe("the deps section", () => {
     const b = buildMorningBriefing(input());
     const s = section(b);
     expect(s.rows).toHaveLength(10);
+    expect(rowText(s.rows[0] ?? [])).toContain("group:default/alpha");
+    expect(rowText(s.rows[9] ?? [])).toContain("group:default/zebra");
     expect(s.rows.some((r) => rowText(r).includes("group:default/zebra"))).toBe(true);
     expect(s.rows.some((r) => rowText(r).includes("score 0.61"))).toBe(false);
     expect(s.notes).toEqual(["1 more open bump PRs scored above the threshold"]);
@@ -161,7 +165,7 @@ describe("the deps section", () => {
     expect(section(buildMorningBriefing(input())).rows).toHaveLength(1);
   });
 
-  test("no connected github source: not connected block, no count", () => {
+  test("an automatic section with no connected source is left out of the brief", () => {
     dbRun(db, "DELETE FROM sync_state", []);
     const b = buildMorningBriefing({ ...input(), sections: ["deps"] });
     expect(b.sections.some((s) => s.section === "deps")).toBe(false);
@@ -178,18 +182,84 @@ describe("the deps section", () => {
       pkg: "pkg`](http://e.example)",
     });
     const md = renderBriefing(buildMorningBriefing(input()));
-    // Every bracket of hostile text is backslash-escaped, so none opens a link; the only live link is the PR's own.
+    // Every bracket of hostile text is backslash-escaped, so none opens a link; the only live link is
+    // the PR's own.
     expect(md).not.toMatch(/(?<!\\)\]\((?!https:\/\/github\.com\/acme\/pay\/pull\/1\))/);
     expect(md).not.toContain("\u202E");
     expect(md).toContain("](https://github.com/acme/pay/pull/1)");
     expect(md).toContain("`nimbus deps update pkg");
+    // The hostile owner is shown, with its brackets and backtick neutralised.
+    expect(md).toContain("group:default/\\[x\\](http://e.example)");
+  });
+
+  test("the builder called directly with no connected source returns the not-connected block", () => {
+    dbRun(db, "DELETE FROM sync_state", []);
+    const ctx: Ctx = { input: input(), day: dayRange(NOW, "UTC"), gaps: [], freshness: [] };
+    const out = depsSection(ctx);
+    expect(out.block.emptyText).toContain("No source is connected");
+    expect(out.counts).toEqual({});
+    expect(ctx.gaps).toHaveLength(1);
+  });
+
+  test("a marker with no summary still lists, with no package hint; two teamless PRs keep score order", () => {
+    for (const [id, n, score] of [
+      ["s1", 1, 0.7],
+      ["s2", 2, 0.9],
+    ] as const) {
+      pr(db, { id, repo: "", number: n, title: `T${id}`, bumps: [bump()] });
+      upsertDepsWatchMarker(db, {
+        itemId: itemPrimaryKey("github", id),
+        toKey: "k",
+        evaluatedAtMs: NOW - 1000,
+        score,
+        alerted: true,
+        firstRun: false,
+        summary: null,
+      });
+    }
+    const rows = section(buildMorningBriefing(input())).rows.map(rowText);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Ts2");
+    expect(rows[1]).toContain("Ts1");
+    for (const r of rows) {
+      expect(r).toContain("no owning team");
+      expect(r).not.toContain("nimbus deps update");
+    }
+  });
+
+  test("a summary with packages but no factors has no factor text; no packages means no hint", () => {
+    pr(db, { id: "e", repo: "acme/pay", number: 5, bumps: [bump()] });
+    upsertDepsWatchMarker(db, {
+      itemId: itemPrimaryKey("github", "e"),
+      toKey: "k",
+      evaluatedAtMs: NOW - 1000,
+      score: 0.8,
+      alerted: true,
+      firstRun: false,
+      summary: { packages: [], factors: [] },
+    });
+    const rows = section(buildMorningBriefing(input())).rows.map(rowText);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/score 0\.80 - no owning team$/);
+  });
+
+  test("lastOkBriefingFiredAt is null with no briefing run", () => {
+    expect(lastOkBriefingFiredAt(db, NOW)).toBeNull();
   });
 
   test("a stored counts row without riskyDepPrs reads it as 0", () => {
     const store = createBriefingStore(db);
     const id = store.insertRun({ firedAt: 1, firedBy: "manual", status: "ok", headline: "a" });
-    const legacy =
-      '{"meetings":1,"onCallShifts":0,"incidents":2,"reviews":0,"ticketsDue":0,"unreadMail":0,"unreadChat":0,"staleFlags":3}';
+    const legacy = JSON.stringify({
+      meetings: 1,
+      onCallShifts: 0,
+      incidents: 2,
+      reviews: 0,
+      ticketsDue: 0,
+      unreadMail: 0,
+      unreadChat: 0,
+      staleFlags: 3,
+    });
     db.run("UPDATE briefing_run SET counts_json = ? WHERE id = ?", [legacy, id]);
     expect(store.get(id)?.counts?.riskyDepPrs).toBe(0);
     expect(store.get(id)?.counts?.staleFlags).toBe(3);

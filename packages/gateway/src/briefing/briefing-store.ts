@@ -100,8 +100,8 @@ function parseCounts(json: string | null): BriefingCounts | null {
   const out: Record<string, number> = {};
   for (const k of COUNT_KEYS) {
     const v = rec[k];
-    // A row written before `staleFlags` (Phase 8 S2a) or `riskyDepPrs` (Phase 12) existed reads it as 0. Every other missing key
-    // still rejects the row, and a present non-finite value always does.
+    // A row written before `staleFlags` (Phase 8 S2a) or `riskyDepPrs` (Phase 12) existed reads it
+    // as 0. Every other missing key still rejects the row, and a present non-finite value always does.
     if (v === undefined && LATER_COUNT_KEYS.has(k)) {
       out[k] = 0;
       continue;
