@@ -30,23 +30,19 @@ function rows(keys: readonly string[], days: number, totalCost = 10): unknown[] 
   const out: unknown[] = [];
   for (const key of keys) {
     for (let d = days; d >= 1; d -= 1) {
+      // The 0.27 connectors' cost-kit row (shared/cost-kit.ts).
       out.push({
         date: dayString(-d),
-        key,
-        name: key,
-        start: `${dayString(-d)}T00:00:00Z`,
-        end: `${dayString(-d + 1)}T00:00:00Z`,
-        minutes: 1440,
-        properties: { namespace: key },
-        cpuCost: 1,
-        ramCost: 1,
-        gpuCost: 0,
-        pvCost: 0,
-        networkCost: 0,
-        loadBalancerCost: 0,
-        sharedCost: 0,
-        externalCost: 0,
-        totalCost,
+        amount: totalCost,
+        currency: null,
+        groups: [{ name: "namespace", value: key }],
+        breakdown: { cpuCost: 1, ramCost: 1 },
+        usage: { minutes: 1440 },
+        attributes: {
+          namespace: key,
+          start: `${dayString(-d)}T00:00:00Z`,
+          end: `${dayString(-d + 1)}T00:00:00Z`,
+        },
       });
     }
   }
@@ -187,9 +183,24 @@ for (const service of ["opencost", "kubecost"] as const) {
       const bad = [
         null,
         "x",
-        { date: "yesterday", key: "a", totalCost: 1 },
-        { date: dayString(-1), key: "", totalCost: 1 },
-        { date: dayString(-1), key: "a", totalCost: "9" },
+        {
+          date: "yesterday",
+          amount: 1,
+          currency: null,
+          groups: [{ name: "namespace", value: "a" }],
+        },
+        {
+          date: dayString(-1),
+          amount: 1,
+          currency: null,
+          groups: [{ name: "namespace", value: "" }],
+        },
+        {
+          date: dayString(-1),
+          amount: "9",
+          currency: null,
+          groups: [{ name: "namespace", value: "a" }],
+        },
       ];
       fakeSession([[...bad, ...rows(["ok"], 1)]]);
       const { db, ctx } = setup(service);

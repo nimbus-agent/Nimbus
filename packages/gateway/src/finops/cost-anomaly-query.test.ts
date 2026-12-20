@@ -1,7 +1,9 @@
 // Rows are written by the REAL mapper, rollup and upsert, never hand-built (spec section 5.1).
+
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { costAllocationItem, mapVantageCostRow } from "../connectors/vantage-cost-mapping.ts";
+import { mapRawVantageCostRow } from "../connectors/cost-kit-test-helpers.ts";
+import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
@@ -46,7 +48,7 @@ function index(db: Database, specs: readonly Spec[], syncedAt = SYNCED): void {
     });
   }
   const points = rows
-    .map((r) => mapVantageCostRow(r, CTX))
+    .map((r) => mapRawVantageCostRow(r, CTX))
     .filter((p): p is CostPoint => p !== null);
   const rolled = rollUpCostPoints(points, {
     service: "vantage",

@@ -5,28 +5,19 @@ import {
   type RolledCostRow,
   seriesHashOf,
   seriesKeyOf,
-  startOfUtcDay,
   utcDateString,
 } from "../finops/cost-item-contract.ts";
+import { readCostKitRow } from "./cost-kit-row.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
-import {
-  VANTAGE_UNTAGGED,
-  type VantageTagDims,
-  vantageTagDimensions,
-} from "./vantage-cost-tags.ts";
 
 const SERVICE = "vantage";
 const TITLE_MAX = 200;
 const VALUE_MAX = 200;
 const NUMERIC_CHARS = /^[-+.\deE]+$/;
 
-/**
- * Fields of a vendor cost row that are measurements or dates, never dimensions. Anything else that
- * holds a non-empty string is a dimension (the documented example row has provider, account_id and
- * service). A field ending in `_cost` or `_amount` is a measurement sibling (`total_cost`).
- */
-const METRIC_FIELDS: ReadonlySet<string> = new Set(["accrued_at", "amount", "currency"]);
+/** The series value of a `tag:<key>` grouping on a row that does not carry that tag. */
+export const VANTAGE_UNTAGGED = "__untagged__";
 
 const KIND_BY_FIELD: Readonly<Record<string, CostDimensionKind>> = {
   account_id: "account",
@@ -38,10 +29,8 @@ const KIND_BY_FIELD: Readonly<Record<string, CostDimensionKind>> = {
 };
 
 export interface VantageCostMapContext {
-  /** The cost-report token, or "default". */
+  /** The cost-report token, `ws_<workspace>`, or "default". */
   readonly scopeId: string;
-  /** `vantage.group_by`, in order; the order of dimension names in the series. */
-  readonly groupBy: readonly string[];
 }
 
 export interface VantageMappingContext {
@@ -49,10 +38,6 @@ export interface VantageMappingContext {
 }
 
 export type VantageMappedRow = MappedRow<"vantage", "cost_allocation" | "cost_recommendation">;
-
-function isMetricField(name: string): boolean {
-  return METRIC_FIELDS.has(name) || name.endsWith("_cost") || name.endsWith("_amount");
-}
 
 /** A finite JSON number, or a numeric string; anything else is null. */
 function numberOrNumericString(v: unknown): number | null {
@@ -68,14 +53,6 @@ function numberOrNumericString(v: unknown): number | null {
   return null;
 }
 
-function dayOf(v: unknown): number | null {
-  if (typeof v !== "string") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? startOfUtcDay(ms) : null;
-}
-
 function escapeValue(v: string): string {
   return v.replaceAll("%", "%25").replaceAll("/", "%2F");
 }
@@ -89,12 +66,6 @@ export function boundedValue(v: string): string {
   return `${v.slice(0, VALUE_MAX - 7)}…${suffix}`;
 }
 
-/** Code-unit order: deterministic on every machine, unlike a locale compare. */
-function compareNames(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 /**
  * A requested tag's value as it appears in the series: a missing tag is {@link VANTAGE_UNTAGGED}
  * unescaped, and a literal value equal to it is written `%5F_untagged__` (a real `%` is always
@@ -105,24 +76,6 @@ function tagValue(v: string | null): string {
   return v === VANTAGE_UNTAGGED ? `%5F${VANTAGE_UNTAGGED.slice(1)}` : escapeValue(v);
 }
 
-function dimensionNames(
-  row: Record<string, unknown>,
-  groupBy: readonly string[],
-  tagDims: VantageTagDims,
-): string[] {
-  const present = (name: string): boolean => {
-    if (Object.hasOwn(tagDims, name)) return true;
-    const v = row[name];
-    // A `tag:` field is a dimension whatever its key ends in (`tag:team_cost` is not a metric).
-    return typeof v === "string" && v !== "" && (name.startsWith("tag:") || !isMetricField(name));
-  };
-  const ordered = groupBy.filter((name, i) => present(name) && groupBy.indexOf(name) === i);
-  const rest = Object.keys(row)
-    .filter((name) => present(name) && !ordered.includes(name))
-    .sort(compareNames);
-  return [...ordered, ...rest];
-}
-
 function kindAndKey(name: string): { kind: CostDimensionKind; key: string | null } {
   if (name.startsWith("tag:")) {
     return { kind: "tag", key: name.slice(4) };
@@ -131,62 +84,46 @@ function kindAndKey(name: string): { kind: CostDimensionKind; key: string | null
 }
 
 /**
- * One vendor cost row to a {@link CostPoint}, or null when it cannot be one (not an object, no
- * usable day, no finite amount). Nothing about a dropped row is logged by value.
+ * One row of `vantage_cost_list` (the connectors' cost-kit row) to a {@link CostPoint}, or null when
+ * it cannot be one (not a readable row: no real day, no finite amount, a non-tag group without a
+ * value). The connector has already selected and ordered the dimensions exactly as this mapper did
+ * from the raw Vantage row before 0.27 (`cost-shape-identity.test.ts`); here each value is escaped,
+ * a missing tag becomes {@link VANTAGE_UNTAGGED}, and the whole is bounded. Nothing about a dropped
+ * row is logged by value.
  */
 export function mapVantageCostRow(raw: unknown, ctx: VantageCostMapContext): CostPoint | null {
-  const row = asRecord(raw);
-  if (row === undefined) {
+  const row = readCostKitRow(raw);
+  if (row === null) {
     return null;
   }
-  const dayMs = dayOf(row["accrued_at"]);
-  const amount = numberOrNumericString(row["amount"]);
-  if (dayMs === null || amount === null) {
-    return null;
-  }
-  const rawCurrency = stringField(row, "currency");
-  const currency =
-    rawCurrency !== undefined && /^[A-Za-z]{3}$/.test(rawCurrency) ? rawCurrency : null;
-  // Each `tag:<key>` that `vantage.group_by` names becomes a field of its own, read from `tags`
-  // (vantage-cost-tags.ts); the raw `tag` / `tags` then stop being candidates, so `tag` is never a
-  // second dimension. With no such key nothing changes (FO2's series identities stand).
-  const { dims: tagDims, consumed } = vantageTagDimensions(row, ctx.groupBy);
-  const fields: Record<string, unknown> = Object.fromEntries(
-    Object.entries({ ...row, ...tagDims }).filter(
-      ([name]) => !consumed || (name !== "tag" && name !== "tags"),
-    ),
-  );
-  const names = dimensionNames(fields, ctx.groupBy, tagDims);
-  const first = names[0];
+  const first = row.groups[0];
   const { kind, key } =
-    first === undefined ? { kind: "other" as const, key: null } : kindAndKey(first);
+    first === undefined ? { kind: "other" as const, key: null } : kindAndKey(first.name);
   const value =
     first === undefined
       ? "total"
       : boundedValue(
-          names
-            .map((n) =>
-              Object.hasOwn(tagDims, n)
-                ? tagValue(tagDims[n] ?? null)
-                : escapeValue(String(fields[n])),
+          row.groups
+            .map((g) =>
+              g.name.startsWith("tag:") ? tagValue(g.value) : escapeValue(g.value ?? ""),
             )
             .join(" / "),
         );
-  const provider = stringField(row, "provider");
-  const service = stringField(row, "service");
+  const provider = row.groups.find((g) => g.name === "provider")?.value ?? null;
+  const service = row.groups.find((g) => g.name === "service")?.value ?? null;
   return {
     scopeId: ctx.scopeId,
     dimensionKind: kind,
     dimensionKey: key,
     dimensionValue: value,
-    groupings: names,
+    groupings: row.groups.map((g) => g.name),
     seriesKey: seriesKeyOf(SERVICE, ctx.scopeId, kind, key, value),
     seriesHash: seriesHashOf(kind, key, value),
-    dayMs,
-    amount,
-    currency,
-    provider: provider !== undefined && provider !== "" ? provider : null,
-    cloudService: service !== undefined && service !== "" ? service : null,
+    dayMs: row.dayMs,
+    amount: row.amount,
+    currency: row.currency,
+    provider,
+    cloudService: service,
   };
 }
 
@@ -244,7 +181,10 @@ function isoMsOrNull(v: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** One vendor recommendation to an index row; the id is the vendor token. Null when it has none. */
+/**
+ * One row of `vantage_recommendation_list` (the connectors' cost-kit recommendation) to an index row;
+ * the id is Vantage's token, which the connector carries verbatim as `id`. Null when it has none.
+ */
 export function mapVantageRecommendationToItem(
   raw: unknown,
   ctx: VantageMappingContext,
@@ -253,7 +193,7 @@ export function mapVantageRecommendationToItem(
   if (row === undefined) {
     return null;
   }
-  const token = textOrNull(row, "token");
+  const token = textOrNull(row, "id");
   if (token === null) {
     return null;
   }
@@ -262,8 +202,10 @@ export function mapVantageRecommendationToItem(
     0,
     TITLE_MAX,
   );
-  const createdAtMs = isoMsOrNull(row["created_at"]);
-  const resources = row["resources_affected_count"];
+  const createdAtMs = isoMsOrNull(row["createdAt"]);
+  const resources = row["resourcesAffected"];
+  const saving = asRecord(row["saving"]);
+  const monthly = saving?.["period"] === "month" ? numberOrNumericString(saving["amount"]) : null;
   return {
     service: "vantage",
     type: "cost_recommendation",
@@ -278,13 +220,13 @@ export function mapVantageRecommendationToItem(
       category: textOrNull(row, "category"),
       provider: textOrNull(row, "provider"),
       cloudService: textOrNull(row, "service"),
-      providerAccountId: textOrNull(row, "provider_account_id"),
-      estimatedMonthlySavings: numberOrNumericString(row["potential_savings"]),
-      currency: textOrNull(row, "currency_code"),
+      providerAccountId: textOrNull(row, "accountId"),
+      estimatedMonthlySavings: monthly,
+      currency: saving === undefined ? null : textOrNull(saving, "currency"),
       resourcesAffected:
         typeof resources === "number" && Number.isFinite(resources) ? resources : null,
       createdAtMs,
-      documentationUrl: textOrNull(row, "documentation_url"),
+      documentationUrl: textOrNull(row, "documentationUrl"),
     },
     syncedAt: ctx.syncedAt,
   };

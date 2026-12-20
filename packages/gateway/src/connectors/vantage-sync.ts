@@ -97,7 +97,7 @@ export function createVantageSyncable(options: VantageSyncableOptions = {}): Syn
     index(ctx, drained, syncedAt, prepared) {
       const costRows = drained.costs;
       const points = costRows.flatMap((raw) => {
-        const point = mapVantageCostRow(raw, prepared);
+        const point = mapVantageCostRow(raw, { scopeId: prepared.scopeId });
         return point === null ? [] : [point];
       });
       if (points.length < costRows.length) {
