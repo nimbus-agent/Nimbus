@@ -332,7 +332,7 @@ describe("reserved sections and synthesis (I31, U9)", () => {
     for (let i = 0; i < lines.length; i++) {
       const kept = lines.filter((_, j) => j !== i);
       const md = [...head, ...kept, "## Verdict", "Fine.", ...blocks].join("\n\n");
-      expect(contractViolations(brief, md).length).toBe(1);
+      expect(contractViolations(brief, md)).toHaveLength(1);
     }
     const all = [...head, ...lines, "## Verdict", "Fine.", ...blocks].join("\n\n");
     expect(contractViolations(brief, all)).toEqual([]);

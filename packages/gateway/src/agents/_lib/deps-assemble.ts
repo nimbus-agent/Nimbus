@@ -7,7 +7,9 @@
  * whatever is left and applies its own per-read deadline (U4). This module makes no network call itself: the upstream
  * step is an injected function (the handler binds it to `readUpstreamIssues` and the deps-read slot).
  */
+
 import type { Database } from "bun:sqlite";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 
 import { type DepsPrScan, type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
 import { memoDepsReaders } from "./deps-readers-memo.ts";
@@ -224,7 +226,7 @@ export async function assembleDepsUpdateWith(
       service: sel.service,
       matched: sel.matched,
       assessed: prs.length,
-      repos: [...new Set(prs.map((p) => p.repo))].sort(),
+      repos: [...new Set(prs.map((p) => p.repo))].sort(codeUnitCompare),
     },
     prs,
     gaps: dedupe([...run.gaps, ...upstreamGaps(outcomes)]),

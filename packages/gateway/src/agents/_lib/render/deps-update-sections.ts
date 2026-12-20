@@ -142,7 +142,8 @@ function pastIncidents(p: DepsPastBump): string {
 
 function pastReverts(p: DepsPastBump): string {
   if (p.reverts.length > 0) {
-    return `reverted by ${p.reverts.map((r) => `#${String(r.number)}`).join(", ")}`;
+    const refs = p.reverts.map((r) => `#${String(r.number)}`).join(", ");
+    return `reverted by ${refs}`;
   }
   return p.revertsComplete ? "no revert indexed" : "reverts not known";
 }
@@ -195,7 +196,7 @@ export function bumpLines(b: DepsBumpAssessment, repo: string): string[] {
   const from = bump.from === null ? "?" : depsPlain(bump.from, VERSION_MAX);
   const to = depsPlain(bump.to, VERSION_MAX);
   const eco = bump.ecosystem === null ? "ecosystem unknown" : depsPlain(bump.ecosystem, 24);
-  const jump = b.jump === null ? "jump unknown" : b.jump;
+  const jump = b.jump ?? "jump unknown";
   const manifest = bump.manifestPath === null ? "" : ` · ${depsPlain(bump.manifestPath, PATH_MAX)}`;
   return [
     `  - **${depsPlain(bump.package, 120)}** ${from} → ${to} (${eco}, ${jump})${manifest} · ${scoreText(b.risk.score)}`,

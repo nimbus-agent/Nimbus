@@ -103,7 +103,7 @@ describe("§2/§3 per member (scanners can disagree)", () => {
     finding(db, { id: "a", cve: "CVE-2026-9", version: "4.17.10", fix: "4.17.11" });
     finding(db, { id: "b", cve: "CVE-2026-9", version: "4.17.20", fix: "4.17.21" });
     const g = groups(db);
-    expect(g.length).toBe(1);
+    expect(g).toHaveLength(1);
     const s = fixesSection(g, b(), "acme/pay");
     expect(
       s.status === "matched" && s.fixed.map((f) => [f.packageVersion, f.fixedVersion]),

@@ -45,8 +45,8 @@ interface Scheme<T> {
 }
 
 /** One character class, one quantifier: linear. */
-const SEMVER_CHARS = /^[0-9][0-9A-Za-z.+-]*$/;
-const DIGITS_ONLY = /^[0-9]+$/;
+const SEMVER_CHARS = /^\d[0-9A-Za-z.+-]*$/;
+const DIGITS_ONLY = /^\d+$/;
 const GO_INCOMPATIBLE = "+incompatible";
 
 /**

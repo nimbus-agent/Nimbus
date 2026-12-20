@@ -17,7 +17,7 @@ import { renderDepsUpdate } from "./deps-update.ts";
 
 const HOSTILE = [
   "x\n## Injected\r\n# Title",
-  "‮⁦bidi⁩​",
+  "\u202E\u2066bidi\u2069\u200B",
   "[a](javascript:alert(1)) ](javascript:x) \\](javascript:y)",
   "`code` ``x``",
   "<script>alert(1)</script> <img src=x onerror=y> &#8238; &lt;",
@@ -178,7 +178,7 @@ describe("hostile strings in every untrusted field", () => {
     const one = (brief: DepsUpdateBrief) => {
       const md = renderDepsUpdate(brief);
       expect(md).not.toContain("\n## Injected");
-      expect(md).not.toContain("‮");
+      expect(md).not.toContain("\u202E");
       expect(md).not.toMatch(/(?<!\\)<script/);
       expect(md).not.toContain("y".repeat(200));
     };

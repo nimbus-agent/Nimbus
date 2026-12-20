@@ -7,8 +7,10 @@
  * repo, opened within 7 days after the merge), not file-level; past-bump CI is matched by branch only and is shown,
  * never scored. Every capped read that overflowed marks its data partial, and partial data never yields a "none".
  */
+
 import { normalizePackage } from "../../security/findings/normalize.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type {
   DepsCapped,
   DepsCiRun,
@@ -31,7 +33,7 @@ import {
   type DepsPrRow,
 } from "./deps-types.ts";
 
-const REVERT_SUFFIX = /^ \(#[0-9]+\)$/;
+const REVERT_SUFFIX = /^ \(#\d+\)$/;
 
 /** `candidate` is exactly `Revert "<bumpTitle>"`, optionally followed by ` (#<digits>)`. No substring match. */
 export function isRevertTitle(candidate: string, bumpTitle: string): boolean {
@@ -54,9 +56,8 @@ export function ciSummary(read: DepsCapped<DepsCiRun>): DepsCiSummary {
   if (states.length === 0) return { state: "unknown", runs: 0, complete };
   let state: DepsCiSummary["state"] = "unknown";
   if (states.includes("failure")) state = "failure";
-  else if (!complete) state = "unknown";
-  else if (states.includes("running")) state = "running";
-  else if (states.every((s) => s === "success")) state = "success";
+  else if (complete && states.includes("running")) state = "running";
+  else if (complete && states.every((s) => s === "success")) state = "success";
   return { state, runs: states.length, complete };
 }
 
@@ -114,7 +115,7 @@ function owningServices(views: readonly ServiceView[], repo: string): string[] {
   return views
     .filter((v) => v.repos.some((r) => r.toLowerCase() === urn))
     .map((v) => v.id)
-    .sort();
+    .sort(codeUnitCompare);
 }
 
 interface PastContext {

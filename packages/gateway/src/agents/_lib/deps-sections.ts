@@ -7,6 +7,7 @@
 import type { FindingGroup } from "../../security/findings/finding-query.ts";
 import { normalizePackage } from "../../security/findings/normalize.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type { DepsCodeImport, DepsReaders } from "./deps-queries.ts";
 import {
   DEPS_GAP_REASONS,
@@ -89,6 +90,21 @@ export function resolveDepsService(
     : { ok: true, view: found };
 }
 
+type PrVerdict = "keep" | "skip" | "unreadable" | "unparsed";
+
+/** Whether one open bot PR is in scope: unreadable, out of the service's repos, unparsed, or kept by `<pkg>`. */
+function classifyScopePr(
+  p: DepsPrRow,
+  repos: ReadonlySet<string> | null,
+  pkg: string | undefined,
+): PrVerdict {
+  if (p.repo === "" || p.number === 0) return "unreadable";
+  if (repos !== null && !repos.has(`github:${p.repo}`.toLowerCase())) return "skip";
+  if (p.kind === "maintenance") return pkg === undefined ? "keep" : "skip";
+  if (p.bumps === null || p.bumps.length === 0) return "unparsed";
+  return pkg === undefined || p.bumps.some((bmp) => bumpMatchesPkg(bmp, pkg)) ? "keep" : "skip";
+}
+
 /** Open bot PRs in scope: the `<pkg>` and `--service` filters apply BEFORE the {@link DEPS_PR_CAP} cap. */
 export function selectDepsScope(
   readers: DepsReaders,
@@ -109,20 +125,10 @@ export function selectDepsScope(
   const kept: DepsPrRow[] = [];
   let unreadable = 0;
   for (const p of scan.rows) {
-    if (p.repo === "" || p.number === 0) {
-      unreadable += 1;
-      continue;
-    }
-    if (repos !== null && !repos.has(`github:${p.repo}`.toLowerCase())) continue;
-    if (p.kind === "maintenance") {
-      if (pkg === undefined) kept.push(p);
-      continue;
-    }
-    if (p.bumps === null || p.bumps.length === 0) {
-      gaps.push(depsGap("pr_unparsed", prSubject(p)));
-      continue;
-    }
-    if (pkg === undefined || p.bumps.some((bmp) => bumpMatchesPkg(bmp, pkg))) kept.push(p);
+    const verdict = classifyScopePr(p, repos, pkg);
+    if (verdict === "keep") kept.push(p);
+    else if (verdict === "unreadable") unreadable += 1;
+    else if (verdict === "unparsed") gaps.push(depsGap("pr_unparsed", prSubject(p)));
   }
   if (unreadable > 0) gaps.push(depsGap("pr_unreadable", null, unreadable));
   if (kept.length > DEPS_PR_CAP) gaps.push(depsGap("pr_cap", null, kept.length - DEPS_PR_CAP));
@@ -137,7 +143,7 @@ export function selectDepsScope(
 
 // ---- §1 Your code that uses it --------------------------------------------------------------------------------------
 
-const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const cmp = codeUnitCompare;
 
 const pipName = (s: string): string => s.toLowerCase().replaceAll(/[-_.]+/g, "-");
 
@@ -321,6 +327,34 @@ function fixVerdict(eco: string, at: readonly Member[], from: string, to: string
   return { kind: "not_fixed", fix: listed };
 }
 
+/** The findings on one repository at `from`, split by whether the bump fixes them, and the count not comparable. */
+function splitFixes(
+  groups: readonly FindingGroup[],
+  key: string,
+  b: {
+    readonly ecosystem: string;
+    readonly from: string;
+    readonly to: string;
+    readonly repoUrn: string;
+  },
+): { fixed: DepsFindingRef[]; notFixed: DepsFindingRef[]; notComparable: number } {
+  const fixed: DepsFindingRef[] = [];
+  const notFixed: DepsFindingRef[] = [];
+  let notComparable = 0;
+  for (const { group, members } of groupsOf(groups, key)) {
+    if (group.effectiveRepoUrn !== b.repoUrn) continue;
+    const { at, unreadable } = membersAt(b.ecosystem, members, b.from);
+    if (at.length === 0) {
+      if (unreadable) notComparable += 1;
+      continue;
+    }
+    const v = fixVerdict(b.ecosystem, at, b.from, b.to);
+    if (v.kind === "not_comparable") notComparable += 1;
+    else (v.kind === "fixed" ? fixed : notFixed).push(refOf(group, at[0], v.fix));
+  }
+  return { fixed, notFixed, notComparable };
+}
+
 /**
  * Open findings on the PR's repo at `from`, split by whether the bump reaches a listed fix (U5's comma-list rule).
  * A null ecosystem or `from` is `not_matched`; an unreadable version is counted, never classified. A group none of
@@ -335,21 +369,12 @@ export function fixesSection(
   if (bump.from === null) return { status: "not_matched", why: "from_unknown" };
   const key = normalizePackage(bump.ecosystem, bump.package);
   if (key === null) return { status: "not_matched", why: "ecosystem_unknown" };
-  const repoUrn = `github:${prRepo}`.toLowerCase();
-  const fixed: DepsFindingRef[] = [];
-  const notFixed: DepsFindingRef[] = [];
-  let notComparable = 0;
-  for (const { group, members } of groupsOf(groups, key)) {
-    if (group.effectiveRepoUrn !== repoUrn) continue;
-    const { at, unreadable } = membersAt(bump.ecosystem, members, bump.from);
-    if (at.length === 0) {
-      if (unreadable) notComparable += 1;
-      continue;
-    }
-    const v = fixVerdict(bump.ecosystem, at, bump.from, bump.to);
-    if (v.kind === "not_comparable") notComparable += 1;
-    else (v.kind === "fixed" ? fixed : notFixed).push(refOf(group, at[0], v.fix));
-  }
+  const { fixed, notFixed, notComparable } = splitFixes(groups, key, {
+    ecosystem: bump.ecosystem,
+    from: bump.from,
+    to: bump.to,
+    repoUrn: `github:${prRepo}`.toLowerCase(),
+  });
   const fromComparable = compareVersions(bump.ecosystem, bump.from, bump.from) !== null;
   // The finding read itself (`listFindingGroups`) is uncapped, so only comparability can leave it incomplete.
   return {

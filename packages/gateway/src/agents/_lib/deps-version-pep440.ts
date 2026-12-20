@@ -59,7 +59,9 @@ function normaliseDigits(d: string): string {
 }
 
 /** Numeric comparison of two normalised digit strings. */
-export function compareDigits(a: string, b: string): -1 | 0 | 1 {
+export type Ordering = -1 | 0 | 1;
+
+export function compareDigits(a: string, b: string): Ordering {
   if (a.length !== b.length) return a.length < b.length ? -1 : 1;
   if (a === b) return 0;
   return a < b ? -1 : 1;
@@ -152,7 +154,7 @@ export function parsePep440(raw: string): Pep440Version | null {
   return { epoch, release, pre, post, dev };
 }
 
-function compareRelease(a: readonly string[], b: readonly string[]): -1 | 0 | 1 {
+function compareRelease(a: readonly string[], b: readonly string[]): Ordering {
   const n = Math.max(a.length, b.length);
   for (let k = 0; k < n; k++) {
     const c = compareDigits(a[k] ?? "0", b[k] ?? "0");
@@ -162,12 +164,12 @@ function compareRelease(a: readonly string[], b: readonly string[]): -1 | 0 | 1 
 }
 
 /** -1: before every pre (dev-only release); 0: has a pre; 1: after every pre. */
-function preTier(v: Pep440Version): -1 | 0 | 1 {
+function preTier(v: Pep440Version): Ordering {
   if (v.pre !== null) return 0;
   return v.post === null && v.dev !== null ? -1 : 1;
 }
 
-function comparePre(a: Pep440Version, b: Pep440Version): -1 | 0 | 1 {
+function comparePre(a: Pep440Version, b: Pep440Version): Ordering {
   const ta = preTier(a);
   const tb = preTier(b);
   if (ta !== tb) return ta < tb ? -1 : 1;
@@ -177,14 +179,14 @@ function comparePre(a: Pep440Version, b: Pep440Version): -1 | 0 | 1 {
 }
 
 /** `missing` is the side a null sorts to: -1 before every value, 1 after. */
-function compareOptional(a: string | null, b: string | null, missing: -1 | 1): -1 | 0 | 1 {
+function compareOptional(a: string | null, b: string | null, missing: -1 | 1): Ordering {
   if (a === null && b === null) return 0;
   if (a === null) return missing;
   if (b === null) return missing === -1 ? 1 : -1;
   return compareDigits(a, b);
 }
 
-export function comparePep440(a: Pep440Version, b: Pep440Version): -1 | 0 | 1 {
+export function comparePep440(a: Pep440Version, b: Pep440Version): Ordering {
   const epoch = compareDigits(a.epoch, b.epoch);
   if (epoch !== 0) return epoch;
   const release = compareRelease(a.release, b.release);

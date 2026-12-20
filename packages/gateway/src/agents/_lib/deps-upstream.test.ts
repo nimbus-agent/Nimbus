@@ -167,7 +167,7 @@ describe("re-validation: each refusal is a fixed reason and makes no call", () =
       "1.2.3\\",
       "-1.0",
       ".1.0",
-      "1.0‮",
+      "1.0\u202E",
     ];
     for (const to of bad) {
       const { deps, calls } = fake({});
@@ -332,7 +332,7 @@ describe("rendering: titles only, hardened once, links rebuilt", () => {
       "Line one\nLine two\r\n# Heading",
       "Bad [link](javascript:alert(1)) here",
       "`code` and ``more``",
-      "rtl ‮ evil ​ zero-width",
+      "rtl \u202E evil \u200B zero-width",
       "x".repeat(200),
       "Escaped \\] bracket",
     ];
@@ -355,7 +355,7 @@ describe("rendering: titles only, hardened once, links rebuilt", () => {
     for (const [i, it] of o.issues.entries()) {
       expect(it.href).toBe(`https://github.com/acme/lib/issues/${i + 1}`);
       expect(it.titleMarkdown.endsWith(`](${it.href})`)).toBe(true);
-      expect(it.titleMarkdown).not.toMatch(/[\n\r‮​`]/);
+      expect(it.titleMarkdown).not.toMatch(/[\n\r\u202E\u200B`]/);
       // Exactly one link per title: the text cannot close the link early or open another.
       const text = it.titleMarkdown.slice(1, it.titleMarkdown.lastIndexOf("]("));
       expect(text).not.toMatch(/(?<!\\)[[\]]/);

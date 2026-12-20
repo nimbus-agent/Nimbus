@@ -152,7 +152,7 @@ describe("LOCAL_ONLY_SYNTHESIS_METHODS", () => {
       method: "agents.depsUpdate",
     });
     expect(await runner?.run("p")).toEqual({ ok: false, reason: "no_eligible_provider" });
-    expect(calls.length).toBe(before);
+    expect(calls).toHaveLength(before);
     expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.depsUpdate")).toBe(true);
     const off = buildAgentSynthesisRunner({
       configDir: writeAgentsConfigDir("off"),

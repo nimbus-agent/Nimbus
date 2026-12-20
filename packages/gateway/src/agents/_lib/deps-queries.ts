@@ -6,14 +6,15 @@
  *
  * Strings come back raw, length-capped ({@link DEPS_TEXT_CAPS}); the renderer hardens them.
  */
-import type { Database } from "bun:sqlite";
 
+import type { Database } from "bun:sqlite";
 import { loadNimbusSecurityFromConfigDir } from "../../config/nimbus-toml.ts";
 import { graphRootsForRepo } from "../../debt/debt-evidence.ts";
 import { listRecords } from "../../incident/incident-store.ts";
 import { findFileEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { type FindingGroup, listFindingGroups } from "../../security/findings/finding-query.ts";
 import { buildServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import {
   DEPS_INCIDENTS_PER_SERVICE,
   DEPS_MATCH_TITLE_MAX,
@@ -283,7 +284,7 @@ function declaredIn(
   const paths = read.rows.flatMap((r) =>
     typeof r.manifest === "string" ? [cap(r.manifest, DEPS_TEXT_CAPS.path)] : [],
   );
-  return { rows: [...new Set(paths)].sort(), truncated: read.truncated };
+  return { rows: [...new Set(paths)].sort(codeUnitCompare), truncated: read.truncated };
 }
 
 // lane-census: scope=pr service=github

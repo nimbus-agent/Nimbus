@@ -350,16 +350,16 @@ describe("caps", () => {
   test("a version longer than 128 characters is unreadable in every ecosystem", () => {
     const pip128 = `1${".0".repeat(63)}1`; // 128 characters
     const pip129 = `${pip128}0`;
-    expect(pip128.length).toBe(128);
+    expect(pip128).toHaveLength(128);
     expect(compareVersions("pip", pip128, "1")).toBe(1);
     expect(compareVersions("pip", pip129, "1")).toBeNull();
     const npm128 = `1.0.0-${"a".repeat(122)}`;
-    expect(npm128.length).toBe(128);
+    expect(npm128).toHaveLength(128);
     expect(compareVersions("npm", npm128, "1.0.0")).toBe(-1);
     expect(compareVersions("npm", `${npm128}a`, "1.0.0")).toBeNull();
     expect(compareVersions("cargo", `${npm128}a`, "1.0.0")).toBeNull();
     const go128 = `v1.0.0-${"a".repeat(121)}`;
-    expect(go128.length).toBe(128);
+    expect(go128).toHaveLength(128);
     expect(compareVersions("gomod", go128, "v1.0.0")).toBe(-1);
     expect(compareVersions("gomod", `${go128}a`, "v1.0.0")).toBeNull();
     expect(bumpJump("pip", "1", pip129)).toBeNull();
