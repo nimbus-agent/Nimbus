@@ -25,6 +25,8 @@ function version(over: Partial<DepsAuditVersion> = {}): DepsAuditVersion {
     arrivedAtMs: NOW - 20 * DAY,
     departedAtMs: NOW - 10 * DAY,
     ongoing: false,
+    noLongerDeclared: false,
+    lastSeenAtMs: null,
     spanMs: 10 * DAY,
     manifestPath: "package.json",
     pr: { number: 2, title: "Bump lodash", url: PR_URL },
@@ -152,6 +154,32 @@ describe("renderDepsAuditHistory", () => {
     expect(md).toContain("## github:acme/shop (no owning service)");
     expect(md).toContain("incidents not checked (no service owns this repository)");
     expect(md).toContain("20 more repositories not shown (at most 20).");
+    const gone = renderDepsAuditHistory(
+      history({
+        repos: [
+          repo({
+            versions: [
+              version({
+                source: "local_manifest",
+                pr: null,
+                departedAtMs: null,
+                spanMs: null,
+                noLongerDeclared: true,
+              }),
+              version({
+                source: "local_manifest",
+                pr: null,
+                departedAtMs: null,
+                spanMs: null,
+                ongoing: true,
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(gone).toContain("· no longer declared ·");
+    expect(gone).toContain("· still declared at the last sync ·");
   });
 
   test("nothing indexed, one hidden repository, the read flags and the gaps", () => {
@@ -178,7 +206,7 @@ describe("renderDepsAuditHistory", () => {
     expect(md).toContain("1 more repository not shown");
     expect(md).toContain("## Gaps");
     expect(md).toContain("- scan reason\n");
-    expect(md).toContain("- window reason (acme/pay#2)");
+    expect(md).toContain("- window reason: acme/pay#2");
     expect(md).toContain("the oldest were not read");
     expect(md).toContain("some were not read");
   });

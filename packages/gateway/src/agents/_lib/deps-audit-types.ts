@@ -33,8 +33,12 @@ export interface DepsAuditVersion {
   readonly arrivedAtMs: number | null;
   /** The next arrival in the same source and manifest (or the entry's removal); null when there is none. */
   readonly departedAtMs: number | null;
-  /** Local only: still the declared version at the last sync. */
+  /** Local only: still the declared version at the last sync of its root. */
   readonly ongoing: boolean;
+  /** Local only: the entry was not in its manifest at its root's latest sync, or its row is gone. */
+  readonly noLongerDeclared: boolean;
+  /** Local only: the last sync that wrote the entry, for the version in place then; null otherwise. */
+  readonly lastSeenAtMs: number | null;
   /** Departure (or, when ongoing, the read time) minus arrival; null when either end is not known. */
   readonly spanMs: number | null;
   readonly manifestPath: string | null;

@@ -10,6 +10,7 @@ import {
   DEPS_AUDIT_LOCAL_ITEM_CAP,
   sqlDepsAuditLocalReaders,
 } from "./deps-audit-queries.ts";
+import { DEPS_AUDIT_REMOVED_CAP } from "./deps-audit-removed.ts";
 
 function rawDependency(db: Database, id: string, metadata: Record<string, unknown>): void {
   upsertIndexedItem(db, {
@@ -89,5 +90,34 @@ describe("repoUrnForRoot", () => {
     expect(reader.repoUrnForRoot("/w")).toBe("github:acme/pay");
     expect(reader.repoUrnForRoot("/w")).toBe("github:acme/pay");
     expect(reader.repoUrnForRoot("/elsewhere")).toBeNull();
+  });
+});
+
+describe("removedDependencies", () => {
+  test("recovers gone entries by id, skips an id naming another package, and caps the read", () => {
+    const db = freshDb();
+    // An item with no root names no root key.
+    rawDependency(db, "noroot", { packageName: "react" });
+    const ins = db.prepare(
+      `INSERT INTO item_history (item_id, service, type, key, old_value, new_value, observed_at_ms)
+       VALUES (?, 'filesystem', 'dependency', '__created', NULL, NULL, 1)`,
+    );
+    ins.run("filesystem:dep:abc:x:lodash:y/package.json:react:dependency");
+    ins.run("filesystem:dep:abc:package.json:lodash:dependency");
+    const reader = sqlDepsAuditLocalReaders(db);
+    const one = reader.removedDependencies("lodash");
+    expect(one.rows.map((r) => [r.manifestPath, r.removed, r.version])).toEqual([
+      ["package.json", true, null],
+    ]);
+    db.run("BEGIN");
+    for (let i = 0; i <= DEPS_AUDIT_REMOVED_CAP; i++) {
+      ins.run(`filesystem:dep:k${String(i).padStart(4, "0")}:package.json:lodash:dependency`);
+    }
+    db.run("COMMIT");
+    ins.finalize();
+    const capped = reader.removedDependencies("lodash");
+    expect(capped.truncated).toBe(true);
+    expect(capped.rows).toHaveLength(DEPS_AUDIT_REMOVED_CAP - 1);
+    expect(reader.removedDependencies("left_pad").rows).toEqual([]);
   });
 });

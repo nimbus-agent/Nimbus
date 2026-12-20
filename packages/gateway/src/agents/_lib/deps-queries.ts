@@ -205,6 +205,34 @@ const MERGED_BOT_PRS_SQL = `SELECT id, title, url, modified_at, metadata FROM it
   ORDER BY json_extract(metadata, '$.merged_at') IS NULL, json_extract(metadata, '$.merged_at') DESC, id ASC
   LIMIT ?`;
 
+/** Separators pip folds (`-`, `_`, `.`) dropped and the case folded: a superset key of every ecosystem's match. */
+const LOOSE_PACKAGE_SQL = (expr: string): string =>
+  `REPLACE(REPLACE(REPLACE(LOWER(${expr}), '-', ''), '_', ''), '.', '')`;
+
+// lane-census: scope=pr service=github
+const MERGED_BOT_PRS_FOR_PACKAGE_SQL = `SELECT id, title, url, modified_at, metadata FROM item
+  WHERE service = 'github' AND type = 'pr' AND json_valid(metadata)
+    AND json_extract(metadata, '$.bot_pr') IS NOT NULL AND json_extract(metadata, '$.state') = 'merged'
+    AND json_type(metadata, '$.dependency_bumps') = 'array'
+    AND EXISTS (SELECT 1 FROM json_each(metadata, '$.dependency_bumps') b
+      WHERE json_type(b.value) = 'object' AND json_type(b.value, '$.package') = 'text'
+        AND ${LOOSE_PACKAGE_SQL("json_extract(b.value, '$.package')")} = ${LOOSE_PACKAGE_SQL("?")})
+  ORDER BY json_extract(metadata, '$.merged_at') IS NULL, json_extract(metadata, '$.merged_at') DESC, id ASC
+  LIMIT ?`;
+
+/**
+ * Merged bot PRs with a bump whose package loosely matches `pkg` (case folded, `-_.` dropped), newest merge first,
+ * capped at {@link DEPS_PR_SCAN_CAP}. A superset of every ecosystem's match: the caller applies the exact one
+ * (`bumpMatchesPkg`). Unlike {@link DepsReaders.mergedBotPrs}, newer bot PRs of other packages never crowd it out.
+ */
+export function mergedBotPrsForPackage(db: Database, pkg: string): DepsPrScan {
+  const rows = db
+    .query(MERGED_BOT_PRS_FOR_PACKAGE_SQL)
+    .all(pkg.trim(), DEPS_PR_SCAN_CAP + 1) as PrDbRow[];
+  const read = capped(rows, DEPS_PR_SCAN_CAP);
+  return { rows: read.rows.map(toPrRow), truncated: read.truncated };
+}
+
 /**
  * Run a query per chunk of `items`, stopping once `max + 1` rows are in hand: each chunk asks only for what is
  * still needed, so the total read is bounded and an overflow is still detected.

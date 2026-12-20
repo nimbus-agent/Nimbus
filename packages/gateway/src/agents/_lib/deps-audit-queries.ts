@@ -10,6 +10,7 @@
 import type { Database } from "bun:sqlite";
 
 import { repoUrnForRoot } from "../../ownership/ownership-store.ts";
+import { removedDependencies } from "./deps-audit-removed.ts";
 import type { DepsCapped } from "./deps-queries.ts";
 import { DEPS_TEXT_CAPS } from "./deps-types.ts";
 
@@ -19,7 +20,7 @@ export const DEPS_AUDIT_LOCAL_ITEM_CAP = 500;
 export const DEPS_AUDIT_LOCAL_HISTORY_CAP = 5000;
 const CHUNK = 400;
 
-/** One `package.json` entry that declares the package, as it stands now. */
+/** One `package.json` entry that declares the package: as it stands now, or (`removed`) as its id names it. */
 export interface DepsLocalDependency {
   readonly itemId: string;
   readonly repoRoot: string;
@@ -27,8 +28,12 @@ export interface DepsLocalDependency {
   readonly manifestPath: string;
   /** `dependency`, `devDependency`, … as the manifest parser wrote it. */
   readonly kind: string;
-  /** The declared version (usually a range), or null when the item carries none. */
+  /** The declared version (usually a range), or null when the item carries none (or is gone). */
   readonly version: string | null;
+  /** The last sync that wrote the row; null when the row is gone. */
+  readonly syncedAt: number | null;
+  /** True when the `item` row is gone and only its history is left. */
+  readonly removed: boolean;
 }
 
 /** One `item_history` row of a dependency item: `__created`, `__deleted`, or a `version` change. */
@@ -43,8 +48,12 @@ export interface DepsLocalHistoryRow {
 export interface DepsAuditLocalReaders {
   /** `filesystem:dependency` items whose `packageName` equals `pkg` (case-folded), by id. */
   readonly localDependencies: (pkg: string) => DepsCapped<DepsLocalDependency>;
+  /** Entries of `pkg` whose item row is gone but whose history is left (`deps-audit-removed.ts`). */
+  readonly removedDependencies: (pkg: string) => DepsCapped<DepsLocalDependency>;
   /** Their history rows, per item in observation order. */
   readonly localHistory: (itemIds: readonly string[]) => DepsCapped<DepsLocalHistoryRow>;
+  /** The newest `synced_at` of any dependency row under the root: when the sync last walked its manifests. */
+  readonly rootLastSyncedAt: (repoRoot: string) => number | null;
   /** The `<provider>:<id>` URN of the repository a local root tracks, or null when it is not linked. */
   readonly repoUrnForRoot: (repoRoot: string) => string | null;
 }
@@ -63,28 +72,36 @@ function parseObject(raw: string): Record<string, unknown> | null {
   }
 }
 
-// lane-census: scope=dependency service=filesystem
 function toDependency(row: {
   readonly id: string;
   readonly metadata: string;
+  readonly synced_at: number;
 }): DepsLocalDependency | null {
   const meta = parseObject(row.metadata);
-  const root = meta === null ? null : str(meta["repoRoot"]);
-  const manifest = meta === null ? null : str(meta["manifestPath"]);
-  if (meta === null || root === null || manifest === null) return null;
+  if (meta === null) return null;
+  // lane-census: scope=dependency service=filesystem
+  const root = str(meta["repoRoot"]);
+  // lane-census: scope=dependency service=filesystem
+  const manifest = str(meta["manifestPath"]);
+  if (root === null || manifest === null) return null;
+  // lane-census: scope=dependency service=filesystem
   const version = str(meta["version"]);
+  // lane-census: scope=dependency service=filesystem
+  const kind = str(meta["kind"]);
   return {
     itemId: row.id,
     // Kept whole: `repoUrnForRoot` matches `filesystem:<root>` exactly. The renderer caps it for display.
     repoRoot: root,
     manifestPath: cap(manifest, DEPS_TEXT_CAPS.path),
-    kind: cap(str(meta["kind"]) ?? "dependency", 32),
+    kind: cap(kind ?? "dependency", 32),
     version: version === null ? null : cap(version, DEPS_TEXT_CAPS.version),
+    syncedAt: row.synced_at,
+    removed: false,
   };
 }
 
 // lane-census: scope=dependency service=filesystem
-const LOCAL_DEPENDENCIES_SQL = `SELECT id, metadata FROM item
+const LOCAL_DEPENDENCIES_SQL = `SELECT id, metadata, synced_at FROM item
   WHERE service = 'filesystem' AND type = 'dependency' AND json_valid(metadata)
     AND LOWER(json_extract(metadata, '$.packageName')) = LOWER(?)
   ORDER BY id LIMIT ?`;
@@ -93,6 +110,7 @@ function localDependencies(db: Database, pkg: string): DepsCapped<DepsLocalDepen
   const rows = db.query(LOCAL_DEPENDENCIES_SQL).all(pkg.trim(), DEPS_AUDIT_LOCAL_ITEM_CAP + 1) as {
     id: string;
     metadata: string;
+    synced_at: number;
   }[];
   // An unreadable row still counts toward the limit, so the overflow test is on rows read, not rows kept.
   return {
@@ -114,6 +132,7 @@ function localHistory(db: Database, ids: readonly string[]): DepsCapped<DepsLoca
   for (let i = 0; i < ids.length && out.length <= DEPS_AUDIT_LOCAL_HISTORY_CAP; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK);
     const limit = DEPS_AUDIT_LOCAL_HISTORY_CAP + 1 - out.length;
+    // Reads no item metadata: `item_history` holds only the tracked `version` values, keyed by item id.
     const rows = db
       .query(
         `SELECT item_id, key, old_value, new_value, observed_at_ms FROM item_history
@@ -137,15 +156,28 @@ function localHistory(db: Database, ids: readonly string[]): DepsCapped<DepsLoca
   };
 }
 
-/** The real local readers over one database. Root → repository lookups are memoised per run. */
+// lane-census: scope=dependency service=filesystem
+const ROOT_LAST_SYNCED_SQL = `SELECT MAX(synced_at) AS at FROM item
+  WHERE service = 'filesystem' AND type = 'dependency' AND json_valid(metadata)
+    AND json_extract(metadata, '$.repoRoot') = ?`;
+
+function memo<T>(read: (key: string) => T): (key: string) => T {
+  const seen = new Map<string, T>();
+  return (key) => {
+    if (!seen.has(key)) seen.set(key, read(key));
+    return seen.get(key) as T;
+  };
+}
+
+/** The real local readers over one database. Per-root lookups are memoised per run. */
 export function sqlDepsAuditLocalReaders(db: Database): DepsAuditLocalReaders {
-  const urns = new Map<string, string | null>();
   return {
     localDependencies: (pkg) => localDependencies(db, pkg),
+    removedDependencies: (pkg) => removedDependencies(db, pkg),
     localHistory: (ids) => localHistory(db, ids),
-    repoUrnForRoot: (root) => {
-      if (!urns.has(root)) urns.set(root, repoUrnForRoot(db, root));
-      return urns.get(root) ?? null;
-    },
+    rootLastSyncedAt: memo(
+      (root) => (db.query(ROOT_LAST_SYNCED_SQL).get(root) as { at: number | null }).at,
+    ),
+    repoUrnForRoot: memo((root) => repoUrnForRoot(db, root)),
   };
 }

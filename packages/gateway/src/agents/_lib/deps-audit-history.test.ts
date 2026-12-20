@@ -18,13 +18,17 @@ import {
 import { assembleDepsAuditHistory } from "./deps-audit-history.ts";
 import { sqlDepsAuditLocalReaders } from "./deps-audit-queries.ts";
 import type { DepsAuditHistory, DepsAuditHistoryResult } from "./deps-audit-types.ts";
-import { sqlDepsReaders } from "./deps-queries.ts";
+import { mergedBotPrsForPackage, sqlDepsReaders } from "./deps-queries.ts";
 
 const ROOT = "/work/pay";
 
 function run(db: Database, pkg = "lodash", svc?: string): DepsAuditHistoryResult {
   return assembleDepsAuditHistory(
-    { deps: sqlDepsReaders(db, { projectRepos: {} }), local: sqlDepsAuditLocalReaders(db) },
+    {
+      deps: sqlDepsReaders(db, { projectRepos: {} }),
+      mergedBumps: (p) => mergedBotPrsForPackage(db, p),
+      local: sqlDepsAuditLocalReaders(db),
+    },
     { pkg, ...(svc === undefined ? {} : { service: svc }), readAtMs: NOW },
   );
 }

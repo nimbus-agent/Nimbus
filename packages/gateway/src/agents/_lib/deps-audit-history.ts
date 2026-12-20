@@ -13,11 +13,8 @@
 
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
-import type {
-  DepsAuditLocalReaders,
-  DepsLocalDependency,
-  DepsLocalHistoryRow,
-} from "./deps-audit-queries.ts";
+import { type DepsAuditArrival as Arrival, localArrivals } from "./deps-audit-local.ts";
+import type { DepsAuditLocalReaders } from "./deps-audit-queries.ts";
 import {
   DEPS_AUDIT_REPOS_CAP,
   DEPS_AUDIT_VERSIONS_CAP,
@@ -25,7 +22,7 @@ import {
   type DepsAuditRepo,
   type DepsAuditVersion,
 } from "./deps-audit-types.ts";
-import type { DepsReaders } from "./deps-queries.ts";
+import type { DepsPrScan, DepsReaders } from "./deps-queries.ts";
 import { bumpMatchesPkg, depsGap, prSubject, resolveDepsService } from "./deps-sections.ts";
 import {
   type IncidentCache,
@@ -36,24 +33,18 @@ import {
 import type { DepsGap, DepsPrRow } from "./deps-types.ts";
 
 export interface DepsAuditReaders {
-  readonly deps: Pick<
-    DepsReaders,
-    "mergedBotPrs" | "serviceViews" | "incidentRecords" | "undatedIncident"
-  >;
+  readonly deps: Pick<DepsReaders, "serviceViews" | "incidentRecords" | "undatedIncident">;
+  /** Merged bot PRs with a bump of the package, loosely matched (`mergedBotPrsForPackage`), newest merge first. */
+  readonly mergedBumps: (pkg: string) => DepsPrScan;
   readonly local: DepsAuditLocalReaders;
 }
 
-/** A version before the incident rule ran, keyed to its repository. */
-type Arrival = Omit<DepsAuditVersion, "incidents" | "incidentsKnown" | "spanMs"> & {
-  readonly groupKey: string;
-  readonly repoUrn: string | null;
-  readonly root: string | null;
-  readonly subject: string;
-};
-
 // ---- (a) merged PRs ---------------------------------------------------------------------------------------------------
 
-type MergedArrival = Omit<Arrival, "departedAtMs" | "ongoing">;
+type MergedArrival = Omit<
+  Arrival,
+  "departedAtMs" | "ongoing" | "noLongerDeclared" | "lastSeenAtMs"
+>;
 
 function mergedArrivals(rows: readonly DepsPrRow[], pkg: string): MergedArrival[] {
   const out: MergedArrival[] = [];
@@ -92,11 +83,29 @@ const byArrival = (
   return a.arrivedAtMs - b.arrivedAtMs;
 };
 
-/** Each merged bump departs at the next dated merge in the same repository and manifest. */
+/**
+ * The timeline a merged bump belongs to: its repository and manifest. A bump that names no manifest joins the
+ * repository's only named manifest when there is exactly one; with several it stays a timeline of its own (a bound).
+ */
+function timelineKeys(arrivals: readonly MergedArrival[]): (a: MergedArrival) => string {
+  const named = new Map<string, Set<string>>();
+  for (const a of arrivals) {
+    if (a.manifestPath === null) continue;
+    named.set(a.groupKey, (named.get(a.groupKey) ?? new Set()).add(a.manifestPath));
+  }
+  return (a) => {
+    const only = named.get(a.groupKey);
+    const manifest = a.manifestPath ?? (only?.size === 1 ? [...only][0] : null);
+    return `${a.groupKey}\n${manifest === null || manifest === undefined ? "\u0000" : manifest}`;
+  };
+}
+
+/** Each merged bump departs at the next dated merge in the same timeline ({@link timelineKeys}). */
 function withMergedDepartures(arrivals: readonly MergedArrival[]): Arrival[] {
+  const keyOf = timelineKeys(arrivals);
   const timelines = new Map<string, MergedArrival[]>();
   for (const a of arrivals) {
-    const k = `${a.groupKey}\n${a.manifestPath ?? ""}`;
+    const k = keyOf(a);
     timelines.set(k, [...(timelines.get(k) ?? []), a]);
   }
   const out: Arrival[] = [];
@@ -104,114 +113,16 @@ function withMergedDepartures(arrivals: readonly MergedArrival[]): Arrival[] {
     const sorted = [...line].sort(byArrival);
     sorted.forEach((a, i) => {
       const next = a.arrivedAtMs === null ? undefined : sorted[i + 1];
-      out.push({ ...a, departedAtMs: next?.arrivedAtMs ?? null, ongoing: false });
-    });
-  }
-  return out;
-}
-
-// ---- (b) the local manifest -------------------------------------------------------------------------------------------
-
-type Open = { version: string | null; from: string | null; at: number | null };
-type Step = {
-  version: string | null;
-  from: string | null;
-  arrivedAtMs: number | null;
-  departedAtMs: number | null;
-  ongoing: boolean;
-};
-
-/** The version an entry had from row `i` on: the old value of its next `version` change, else the current one. */
-function versionFrom(
-  rows: readonly DepsLocalHistoryRow[],
-  i: number,
-  current: string | null,
-): string | null {
-  for (let j = i + 1; j < rows.length; j++) {
-    const r = rows[j];
-    if (r?.key === "version") return r.oldValue;
-    if (r?.key === "__created") return null;
-  }
-  return current;
-}
-
-/**
- * One entry's versions from its history rows (observation order). With no `__created` row first, the entry predates
- * local history: its first version's arrival is unknown. A `__deleted` row ends the version in place.
- */
-export function localSteps(dep: DepsLocalDependency, rows: readonly DepsLocalHistoryRow[]): Step[] {
-  const out: Step[] = [];
-  let open: Open | null =
-    rows[0]?.key === "__created"
-      ? null
-      : { version: versionFrom(rows, -1, dep.version), from: null, at: null };
-  const close = (at: number): void => {
-    if (open?.version != null) {
       out.push({
-        version: open.version,
-        from: open.from,
-        arrivedAtMs: open.at,
-        departedAtMs: at,
+        ...a,
+        departedAtMs: next?.arrivedAtMs ?? null,
         ongoing: false,
+        noLongerDeclared: false,
+        lastSeenAtMs: null,
       });
-    }
-    open = null;
-  };
-  rows.forEach((r, i) => {
-    if (r.key === "__created") {
-      close(r.observedAtMs);
-      open = { version: versionFrom(rows, i, dep.version), from: null, at: r.observedAtMs };
-    } else if (r.key === "__deleted") {
-      close(r.observedAtMs);
-    } else {
-      close(r.observedAtMs);
-      if (r.newValue !== null) open = { version: r.newValue, from: r.oldValue, at: r.observedAtMs };
-    }
-  });
-  const last = open as Open | null;
-  if (last?.version != null) {
-    out.push({
-      version: last.version,
-      from: last.from,
-      arrivedAtMs: last.at,
-      departedAtMs: null,
-      ongoing: true,
     });
   }
   return out;
-}
-
-function localArrivals(
-  local: DepsAuditLocalReaders,
-  pkg: string,
-): { readonly arrivals: Arrival[]; readonly truncated: boolean } {
-  const deps = local.localDependencies(pkg);
-  const history = local.localHistory(deps.rows.map((d) => d.itemId));
-  const byItem = new Map<string, DepsLocalHistoryRow[]>();
-  for (const r of history.rows) byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r]);
-  const arrivals: Arrival[] = [];
-  for (const d of deps.rows) {
-    const urn = local.repoUrnForRoot(d.repoRoot);
-    const manifestPath = `${d.manifestPath} (${d.kind})`;
-    for (const s of localSteps(d, byItem.get(d.itemId) ?? [])) {
-      if (s.version === null) continue;
-      arrivals.push({
-        source: "local_manifest",
-        version: s.version,
-        from: s.from,
-        arrivedAtMs: s.arrivedAtMs,
-        departedAtMs: s.departedAtMs,
-        ongoing: s.ongoing,
-        manifestPath,
-        pr: null,
-        groupKey: urn === null ? `root:${d.repoRoot}` : urn.toLowerCase(),
-        repoUrn: urn,
-        root: urn === null ? d.repoRoot : null,
-        subject: `${urn ?? d.repoRoot} ${d.manifestPath}`,
-      });
-    }
-  }
-  return { arrivals, truncated: deps.truncated || history.truncated };
 }
 
 // ---- assembly ---------------------------------------------------------------------------------------------------------
@@ -262,7 +173,11 @@ function repoOf(
   // A linked group takes the merged PRs' spelling of the URN when it has one (the local root's may differ in case).
   const urn = group.find((a) => a.source === "merged_pr")?.repoUrn ?? first.repoUrn;
   const services = urn === null ? [] : owningServicesOfUrn(views, urn);
-  const shown = [...group].sort(newestFirst).slice(0, DEPS_AUDIT_VERSIONS_CAP);
+  // A version still declared is never cut: it is the current one, even when its arrival predates local history.
+  const sorted = [...group].sort(newestFirst);
+  const pinned = sorted.filter((a) => a.ongoing).slice(0, DEPS_AUDIT_VERSIONS_CAP);
+  const rest = sorted.filter((a) => !a.ongoing).slice(0, DEPS_AUDIT_VERSIONS_CAP - pinned.length);
+  const shown = [...pinned, ...rest].sort(newestFirst);
   return {
     repoUrn: urn,
     root: first.root,
@@ -307,7 +222,7 @@ export function assembleDepsAuditHistory(
   const scope = serviceRepos(views, input.service);
   if (!scope.ok) return scope;
   const pkg = input.pkg.trim();
-  const merged = readers.deps.mergedBotPrs();
+  const merged = readers.mergedBumps(pkg);
   const local = localArrivals(readers.local, pkg);
   const all = [...withMergedDepartures(mergedArrivals(merged.rows, pkg)), ...local.arrivals];
   const groups = new Map<string, Arrival[]>();

@@ -14,7 +14,7 @@ import type { Database } from "bun:sqlite";
 import { assembleDepsAuditHistory } from "../agents/_lib/deps-audit-history.ts";
 import { sqlDepsAuditLocalReaders } from "../agents/_lib/deps-audit-queries.ts";
 import type { DepsAuditHistory } from "../agents/_lib/deps-audit-types.ts";
-import { sqlDepsReaders } from "../agents/_lib/deps-queries.ts";
+import { mergedBotPrsForPackage, sqlDepsReaders } from "../agents/_lib/deps-queries.ts";
 import { renderDepsAuditHistory } from "../agents/_lib/render.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
@@ -88,6 +88,7 @@ function handleAuditHistory(
     {
       // The finding groups (the only reader that takes `projectRepos`) are never read here.
       deps: sqlDepsReaders(ctx.db, { projectRepos: {} }),
+      mergedBumps: (pkg) => mergedBotPrsForPackage(ctx.db, pkg),
       local: sqlDepsAuditLocalReaders(ctx.db),
     },
     { ...input, readAtMs },

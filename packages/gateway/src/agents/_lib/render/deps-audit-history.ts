@@ -19,6 +19,7 @@ const VERSION_MAX = 64;
 const PATH_MAX = 200;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const GAP_SUBJECTS_SHOWN = 5;
 
 /** The stated bounds (W9), printed with every history. Fixed text. */
 export const DEPS_AUDIT_BOUNDS: readonly string[] = [
@@ -28,7 +29,8 @@ export const DEPS_AUDIT_BOUNDS: readonly string[] = [
   "A local manifest version arrives when a sync first saw it, not when it was committed.",
   "A merged PR's version is in place until the next merged bump of the same manifest that the index holds; a change made outside a dependency-bot PR is not seen.",
   "An incident is counted when a service that owns the repository opened it within 7 days after the arrival; incidents are service-level, not file-level, and none found is not proof of no effect.",
-  "A dependency removed from its manifest leaves the index, so its local history is not shown.",
+  "A dependency dropped from its manifest stays in the index as last seen: it shows as no longer declared, with the last sync that saw it, not the moment it was dropped.",
+  "A merged bump whose manifest is not known joins the repository's only manifest; when the repository's bumps name several manifests it is a timeline of its own, so it neither ends nor is ended by a bump of a named manifest.",
 ];
 
 function spanText(ms: number): string {
@@ -52,8 +54,16 @@ function arrivalText(v: DepsAuditVersion): string {
 
 function untilText(v: DepsAuditVersion): string {
   const span = v.spanMs === null ? "" : ` (${spanText(v.spanMs)})`;
-  if (v.departedAtMs !== null) return `until ${isoDay(v.departedAtMs)}${span}`;
-  if (v.ongoing) return `still declared at the last sync${span}`;
+  const gone = v.noLongerDeclared ? ", then no longer declared" : "";
+  if (v.departedAtMs !== null) return `until ${isoDay(v.departedAtMs)}${span}${gone}`;
+  const seen = v.lastSeenAtMs === null ? null : isoDay(v.lastSeenAtMs);
+  if (v.noLongerDeclared) {
+    return seen === null
+      ? "no longer declared"
+      : `no longer declared; last seen at the sync of ${seen}`;
+  }
+  const seenNote = seen === null ? "" : ` (${seen})`;
+  if (v.ongoing) return `still declared at the last sync${seenNote}${span}`;
   return v.source === "merged_pr" ? "no later merged bump indexed" : "end not known";
 }
 
@@ -121,11 +131,26 @@ function readNotes(h: DepsAuditHistory): string[] {
       "- More local manifest entries or history rows matched than one read takes; some were not read.",
     );
   }
+  return [...notes, ...groupedGaps(h)];
+}
+
+/** One line per gap reason, with how many times it occurred and the first subjects (hardened), never one per version. */
+function groupedGaps(h: DepsAuditHistory): string[] {
+  const byReason = new Map<string, { count: number; subjects: string[] }>();
   for (const g of h.gaps) {
-    const subject = g.subject === null ? "" : ` (${depsPlain(g.subject, PATH_MAX)})`;
-    notes.push(`- ${g.reason}${subject}`);
+    const entry = byReason.get(g.reason) ?? { count: 0, subjects: [] };
+    entry.count += 1;
+    if (g.subject !== null && !entry.subjects.includes(g.subject)) entry.subjects.push(g.subject);
+    byReason.set(g.reason, entry);
   }
-  return notes;
+  return [...byReason].map(([reason, e]) => {
+    const shown = e.subjects.slice(0, GAP_SUBJECTS_SHOWN).map((s) => depsPlain(s, PATH_MAX));
+    const more = e.subjects.length - shown.length;
+    const tail = more > 0 ? ` and ${String(more)} more` : "";
+    const list = shown.length === 0 ? "" : `: ${shown.join("; ")}${tail}`;
+    const times = e.count > 1 ? ` (${String(e.count)} times)` : "";
+    return `- ${reason}${times}${list}`;
+  });
 }
 
 /** The history as Markdown: one section per repository (newest version first), then the bounds and any gaps. */

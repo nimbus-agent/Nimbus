@@ -4,11 +4,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { DAY, NOW, view } from "./__fixtures__/security-seed.ts";
-import {
-  assembleDepsAuditHistory,
-  type DepsAuditReaders,
-  localSteps,
-} from "./deps-audit-history.ts";
+import { assembleDepsAuditHistory, type DepsAuditReaders } from "./deps-audit-history.ts";
+import { localSteps } from "./deps-audit-local.ts";
 import type { DepsLocalDependency, DepsLocalHistoryRow } from "./deps-audit-queries.ts";
 import type { DepsAuditHistory } from "./deps-audit-types.ts";
 import type { DepsPrRow } from "./deps-types.ts";
@@ -55,13 +52,15 @@ function fakes(
 ): DepsAuditReaders {
   return {
     deps: {
-      mergedBotPrs: () => ({ rows: prs, truncated }),
       serviceViews: () => [view("pay", ["github:acme/r0"])],
       incidentRecords: () => [],
       undatedIncident: () => false,
     },
+    mergedBumps: () => ({ rows: prs, truncated }),
     local: {
       localDependencies: () => ({ rows: [], truncated: false }),
+      removedDependencies: () => ({ rows: [], truncated: false }),
+      rootLastSyncedAt: () => null,
       localHistory: () => ({ rows: [], truncated: false }),
       repoUrnForRoot: () => null,
       ...over,
@@ -134,6 +133,8 @@ describe("caps", () => {
       manifestPath: "package.json",
       kind: "dependency",
       version: "^4.0.0",
+      syncedAt: NOW,
+      removed: false,
     };
     const h = ok(
       fakes([mergedPr("Acme/R0", 1, NOW - 30 * DAY)], {
@@ -159,6 +160,8 @@ describe("localSteps", () => {
     manifestPath: "package.json",
     kind: "dependency",
     version: "^3.0.0",
+    syncedAt: NOW,
+    removed: false,
   };
   const row = (
     key: string,
