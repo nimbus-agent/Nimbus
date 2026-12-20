@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/nimbus-agent/Nimbus/actions/workflows/ci.yml/badge.svg)](https://github.com/nimbus-agent/Nimbus/actions/workflows/ci.yml)
 [![Docs: nimbus-agent.dev](https://img.shields.io/badge/docs-nimbus--agent.dev-blueviolet)](https://nimbus-agent.dev)
-[![Built with Bun](https://img.shields.io/badge/runtime-Bun_1.2+-black?logo=bun)](https://bun.sh)
+[![Built with Bun](https://img.shields.io/badge/runtime-Bun_1.4+-black?logo=bun)](https://bun.sh)
 [![TypeScript](https://img.shields.io/badge/language-TypeScript_7.x-3178C6?logo=typescript)](https://typescriptlang.org)
 [![MCP](https://img.shields.io/badge/protocol-MCP-purple)](https://modelcontextprotocol.io)
 ![Platforms](https://img.shields.io/badge/platforms-Windows_%7C_macOS_%7C_Linux-blue)
@@ -187,9 +187,9 @@ Nimbus maintains a local SQLite metadata index. Searching across 50,000 indexed 
 
 - **Credentials** are stored in your OS-native keystore (Windows DPAPI, macOS Keychain, Linux Secret Service). There is no code path that writes them to disk, logs, or IPC responses.
 - **The HITL consent gate** is implemented in the executor, not the prompt. A model that generates a plan to skip confirmation produces a plan that simply does not execute.
-- **Connectors** run in sandboxed child processes. They receive only credentials for their declared service and cannot enumerate Vault keys or access other connectors. (Third-party extensions can be installed and are signature-verified, and an extension you approve runs sandboxed on first use, but it is not offered to the agent yet — see [Extensible](#extensible).)
+- **Connectors** run in sandboxed child processes. They receive only credentials for their declared service and cannot enumerate Vault keys or access other connectors. (Third-party extensions can be installed and are signature-verified, run sandboxed only after you approve them, and reach the model only when approved with `--model` — see [Extensible](#extensible).)
 - **Prompt injection** is mitigated by injecting file content and API responses as typed `<tool_output>` data blocks, never as instructions.
-- **Every authorized outbound action is ledgered.** An append-only, BLAKE3-chained egress ledger records what left the machine, and `nimbus prove` reports it. The structural rules behind all of this are enumerated in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md); each of the forty-six invariants — `I1`–`I46` — has a production wiring site *and* an enforcement test.
+- **Every authorized outbound action is ledgered.** An append-only, BLAKE3-chained egress ledger records what left the machine, and `nimbus prove` reports it. The structural rules behind all of this are enumerated in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md); each of the sixty-five invariants — `I1`–`I65` — has a production wiring site *and* an enforcement test.
 
 ### True Cross-Platform
 
@@ -322,7 +322,7 @@ notepad "$env:TEMP\nimbus\install.ps1"
 | Debian / Ubuntu (apt) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 | Fedora / RHEL (dnf) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 
-From the first release after v12.6.0, the desktop app (experimental) is also in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`, once Microsoft's moderators merge that release's submission); both publish after each latest release, so until then download it from the release page; see [`install.md`](./install.md).
+The desktop app (experimental) is also in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`). Each latest release is submitted to both, but a winget version installs only once Microsoft's moderators merge its submission, and none has been merged yet; until then, Windows users download the app from the release page. See [`install.md`](./install.md).
 
 Package-manager and native-installer builds disable the self-updater (the package owns updates); an `install.sh` / `install.ps1` install updates with `nimbus update`, which verifies the release's Ed25519-signed `SHA256SUMS` and runs the release's install script; other portable copies can check for updates, and `nimbus update` prints what to do for them. The full install matrix — native `.msi` / `.pkg` / `.rpm` installers, the GPG-signed apt/yum repositories, AppImage, portable tarballs, and download verification — lives in **[`install.md`](./install.md)**.
 
@@ -411,7 +411,7 @@ See the [roadmap](./roadmap.md) for depth and remaining gaps per connector.
 
 ## Where the Project Is
 
-Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so are Phase 8 (2026-12-02) and Phase 8.5 (2026-12-06); Phase 7 is open, and Phase 9 is being built.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
+Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so are Phase 8 (2026-12-02), Phase 8.5 (2026-12-06) and Phase 9 (2026-12-13); Phase 7 is open, Phase 11 is deferred until users ask, and Phase 12 is being built.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
 
 | Phase | Theme | Status |
 |---|---|---|
@@ -429,9 +429,9 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
 | 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
 | 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind, smaller reads for the editor | ✅ Complete (2026-12-06) |
-| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; signed installers + auto-update) | In progress — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback and the apt/dnf repositories (the Homebrew cask and winget package publish from the first release after v12.6.0; a Nix flake covers the headless build); open: the smoke pass on real machines, macOS notarization (built, waits on the Apple enrollment) and Windows signing (deferred) |
-| 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Planned |
-| 12 | Security Engineering | Planned |
+| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; self-update, rollback and package-manager distribution) | ✅ Complete (2026-12-13) — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback, the apt/dnf repositories, Homebrew cask and winget package (a Nix flake covers the headless build); OS code signing moved to Phase 12 by owner ruling |
+| 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Deferred until users ask (owner ruling 2026-12-13) |
+| 12 | Security Engineering | In progress (Wave 1 slices 1–6 shipped: normalized findings store, `nimbus security`, sandboxed Trivy scans, GitGuardian secret incidents, scanner triage writes, dependency-bot PR and code-import indexing) |
 | 13 | AI Engineering Loop | Planned |
 | 14 | Agent Evolution / AI v2 (the open rows) | Planned |
 | 15 | Vertical Personas | Planned |
@@ -456,7 +456,7 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 
 That closes S2's shipped set. A generated tool is reachable only from the CLI this release: the agent is not offered one, and agent-initiated tool proposal is a recorded deferral rather than an oversight — a model proposing its own network-reaching tool mid-conversation is a materially larger trust boundary, and it gets its own consent-UX pass. (Since 2026-11-18 the model can call a saved tool you list in `[tool_generation] model_tools`, every call asking you first over its exact input, and `nimbus ask --computer <session-id>` lets it drive a computer-use session you opened, every action approved in the terminal that opened it; a model-authored tool is still not offered.) The design of all six capabilities is in [`architecture.md` § Spine S2 Subsystems](./architecture.md#spine-s2-subsystems).
 
-**Shipped alongside S2**, outside the spine: the v0.1.1 CLI batch — `nimbus index health`, `nimbus changelog`, `nimbus standup`, `nimbus oncall`, `nimbus tail` and `nimbus explain last` (2026-09-10 → 2026-09-14); `nimbus demo`, a seeded synthetic org in an isolated demo root (2026-09-18 → 2026-09-19); `nimbus connector detect`, which reuses the `gh`, `aws`, `kubectl` and `gcloud` logins you already have (2026-09-20); the `nimbus wow` guided tour, which `nimbus init` offers in an interactive terminal once it has indexed your repository (2026-09-21 → 2026-09-22); and the first slice of the on-call pushed brief (2026-10-02). With `[oncall.push]` enabled (it is off by default), a P1 incident assigned to you gets its `nimbus oncall` brief assembled as soon as a PagerDuty sync sees it, and `nimbus oncall pushed` reads it back. ChatOps delivery and a desktop On-call page (desktop app not yet released) followed (2026-10-03 / 2026-10-04), and since OS notifications shipped (2026-10-10) a pushed brief also raises a desktop toast.
+**Shipped alongside S2**, outside the spine: the v0.1.1 CLI batch — `nimbus index health`, `nimbus changelog`, `nimbus standup`, `nimbus oncall`, `nimbus tail` and `nimbus explain last` (2026-09-10 → 2026-09-14); `nimbus demo`, a seeded synthetic org in an isolated demo root (2026-09-18 → 2026-09-19); `nimbus connector detect`, which reuses the `gh`, `aws`, `kubectl` and `gcloud` logins you already have (2026-09-20); the `nimbus wow` guided tour, which `nimbus init` offers in an interactive terminal once it has indexed your repository (2026-09-21 → 2026-09-22); and the first slice of the on-call pushed brief (2026-10-02). With `[oncall.push]` enabled (it is off by default), a P1 incident assigned to you gets its `nimbus oncall` brief assembled as soon as a PagerDuty sync sees it, and `nimbus oncall pushed` reads it back. ChatOps delivery and a desktop On-call page (desktop app shipping experimentally since v12.5.0) followed (2026-10-03 / 2026-10-04), and since OS notifications shipped (2026-10-10) a pushed brief also raises a desktop toast.
 
 **S3 (Open Surface) shipped and closed** (2026-10-11 → 2026-11-04): it opens Nimbus to the other agents you use and to third-party code. Shipped:
 
@@ -828,7 +828,7 @@ nimbus extension install @community/nimbus-notion
 nimbus extension list
 ```
 
-> **Installing an extension does not run it, and the agent cannot use one yet.** Approve it with `nimbus extension approve` and call its tools with `nimbus connector call ext_<id>`. See [Extensible](#extensible).
+> **Installing an extension does not run it.** Approve it with `nimbus extension approve` to call its tools via `nimbus connector call ext_<id>`, or pass `--model` to offer its tools to the agent (each call still asks your approval). See [Extensible](#extensible).
 
 The complete command reference — every subcommand, flag, exit code, and the full `nimbus.toml` schema — is [`cli-reference.md`](./cli-reference.md).
 
@@ -886,7 +886,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 - **Connector isolation** — connectors run as sandboxed child processes (bwrap + seccomp on Linux, `sandbox-exec` on macOS, AppContainer on Windows), receive only their declared service's credentials, and cannot reach the Vault or other connectors. Third-party extension manifests are Ed25519-verified at install and on every Gateway startup. An installed extension runs only after the owner approves it to run (`nimbus extension approve`), sandboxed the same way, from a verified per-spawn copy of its install tree that is re-checked before every start (invariant I43); the owner invokes its tools with `nimbus connector call ext_<id>`, and they are offered to the model only when it was approved with `nimbus extension approve <id> --model` (each call still behind the owner's approval prompt).
 - **Full audit log** — every action, including every HITL decision, is recorded in a local BLAKE3-chained SQLite table before the action executes; `nimbus audit verify` proves the chain.
 - **Egress ledger** — every authorized outbound action is appended to an append-only, BLAKE3-chained ledger before dispatch, and a failed append aborts the action. `nimbus prove` reports what left the machine.
-- **Forty-six enumerated invariants** — `I1`–`I46`, each with a production wiring site, a section in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md), and an enforcement test. A static audit runs before the test suite; the runtime tests stay authoritative.
+- **Sixty-five enumerated invariants** — `I1`–`I65`, each with a production wiring site, a section in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md), and an enforcement test. A static audit runs before the test suite; the runtime tests stay authoritative.
 - **Internal security audit (B1, 2026-04-25)** — 8 trust surfaces reviewed; 78 unique findings filed (0 Critical); all High and Medium items closed pre-`v0.1.0`. One Low item (`S6-F1`) closed in `v0.1.0`, the Tauri-specific Low item `S4-F6` closed in Phase 9 slice 5a (2026-12-10), and `S4-F8` closed in Phase 9 slice 5b (2026-12-10); see [SECURITY.md](./SECURITY.md#security-audits) for the full record. A formal third-party penetration test is scheduled for Phase 20.
 
 > **Note:** Nimbus's guarantees hold at the process boundary. It is not a firewall, antivirus, or VPN application; endpoint protection (AV/EDR), network security (VPN/Firewall), and OS-level hardening are your responsibility. See [SECURITY.md](./SECURITY.md) for the full boundary definition.
@@ -951,7 +951,7 @@ nimbus/
 │   │   └── src/
 │   │       ├── platform/     # PAL: win32, darwin, linux implementations
 │   │       ├── engine/       # Mastra agent, router, planner, HITL executor, persona
-│   │       ├── agents/       # The seventeen built-in brief agents (all read-only but pre-mortem)
+│   │       ├── agents/       # The nineteen built-in brief agents (all read-only but pre-mortem)
 │   │       ├── vault/        # DPAPI, Keychain, libsecret
 │   │       ├── db/           # verify, repair, snapshot, health, metrics, latency ring buffer
 │   │       ├── index/        # SQLite schema + migrations, item store, body/depth
