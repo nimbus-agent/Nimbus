@@ -160,6 +160,7 @@ export function pushSchedulerMeshStops(
     readonly decisionsRefresher: Stoppable;
     readonly ownershipRefresher: Stoppable;
     readonly premortemRefresher: Stoppable;
+    readonly depsWatchRefresher: Stoppable;
     /** The live `[oncall.push] enabled` reader's timer must not outlive shutdown. */
     readonly oncallPush: Stoppable;
     readonly trivyShutdown: Stoppable;
@@ -170,6 +171,7 @@ export function pushSchedulerMeshStops(
     s.decisionsRefresher,
     s.ownershipRefresher,
     s.premortemRefresher,
+    s.depsWatchRefresher,
     s.oncallPush,
     s.trivyShutdown,
   ]);

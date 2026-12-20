@@ -168,11 +168,7 @@ describe("D53 - the deps-update upstream read is confined", () => {
 
   test("FAILS when the reader's entry point is imported outside the deps agents", () => {
     const imp = 'import { readUpstreamIssues } from "./deps-upstream.ts";';
-    for (const ok of [
-      `${SRC}agents/_lib/deps-sections.ts`,
-      `${SRC}agents/deps-update.ts`,
-      `${SRC}agents/deps-watch.ts`,
-    ]) {
+    for (const ok of [`${SRC}agents/_lib/deps-sections.ts`, `${SRC}agents/deps-update.ts`]) {
       expect(rules([...GOOD, file(ok, imp)]), ok).toEqual([]);
     }
     for (const bad of [
@@ -180,9 +176,59 @@ describe("D53 - the deps-update upstream read is confined", () => {
       `${SRC}agents/security.ts`,
       `${SRC}agents/_lib/security-queries.ts`,
       `${SRC}ipc/agents-rpc/handlers-deps.ts`,
+      // Slice 8 (W4): the deps-watch pass is index only, and the reserved `agents/deps-watch.ts` entry is dropped.
+      `${SRC}agents/deps-watch.ts`,
+      `${SRC}agents/_lib/deps-watch.ts`,
+      `${SRC}agents/_lib/deps-watch-store.ts`,
     ]) {
       expect(rules([...GOOD, file(bad, imp)]), bad).toEqual(["deps-read-entry-confined"]);
     }
+  });
+
+  test("FAILS when the deps-watch pass imports a sending module, any connectors/ module (types too), or the network", () => {
+    const watch = `${SRC}agents/_lib/deps-watch.ts`;
+    for (const seg of ["chatops", "connectors", "egress", "federation", "share"]) {
+      expect(rules([file(watch, `import { x } from "../../${seg}/y.ts";`)]), seg).toEqual([
+        "deps-watch-forbidden-import",
+      ]);
+    }
+    expect(
+      rules([
+        file(
+          `${SRC}agents/_lib/deps-watch-store.ts`,
+          'import type { T } from "../../connectors/t.ts";',
+        ),
+      ]),
+    ).toEqual(["deps-watch-forbidden-import"]);
+    expect(rules([file(watch, 'const r = await fetch("https://example.com");')])).toEqual([
+      "deps-watch-no-network",
+    ]);
+    expect(rules([file(watch, 'import http from "node:http";')])).toContain(
+      "deps-watch-no-network",
+    );
+    expect(rules([file(`${SRC}agents/_lib/deps-watch-refresher.ts`, "Bun.fetch(u);")])).toEqual([
+      "deps-watch-no-network",
+    ]);
+  });
+
+  test("the deps-watch clause: its index-only imports pass, and tests and other files are out of its scope", () => {
+    const clean = [
+      'import { assembleDepsUpdateWith } from "./deps-assemble.ts";',
+      'import { dbRun } from "../../db/write.ts";',
+      'import { createPassScheduler } from "../../util/pass-scheduler.ts";',
+    ].join("\n");
+    expect(rules([file(`${SRC}agents/_lib/deps-watch.ts`, clean)])).toEqual([]);
+    const sending = 'import { x } from "../../connectors/registry.ts"; fetch(u);';
+    expect(
+      rules([
+        file(`${SRC}agents/_lib/deps-watch.test.ts`, sending),
+        file(`${SRC}agents/_lib/deps-watch.test-helpers.ts`, sending),
+        file(
+          `${SRC}agents/_lib/deps-sections.ts`,
+          'import type { T } from "../../connectors/t.ts";',
+        ),
+      ]),
+    ).toEqual([]);
   });
 
   test("FAILS when the run-ask executor internals are named outside run-ask.ts and the deps-read builder", () => {

@@ -177,7 +177,7 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     const v = checkDepsReadConfinement(files);
     for (const e of v) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D53 the deps-update upstream read built, spelled or wired outside engine/deps-read.ts, agents/_lib/deps-upstream.ts and its executor wiring, or the reader reaching the network itself (rule ${e.rule}); I66 regression: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D53 the deps-update upstream read built, spelled or wired outside engine/deps-read.ts, agents/_lib/deps-upstream.ts and its executor wiring, the reader reaching the network itself, or the deps-watch pass (agents/_lib/deps-watch*.ts) naming the reader or importing chatops/connectors/egress/federation/share or a network module (rule ${e.rule}); I66 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

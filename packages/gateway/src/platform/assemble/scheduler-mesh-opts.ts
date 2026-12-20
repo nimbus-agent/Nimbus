@@ -8,6 +8,7 @@
  */
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
+import type { DepsWatchRefresher } from "../../agents/_lib/deps-watch-refresher.ts";
 import type { WatcherChatNotifier } from "../../automation/watcher-chat-notifier.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
 import type { DecisionLlm } from "../../decisions/decision-llm-adapter.ts";
@@ -79,6 +80,8 @@ export interface SchedulerWithMesh {
   decisionsRefresher: DecisionRefresher | undefined;
   ownershipRefresher: OwnershipRefresher | undefined;
   premortemRefresher: PremortemRefresher | undefined;
+  /** Phase 12 slice 8: the deps-watch pass, armed after a `github` sync (never on a demo gateway). */
+  depsWatchRefresher: DepsWatchRefresher;
   oncallPush: OncallPushRuntime;
   /** The incident engine (Phase 10 IC3); the sync hook triggers it ahead of the on-call push. */
   incidentEngine: IncidentEngine;

@@ -17,8 +17,11 @@
 //       cannot skip), imports `connectors/` only for the two pure helpers it needs (`lazy-mesh/tool-map.ts`,
 //       `connector-writes/before-select.ts`), and uses no network primitive;
 //   `deps-read-entry-confined`: `readUpstreamIssues` (the reader's one export that makes the call) only in the reader,
-//       the other `agents/_lib/deps-*.ts` modules, `agents/deps-update.ts` and `agents/deps-watch.ts` (slice 8), so
-//       no other module can hand the reader an executor of its own;
+//       the other `agents/_lib/deps-*.ts` modules except `agents/_lib/deps-watch*.ts` (slice 8), and
+//       `agents/deps-update.ts`, so no other module can hand the reader an executor of its own;
+//   `deps-watch-forbidden-import` / `deps-watch-no-network` (slice 8, W4): the deps-watch pass
+//       (`agents/_lib/deps-watch*.ts`, tests excluded) imports nothing from `chatops/`, `connectors/` (not even a
+//       type), `egress/`, `federation/` or `share/`, and uses no network primitive: it scores from the index alone;
 //   `run-ask-executor-internals-confined`: `NEVER_ASKED_CONSENT` and `newExecutorOnChannel`, exported from
 //       `engine/run-ask.ts` for the deps-read builder, only in `engine/run-ask.ts` and `engine/deps-read-executor.ts`,
 //       so the next read-only executor is a reviewed addition to this list rather than an ad hoc import.
@@ -48,8 +51,13 @@ const WIRING: readonly string[] = [
 const SUFFIX_RE = /\.deps\.read\b/g;
 const RUN_ASK = `${SRC}engine/run-ask.ts`;
 const BUILDER = `${SRC}engine/deps-read-executor.ts`;
-const DEPS_AGENT_RE =
-  /^packages\/gateway\/src\/agents\/(?:_lib\/deps-[\w.-]+|deps-update|deps-watch)\.ts$/;
+const DEPS_AGENT_RE = /^packages\/gateway\/src\/agents\/(?:_lib\/deps-[\w.-]+|deps-update)\.ts$/;
+/** The deps-watch pass (slice 8, W4): index only, so it may not name the reader's entry point either. */
+const DEPS_WATCH_RE = /^packages\/gateway\/src\/agents\/_lib\/deps-watch[\w.-]*\.ts$/;
+const TEST_FILE_RE = /\.test(?:-helpers)?\.ts$/;
+/** Unlike `D45_FORBIDDEN_SEGMENT_RE`, `connectors/` is forbidden whole: a type-only import is refused too. */
+const DEPS_WATCH_FORBIDDEN_SEGMENT_RE =
+  /(?:^|\/)(?:chatops|connectors|egress|federation|share)(?:\/|$)/;
 type Confined = { readonly rule: string; readonly allowed: (relPath: string) => boolean };
 const inList = (rule: string, list: readonly string[]): Confined => ({
   rule,
@@ -70,7 +78,10 @@ const NAME_ALLOWED: ReadonlyMap<string, Confined> = new Map([
   ["depsRead", inList(WIRING_RULE, WIRING)],
   [
     "readUpstreamIssues",
-    { rule: "deps-read-entry-confined", allowed: (p) => DEPS_AGENT_RE.test(p) },
+    {
+      rule: "deps-read-entry-confined",
+      allowed: (p) => DEPS_AGENT_RE.test(p) && !DEPS_WATCH_RE.test(p),
+    },
   ],
   ["NEVER_ASKED_CONSENT", INTERNALS],
   ["newExecutorOnChannel", INTERNALS],
@@ -107,7 +118,7 @@ export function checkDepsReadConfinement(files: readonly FileEntry[]): Violation
     });
   };
   for (const f of files) {
-    if (/\.test(?:-helpers)?\.ts$/.test(f.relPath) || !f.relPath.startsWith(SRC)) continue;
+    if (TEST_FILE_RE.test(f.relPath) || !f.relPath.startsWith(SRC)) continue;
     const commentFree = stripComments(f.contents);
     const code = stripStringLiterals(commentFree);
     if (f.relPath !== TYPE_FILE) {
@@ -132,6 +143,12 @@ export function checkDepsReadConfinement(files: readonly FileEntry[]): Violation
       forbiddenImportRule: "deps-read-forbidden-import",
       noNetworkRule: "deps-read-no-network",
       allowTarget: (target) => ALLOWED_CONNECTOR_IMPORT_RE.test(target),
+    }),
+    ...checkConfinement(files, {
+      inScope: (relPath) => !TEST_FILE_RE.test(relPath) && DEPS_WATCH_RE.test(relPath),
+      forbiddenSegmentRe: DEPS_WATCH_FORBIDDEN_SEGMENT_RE,
+      forbiddenImportRule: "deps-watch-forbidden-import",
+      noNetworkRule: "deps-watch-no-network",
     }),
   );
   return out;

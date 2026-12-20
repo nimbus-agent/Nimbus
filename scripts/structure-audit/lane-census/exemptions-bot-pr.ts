@@ -51,6 +51,22 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
     }),
   ),
+  // The deps-watch pass (Phase 12 slice 8, W2) selects its candidates on the same bot keys: `bot_pr` set and
+  // `bot_pr_kind` not `maintenance` (its `dependency_bumps` test is `json_type`, which the census does not read).
+  ...(
+    [
+      ["bot_pr", "the deps-watch candidate read selects open PRs carrying it"],
+      ["bot_pr_kind", "the deps-watch candidate read skips a maintenance PR (absent: a bump PR)"],
+    ] as const
+  ).map(
+    ([key, reader]): LaneExemption => ({
+      file: "packages/gateway/src/agents/_lib/deps-watch.ts",
+      key,
+      category: "census-blind",
+      reads: 1,
+      reason: `${reader}; ${key} is written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+    }),
+  ),
   {
     file: "packages/gateway/src/metrics/dora.ts",
     key: "merged_from_search",
