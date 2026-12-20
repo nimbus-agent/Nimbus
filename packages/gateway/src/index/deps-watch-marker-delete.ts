@@ -1,6 +1,6 @@
 /**
  * Deleting deps-watch markers (V117) with their items (Phase 12 slice 8). The item-store delete paths and
- * `nimbus data delete` call these, so they live in `index/` and no index or command module imports `agents/_lib/`.
+ * `nimbus data delete` call these, so they live in `index/` and no index or command module imports the marker store.
  * Inserts and updates stay in `agents/_lib/deps-watch-store.ts`, the one writer of a marker's content (W1).
  */
 import type { Database } from "bun:sqlite";

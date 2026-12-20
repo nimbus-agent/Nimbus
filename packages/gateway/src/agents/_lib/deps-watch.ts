@@ -177,8 +177,8 @@ const aborted = (signal: AbortSignal | undefined): boolean => signal?.aborted ==
 
 /**
  * One deps-watch pass (W2–W6). The first run (the marker table empty, PRs to evaluate) evaluates every selected PR
- * (only the open scan's 2000-row cap applies) and marks them `first_run`; every later pass evaluates at most
- * {@link DEPS_WATCH_PASS_CAP}. Never throws for an empty index; a SQLite error propagates to the scheduler.
+ * (the scan selects from the newest 2000 open bot PRs, on every pass) and marks them `first_run`; every later pass
+ * evaluates at most {@link DEPS_WATCH_PASS_CAP}. Never throws for an empty index; a SQLite error propagates to the scheduler.
  */
 export async function runDepsWatchPass(
   db: Database,
