@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797498335673,
+  "lastUpdate": 1797770402507,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b54394423a24e51985c6e296f3918369eef5a05e",
-          "message": "chore: release main (#1820)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.10.0</summary>\n\n##\n[10.10.0](https://github.com/nimbus-agent/Nimbus/compare/v10.9.0...v10.10.0)\n(2026-10-29)\n\n\n### Features\n\n* **eval:** nimbus eval --extension evaluates an installed extension\nbehind one owner approval (extension.eval)\n([#1821](https://github.com/nimbus-agent/Nimbus/issues/1821))\n([0a1ce6a](https://github.com/nimbus-agent/Nimbus/commit/0a1ce6a1befd5a9b1cbf835b6d3771338b50fa9c))\n* **eval:** nimbus eval --package runs an extension's eval suites in the\nsandbox, offline and without credentials (I49)\n([#1819](https://github.com/nimbus-agent/Nimbus/issues/1819))\n([4e34677](https://github.com/nimbus-agent/Nimbus/commit/4e34677c274f03103a4a23f7ac625414a1921fff))\n* **registry-format:** eval suite format, deterministic scorer, evals/\nin packages and a registry-signed quality field\n([#1817](https://github.com/nimbus-agent/Nimbus/issues/1817))\n([43cb6a4](https://github.com/nimbus-agent/Nimbus/commit/43cb6a45c334d3864e9bf5c939106a169639740a))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-30T06:06:29+02:00",
-          "tree_id": "e6098efa6c40b891e4738db358b2b3f3cf2f2a4e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b54394423a24e51985c6e296f3918369eef5a05e"
-        },
-        "date": 1793333563322,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.12551320000037,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.47834500000425,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.62983190000142,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc4963c6026e1845a5e47d947501bc182cf38995",
+          "message": "fix(desktop): the export wizard names the secrets the backup left out (#2446)\n\nCloses #2348.\n\n## Problem\nOn macOS, `data.export` leaves out Vault items this build cannot read (a\ndifferent Nimbus build saved them) and lists their key names in\n`skippedUnreadable`. The CLI warned about them. The desktop export\nwizard never read the field, so it reported a complete backup even when\nsecrets were missing from it.\n\n## Change\n- **Desktop client** (`packages/ui/src/ipc/client.ts`, `data-types.ts`):\n`DataExportResult` gains `skippedUnreadable: readonly string[]`. The\nclient keeps only the strings in the gateway's field. A missing or\nmalformed field (an older gateway) becomes `[]`.\n- **Export wizard** (`ExportWizard.tsx`): both final steps (the\nfirst-time seed and the \"Backup saved\" reminder) show an alert when\nanything was skipped. It names each key (\"1 secret was left out…\" / \"N\nsecrets were left out…\") and says: *Run `nimbus doctor` for the command\nthat replaces each one, then export again.* Nothing is shown when\nnothing was skipped. Key names only, never a value.\n- **CLI** (`printDataExportResult`): adds the same remedy line on stderr\nafter the existing warning. Before, the CLI named the keys but gave no\nnext step. `nimbus doctor` already prints the exact command for each key\n(sign in again, store again, or re-enter), so neither surface repeats\nthat logic.\n\n## Tests\n- `ExportWizard.test.tsx`: the alert on the reminder step (plural, both\nkeys, the remedy), on the first-time seed step (singular), and nothing\nfor an empty list.\n- `client-ws5c-plan5.test.ts`: the client drops non-strings, turns a\nmalformed or missing field into `[]`, and rejects a reply with any one\nrequired field broken. That last case moved here from\n`client.coverage.test.ts`, because the client now returns a normalised\ncopy rather than the same object.\n- `data-export-print.test.ts`: the CLI's two stderr lines.\n- Two test files over the 500-line cap had to stay within their\nbaselines. `ExportWizard.coverage.test.tsx` gets an `exported()` fixture\nhelper instead of six copied result objects (505 → 489 lines).\n`client.coverage.test.ts` loses the moved case (509 → 492).\n`file-size-baseline.json` is lowered to match.\n\n## Docs\n`CHANGELOG.md` entry; `roadmap.md` (the macOS Vault recovery paragraph's\nopen follow-up is now marked closed); `cli-reference.md` (the warning\ntext and the desktop behaviour). `CLAUDE.md`, `GEMINI.md`, `README.md`\nand `architecture.md` are unchanged: no status, invariant, schema, IPC\nmethod or allowlist change.\n\n## Verification\n- `bun run preflight:fast` passed.\n- `bun run typecheck:tests` passed (0 new).\n- UI vitest (`test/components/settings/data`, `test/ipc`, `DataPanel`):\n327 passed.\n- `bun test` on `data-export-print.test.ts` and the gateway's\n`data-export.test.ts`: 16 passed.\n- Not seen in a running desktop app. Producing a real\n`skippedUnreadable` needs a macOS keychain item that a different build\nwrote.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Desktop and CLI exports now identify unreadable secrets omitted from a\nbackup and direct you to `nimbus doctor` for next steps.\n* **Bug Fixes**\n* Export results from older or malformed responses are handled safely;\nmissing or invalid skipped-secret details are treated as empty.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T12:32:07Z",
+          "tree_id": "e78db6b902f4a8d6a74cceb81d769ebd8b37a0b3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cc4963c6026e1845a5e47d947501bc182cf38995"
+        },
+        "date": 1797770395974,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.38861184999405,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 208.1810959500006,
             "unit": "ms"
           }
         ]
