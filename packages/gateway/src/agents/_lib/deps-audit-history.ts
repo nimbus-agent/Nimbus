@@ -107,7 +107,9 @@ function withMergedDepartures(arrivals: readonly MergedArrival[]): Arrival[] {
   const timelines = new Map<string, MergedArrival[]>();
   for (const a of arrivals) {
     const k = keyOf(a);
-    timelines.set(k, [...(timelines.get(k) ?? []), a]);
+    const line = timelines.get(k);
+    if (line === undefined) timelines.set(k, [a]);
+    else line.push(a);
   }
   const out: Arrival[] = [];
   for (const line of timelines.values()) {
@@ -230,7 +232,9 @@ export function assembleDepsAuditHistory(
   for (const a of all) {
     // `--service` keeps that service's repositories only; an unlinked root belongs to no service.
     if (scope.repos !== null && (a.repoUrn === null || !scope.repos.has(a.groupKey))) continue;
-    groups.set(a.groupKey, [...(groups.get(a.groupKey) ?? []), a]);
+    const group = groups.get(a.groupKey);
+    if (group === undefined) groups.set(a.groupKey, [a]);
+    else group.push(a);
   }
   const gaps: DepsGap[] = [];
   if (merged.truncated) gaps.push(depsGap("history_scan_cap"));

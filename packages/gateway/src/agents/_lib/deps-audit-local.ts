@@ -50,7 +50,8 @@ function versionFrom(
 
 /**
  * One entry's versions from its history rows (observation order). With no `__created` row first, the entry predates
- * local history: its first version's arrival is unknown. A `__deleted` row ends the version in place.
+ * the kept local history (history began with slice 8, and rows older than `[index] history_retention_days` are
+ * pruned): its first version's arrival is unknown. A `__deleted` row ends the version in place.
  */
 export function localSteps(
   dep: Pick<DepsLocalDependency, "version">,
@@ -158,7 +159,11 @@ export function localArrivals(
   const deps = [...current.rows, ...removed.rows];
   const history = local.localHistory(deps.map((d) => d.itemId));
   const byItem = new Map<string, DepsLocalHistoryRow[]>();
-  for (const r of history.rows) byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r]);
+  for (const r of history.rows) {
+    const rows = byItem.get(r.itemId);
+    if (rows === undefined) byItem.set(r.itemId, [r]);
+    else rows.push(r);
+  }
   return {
     arrivals: deps.flatMap((d) => entryArrivals(local, d, byItem.get(d.itemId) ?? [])),
     truncated: current.truncated || removed.truncated || history.truncated,

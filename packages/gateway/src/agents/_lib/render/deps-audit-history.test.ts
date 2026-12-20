@@ -74,6 +74,10 @@ describe("renderDepsAuditHistory", () => {
     const [body, bounds] = md.split("## Bounds");
     expect(body).not.toMatch(/deploy/i);
     expect(bounds).toContain("never how long it was deployed");
+    expect(bounds).toContain(
+      "Local manifest history is kept for [index] history_retention_days (default 180 days): a version whose arrival is older than that shows as arriving before the kept history",
+    );
+    expect(bounds).toContain("drops out of this history once its rows are pruned");
     expect(md).not.toContain("## Gaps");
   });
 
@@ -147,7 +151,7 @@ describe("renderDepsAuditHistory", () => {
     expect(md).toContain(
       'incidents within 7 days: a "down" opened 2026-11-12 (the list may be incomplete)',
     );
-    expect(md).toContain("arrived before local history began · end not known");
+    expect(md).toContain("arrived before the kept local history · end not known");
     expect(md).toContain("(5 hours)");
     expect(md).toContain("2 older versions not shown (at most 50 per repository).");
     expect(md).toContain("## /work/scratch (local root, not linked to a repository)");

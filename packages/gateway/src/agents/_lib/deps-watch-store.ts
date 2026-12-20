@@ -1,8 +1,9 @@
 /**
- * The deps-watch marker store (Phase 12 slice 8, ruling W1): the ONE writer of `deps_watch_marker` (V117), through
- * `dbRun` (I14). The pass (`deps-watch.ts`) reads markers by item id, asks whether the table is empty (the first run,
- * W6) and upserts one marker per evaluated PR; the item-store delete paths delete a marker with its item; the morning
- * briefing reads the alerted markers of PRs still open ({@link listAlertedOpenDepsPrs}).
+ * The deps-watch marker store (Phase 12 slice 8, ruling W1): the ONE module that inserts or updates
+ * `deps_watch_marker` (V117), through `dbRun` (I14). The pass (`deps-watch.ts`) reads markers by item id, asks whether
+ * the table is empty (the first run, W6) and upserts one marker per evaluated PR; the morning briefing reads the
+ * alerted markers of PRs still open ({@link listAlertedOpenDepsPrs}). The item-store delete paths delete a marker with
+ * its item through `index/deps-watch-marker-delete.ts`, so `index/` never imports this module.
  *
  * `summary_json` is read back defensively: anything that does not parse into {@link DepsWatchSummary} reads as null.
  */
@@ -57,7 +58,6 @@ export interface DepsWatchAlertedPr {
   readonly itemId: string;
   readonly score: number;
   readonly evaluatedAtMs: number;
-  readonly firstRun: boolean;
   readonly summary: DepsWatchSummary | null;
   /** `owner/name`, or "" when the PR row carries none. */
   readonly repo: string;
@@ -193,29 +193,8 @@ export function upsertDepsWatchMarkers(
   })();
 }
 
-/** Delete the markers of the given items (the item-store's per-item delete path). */
-export function deleteDepsWatchMarkersForItems(db: Database, itemIds: readonly string[]): void {
-  for (let i = 0; i < itemIds.length; i += CHUNK) {
-    const chunk = itemIds.slice(i, i + CHUNK);
-    dbRun(
-      db,
-      `DELETE FROM deps_watch_marker WHERE item_id IN (${chunk.map(() => "?").join(",")})`,
-      chunk,
-    );
-  }
-}
-
-/** Delete the markers of every item of a service (an owner erasure); call before the items go. */
-export function deleteDepsWatchMarkersForService(db: Database, service: string): void {
-  dbRun(
-    db,
-    "DELETE FROM deps_watch_marker WHERE item_id IN (SELECT id FROM item WHERE service = ?)",
-    [service],
-  );
-}
-
 /** `score IS NOT NULL` is in the query. */
-type AlertedRow = Omit<MarkerRow, "score"> & {
+type AlertedRow = Omit<MarkerRow, "score" | "first_run"> & {
   score: number;
   title: string;
   url: string | null;
@@ -223,9 +202,10 @@ type AlertedRow = Omit<MarkerRow, "score"> & {
   number: unknown;
 };
 
+// `first_run` is written for diagnostics (W1, W6) but the briefing treats first-run markers like any other: not read.
 // lane-census: scope=pr service=github
-const ALERTED_OPEN_SQL = `SELECT m.item_id, m.to_key, m.evaluated_at_ms, m.score, m.alerted, m.first_run,
-    m.summary_json, item.title, item.url,
+const ALERTED_OPEN_SQL = `SELECT m.item_id, m.to_key, m.evaluated_at_ms, m.score, m.alerted, m.summary_json,
+    item.title, item.url,
     json_extract(item.metadata, '$.repo') AS repo, json_extract(item.metadata, '$.number') AS number
   FROM deps_watch_marker m JOIN item ON item.id = m.item_id
   WHERE m.alerted = 1 AND m.score IS NOT NULL AND m.evaluated_at_ms > ?
@@ -260,7 +240,6 @@ export function listAlertedOpenDepsPrs(
         itemId: r.item_id,
         score: r.score,
         evaluatedAtMs: r.evaluated_at_ms,
-        firstRun: r.first_run === 1,
         summary: parseDepsWatchSummary(r.summary_json),
         repo: typeof r.repo === "string" ? r.repo : "",
         number: posInt(r.number),

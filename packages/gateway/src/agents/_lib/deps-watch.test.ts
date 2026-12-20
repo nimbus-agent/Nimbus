@@ -19,8 +19,15 @@ import { readDepsWatchMarkers } from "./deps-watch-store.ts";
 
 const id = (ext: string): string => itemPrimaryKey("github", ext);
 
+/** By default every batch is stamped with the pass's `nowMs`, so a test reads one fixed time back. */
 const pass = (db: Database, over: Partial<DepsWatchPassOptions> = {}) =>
-  runDepsWatchPass(db, { threshold: 0.6, projectRepos: {}, nowMs: NOW, ...over });
+  runDepsWatchPass(db, {
+    threshold: 0.6,
+    projectRepos: {},
+    nowMs: NOW,
+    clock: () => over.nowMs ?? NOW,
+    ...over,
+  });
 
 /** A past lodash bump on acme/pay (service `pay`) followed by an incident on `pay`: a lodash bump then scores high. */
 function seedHistory(db: Database): void {
@@ -350,20 +357,30 @@ describe("depsWatchMarkers / depsWatchSummary over assembled PRs", () => {
 
   test("a PR the assembler did not reach writes no marker, so it is retried", () => {
     expect(
-      depsWatchMarkers([assessed({ reached: false })], rows, { threshold: 0.6, nowMs: NOW }, false),
+      depsWatchMarkers(
+        [assessed({ reached: false })],
+        rows,
+        { threshold: 0.6, evaluatedAtMs: NOW },
+        false,
+      ),
     ).toEqual([]);
     expect(
       depsWatchMarkers(
         [assessed({ itemId: "other" })],
         rows,
-        { threshold: 0.6, nowMs: NOW },
+        { threshold: 0.6, evaluatedAtMs: NOW },
         false,
       ),
     ).toEqual([]);
   });
 
   test("an alerted PR with no scored bump stores no summary", () => {
-    const [m] = depsWatchMarkers([assessed({})], rows, { threshold: 0.6, nowMs: NOW }, true);
+    const [m] = depsWatchMarkers(
+      [assessed({})],
+      rows,
+      { threshold: 0.6, evaluatedAtMs: NOW },
+      true,
+    );
     expect(m).toEqual({
       itemId: "x",
       toKey: "lodash\t2",

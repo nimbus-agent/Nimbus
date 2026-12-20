@@ -1,10 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusItem } from "@nimbus-dev/sdk";
 
-import {
-  deleteDepsWatchMarkersForItems,
-  deleteDepsWatchMarkersForService,
-} from "../agents/_lib/deps-watch-store.ts";
 import { dbRun } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
@@ -20,6 +16,10 @@ import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
 import { RAW_META_MAX_BYTES } from "./constants.ts";
+import {
+  deleteDepsWatchMarkersForItems,
+  deleteDepsWatchMarkersForService,
+} from "./deps-watch-marker-delete.ts";
 import { listDirectChildIds } from "./item-children.ts";
 import {
   deleteItemHistoryForService,

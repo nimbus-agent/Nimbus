@@ -8,7 +8,8 @@
  * marks the markers of the pass that found the table empty. `summary_json` (alerted markers only, at most 4 KiB) holds
  * what the morning briefing renders without scoring again.
  *
- * No foreign key (V116's precedent): the item-store delete paths delete the marker with its item. The one writer is
+ * No foreign key (V116's precedent): the item-store delete paths delete the marker with its item, through
+ * `index/deps-watch-marker-delete.ts`. The one module that inserts or updates a marker is
  * `agents/_lib/deps-watch-store.ts`.
  */
 export const DEPS_WATCH_MARKER_V117_SQL = `CREATE TABLE IF NOT EXISTS deps_watch_marker (

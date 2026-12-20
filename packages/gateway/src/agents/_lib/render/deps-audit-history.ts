@@ -25,6 +25,7 @@ const GAP_SUBJECTS_SHOWN = 5;
 export const DEPS_AUDIT_BOUNDS: readonly string[] = [
   'No deploy record per package exists, so a span is how long a version was in the merged branch ("merged PR") or in the local manifest, never how long it was deployed.',
   "Local manifest history starts with this release: a version already declared before then shows its arrival as not known.",
+  "Local manifest history is kept for [index] history_retention_days (default 180 days): a version whose arrival is older than that shows as arriving before the kept history, and an entry whose index row is gone drops out of this history once its rows are pruned.",
   "The local manifest source covers npm (package.json) only, on the branch checked out at each sync.",
   "A local manifest version arrives when a sync first saw it, not when it was committed.",
   "A merged PR's version is in place until the next merged bump of the same manifest that the index holds; a change made outside a dependency-bot PR is not seen.",
@@ -49,7 +50,9 @@ function sourceText(v: DepsAuditVersion): string {
 
 function arrivalText(v: DepsAuditVersion): string {
   if (v.arrivedAtMs !== null) return `arrived ${isoDay(v.arrivedAtMs)}`;
-  return v.source === "merged_pr" ? "merge time not known" : "arrived before local history began";
+  return v.source === "merged_pr"
+    ? "merge time not known"
+    : "arrived before the kept local history";
 }
 
 function untilText(v: DepsAuditVersion): string {

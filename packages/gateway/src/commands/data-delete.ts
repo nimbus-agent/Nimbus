@@ -1,4 +1,3 @@
-import { deleteDepsWatchMarkersForService } from "../agents/_lib/deps-watch-store.ts";
 import { dbRun } from "../db/write.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import {
@@ -6,6 +5,7 @@ import {
   previewIncidentErasure,
 } from "../incident/incident-erasure.ts";
 import { deleteChatReadMarkersForService } from "../index/chat-read-marker-store.ts";
+import { deleteDepsWatchMarkersForService } from "../index/deps-watch-marker-delete.ts";
 import { deleteItemHistoryForService } from "../index/item-history.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { deleteSchemaHistoryForService } from "../index/schema-history.ts";

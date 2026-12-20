@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
+import {
+  deleteDepsWatchMarkersForItems,
+  deleteDepsWatchMarkersForService,
+} from "../../index/deps-watch-marker-delete.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
 import { freshDb, NOW, pr } from "./__fixtures__/deps-seed.ts";
 import {
@@ -8,8 +12,6 @@ import {
   DEPS_WATCH_SUMMARY_MAX_BYTES,
   type DepsWatchMarkerWrite,
   type DepsWatchSummary,
-  deleteDepsWatchMarkersForItems,
-  deleteDepsWatchMarkersForService,
   depsWatchMarkersEmpty,
   listAlertedOpenDepsPrs,
   parseDepsWatchSummary,
@@ -203,7 +205,6 @@ describe("listAlertedOpenDepsPrs (the briefing's read)", () => {
       itemId: id("p3"),
       score: 0.9,
       evaluatedAtMs: NOW,
-      firstRun: true,
       summary: SUMMARY,
       repo: "acme/api",
       number: 9,
@@ -237,7 +238,6 @@ describe("listAlertedOpenDepsPrs (the briefing's read)", () => {
         itemId: id("bare"),
         score: 0.8,
         evaluatedAtMs: NOW,
-        firstRun: false,
         summary: null,
         repo: "",
         number: 0,
@@ -251,7 +251,6 @@ describe("listAlertedOpenDepsPrs (the briefing's read)", () => {
     const base = {
       score: 0.7,
       evaluatedAtMs: 1,
-      firstRun: false,
       summary: null,
       repo: "r",
       number: 1,

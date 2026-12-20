@@ -34,8 +34,14 @@ export interface DepsWatchPassOptions {
   readonly threshold: number;
   /** `[security.project_repos]`, loaded per pass, so fixes and the fix relief count as in slice 7. */
   readonly projectRepos: Readonly<Record<string, string>>;
-  /** The pass's clock: each marker's `evaluated_at_ms` and the index read time. */
+  /** The index read time: every batch is scored as of this instant. */
   readonly nowMs: number;
+  /**
+   * Read once per batch, just before its markers are written: that batch's `evaluated_at_ms`. A briefing that runs
+   * between two batch writes then sits below the later batch's stamp, so its next run still lists that batch.
+   * Defaults to `Date.now`.
+   */
+  readonly clock?: () => number;
   /** Checked before each batch and again before its markers are written: once aborted, the pass writes nothing more. */
   readonly signal?: AbortSignal;
 }
@@ -127,7 +133,7 @@ export function depsWatchSummary(
 export function depsWatchMarkers(
   prs: readonly DepsPrAssessment[],
   rows: ReadonlyMap<string, DepsWatchRow>,
-  opts: Pick<DepsWatchPassOptions, "threshold" | "nowMs">,
+  opts: { readonly threshold: number; readonly evaluatedAtMs: number },
   firstRun: boolean,
 ): DepsWatchMarkerWrite[] {
   const out: DepsWatchMarkerWrite[] = [];
@@ -138,7 +144,7 @@ export function depsWatchMarkers(
     out.push({
       itemId: pr.itemId,
       toKey: depsWatchToKey(row.bumps),
-      evaluatedAtMs: opts.nowMs,
+      evaluatedAtMs: opts.evaluatedAtMs,
       score: pr.score,
       alerted,
       firstRun,
@@ -187,6 +193,7 @@ export async function runDepsWatchPass(
   const firstRun = depsWatchMarkersEmpty(db);
   const todo = firstRun ? selected : selected.slice(0, DEPS_WATCH_PASS_CAP);
   const byId = new Map(todo.map((p) => [p.itemId, p]));
+  const clock = opts.clock ?? Date.now;
   let evaluated = 0;
   let alerted = 0;
   for (let i = 0; i < todo.length; i += DEPS_PR_CAP) {
@@ -194,7 +201,8 @@ export async function runDepsWatchPass(
     const prs = await assessBatch(readers, todo.slice(i, i + DEPS_PR_CAP), opts);
     // An abort while the batch was assessed (shutdown): the database may be closing, so write nothing.
     if (aborted(opts.signal)) break;
-    const markers = depsWatchMarkers(prs, byId, opts, firstRun);
+    const stamp = { threshold: opts.threshold, evaluatedAtMs: clock() };
+    const markers = depsWatchMarkers(prs, byId, stamp, firstRun);
     upsertDepsWatchMarkers(db, markers);
     evaluated += markers.length;
     alerted += markers.filter((m) => m.alerted).length;
