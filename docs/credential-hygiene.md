@@ -71,7 +71,7 @@ So a quiet monitor is not proof of rotation. That is what this page is for.
 ## Runbook — regenerating `VSCE_PAT`
 
 `VSCE_PAT` is the one credential on a **hard calendar deadline** rather than an
-age policy: it expires **2026-12-15** (last regenerated 2026-09-16), and the first extension release after that
+age policy: it expires **2027-12-20** (last regenerated 2026-12-20), and the first extension release after that
 date fails at the `vsce publish` step. Nothing else breaks — it is not a merge
 gate, and the Nimbus gateway release path does not touch it.
 
