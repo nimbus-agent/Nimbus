@@ -68,13 +68,18 @@ function importsLines(s: DepsImportsSection, repo: string): string[] {
 }
 
 function zeroImports(s: Extract<DepsImportsSection, { status: "searched" }>): string {
-  if (s.scope === "linked" && !s.linkedRootsHaveImportData) {
-    return "the linked checkout has no import data indexed.";
-  }
-  const none = `no indexed file imports it (at most ${String(DEPS_IMPORT_FILES_PER_ROOT_INDEXED)} files per folder are read).`;
-  if (s.declaredIn.length === 0) return none;
+  const none =
+    s.scope === "linked" && !s.linkedRootsHaveImportData
+      ? "the linked checkout has no import data indexed."
+      : `no indexed file imports it (at most ${String(DEPS_IMPORT_FILES_PER_ROOT_INDEXED)} files per folder are read).`;
+  return `${none}${declaredIn(s)}`;
+}
+
+/** The manifests that declare the package, when any do: the evidence left when no import is indexed. */
+function declaredIn(s: Extract<DepsImportsSection, { status: "searched" }>): string {
+  if (s.declaredIn.length === 0) return "";
   const some = s.declaredInPartial ? "some of the manifests that declare it: " : "";
-  return `${none} Declared in ${some}${s.declaredIn.map((p) => depsPlain(p, PATH_MAX)).join(", ")}.`;
+  return ` Declared in ${some}${s.declaredIn.map((p) => depsPlain(p, PATH_MAX)).join(", ")}.`;
 }
 
 // ---- §2 / §3 ----

@@ -102,7 +102,8 @@ class Scanner {
     if (hit === null) return null;
     const [word, end] = hit;
     this.i = end;
-    if (isSep(this.s[this.i]) && isDigit(this.s[this.i + 1])) this.i++;
+    // The separator before the numeral is allowed with or without one (`1.0a-` is `1.0a0`).
+    if (isSep(this.s[this.i])) this.i++;
     return [word, this.digits() ?? "0"];
   }
 }

@@ -24,7 +24,7 @@ import type {
 import { RESERVED_HEADINGS_BY_KIND, reservedBlocksFor } from "../reserved-sections.ts";
 import { hasRewritableProse } from "../synthesis-guards.ts";
 import { synthesize } from "../synthesize.ts";
-import { renderDepsUpdate } from "./deps-update.ts";
+import { depsUpdateHeadLines, renderDepsUpdate } from "./deps-update.ts";
 
 const RESERVED = ["## Pull requests", "## Verdict facts", "## Gaps"];
 const headingsOf = (md: string): string[] => md.split("\n").filter((l) => l.startsWith("#"));
@@ -311,9 +311,12 @@ describe("reserved sections and synthesis (I31, U9)", () => {
     const preamble = depsUpdateDisclosures(brief).map((d) => d.line);
     const out = await synthesize(brief, {
       runner: runnerReturning(
-        ["# Dependency updates", ...preamble, "## Verdict", "Merge after checking lodash."].join(
-          "\n\n",
-        ),
+        [
+          ...depsUpdateHeadLines(brief),
+          ...preamble,
+          "## Verdict",
+          "Merge after checking lodash.",
+        ].join("\n\n"),
       ),
     });
     expect(out.provenance).toMatchObject({ attempted: true, used: true });
@@ -325,17 +328,40 @@ describe("reserved sections and synthesis (I31, U9)", () => {
     const brief = buildDepsUpdateFixture();
     const blocks = reservedBlocksFor(brief).map((b) => b.markdown);
     const lines = depsUpdateDisclosures(brief).map((d) => d.line);
+    const head = depsUpdateHeadLines(brief);
     for (let i = 0; i < lines.length; i++) {
       const kept = lines.filter((_, j) => j !== i);
-      const md = ["# Deps", ...kept, "## Verdict", "Fine.", ...blocks].join("\n\n");
+      const md = [...head, ...kept, "## Verdict", "Fine.", ...blocks].join("\n\n");
       expect(contractViolations(brief, md).length).toBe(1);
     }
-    const all = ["# Deps", ...lines, "## Verdict", "Fine.", ...blocks].join("\n\n");
+    const all = [...head, ...lines, "## Verdict", "Fine.", ...blocks].join("\n\n");
     expect(contractViolations(brief, all)).toEqual([]);
     const out = await synthesize(brief, {
       runner: runnerReturning("# Deps\n\n## Verdict\n\nFine."),
     });
     expect(out.provenance).toMatchObject({ used: false, reason: "contract_violation" });
+  });
+
+  test("a rewrite that changes the scope title, the repositories line or the PR counts is rejected", async () => {
+    const brief = buildDepsUpdateFixture();
+    const blocks = reservedBlocksFor(brief).map((b) => b.markdown);
+    const lines = depsUpdateDisclosures(brief).map((d) => d.line);
+    const [title, repos] = depsUpdateHeadLines(brief);
+    if (title === undefined || repos === undefined)
+      throw new Error("fixture has a title and repositories");
+    const md = (head: readonly string[], pre: readonly string[]) =>
+      [...head, ...pre, "## Verdict", "Fine.", ...blocks].join("\n\n");
+    const retitled = md(["# Dependency updates · acme/pay only", repos], lines);
+    expect(contractViolations(brief, retitled)).toHaveLength(1);
+    expect(
+      contractViolations(brief, md([title, "_Repositories: acme/other._"], lines)),
+    ).toHaveLength(1);
+    const recounted = lines.map((l) => l.replace(/\d+ matched/, "99 matched"));
+    expect(recounted).not.toEqual(lines);
+    expect(contractViolations(brief, md([title, repos], recounted))).toHaveLength(1);
+    const out = await synthesize(brief, { runner: runnerReturning(retitled) });
+    expect(out.provenance).toMatchObject({ used: false, reason: "contract_violation" });
+    expect(out.markdown).toContain(title);
   });
 });
 

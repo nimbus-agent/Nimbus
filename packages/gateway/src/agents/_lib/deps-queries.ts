@@ -90,6 +90,9 @@ export interface DepsReaders {
 }
 
 const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
+/** A version capped like the bot parser does: an over-long one ends in `…`, which no comparator reads. */
+const capVersion = (s: string): string =>
+  s.length > DEPS_TEXT_CAPS.version ? `${s.slice(0, DEPS_TEXT_CAPS.version - 1)}…` : s;
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const posInt = (v: unknown): number | null =>
   typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
@@ -112,6 +115,7 @@ function readBump(v: unknown): DepsBump | null {
   const b = v as Record<string, unknown>;
   const pkg = str(b["package"]);
   const to = str(b["to"]);
+  const from = str(b["from"]);
   if (pkg === null || to === null) return null;
   const optional = (k: string, n: number): string | null => {
     const s = str(b[k]);
@@ -121,8 +125,8 @@ function readBump(v: unknown): DepsBump | null {
     bot: cap(str(b["bot"]) ?? "unknown", 32),
     ecosystem: optional("ecosystem", 32),
     package: cap(pkg, DEPS_TEXT_CAPS.package),
-    from: optional("from", DEPS_TEXT_CAPS.version),
-    to: cap(to, DEPS_TEXT_CAPS.version),
+    from: from === null ? null : capVersion(from),
+    to: capVersion(to),
     manifestPath: optional("manifest_path", DEPS_TEXT_CAPS.path),
     sourceRepoUrl: optional("source_repo_url", DEPS_TEXT_CAPS.path),
   };
@@ -226,7 +230,8 @@ function toImport(row: { readonly metadata: string }): DepsCodeImport | null {
   if (root === null || file === null || !Array.isArray(modules)) return null;
   return {
     repoRoot: root,
-    file: cap(file, DEPS_TEXT_CAPS.path),
+    // Kept whole: the owner lookup matches `file:<root>:<path>` exactly. The renderer caps it for display.
+    file,
     modules: modules.filter((m): m is string => typeof m === "string"),
   };
 }

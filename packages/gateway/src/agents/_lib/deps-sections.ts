@@ -171,6 +171,9 @@ function importIndex(rows: readonly DepsCodeImport[], eco: string): ImportIndex 
   if (hit !== undefined) return hit;
   const index = new Map<string, DepsCodeImport[]>();
   for (const row of rows) {
+    // The producer reads a `.py` file for Python imports and every other code file for JS/TS ones: a row is
+    // indexed for its own ecosystem only, so an npm `redis` never counts `app.py`'s Python `redis`.
+    if (isPythonSource(row.file) !== (eco === "pip")) continue;
     for (const k of new Set(row.modules.flatMap((m) => importKey(eco, m) ?? []))) {
       const list = index.get(k) ?? [];
       list.push(row);
@@ -182,6 +185,11 @@ function importIndex(rows: readonly DepsCodeImport[], eco: string): ImportIndex 
 }
 
 const IMPORT_ECOSYSTEMS: ReadonlySet<string> = new Set(["npm", "pip"]);
+
+/** Whether an indexed import row comes from a Python source (the producer's own `.py` test). */
+function isPythonSource(file: string): boolean {
+  return file.toLowerCase().endsWith(".py");
+}
 
 export function importsSection(
   readers: DepsReaders,

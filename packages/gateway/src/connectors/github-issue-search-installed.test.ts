@@ -39,9 +39,12 @@ async function readerAction(): Promise<PlannedAction> {
 }
 
 describe("github_issue_search in the installed connectors package", () => {
-  test("the GitHub connector registers the tool", () => {
-    const tools = readFileSync(join(GITHUB_SRC, "tools.ts"), "utf8");
-    expect(tools).toContain('"github_issue_search"');
+  test("the GitHub connector registers the tool (the registration call, not only the name)", () => {
+    // Block comments and whole-line comments out first: a commented-out `reg(` call still carries the name.
+    const tools = readFileSync(join(GITHUB_SRC, "tools.ts"), "utf8")
+      .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+      .replaceAll(/^\s*\/\/.*$/gm, "");
+    expect(tools).toMatch(/\breg\(\s*"github_issue_search"\s*,/);
   });
 
   test("the reader's input passes the installed tool's schema, with no key the tool does not declare", async () => {

@@ -18,6 +18,7 @@ import { assertNeverBrief } from "./brief-kinds.ts";
 import { depsUpdateDisclosures } from "./deps-disclosures.ts";
 import { excellenceDisclosures } from "./excellence-disclosures.ts";
 import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sections.ts";
+import { depsUpdateHeadLines } from "./render.ts";
 import { securityDisclosures } from "./security-disclosures.ts";
 
 /**
@@ -141,7 +142,13 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   // A scanner that is not connected contributes no findings; the preamble line says so, from the same builder the renderer calls.
   if (brief.kind === "security") return securityDisclosures(brief);
   // The PR cap, the upstream read status, local-only synthesis and what a score means, from the renderer's builder.
-  if (brief.kind === "deps_update") return depsUpdateDisclosures(brief);
+  // The title and repositories line too (`depsUpdateHeadLines`): only `## Verdict` may be reworded, never the scope.
+  if (brief.kind === "deps_update") {
+    return [
+      ...depsUpdateDisclosures(brief),
+      { scope: { kind: "preamble" }, line: "", anchors: depsUpdateHeadLines(brief) },
+    ];
+  }
   if (brief.kind === "decisions") {
     return brief.entries.some((e) => e.extractionSource === "agent")
       ? [decisionsAgentDisclosure()]

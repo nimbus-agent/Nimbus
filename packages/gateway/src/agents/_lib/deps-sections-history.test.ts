@@ -30,7 +30,7 @@ const lodash: DepsBump = {
 };
 
 const history = (db: Database, b: DepsBump = lodash, r: DepsReaders = readers(db)) =>
-  historySection(r, b, r.mergedBotPrs());
+  historySection(r, b, r.mergedBotPrs(), NOW);
 
 /** The `incidents` factor a history yields, with incident records in the index. */
 const incidentsFactor = (h: ReturnType<typeof history>) =>
@@ -83,7 +83,7 @@ describe("§4 history: past bumps", () => {
     const db = freshDb();
     pastBump(db, 1);
     const r = readers(db);
-    const h = historySection(r, lodash, { ...r.mergedBotPrs(), truncated: true });
+    const h = historySection(r, lodash, { ...r.mergedBotPrs(), truncated: true }, NOW);
     expect(h.section).toMatchObject({ total: 1, totalIsLowerBound: true });
   });
 
@@ -252,11 +252,29 @@ describe("§4 history: incidents within 7 days after the merge", () => {
       service(db, "pay", ["github:acme/pay"]);
       // Kept records run from base + 1 ms; the merge is after that, so its window was read in full.
       for (let i = 0; i <= 500; i++) incident(db, "pay", base + i);
-      if (inWindow) incident(db, "pay", NOW - DAY + 5);
-      pastBump(db, 1, { mergedAt: NOW - DAY });
+      if (inWindow) incident(db, "pay", NOW - 8 * DAY + 5);
+      pastBump(db, 1, { mergedAt: NOW - 8 * DAY });
       const h = history(db);
       expect(h.section.past[0]?.incidentsComplete).toBe(true);
       expect(h.incidentsKnown).toBe(true);
+      expect(incidentsFactor(h)).toBe(value);
+    }
+  });
+
+  test("a window still open at read time: no incident yet is unknown, an incident already found counts", () => {
+    for (const [found, value] of [
+      [false, null],
+      [true, 1],
+    ] as const) {
+      const db = freshDb();
+      service(db, "pay", ["github:acme/pay"]);
+      incident(db, "pay", NOW - 30 * DAY);
+      if (found) incident(db, "pay", NOW - 2 * DAY);
+      pastBump(db, 1, { mergedAt: NOW - 3 * DAY });
+      const h = history(db);
+      expect(h.section.past[0]?.incidentsComplete).toBe(false);
+      expect(h.incidentsKnown).toBe(false);
+      expect(h.gaps.map((g) => g.code)).toContain("history_window_open");
       expect(incidentsFactor(h)).toBe(value);
     }
   });

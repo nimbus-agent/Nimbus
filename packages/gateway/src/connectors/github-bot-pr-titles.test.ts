@@ -121,6 +121,11 @@ describe("parseBotPr: requirement, module and docker-tag titles", () => {
     expect(to("update ghcr.io/o/app docker tag to 1.2 [SECURITY]")).toBe("1.2");
     // Still capped by cleanText (128 characters for a version).
     expect(to(`Update dependency foo to ${"1 ".repeat(200)}`)?.length).toBeLessThanOrEqual(128);
+    // Over the cap, the head is kept and ends in an ellipsis: a cut version must not read as a whole one.
+    const long = to(`Update dependency foo to ${"0".repeat(125)}1.0junk`);
+    expect(long?.length).toBe(128);
+    expect(long?.endsWith("…")).toBe(true);
+    expect(to(`Update dependency foo to ${"0".repeat(125)}1.0`)).toBe(`${"0".repeat(125)}1.0`);
   });
 
   test("a Renovate uses-with row keeps ecosystem null", () => {

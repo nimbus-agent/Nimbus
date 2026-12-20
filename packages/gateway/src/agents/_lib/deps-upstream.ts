@@ -42,7 +42,9 @@ export const DEPS_UPSTREAM_GAPS = {
   not_dotcom:
     "your GitHub connector is set to GitHub Enterprise Server or an unreadable API base; upstream searches go to github.com only, so none was made",
   bad_version:
-    "the target version is not one plain version (a range, a commit or text with spaces); no upstream search was made",
+    "the target version is not one plain version token (a range, or text with spaces, quotes or search qualifiers); no upstream search was made",
+  incomplete:
+    "GitHub reported the search incomplete (it timed out and may have missed issues), so its count is not used",
   offline: "--offline: no upstream search was made",
   demo: "a demo gateway makes no upstream search",
   unavailable: "the upstream reader is not available on this gateway; no upstream search was made",
@@ -275,6 +277,8 @@ function parseReply(
   if (!isRecord(body) || !isCount(body["total_count"]) || !Array.isArray(body["items"])) {
     return gap("not_understood");
   }
+  // GitHub sets `incomplete_results` when the search timed out: a short (even zero) count is then not evidence.
+  if (body["incomplete_results"] === true) return gap("incomplete");
   const issues: DepsUpstreamIssue[] = [];
   for (const it of body["items"] as unknown[]) {
     if (

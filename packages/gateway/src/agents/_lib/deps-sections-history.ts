@@ -114,6 +114,8 @@ interface PastContext {
   readonly views: readonly ServiceView[];
   readonly incidents: IncidentCache;
   readonly gaps: DepsGap[];
+  /** When the brief reads the index (epoch ms): a window that has not ended by then is not yet known clear. */
+  readonly readAtMs: number;
 }
 
 type PastIncidents = Pick<DepsPastBump, "incidents" | "incidentsComplete">;
@@ -137,6 +139,12 @@ function pastIncidents(p: DepsPrRow, services: readonly string[], ctx: PastConte
     }
   }
   if (!complete) ctx.gaps.push(depsGap("history_incidents_partial", prSubject(p)));
+  // A window still open at read time can still gain an incident: an incident found so far counts, but none found
+  // yet is not "none followed".
+  if (end > ctx.readAtMs) {
+    ctx.gaps.push(depsGap("history_window_open", prSubject(p)));
+    return { incidents, incidentsComplete: false };
+  }
   return { incidents, incidentsComplete: complete };
 }
 
@@ -202,6 +210,7 @@ export function historySection(
   readers: DepsReaders,
   bump: DepsBump,
   merged: DepsPrScan,
+  readAtMs: number,
   incidents: IncidentCache = new Map(),
 ): {
   readonly section: DepsHistorySection;
@@ -211,7 +220,7 @@ export function historySection(
   const key = normalizePackage(bump.ecosystem, bump.package);
   const matches = key === null ? [] : pastMatches(merged.rows, key);
   const gaps: DepsGap[] = [];
-  const ctx: PastContext = { readers, views: readers.serviceViews(), incidents, gaps };
+  const ctx: PastContext = { readers, views: readers.serviceViews(), incidents, gaps, readAtMs };
   const past = matches.slice(0, DEPS_HISTORY_CAP).map((m) => pastBumpOf(m.pr, m.bump, ctx));
   const unmatchedCi = past.filter((p) => p.ci === null).length;
   if (unmatchedCi > 0) gaps.push(depsGap("ci_past_unknown", bump.package, unmatchedCi));

@@ -147,7 +147,7 @@ function incidentsFactor(i: DepsScoreInput): DepsRiskFactor {
       id: "incidents",
       value: null,
       evidence:
-        "a past bump has no merge time, no owning service, or a window older than the incident records read",
+        "a past bump has no merge time, no owning service, a window still open, or a window older than the incident records read",
     };
   }
   if (!i.anyIncidentRecord) {

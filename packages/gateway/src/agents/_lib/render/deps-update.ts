@@ -37,6 +37,16 @@ function reposLine(s: DepsScopeSummary): string {
   return `_Repositories: ${shown.join(", ")}${more}._`;
 }
 
+/**
+ * The brief's title and repositories line. Data outside the reserved sections, so `brief-contract.ts` requires both
+ * verbatim in a rewrite: a model may not restate the scope the brief covers.
+ */
+export function depsUpdateHeadLines(b: Pick<DepsUpdateBrief, "scope">): readonly string[] {
+  return [`# Dependency updates · ${scopeLabel(b.scope)}`, reposLine(b.scope)].filter(
+    (s) => s !== "",
+  );
+}
+
 // ---- ## Verdict (the one rewritable section) ----
 
 /**
@@ -141,8 +151,7 @@ export function renderDepsUpdate(brief: DepsUpdateBrief, opts?: RenderOpts): str
     reserved(renderGaps(brief.gaps), opts),
   ];
   return [
-    `# Dependency updates · ${scopeLabel(brief.scope)}`,
-    reposLine(brief.scope),
+    ...depsUpdateHeadLines(brief),
     ...preamble,
     verdictBlock(brief),
     ...tail.map((s) => s.trim()),

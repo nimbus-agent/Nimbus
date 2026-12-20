@@ -82,9 +82,13 @@ const violates = (name: string, relPath: string): Confined | undefined => {
 const NAMES = [...NAME_ALLOWED.keys()].join("|");
 const NAME_RE = new RegExp(`\\b(${NAMES})\\b`, "g");
 // A literal element access (`ns["depsRead"]`) keeps its name inside a string, which the string-stripped scan blanks,
-// so it is matched on the comment-free text: an expression end (identifier, `)` or `]`) immediately before `[`, and
-// that `[` must survive string blanking (so one inside a string, or an array literal, is not one).
-const BRACKET_RE = new RegExp(`(?<=[\\w$)\\]]\\s*)\\[\\s*["'\`](${NAMES})["'\`]\\s*\\]`, "g");
+// so it is matched on the comment-free text: an expression end (identifier, `)` or `]`), then any non-null
+// assertions (`!`) and an optional chain (`?.`), immediately before `[`; that `[` must survive string blanking (so one
+// inside a string, or an array literal, is not one).
+const BRACKET_RE = new RegExp(
+  `(?<=[\\w$)\\]]\\s*(?:!\\s*)*(?:\\?\\.\\s*)?)\\[\\s*["'\`](${NAMES})["'\`]\\s*\\]`,
+  "g",
+);
 const ALLOWED_CONNECTOR_IMPORT_RE =
   /connectors\/(?:connector-writes\/before-select|lazy-mesh\/tool-map)\.ts$/;
 

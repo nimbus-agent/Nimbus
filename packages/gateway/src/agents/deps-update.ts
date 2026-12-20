@@ -58,6 +58,7 @@ export async function runDepsUpdate(
     projectRepos: ctx.projectRepos,
     nowMs,
     deadlineMs,
+    readAtMs: generatedAt,
     upstream: (requests) =>
       readUpstreamIssues(
         requests,

@@ -35,11 +35,10 @@ export function depsUpdateDisclosures(
 ): readonly Disclosure[] {
   const { matched, assessed } = brief.scope;
   const status = DEPS_UPSTREAM_STATUS[brief.upstreamMode];
+  const capLine = `${DEPS_CAP_ANCHOR}: ${String(matched)} matched, ${String(assessed)} assessed.`;
   return [
-    preamble(
-      `${DEPS_CAP_ANCHOR}: ${String(matched)} matched, ${String(assessed)} assessed.`,
-      DEPS_CAP_ANCHOR,
-    ),
+    // The whole sentence is the anchor, counts included: a rewrite may not change how many PRs were assessed.
+    preamble(capLine, capLine),
     preamble(status, status),
     preamble(
       `${DEPS_LOCAL_ONLY_ANCHOR}; with none, this is the deterministic render.`,

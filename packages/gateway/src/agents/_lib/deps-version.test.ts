@@ -116,6 +116,11 @@ const PIP_ROWS: readonly Row[] = [
   ["1.0rc1", "1.0pre1", 0],
   ["1.0rc1", "1.0preview1", 0],
   ["1.0a", "1.0a0", 0],
+  // A separator with no numeral after it is allowed: the numeral is then 0.
+  ["1.0a-", "1.0a0", 0],
+  ["1.0.post_", "1.0.post0", 0],
+  ["1.0.dev-", "1.0.dev0", 0],
+  ["1.0a--", "1.0a0", null],
   ["1.0a1", "1.0b1", -1],
   ["1.0b9", "1.0rc1", -1],
   ["1.0rc1", "1.0", -1],

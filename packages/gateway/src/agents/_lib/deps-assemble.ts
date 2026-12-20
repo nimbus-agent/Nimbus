@@ -48,6 +48,8 @@ export interface DepsAssembleOptions {
   /** `[security.project_repos]` (`loadDepsProjectRepos`); `{}` with no config dir. */
   readonly projectRepos: Readonly<Record<string, string>>;
   readonly nowMs: () => number;
+  /** When the index is read (the brief's `generatedAt`, epoch ms): a past bump's incident window still open then is not known clear. */
+  readonly readAtMs: number;
   /** Absolute end of the invocation's budget, on the {@link nowMs} clock. */
   readonly deadlineMs: number;
   /**
@@ -91,7 +93,7 @@ function draftBump(run: Run, p: DepsPrRow, b: DepsBump): Draft {
   const groups = run.readers.findingGroups();
   const fixes = fixesSection(groups, b, p.repo);
   const target = targetSection(groups, b);
-  const history = historySection(run.readers, b, mergedOf(run), run.incidents);
+  const history = historySection(run.readers, b, mergedOf(run), run.opts.readAtMs, run.incidents);
   run.gaps.push(...imports.gaps, ...findingGaps(subject, fixes, target), ...history.gaps);
   return {
     bump: b,
@@ -120,7 +122,8 @@ function draftPr(run: Run, p: DepsPrRow): PrDraft {
     bumpsFilteredOut: all.length - wanted.length,
   };
   if (expired(run.opts)) {
-    if (wanted.length > 0) run.gaps.push(depsGap("budget", prSubject(p), wanted.length));
+    // Every PR not reached is a gap, a maintenance PR (no bumps, so no count) included: its CI was not read either.
+    run.gaps.push(depsGap("budget", prSubject(p), wanted.length > 0 ? wanted.length : null));
     return { ...base, reached: false, ci: null, drafts: [], bumpsNotAssessed: wanted.length };
   }
   if (p.unreadableBumps > 0) {

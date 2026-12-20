@@ -270,6 +270,23 @@ describe("the reply is shape-checked", () => {
     }
   });
 
+  test("a search GitHub reports incomplete is a gap, never a count (even a zero one)", async () => {
+    for (const result of [
+      { total_count: 0, incomplete_results: true, items: [] },
+      { total_count: 1, incomplete_results: true, items: [issue(1, "ok")] },
+    ]) {
+      const { deps } = fake({ reply: async () => ({ status: "ok", result }) });
+      expect(gapCode(await one(deps, URL_OK))).toBe("incomplete");
+    }
+    const { deps } = fake({
+      reply: async () => ({
+        status: "ok",
+        result: { total_count: 0, incomplete_results: false, items: [] },
+      }),
+    });
+    expect((await one(deps, URL_OK)).kind).toBe("fetched");
+  });
+
   test("an MCP text envelope is unwrapped", async () => {
     const body = {
       total_count: 1,

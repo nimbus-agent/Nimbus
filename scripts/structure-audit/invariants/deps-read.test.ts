@@ -93,6 +93,25 @@ describe("D53 - the deps-update upstream read is confined", () => {
     ).toEqual(["deps-read-type-confined"]);
   });
 
+  test("FAILS on the same access after an optional chain or a non-null assertion, and allows it in the wiring", () => {
+    for (const access of [
+      'platform?.["depsRead"]',
+      'platform!["depsRead"]',
+      "platform! ?.['depsRead']",
+    ]) {
+      expect(rules([...GOOD, file(`${SRC}ipc/x.ts`, `const h = ${access};`)]), access).toEqual([
+        "deps-read-wiring-confined",
+      ]);
+      expect(
+        rules([...GOOD, file(`${SRC}ipc/server/dispatchers/core-rpcs.ts`, `const h = ${access};`)]),
+        access,
+      ).toEqual([]);
+    }
+    expect(rules([...GOOD, file(`${SRC}automation/x.ts`, `const s = 'a?.["depsRead"]';`)])).toEqual(
+      [],
+    );
+  });
+
   test("bracket access follows the dotted form's permissions and ignores strings and array literals", () => {
     expect(
       rules([

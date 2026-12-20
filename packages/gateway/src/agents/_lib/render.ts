@@ -7,6 +7,7 @@ export {
   DEPS_PULL_REQUESTS_HEADING,
   DEPS_VERDICT_FACTS_HEADING,
   DEPS_VERDICT_HEADING,
+  depsUpdateHeadLines,
   depsUpdateReservedBlocks,
   renderDepsUpdate,
 } from "./render/deps-update.ts";

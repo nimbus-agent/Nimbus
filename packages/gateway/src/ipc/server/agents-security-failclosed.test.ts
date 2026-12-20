@@ -14,8 +14,19 @@ import { createStreamRegistry } from "../engine-ask-stream.ts";
 import type { ServerCtx } from "./context.ts";
 import { tryDispatchAgentsRpc } from "./dispatchers/core-rpcs.ts";
 
-function ctxWithoutNotifyClient(db: Database, broadcasts: string[]): ServerCtx {
-  return {
+/**
+ * A context with no per-client send. `sent` resolves when the dispatcher looks the send up, which it does only to
+ * deliver a unicast notification: the deterministic sign that the brief finished and was handed to `notify`.
+ */
+function ctxWithoutNotifyClient(
+  db: Database,
+  broadcasts: string[],
+): ServerCtx & { sent: Promise<void> } {
+  let attempted: () => void = () => undefined;
+  const sent = new Promise<void>((resolve) => {
+    attempted = resolve;
+  });
+  const ctx: ServerCtx = {
     options: {
       listenPath: "",
       vault: createMockVault(),
@@ -30,6 +41,13 @@ function ctxWithoutNotifyClient(db: Database, broadcasts: string[]): ServerCtx {
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "cli",
   };
+  Object.defineProperty(ctx, "notifyClient", {
+    get: () => {
+      attempted();
+      return undefined;
+    },
+  });
+  return Object.assign(ctx, { sent });
 }
 
 describe("agents.security with no per-client send", () => {
@@ -42,7 +60,7 @@ describe("agents.security with no per-client send", () => {
       sessionId: string;
     };
     expect(out.sessionId).toMatch(/^security/);
-    await Bun.sleep(150);
+    await ctx.sent;
     expect(broadcasts).toEqual([]);
     db.close();
   });
@@ -56,7 +74,7 @@ describe("agents.security with no per-client send", () => {
       sessionId: string;
     };
     expect(out.sessionId).toMatch(/^deps_/);
-    await Bun.sleep(150);
+    await ctx.sent;
     expect(broadcasts).toEqual([]);
     db.close();
   });

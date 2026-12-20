@@ -38,6 +38,7 @@ const run = (db: Database, over: Partial<DepsAssembleOptions> = {}): Promise<Dep
     projectRepos: {},
     nowMs: () => NOW,
     deadlineMs: NOW + 15_000,
+    readAtMs: NOW,
     ...over,
   });
 
@@ -303,6 +304,7 @@ describe("assembleDepsUpdate", () => {
       projectRepos: {},
       nowMs: () => NOW,
       deadlineMs: NOW + 15_000,
+      readAtMs: NOW,
       service: "nope",
       upstream: () => {
         upstreamCalled = true;
@@ -330,6 +332,7 @@ describe("assembleDepsUpdate", () => {
       projectRepos: {},
       nowMs: () => NOW,
       deadlineMs: NOW + 15_000,
+      readAtMs: NOW,
       upstream: (reqs) => {
         order.push("upstream");
         return Promise.resolve(reqs.map(() => fetched(0)));
