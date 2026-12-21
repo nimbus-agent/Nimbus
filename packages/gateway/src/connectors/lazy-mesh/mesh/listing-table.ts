@@ -129,6 +129,11 @@ export interface FirstPartyListingEntry {
   ensure(): Promise<void>;
 }
 
+/** Whether `service` runs inside the phase 3 bundle rather than on a slot of its own. */
+export function isPhase3BundleService(service: string): boolean {
+  return Object.hasOwn(PHASE3_LISTING_ADDERS, service);
+}
+
 /**
  * The explicit listing map: the phase-3 services on the phase-3 bundle (`PHASE3_LISTING_ADDERS`) (today's spawner probe)
  * and each per-service-slot service (`WAVE2_LISTING`) on its own slot. Each `ensure` calls the mesh's own `ensure*Running`
