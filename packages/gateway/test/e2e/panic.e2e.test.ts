@@ -5,8 +5,8 @@
  * Seeded: the HTTP write token, a clipper token, the SCIM bearer, a connector credential (for the
  * rotation list) and a federated namespace grant for a peer. Then:
  *   - `nimbus panic --plan --json` reports the same per-step counts and peer list as the run;
- *   - `nimbus panic --yes --json` exits 0, after which the HTTP write surface answers 503
- *     `write_surface_disabled`, the clipper token and the SCIM bearer are refused, a federated query
+ *   - `nimbus panic --yes --json` exits 0, after which the HTTP write surface (`POST /v1/deployments`
+ *     and `PUT /v1/admin/policy`) answers 503 `write_surface_disabled`, the clipper token and the SCIM bearer are refused, a federated query
  *     for the granted peer is refused, and a TCP connection to the LAN listener is refused;
  *   - the audit log holds `panic.run` and one `panic.<step>` row per step, all with the run's id;
  *   - no seeded secret appears in the CLI's output, the gateway's output or the audit rows.
@@ -31,6 +31,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { PANIC_STEP_ORDER, type PanicStepName } from "../../src/panic/panic-types.ts";
 import { TinyIpcClient } from "./_fixtures/real-gateway-client.ts";
 import { pickSentinelPort } from "./_fixtures/sentinel-port.ts";
 
@@ -44,6 +45,20 @@ const CHILD_DEADLINE_MS = 60_000;
 const ISSUER = "https://idp.panic-e2e.example";
 const PEER_ID = "peer:panic-e2e";
 const NAMESPACE = "panic-e2e-ns";
+const CI_SERVICE = "payments";
+
+/** A deployment annotation `POST /v1/deployments` accepts (a configured service, a recent start). */
+function deploymentBody(): string {
+  return JSON.stringify({
+    service: CI_SERVICE,
+    provider: "github-actions",
+    environment: "prod",
+    sha: "abc1234",
+    ref: "main",
+    status: "success",
+    started_at_ms: Date.now() - 60_000,
+  });
+}
 
 const SECRETS = {
   write: `deploy-${randomUUID()}`,
@@ -52,18 +67,7 @@ const SECRETS = {
   github: `ghp_${randomUUID().replaceAll("-", "")}`,
 } as const;
 
-const STEPS = [
-  "lan_stop",
-  "chatops_stop",
-  "http_bearers",
-  "delegations",
-  "federation_grants",
-  "lan_pairings",
-  "identity_key",
-  "signing_keys",
-] as const;
-
-type StepName = (typeof STEPS)[number];
+type StepName = PanicStepName;
 type Peer = { peerId: string; name: string; fingerprint: string };
 type Plan = { counts: Record<StepName, number>; peers: Peer[] };
 type Run = Plan & {
@@ -171,8 +175,8 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
       body,
     });
 
-  const federatedQuery = (): Promise<{ kind?: string }> =>
-    ipc.call<{ kind?: string }>("federation.query", {
+  const federatedQuery = (): Promise<{ kind?: string; error?: string }> =>
+    ipc.call<{ kind?: string; error?: string }>("federation.query", {
       peerId: PEER_ID,
       namespace: NAMESPACE,
       purpose: "panic e2e",
@@ -238,6 +242,9 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
         "",
         "[scim]",
         "enabled = true",
+        "",
+        `[ci.service.${CI_SERVICE}]`,
+        'repos = ["github:acme/payments"]',
       ].join("\n"),
     );
 
@@ -314,7 +321,10 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
   test("before panic: every seeded door is open", async () => {
     expect((await federatedQuery()).kind).toBe("ok");
     expect(await tcpAccepts(lanPort)).toBe(true);
-    // A valid bearer gets past auth on each surface (the body is deliberately not a valid request).
+    // The deployment route accepts a real annotation: the positive control for its 503 after panic.
+    const deploy = await http("POST", "/v1/deployments", SECRETS.write, deploymentBody());
+    expect(deploy.status).toBe(200);
+    // A valid bearer gets past auth on each other surface (the body is deliberately not valid).
     const policy = await http("PUT", "/v1/admin/policy", SECRETS.write, "{}");
     expect([401, 503]).not.toContain(policy.status);
     const clip = await http("POST", "/v1/clips", SECRETS.clip, "{}");
@@ -345,7 +355,7 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
     run = JSON.parse(r.stdout) as Run;
     expect(run.anyFailed).toBe(false);
     expect(run.summaryAudited).toBe(true);
-    expect(run.steps.map((s) => s.step)).toEqual([...STEPS]);
+    expect(run.steps.map((s) => s.step)).toEqual([...PANIC_STEP_ORDER]);
     expect(run.steps.every((s) => s.outcome !== "failed")).toBe(true);
     expect(plan).toBeDefined();
     expect(run.counts).toEqual(plan?.counts as Record<StepName, number>);
@@ -354,22 +364,27 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
 
   test("after panic: HTTP write 503, clipper and SCIM refused, peer query refused, LAN down", async () => {
     expect(run).toBeDefined();
+    // Both static-bearer routes read `http_api.deployment_token` per request; panic deleted it.
+    const deploy = await http("POST", "/v1/deployments", SECRETS.write, deploymentBody());
+    expect(deploy.status).toBe(503);
+    expect(((await deploy.json()) as { error?: string }).error).toBe("write_surface_disabled");
     const policy = await http("PUT", "/v1/admin/policy", SECRETS.write, "{}");
     expect(policy.status).toBe(503);
     expect(((await policy.json()) as { error?: string }).error).toBe("write_surface_disabled");
-    // `POST /v1/deployments` is not asserted here: the gateway's HTTP sidecar wires no
-    // `resolveDeploymentToken`, so that route answers 503 before panic too and would prove nothing.
-    // `PUT /v1/admin/policy` reads the same `http_api.deployment_token` per request.
     expect((await http("POST", "/v1/clips", SECRETS.clip, "{}")).status).toBe(401);
     expect((await http("POST", "/scim/v2/Users", SECRETS.scim, "{}")).status).toBe(503);
-    expect((await federatedQuery()).kind).toBe("error");
+    // Refused as ungranted: the grant panic revoked, the same opaque code the gate gives any peer.
+    expect(await federatedQuery()).toEqual({ kind: "error", error: "no_grant" });
     expect(await tcpAccepts(lanPort)).toBe(false);
   }, 60_000);
 
   test("audit: panic.run and one row per step, one run id, approval never claimed", () => {
     expect(run).toBeDefined();
     const rows = panicAuditRows();
-    expect(rows.map((r) => r.actionType)).toEqual([...STEPS.map((s) => `panic.${s}`), "panic.run"]);
+    expect(rows.map((r) => r.actionType)).toEqual([
+      ...PANIC_STEP_ORDER.map((s) => `panic.${s}`),
+      "panic.run",
+    ]);
     for (const row of rows) {
       expect((JSON.parse(row.actionJson) as { runId?: string }).runId).toBe(run?.runId as string);
       expect(row.hitlStatus).toBe("not_required");

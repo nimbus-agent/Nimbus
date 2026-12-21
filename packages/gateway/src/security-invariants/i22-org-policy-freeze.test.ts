@@ -49,9 +49,12 @@ describe("I22 — a frozen anchor pin applies no policy, even a validly signed o
     db.close();
   });
 
-  test("a LAN peer cannot freeze this machine's pin, even with a write grant", () => {
+  test("a LAN peer cannot freeze or re-pin this machine's anchor, even with a write grant", () => {
     const peer = { peerId: "p", writeAllowed: true };
-    expect(() => checkLanMethodAllowed("policy.freeze", peer)).toThrow(LanError);
+    // The whole `policy` namespace is refused: `policy.trust` would let a peer pin its own anchor.
+    for (const method of ["policy.freeze", "policy.trust", "policy.sign", "policy.refetch"]) {
+      expect(() => checkLanMethodAllowed(method, peer)).toThrow(LanError);
+    }
     expect(() => checkLanMethodAllowed("federation.query", peer)).not.toThrow(); // negative control
   });
 });

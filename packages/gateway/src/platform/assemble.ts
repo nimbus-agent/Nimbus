@@ -119,7 +119,6 @@ import { createLiveInvestigator } from "../investigation/investigation-live.ts";
 import { resumePendingRemovals } from "../ipc/connector-rpc-handlers/index.ts";
 import type { EgressRpcCtx } from "../ipc/egress-rpc.ts";
 import { emitGatewayEvent } from "../ipc/gateway-events.ts";
-import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
 import { createIpcServer } from "../ipc/index.ts";
 import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
 import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
@@ -221,6 +220,7 @@ import { startFinopsSidecars } from "./assemble/finops-sidecars.ts";
 import { assembleFleetRuntime, fleetRpcCtxFor } from "./assemble/fleet-boot.ts";
 import { bindGatewayEventStreams } from "./assemble/gateway-event-binding.ts";
 import {
+  bindHttpBearerTokens,
   collectSidecarsFromEnv,
   type HttpSidecarOpts,
   parseSidecarPortEnv,
@@ -1084,11 +1084,8 @@ export async function assemblePlatformServices(
   });
   ipcOpts.statusReaders = statusReaders;
   httpSidecarOpts.statusReaders = statusReaders;
-  // Admin/metrics bearer = the I13 HTTP write-surface token (vault key http_api.deployment_token).
-  // No dedicated admin token exists, so the observability surface reuses the same constant-time
-  // mechanism; "" (key absent) → requireBearer fails closed (surfaceDisabled), routes 401.
-  httpSidecarOpts.resolveAdminToken = async (): Promise<string> =>
-    (await vault.get(HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY)) ?? "";
+  // The admin/metrics and deployment bearers: both the Vault's http_api.deployment_token (I13).
+  bindHttpBearerTokens(httpSidecarOpts, vault);
 
   // Anchor policy write surface (Task 18b): PUT /v1/admin/policy. The closure resolves the
   // Vault-only anchor signing keypair (generated on first use) and delegates all validate+sign+

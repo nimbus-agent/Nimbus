@@ -72,7 +72,16 @@ describe("I56: a LAN record is served only while its peer is still paired", () =
 
   test("wiring: handleV2Record looks the peer up before it opens the record", () => {
     const src = readFileSync(join(import.meta.dir, "..", "ipc", "lan-server.ts"), "utf8");
-    const body = src.slice(src.indexOf("private async handleV2Record("));
+    const start = src.indexOf("private async handleV2Record(");
+    expect(start).toBeGreaterThan(0);
+    // Bounded at the next class member, so a lookup or open in a later method cannot satisfy it.
+    const rest = src.slice(start + 1);
+    const next = rest.search(
+      /\n {2}(?:(?:private|protected|public|static|async|get|set) )*[A-Za-z_]\w*\(/,
+    );
+    expect(next).toBeGreaterThan(0);
+    const body = src.slice(start, start + 1 + next);
+    expect(body).not.toContain("private async answerRpc(");
     const lookup = body.indexOf("this.lookupPeer(remoteStatic)");
     const open = body.indexOf("session.openRecord(record)");
     expect(lookup).toBeGreaterThan(0);

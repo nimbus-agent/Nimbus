@@ -391,7 +391,7 @@ Registered in `packages/gateway/src/ipc/index-rebody-rpc.ts`, catalogued in `doc
 |---|---|---|
 | `policy.show` | request | Current `PolicyState`. **Renderer-callable** |
 | `policy.verify` | request | Signature + anchor-pin verification |
-| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`) |
+| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`); refused over LAN (the whole `policy` namespace is in `FORBIDDEN_OVER_LAN`) |
 | `policy.freeze` | request | Freeze the pinned anchor (V118): the last valid policy stays, every update is refused until a NEW key is pinned; audited. Owner-write kinds (`cli`, `ui`), `FORBIDDEN_OVER_LAN`, not in the Tauri allowlist (`ipc/policy-freeze-rpc.ts`) |
 | `team.purge` | request | GDPR right-to-erasure orchestration — registered in `policy-rpc.ts` despite the `team.` prefix |
 
