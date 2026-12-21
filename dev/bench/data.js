@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797867401271,
+  "lastUpdate": 1797870529846,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "770e59fbedaf7b13e4fd0317f307f153b8ef84fe",
-          "message": "fix(sandbox): Windows diagnostics report all_or_nothing, not per_host (#1848)\n\n`diag.snapshot` reported `per_host` for a Windows runner with a working\nhelper. Only a present `networkScope` could say anything else, and the\nWindows runner had none, while AppContainer `internetClient` opens every\ninternet host or none of them. `nimbus extension info` therefore printed\n\"Network isolation: per-host\" on Windows.\n\n- A fully active Windows runner now reports `all_or_nothing`, so\n`extension info` prints the degraded line with its reason.\n`networkScope` widens to `\"per_port\" | \"all_or_nothing\"`.\n- A Windows runner with no usable helper reported `all_or_nothing` too,\nalthough its `spawn` refuses every child. It now reports `refusing`\nthrough `networkRefused`, and the startup log says a network-declaring\nchild will be refused. This second change was not in the original\nrequest; it is the same wrong claim one branch over.\n\nEnforcement did not change. `nimbus doctor` is unaffected: its sandbox\nline reads the posture only on Linux.\n\nThis lands before Phase 9.5 project 6 so `nimbus extension audit` does\nnot inherit the wrong claim.\n\n**Verified:** `preflight:fast`, `typecheck:tests`, and the scoped\ngateway and CLI tests locally on Windows. The `all_or_nothing` test\nneeds a fake helper script, so it skips on Windows; it ran and passed\nthrough `verify:docker --changed` in the CI Linux image. Reverting\n`win32.ts` turns the `refusing` test red. The `all_or_nothing` test was\nnot red-proved by that local revert, because it skips on Windows.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Corrected Windows network capability diagnostics: when a usable\nsandbox helper is available, they report `all_or_nothing`; when none is\navailable, they report `refusing`. Sandbox enforcement is unchanged.\n* **Documentation**\n* Clarified that Windows `internetClient` access applies to internet\nhosts as a whole, rather than the entire network, and documented the\nWindows diagnostic states alongside macOS’s port-based filtering.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-01T16:29:02+02:00",
-          "tree_id": "1c0e9e417e0778fffe004c6a96b9f7fae00f96f0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/770e59fbedaf7b13e4fd0317f307f153b8ef84fe"
-        },
-        "date": 1793543711307,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.32943514999604,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.4244265500056,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 161.08043159999906,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ae12da62ae3e33ed6a014aec74c654490ab3a58",
+          "message": "fix(engine): agent.invoke says which agent answered, and the local model answers as it (#2463)\n\n`agent.invoke` names an agent by free text (`nimbus ask --agent`, the VS\nCode extension's chat scopes and *Compare Agents…*). The gateway has\nthree — `nimbus`, `devops`, `research` — and two things went wrong:\n\n1. **An unknown name fell silently to the default agent.** A client\ncomparing agents could not tell an honoured choice from a fallback (the\nextension had to tell users \"some gateways ignore the agent choice\").\n2. **On `prefer_local` / `enforce_air_gap`, the choice was ignored\nentirely**: the local router used one fixed \"You are Nimbus\" system\nprompt.\n\n**What changes** (owner ruling: answer, but say so; the local model uses\nthe chosen agent's instructions):\n\n- When the request names an agent, the reply carries `agentChoice: {\nrequested, answeredBy, known }`. An unknown name still answers, as the\ndefault agent, with `known: false` — not refused, since chat scopes with\nother names exist and refusing would be breaking.\n- `nimbus ask --agent <unknown>` prints a note on stderr (control\ncharacters stripped).\n- The local router's system prompt starts from the chosen agent's focus\ntext. That text moved to `engine/agent-choice.ts` (`AGENT_FOCUS`), which\n`engine/agent.ts` now reads too, so the two paths can't drift.\n- `resolveEngineAgent` in `gateway-main.ts` uses the same resolver (and\nthe file shrinks 565 → 558).\n\n**Stated bounds:** `engine.askStream` takes no `agent` and is unchanged.\n`answeredBy` is the agent the turn was routed to, also on the\ndeterministic paths where no model spoke.\n\n**Tests** (each seen red first): `engine/agent-choice.test.ts`\n(resolution, report, prompts),\n`run-conversational-agent.agent-choice.test.ts` (the router gets the\nchosen agent's system prompt),\n`run-ask/conversational.agent-choice.test.ts` (the name survives\n`runAsk`'s hand-off), `cli/src/commands/ask-agent.test.ts` (the note,\nincluding a control-character name). `preflight:fast` passed; engine +\nIPC server + CLI ask tests: 2,927 pass.\n\nAlso: `shouldBuildLocalContext` moved unchanged from `run-ask.ts` to\n`run-ask/conversational.ts` to stay under the size baseline. Docs:\n`docs/CHANGELOG.md`, `docs/architecture.md`, `docs/cli-reference.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus ask` now accepts `--agent` to choose Nimbus, DevOps, or\nResearch. Names are matched without regard to case or surrounding\nwhitespace.\n* Unknown agent names fall back to Nimbus, with a note explaining the\nfallback when supported by the gateway.\n* `agent.invoke` replies can report the requested agent, the agent that\nanswered, and whether the requested name was recognized.\n* Local-router responses now follow the selected agent’s focus\ninstructions. `engine.askStream` continues to use the default agent.\n* **Documentation**\n* Updated the CLI reference, architecture guide, and changelog with\nagent selection behavior and compatibility details. Older gateways\ncontinue to use the default agent without displaying a fallback note.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T16:21:32Z",
+          "tree_id": "3645272d8bc118ba425e4acb323246b4508a8bb2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6ae12da62ae3e33ed6a014aec74c654490ab3a58"
+        },
+        "date": 1797870525234,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 189.2933119499994,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.77968075000246,
             "unit": "ms"
           }
         ]
