@@ -54,6 +54,68 @@ describe("extractIdentifiers", () => {
   });
 });
 
+describe("extractIdentifiers: review fixes", () => {
+  test("a possessive does not join the name word (straight and curly)", () => {
+    for (const apos of ["'", "\u2019"]) {
+      const text = `Jane Doe${apos}s invoice`;
+      const names = ofKind(text, "name");
+      expect(names.map((c) => c.norm)).toEqual(["jane doe"]);
+      expect(text.slice(names[0]?.start, names[0]?.end)).toBe("Jane Doe");
+    }
+  });
+  test("a 3-word window whose last word is possessive", () => {
+    const text = "Mary Jane Doe's cat";
+    const norms = ofKind(text, "name").map((c) => c.norm);
+    expect(norms).toContain("mary jane doe");
+    const w = ofKind(text, "name").find((c) => c.norm === "mary jane doe");
+    expect(text.slice(w?.start, w?.end)).toBe("Mary Jane Doe");
+  });
+  test("an apostrophe inside a name still joins (O'Sullivan)", () => {
+    expect(ofKind("Pat O'Sullivan", "name").map((c) => c.norm)).toEqual(["pat o'sullivan"]);
+  });
+  test("NFD and NFC input give equal norms; NFD offsets slice the original", () => {
+    const nfc = "Jos\u00e9 \u00c1lvarez wrote";
+    const nfd = nfc.normalize("NFD");
+    const a = ofKind(nfc, "name");
+    const b = ofKind(nfd, "name");
+    expect(a.map((c) => c.norm)).toEqual(["jos\u00e9 \u00e1lvarez"]);
+    expect(b.map((c) => c.norm)).toEqual(a.map((c) => c.norm));
+    expect(nfd.slice(b[0]?.start, b[0]?.end)).toBe("Jose\u0301 A\u0301lvarez");
+  });
+  test("en dash and non-breaking hyphen join a name word", () => {
+    expect(ofKind("Smith\u2013Jones Ann", "name").map((c) => c.norm)).toContain(
+      "smith\u2013jones ann",
+    );
+    expect(ofKind("Anne\u2011Marie Doe", "name").map((c) => c.norm)).toContain(
+      "anne\u2011marie doe",
+    );
+  });
+  test("a trailing-period email drops the period", () => {
+    const text = "mail jane@x.com.";
+    const e = ofKind(text, "email");
+    expect(e.map((c) => c.norm)).toEqual(["jane@x.com"]);
+    expect(text.slice(e[0]?.start, e[0]?.end)).toBe("jane@x.com");
+  });
+  test("two adjacent phones", () => {
+    const text = "call 415 555 0100 or 212 555 0199";
+    const p = ofKind(text, "phone");
+    expect(p.map((c) => c.norm)).toEqual(["4155550100", "2125550199"]);
+    expect(text.slice(p[0]?.start, p[0]?.end)).toBe("415 555 0100");
+    expect(text.slice(p[1]?.start, p[1]?.end)).toBe("212 555 0199");
+  });
+  test("a quantity after a phone does not hide the phone", () => {
+    const text = "415 555 0100 2 items";
+    const norms = ofKind(text, "phone").map((c) => c.norm);
+    expect(norms).toContain("4155550100");
+    expect(norms).toContain("41555501002");
+    const p = ofKind(text, "phone").find((c) => c.norm === "4155550100");
+    expect(text.slice(p?.start, p?.end)).toBe("415 555 0100");
+  });
+  test("a run over 15 digits yields its longest clean prefix", () => {
+    expect(ofKind("123 456 7890 123456", "phone").map((c) => c.norm)).toEqual(["1234567890"]);
+  });
+});
+
 describe("extractNameFields", () => {
   test("any capitalization, whitespace collapsed", () => {
     expect(extractNameFields(["Jane  DOE"]).map((c) => c.norm)).toEqual(["jane doe"]);
@@ -64,6 +126,19 @@ describe("extractNameFields", () => {
   test("four words give nothing; three do", () => {
     expect(extractNameFields(["a b c d"])).toEqual([]);
     expect(extractNameFields(["ann bo cy"]).map((c) => c.norm)).toEqual(["ann bo cy"]);
+  });
+  test("edge punctuation is stripped from each word", () => {
+    expect(extractNameFields(["Doe, Jane"]).map((c) => c.norm)).toEqual(["doe jane"]);
+    const v = "Jane Doe.";
+    const c = extractNameFields([v]);
+    expect(c.map((x) => x.norm)).toEqual(["jane doe"]);
+    expect(v.slice(c[0]?.start, c[0]?.end)).toBe("Jane Doe");
+  });
+  test("NFD and NFC name fields hash alike", () => {
+    const nfc = "Jos\u00e9 \u00c1lvarez";
+    expect(extractNameFields([nfc.normalize("NFD")])[0]?.norm).toBe(
+      extractNameFields([nfc])[0]?.norm,
+    );
   });
   test("candidates have kind name", () => {
     expect(extractNameFields(["Jane Doe"])[0]?.kind).toBe("name");
@@ -77,6 +152,14 @@ describe("extractTextRuns", () => {
     expect(runs[0]?.norm).toBe("one two three four five six seven eight");
     expect(runs[1]?.norm).toBe("two three four five six seven eight nine");
     expect(runs[0]?.kind).toBe("text");
+  });
+  test("NFD and NFC text give equal norms and NFD offsets slice the original", () => {
+    const nfc = "caf\u00e9 one two three four five six seven";
+    const nfd = nfc.normalize("NFD");
+    const a = extractTextRuns(nfc);
+    const b = extractTextRuns(nfd);
+    expect(b.map((c) => c.norm)).toEqual(a.map((c) => c.norm));
+    expect(nfd.slice(b[0]?.start, b[0]?.end)).toBe(nfd);
   });
   test("7 words give none", () => {
     expect(extractTextRuns("one two three four five six seven")).toEqual([]);

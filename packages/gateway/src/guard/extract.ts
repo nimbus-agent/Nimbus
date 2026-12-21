@@ -10,9 +10,15 @@ export interface Candidate {
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 // A run of digits and separators with an optional leading `+` (or an opening parenthesis).
-const PHONE_RUN_RE = /(?:\+|\()?\d[\d ().-]*/g;
-const NAME_WORD_RE = /\p{Lu}\p{L}*(?:['\u2019-]\p{L}+)*/gu;
-const WORD_RE = /[\p{L}\p{N}]+/gu;
+// Digit groups joined by AT MOST ONE separator (a space, `.`, `-`, or a parenthesis with an optional neighbour).
+const PHONE_RUN_RE = /(?:\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/g;
+// Name word: combining marks allowed (NFD input); `-`, U+2011, U+2013 and `'`/U+2019 join word parts, but a
+// trailing possessive `'s` does not.
+const NAME_WORD_RE =
+  /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
+const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
+const EDGE_PUNCT_RE = /^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu;
+const nfcLower = (s: string): string => s.toLowerCase().normalize("NFC");
 const PHONE_MIN_DIGITS = 9;
 const PHONE_MAX_DIGITS = 15;
 const TEXT_RUN_WORDS = 8;
@@ -41,12 +47,32 @@ const overlaps = (s: Span, spans: readonly Span[]): boolean =>
 function phoneCandidates(text: string, emails: readonly Span[]): Candidate[] {
   const out: Candidate[] = [];
   for (const m of text.matchAll(PHONE_RUN_RE)) {
-    const run = m[0].replace(/[ ().-]+$/, "");
-    const digits = run.replaceAll(/\D/g, "");
-    const span = { start: m.index, end: m.index + run.length };
-    if (digits.length < PHONE_MIN_DIGITS || digits.length > PHONE_MAX_DIGITS) continue;
-    if (overlaps(span, emails)) continue;
-    out.push({ kind: "phone", norm: digits, ...span });
+    const groups = [...m[0].matchAll(/\d+/g)];
+    let count = groups.reduce((n, g) => n + g[0].length, 0);
+    // Emit the whole run, then shorter prefixes ending at a group boundary: a trailing group is dropped when
+    // the run has more than 15 digits, or when it is a 1-2 digit group after a plain space ("415 555 0100 2
+    // items" is a phone plus a quantity). Stated bound: a real number ending in such a group is still
+    // emitted whole.
+    while (groups.length > 0 && count >= PHONE_MIN_DIGITS) {
+      const last = groups[groups.length - 1];
+      const prev = groups[groups.length - 2];
+      if (last === undefined) break;
+      if (count <= PHONE_MAX_DIGITS) {
+        const start = m.index;
+        const end = m.index + last.index + last[0].length;
+        const span = { start, end };
+        if (!overlaps(span, emails)) {
+          const digits = groups.map((g) => g[0]).join("");
+          out.push({ kind: "phone", norm: digits, ...span });
+        }
+      }
+      const sepBefore =
+        prev === undefined ? "" : m[0].slice(prev.index + prev[0].length, last.index);
+      if (count > PHONE_MAX_DIGITS || (last[0].length <= 2 && sepBefore === " ")) {
+        count -= last[0].length;
+        groups.pop();
+      } else break;
+    }
   }
   return out;
 }
@@ -77,7 +103,7 @@ function nameCandidates(text: string, emails: readonly Span[]): Candidate[] {
       const raw = text.slice(first.start, last.end);
       out.push({
         kind: "name",
-        norm: raw.toLowerCase().replaceAll(/[ \t]+/g, " "),
+        norm: nfcLower(raw).replaceAll(/[ \t]+/g, " "),
         start: first.start,
         end: last.end,
       });
@@ -96,15 +122,21 @@ export function extractIdentifiers(text: string): Candidate[] {
 export function extractNameFields(values: readonly string[]): Candidate[] {
   const out: Candidate[] = [];
   for (const value of values) {
-    const words = [...value.matchAll(/\S+/g)];
+    const words: { text: string; start: number; end: number }[] = [];
+    for (const m of value.matchAll(/\S+/g)) {
+      const lead = m[0].match(/^[^\p{L}\p{N}\p{M}]*/u)?.[0].length ?? 0;
+      const text = m[0].replaceAll(EDGE_PUNCT_RE, "");
+      if (text === "") continue;
+      words.push({ text, start: m.index + lead, end: m.index + lead + text.length });
+    }
     const first = words[0];
     const last = words.at(-1);
     if (words.length < 2 || words.length > 3 || first === undefined || last === undefined) continue;
     out.push({
       kind: "name",
-      norm: words.map((w) => w[0].toLowerCase()).join(" "),
-      start: first.index,
-      end: last.index + last[0].length,
+      norm: nfcLower(words.map((w) => w.text).join(" ")),
+      start: first.start,
+      end: last.end,
     });
   }
   return out;
@@ -121,7 +153,7 @@ export function extractTextRuns(text: string): Candidate[] {
     if (first === undefined || last === undefined) continue;
     out.push({
       kind: "text",
-      norm: win.map((w) => w[0].toLowerCase()).join(" "),
+      norm: nfcLower(win.map((w) => w[0]).join(" ")),
       start: first.index,
       end: last.index + last[0].length,
     });
