@@ -85,6 +85,21 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
         { id: "batch", kind: "no_data", unsynced: [] },
       ],
     },
+    security: {
+      ok: true,
+      value: [
+        {
+          id: "pay",
+          kind: "counts",
+          critical: 2,
+          high: 3,
+          oldestCritical: { firstSeenMs: Date.parse("2026-11-01T00:00:00Z"), label: "CVE-2024-1" },
+          shared: [],
+          uncoveredRepos: [],
+        },
+        { id: "web", kind: "no_scanner_data" },
+      ],
+    },
     ...over,
   };
 }

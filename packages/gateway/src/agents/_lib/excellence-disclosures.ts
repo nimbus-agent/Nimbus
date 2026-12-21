@@ -1,28 +1,37 @@
 // Phase 8 S6: the lines of the excellence brief a synthesis must not drop (I31) — the lanes that
 // could not be computed, every recent-change row with a gap or that is not measurable, every DORA
 // gap (beside a measured value too), flag providers not synced or matching no rows, services that bind
-// no flags, and incident rows with no bindings or unsynced sources. One builder of the LINE TEXT,
+// no flags, incident rows with no bindings or unsynced sources, and security rows that are not a clean
+// count (no repos, no scanner data, a repo without data, a shared repo). One builder of the LINE TEXT,
 // called by the renderer (which emits exactly these lines) and by `brief-contract.ts` (which requires
 // them). Every section line starts with its service id, so one service's line cannot stand in for
 // another's.
 
 import type { Disclosure } from "./brief-disclosures.ts";
-import type { ChangeRow, DoraMetricRow, ExcellenceBrief, IncidentRow } from "./excellence-types.ts";
+import type {
+  ChangeRow,
+  DoraMetricRow,
+  ExcellenceBrief,
+  IncidentRow,
+  SecurityLaneRow,
+} from "./excellence-types.ts";
 
 export const EXCELLENCE_SECTIONS = {
   change: "Recent change",
   dora: "DORA",
   flags: "Flags",
   incidents: "Incidents",
+  security: "Security",
 } as const;
 
-type LaneKey = "change" | "dora" | "flags" | "incidents";
+type LaneKey = "change" | "dora" | "flags" | "incidents" | "security";
 
 const LANE_LABEL: Readonly<Record<LaneKey, string>> = {
   change: "recent change",
   dora: "DORA",
   flags: "flags",
   incidents: "incidents",
+  security: "security",
 };
 
 function num(n: number): string {
@@ -71,6 +80,32 @@ export function incidentLine(r: IncidentRow): string {
   const unknown = r.unknown === 0 ? "" : `, ${String(r.unknown)} of unknown status`;
   const count = `${r.id} — ${r.capped ? "200+" : String(r.open)} open${unknown}`;
   return r.unsynced.length === 0 ? count : `${count} (${r.unsynced.join(", ")} not synced)`;
+}
+
+/** `2026-11-30`: the UTC day a finding was first seen. */
+function day(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * One security line. A service with no scanner data or no forge repo says so, never 0; a count names
+ * its repos without data and the other services sharing its repos.
+ */
+export function securityLine(r: SecurityLaneRow): string {
+  if (r.kind === "no_repos")
+    return `${r.id} — binds no forge repository, so no finding is attributed to it`;
+  if (r.kind === "no_scanner_data") {
+    return `${r.id} — no scanner data: no finding of any status on its repositories (the index cannot tell no scanner from a scanner that found nothing)`;
+  }
+  const parts = [`${r.id} — ${String(r.critical)} critical, ${String(r.high)} high open`];
+  if (r.oldestCritical !== null) {
+    parts.push(
+      `oldest critical first seen ${day(r.oldestCritical.firstSeenMs)}: ${r.oldestCritical.label}`,
+    );
+  }
+  if (r.uncoveredRepos.length > 0) parts.push(`no scanner data for ${r.uncoveredRepos.join(", ")}`);
+  if (r.shared.length > 0) parts.push(`repository shared with ${r.shared.join(", ")}`);
+  return parts.join("; ");
 }
 
 export function laneFailureText(lane: LaneKey, reason: string): string {
@@ -123,9 +158,16 @@ function incidentDisclosures(b: ExcellenceBrief): Disclosure[] {
     .map((r) => section(EXCELLENCE_SECTIONS.incidents, incidentLine(r)));
 }
 
+function securityDisclosures(b: ExcellenceBrief): Disclosure[] {
+  if (!b.security.ok) return [];
+  return b.security.value
+    .filter((r) => r.kind !== "counts" || r.uncoveredRepos.length > 0 || r.shared.length > 0)
+    .map((r) => section(EXCELLENCE_SECTIONS.security, securityLine(r)));
+}
+
 export function excellenceDisclosures(b: ExcellenceBrief): readonly Disclosure[] {
   const out: Disclosure[] = [];
-  for (const lane of ["change", "dora", "flags", "incidents"] as const) {
+  for (const lane of ["change", "dora", "flags", "incidents", "security"] as const) {
     const l = b[lane];
     if (!l.ok) {
       const text = laneFailureText(lane, l.reason);
@@ -138,5 +180,6 @@ export function excellenceDisclosures(b: ExcellenceBrief): readonly Disclosure[]
     ...doraDisclosures(b),
     ...flagDisclosures(b),
     ...incidentDisclosures(b),
+    ...securityDisclosures(b),
   ];
 }

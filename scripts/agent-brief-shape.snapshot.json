@@ -103,6 +103,8 @@
     ".findings.query.service:null",
     ".findings.query.team:null",
     ".findings.query.windowDays:number",
+    ".findings.security.ok:boolean",
+    ".findings.security.reason:string",
     ".findings.services[]:empty",
     ".sessionId:string",
     ".synthesis.attempted:boolean",

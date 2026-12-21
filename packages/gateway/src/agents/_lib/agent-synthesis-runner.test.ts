@@ -172,4 +172,24 @@ describe("LOCAL_ONLY_SYNTHESIS_METHODS", () => {
     });
     expect(runner).toBeUndefined();
   });
+
+  test("localOnly narrows one excellence brief like the local-only methods (X2); off stays off", async () => {
+    const make = (mode: "off" | "allow-remote", localOnly: boolean) =>
+      buildAgentSynthesisRunner({
+        configDir: writeAgentsConfigDir(mode),
+        db: new Database(":memory:"),
+        router: remoteRouter,
+        method: "agents.excellence",
+        localOnly,
+      });
+    const before = calls.length;
+    expect(await make("allow-remote", true)?.run("p")).toEqual({
+      ok: false,
+      reason: "no_eligible_provider",
+    });
+    expect(calls).toHaveLength(before);
+    expect(await make("allow-remote", false)?.run("p")).toMatchObject({ ok: true, remote: true });
+    expect(calls).toHaveLength(before + 1);
+    expect(make("off", true)).toBeUndefined();
+  });
 });

@@ -8,6 +8,7 @@ import { listFindingGroups, SEVERITY_RANK } from "../../security/findings/findin
 import {
   compareCodeUnits,
   type FindingSeverity,
+  forgeRepoUrns,
   parseForgeRepoUrn,
 } from "../../security/findings/normalize.ts";
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
@@ -69,7 +70,7 @@ function repoUrnOf(raw: string): string | null {
 
 /** A view's valid repo URNs, lower-cased; an invalid one is skipped (see `invalidRepoGaps`). */
 function repoUrnsOf(view: ServiceView): string[] {
-  return view.repos.flatMap((r) => parseForgeRepoUrn(r) ?? []);
+  return forgeRepoUrns(view.repos);
 }
 
 function serviceScope(views: readonly ServiceView[], id: string): Resolved | null {

@@ -6,6 +6,7 @@ import {
   FLAGS_UNBOUND_LINE,
   incidentLine,
   laneFailureText,
+  securityLine,
 } from "../excellence-disclosures.ts";
 import type { ExcellenceBrief, FlagsSummary } from "../excellence-types.ts";
 import type { RenderOpts } from "./_shared.ts";
@@ -82,6 +83,12 @@ function incidentsSection(b: ExcellenceBrief): string[] {
   return [...head, ...b.incidents.value.map((r) => `- ${incidentLine(r)}`), ""];
 }
 
+function securitySection(b: ExcellenceBrief): string[] {
+  const head = [`## ${EXCELLENCE_SECTIONS.security}`, ""];
+  if (!b.security.ok) return [...head, laneFailureText("security", b.security.reason), ""];
+  return [...head, ...b.security.value.map((r) => `- ${securityLine(r)}`), ""];
+}
+
 /**
  * `nimbus excellence` — how the services in scope are doing. A `#` title, so the preamble (the
  * lanes that could not be computed) is reachable by the I31 contract (see `renderOncall`).
@@ -97,6 +104,7 @@ export function renderExcellence(brief: ExcellenceBrief, opts?: RenderOpts): str
     ...doraSection(brief),
     ...flagsSection(brief),
     ...incidentsSection(brief),
+    ...securitySection(brief),
   ].join("\n");
   return assembleBrief(`# Excellence · ${scopeLabel(brief)}`, [body], brief, opts);
 }

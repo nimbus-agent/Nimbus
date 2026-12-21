@@ -23,7 +23,9 @@ const USAGE =
   "  --team       the services an owner (@handle, e-mail or Backstage ref) owns\n" +
   "  --since      the window, in whole days, e.g. 30d (default: 30d; 1d..90d)\n" +
   "  --format     markdown (default) | slack | plain\n" +
-  "  --json       print structured findings instead of the brief";
+  "  --json       print structured findings instead of the brief\n" +
+  "The Security section (open critical/high findings per service) is filled only here and in the\n" +
+  "desktop app; HTTP, MCP and ChatOps callers get the brief without it.";
 
 export type ExcellenceCliArgs = {
   service: string | undefined;

@@ -60,6 +60,8 @@ describe("nimbus excellence (e2e, in-process)", () => {
         staleAfterDays: 90,
         sessionId: "e2e-excellence-1",
         notify: (method, params) => seen.push({ method, params }),
+        // What the IPC handler hands over for the owner's CLI or desktop app (X1).
+        security: { loadProjectRepos: () => ({}) },
       },
     );
     expect(result).toEqual({ sessionId: "e2e-excellence-1" });
@@ -77,6 +79,7 @@ describe("nimbus excellence (e2e, in-process)", () => {
       "## DORA",
       "## Flags",
       "## Incidents",
+      "## Security",
     ]) {
       expect(brief).toContain(heading);
     }
@@ -86,10 +89,17 @@ describe("nimbus excellence (e2e, in-process)", () => {
     expect(brief).toContain("1. payments — 1 merged PRs, 0 deploys (no_deployment_data)");
     expect(brief).toContain("no feature flags are bound to these services");
     expect(brief).toContain("- payments — no incident bindings");
+    expect(brief.indexOf("## Security")).toBeGreaterThan(brief.indexOf("## Incidents"));
+    expect(brief).toContain("- payments — no scanner data: no finding of any status");
+    expect(brief).toContain("- web — no scanner data: no finding of any status");
   });
 
   test("zero HITL actions fired (structural)", () => {
-    for (const f of ["agents/excellence.ts", "agents/_lib/excellence-queries.ts"]) {
+    for (const f of [
+      "agents/excellence.ts",
+      "agents/_lib/excellence-queries.ts",
+      "agents/_lib/excellence-security.ts",
+    ]) {
       const source = readFileSync(resolve(__dirname, "../../../src", f), "utf8");
       expect(source).not.toContain("ToolExecutor");
       expect(source).not.toContain("HITL_REQUIRED");

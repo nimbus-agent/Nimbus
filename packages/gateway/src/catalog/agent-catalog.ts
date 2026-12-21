@@ -136,7 +136,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.excellence": entry({
     displayName: "Excellence",
     description:
-      "How your services are doing: top 3 by recent change, DORA, stale flags and open incidents, per service.",
+      "How your services are doing: top 3 by change, DORA, flags, incidents; security counts in the CLI and app only.",
     category: "operations",
     roles: ["engineer", "manager"],
     params: [
