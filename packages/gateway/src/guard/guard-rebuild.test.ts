@@ -9,8 +9,8 @@ import {
   guardNeedsRebuild,
   guardSaltId,
   guardStatus,
-  rebuildGuardFingerprints,
   readGuardMeta,
+  rebuildGuardFingerprints,
 } from "./guard-rebuild.ts";
 
 const SALT = new Uint8Array(32).fill(7);

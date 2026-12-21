@@ -21,6 +21,7 @@ export interface CustomerMarkRow {
   metadata?: Record<string, unknown>;
 }
 
+// lane-census: scope=email service=gmail
 function fromAddress(metadata: Record<string, unknown> | undefined): string | null {
   const from = metadata?.["from"];
   if (typeof from !== "string") return null;

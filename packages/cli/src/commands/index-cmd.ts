@@ -76,8 +76,8 @@ function parseReembedOptions(args: string[]): ReembedOptions {
  * leaves this promise unresolved forever. Buffer events until `jobId` is known, then replay
  * them in arrival order — used by both `streamReembed` and `streamRebody` below.
  */
-function streamJob<TDone extends { jobId: string }>(
-  c: IPCClient,
+export function streamJob<TDone extends { jobId: string }>(
+  c: Pick<IPCClient, "call" | "onNotification">,
   call: { method: string; params: Record<string, unknown> },
   events: {
     progressMethod: string;

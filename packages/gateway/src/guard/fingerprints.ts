@@ -38,6 +38,7 @@ function metadataStrings(value: unknown, out: string[], depth = 0): void {
 }
 
 /** Display-name fields: the named metadata keys, the Gmail `From` header and the Outlook sender's person. */
+// lane-census: scope=email service=gmail
 function nameFieldValues(db: Database, row: GuardItemInput): string[] {
   const names: string[] = [];
   const meta = row.metadata ?? {};

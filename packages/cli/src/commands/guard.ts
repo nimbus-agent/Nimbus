@@ -1,0 +1,108 @@
+import type { IPCClient } from "../ipc-client/index.ts";
+import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { streamJob } from "./index-cmd.ts";
+
+/**
+ * `nimbus guard status [--json]` and `nimbus guard rebuild [--json]`: the customer-data guard's
+ * fingerprint index. `status` prints counts only (never a customer value). `rebuild` rewrites every
+ * fingerprint from the index and waits for the gateway's job to finish.
+ *
+ * Owner-only: the connection declares kind `cli` before the call, or the gateway refuses it.
+ */
+
+export const GUARD_USAGE = "Usage: nimbus guard status [--json] | nimbus guard rebuild [--json]";
+
+export type GuardClient = Pick<IPCClient, "call" | "onNotification">;
+
+const KINDS = ["email", "phone", "name", "text"] as const;
+
+/** Mirrors the gateway's `GuardStatus` (`guard/guard-rebuild.ts`). */
+export interface GuardStatusResult {
+  builtAt: number | null;
+  stale: boolean;
+  markedItems: number;
+  fingerprints: Record<(typeof KINDS)[number], number>;
+  ownDomains: string[];
+  reveals: number;
+}
+
+export function renderGuardStatus(s: GuardStatusResult): string {
+  const lines: string[] = [];
+  if (s.builtAt === null || s.stale) {
+    lines.push("Fingerprints: out of date - run `nimbus guard rebuild`");
+  } else {
+    lines.push(`Fingerprints built: ${new Date(s.builtAt).toISOString()}`);
+  }
+  lines.push(`Customer items with fingerprints: ${String(s.markedItems)}`);
+  lines.push("Fingerprints per kind:");
+  for (const k of KINDS) lines.push(`  ${k}: ${String(s.fingerprints[k] ?? 0)}`);
+  lines.push(
+    s.ownDomains.length === 0 ? "Own domains: none" : `Own domains: ${s.ownDomains.join(", ")}`,
+  );
+  lines.push(`Active reveals: ${String(s.reveals)}`);
+  return `${lines.join("\n")}\n`;
+}
+
+export interface GuardIo {
+  readonly out: (s: string) => void;
+  readonly err: (s: string) => void;
+}
+
+/** Runs one `guard` subcommand on a connection; returns the exit code. */
+export async function runGuardWithClient(
+  argv: readonly string[],
+  c: GuardClient,
+  io: GuardIo,
+): Promise<number> {
+  const [sub, ...flags] = argv;
+  const json = flags.includes("--json");
+  if ((sub !== "status" && sub !== "rebuild") || flags.some((f) => f !== "--json")) {
+    io.err(`${GUARD_USAGE}\n`);
+    return 2;
+  }
+  await declareCliClientKind(c);
+  if (sub === "status") {
+    const s = await c.call<GuardStatusResult>("guard.status", {});
+    io.out(json ? `${JSON.stringify(s, null, 2)}\n` : renderGuardStatus(s));
+    return 0;
+  }
+  const done = await streamJob<{
+    jobId: string;
+    items: number;
+    marked: number;
+    durationMs: number;
+  }>(
+    c,
+    { method: "guard.rebuild", params: {} },
+    {
+      progressMethod: "guard.rebuildProgress",
+      doneMethod: "guard.rebuildDone",
+      errorMethod: "guard.rebuildError",
+      onProgress: (n) => {
+        const p = n as { done: number; total: number };
+        if (!json) io.out(`progress: ${String(p.done)}/${String(p.total)}\n`);
+      },
+    },
+  );
+  io.out(
+    json
+      ? `${JSON.stringify(done)}\n`
+      : `Rebuilt fingerprints for ${String(done.items)} item(s); ${String(done.marked)} customer (${String(done.durationMs)} ms).\n`,
+  );
+  return 0;
+}
+
+export async function runGuard(argv: string[]): Promise<void> {
+  const io: GuardIo = {
+    out: (s) => process.stdout.write(s),
+    err: (s) => process.stderr.write(s),
+  };
+  try {
+    const code = await withGatewayIpc((c) => runGuardWithClient(argv, c, io));
+    if (code !== 0) process.exitCode = code;
+  } catch (e) {
+    io.err(`nimbus guard: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.exitCode = 1;
+  }
+}

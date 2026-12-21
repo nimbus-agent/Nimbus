@@ -3111,6 +3111,27 @@ unreadable directory skips that root-wide removal (files it re-read are still re
 or a root removed from config, prunes nothing. Nothing reads the `code_import`
 items yet.
 
+### `nimbus guard`
+
+The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and runs of eight words from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat from someone who is not you), never the values. This slice only records; nothing yet blocks or hides anything. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
+
+```bash
+nimbus guard status            # counts only: never a value
+nimbus guard status --json
+nimbus guard rebuild           # re-fingerprint every item and wait for it to finish
+```
+
+`status` prints when the fingerprints were built, how many customer items have fingerprints, the fingerprints per kind (email, phone, name, text), your own domains and the active reveals. It says `out of date - run nimbus guard rebuild` when they were never built or were marked stale. The gateway rebuilds them at start, before it accepts a connection, when they were never built, are marked stale (a failed refresh) or were made under another salt. Fingerprints made before an own-address change or a person merge change only on `nimbus guard rebuild`.
+
+Configure which domains count as yours in `nimbus.toml`:
+
+```toml
+[guard]
+own_domains = ["acme.io", "acme.dev"]
+```
+
+`own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner should set `own_domains`. An edit applies at the next gateway start.
+
 ### `nimbus panic`
 
 The emergency revoke, for when you think someone copied data off this machine. One gateway operation closes every door Nimbus controls, in a fixed order, and audits each step. It assumes the worst; it does not try to work out what was taken.

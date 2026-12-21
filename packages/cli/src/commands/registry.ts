@@ -36,6 +36,7 @@ export const COMMAND_NAMES = [
   "fleet",
   "ghost",
   "glossary",
+  "guard",
   "help",
   "huddle",
   "iac",

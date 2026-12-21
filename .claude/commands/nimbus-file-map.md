@@ -416,6 +416,19 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
+## Customer-data guard (Phase 12 Wave 5, slice 1)
+
+| File | Purpose |
+|---|---|
+| `packages/gateway/src/guard/{extract,guard-hash,guard-salt}.ts` | Candidate extraction, the salted BLAKE3 fingerprint, the Vault salt |
+| `packages/gateway/src/guard/{own-domains,customer-mark}.ts` | Who is the owner; which item is a customer's |
+| `packages/gateway/src/guard/fingerprints.ts` | `refreshItemFingerprints`, `writeItemFingerprints`, the delete helpers, `markGuardStale` |
+| `packages/gateway/src/guard/guard-boot.ts` | `bootGuardContext` (context + boot rebuild), `guard-context.ts` holds it |
+| `packages/gateway/src/guard/guard-rebuild.ts` | `rebuildGuardFingerprints`, `guardNeedsRebuild`, `guardStatus`, `guardSaltId` |
+| `packages/gateway/src/index/guard-v119-sql.ts` | V119 tables |
+| `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` (owner write kinds, single-flight job) |
+| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild [--json]` |
+
 ## `nimbus panic` (Phase 12 Wave 5)
 
 | File | Purpose |

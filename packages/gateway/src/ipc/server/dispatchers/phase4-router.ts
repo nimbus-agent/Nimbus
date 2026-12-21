@@ -27,6 +27,7 @@ import {
   tryDispatchVoiceRpc,
 } from "./core-rpcs.ts";
 import { tryDispatchDepsRpc } from "./deps-rpcs.ts";
+import { tryDispatchGuardRpc } from "./guard-rpcs.ts";
 import {
   tryDispatchDeploymentRpc,
   tryDispatchIndexRebodyRpc,
@@ -69,7 +70,6 @@ import {
   tryDispatchStatuspageRpc,
   tryDispatchUpdateSynthesisRpc,
 } from "./ops-rpcs.ts";
-import { tryDispatchGuardRpc } from "./guard-rpcs.ts";
 import { tryDispatchPanicRpc } from "./panic-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
 import { tryDispatchServicesRpc } from "./services-rpcs.ts";

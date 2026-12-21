@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
 import { defaultRunGitConfigUserEmail } from "../agents/_lib/self-person.ts";
-import { loadNimbusGuardFromConfigDir } from "../config/nimbus-toml/guard.ts";
+import { loadNimbusGuardFromConfigDir } from "../config/nimbus-toml.ts";
 import { markGuardStale } from "./fingerprints.ts";
 import { rememberGuardOwnInputs, setGuardContext } from "./guard-context.ts";
 import { guardNeedsRebuild, rebuildGuardFingerprints } from "./guard-rebuild.ts";
