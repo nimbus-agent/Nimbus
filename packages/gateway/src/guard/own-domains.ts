@@ -22,6 +22,29 @@ export const PUBLIC_WEBMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "protonmail.com",
   "aol.com",
   "fastmail.com",
+  "yahoo.co.uk",
+  "ymail.com",
+  "outlook.fr",
+  "outlook.de",
+  "hotmail.co.uk",
+  "hotmail.fr",
+  "hotmail.de",
+  "live.co.uk",
+  "msn.com",
+  "hey.com",
+  "pm.me",
+  "protonmail.ch",
+  "zoho.com",
+  "mail.com",
+  "yandex.com",
+  "yandex.ru",
+  "mail.ru",
+  "qq.com",
+  "163.com",
+  "web.de",
+  "t-online.de",
+  "att.net",
+  "comcast.net",
 ]);
 
 const GMX = /^gmx\.[a-z]+(\.[a-z]+)*$/;
@@ -35,27 +58,44 @@ export function isPublicWebmail(domain: string): boolean {
 function asEmail(raw: string): { address: string; domain: string } | null {
   const address = normalizeEmail(raw);
   const at = address.lastIndexOf("@");
-  if (at <= 0 || at === address.length - 1 || /\s/.test(address)) return null;
+  if (at <= 0 || at !== address.indexOf("@") || at === address.length - 1 || /\s/.test(address)) {
+    return null;
+  }
   return { address, domain: address.slice(at + 1) };
 }
 
-export function resolveOwnDomains(input: {
-  gitEmail: string | null;
-  recorded: readonly string[];
-  configured: readonly string[];
-}): OwnDomains {
+/** A configured entry as a domain (leading `@` or `*.` stripped), or null when it cannot be one. */
+function configuredDomain(raw: string): string | null {
+  const d = raw.trim().toLowerCase().replace(/^@/, "").replace(/^\*\./, "");
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) || isPublicWebmail(d)) return null;
+  return d;
+}
+
+export function resolveOwnDomains(
+  input: {
+    gitEmail: string | null;
+    recorded: readonly string[];
+    configured: readonly string[];
+  },
+  warn: (message: string) => void = () => {},
+): OwnDomains {
   const domains = new Set<string>();
   const addresses = new Set<string>();
-  const raws = input.gitEmail === null ? input.recorded : [input.gitEmail, ...input.recorded];
-  for (const raw of raws) {
+  // A mailbox profile address is only ever that one address: whole-domain trust must not hang on a
+  // webmail list being complete.
+  for (const raw of input.recorded) {
     const e = asEmail(raw);
-    if (e === null) continue;
-    addresses.add(e.address);
-    if (!isPublicWebmail(e.domain)) domains.add(e.domain);
+    if (e !== null) addresses.add(e.address);
+  }
+  const git = input.gitEmail === null ? null : asEmail(input.gitEmail);
+  if (git !== null) {
+    addresses.add(git.address);
+    if (!isPublicWebmail(git.domain)) domains.add(git.domain);
   }
   for (const c of input.configured) {
-    const d = c.trim().toLowerCase();
-    if (d !== "" && !d.includes("@") && !isPublicWebmail(d)) domains.add(d);
+    const d = configuredDomain(c);
+    if (d === null) warn(`[guard].own_domains: ignoring "${c}" (not a usable, non-webmail domain)`);
+    else domains.add(d);
   }
   return { domains, addresses };
 }
@@ -64,9 +104,12 @@ export function loadOwnDomains(
   db: Database,
   configured: readonly string[],
   gitEmail: string | null,
+  warn: (message: string) => void = (m) => {
+    process.stderr.write(`nimbus: ${m}\n`);
+  },
 ): OwnDomains {
   const rows = db.query("SELECT address FROM guard_own_address").all() as { address: string }[];
-  return resolveOwnDomains({ gitEmail, recorded: rows.map((r) => r.address), configured });
+  return resolveOwnDomains({ gitEmail, recorded: rows.map((r) => r.address), configured }, warn);
 }
 
 /**

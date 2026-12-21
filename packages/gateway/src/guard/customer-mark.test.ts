@@ -46,6 +46,29 @@ describe("isCustomerItem", () => {
     );
     expect(isCustomerItem({ service: "teams", type: "message" }, own, people)).toBe(false);
   });
+  test("mail with no usable author is customer (fail closed); chat is not", () => {
+    expect(
+      isCustomerItem({ service: "gmail", type: "email", metadata: { from: "garbage" } }, own, none),
+    ).toBe(true);
+    expect(isCustomerItem({ service: "gmail", type: "email" }, own, none)).toBe(true);
+    expect(isCustomerItem({ service: "outlook", type: "email", authorId: "zz" }, own, people)).toBe(
+      true,
+    );
+    expect(
+      isCustomerItem({ service: "discord", type: "message", authorId: "zz" }, own, people),
+    ).toBe(false);
+  });
+  test("a throwing lookup: customer for mail, not for chat", () => {
+    const boom = (): string | null => {
+      throw new Error("db");
+    };
+    expect(isCustomerItem({ service: "outlook", type: "email", authorId: "p1" }, own, boom)).toBe(
+      true,
+    );
+    expect(isCustomerItem({ service: "slack", type: "message", authorId: "p1" }, own, boom)).toBe(
+      false,
+    );
+  });
   test("others are not", () => {
     expect(isCustomerItem({ service: "github", type: "pr" }, own, none)).toBe(false);
     expect(isCustomerItem({ service: "gmail", type: "draft", authorId: "p1" }, own, people)).toBe(

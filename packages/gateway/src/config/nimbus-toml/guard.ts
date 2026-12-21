@@ -17,7 +17,8 @@ export function parseGuardToml(raw: unknown): NimbusGuardToml {
   if (!Array.isArray(list) || list.some((x) => typeof x !== "string")) {
     throw new TypeError("[guard].own_domains must be a list of strings");
   }
-  return { ownDomains: list as string[] };
+  if (list.length > 64) throw new RangeError("[guard].own_domains has more than 64 entries");
+  return { ownDomains: (list as string[]).map((d) => d.trim().toLowerCase()) };
 }
 
 export function parseNimbusGuardToml(source: string): NimbusGuardToml {

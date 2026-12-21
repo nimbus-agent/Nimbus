@@ -26,6 +26,45 @@ describe("resolveOwnDomains", () => {
     expect([...own.addresses].sort()).toEqual(["a@acme.io", "me@gmail.com"]);
     expect(own.domains.has("gmail.com")).toBe(false);
   });
+  test("a recorded address adds only the address, never its domain", () => {
+    const own = resolveOwnDomains({
+      gitEmail: null,
+      recorded: ["boss@acme-workspace.com"],
+      configured: [],
+    });
+    expect([...own.addresses]).toEqual(["boss@acme-workspace.com"]);
+    expect(own.domains.size).toBe(0);
+    expect(isOwnSender(own, "other@acme-workspace.com")).toBe(false);
+    expect(isOwnSender(own, "boss@acme-workspace.com")).toBe(true);
+  });
+  test("more webmail providers are public; two @ is not an email", () => {
+    for (const d of ["yahoo.co.uk", "web.de", "pm.me", "comcast.net", "mail.ru"]) {
+      expect(isPublicWebmail(d)).toBe(true);
+    }
+    const own = resolveOwnDomains({
+      gitEmail: "a@b@acme.io",
+      recorded: ["x@y@z.com"],
+      configured: [],
+    });
+    expect(own.addresses.size).toBe(0);
+  });
+  test("configured entries: @ and *. stripped, bad ones warn by name", () => {
+    const warnings: string[] = [];
+    const own = resolveOwnDomains(
+      {
+        gitEmail: null,
+        recorded: [],
+        configured: ["@acme.io", "*.acme.org", "yahoo.com", "localhost", " "],
+      },
+      (m) => warnings.push(m),
+    );
+    expect([...own.domains].sort()).toEqual(["acme.io", "acme.org"]);
+    expect(warnings.length).toBe(3);
+    expect(warnings[0]).toContain("yahoo.com");
+    const w2: string[] = [];
+    loadOwnDomains(db(), ["gmail.com"], null, (m) => w2.push(m));
+    expect(w2[0]).toContain("gmail.com");
+  });
   test("a configured webmail domain is refused, junk ignored", () => {
     const own = resolveOwnDomains({
       gitEmail: null,

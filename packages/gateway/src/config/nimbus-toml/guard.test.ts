@@ -7,6 +7,12 @@ describe("[guard]", () => {
     expect(parseGuardToml({})).toEqual({ ownDomains: [] });
     expect(parseGuardToml(undefined)).toEqual({ ownDomains: [] });
   });
+  test("entries are trimmed and lower-cased; more than 64 throws", () => {
+    expect(parseGuardToml({ own_domains: [" ACME.io "] })).toEqual({ ownDomains: ["acme.io"] });
+    expect(() =>
+      parseGuardToml({ own_domains: Array.from({ length: 65 }, () => "a.io") }),
+    ).toThrow();
+  });
   test("a non-string entry throws", () => {
     expect(() => parseGuardToml({ own_domains: ["a.io", 3] })).toThrow();
     expect(() => parseGuardToml({ own_domains: "a.io" })).toThrow();

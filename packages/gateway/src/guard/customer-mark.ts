@@ -27,17 +27,23 @@ function fromAddress(metadata: Record<string, unknown> | undefined): string | nu
   return parseFromHeaderForPerson(from).email ?? null;
 }
 
+/** The author's email, or null when unknown. A throwing lookup is reported as `threw`. */
 function authorEmail(
   authorId: string | null | undefined,
   personEmail: (personId: string) => string | null,
-): string | null {
-  if (authorId === null || authorId === undefined || authorId === "") return null;
-  return personEmail(authorId);
+): { email: string | null; threw: boolean } {
+  if (typeof authorId !== "string" || authorId === "") return { email: null, threw: false };
+  try {
+    return { email: personEmail(authorId), threw: false };
+  } catch {
+    return { email: null, threw: true };
+  }
 }
 
 /**
  * Is this indexed item customer data? Every item of a customer service is. A mail or chat item is
- * when its author is known and is not the owner. An unknown author, or an unknown service, is not.
+ * when its author is known and is not the owner. Mail whose author cannot be told is customer data
+ * (fail closed); chat whose author cannot be told is not. An unknown service is not.
  */
 export function isCustomerItem(
   row: CustomerMarkRow,
@@ -48,7 +54,12 @@ export function isCustomerItem(
   const isMail = MAIL_SERVICES.has(row.service) && row.type === "email";
   const isChat = CHAT_SERVICES.has(row.service) && row.type === "message";
   if (!isMail && !isChat) return false;
-  const email =
-    (isMail ? fromAddress(row.metadata) : null) ?? authorEmail(row.authorId, personEmail);
-  return email !== null && !isOwnSender(own, email);
+  let email = isMail ? fromAddress(row.metadata) : null;
+  if (email === null) {
+    const author = authorEmail(row.authorId, personEmail);
+    if (author.threw) return isMail;
+    email = author.email;
+  }
+  if (email === null) return isMail;
+  return !isOwnSender(own, email);
 }
