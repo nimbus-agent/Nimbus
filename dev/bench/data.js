@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797793940321,
+  "lastUpdate": 1797812455284,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "cc8ea973622405f2b2d0b2b5b780dd552dd7dba6",
-          "message": "fix(sandbox): let a sandboxed child resolve names on Ubuntu 24.04 (#1829)\n\nOn Ubuntu 24.04, a sandboxed child with network access cannot use DNS.\n#1827 lets the child start. This PR lets it resolve a name, which every\nnetwork connector needs for its first request.\n\n## Two bugs, one behind the other\n\nBoth were measured on a GitHub `ubuntu-24.04` runner, with the AppArmor\nprofile from #1827 loaded, glibc 2.39, and Bun 1.4.\n\n**1. The seccomp filter kills the child on its first lookup.** glibc's\nresolver sends its queries with `sendmmsg`, which is not on the\nallowlist, so the child dies with exit 159 and no stderr. Tracing every\nsyscall, adding each blocked one to a test filter and retrying showed\n`sendmmsg` was the only one needed, for `fetch`, `node:https` and\n`dns.lookup`. It is now allowed. It grants nothing `sendto` and\n`sendmsg` do not already grant.\n\n**2. With that fixed, no resolver can be found.** On Ubuntu,\n`/etc/resolv.conf` is a symlink to\n`/run/systemd/resolve/stub-resolv.conf`, and `/run` is not bound, so the\nlink dangles inside the sandbox. A child with a network now gets that\none file bound at its own path, not the directory that holds\nsystemd-resolved's control socket. A no-network child does not get it.\nThe target comes from `realpath`, so other link targets are handled the\nsame way, though only the systemd-resolved case was run.\n\nThe same `bwrap` arguments and real filter with `sendmmsg` allowed,\nlooking up `api.github.com`:\n\n| | Result |\n|---|---|\n| No bind | `EAI_AGAIN` |\n| No bind, under strace | `EAI_AGAIN` |\n| File bound | `140.82.114.6` |\n\nAn earlier version of the unbound control, written differently, did\nresolve under strace. I did not find out why. The table above is the\nclean repeat.\n\n## Why CI missed it\n\nNo sandbox test did any DNS. Docker hides it too: the same filter passes\nthere, on a different glibc and resolver setup.\n\n`scripts/linux/check-sandbox-dns.ts` now resolves a reserved `.invalid`\nname through the real `createLinuxSandboxRunner`, with the restriction\non, as part of `check-bwrap-apparmor.sh`. `ENOTFOUND` proves the\nresolver answered. It also checks that a no-network child's failed\nlookup does not kill it. The name makes no outside connection.\n\n## What this does not do\n\n- It does not add per-host filtering. A connector that declares network\nstill reaches the whole internet on Linux.\n- A real connector was not run. The evidence is `fetch` and `node:https`\nfrom a sandboxed Bun child on the runner, using a test filter with\n`sendmmsg` allowed and the resolver directory bound.\n- A desktop Ubuntu install, and resolver setups other than\nsystemd-resolved, were not tested.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Linux sandboxed processes with network access can now resolve\nhostnames using the system’s configured DNS resolver.\n* DNS resolver access is limited to the resolver file; the\nsystemd-resolved control socket directory is not exposed.\n* **Documentation**\n* Updated the sandbox documentation to describe DNS resolver access for\nnetwork-enabled processes.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-30T20:00:07+02:00",
-          "tree_id": "3420071a17e9354aa0ea994ee09183fffa795bcf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/cc8ea973622405f2b2d0b2b5b780dd552dd7dba6"
-        },
-        "date": 1793383816774,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 268.3540044000001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 269.4545219000003,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 188.72735265000483,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "292dcdb3284d072afaa5a6051d56805bb0a0b7da",
+          "message": "feat(deps): deps-watch puts risky dependency-bot PRs in the morning briefing; nimbus deps audit-history (#2452)\n\nPhase 12 Wave 3.5, slice 8: deps-watch and `nimbus deps audit-history`.\n\n## What changed\n\n**deps-watch.** After each GitHub sync the gateway scores every newly\nseen open Dependabot or Renovate PR with the `nimbus deps update` score.\n- It reads the local index only: no upstream search, no network call,\nand it never merges. Each PR is scored once per set of bumped versions,\nrecorded in V117 `deps_watch_marker`.\n- A PR whose score reaches `[deps] watch_threshold` (default 0.6) is\nlisted in the morning briefing's new `deps` section. Each row has the\nlink, the score, the factors that drove it, the owning teams and `nimbus\ndeps update <pkg>`. At most 10 rows, then \"N more open bump PRs scored\nabove the threshold\".\n- The section can be dropped through `[briefing] sections`, and it is\nleft out when no GitHub connector is set up.\n- \"Routed to the team\" means a label in the owner's own briefing: the\nbriefing sends nothing (D45).\n- Static rule D53 now also covers `agents/_lib/deps-watch*.ts`: no\nnetwork primitive, no `connectors/` import (type-only included), no\nchatops, egress, federation or share import, and no\n`readUpstreamIssues`.\n\n**`nimbus deps audit-history <pkg> [--service <id>] [--json]`** (IPC\n`deps.auditHistory`) shows each version of a package per repository.\n- It reads merged bump PRs and the local `package.json` version. That\nversion is now recorded in `item_history` through a new\n`filesystem:dependency` spec.\n- For each version it shows how long it was in place and the incidents\nopened within 7 days after it arrived on a service that owns the\nrepository.\n- The Markdown is rendered in the gateway, and every untrusted string\ngoes through the slice 7 hardening helpers.\n- The method serves only the owner kinds (I63). It is refused over LAN\n(I5) and is not on the Tauri allowlist (I7), HTTP or MCP. A demo gateway\nserves it.\n\n## Stated bounds\n- A PR is not re-scored when its inputs change later.\n- A PR first indexed already merged or closed is never scored.\n- Every pass considers only the newest 2000 open bot PRs. After the\nfirst pass, at most 100 are scored per pass.\n- A span is time in the merged branch or in the local manifest, never\ndeploy time.\n- Local history starts with this release, covers npm only, and is pruned\nafter `[index] history_retention_days`.\n- A local entry the root's latest sync did not write shows as \"not seen\nat its root's latest sync\". It may have been removed from the manifest,\nor the manifest may not have been read.\n\n## Found on the way\nThe filesystem sync never deletes a dependency dropped from\n`package.json`. audit-history now says so honestly. `nimbus deps\nupdate`'s \"Declared in\" line can still name such an entry (stated in the\nCHANGELOG).\n\n## Checks\n- `preflight:fast` passes.\n- The 29 touched test files pass (313 tests).\n- The security-invariants and structure-audit suites pass when run on\ntheir own (2867 tests).\n- Lane census `--check` passes.\n- Reviews: each task had a review with fix rounds, then a whole-branch\nreview and one fix wave. All findings are fixed, minors included.\n\nSchema V117. No new invariant, HITL type or Tauri allowlist change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus deps audit-history` to show a package’s version history\nby repository, time at each version, and associated incidents.\n* Added a dependency-risk section to the morning briefing, listing\nqualifying open dependency-bot pull requests with scores and context.\n* Added a configurable dependency-watch threshold, an optional `deps`\nbriefing section, and dependency-risk counts in briefing notifications.\n* **Documentation**\n* Updated CLI and user guides, changelog, and project references with\ndetails about these features and schema version V117.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T02:13:30+02:00",
+          "tree_id": "a722dd463744e54d30c25e1e15914fd1414c5d49",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/292dcdb3284d072afaa5a6051d56805bb0a0b7da"
+        },
+        "date": 1797812448171,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.32710500000067,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.88817554999915,
             "unit": "ms"
           }
         ]
