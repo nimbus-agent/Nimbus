@@ -16,6 +16,7 @@ import {
   shownHead,
   stringAt,
 } from "./before-select.ts";
+import { selectBudgetFields } from "./cost-budget-fields.ts";
 import type { BeforeStateField } from "./types.ts";
 
 /** `azure_budget_get` input: the write's scope and budget name, both required. */
@@ -33,12 +34,6 @@ export function azureRecommendationReadArgs(
   return id === undefined ? undefined : { id };
 }
 
-/** `now -> next` when the call sets a new value, else the current value. */
-function change(now: string | undefined, next: unknown): string | undefined {
-  if (next === undefined || next === null) return now;
-  return `${now ?? "(unknown)"} -> ${String(next)}`;
-}
-
 /**
  * `azure_budget_get` (before-state) for a budget update or delete: the budget the write names (another
  * name throws), where it lives, its limit, period and end date (with the new values an update sets),
@@ -48,33 +43,8 @@ export function selectAzureBudget(
   reply: unknown,
   picked: BeforePicked,
 ): readonly BeforeStateField[] {
-  const j = beforeReplyJson(reply);
-  const name = requiredStringAt(j, ["name"]);
-  if (name !== picked["name"]) throw new Error("before reply: not the budget the write names");
-  const unit = stringAt(j, ["unit"]) ?? "";
-  const limit = stringAt(j, ["limit"]);
-  const spend = (key: string) => {
-    const v = stringAt(j, [key]);
-    return v === undefined ? undefined : `${v} ${unit}`.trim();
-  };
-  return [
-    { label: "Budget", value: excerptHead(name) },
-    ...presentFields([
-      ["Scope", shownHead(stringAt(picked, ["scope"]))],
-      ["Type", shownHead(stringAt(j, ["type"]))],
-      [
-        "Limit",
-        shownHead(
-          change(limit === undefined ? undefined : `${limit} ${unit}`.trim(), picked["amount"]),
-        ),
-      ],
-      ["Period", shownHead(change(stringAt(j, ["period"]), picked["timeGrain"]))],
-      ["Actual spend", shownHead(spend("actualSpend"))],
-      ["Forecast spend", shownHead(spend("forecastedSpend"))],
-      ["Starts", shownHead(stringAt(j, ["startDate"]))],
-      ["Ends", shownHead(change(stringAt(j, ["endDate"]), picked["endDate"]))],
-    ]),
-  ];
+  const scope = shownHead(stringAt(picked, ["scope"]));
+  return selectBudgetFields(reply, picked, { periodKey: "timeGrain", endKey: "endDate", scope });
 }
 
 /**
