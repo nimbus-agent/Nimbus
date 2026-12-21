@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797865442013,
+  "lastUpdate": 1797867401271,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9eb644635020ba49ab57951b314b15cbca9a739b",
-          "message": "chore: release main (#1846)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.14.1</summary>\n\n##\n[10.14.1](https://github.com/nimbus-agent/Nimbus/compare/v10.14.0...v10.14.1)\n(2026-11-01)\n\n\n### Bug Fixes\n\n* **release:** build the rpm with rpmbuild so the apt and dnf repo can\npublish again\n([#1845](https://github.com/nimbus-agent/Nimbus/issues/1845))\n([114cf69](https://github.com/nimbus-agent/Nimbus/commit/114cf699561212493feb171d1873f36add7a0b0e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-01T13:41:19+02:00",
-          "tree_id": "10de6cf534d7489854e869b51c3922005675b147",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9eb644635020ba49ab57951b314b15cbca9a739b"
-        },
-        "date": 1793533752348,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 219.28585035000052,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 222.26694520000018,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 213.42990080000126,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a9719baff03d34c8591d0d7171b15927f21b9df2",
+          "message": "fix(ipc): a reply too large for one frame fails that call, not the connection (#2464)\n\nThe wire spec caps a frame at 1 MiB (framing §6: 1048576 UTF-8 octets,\nthe LF not counted) and makes a reader that sees a bigger one close the\nstream for good (§7: resuming is non-conformant). The gateway never\nchecked on the writer side, so one oversized reply — a large\n`index.querySql`, a big audit page — cost a conformant client its whole\nconnection, every later call included. The VS Code extension hit this\nand could not fix it client-side: its reader is required to latch.\n\n**What changes** — `ClientSession.writeOutbound` now encodes through\n`encodeWithinLimit` (`ipc/jsonrpc.ts`, pure):\n\n- A reply (success **or** error) over the cap becomes a `-32603` error\nfor the **same id**: `ERR_REPLY_TOO_LARGE: the reply is N bytes, over\nthe 1048576-byte frame limit; ask for less`, with `data: { code:\n\"ERR_REPLY_TOO_LARGE\", bytes, limit }`. The call fails; the connection\nlives.\n- A notification over the cap has no id to answer, so it is not sent;\n`server.ts` writes its method name (never its content) to stderr.\n- Size is measured in UTF-8 octets (`Buffer.byteLength`), so multi-byte\ntext counts correctly; exactly the limit is still sent.\n\n**Tests** (`ipc/session.frame-limit.test.ts`, 4 of 5 red before): the\nexact limit passes, one byte over is replaced for the same id, `€` text\nis measured in octets, an oversized error reply is replaced too, an\noversized notification is dropped and reported. All 5,506\n`packages/gateway/src/ipc` tests pass; `preflight:fast` passed.\n\nDocs: `docs/architecture.md` (IPC Protocol), `docs/CHANGELOG.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Outbound IPC messages now respect the 1 MiB frame limit, measured in\nUTF-8 bytes. Oversized replies return `-32603` errors with details about\nthe message size and limit, while the connection remains open.\n* Oversized notifications are dropped, and their method names are logged\nwithout notification content.\n  * String request IDs exceeding 1,024 UTF-8 bytes are rejected.\n* **Documentation**\n* Updated the IPC protocol documentation and changelog to describe\nframe-size handling and oversized-reply behavior.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T15:30:52Z",
+          "tree_id": "01168ad6616f8a01a199eb9471b3e5ff9851ab01",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a9719baff03d34c8591d0d7171b15927f21b9df2"
+        },
+        "date": 1797867396640,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 158.0794665500016,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 161.08043159999906,
             "unit": "ms"
           }
         ]
