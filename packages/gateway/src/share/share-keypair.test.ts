@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import nacl from "tweetnacl";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
+import { isMatchingKeypair } from "../util/ed25519.ts";
 import {
   ensureShareKeypair,
+  rotateShareKeypair,
   SHARE_SIGNING_PRIVKEY,
   SHARE_SIGNING_PUBKEY,
   signBytesWithShareKey,
@@ -71,5 +74,35 @@ describe("signBytesWithShareKey", () => {
       new Uint8Array(Buffer.from(out.pubkeyB64, "base64")),
     );
     expect(ok).toBe(false);
+  });
+});
+
+describe("rotateShareKeypair", () => {
+  test("replaces a valid pair and returns the old public key's fingerprint", async () => {
+    const v = fakeVault();
+    const old = await ensureShareKeypair(v.vault);
+    const r = await rotateShareKeypair(v.vault);
+    expect(r.oldFingerprint).toBe(publisherKeyFingerprint(old.pubkeyB64));
+    const priv = v.store.get(SHARE_SIGNING_PRIVKEY) ?? "";
+    const pub = v.store.get(SHARE_SIGNING_PUBKEY) ?? "";
+    expect(priv).not.toBe(old.privkeyB64);
+    expect(pub).not.toBe(old.pubkeyB64);
+    expect(isMatchingKeypair(priv, pub)).toBe(true);
+    // The result carries neither the old nor the new seed.
+    expect(JSON.stringify(r)).not.toContain(priv);
+    expect(JSON.stringify(r)).not.toContain(old.privkeyB64);
+    // The next signing uses the new pair.
+    expect((await ensureShareKeypair(v.vault)).pubkeyB64).toBe(pub);
+  });
+  test("writes a pair and returns a null fingerprint when none existed", async () => {
+    const v = fakeVault();
+    const r = await rotateShareKeypair(v.vault);
+    expect(r.oldFingerprint).toBeNull();
+    expect(
+      isMatchingKeypair(
+        v.store.get(SHARE_SIGNING_PRIVKEY) ?? "",
+        v.store.get(SHARE_SIGNING_PUBKEY) ?? "",
+      ),
+    ).toBe(true);
   });
 });

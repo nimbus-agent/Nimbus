@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
-import { CHATOPS_CHANNEL_SALT, ensureChannelSalt, hashChannelId } from "./channel-salt.ts";
+import {
+  CHATOPS_CHANNEL_SALT,
+  ensureChannelSalt,
+  hashChannelId,
+  rotateChannelSalt,
+} from "./channel-salt.ts";
 
 // All FOUR members of NimbusVault (get/set/delete/listKeys) — no `as` cast. A cast here would
 // hide a real interface change behind a green test.
@@ -78,5 +83,22 @@ describe("channel salt", () => {
     // never the base64 secret it failed to persist.
     expect(message).not.toMatch(/[A-Za-z0-9+/]{40,}={0,2}/);
     expect(caught instanceof Error ? caught.cause : undefined).toBeInstanceOf(Error);
+  });
+});
+
+describe("rotateChannelSalt", () => {
+  test("replaces an existing salt with a fresh 32-byte one and returns true", async () => {
+    const vault = fakeVault();
+    const old = await ensureChannelSalt(vault);
+    expect(await rotateChannelSalt(vault)).toBe(true);
+    const next = (await vault.get(CHATOPS_CHANNEL_SALT)) ?? "";
+    expect(next).not.toBe(old);
+    expect(Buffer.from(next, "base64")).toHaveLength(32);
+    expect(await ensureChannelSalt(vault)).toBe(next);
+  });
+  test("returns false when no salt existed, and still writes one", async () => {
+    const vault = fakeVault();
+    expect(await rotateChannelSalt(vault)).toBe(false);
+    expect(Buffer.from((await vault.get(CHATOPS_CHANNEL_SALT)) ?? "", "base64")).toHaveLength(32);
   });
 });
