@@ -1,4 +1,5 @@
 import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
+import { recordOwnAddress } from "../guard/own-domains.ts";
 import { buildSyncCapabilities } from "./sync-capabilities.ts";
 import type { SyncContext, SyncRuntimeContext } from "./types.ts";
 
@@ -38,6 +39,7 @@ export function buildServiceContext(
   return {
     ...ctx,
     ...caps,
+    recordOwnAddress: (address, source) => recordOwnAddress(ctx.db, address, source),
     depth,
     ...(extras.historyFloorMs === undefined ? {} : { historyFloorMs: extras.historyFloorMs }),
     ...(extras.forced === true ? { forced: true } : {}),

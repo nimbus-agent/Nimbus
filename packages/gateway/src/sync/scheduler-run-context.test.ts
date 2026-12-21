@@ -26,6 +26,16 @@ async function jiraContext(): Promise<SyncRuntimeContext> {
 }
 
 describe("the per-run sync context", () => {
+  test("recordOwnAddress writes the owner's address to the guard table", async () => {
+    const root = await jiraContext();
+    const ctx = buildServiceContext(root, "gmail", "full");
+    expect(ctx.recordOwnAddress?.("Me@Example.com", "gmail")).toBe(true);
+    expect(ctx.recordOwnAddress?.("me@example.com", "gmail")).toBe(false);
+    expect(root.db.query("SELECT address FROM guard_own_address").all()).toEqual([
+      { address: "me@example.com" },
+    ]);
+  });
+
   test("a run that answers forceSync is marked forced; a scheduled run is not", async () => {
     const seen: Array<boolean | undefined> = [];
     const sched = new SyncScheduler(await jiraContext());
