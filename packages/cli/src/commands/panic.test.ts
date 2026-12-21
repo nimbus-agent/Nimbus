@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import {
+  closeSync,
+  constants,
   existsSync,
-  lstatSync,
+  fstatSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
   statSync,
@@ -426,8 +429,15 @@ describe("nimbus panic --plan", () => {
     }
     await runPanicWithIo(["--plan", "--out", link, "--force"], fakeIo().io);
     expect(readFileSync(target, "utf8")).toBe("untouched");
-    expect(lstatSync(link).isSymbolicLink()).toBe(false);
-    expect(readFileSync(link, "utf8")).toContain("federation_grants");
+    // One descriptor, opened without following a link (ELOOP on POSIX if the path is still one),
+    // then checked and read through: no window between the check and the read.
+    const fd = openSync(link, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      expect(fstatSync(fd).isFile()).toBe(true);
+      expect(readFileSync(fd, "utf8")).toContain("federation_grants");
+    } finally {
+      closeSync(fd);
+    }
   });
 
   it("--out into a missing directory fails with exit 1 and writes nothing", async () => {
