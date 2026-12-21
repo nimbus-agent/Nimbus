@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { getGuardContext } from "../guard/guard-context.ts";
 import {
+  abortActiveGuardRebuild,
   endGuardRebuild,
   type GuardStatus,
   guardStatus,
@@ -59,15 +60,27 @@ function refuse(method: string): GuardRpcError {
   );
 }
 
-/** `guard.rebuildCancel { jobId? }`: aborts the job (the current one without a `jobId`); the run stops at its next batch and can resume. */
+/**
+ * `guard.rebuildCancel { jobId? }`: aborts the run that holds the single-flight flag, boot's background
+ * run included; the run stops at its next batch and can resume. With a `jobId` it aborts that job only.
+ */
 function cancelRebuild(params: unknown, state: GuardRebuildState): { cancelled: boolean } {
-  const rec =
-    params !== null && typeof params === "object" ? (params as Record<string, unknown>) : {};
-  const jobId = rec["jobId"] ?? state.currentJobId;
-  if (jobId !== undefined && typeof jobId !== "string") {
-    throw new GuardRpcError(-32602, "params.jobId must be a string");
+  if (params !== undefined && params !== null) {
+    if (typeof params !== "object" || Array.isArray(params)) {
+      throw new GuardRpcError(-32602, "guard.rebuildCancel takes an object");
+    }
+    const stray = Object.keys(params).filter((k) => k !== "jobId");
+    if (stray.length > 0) {
+      throw new GuardRpcError(
+        -32602,
+        `guard.rebuildCancel takes only jobId (got ${stray.join(", ")})`,
+      );
+    }
   }
-  return { cancelled: jobId === undefined ? false : state.registry.cancel(jobId) };
+  const jobId = (params as { jobId?: unknown } | null | undefined)?.jobId;
+  if (jobId === undefined) return { cancelled: abortActiveGuardRebuild() };
+  if (typeof jobId !== "string") throw new GuardRpcError(-32602, "params.jobId must be a string");
+  return { cancelled: state.registry.cancel(jobId) };
 }
 
 function startRebuild(deps: GuardRpcDeps, state: GuardRebuildState): { jobId: string } {
@@ -75,10 +88,11 @@ function startRebuild(deps: GuardRpcDeps, state: GuardRebuildState): { jobId: st
   if (ctx === undefined) {
     throw new GuardRpcError(-32000, "ERR_GUARD_NOT_READY: the guard has not been set up yet");
   }
-  if (!tryBeginGuardRebuild()) {
+  const held = tryBeginGuardRebuild();
+  if (held === undefined) {
     throw new GuardRpcError(
       -32000,
-      "ERR_GUARD_REBUILD_RUNNING: a guard rebuild is already in progress",
+      "ERR_GUARD_REBUILD_RUNNING: a guard rebuild is already running (it may be the one started at boot); `nimbus guard status` shows when it is done",
     );
   }
   const handle = state.registry.start({
@@ -92,7 +106,8 @@ function startRebuild(deps: GuardRpcDeps, state: GuardRebuildState): { jobId: st
         // Let the response carrying the job id go out before the rebuild starts.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         return await rebuildGuardFingerprints(deps.db, ctx, {
-          signal,
+          signal: heldOrJob(signal, held.signal),
+          fresh: true, // the owner asked: re-mark every item under the current context
           onProgress: (done, total) => progress({ done, total }),
         });
       } finally {
@@ -131,4 +146,14 @@ export function dispatchGuardRpc(
     return { kind: "hit", value: guardStatus(deps.db, getGuardContext()?.own) };
   }
   return { kind: "hit", value: startRebuild(deps, state) };
+}
+
+/** One signal that fires when either the job's own or the single-flight holder's does. */
+function heldOrJob(job: AbortSignal, held: AbortSignal): AbortSignal {
+  const both = new AbortController();
+  for (const s of [job, held]) {
+    if (s.aborted) both.abort();
+    else s.addEventListener("abort", () => both.abort(), { once: true });
+  }
+  return both.signal;
 }

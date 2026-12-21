@@ -8,6 +8,7 @@ import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { bootGuardContext } from "./guard-boot.ts";
 import { getGuardContext, reloadGuardOwnDomains, setGuardContext } from "./guard-context.ts";
+import { guardHash } from "./guard-hash.ts";
 import { guardSaltId, isGuardRebuildRunning } from "./guard-rebuild.ts";
 
 afterEach(() => setGuardContext(undefined));
@@ -62,6 +63,8 @@ test("boot rebuilds fingerprints when never built, and not again when current", 
       value: guardSaltId(other),
     });
     expect(n()).toBe(1);
+    const row = db.query("SELECT hash FROM guard_fp").get() as { hash: Uint8Array };
+    expect([...row.hash]).toEqual([...guardHash(other, "email", "jane@cust.com")]);
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -87,15 +90,42 @@ test("a rebuild over the boot budget continues in the background and then comple
       (db.query("SELECT value FROM guard_meta WHERE key = ?").get(k) as { value: string } | null)
         ?.value ?? null;
     expect(meta("built_at")).toBeNull();
-    expect(meta("stale")).toBe("1");
+    expect(meta("rebuild_in_progress")).toBe("1");
     expect(lines.some((l) => l.includes("continues in the background"))).toBe(true);
     expect(isGuardRebuildRunning()).toBe(true);
     for (let i = 0; i < 200 && isGuardRebuildRunning(); i++)
       await new Promise((r) => setTimeout(r, 5));
     expect(isGuardRebuildRunning()).toBe(false);
     expect(meta("built_at")).not.toBeNull();
-    expect(meta("stale")).toBeNull();
+    expect(meta("rebuild_in_progress")).toBeNull();
     expect((db.query("SELECT COUNT(*) AS n FROM guard_fp").get() as { n: number }).n).toBe(3);
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("shutdown aborts a rebuild running in the background", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-guard-boot-"));
+  try {
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    for (const i of [1, 2, 3]) {
+      db.query(
+        "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at) VALUES (?, 'zendesk', 'ticket', ?, 'T', 'b', 1, 1)",
+      ).run(`zd:${i}`, `x${i}`);
+    }
+    const stops: Array<() => void> = [];
+    await bootGuardContext(db, dir, new Uint8Array(32).fill(5), stops, undefined, {
+      budgetMs: 0,
+      batchSize: 1,
+    });
+    expect(isGuardRebuildRunning()).toBe(true);
+    for (const stop of stops) stop();
+    for (let i = 0; i < 200 && isGuardRebuildRunning(); i++)
+      await new Promise((r) => setTimeout(r, 5));
+    expect(isGuardRebuildRunning()).toBe(false);
+    expect(db.query("SELECT value FROM guard_meta WHERE key = 'built_at'").get()).toBeNull(); // stopped before the end: still out of date, resumable
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

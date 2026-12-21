@@ -4,6 +4,7 @@ import { defaultRunGitConfigUserEmail } from "../agents/_lib/self-person.ts";
 import { loadNimbusGuardFromConfigDir } from "../config/nimbus-toml.ts";
 import { type GuardContext, rememberGuardOwnInputs, setGuardContext } from "./guard-context.ts";
 import {
+  abortActiveGuardRebuild,
   endGuardRebuild,
   guardNeedsRebuild,
   rebuildGuardFingerprints,
@@ -36,15 +37,20 @@ export async function bootGuardContext(
   rememberGuardOwnInputs(configured, gitEmail);
   const ctx = { salt, own: loadOwnDomains(db, configured, gitEmail) };
   setGuardContext(ctx);
-  if (guardNeedsRebuild(db, salt) && tryBeginGuardRebuild()) {
-    const stop = new AbortController();
-    sidecarStops.push(() => stop.abort());
+  // Aborts whichever rebuild holds the flag (this boot's or a later `guard.rebuild`) at shutdown.
+  sidecarStops.push(() => abortActiveGuardRebuild());
+  const stop = guardNeedsRebuild(db, salt) ? tryBeginGuardRebuild() : undefined;
+  if (stop !== undefined) {
     let finished = false;
     try {
       const res = await runRebuild(
         db,
         ctx,
-        { budgetMs: tuning.budgetMs ?? GUARD_BOOT_REBUILD_BUDGET_MS, batchSize: tuning.batchSize },
+        {
+          budgetMs: tuning.budgetMs ?? GUARD_BOOT_REBUILD_BUDGET_MS,
+          batchSize: tuning.batchSize,
+          signal: stop.signal,
+        },
         log,
       );
       finished = res.complete;
@@ -80,13 +86,13 @@ async function runRebuild(
   });
   if (res.complete) {
     log?.info(
-      `guard: fingerprints rebuilt (${String(res.items)} items, ${String(res.marked)} customer) in ${String(Date.now() - started)} ms`,
+      `guard: fingerprints rebuilt (${String(res.items)} items walked in this run, ${String(res.marked)} marked as customer items in this run) in ${String(Date.now() - started)} ms`,
     );
   }
   return res;
 }
 
-/** The rows stay stale (the rebuild set the mark first), so `guard.status` says out of date. */
+/** The rows stay out of date (the rebuild set its in-progress flag first), so `guard.status` says out of date. */
 function logFailure(e: unknown, log: BootLog | undefined): void {
   log?.error(`guard: fingerprint rebuild failed: ${e instanceof Error ? e.message : String(e)}`);
 }

@@ -84,3 +84,25 @@ test("a bad subcommand prints usage and exits 2 without calling the gateway", as
   expect(f.calls).toEqual([]);
   expect(o.err.join("")).toContain("Usage: nimbus guard");
 });
+
+test("a rebuild that stopped early says so and exits non-zero", async () => {
+  const f = fake({
+    "session.declareKind": () => ({}),
+    "guard.rebuild": () => {
+      queueMicrotask(() =>
+        f.emit("guard.rebuildDone", {
+          jobId: "j1",
+          items: 1,
+          marked: 0,
+          complete: false,
+          durationMs: 1,
+        }),
+      );
+      return { jobId: "j1" };
+    },
+  });
+  const o = io();
+  expect(await runGuardWithClient(["rebuild"], f.client, o.io)).toBe(1);
+  expect(o.err.join("")).toContain("Rebuild stopped early; fingerprints are out of date.");
+  expect(o.out.join("")).not.toContain("Rebuilt fingerprints");
+});

@@ -7,11 +7,14 @@ import { markGuardStale } from "./fingerprints.ts";
 import type { GuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import {
+  abortActiveGuardRebuild,
+  endGuardRebuild,
   guardNeedsRebuild,
   guardSaltId,
   guardStatus,
   readGuardMeta,
   rebuildGuardFingerprints,
+  tryBeginGuardRebuild,
 } from "./guard-rebuild.ts";
 
 const SALT = new Uint8Array(32).fill(7);
@@ -81,7 +84,7 @@ async function fullRows(): Promise<string> {
   return JSON.stringify(rows);
 }
 
-test("a stopped rebuild keeps stale and the cursor, and a second call resumes without duplicates", async () => {
+test("a stopped rebuild stays out of date with its cursor, and a second call resumes without duplicates", async () => {
   await rebuildGuardFingerprints(db, CTX);
   const expected = await fullRows();
   const expectedCommon = count("guard_common");
@@ -89,7 +92,8 @@ test("a stopped rebuild keeps stale and the cursor, and a second call resumes wi
   db.query("DELETE FROM guard_meta").run();
   const first = await rebuildGuardFingerprints(db, CTX, { batchSize: 1, budgetMs: 0 });
   expect(first).toEqual({ items: 1, marked: expect.any(Number), complete: false });
-  expect(readGuardMeta(db, "stale")).toBe("1");
+  expect(readGuardMeta(db, "rebuild_in_progress")).toBe("1");
+  expect(guardStatus(db).stale).toBe(true);
   expect(readGuardMeta(db, "rebuild_cursor")).toBe("gh:1");
   expect(readGuardMeta(db, "built_at")).toBeNull();
   expect(guardNeedsRebuild(db, SALT)).toBe(true);
@@ -99,7 +103,7 @@ test("a stopped rebuild keeps stale and the cursor, and a second call resumes wi
   expect(first.marked + second.marked).toBe(1);
   expect(await fullRows()).toBe(expected);
   expect(count("guard_common")).toBe(expectedCommon);
-  expect(readGuardMeta(db, "stale")).toBeNull();
+  expect(guardStatus(db).stale).toBe(false);
   expect(readGuardMeta(db, "rebuild_cursor")).toBeNull();
 });
 
@@ -112,7 +116,7 @@ test("a signal stops between batches and leaves the cursor", async () => {
   });
   expect(res.complete).toBe(false);
   expect(readGuardMeta(db, "rebuild_cursor")).not.toBeNull();
-  expect(readGuardMeta(db, "stale")).toBe("1");
+  expect(guardStatus(db).stale).toBe(true);
 });
 
 test("a salt change restarts from scratch", async () => {
@@ -167,4 +171,36 @@ test("status reports counts only", async () => {
   expect(s.ownDomains).toEqual(["acme.io"]);
   expect(s.reveals).toBe(1);
   expect(JSON.stringify(s)).not.toContain("zd:1");
+});
+
+test("a stale mark written during the run survives it, and a second rebuild clears it", async () => {
+  const res = await rebuildGuardFingerprints(db, CTX, {
+    batchSize: 1,
+    onProgress: (done) => {
+      if (done === 2) markGuardStale(db); // a write behind the cursor failed
+    },
+  });
+  expect(res.complete).toBe(true);
+  expect(readGuardMeta(db, "stale")).toBe("1");
+  expect(guardStatus(db).stale).toBe(true);
+  expect(guardNeedsRebuild(db, SALT)).toBe(true);
+  await rebuildGuardFingerprints(db, CTX);
+  expect(readGuardMeta(db, "stale")).toBeNull();
+  expect(guardStatus(db).stale).toBe(false);
+});
+
+test("a fresh run discards the cursor of a stopped one", async () => {
+  await rebuildGuardFingerprints(db, CTX, { batchSize: 1, budgetMs: 0 });
+  const res = await rebuildGuardFingerprints(db, CTX, { fresh: true });
+  expect(res).toEqual({ items: 3, marked: 1, complete: true });
+});
+
+test("the active rebuild can be aborted, and only one holds the flag", () => {
+  const ctrl = tryBeginGuardRebuild();
+  expect(ctrl).toBeDefined();
+  expect(tryBeginGuardRebuild()).toBeUndefined();
+  expect(abortActiveGuardRebuild()).toBe(true);
+  expect(ctrl?.signal.aborted).toBe(true);
+  endGuardRebuild();
+  expect(abortActiveGuardRebuild()).toBe(false);
 });

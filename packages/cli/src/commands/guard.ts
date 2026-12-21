@@ -72,6 +72,7 @@ export async function runGuardWithClient(
     jobId: string;
     items: number;
     marked: number;
+    complete?: boolean;
     durationMs: number;
   }>(
     c,
@@ -86,6 +87,13 @@ export async function runGuardWithClient(
       },
     },
   );
+  if (done.complete === false) {
+    if (json) io.out(`${JSON.stringify(done)}\n`);
+    io.err(
+      "Rebuild stopped early; fingerprints are out of date. Run `nimbus guard rebuild` again to resume.\n",
+    );
+    return 1;
+  }
   io.out(
     json
       ? `${JSON.stringify(done)}\n`

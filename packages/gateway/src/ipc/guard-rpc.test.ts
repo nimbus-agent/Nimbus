@@ -1,7 +1,13 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { setGuardContext } from "../guard/guard-context.ts";
-import { isGuardRebuildRunning } from "../guard/guard-rebuild.ts";
+import { getGuardContext, setGuardContext } from "../guard/guard-context.ts";
+import {
+  abortActiveGuardRebuild,
+  endGuardRebuild,
+  isGuardRebuildRunning,
+  rebuildGuardFingerprints,
+  tryBeginGuardRebuild,
+} from "../guard/guard-rebuild.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { dispatchGuardRpc, GuardRpcError, newGuardRebuildState } from "./guard-rpc.ts";
@@ -135,4 +141,53 @@ test("guard.rebuildCancel is an owner-write method and takes a string jobId", ()
   expect(
     code(() => dispatchGuardRpc("guard.rebuildCancel", { jobId: 3 }, "cli", deps, state)),
   ).toContain("jobId");
+});
+
+test("guard.rebuildCancel refuses an array, stray keys and a non-string jobId", () => {
+  const state = newGuardRebuildState();
+  for (const bad of [[], ["x"], { other: 1 }, { jobId: "a", other: 1 }, "str"]) {
+    expect(code(() => dispatchGuardRpc("guard.rebuildCancel", bad, "cli", deps, state))).toContain(
+      "guard.rebuildCancel takes",
+    );
+  }
+});
+
+test("guard.rebuildCancel without a job aborts whichever run holds the flag (the boot's)", () => {
+  const held = tryBeginGuardRebuild();
+  try {
+    const state = newGuardRebuildState();
+    expect(dispatchGuardRpc("guard.rebuildCancel", undefined, "cli", deps, state)).toEqual({
+      kind: "hit",
+      value: { cancelled: true },
+    });
+    expect(held?.signal.aborted).toBe(true);
+    expect(code(() => dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state))).toContain(
+      "may be the one started at boot",
+    );
+  } finally {
+    endGuardRebuild();
+  }
+});
+
+test("shutdown's abort stops an IPC rebuild job", async () => {
+  const state = newGuardRebuildState();
+  const out = dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state);
+  if (out.kind !== "hit") throw new Error("expected a hit");
+  expect(abortActiveGuardRebuild()).toBe(true);
+  await state.registry.awaitJob((out.value as { jobId: string }).jobId);
+  expect(notes.find((n) => n.method === "guard.rebuildDone")?.payload).toMatchObject({
+    complete: false,
+  });
+});
+
+test("guard.rebuild starts fresh: a stopped run's cursor is discarded", async () => {
+  await rebuildGuardFingerprints(db, getGuardContext() as never, { batchSize: 1, budgetMs: 0 });
+  const state = newGuardRebuildState();
+  const out = dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state);
+  if (out.kind !== "hit") throw new Error("expected a hit");
+  await state.registry.awaitJob((out.value as { jobId: string }).jobId);
+  expect(notes.find((n) => n.method === "guard.rebuildDone")?.payload).toMatchObject({
+    items: 1,
+    complete: true,
+  });
 });
