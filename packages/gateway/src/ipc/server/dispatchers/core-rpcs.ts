@@ -122,6 +122,7 @@ export async function tryDispatchAgentsRpc(
         : { selfIdentity: ctx.options.federationIdentity }),
       caller,
       ...(runner === undefined ? {} : { runner }),
+      runnerLocalOnly: ownerSecurity,
       ...(ctx.options.agentLatencyRecorder === undefined
         ? {}
         : { agentLatencyRecorder: ctx.options.agentLatencyRecorder }),

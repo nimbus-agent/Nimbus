@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { contractViolations, requiredPhrases } from "../brief-contract.ts";
-import { EXCELLENCE_SECURITY_REFUSAL } from "../excellence-security.ts";
+import { EXCELLENCE_SECURITY_REFUSAL, SECURITY_WITHHELD_TEXT } from "../excellence-disclosures.ts";
 import type { ExcellenceBrief, SecurityLaneRow } from "../excellence-types.ts";
 import { renderExcellence } from "./excellence.ts";
 
@@ -79,16 +79,29 @@ describe("renderExcellence — ## Security", () => {
     expect(sectionAnchors(brief({ ok: true, value: [CLEAN] }))).toEqual([]);
   });
 
-  test("the refusal is a preamble disclosure and the section says it; dropping it violates the contract", () => {
+  test("a withheld lane has its own anchored line, never could not be computed; dropping it violates the contract", () => {
     const b = brief({ ok: false, reason: EXCELLENCE_SECURITY_REFUSAL });
     const md = renderExcellence(b);
-    const text = `security could not be computed: ${EXCELLENCE_SECURITY_REFUSAL}`;
-    expect(md).toContain(`_${text}_`);
-    expect(md).toContain(`## Security\n\n${text}`);
-    expect(requiredPhrases(b).flatMap((d) => d.anchors)).toContain(text);
+    expect(SECURITY_WITHHELD_TEXT).toBe(
+      "Security: withheld on this surface — security counts are shown only to the owner's local CLI.",
+    );
+    expect(md).toContain(`_${SECURITY_WITHHELD_TEXT}_`);
+    expect(md).toContain(`## Security\n\n${SECURITY_WITHHELD_TEXT}`);
+    expect(md).not.toContain("security could not be computed");
+    expect(requiredPhrases(b).flatMap((d) => d.anchors)).toContain(SECURITY_WITHHELD_TEXT);
     expect(contractViolations(b, md)).toEqual([]);
     expect(
-      contractViolations(b, md.replaceAll(text, "security looks fine")).length,
+      contractViolations(b, md.replaceAll(SECURITY_WITHHELD_TEXT, "security looks fine")).length,
     ).toBeGreaterThan(0);
+  });
+
+  test("a real lane failure still reads as one, with its reason", () => {
+    const b = brief({ ok: false, reason: "no such table: security_finding" });
+    const md = renderExcellence(b);
+    const text = "security could not be computed: no such table: security_finding";
+    expect(md).toContain(`_${text}_`);
+    expect(md).toContain(`## Security\n\n${text}`);
+    expect(md).not.toContain("withheld on this surface");
+    expect(requiredPhrases(b).flatMap((d) => d.anchors)).toContain(text);
   });
 });

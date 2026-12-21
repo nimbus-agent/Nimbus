@@ -6,7 +6,12 @@ import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../../metrics/dora-con
 import type { FindingGroup, FindingRow } from "../../security/findings/finding-query.ts";
 import { forgeRepoUrns } from "../../security/findings/normalize.ts";
 import { cp, DAY, freshDb, HOSTILE_CHARS, NASTY, NOW, snyk } from "./__fixtures__/security-seed.ts";
-import { oldestCriticalLabel, securityLane, serviceRepoUrns } from "./excellence-security.ts";
+import {
+  oldestCritical,
+  oldestCriticalLabel,
+  securityLane,
+  serviceRepoUrns,
+} from "./excellence-security.ts";
 import type { SecurityLaneRow } from "./excellence-types.ts";
 
 type Repo = ServiceConfig["repos"][number];
@@ -255,6 +260,35 @@ describe("securityLane", () => {
     expect(lane(db, declared)).toEqual([{ id: "pay", kind: "no_scanner_data" }]);
     const mapped = counts(lane(db, declared, declared, { "snyk:proj-1": "github:acme/pay" })[0]);
     expect(mapped.critical).toBe(1);
+  });
+});
+
+describe("oldestCritical", () => {
+  const g = (
+    groupKey: string,
+    firstSeen: number,
+    severity: FindingGroup["severity"] = "critical",
+  ) => ({
+    ...group([member()]),
+    groupKey,
+    firstSeen,
+    severity,
+  });
+
+  test("the minimum first seen wins, and a tie goes to the lower group key whatever the input order", () => {
+    const tieA = g("CVE-2024-0002|npm:b|github:acme/pay", NOW - 30 * DAY);
+    const tieB = g("CVE-2024-0003|npm:a|github:acme/pay", NOW - 30 * DAY);
+    const newer = g("CVE-2024-0001|npm:c|github:acme/pay", NOW - 5 * DAY);
+    // Fed in reverse key order: a first-wins selection would pick tieB.
+    expect(oldestCritical([newer, tieB, tieA])?.groupKey).toBe(tieA.groupKey);
+    expect(oldestCritical([tieA, tieB, newer])?.groupKey).toBe(tieA.groupKey);
+    // A later, older group replaces the current best.
+    expect(oldestCritical([newer, g("z", NOW - 40 * DAY)])?.groupKey).toBe("z");
+  });
+
+  test("non-critical groups are ignored; none critical is undefined", () => {
+    expect(oldestCritical([g("a", NOW - 90 * DAY, "high"), g("b", NOW)])?.groupKey).toBe("b");
+    expect(oldestCritical([g("a", NOW, "high")])).toBeUndefined();
   });
 });
 

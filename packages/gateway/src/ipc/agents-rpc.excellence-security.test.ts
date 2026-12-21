@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { freshDb, NOW } from "../agents/_lib/__fixtures__/security-seed.ts";
-import { EXCELLENCE_SECURITY_REFUSAL } from "../agents/_lib/excellence-security.ts";
+import { EXCELLENCE_SECURITY_REFUSAL } from "../agents/_lib/excellence-disclosures.ts";
 import type { ExcellenceBrief } from "../agents/_lib/excellence-types.ts";
+import type { SynthesisRunner } from "../agents/_lib/synthesis-llm.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import {
   excellenceCarriesSecurity,
@@ -50,10 +51,16 @@ function seedProjectFinding(db: Database): void {
   });
 }
 
+/** A runner that never rewrites (no provider), so the deterministic brief stands. */
+const NO_PROVIDER: SynthesisRunner = {
+  run: async () => ({ ok: false, reason: "no_eligible_provider" }),
+};
+
 async function brief(
   db: Database,
   caller: { clientId: string; kind: ClientKind } | undefined,
   toml = DECLARED,
+  extra: { runner?: SynthesisRunner; runnerLocalOnly?: boolean } = {},
 ): Promise<ExcellenceBrief> {
   const seen: { method: string; params: unknown }[] = [];
   const ctx = {
@@ -61,6 +68,7 @@ async function brief(
     notify: (method: string, p: unknown) => seen.push({ method, params: p }),
     configDir: configDir(toml),
     ...(caller === undefined ? {} : { caller }),
+    ...extra,
   };
   expect((await dispatchAgentsRpc("agents.excellence", {}, ctx)).kind).toBe("hit");
   for (let i = 0; i < 200 && seen.length === 0; i++) await Bun.sleep(10);
@@ -127,6 +135,22 @@ describe("handleExcellence — the security lane", () => {
     // The owner's CLI does read (and here reports the missing table as the lane's reason).
     const owner = await brief(db, { clientId: "c1", kind: "cli" });
     expect(owner.security.ok ? "" : owner.security.reason).toMatch(/security_finding/);
+  });
+
+  test("an owner caller whose runner is not marked local-only gets the refusal and no security read (X2 by construction)", async () => {
+    const db = freshDb();
+    db.run("DROP TABLE security_finding");
+    const cli = { clientId: "c1", kind: "cli" as const };
+    const unmarked = await brief(db, cli, DECLARED, { runner: NO_PROVIDER });
+    expect(unmarked.security).toEqual({ ok: false, reason: EXCELLENCE_SECURITY_REFUSAL });
+    const notLocal = await brief(db, cli, DECLARED, {
+      runner: NO_PROVIDER,
+      runnerLocalOnly: false,
+    });
+    expect(notLocal.security).toEqual({ ok: false, reason: EXCELLENCE_SECURITY_REFUSAL });
+    // Marked local-only, the lane is read (and reports the dropped table).
+    const local = await brief(db, cli, DECLARED, { runner: NO_PROVIDER, runnerLocalOnly: true });
+    expect(local.security.ok ? "" : local.security.reason).toMatch(/security_finding/);
   });
 
   test("a malformed [security.project_repos] entry is skipped; the lane and the others still render", async () => {

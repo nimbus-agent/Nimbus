@@ -3,10 +3,11 @@
 // A pure read over the local index, like the other lanes in `excellence-queries.ts`; kept in
 // `agents/_lib/` (static rule D22(d)): only `agents/excellence.ts` emits.
 //
-// Exposure (owner ruling X1, 2026-12-21): the lane is filled only for the owner's local CLI or desktop
-// app. The IPC layer decides (`ipc/_lib/excellence-security-caller.ts`) and hands the agent
-// `ExcellenceSecurityAccess` only then; without it `runExcellence` runs no security read at all and
-// the lane carries `EXCELLENCE_SECURITY_REFUSAL`.
+// Exposure (owner ruling X1, 2026-12-21): the lane is filled only for the owner's local CLI (a `ui`
+// caller is admitted too, but the desktop app has no excellence view and `agents.excellence` is not on
+// the Tauri allowlist). The IPC layer decides (`ipc/_lib/excellence-security-caller.ts`) and hands the
+// agent `ExcellenceSecurityAccess` only then; without it `runExcellence` runs no security read at all
+// and the lane carries `EXCELLENCE_SECURITY_REFUSAL` (`excellence-disclosures.ts`).
 
 import type { Database } from "bun:sqlite";
 
@@ -16,10 +17,6 @@ import { compareCodeUnits, forgeRepoUrns } from "../../security/findings/normali
 import type { SecurityLaneRow } from "./excellence-types.ts";
 import { hardenedPlain } from "./render.ts";
 import { reposWithoutFindings } from "./security-coverage.ts";
-
-/** The lane's reason for every caller but the owner's local CLI and desktop app (the lane label says "security"). */
-export const EXCELLENCE_SECURITY_REFUSAL =
-  "counts are shown only in the local CLI and the desktop app";
 
 /**
  * What the agent needs to fill the lane, present only for an allowed caller. `loadProjectRepos` is a
@@ -67,8 +64,11 @@ export function oldestCriticalLabel(db: Database, g: FindingGroup): string {
   );
 }
 
-/** The oldest critical group: the minimum `firstSeen`, a tie broken by group key in code-unit order. */
-function oldestCritical(groups: readonly FindingGroup[]): FindingGroup | undefined {
+/**
+ * The oldest critical group: the minimum `firstSeen`, a tie broken by group key in code-unit order.
+ * Independent of input order (`listFindingGroups` happens to sort by key; this does not rely on it).
+ */
+export function oldestCritical(groups: readonly FindingGroup[]): FindingGroup | undefined {
   let best: FindingGroup | undefined;
   for (const g of groups) {
     if (g.severity !== "critical") continue;

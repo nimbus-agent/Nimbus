@@ -4,13 +4,14 @@
 // the independent lanes in parallel through the coordinator, then DORA for the ranked services. Every
 // lane says why it could not be computed rather than showing 0. No write, no egress, no model in the
 // lanes. The security lane is filled only when the IPC layer hands over `security` (the owner's local
-// CLI or desktop app, owner ruling X1); without it no security read runs.
+// CLI, owner ruling X1); without it no security read runs.
 
 import type { Database } from "bun:sqlite";
 
 import { AgentCoordinator, type SubTask } from "../engine/coordinator.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
+import { EXCELLENCE_SECURITY_REFUSAL } from "./_lib/excellence-disclosures.ts";
 import {
   changeLane,
   DAY_MS,
@@ -20,11 +21,7 @@ import {
   incidentsLane,
   resolveScope,
 } from "./_lib/excellence-queries.ts";
-import {
-  EXCELLENCE_SECURITY_REFUSAL,
-  type ExcellenceSecurityAccess,
-  securityLane,
-} from "./_lib/excellence-security.ts";
+import { type ExcellenceSecurityAccess, securityLane } from "./_lib/excellence-security.ts";
 import type {
   ChangeRow,
   ExcellenceBrief,
@@ -49,7 +46,7 @@ export type ExcellenceContext = {
   readonly runner?: SynthesisRunner;
   readonly now?: () => number;
   /**
-   * Set by the IPC handler only for the owner's local CLI or desktop app (X1). Absent, the security
+   * Set by the IPC handler only for the owner's local CLI (X1). Absent, the security
    * lane is the refusal and no security sub-task runs: the lane fails closed.
    */
   readonly security?: ExcellenceSecurityAccess;

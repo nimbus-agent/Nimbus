@@ -108,6 +108,25 @@ export function securityLine(r: SecurityLaneRow): string {
   return parts.join("; ");
 }
 
+/**
+ * The security lane's reason for every caller but the owner's local CLI (owner ruling X1). A deliberate
+ * withholding, not a failure: it gets its own line, never `laneFailureText`'s "could not be computed".
+ * Defined here (not in `excellence-security.ts`, which reaches `render.ts`) so the renderer can read it
+ * without an import cycle.
+ */
+export const EXCELLENCE_SECURITY_REFUSAL =
+  "security counts are shown only to the owner's local CLI";
+
+/** The line a withheld security lane renders and discloses. */
+export const SECURITY_WITHHELD_TEXT = `Security: withheld on this surface — ${EXCELLENCE_SECURITY_REFUSAL}.`;
+
+/** A security lane that is not `ok`: the withheld line for the refusal, the failure text for anything else. */
+export function securityLaneText(reason: string): string {
+  return reason === EXCELLENCE_SECURITY_REFUSAL
+    ? SECURITY_WITHHELD_TEXT
+    : laneFailureText("security", reason);
+}
+
 export function laneFailureText(lane: LaneKey, reason: string): string {
   return `${LANE_LABEL[lane]} could not be computed: ${reason}`;
 }
@@ -170,7 +189,8 @@ export function excellenceDisclosures(b: ExcellenceBrief): readonly Disclosure[]
   for (const lane of ["change", "dora", "flags", "incidents", "security"] as const) {
     const l = b[lane];
     if (!l.ok) {
-      const text = laneFailureText(lane, l.reason);
+      const text =
+        lane === "security" ? securityLaneText(l.reason) : laneFailureText(lane, l.reason);
       out.push({ scope: { kind: "preamble" }, line: `_${text}_`, anchors: [text] });
     }
   }

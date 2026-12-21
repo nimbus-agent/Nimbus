@@ -4,7 +4,7 @@ import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../metrics/dora-config
 import { projectDeclaredServices } from "../servicecatalog/declared-projection.ts";
 import { freshDb, NOW, snyk } from "./_lib/__fixtures__/security-seed.ts";
 import { requiredPhrases } from "./_lib/brief-contract.ts";
-import { EXCELLENCE_SECURITY_REFUSAL } from "./_lib/excellence-security.ts";
+import { EXCELLENCE_SECURITY_REFUSAL } from "./_lib/excellence-disclosures.ts";
 import type { ExcellenceBrief } from "./_lib/excellence-types.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 import { type ExcellenceContext, emitExcellenceBrief, runExcellence } from "./excellence.ts";

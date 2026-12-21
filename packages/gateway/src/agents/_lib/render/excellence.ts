@@ -6,6 +6,7 @@ import {
   FLAGS_UNBOUND_LINE,
   incidentLine,
   laneFailureText,
+  securityLaneText,
   securityLine,
 } from "../excellence-disclosures.ts";
 import type { ExcellenceBrief, FlagsSummary } from "../excellence-types.ts";
@@ -85,7 +86,7 @@ function incidentsSection(b: ExcellenceBrief): string[] {
 
 function securitySection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.security}`, ""];
-  if (!b.security.ok) return [...head, laneFailureText("security", b.security.reason), ""];
+  if (!b.security.ok) return [...head, securityLaneText(b.security.reason), ""];
   return [...head, ...b.security.value.map((r) => `- ${securityLine(r)}`), ""];
 }
 

@@ -122,7 +122,7 @@ export type ExcellenceBrief = {
   readonly dora: Lane<readonly DoraServiceRow[]>;
   readonly flags: Lane<FlagsSummary>;
   readonly incidents: Lane<readonly IncidentRow[]>;
-  /** Filled only for the owner's local CLI or desktop app (owner ruling X1); refused for every other caller. */
+  /** Filled only for the owner's local CLI (owner ruling X1); withheld for every other caller. */
   readonly security: Lane<readonly SecurityLaneRow[]>;
 };
 

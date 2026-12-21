@@ -60,7 +60,7 @@ describe("nimbus excellence (e2e, in-process)", () => {
         staleAfterDays: 90,
         sessionId: "e2e-excellence-1",
         notify: (method, params) => seen.push({ method, params }),
-        // What the IPC handler hands over for the owner's CLI or desktop app (X1).
+        // What the IPC handler hands over for the owner's local CLI (X1).
         security: { loadProjectRepos: () => ({}) },
       },
     );

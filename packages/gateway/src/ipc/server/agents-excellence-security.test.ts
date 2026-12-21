@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import { buildAgentHttpInvoker } from "../../agent-runs/agent-http-invoke.ts";
 import { AgentRunController } from "../../agent-runs/agent-run-store.ts";
+import { EXCELLENCE_SECURITY_REFUSAL } from "../../agents/_lib/excellence-disclosures.ts";
 import type { SynthesisRouter } from "../../agents/_lib/synthesis-llm.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
@@ -181,8 +182,6 @@ describe("agents.excellence synthesis under allow-remote (X2)", () => {
       await Bun.sleep(10);
     }
     expect(calls).toEqual(["agents.excellence.synthesis"]);
-    expect(JSON.stringify(runs.get(started.runId))).toContain(
-      "counts are shown only in the local CLI and the desktop app",
-    );
+    expect(JSON.stringify(runs.get(started.runId))).toContain(EXCELLENCE_SECURITY_REFUSAL);
   });
 });
