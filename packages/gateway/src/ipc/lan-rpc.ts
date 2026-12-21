@@ -265,6 +265,10 @@ const FORBIDDEN_OVER_LAN = new Set([
   "scheduling",
   "team", // team.auditMerged — local-only asker entrypoint (fans out federation.auditExport); not answerable over LAN
   "teamvault", // teamvault.put/delete/grant/revoke/list — secret + RBAC management, never over LAN
+  // Phase 12 Wave 5 (`nimbus panic`) — policy.freeze stops this peer trusting a possibly stolen
+  // anchor. A paired peer (possibly the suspect laptop itself) must neither freeze nor be the one
+  // to decide trust here; the owner's CLI and desktop only. The policy reads stay LAN-admitted.
+  "policy.freeze",
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

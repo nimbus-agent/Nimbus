@@ -1866,26 +1866,26 @@ describe("tryDispatchPhase4Rpc", () => {
 describe("tryDispatchPolicyRpc", () => {
   test("skips a non-policy method", async () => {
     const { ctx } = makeCtx({ policyRpcCtx: makePolicyRpcCtx() });
-    expect(await tryDispatchPolicyRpc(ctx, "engine.ask", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchPolicyRpc(ctx, "engine.ask", {}, "c1")).toBe(phase4RpcSkipped);
   });
   test("skips when policyRpcCtx is not wired", async () => {
     const { ctx } = makeCtx();
-    expect(await tryDispatchPolicyRpc(ctx, "policy.show", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchPolicyRpc(ctx, "policy.show", {}, "c1")).toBe(phase4RpcSkipped);
   });
   test("dispatches policy.show when the ctx is wired", async () => {
     const { ctx } = makeCtx({ policyRpcCtx: makePolicyRpcCtx() });
-    const out = await tryDispatchPolicyRpc(ctx, "policy.show", {});
+    const out = await tryDispatchPolicyRpc(ctx, "policy.show", {}, "c1");
     expect(out).toMatchObject({ org: "acme", signatureValid: true });
   });
   test("routes team.purge through the shared seam (anchor-only fail-closed)", async () => {
     const { ctx } = makeCtx({ policyRpcCtx: makePolicyRpcCtx({ isAnchor: false }) });
-    await expect(tryDispatchPolicyRpc(ctx, "team.purge", { externalId: "u1" })).rejects.toThrow(
-      /ERR_NOT_PERMITTED/,
-    );
+    await expect(
+      tryDispatchPolicyRpc(ctx, "team.purge", { externalId: "u1" }, "c1"),
+    ).rejects.toThrow(/ERR_NOT_PERMITTED/);
   });
   test("an unknown policy.* method falls through to skipped", async () => {
     const { ctx } = makeCtx({ policyRpcCtx: makePolicyRpcCtx() });
-    expect(await tryDispatchPolicyRpc(ctx, "policy.__nope__", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchPolicyRpc(ctx, "policy.__nope__", {}, "c1")).toBe(phase4RpcSkipped);
   });
 });
 

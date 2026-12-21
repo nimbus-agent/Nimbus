@@ -46,7 +46,7 @@ function isValidB64Len(b64: string, len: number): boolean {
  * privkey from one keypair next to a pubkey from another), which would sign with a seed whose
  * signatures the published pubkey then fails to verify.
  */
-function isMatchingKeypair(privkeyB64: string, pubkeyB64: string): boolean {
+export function isMatchingKeypair(privkeyB64: string, pubkeyB64: string): boolean {
   try {
     const derivedPub = nacl.sign.keyPair.fromSeed(decodeBase64(privkeyB64)).publicKey;
     return encodeBase64(derivedPub) === pubkeyB64;
@@ -74,9 +74,9 @@ function isMatchingKeypair(privkeyB64: string, pubkeyB64: string): boolean {
  * keys live in `toolgen/toolgen-keypair.ts` (I40). Only the first of those homes is enforced: the
  * toolgen file is on the D11 vault-key allow-list, but D11's literal scan is built from the
  * connector keyspace and does not flag a `toolgen.signing.*` literal anywhere else, and D29(c)
- * matches only the composed `toolgen.<toolId>.<hostSlug>` form. Not used by
- * `policy/anchor-keypair.ts` (I22), whose resolver reuses a stored pair WITHOUT the consistency
- * check — a different rule, not a copy of this one.
+ * matches only the composed `toolgen.<toolId>.<hostSlug>` form. The policy anchor
+ * (`policy/anchor-keypair.ts`, I22) resolves through this too, so a crash between its two Vault
+ * writes can never leave a mismatched pair that boot silently reuses.
  */
 export async function ensureVaultEd25519Keypair(
   vault: VaultReader & VaultWriter,

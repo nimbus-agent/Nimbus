@@ -17,7 +17,7 @@ import {
   resolveServerTool,
 } from "../connectors/lazy-mesh/tool-map.ts";
 import { createConnectorDispatcher } from "../connectors/registry.ts";
-import { LocalIndex } from "../index/local-index.ts";
+import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { connectorAllowPredicate } from "../policy/connector-allowlist.ts";
 import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
@@ -39,7 +39,7 @@ describe("I22 — org policy applied only from a signature-verified bundle, mono
 
   function gateWith(toml: string, sig: string, pubkeyB64: string): PolicyGate {
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const store = new PolicyStore(db);
     store.pinAnchorPubkey(pubkeyB64, "manual", 1);
     store.persist({ toml, sig, org: "acme", version: 1, source: "peer", fetchedAt: 1 });
@@ -90,7 +90,7 @@ org="acme"
 code_execution=true
 `;
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const store = new PolicyStore(db);
     store.pinAnchorPubkey(encodeBase64(kp.pubkey), "manual", 1);
     store.persist({
@@ -307,7 +307,7 @@ code_execution=true
     const kp = generateEd25519Keypair();
     const pubkey = encodeBase64(kp.pubkey);
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const store = new PolicyStore(db);
     store.pinAnchorPubkey(pubkey, "manual", 1);
     const gate = new PolicyGate(store, baseline);

@@ -132,3 +132,104 @@ describe("runPolicyCommand", () => {
     expect(cap.stdoutChunks.join("")).toContain('"refetched": true');
   });
 });
+
+describe("nimbus policy freeze", () => {
+  const cap = createStreamCapture();
+  beforeEach(() => {
+    cap.install();
+  });
+  afterEach(() => {
+    cap.restore();
+    cap.stdoutChunks.length = 0;
+    cap.stderrChunks.length = 0;
+    process.exitCode = 0;
+  });
+  afterAll(() => {
+    cap.restore();
+  });
+
+  it("parses freeze and freeze --yes", () => {
+    expect(parsePolicyArgs(["freeze"])).toEqual({ kind: "freeze", yes: false });
+    expect(parsePolicyArgs(["freeze", "--yes"])).toEqual({ kind: "freeze", yes: true });
+    expect(parsePolicyArgs(["freeze", "-y"])).toEqual({ kind: "freeze", yes: true });
+    expect(() => parsePolicyArgs(["freeze", "--bogus"])).toThrow("Usage: nimbus policy freeze");
+  });
+
+  it("--yes declares kind cli FIRST, then calls policy.freeze, without asking", async () => {
+    const { client, calls } = fakeClient([undefined, { frozen: true }]);
+    const asked: string[] = [];
+    await runPolicyCommand(
+      client,
+      { kind: "freeze", yes: true },
+      {
+        isTty: false,
+        ask: async (q) => {
+          asked.push(q);
+          return "y";
+        },
+      },
+    );
+    expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "policy.freeze"]);
+    expect(calls[0]?.params).toEqual({ kind: "cli" });
+    expect(asked).toEqual([]);
+    expect(cap.stdoutChunks.join("")).toContain("frozen");
+  });
+
+  it("asks y/n in a TTY; a no changes nothing", async () => {
+    const { client, calls } = fakeClient([]);
+    const asked: string[] = [];
+    await runPolicyCommand(
+      client,
+      { kind: "freeze", yes: false },
+      {
+        isTty: true,
+        ask: async (q) => {
+          asked.push(q);
+          return "n";
+        },
+      },
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("[y/N]");
+    expect(calls).toEqual([]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("asks y/n in a TTY; a yes freezes", async () => {
+    const { client, calls } = fakeClient([undefined, { frozen: true }]);
+    await runPolicyCommand(
+      client,
+      { kind: "freeze", yes: false },
+      { isTty: true, ask: async () => "yes" },
+    );
+    expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "policy.freeze"]);
+  });
+
+  it("refuses in a non-TTY without --yes, never reading stdin or calling the gateway", async () => {
+    const { client, calls } = fakeClient([]);
+    await runPolicyCommand(
+      client,
+      { kind: "freeze", yes: false },
+      {
+        isTty: false,
+        ask: async () => {
+          throw new Error("must not ask");
+        },
+      },
+    );
+    expect(calls).toEqual([]);
+    expect(cap.stderrChunks.join("")).toContain("--yes");
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("reports no_anchor_pinned and exits non-zero", async () => {
+    const { client } = fakeClient([undefined, { frozen: false, reason: "no_anchor_pinned" }]);
+    await runPolicyCommand(
+      client,
+      { kind: "freeze", yes: true },
+      { isTty: false, ask: async () => "" },
+    );
+    expect(cap.stderrChunks.join("")).toContain("No org policy anchor is pinned");
+    expect(process.exitCode).toBe(1);
+  });
+});

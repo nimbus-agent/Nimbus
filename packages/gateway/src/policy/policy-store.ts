@@ -64,13 +64,35 @@ export class PolicyStore {
     };
   }
 
+  /** Pin (or re-pin) the anchor pubkey. A pin, new or replaced, is never frozen: re-pinning clears a freeze (V118). */
   pinAnchorPubkey(pubkey: string, source: "pairing" | "manual", nowMs: number): void {
     dbRun(
       this.db,
-      `INSERT INTO policy_anchor_pin (id, pubkey, pinned_at, source) VALUES (1, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET pubkey = excluded.pubkey, pinned_at = excluded.pinned_at, source = excluded.source`,
+      `INSERT INTO policy_anchor_pin (id, pubkey, pinned_at, source, frozen) VALUES (1, ?, ?, ?, 0)
+       ON CONFLICT(id) DO UPDATE SET pubkey = excluded.pubkey, pinned_at = excluded.pinned_at,
+         source = excluded.source, frozen = 0`,
       [pubkey, nowMs, source],
     );
+  }
+
+  /**
+   * Set or clear the freeze on the pinned anchor (`nimbus policy freeze`). Returns false, changing
+   * nothing, when no anchor is pinned: there is nothing to freeze, and deleting or inventing a pin
+   * is never the freeze (an empty pin boots ungoverned).
+   */
+  setFrozen(frozen: boolean): boolean {
+    const r = dbRun(this.db, "UPDATE policy_anchor_pin SET frozen = ? WHERE id = 1", [
+      frozen ? 1 : 0,
+    ]);
+    return r.changes > 0;
+  }
+
+  /** True while the pinned anchor is frozen: every policy ingestion path refuses an update. */
+  isFrozen(): boolean {
+    const row = this.db.query("SELECT frozen FROM policy_anchor_pin WHERE id = 1").get() as {
+      frozen: number;
+    } | null;
+    return row?.frozen === 1;
   }
 
   getAnchorPubkey(): string | undefined {

@@ -14,7 +14,7 @@ export interface RefreshDeps {
 
 export interface RefreshOutcome {
   readonly applied: boolean;
-  readonly reason?: "no_bundle" | "bad_signature";
+  readonly reason?: "no_bundle" | "bad_signature" | "frozen";
 }
 
 /** Canonical form of a connector allowlist for change detection: deduped + sorted, or null. */
@@ -27,6 +27,9 @@ function normalizeAllowlist(allow: readonly string[] | undefined): string[] | nu
 export async function refreshPolicy(deps: RefreshDeps): Promise<RefreshOutcome> {
   const bundle = await deps.fetch();
   if (bundle === null) return { applied: false, reason: "no_bundle" };
+  // A frozen anchor pin (`nimbus policy freeze`) refuses every update, whatever key signed it,
+  // before anything is persisted: the last valid policy stays in force, across restarts too.
+  if (deps.store.isFrozen()) return { applied: false, reason: "frozen" };
   const parsed = verifyCandidate(bundle.toml, bundle.sig, deps.pinnedPubkey);
   if (parsed === null) return { applied: false, reason: "bad_signature" }; // keep last-valid
 
