@@ -17,7 +17,7 @@ import { phase4RpcSkipped, type ServerCtx } from "./server/context.ts";
 import { demoRefusal } from "./server/demo-gate.ts";
 import { tryDispatchPhase4Rpc } from "./server/dispatchers.ts";
 import { RpcMethodError } from "./server/rpc-error.ts";
-import type { RevokePeerResult } from "./team-revoke-peer-rpc.ts";
+import { type RevokePeerDeps, type RevokePeerResult, revokePeer } from "./team-revoke-peer-rpc.ts";
 
 /**
  * `team.revokePeer` (`nimbus team revoke-peer`, the peer side of `nimbus panic`): ROUTED through the
@@ -245,6 +245,30 @@ describe("team.revokePeer", () => {
   test("other team.* methods are not claimed by this dispatcher", async () => {
     const f = fixture();
     expect(await tryDispatchPhase4Rpc(f.ctx, "team.other", {}, "c1")).toBe(phase4RpcSkipped);
+  });
+
+  test("one transaction: a later write that throws rolls back the earlier ones; no audit row", () => {
+    const f = fixture();
+    const deps: RevokePeerDeps = {
+      db: f.db,
+      lanPeers: {
+        listLanPeers: () => f.localIndex.listLanPeers(),
+        removeLanPeer: () => {
+          throw new Error("disk full");
+        },
+      },
+      grants: f.grants,
+      teamVaultGrants: f.teamVault,
+      delegations: f.delegations,
+      policy: f.store,
+      now: () => 1_000,
+    };
+    expect(() => revokePeer(deps, "laptop")).toThrow("disk full");
+    expect(f.grants.activeGrantSummary().count).toBe(4);
+    expect(f.teamVault.activeGrantSummary().count).toBe(3);
+    expect(f.delegations.listActive(Date.now())).toHaveLength(3);
+    expect(peerIds(f)).toEqual(["peer:a", "peer:b", "peer:c"]);
+    expect(auditRows(f)).toHaveLength(0);
   });
 
   test("refused on a demo gateway (I41); a sibling team read is not", () => {

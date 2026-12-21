@@ -59,6 +59,11 @@ export interface LanServerOptions {
    * Absent (tests, other assemblies) means never tripped.
    */
   panicLatch?: PanicLatch | undefined;
+  /**
+   * Where a failed pairing-store lookup is reported (the socket is closed, nothing is dispatched).
+   * The line names the error only: never a key, an address or a peer id. Default: stderr.
+   */
+  warn?: (message: string) => void;
 }
 
 export const DEFAULT_HANDSHAKE_DEADLINE_MS = 10_000;
@@ -288,7 +293,11 @@ export class LanServer {
     }
     // 3. the decrypted initiator static key must belong to a known peer (anyone can build a valid
     //    message 1 under their own key; this lookup is what rejects an unknown sender).
-    const match = this.opts.isKnownPeer(handshake.remoteStatic);
+    const match = this.lookupPeer(handshake.remoteStatic);
+    if (match === "error") {
+      socket.data.writer.end();
+      return;
+    }
     if (!match) {
       this.opts.rateLimit.recordFailure(ip);
       socket.data.writer.end();
@@ -320,6 +329,21 @@ export class LanServer {
     this.clearHandshakeDeadline(socket);
   }
 
+  /**
+   * `isKnownPeer`, failing closed: a store that throws (an unreadable database) ends this socket
+   * rather than rejecting the drain task, which nothing awaits and would take the gateway down.
+   */
+  private lookupPeer(pubkey: Uint8Array): LanPeerMatch | null | "error" {
+    try {
+      return this.opts.isKnownPeer(pubkey);
+    } catch (e) {
+      const what = e instanceof Error ? e.name : typeof e;
+      const warn = this.opts.warn ?? ((m: string) => process.stderr.write(`${m}\n`));
+      warn(`[lan] the pairing store lookup failed (${what}); the connection was closed`);
+      return "error";
+    }
+  }
+
   /** FS2: a pairing first frame (XXpsk0); `lan-pair-server.ts` holds the ordered steps. */
   private handlePairFirstFrame(socket: Socket<SessionState>, body: Uint8Array): void {
     pairHandleFirstFrame(socket.data, this.opts, body);
@@ -344,8 +368,8 @@ export class LanServer {
   ): Promise<void> {
     const cached = socket.data.peerMatch;
     const remoteStatic = socket.data.remoteStatic;
-    const live = remoteStatic === undefined ? null : this.opts.isKnownPeer(remoteStatic);
-    if (cached === undefined || !live) {
+    const live = remoteStatic === undefined ? null : this.lookupPeer(remoteStatic);
+    if (cached === undefined || live === null || live === "error") {
       socket.data.writer.end();
       return;
     }

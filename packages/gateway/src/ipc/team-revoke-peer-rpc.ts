@@ -50,6 +50,7 @@ export type RevokePeerResult = {
 };
 
 export interface RevokePeerDeps {
+  /** The index database every store below writes to: the revoke runs as one transaction on it. */
   readonly db: Database;
   readonly lanPeers: Pick<LocalIndex, "listLanPeers" | "removeLanPeer">;
   readonly grants: Pick<NamespaceStore, "activeGrantSummary" | "revokeAllForPeer">;
@@ -123,16 +124,24 @@ function parsePeerParam(params: unknown): string {
 }
 
 /**
- * Revoke first, then audit (as panic does): the grants and the pairing are gone even when the audit
- * append fails, and the failure is then reported as an error naming that.
+ * Revoke first (one transaction over the four stores), then audit after the commit, as panic does:
+ * the grants and the pairing are gone even when the audit append fails, and the failure is then
+ * reported as an error naming that.
  */
 export function revokePeer(deps: RevokePeerDeps, query: string): RevokePeerResult {
   const peer = resolvePeer(candidates(deps), query);
   const nowMs = deps.now();
-  const grantsRevoked = deps.grants.revokeAllForPeer(peer.peerId, nowMs);
-  const teamVaultGrantsRevoked = deps.teamVaultGrants.revokeAllForPeer(peer.peerId, nowMs);
-  const delegationsRevoked = deps.delegations.revokeAllForPeer(peer.peerId, nowMs);
-  if (peer.paired) deps.lanPeers.removeLanPeer(peer.peerId);
+  // All four stores live in the one index database (`deps.db`): one transaction, so a failing write
+  // leaves the peer exactly as trusted as before (the stores' own transactions nest as savepoints).
+  const { grantsRevoked, teamVaultGrantsRevoked, delegationsRevoked } = deps.db.transaction(() => {
+    const counts = {
+      grantsRevoked: deps.grants.revokeAllForPeer(peer.peerId, nowMs),
+      teamVaultGrantsRevoked: deps.teamVaultGrants.revokeAllForPeer(peer.peerId, nowMs),
+      delegationsRevoked: deps.delegations.revokeAllForPeer(peer.peerId, nowMs),
+    };
+    if (peer.paired) deps.lanPeers.removeLanPeer(peer.peerId);
+    return counts;
+  })();
   const result: RevokePeerResult = {
     peerId: peer.peerId,
     name: peer.name,
