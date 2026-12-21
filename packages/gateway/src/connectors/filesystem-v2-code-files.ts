@@ -45,12 +45,14 @@ function walkCodeFilesRecursive(
   found: string[],
   dir: string,
   depth: number,
+  walk?: CodeWalkStatus,
 ): void {
   if (found.length >= maxFiles || depth > 10) {
     return;
   }
   const entries = readDirectoryDirentsOrUndefined(dir);
   if (entries === undefined) {
+    if (walk !== undefined) walk.complete = false;
     return;
   }
   for (const ent of entries) {
@@ -67,20 +69,30 @@ function walkCodeFilesRecursive(
       continue;
     }
     if (ent.isDirectory()) {
-      walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1);
+      walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1, walk);
     } else if (ent.isFile()) {
       pushIfCodeExtensionFile(name, full, found);
     }
   }
 }
 
+/**
+ * Whether a walk saw every directory it tried. A directory that cannot be read sets `complete` to
+ * false. Reaching `maxFiles` does NOT: the listing is then the first `maxFiles` files, and the code
+ * index is defined as those files (the import pass treats its cap the same way).
+ */
+export interface CodeWalkStatus {
+  complete: boolean;
+}
+
 export function listCodeFiles(
   root: string,
   exclude: readonly string[],
   maxFiles: number,
+  walk?: CodeWalkStatus,
 ): string[] {
   const found: string[] = [];
-  walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0);
+  walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0, walk);
   return found;
 }
 
@@ -136,4 +148,39 @@ export function extractExportedSymbols(
     return [];
   }
   return out;
+}
+
+/**
+ * Like `excerptAroundExportedSymbol` but also returns the 1-based absolute line
+ * of the excerpt's first content line (accounting for the leading-whitespace trim),
+ * so a scanner can map a body-preview offset back to a real file line. `startLine`
+ * is null when the export line is not found (the whole-file flat fallback).
+ */
+export function excerptWithStartLine(
+  source: string,
+  symbolName: string,
+  maxChars: number,
+): { text: string; startLine: number | null } {
+  const lines = source.split(/\r?\n/);
+  let hit = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (!line.includes(symbolName) || !/\bexport\b/.test(line)) continue;
+    hit = i;
+    break;
+  }
+  if (hit < 0) {
+    const flat = source.replaceAll(/\s+/g, " ").trim();
+    return { text: flat.length <= maxChars ? flat : flat.slice(0, maxChars), startLine: null };
+  }
+  const from = Math.max(0, hit - 6);
+  const to = Math.min(lines.length, hit + 10);
+  const sliceLines = lines.slice(from, to);
+  let firstContent = 0;
+  while (firstContent < sliceLines.length && (sliceLines[firstContent] ?? "").trim() === "") {
+    firstContent += 1;
+  }
+  const text = sliceLines.join("\n").trim();
+  const startLine = from + firstContent + 1; // 1-based absolute
+  return { text: text.length <= maxChars ? text : text.slice(0, maxChars), startLine };
 }

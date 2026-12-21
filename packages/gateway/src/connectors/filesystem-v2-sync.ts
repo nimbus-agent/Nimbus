@@ -10,12 +10,7 @@ import type { MediaModality } from "../multimodal/media-types.ts";
 import { type BlameRow, parseBlamePorcelain } from "../security/blame-store.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import {
-  extractExportedSymbols,
-  isExcluded,
-  listCodeFiles,
-  readDirectoryDirentsOrUndefined,
-} from "./filesystem-v2-code-files.ts";
+import { isExcluded, readDirectoryDirentsOrUndefined } from "./filesystem-v2-code-files.ts";
 import {
   createImportRun,
   finishImportRun,
@@ -23,14 +18,12 @@ import {
   type ImportRun,
   syncFilesystemImportsForRoot,
 } from "./filesystem-v2-imports.ts";
+import { type CodeMtimeMap, syncFilesystemCodeSymbolsForRoot } from "./filesystem-v2-symbols.ts";
 import { buildGitCommitMetadata } from "./git-commit-meta.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "filesystem";
 const CURSOR_PREFIX = "nimbus-fsv2:";
-
-/** Per-root map of repo-relative code file → the mtime it carried when last indexed. */
-export type CodeMtimeMap = Record<string, number>;
 
 type FsCursorV1 = {
   tips: Record<string, string>;
@@ -342,63 +335,6 @@ function syncFilesystemPackageDeps(
   return { upserted, bytes };
 }
 
-function readFileTextOrUndefined(fp: string): string | undefined {
-  try {
-    return readFileSync(fp, "utf8");
-  } catch {
-    return undefined;
-  }
-}
-
-function fileMtimeOrFallback(fp: string, fallback: number): number {
-  try {
-    return statSync(fp).mtimeMs;
-  } catch {
-    return fallback;
-  }
-}
-
-function upsertCodeSymbolsForFile(
-  ctx: SyncContext,
-  symbols: readonly { name: string; kind: string }[],
-  file: { src: string; root: string; relNorm: string; rk: string; mtime: number; now: number },
-): { upserted: number; blameRanges: BlameRange[] } {
-  const { src, root, relNorm, rk, mtime, now } = file;
-  let upserted = 0;
-  const blameRanges: BlameRange[] = [];
-  for (const sym of symbols) {
-    const extId = `sym:${rk}:${relNorm}:${sym.name}:${sym.kind}`;
-    const { text: excerpt, startLine } = excerptWithStartLine(src, sym.name, 380);
-    const bodyPreview = excerpt === "" ? relNorm : `${relNorm}\n${excerpt}`;
-    const metadata: Record<string, unknown> = {
-      name: sym.name,
-      kind: sym.kind,
-      file: relNorm,
-      repoRoot: root,
-    };
-    if (startLine !== null) {
-      metadata["excerptStartLine"] = startLine;
-      blameRanges.push({ from: startLine, to: startLine + excerpt.split("\n").length - 1 });
-    }
-    ctx.upsertItem({
-      service: SERVICE_ID,
-      type: "code_symbol",
-      externalId: extId,
-      title: `${sym.name} (${sym.kind})`,
-      bodyPreview,
-      url: null,
-      canonicalUrl: null,
-      modifiedAt: mtime,
-      authorId: null,
-      metadata,
-      pinned: false,
-      syncedAt: now,
-    });
-    upserted += 1;
-  }
-  return { upserted, blameRanges };
-}
-
 // Blame the indexed excerpt ranges so a security-scan finding can be attributed
 // to the commit that introduced the line. Git-only; bounded by MAX_BLAME_LINES.
 async function blameIndexedExcerptRanges(
@@ -413,87 +349,6 @@ async function blameIndexedExcerptRanges(
     const rows = await gitBlameLinePorcelain(root, relNorm, merged);
     if (rows.length > 0) ctx.upsertBlameLines(root, relNorm, rows);
   }
-}
-
-/**
- * Indexes a root's exported symbols, SKIPPING every file whose mtime is unchanged since the
- * last run.
- *
- * Without the gate this walked up to 120 files on EVERY tick and, for each, re-read the source,
- * re-upserted byte-identical symbol rows and spawned one blame subprocess — measured at 47+
- * such spawns per steady-state tick against a real daemon on an idle repo, every 10 minutes,
- * indefinitely.
- *
- * The mtime is read BEFORE the file, so a skip costs one `stat` rather than a full read plus a
- * subprocess. A `stat` failure falls back to `now`, which never matches a recorded mtime — the
- * fail-open direction, re-indexing rather than silently skipping.
- *
- * An entry is recorded ONLY for a file this run actually indexed, or one it skipped because it
- * was already indexed at that mtime. A file that fails to READ records nothing, so the next run
- * retries it. Recording before the read is the tempting shape and it is wrong: a transient
- * permission or IO error would mark the file as done and leave its symbols out of the index
- * until someone edited it, which is silent and looks exactly like a file with no exports.
- *
- * Returns the mtimes to record. Rebuilt from the files actually walked, never merged into the
- * previous map, so a deleted or newly-excluded file drops out on its own and the cursor stays
- * bounded by the same 120-file cap as the walk.
- *
- * The known limit is mtime's own: an edit landing inside the same filesystem timestamp tick as
- * the indexed one is missed until the file changes again. `nimbus connector sync filesystem
- * --full` clears the cursor (`clearConnectorSyncCursor`) and re-indexes everything, which is the
- * documented way out. Blame that changes without the file changing — an amend or a rebase — is
- * NOT lost either: the separate `blame` syncable re-blames on a HEAD-ancestor break, which is
- * exactly the case this gate cannot see.
- */
-async function syncFilesystemCodeSymbolsForRoot(
-  ctx: SyncContext,
-  root: string,
-  exclude: readonly string[],
-  rk: string,
-  now: number,
-  prevMtimes: CodeMtimeMap,
-): Promise<{ upserted: number; bytes: number; mtimes: CodeMtimeMap }> {
-  let upserted = 0;
-  let bytes = 0;
-  const gitAware = isGitRepo(root);
-  const files = listCodeFiles(root, exclude, 120);
-  const mtimes: CodeMtimeMap = {};
-  for (const fp of files) {
-    const relNorm = relative(root, fp).replaceAll("\\", "/");
-    const mtime = fileMtimeOrFallback(fp, now);
-    if (prevMtimes[relNorm] === mtime) {
-      // Already indexed at this mtime. Carry the entry forward — dropping it would re-index the
-      // file next run and defeat the gate.
-      mtimes[relNorm] = mtime;
-      continue;
-    }
-    const src = readFileTextOrUndefined(fp);
-    if (src === undefined) {
-      // Deliberately records NOTHING. A transient read failure — a permission change, a passing
-      // IO error — must not mark the file as done: an entry here would make the next run see an
-      // unchanged mtime, skip the file, and leave its symbols out of the index until someone
-      // edits it. Silent, and indistinguishable from a file with no exported symbols.
-      continue;
-    }
-    bytes += src.length;
-    const symbols = extractExportedSymbols(src, fp);
-    const fileResult = upsertCodeSymbolsForFile(ctx, symbols, {
-      src,
-      root,
-      relNorm,
-      rk,
-      mtime,
-      now,
-    });
-    upserted += fileResult.upserted;
-    if (gitAware && fileResult.blameRanges.length > 0) {
-      await blameIndexedExcerptRanges(ctx, root, relNorm, fileResult.blameRanges); // NOSONAR S9382: one `git blame` subprocess at a time (one per indexed file of the root), and this file's mtime is recorded below only once its blame has landed
-    }
-    // Recorded only here, once the file has actually been read and indexed — the single point
-    // that makes "this mtime is in the map" mean "this content is in the index".
-    mtimes[relNorm] = mtime;
-  }
-  return { upserted, bytes, mtimes };
 }
 
 export interface FoundMediaFile {
@@ -749,41 +604,6 @@ export async function gitBlameLinePorcelain(
   }
 }
 
-/**
- * Like `excerptAroundExportedSymbol` but also returns the 1-based absolute line
- * of the excerpt's first content line (accounting for the leading-whitespace trim),
- * so a scanner can map a body-preview offset back to a real file line. `startLine`
- * is null when the export line is not found (the whole-file flat fallback).
- */
-export function excerptWithStartLine(
-  source: string,
-  symbolName: string,
-  maxChars: number,
-): { text: string; startLine: number | null } {
-  const lines = source.split(/\r?\n/);
-  let hit = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (!line.includes(symbolName) || !/\bexport\b/.test(line)) continue;
-    hit = i;
-    break;
-  }
-  if (hit < 0) {
-    const flat = source.replaceAll(/\s+/g, " ").trim();
-    return { text: flat.length <= maxChars ? flat : flat.slice(0, maxChars), startLine: null };
-  }
-  const from = Math.max(0, hit - 6);
-  const to = Math.min(lines.length, hit + 10);
-  const sliceLines = lines.slice(from, to);
-  let firstContent = 0;
-  while (firstContent < sliceLines.length && (sliceLines[firstContent] ?? "").trim() === "") {
-    firstContent += 1;
-  }
-  const text = sliceLines.join("\n").trim();
-  const startLine = from + firstContent + 1; // 1-based absolute
-  return { text: text.length <= maxChars ? text : text.slice(0, maxChars), startLine };
-}
-
 /** Run-wide state: the decoded cursor every root reads, and the next-cursor maps each root fills. */
 interface FilesystemRunState {
   readonly prev: FsCursorV1;
@@ -802,15 +622,16 @@ async function syncFilesystemRoot(
   ctx: SyncContext,
   rootCfg: NimbusFilesystemRootToml,
   run: FilesystemRunState,
-): Promise<{ upserted: number; bytes: number }> {
+): Promise<{ upserted: number; bytes: number; deleted: number }> {
   const root = rootCfg.path;
   if (!existsSync(root) || !statSync(root).isDirectory()) {
-    return { upserted: 0, bytes: 0 };
+    return { upserted: 0, bytes: 0, deleted: 0 };
   }
   const { prev, now } = run;
   const rk = rootKey(root);
   let upserted = 0;
   let bytes = 0;
+  let deleted = 0;
 
   if (rootCfg.gitAware) {
     const g = await syncFilesystemGitCommits(
@@ -832,16 +653,24 @@ async function syncFilesystemRoot(
   }
 
   if (rootCfg.codeIndex) {
+    const blame = (relNorm: string, ranges: readonly BlameRange[]) =>
+      blameIndexedExcerptRanges(ctx, root, relNorm, ranges);
+    const symbolRoot = {
+      path: root,
+      exclude: rootCfg.exclude,
+      rk,
+      gitAware: isGitRepo(root),
+      blame,
+    };
     const c = await syncFilesystemCodeSymbolsForRoot(
       ctx,
-      root,
-      rootCfg.exclude,
-      rk,
+      symbolRoot,
       now,
       prev.codeMtimes[rk] ?? {},
     );
     upserted += c.upserted;
     bytes += c.bytes;
+    deleted += c.deleted;
     run.nextCodeMtimes[rk] = c.mtimes;
     const i = syncFilesystemImportsForRoot(
       ctx,
@@ -858,7 +687,7 @@ async function syncFilesystemRoot(
     upserted += m.upserted;
     bytes += m.bytes;
   }
-  return { upserted, bytes };
+  return { upserted, bytes, deleted };
 }
 
 export type FilesystemV2SyncableOptions = {
@@ -885,6 +714,7 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       // deleted from a root, must leave the cursor instead of accumulating in it forever.
       const nextCodeMtimes: Record<string, CodeMtimeMap> = {};
       let upserted = 0;
+      let symbolsDeleted = 0;
       const now = Date.now();
       let bytes = 0;
       const imports = createImportRun(prev.importMtimes, options.importReaders);
@@ -894,8 +724,9 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
         const r = await syncFilesystemRoot(ctx, rootCfg, run); // NOSONAR S9382: one root at a time - each root's pass spawns git subprocesses (`git log`, a `git blame` per changed file), so concurrent roots would multiply the spawns and interleave the index writes
         upserted += r.upserted;
         bytes += r.bytes;
+        symbolsDeleted += r.deleted;
       }
-      const itemsDeleted = finishImportRun(ctx, imports);
+      const itemsDeleted = finishImportRun(ctx, imports) + symbolsDeleted;
 
       return {
         ...syncPassCursorSuccess(
