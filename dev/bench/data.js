@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797873274758,
+  "lastUpdate": 1797875864711,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d6ceda6cd71d6ced9a154edb02c2b34ad2c13c94",
-          "message": "chore: release main (#1850)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.14.2</summary>\n\n##\n[10.14.2](https://github.com/nimbus-agent/Nimbus/compare/v10.14.1...v10.14.2)\n(2026-11-01)\n\n\n### Bug Fixes\n\n* **sandbox:** Windows diagnostics report all_or_nothing, not per_host\n([#1848](https://github.com/nimbus-agent/Nimbus/issues/1848))\n([770e59f](https://github.com/nimbus-agent/Nimbus/commit/770e59fbedaf7b13e4fd0317f307f153b8ef84fe))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-01T20:52:56+02:00",
-          "tree_id": "d6b8945bb2788bfc398074dacec3bb58783caba1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d6ceda6cd71d6ced9a154edb02c2b34ad2c13c94"
-        },
-        "date": 1793559805763,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 285.97938579999754,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 290.84051424999853,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 192.06253299999736,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9dcea42efd80b32276e5b8f980ca55f92843ecd2",
+          "message": "fix(iac): run a per-user Terraform on Windows, and report a failed prepare read as failed (#2468)\n\n## What\n\nAccepting IaC drift on Windows failed with *prepare: the prepare reply\ncannot be shown*. It was seen on 12.7.4 for a deleted resource, but the\ndeleted resource was not the cause.\n\n**Cause.** On Windows, `installReads` granted no iac child read on its\nCLI, assuming every CLI lives under `C:\\Program Files`. A Terraform\ninstalled per user (WinGet, Scoop, a copied exe) cannot start inside the\nAppContainer, so the connector's `iac_terraform_show_json` answered\n`terraform exited 1: Executable not found in $PATH`. The settler could\nnot parse that as JSON and refused it as *unshowable*.\n\n**Fix.**\n- `iac-runner/iac-install-reads.ts`:\n- A Windows child gets read on the binary **file** only, never its\nfolder, which is the rule POSIX already had.\n- A binary under a drive's `Windows`, `Program Files` or `ProgramData`\nfolder gets no grant, since the helper's grant fails there.\n- `withBinaryOnPath` puts the file's real folder first on the child's\n`PATH`. WinGet's `Links` shim points into a folder the child cannot\nread.\n  - This applies to the terraform, cfn and kube children.\n- `engine/prepare-reply.ts`:\n- A prepare reply marked `isError: true` now refuses as *the prepare\nread failed*.\n- The tool's text goes to the gateway's stderr only: one line, at most\n300 characters, with every secret-pattern match masked.\n\n## Proof\n\nI ran the real refresh-only plan (a deleted `local_file`,\nhashicorp/local provider) through the connector child under the 12.7.4\nsandbox helper:\n- No grant: the child answers *Executable not found*.\n- Grant only, or PATH only: same failure.\n- Grant and PATH, as the runner now builds them: the plan JSON comes\nback with the `delete` drift.\n\n## Tests\n\nNew tests, each seen red first:\n- `iac-install-reads.win32.test.ts`\n- `iac-runner.win32-binary.test.ts`, which drives the runner and checks\nthe child's policy and `PATH`\n- `prepare-reply.test.ts`\n- the settler case in `prepare-step.test.ts`\n\nThree older assertions of the \"nothing on Windows\" rule were updated.\nPreflight passes, and 7,929 tests pass across `lazy-mesh/`, `engine/`\nand `connector-writes/`.\n\n## Stated bounds\n\n- CI does not run the Windows round trip.\n- Trivy keeps its own `trivyBinaryReads` rule, so a per-user Trivy on\nWindows still gets no grant.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Windows users can run Terraform installations located in per-user\ndirectories. The executable is made available to the child process\nwithout granting read access to its containing directory.\n* **Bug Fixes**\n* Prepare-read errors are now reported as failed reads with clearer,\nsanitized error messages. Replies that cannot be displayed remain\nunavailable.\n* **Documentation**\n* Updated Windows sandbox and architecture guidance to describe\nexecutable access, PATH handling, and restrictions on binaries in\nsystem-owned folders.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T17:46:53Z",
+          "tree_id": "33e2b8d938364077db475531ed0eb9181779c8d8",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9dcea42efd80b32276e5b8f980ca55f92843ecd2"
+        },
+        "date": 1797875858026,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 272.3794182500005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.35869644999474,
             "unit": "ms"
           }
         ]
