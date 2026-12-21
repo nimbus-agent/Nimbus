@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PanicLatch } from "../panic/panic-latch.ts";
 import { ChatopsService } from "./chatops-service.ts";
 import type { ChatTransport } from "./transport/transport.ts";
 import type { ChatMessage, ChatPlatform } from "./types.ts";
@@ -134,5 +135,55 @@ describe("ChatopsService", () => {
     expect(slack.stops).toBe(1);
     expect(teams.stops).toBe(1);
     expect(teams.connected()).toBe(false);
+  });
+});
+
+describe("ChatopsService under the panic latch", () => {
+  function latched(transports: readonly ChatTransport[], panicLatch: PanicLatch): ChatopsService {
+    return new ChatopsService({
+      enabled: true,
+      transports,
+      handleMessage: async () => {},
+      channelsForPlatform: () => 0,
+      testParse: (text) => ({ kind: "read", query: text }),
+      panicLatch,
+    });
+  }
+
+  test("a tripped latch refuses start() with panic_latched and starts no transport", async () => {
+    const slack = new FakeTransport("slack");
+    const latch = new PanicLatch();
+    latch.trip();
+    const svc = latched([slack], latch);
+    await expect(svc.start()).rejects.toThrow("panic_latched");
+    expect(slack.starts).toBe(0);
+    // Still refused on a second try: start() never recorded itself as started.
+    await expect(svc.start()).rejects.toThrow("panic_latched");
+  });
+
+  test("after stop(), a latch tripped while running refuses the restart", async () => {
+    const slack = new FakeTransport("slack");
+    const latch = new PanicLatch();
+    const svc = latched([slack], latch);
+    await svc.start();
+    latch.trip();
+    await svc.stop();
+    await expect(svc.start()).rejects.toThrow("panic_latched");
+    expect(slack.starts).toBe(1);
+    expect(slack.connected()).toBe(false);
+  });
+
+  test("a latch tripped while an earlier transport starts keeps later transports down", async () => {
+    const latch = new PanicLatch();
+    const slack = new FakeTransport("slack");
+    const teams = new FakeTransport("teams");
+    const original = slack.start.bind(slack);
+    slack.start = async () => {
+      await original();
+      latch.trip(); // panic lands during start()'s await
+    };
+    const svc = latched([slack, teams], latch);
+    await expect(svc.start()).rejects.toThrow("panic_latched");
+    expect(teams.starts).toBe(0);
   });
 });

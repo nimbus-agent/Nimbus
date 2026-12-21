@@ -239,6 +239,7 @@ import {
 import { startIndexRetentionSidecars } from "./assemble/index-retention-sidecars.ts";
 import { buildLlmRegistryFromToml } from "./assemble/llm-registry.ts";
 import { resolveAgentVendor } from "./assemble/llm-vendors.ts";
+import { createGatewayPanicLatch } from "./assemble/panic-latch-boot.ts";
 import {
   bootIdentityIntoIpcOpts,
   bootPolicyGateWithConnectorAllowlist,
@@ -881,6 +882,7 @@ export async function assemblePlatformServices(
     sandboxRunner,
     sandboxDir: paths.sandboxDir,
     llmRegistry,
+    panicLatch: createGatewayPanicLatch(),
     ...autoUpdateIpcOpts(autoUpdateRuntime, paths.configDir, registryFetch.enforceAirGap()),
   };
   assignIfPresent(ipcOpts, "sessionMemoryStore", sessionMemoryStore);
@@ -961,9 +963,8 @@ export async function assemblePlatformServices(
     httpSidecarOpts,
   });
 
-  // Agents over HTTP. Placed AFTER bootFederationIntoIpcOpts (above) so `federationIdentity` is
-  // already populated when the invoker captures it — the socket path reads it per call, this one
-  // captures once, so the ordering is load-bearing rather than cosmetic.
+  // Agents over HTTP, AFTER bootFederationIntoIpcOpts (above): this invoker captures
+  // `federationIdentity` once (the socket path reads it per call), so the order is load-bearing.
   // Telemetry agent-invocation latency. ONE in-memory ring for the process, constructed before
   // every writer (socket/HTTP/ChatOps `agents.*` dispatch, both `runAsk` sites in
   // `gateway-main.ts`) and reader (`telemetry.preview`/`getStatus`, the opt-in flush) is built.
@@ -1065,9 +1066,8 @@ export async function assemblePlatformServices(
     db,
     localIndex,
     configDir: paths.configDir,
-    // The fix: `ipcOpts.federationIdentity` is populated by `bootFederationIntoIpcOpts` above
-    // (undefined when `[federation]` is disabled — `federatedAgentBase` falls back to
-    // `ZERO_IDENTITY` in that case, same as the HTTP invoker).
+    // The fix: `ipcOpts.federationIdentity` is set by `bootFederationIntoIpcOpts` above (undefined
+    // without `[federation]`: `federatedAgentBase` uses `ZERO_IDENTITY`, as the HTTP invoker does).
     selfIdentity: ipcOpts.federationIdentity,
     llmRouter: llmRegistry.llmRouter,
     agentLatencyRecorder,

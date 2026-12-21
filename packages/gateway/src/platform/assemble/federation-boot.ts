@@ -269,6 +269,8 @@ export async function bootFederationIntoIpcOpts(
       lockoutSeconds: lanCfg.lockoutSeconds,
       onOldWireRefused: oldWire.refused,
     },
+    // `nimbus panic` step 1: the shared latch refuses any restart of this listener once tripped.
+    panicLatch: ipcOpts.panicLatch,
     // I18 — the operator-validity guard for answers served OVER THE WIRE.
     //
     // Every federated gate already reads it (`gate-commons.ts`, `invoke-gate.ts`,

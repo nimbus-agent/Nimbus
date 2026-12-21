@@ -1,6 +1,7 @@
 import type { Socket, TCPSocketListener } from "bun";
 import { isLoopbackHost } from "../llm/base-url-locality.ts";
 import { registerListener } from "../locality/listener-registry.ts";
+import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import type { BoxKeypair } from "./lan-crypto.ts";
 import { type PairHost, pairHandleFirstFrame, pairHandleMessage3 } from "./lan-pair-server.ts";
 import { isPairFirstFrame } from "./lan-pair-session.ts";
@@ -52,6 +53,12 @@ export interface LanServerOptions {
    * is sent: the downgrade ratchet write (invariant I56). If it throws, the session is refused.
    */
   onPeerNegotiated?: (pubkey: Uint8Array) => void;
+  /**
+   * The gateway's panic latch (`nimbus panic`, step 1). Once tripped, `start()` refuses with
+   * `panic_latched` for the rest of this process, so nothing in-process can bring the listener back.
+   * Absent (tests, other assemblies) means never tripped.
+   */
+  panicLatch?: PanicLatch | undefined;
 }
 
 export const DEFAULT_HANDSHAKE_DEADLINE_MS = 10_000;
@@ -86,6 +93,7 @@ export class LanServer {
   // keeps a failure (e.g. a bind error from `Bun.listen`) a rejection rather than a synchronous throw.
   start(): Promise<void> {
     return Promise.try(() => {
+      assertNotPanicLatched(this.opts.panicLatch);
       this.instance = Bun.listen<SessionState>({
         hostname: this.opts.bind,
         port: this.opts.port,

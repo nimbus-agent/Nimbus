@@ -1,4 +1,5 @@
 import type { ChatopsStatus } from "../ipc/chatops-rpc.ts";
+import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import type { ChatTransport } from "./transport/transport.ts";
 import type { ChatMessage, ChatPlatform, ParsedCommand } from "./types.ts";
 
@@ -18,6 +19,11 @@ export interface ChatopsServiceDeps {
   /** Dry-run parse for `chatops.test` (no side effects). */
   readonly testParse: (text: string) => ParsedCommand;
   readonly nowMs?: () => number;
+  /**
+   * The gateway's panic latch (`nimbus panic`, step 2). Once tripped, `start()` refuses with
+   * `panic_latched` for the rest of this process. Absent (tests, other assemblies) means never tripped.
+   */
+  readonly panicLatch?: PanicLatch | undefined;
 }
 
 export class ChatopsService {
@@ -41,9 +47,13 @@ export class ChatopsService {
   }
 
   async start(): Promise<void> {
+    assertNotPanicLatched(this.deps.panicLatch);
     if (this.started) return;
     this.started = true;
     for (const t of this.deps.transports) {
+      // Re-checked before every transport: a panic that lands during an earlier transport's start
+      // (its stop() has already run) must not bring a later transport up afterwards.
+      assertNotPanicLatched(this.deps.panicLatch);
       t.onMessage(async (m) => {
         this.lastEventAt = this.now();
         await this.deps.handleMessage(m);

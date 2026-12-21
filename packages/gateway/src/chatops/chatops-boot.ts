@@ -27,7 +27,7 @@ import {
   getChatopsApprovalContext,
   runWithChatopsApprovalContext,
 } from "./chatops-request-context.ts";
-import { ChatopsService } from "./chatops-service.ts";
+import { ChatopsService, type ChatopsServiceDeps } from "./chatops-service.ts";
 import type { RunChatopsTool } from "./chatops-tool-runner.ts";
 import { normalizeChatText, parseCommand } from "./command-parser.ts";
 import { slackConfirmView } from "./confirm-card.ts";
@@ -102,7 +102,7 @@ function clampGlossaryLimitForChat(agent: string, params: unknown): unknown {
   return { ...p, limit: CHATOPS_GLOSSARY_LIST_LIMIT_MAX };
 }
 
-export interface ChatopsBootDeps {
+export interface ChatopsBootDeps extends Pick<ChatopsServiceDeps, "panicLatch"> {
   readonly cfg: NimbusChatopsToml;
   /** I22: enforcement reads only the gate's EnforcedPolicy, never raw policy TOML. */
   readonly policyGate: { enforced(): EnforcedPolicy };
@@ -302,9 +302,8 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
     Promise.resolve({ ok: false as const, detail: "Agent commands are not available yet." });
   let localConsent: ConsentChannel["requestApproval"] | undefined;
 
-  // Server-side routing state: which platform a channel speaks, the Bot Framework serviceUrl per
-  // Teams conversation (replies must target the activity's regional endpoint), and the live
-  // approval card per channel (Approve/Reject replies resolve it).
+  // Server-side routing state: each channel's platform, the Bot Framework serviceUrl per Teams
+  // conversation (replies target its regional endpoint), each channel's live approval card.
   const lastPlatformByChannel = new Map<string, ChatPlatform>();
   const teamsServiceUrlByConversation = new Map<string, string>();
   const pendingCardByChannel = new Map<string, string>();
@@ -760,6 +759,7 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
     channelsForPlatform: () => chatopsPolicy().channels.size,
     testParse: (text) => parseCommand(text, knownActions, new Set(EXTERNAL_AGENT_NAMES)),
     nowMs,
+    panicLatch: deps.panicLatch,
   });
 
   const teamsSurface: TeamsEventsSurface | undefined =

@@ -94,6 +94,8 @@ export async function bootChatopsIntoAssembly(deps: {
     db,
     vault,
     policyGate,
+    // `nimbus panic` step 2: the shared latch refuses `chatops.start` once tripped.
+    panicLatch: ipcOpts.panicLatch,
     ...(watcherPinnedChannel === undefined
       ? {}
       : { watcherPinnedChannel, orgPolicyActive: () => policyGate.governanceIntended() }),

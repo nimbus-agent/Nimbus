@@ -14,6 +14,7 @@ import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
+import { PanicLatch } from "../../panic/panic-latch.ts";
 import type { PolicyGate } from "../../policy/policy-gate.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import { drainPending } from "../../share/share-inbox-store.ts";
@@ -225,6 +226,18 @@ describe("bootFederationIntoIpcOpts", () => {
     for (const s of stops.splice(0).reverse()) s();
     await new Promise((r) => setTimeout(r, 20));
     expect(ipcOpts.lanServer?.listenAddr()).toBeUndefined();
+  });
+
+  test("the LAN server obeys the panic latch on ipcOpts: once tripped, a restart is refused", async () => {
+    const latch = new PanicLatch();
+    ipcOpts.panicLatch = latch;
+    await bootFederationIntoIpcOpts(opts());
+    const lan = ipcOpts.lanServer;
+    expect(lan?.listenAddr()).toBeDefined();
+    latch.trip();
+    await lan?.stop();
+    await expect(lan?.start()).rejects.toThrow("panic_latched");
+    expect(lan?.listenAddr()).toBeUndefined();
   });
 
   test("the delegation dependency is the DB-backed store; as the owner this operator is always valid", async () => {
