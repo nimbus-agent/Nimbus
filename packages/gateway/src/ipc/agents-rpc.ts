@@ -25,6 +25,7 @@ import {
   handleOncall,
   handleStandup,
 } from "./agents-rpc/handlers-core.ts";
+import { handleDepsUpdate } from "./agents-rpc/handlers-deps.ts";
 import { handleExcellence } from "./agents-rpc/handlers-excellence.ts";
 import {
   handleConflicts,
@@ -59,6 +60,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.oncall": handleOncall,
   "agents.excellence": handleExcellence,
   "agents.security": handleSecurity,
+  "agents.depsUpdate": handleDepsUpdate,
   "agents.ghost": handleGhost,
   "agents.conflicts": handleConflicts,
   "agents.huddle": handleHuddle,
@@ -143,7 +145,10 @@ const AGENTS_METHOD_PREFIX = "agents.";
  * `agents.excellence` (Phase 8 S6) is NOT here, by the plan's decision: it reads no person-scoped
  * data beyond the owners `ownership` already exposes externally, and the spec names the ChatOps
  * `@nimbus excellence` shortcut as its point, so `changelog`'s settle-on-one-consumer reason is
- * answered by shipping its typed brief, its I31 disclosures and the MCP schema together.
+ * answered by shipping its typed brief, its I31 disclosures and the MCP schema together. Its
+ * `security` lane (Phase 12 slice 9) is the exception inside it: filled only for a local `cli`/`ui`
+ * caller (`excellenceSecurityAllowed`, owner ruling X1; the desktop app has no excellence view), so on
+ * HTTP, ChatOps and MCP that lane is always the refusal and no security read runs.
  */
 const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.preflight",
@@ -158,6 +163,9 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   // slice, secret locations) is exfiltration-class; every reason above is stronger in a shared
   // channel. Local socket only: not HTTP, ChatOps or MCP, and refused over LAN (`FORBIDDEN_OVER_LAN`).
   "agents.security",
+  // Phase 12 slice 7: it makes live GitHub searches (I66) and maps which of the owner's files import a package;
+  // a network caller must not be able to spend the owner's GitHub quota or read that map. Local socket only.
+  "agents.depsUpdate",
 ]);
 
 /**
@@ -207,6 +215,9 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor and
   // `fleet-digest-extractors.ts` is at its file-size cap; deferred until that file is split.
   "agents.security": "deferred",
+  // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
+  // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.
+  "agents.depsUpdate": "excluded_side_effects",
   "agents.catchup": "eligible",
   // Eligible, and the identity question is what makes that a real decision rather than a
   // default. A fleet run is unattended, so `resolveSelfPerson`'s git leg spawns `git config

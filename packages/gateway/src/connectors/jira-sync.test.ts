@@ -75,10 +75,7 @@ function singlePageFetch(
   extra: Record<string, unknown> = {},
 ): typeof fetch {
   return (async (): Promise<Response> => {
-    return new Response(
-      JSON.stringify({ issues, startAt: 0, maxResults: 50, total: issues.length, ...extra }),
-      { status: 200 },
-    );
+    return new Response(JSON.stringify({ issues, isLast: true, ...extra }), { status: 200 });
   }) as unknown as typeof fetch;
 }
 
@@ -142,7 +139,7 @@ describeWithFetchRestore("jira-sync", () => {
       init?: SyncTestFetchParams[1],
     ): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      expect(u).toContain("example.atlassian.net/rest/api/3/search");
+      expect(u).toContain("example.atlassian.net/rest/api/3/search/jql");
       const body =
         init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
       expect(body.jql).toContain("updated");
@@ -165,9 +162,7 @@ describeWithFetchRestore("jira-sync", () => {
               },
             },
           ],
-          startAt: 0,
-          maxResults: 50,
-          total: 1,
+          isLast: true,
         }),
         { status: 200 },
       );
@@ -214,7 +209,7 @@ describeWithFetchRestore("jira-sync", () => {
       const body =
         init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
       capturedJql ||= typeof body.jql === "string" ? body.jql : ""; // the incremental request is the first
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50, total: 0 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;
@@ -235,7 +230,7 @@ describeWithFetchRestore("jira-sync", () => {
       const body =
         init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
       capturedJql ||= typeof body.jql === "string" ? body.jql : ""; // the incremental request is the first
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50, total: 0 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;
@@ -285,7 +280,7 @@ describeWithFetchRestore("jira-sync", () => {
       const body =
         init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
       capturedJql ||= typeof body.jql === "string" ? body.jql : ""; // the incremental request is the first
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50, total: 0 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;
@@ -305,7 +300,7 @@ describeWithFetchRestore("jira-sync", () => {
       const body =
         init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
       capturedJql ||= typeof body.jql === "string" ? body.jql : ""; // the incremental request is the first
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50, total: 0 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;
@@ -391,9 +386,7 @@ describeWithFetchRestore("jira-sync", () => {
       return new Response(
         JSON.stringify({
           issues: ["not-an-object", makeIssue({ key: "NIM-2" })],
-          startAt: 0,
-          maxResults: 50,
-          total: 2,
+          isLast: true,
         }),
         { status: 200 },
       );
@@ -584,47 +577,13 @@ describeWithFetchRestore("jira-sync", () => {
 
   // ── pagination ─────────────────────────────────────────────────────────────
 
-  test("fetches multiple pages when total > pageSize", async () => {
-    const { db, ctx } = credCtx();
-    let callCount = 0;
-
-    globalThis.fetch = (async (
-      _input: SyncTestFetchParams[0],
-      init?: SyncTestFetchParams[1],
-    ): Promise<Response> => {
-      callCount += 1;
-      const body =
-        init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
-      const startAt = typeof body.startAt === "number" ? body.startAt : 0;
-
-      // Page 1 (startAt=0): 50 issues; page 2 (startAt=50): 1 issue, total=51
-      const pageIssues =
-        startAt === 0
-          ? Array.from({ length: 50 }, (_, i) =>
-              makeIssue({ key: `NIM-${String(i + 1)}`, id: String(i + 1) }),
-            )
-          : [makeIssue({ key: "NIM-51", id: "51" })];
-
-      return new Response(
-        JSON.stringify({ issues: pageIssues, startAt, maxResults: 50, total: 51 }),
-        { status: 200 },
-      );
-    }) as typeof fetch;
-
-    const sync = createJiraSyncable({ ensureJiraMcpRunning: async () => {} });
-    const r = await sync.sync(ctx, snapshotFreshCursor());
-    expect(callCount).toBe(2);
-    expect(r.itemsUpserted).toBe(51);
-    expectServiceItemCount(db, "jira", 51);
-  });
-
   test("stops paging when issues array is empty", async () => {
     const { ctx } = credCtx();
     let callCount = 0;
 
     globalThis.fetch = (async (): Promise<Response> => {
       callCount += 1;
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;
@@ -635,39 +594,12 @@ describeWithFetchRestore("jira-sync", () => {
     expect(r.itemsUpserted).toBe(0);
   });
 
-  test("stops paging when issues returned < pageSize (no total)", async () => {
-    const { ctx } = credCtx();
-    let callCount = 0;
-
-    globalThis.fetch = (async (): Promise<Response> => {
-      callCount += 1;
-      // Return 3 issues with no total field → issuesLen (3) < pageSize (50) → stop
-      return new Response(
-        JSON.stringify({
-          issues: [
-            makeIssue({ key: "NIM-A" }),
-            makeIssue({ key: "NIM-B" }),
-            makeIssue({ key: "NIM-C" }),
-          ],
-          startAt: 0,
-          maxResults: 50,
-        }),
-        { status: 200 },
-      );
-    }) as unknown as typeof fetch;
-
-    const sync = createJiraSyncable({ ensureJiraMcpRunning: async () => {} });
-    const r = await sync.sync(ctx, snapshotFreshCursor());
-    expect(callCount).toBe(1);
-    expect(r.itemsUpserted).toBe(3);
-  });
-
   // ── cursor emission ────────────────────────────────────────────────────────
 
   test("cursor retains previous floorJql when no issues are returned", async () => {
     const { ctx } = credCtx();
     globalThis.fetch = (async (): Promise<Response> => {
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50, total: 0 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;
@@ -750,37 +682,6 @@ describeWithFetchRestore("jira-sync", () => {
     const sync = createJiraSyncable({ ensureJiraMcpRunning: async () => {} });
     const r = await sync.sync(ctx, null);
     expect(r.bytesTransferred).toBeGreaterThan(0);
-  });
-
-  // ── pagination with total field present and startAt >= total ──────────────
-
-  test("stops when startAt after increment reaches total (total-based stop)", async () => {
-    const { ctx } = credCtx();
-    let callCount = 0;
-
-    globalThis.fetch = (async (
-      _input: SyncTestFetchParams[0],
-      init?: SyncTestFetchParams[1],
-    ): Promise<Response> => {
-      callCount += 1;
-      const body =
-        init?.body !== undefined && typeof init.body === "string" ? JSON.parse(init.body) : {};
-      const startAt = typeof body.startAt === "number" ? body.startAt : 0;
-
-      // Exactly 50 issues, total=50 → startAt+50 (=50) >= total (50) → stop after first page
-      const issues = Array.from({ length: 50 }, (_, i) =>
-        makeIssue({ key: `NIM-${String(startAt + i + 1)}`, id: String(startAt + i + 1) }),
-      );
-
-      return new Response(JSON.stringify({ issues, startAt, maxResults: 50, total: 50 }), {
-        status: 200,
-      });
-    }) as typeof fetch;
-
-    const sync = createJiraSyncable({ ensureJiraMcpRunning: async () => {} });
-    const r = await sync.sync(ctx, snapshotFreshCursor());
-    expect(callCount).toBe(1);
-    expect(r.itemsUpserted).toBe(50);
   });
 });
 
@@ -1055,11 +956,11 @@ async function runJiraSyncWithIssues(
   ): Promise<Response> => {
     onBody?.(typeof init?.body === "string" ? init.body : "");
     const url = urlFromFetchInput(input);
-    if (url.includes("/rest/api/3/search")) {
-      return new Response(
-        JSON.stringify({ issues, startAt: 0, maxResults: 50, total: issues.length }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+    if (url.includes("/rest/api/3/search/jql")) {
+      return new Response(JSON.stringify({ issues, isLast: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     }
     return new Response("{}", { status: 200 });
   }) as unknown as typeof fetch;
@@ -1198,7 +1099,7 @@ describeWithFetchRestore("jira-sync ticket depth", () => {
       init?: SyncTestFetchParams[1],
     ): Promise<Response> => {
       bodies.push(typeof init?.body === "string" ? init.body : "");
-      return new Response(JSON.stringify({ issues: [], startAt: 0, maxResults: 50, total: 0 }), {
+      return new Response(JSON.stringify({ issues: [], isLast: true }), {
         status: 200,
       });
     }) as unknown as typeof fetch;

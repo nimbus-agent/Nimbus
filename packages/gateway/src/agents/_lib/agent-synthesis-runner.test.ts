@@ -4,7 +4,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildAgentSynthesisRunner } from "./agent-synthesis-runner.ts";
+import {
+  buildAgentSynthesisRunner,
+  LOCAL_ONLY_SYNTHESIS_METHODS,
+} from "./agent-synthesis-runner.ts";
 import type { SynthesisRouter } from "./synthesis-llm.ts";
 
 /**
@@ -140,6 +143,26 @@ describe("LOCAL_ONLY_SYNTHESIS_METHODS", () => {
     expect(calls).toEqual(["agents.excellence.synthesis"]);
   });
 
+  test("U0: under allow-remote, agents.depsUpdate never reaches a remote provider; off stays off", async () => {
+    const before = calls.length;
+    const runner = buildAgentSynthesisRunner({
+      configDir: writeAgentsConfigDir("allow-remote"),
+      db: new Database(":memory:"),
+      router: remoteRouter,
+      method: "agents.depsUpdate",
+    });
+    expect(await runner?.run("p")).toEqual({ ok: false, reason: "no_eligible_provider" });
+    expect(calls).toHaveLength(before);
+    expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.depsUpdate")).toBe(true);
+    const off = buildAgentSynthesisRunner({
+      configDir: writeAgentsConfigDir("off"),
+      db: new Database(":memory:"),
+      router: remoteRouter,
+      method: "agents.depsUpdate",
+    });
+    expect(off).toBeUndefined();
+  });
+
   test("off stays off for agents.security", () => {
     const runner = buildAgentSynthesisRunner({
       configDir: writeAgentsConfigDir("off"),
@@ -148,5 +171,25 @@ describe("LOCAL_ONLY_SYNTHESIS_METHODS", () => {
       method: "agents.security",
     });
     expect(runner).toBeUndefined();
+  });
+
+  test("localOnly narrows one excellence brief like the local-only methods (X2); off stays off", async () => {
+    const make = (mode: "off" | "allow-remote", localOnly: boolean) =>
+      buildAgentSynthesisRunner({
+        configDir: writeAgentsConfigDir(mode),
+        db: new Database(":memory:"),
+        router: remoteRouter,
+        method: "agents.excellence",
+        localOnly,
+      });
+    const before = calls.length;
+    expect(await make("allow-remote", true)?.run("p")).toEqual({
+      ok: false,
+      reason: "no_eligible_provider",
+    });
+    expect(calls).toHaveLength(before);
+    expect(await make("allow-remote", false)?.run("p")).toMatchObject({ ok: true, remote: true });
+    expect(calls).toHaveLength(before + 1);
+    expect(make("off", true)).toBeUndefined();
   });
 });

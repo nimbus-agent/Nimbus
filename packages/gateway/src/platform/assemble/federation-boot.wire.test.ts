@@ -89,6 +89,7 @@ async function bootB(identityEnabled = false): Promise<void> {
     isConnectorAllowed: () => true,
     identityEnabled,
     identityBootRefHolder: holder,
+    log: { debug: () => {}, warn: () => {} },
   });
   bPort = ipcOpts.lanServer?.listenAddr()?.port ?? 0;
 }

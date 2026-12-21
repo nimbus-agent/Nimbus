@@ -34,6 +34,7 @@ export const BRIEFING_SECTIONS = [
   "mail",
   "chat",
   "flags",
+  "deps",
 ] as const;
 export type BriefingSection = (typeof BRIEFING_SECTIONS)[number];
 

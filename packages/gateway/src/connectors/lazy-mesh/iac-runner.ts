@@ -40,7 +40,6 @@ import {
   gateRefusalText,
   gateWorkdirChecked,
   gitScanRefusal,
-  type IacCloud,
   type IacGrants,
   workdirsOverlap,
 } from "../connector-writes/iac-grants.ts";
@@ -66,10 +65,11 @@ import {
 } from "./iac-runner/iac-child.ts";
 import { loadIacCloudEnv } from "./iac-runner/iac-cloud-env.ts";
 import { IacWindowsGrants } from "./iac-runner/iac-grant-ledger.ts";
-import { type IacBinary, installReads } from "./iac-runner/iac-install-reads.ts";
+import { binaryPathEnv, type IacBinary, installReads } from "./iac-runner/iac-install-reads.ts";
 import { listOf, setEnvIfDefined, uniq } from "./iac-runner/iac-list-util.ts";
 import { IacLiveChildren } from "./iac-runner/iac-live-children.ts";
 import { initSucceeded, moduleGitKeys, removeInitModuleGits } from "./iac-runner/iac-module-git.ts";
+import type { IacProfileKind, IacProfileRequest } from "./iac-runner/iac-profile-types.ts";
 import { IAC_RUNNER_REFUSALS } from "./iac-runner/iac-refusals.ts";
 import { iacRootFor, isOurChangeSet } from "./iac-runner/iac-roots.ts";
 import type { IacHost, IacRunnerDeps } from "./iac-runner/iac-runner-types.ts";
@@ -102,14 +102,13 @@ export {
   installReads,
   isSystemOwnedDir,
 } from "./iac-runner/iac-install-reads.ts";
+export type { IacProfileKind, IacProfileRequest } from "./iac-runner/iac-profile-types.ts";
 export { IAC_RUNNER_REFUSALS } from "./iac-runner/iac-refusals.ts";
 export { iacProtectedRootsFor, iacRootFor } from "./iac-runner/iac-roots.ts";
 export type { IacHost, IacRunnerDeps } from "./iac-runner/iac-runner-types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Routing: which tool runs in which profile.
-
-export type IacProfileKind = "plan" | "init" | "show" | "apply" | "cfn" | "kube";
 
 /**
  * The tools the runner executes (fourteen). Everything else the `iac` slot lists stays in it. The
@@ -159,36 +158,6 @@ export function iacRoutedKeys(): readonly string[] {
 
 // ---------------------------------------------------------------------------------------------
 // Profiles (pure).
-
-export interface IacProfileRequest {
-  readonly kind: IacProfileKind;
-  /** Random per run: the policy id, hence the Windows AppContainer, is new every time. */
-  readonly runId: string;
-  readonly platform: NodeJS.Platform;
-  /** The approved canonical workdir (plan, show, apply). */
-  readonly workdir?: string;
-  /** This run's plan staging directory (plan). */
-  readonly stagingDir?: string;
-  /** `approved/<runId>`: what the show and apply children may read (never write). */
-  readonly approvedRunDir?: string;
-  /** This call's scratch directory (cfn). */
-  readonly scratchDir?: string;
-  readonly clouds: readonly IacCloud[];
-  /** The AWS region the cfn child talks to. */
-  readonly region?: string;
-  /** Owner-typed extra hosts. */
-  readonly net: readonly string[];
-  /** CLI install trees to read (POSIX only, see {@link installTreeReads}). */
-  readonly installTrees: readonly string[];
-  /** A credential file the child must read (GCP key file). */
-  readonly credentialFiles?: readonly string[];
-  /** kube: the one approved API server as `host:port`. */
-  readonly server?: string;
-  /** kube: the pinned context (`KUBE_CONTEXT`). */
-  readonly context?: string;
-  /** kube: the gateway-built single-context kubeconfig FILE the child reads. */
-  readonly kubeconfigFile?: string;
-}
 
 export interface IacProfile {
   readonly manifest: ExtensionManifest;
@@ -754,7 +723,7 @@ export class IacRunner implements IacHost {
       const kubeconfigFile = join(kubeDir, "config");
       writeFileSync(kubeconfigFile, built.text, { mode: 0o600 });
       mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-      const profile = buildIacProfile({
+      const bare = buildIacProfile({
         kind: "kube",
         runId: callId,
         platform: this.deps.platform,
@@ -769,6 +738,7 @@ export class IacRunner implements IacHost {
         context,
         kubeconfigFile,
       });
+      const profile = this.withBinaryOnPath(bare, kubectl);
       const timeoutText =
         toolId === K8S_APPLY_ROW
           ? "timed out; the cluster may be partly changed; check it with kubectl"
@@ -866,7 +836,7 @@ export class IacRunner implements IacHost {
   ): IacProfile {
     const callId = this.hex(8);
     if (kind === "plan") mkdirSync(run.stagingDir, { recursive: true, mode: 0o700 });
-    return buildIacProfile({
+    const bare = buildIacProfile({
       kind,
       runId: callId,
       platform: this.deps.platform,
@@ -881,6 +851,7 @@ export class IacRunner implements IacHost {
       ],
       credentialFiles,
     });
+    return this.withBinaryOnPath(bare, terraform);
   }
 
   private async runCfn(
@@ -909,7 +880,7 @@ export class IacRunner implements IacHost {
       ? undefined
       : join(this.iacRoot, "scratch", callId);
     if (scratchDir !== undefined) mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-    const profile = buildIacProfile({
+    const bare = buildIacProfile({
       kind: "cfn",
       runId: callId,
       platform: this.deps.platform,
@@ -922,6 +893,7 @@ export class IacRunner implements IacHost {
         ...(this.deps.extraReadPaths ?? []),
       ],
     });
+    const profile = this.withBinaryOnPath(bare, aws);
     return this.spawnAndCall(
       profile,
       // The approved region, always: a profile-only credential would otherwise use its own.
@@ -1054,6 +1026,12 @@ export class IacRunner implements IacHost {
     const [runId, planId, name] = rel as [string, string, string];
     if (!HEX32.test(planId) || !HEX32.test(runId) || !PLAN_NAMES.has(name)) return undefined;
     return join(approvedRoot, runId);
+  }
+
+  /** `profile` with the binary's folder first on the child's PATH on Windows ({@link binaryPathEnv}). */
+  private withBinaryOnPath(profile: IacProfile, binary: string): IacProfile {
+    const extra = binaryPathEnv(binary, this.deps.platform, process.env["PATH"]);
+    return { ...profile, env: { ...profile.env, ...extra } };
   }
 
   private resolve(name: IacBinary): string | undefined {

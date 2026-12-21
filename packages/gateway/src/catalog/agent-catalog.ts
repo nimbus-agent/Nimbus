@@ -136,7 +136,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.excellence": entry({
     displayName: "Excellence",
     description:
-      "How your services are doing: top 3 by recent change, DORA, stale flags and open incidents, per service.",
+      "How your services are doing: top 3 by change, DORA, flags, incidents; security counts in the local CLI only.",
     category: "operations",
     roles: ["engineer", "manager"],
     params: [
@@ -163,6 +163,18 @@ export const AGENT_CATALOG = Object.freeze({
       opt("minSeverity", "string", "Minimum severity"),
       opt("limit", "number", "Limit"),
       opt("includeSuppressed", "boolean", "Include suppressed"),
+    ],
+  }),
+  "agents.depsUpdate": entry({
+    displayName: "Dependency updates",
+    description:
+      "Each open Dependabot or Renovate PR: your code that uses it, what it fixes, your history, CI, upstream issues and risk.",
+    category: "code",
+    roles: ["engineer"],
+    params: [
+      opt("pkg", "string", "Package"),
+      opt("service", "string", "Service"),
+      opt("offline", "boolean", "Skip the upstream issue search"),
     ],
   }),
   "agents.oncall": entry({
@@ -373,7 +385,7 @@ export function listCatalogAgents(): readonly CatalogAgent[] {
     .sort((a, b) => codeUnitCompare(a.name, b.name));
 }
 
-/** The 17 short names, sorted. */
+/** The 20 short names, sorted. */
 export const CATALOG_AGENT_NAMES: readonly string[] = Object.freeze(
   listCatalogAgents().map((a) => a.name),
 );

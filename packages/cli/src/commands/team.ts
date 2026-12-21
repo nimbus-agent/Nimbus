@@ -283,7 +283,7 @@ export function parseTeamArgs(argv: string[]): TeamCommand {
     }
     default:
       throw new Error(
-        `Unknown subcommand: ${sub}\nUsage: nimbus team [discover|pair|namespace|query|who-knows|vault|invoke|delegate|delegations|approve|deny|audit|purge]`,
+        `Unknown subcommand: ${sub}\nUsage: nimbus team [discover|pair|namespace|query|who-knows|vault|invoke|delegate|delegations|approve|deny|audit|purge|schedule|listen|revoke-peer]`,
       );
   }
 }

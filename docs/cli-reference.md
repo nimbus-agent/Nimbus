@@ -432,6 +432,12 @@ nimbus ask --at yesterday-09:00 "what PRs were open for payment-service?"
 nimbus ask --at 2026-11-11T09:00 "who was assigned the checkout incident?"
 ```
 
+**Choosing an agent (`--agent <name>`):** `nimbus` (the default), `devops` or `research`, matched
+without regard to case. Each starts from its own instructions, on a local model too. Any other name
+is answered by the default agent, and the CLI says so on stderr:
+`note: there is no agent named "<name>"; the default agent (nimbus) answered.` An older gateway
+answers the same way without saying so.
+
 **Devil's-advocate mode (`--devil`):** argues *against* the plan or assumption in your question
 instead of helping to carry it out — the risks it runs, the edge cases it ignores, the alternative
 reading of the evidence. A confirmation-bias antidote for a decision you have already half made.
@@ -1196,6 +1202,8 @@ nimbus excellence --service checkout --since 14d --json
 
 **Output (Markdown):** `# Excellence · <scope>`, then `## Services` (each with its owners and their source; a catalog-only service is marked), `## Recent change` (the top 3 by merged PRs plus deploys, then every other declared service as active, with no recorded change, or not measurable with the reason), `## DORA` (four metrics for each ranked service: the value, or `not measured` with the gap), `## Flags` (stale, fresh and not-judged counts, up to 10 stale keys, providers bound but not synced, each binding that matches no indexed flag, services that bind no flags) and `## Incidents` (open records per service from its synced sources only, `200+` past 200, and the sources not synced; `no incident bindings` for a service bound to no incident source; `no incident records yet` while the incident engine has assembled no record at all, still naming the bound sources not synced; once any record exists, a synced source with none open reads `0 open`, and records whose status could not be determined are counted beside it (`2 of unknown status`), never folded into the open count; a Monte Carlo / Bigeye pair counts when either has synced, and names the other when it is connected but has never synced).
 
+**The security lane (Phase 12 slice 9).** `## Security`, after `## Incidents`, gives each declared service in scope its open **critical** and **high** findings from the findings store, deduplicated across scanners as `nimbus security` ranks them (suppressed and resolved findings are not counted), and the oldest open critical (the day it was first seen and its CVE, advisory id, title, package or rule). A service that binds no forge repository says so; one whose repositories have no finding of any status says `no scanner data` (the index cannot tell no scanner from a scanner that found nothing), never 0; a count names its repositories without data and the other declared services sharing its repositories. The lane is display-only. **It is filled only for the owner's local CLI** (a `cli` or `ui` connection on the local socket; the desktop app does not request this brief today): there the brief goes to the calling session alone and its synthesis uses a local model only. On HTTP, MCP and ChatOps, and on any other connection, the section reads `Security: withheld on this surface — security counts are shown only to the owner's local CLI.` and no finding is read.
+
 **A lane that could not be computed says so, never 0.** Its failure is printed at the top of the brief and in its section (for example `recent change could not be computed: <reason>`), and a deploy count that cannot be measured reads `deploys not measured (<gap>)`. Stated bounds: the metrics lanes read declared services only (`[ci.service.<id>]` / `[metrics.dora.<id>]`; a catalog-only service is listed with its owners and nothing else, and `--service` naming one is refused); recent change counts merged PRs (GitHub and GitLab; a Bitbucket-bound service shows the `incomplete_merge_data` gap beside its merged-PR count, or `merged PRs not measured (incomplete_merge_data)` when no merge was counted) and deploys, the two integer counts, never deploys per day; DORA is computed for the top 3 (or the one `--service`); the open-incident count is per service from the incident records, reads `200+` past 200, and is replaced by `<source> not synced` when no bound incident source has synced; not on the desktop allowlist and not `nimbus fleet`-eligible (deferred: its digest extractor file is at its size cap); the 15-second target is not measured.
 
 ### `nimbus oncall`
@@ -1775,7 +1783,7 @@ Text from the index (a title, a sender) is stripped of control characters before
 | `[briefing] enabled` | `false` | |
 | `[briefing] schedule` | `"30 8 * * 1-5"` | a five-field cron expression that cannot fire more often than hourly |
 | `[briefing] tz` | the machine's zone | an IANA zone |
-| `[briefing] sections` | all eight | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor` |
+| `[briefing] sections` | all nine | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`, `deps`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor`. `deps` (risky dependency-bot PRs, Phase 12 slice 8; see deps-watch under `nimbus deps`) is automatic too, on the GitHub connector |
 | `[briefing] retention_days` | `30` | 1 to 365 |
 | `[briefing] snapshot_interval_minutes` | `15` | 5 to 240 |
 | `[briefing.deadlines] enabled` | `false` | independent of `[briefing] enabled` |
@@ -2775,6 +2783,70 @@ nimbus security --team @acme/payments --json
 
 **Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
 
+### `nimbus deps update`
+
+The twentieth built-in agent: what each **open Dependabot or Renovate PR** changes for you, and a risk score, from the local index plus at most five GitHub issue searches.
+
+```bash
+nimbus deps update                     # every open dependency-bot PR the index holds
+nimbus deps update lodash              # only bumps of one package
+nimbus deps update --service pay       # only PRs on a declared service's repositories
+nimbus deps update --offline --json    # no upstream search; the typed brief
+```
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `<pkg>` | Only bumps of this package, compared per ecosystem with the same package-name normalisation the security findings use (a bump with no known ecosystem: case-insensitive name). |
+| `--service <id>` | Only PRs on that declared service's repositories. An unknown or case-ambiguous id is refused before the brief starts. |
+| `--offline` | Skip the upstream issue search; nothing leaves the machine. |
+| `--json` | Print the typed brief instead of the Markdown. |
+
+**What it reads.** The open bot PRs the GitHub sync stored (watched repositories and PRs you touched; `[github] watch_repos`), newest first, at most **25 PRs** per brief and **20 bumps** per PR, with `<pkg>` and `--service` applied before the cap. For each bump: (1) **your code that uses it**, from the `code_import` items under the local checkouts linked to the PR's repository (npm and Python only; with no linked checkout, every root is searched and the result is shown but not scored); (2) **what the bump fixes**, the open security findings on that repository at the old version that the new version fixes; (3) **what is known about the target version**, findings at the new version anywhere ("no finding is indexed" never means clean); (4) **your history**, past merged bumps of the same package, a revert (an indexed PR titled exactly `Revert "<title>"`), and an incident on an owning service within 7 days of a past merge (a window still open counts an incident found so far, but is never read as clear, and neither is any window of a service with an incident record that has no open time); (5) **CI** on the PR's head commit; (6) **open upstream issues** that mention the target version in the package's own GitHub repository.
+
+**Output (Markdown):** `# Dependency updates · <scope>`, `## Verdict` (the highest-risk PR; the one section a model may rewrite, and only a local model), `## Pull requests` (per PR and bump, the six parts above), `## Verdict facts` (each PR's score and each factor's value and evidence) and `## Gaps`.
+
+**The score.** Six factors, each known or unknown: the version jump, how many of your files import the package, incidents after past bumps, reverts, this PR's CI and the upstream issue count. The score is the weighted mean of the **known** factors, less 0.2 when the bump fixes an open finding, from 0 to 1. When the known factors weigh less than half, the score is `unknown`, never low. A PR's score is its highest bump's.
+
+**The upstream search (invariant I66).** At most five calls per run, one per (repository, version), each a `github_issue_search` on the GitHub connector through a read-only executor that asks nobody, each written to the egress ledger before it is sent. A search runs only for a `source_repo_url` that is exactly `https://github.com/<owner>/<repo>`, is not one of your watched or indexed repositories, and only when your GitHub base is github.com (not GitHub Enterprise Server), for a plain version string. Only issue titles come back, shown as text with links rebuilt to `https://github.com/<owner>/<repo>/issues/<n>`; a search GitHub reports incomplete (it timed out) is a gap, and its count is not used. `--offline`, a demo gateway and a gateway without the reader make no call, and the brief says which.
+
+**Stated bounds.** Python import names are not distribution names (`PIL` is not matched to `pillow`), and other ecosystems, Go included, have no import data. Each ecosystem counts only its own sources (`.py` files for pip, the other code files for npm). An over-long version (over 128 characters) is shown cut, ending in `…`, and never compared. Revert matching is by exact title and sees only indexed PRs. The incident link is service-level, not file-level. A version the comparator cannot read (a range, a SHA, an unknown ecosystem) is listed in `## Gaps`, never counted as fixed or not fixed. **Local socket only:** not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, not a fleet job, and the brief goes to the calling session alone. The gateway serves it only to a connection that declared `cli` or `ui`.
+
+### `nimbus deps audit-history`
+
+Your own history with one package (Phase 12 slice 8): per repository, every version the index has seen, how long each was in place, and the incidents that followed it. A plain read of the local index (IPC `deps.auditHistory`); no model, no network.
+
+```bash
+nimbus deps audit-history lodash                 # every repository that used lodash
+nimbus deps audit-history lodash --service pay   # only a declared service's repositories
+nimbus deps audit-history lodash --json          # the typed result
+```
+
+| Flag | Description |
+|---|---|
+| `<pkg>` | The package (1–214 characters), matched per ecosystem as `nimbus deps update` does. |
+| `--service <id>` | Only that declared service's repositories; an unknown or case-ambiguous id is refused. |
+| `--json` | Print the typed result instead of the Markdown. |
+
+**Where versions come from.** Two sources, each labelled: **merged PR** (merged Dependabot and Renovate bump PRs: from → to and the merge time) and **local manifest** (a `package.json` dependency's `version`, recorded in `item_history` from this release on; the root is mapped to its repository, and a root linked to none is shown under its path). A version is in place from its arrival until the next arrival of the same source and manifest. A local entry that its root's latest sync did not write is shown as not seen at that sync, with the last sync that saw it: it was removed from the manifest, or the manifest was not read (unreadable or invalid JSON, a directory that could not be listed, the 80-manifest or depth-8 cap); the index cannot tell which. A root whose manifests now declare nothing keeps its last entries as current: a root's latest sync is read from the dependency entries that sync wrote, so a sync that writes none does not move it. **Incidents** use the `deps update` rule: an incident on a service that owns the repository, opened within 7 days after the arrival; an undated incident record makes the count unknown. At most 50 versions per repository and 20 repositories; the rest are counted. **Read caps:** one history reads at most 2000 merged bump PRs (newest merge first), 500 local manifest entries, 5000 of their history rows, and 200 entries whose index row is gone; the output says when the merged read or the local read was cut. A gone entry's root is resolved against at most 2000 known roots; past them it is shown as "a local root no longer indexed" with its root key instead of its path.
+
+**Stated bounds** (printed with every history): a span is time in the merged branch or in the local manifest, never deploy time (no deploy record per package exists); local history starts with this release and is kept for `[index] history_retention_days` (default 180 days), so an older arrival shows as "arrived before the kept local history" and an entry whose index row is gone drops out once its history rows are pruned; the local source is npm only, on the branch checked out at each sync, and a version arrives when a sync first saw it; a change made outside a dependency-bot PR is seen only through the local manifest; incidents are service-level.
+
+**Exposure.** `deps.auditHistory` is served only to a connection that declared an owner kind (`cli`, `ui`, `editor`; I63), refused over LAN, absent from the desktop renderer's allowlist, HTTP and MCP; a demo gateway serves it from the demo index.
+
+### deps-watch (the morning briefing's `deps` section)
+
+After each GitHub sync the gateway scores every **open dependency-bot PR it has not seen before** (or whose bumped versions changed, as when Renovate rebases) from the local index only: the `nimbus deps update` score without the upstream search, so that factor is unknown. It never makes a network call and never merges: static rule D53 keeps the deps-watch files off the network, the connectors and the chatops, egress, federation and share code. A PR whose score reaches `[deps] watch_threshold` (default `0.6`) appears in the next morning briefing's `deps` section: one row per PR with its link, score, the factors that drove the score, its owning teams (each owning service's catalogue owners; "no owning team" when there are none) and `nimbus deps update <package>` for the full brief. At most 10 PRs are listed, highest score first, then shown grouped by team; when more were alerted the section ends with "N more open bump PRs scored above the threshold". The section lists PRs evaluated since the last successful briefing (all still-open alerted PRs before the first one) and only while they are open; it is automatic (left out with no GitHub connector) and can be dropped with `[briefing] sections`. Routing to a team means the label in your briefing: the briefing never sends anything (D45).
+
+**Stated bounds.** Each PR is scored once per set of bumped versions: an incident recorded later does not re-alert, and a threshold change applies to PRs scored after it. A PR first indexed already merged or closed is never scored. Every pass, the first included, considers only the newest 2000 open dependency-bot PRs the index holds (by last update); an open bump PR outside them is not evaluated until it is among them. The first pass on an install scores every selected PR; a pass after that scores at most 100, and the rest wait for the next sync; a first pass cut short by shutdown continues at 100 per pass. After a gap longer than the briefing-run retention, the section shows every still-open alerted PR again.
+
+`[deps]` in `nimbus.toml`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `watch_threshold` | `0.6` | The score (0–1) at or above which a newly seen bump PR is listed in the briefing. A value outside 0–1 or not a number falls back to the default and is reported. |
+
 ### `nimbus security triage`
 
 Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
@@ -3032,7 +3104,47 @@ import names are not distribution names (`import yaml` is stored as `yaml`, not 
 strings are not parsed, so an import inside a comment can be counted. Only a root read completely in
 one sync tick is pruned: a root that is missing, unreadable, removed from config or switched to
 `code_index = false` keeps its `code_import` items until it is read again, and removing every root
-prunes nothing. The `code_symbol` items are still never pruned. Nothing reads these items yet.
+prunes nothing. The exported-symbol (`code_symbol`) items are pruned the same way, per root: a file
+re-read after an edit keeps only the symbols it exports now, and after a complete walk the symbols of a
+file the walk no longer finds (deleted, renamed, or newly excluded) are removed. A walk that hit an
+unreadable directory skips that root-wide removal (files it re-read are still replaced); a missing root,
+or a root removed from config, prunes nothing. Nothing reads the `code_import`
+items yet.
+
+### `nimbus panic`
+
+The emergency revoke, for when you think someone copied data off this machine. One gateway operation closes every door Nimbus controls, in a fixed order, and audits each step. It assumes the worst; it does not try to work out what was taken.
+
+```bash
+nimbus panic --plan                     # the panic card: what a run would close, changes nothing
+nimbus panic --plan --out card.txt      # write the card to a file (refuses an existing file)
+nimbus panic                            # asks you to type `panic`, then runs
+nimbus panic --yes --json               # scripts: no question, the result as JSON
+```
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `--plan` | Print the panic card (`panic.plan`) and change nothing. Writes no audit row. |
+| `--out <file>` | With `--plan` only: write the card to `<file>`. An existing file is refused (exit 2) unless `--force`. |
+| `--force` | With `--out` only: replace an existing file. |
+| `--json` | Print the card or the run result as JSON. Questions then go to stderr. |
+| `--yes`, `-y` | Do not ask for the typed confirmation. Required without a terminal. |
+
+**The steps, in order:** (1) `lan_stop`: stop the LAN listener (live sessions are closed) and mDNS discovery, and latch them so nothing in this gateway process starts them again; (2) `chatops_stop`: stop ChatOps, latch it (from then on every outbound ChatOps post, approval card and modal is refused with `panic_latched`, a reply that was still being prepared included), and rotate `chatops.channel.salt`; (3) `http_bearers`: delete `http_api.deployment_token` (the HTTP write surface, the admin console, metrics and `PUT /v1/admin/policy` share it), every web-clipper and agent token, and the SCIM bearer `identity.scim.bearer`, and shut a web-clipper pairing window that is open (no token can be minted after this step); (4) `delegations`: revoke every approval delegation; (5) `federation_grants`: revoke every namespace grant and every team-vault grant, read from the grant tables, so a grant of a peer that is no longer paired is revoked too; (6) `lan_pairings`: remove every LAN pairing; (7) `identity_key`: rotate `federation.identity_secret` (the new key is used from the next gateway start); (8) `signing_keys`: rotate the share, generated-tool and org-policy anchor signing keys. The anchor pair is always rotated when one is stored, but it is counted and reported (the `nimbus policy freeze` note and restore line) only when this machine governs itself, that is, its pinned anchor key is its own; otherwise the anchor part is `nothing_to_do` with count 0, on the card and in the run alike. A failing step does not stop the later ones.
+
+**Output.** A table of each step's outcome (`done`, `nothing_to_do` or `failed`) and count, then the **rotation list**: every connector, OAuth, generated-tool and Team-Vault credential this machine holds, as service, credential kind and where to rotate it (a provider page where a verified one is known, else "the provider's token or app settings"). Panic cannot rotate those at the provider; you do. Then the restore steps (re-pair the clipper with `nimbus clip pair`, set a new token with `nimbus vault set http_api.deployment_token`, `nimbus scim set-token`, re-pair peers, re-approve saved generated tools, and so on) and notes: this machine's OLD identity fingerprint (for `nimbus team revoke-peer` on your other machines: the key they still trust, not the one just rotated), the old share-key fingerprint to tell recipients about, and the peers to run [`nimbus team revoke-peer`](#nimbus-team-revoke-peer-fingerprintname---yes) on from another machine.
+
+**The panic card** (`--plan`) lists the same per-step counts, the peers that hold a grant or a pairing (name and key fingerprint), this machine's own identity fingerprint (keep it: on another machine, `nimbus team revoke-peer <fingerprint>` revokes this one if it is lost) and the rotation list. It holds no secret, so it is safe to keep in a password manager or on paper. `--out` writes it owner-only (mode `0600` on macOS and Linux).
+
+**Confirmation and the gateway.** Without `--yes` the run asks you to type `panic`. Without a terminal and without `--yes` it refuses (exit 2) and reads nothing. Panic is a gateway operation (only the gateway writes the Vault): if the gateway is not running, a terminal is asked "Start the gateway now? [y/N]"; without a terminal it prints how to start it and exits 1.
+
+**Exit codes:** `0` every step done or had nothing to do; `1` a step failed (or the summary audit row could not be written), the confirmation word was wrong, the gateway is not running, or the gateway refused the call; `2` a usage error, an existing `--out` file without `--force`, or no terminal without `--yes`.
+
+**Who can run it.** The local owner only: `panic.plan` and `panic.run` are served to a `cli` or `ui` connection (the desktop renderer cannot reach them: they are not on its allowlist), refused to an `editor` or undeclared connection, refused over LAN, not on HTTP, and not a model or agent tool. A demo-rooted gateway refuses `panic.run`.
+
+**Stated bounds.** Panic cannot reach a copy of the Vault on another disk: it makes what was copied useless where the gateway controls it, and the rotation list is how the rest becomes useless. Peers keep trusting this machine's old identity until you run `nimbus team revoke-peer` on each. Rotating the share key does not stop already-sent shares from verifying (a share carries its own public key). A request a peer already had in flight when its pairing was removed still finishes (an invoke waiting for your approval, say; you can decline it). The audit rows carry `hitl_status = not_required`: the typed confirmation is the CLI's, not an executor gate. The latch is in memory: the panic latch ends with the process; on the next start LAN and ChatOps come up from `nimbus.toml` — LAN admits no one (pairings were removed), ChatOps runs on the same bot credentials: rotate them at the provider or disable `[chatops]` before restarting. With ChatOps configured, the run's restore line says so instead of a bare restart.
 
 ---
 
@@ -5190,6 +5302,17 @@ GDPR-purge all data for a user across the team. Irreversible; prompts for confir
 nimbus team purge --user alice@acme.com --yes
 ```
 
+### `nimbus team revoke-peer <fingerprint|name> [--yes]`
+
+Stop trusting a peer on THIS machine. Run it on your other machines when a laptop is lost or stolen (rotating the identity key on the laptop does not change what its peers pinned). One audited `team.revokePeer` call revokes every namespace grant, team-vault grant and approval delegation the peer holds and removes its LAN pairing; a session the peer has open is cut at its next message.
+
+```bash
+nimbus team revoke-peer 3f9c0a1b2c3d4e5f60718293a4b5c6d7
+nimbus team revoke-peer "Asaf's laptop" --yes
+```
+
+The peer is named by its key fingerprint (32 hex characters, case-insensitive; the lost machine's panic card prints its own) or by its name, matched exactly and case-sensitively. A name must match exactly one peer: otherwise nothing changes and the fingerprints to choose from are listed. It asks y/n; `--yes` skips that, and without a terminal it is required (else exit 2, nothing sent). Exit `1` on an unknown or ambiguous peer, a gateway that is not running, or any refusal. When this machine has an org-policy anchor pinned, it also reminds you to run [`nimbus policy freeze`](#nimbus-policy-freeze---yes) if the revoked machine is that anchor (the pin holds the anchor's signing key, not a LAN peer, so the link cannot be derived). Owner-only (`cli` or `ui` connections), refused over LAN, and refused by a demo-rooted gateway.
+
 ---
 
 ## Identity & Access
@@ -5342,6 +5465,19 @@ nimbus policy refetch
 
 ---
 
+### `nimbus policy freeze [--yes]`
+
+On a peer that pinned an anchor you suspect is compromised (a stolen anchor laptop), freeze the pin: the gateway keeps enforcing the last valid policy, across restarts too, and refuses every policy update whatever key signed it. Audited (`policy.freeze`). Pinning the anchor's NEW key with `nimbus policy trust <newPubkey>` clears the freeze; pinning the same frozen key again is refused.
+
+```bash
+nimbus policy freeze
+nimbus policy freeze --yes
+```
+
+It asks y/n (a "no" changes nothing and exits 1); `--yes` skips that, and without a terminal it is required (else exit 2, nothing sent). Exit 1 when no anchor is pinned. Owner-only and refused over LAN.
+
+---
+
 ## ChatOps
 
 A bidirectional Slack/Teams `@nimbus` bot (Phase 6 Slice 5). Read queries are answered from the shared index; structured write commands (`@nimbus run <action> service=<svc> …`) route to the resolved resource owner's HITL approval before executing — the bot never bypasses the consent gate (invariant `I23` bounds the operational reply surface). Disabled by default; enable via the `[chatops]` section in `nimbus.toml`. Channel↔namespace bindings and resource→owner ownership live in the signed org policy (`[policy.chatops.*]`). The subcommands are local/CLI-only (forbidden over the LAN wire); only `chatops.status` is exposed to the desktop UI.
@@ -5364,6 +5500,8 @@ Start or stop the bot transports (Slack Socket Mode connection / Teams webhook d
 nimbus chatops start
 nimbus chatops stop
 ```
+
+`stop` also cancels a pending Slack reconnect, so a socket that dropped just before cannot come back. A transport that fails to start leaves ChatOps stopped, so `nimbus chatops start` can be retried. After [`nimbus panic`](#nimbus-panic) ChatOps is latched off for the rest of that gateway process: `start` is refused (`panic_latched`) until the gateway restarts.
 
 ### `nimbus chatops test "<message>"`
 
@@ -5804,6 +5942,7 @@ nimbus doctor
 
 - Bun minimum version requirement
 - Linux: `secret-tool` available (libsecret)
+- Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` Either warning sets exit `1`; "could not tell" never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
 - Gateway IPC reachable
 - Configuration file validates
 - Index total item count (warns if zero — suggests connecting a service)

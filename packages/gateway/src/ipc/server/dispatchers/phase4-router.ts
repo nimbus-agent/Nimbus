@@ -26,6 +26,7 @@ import {
   tryDispatchUpdaterRpc,
   tryDispatchVoiceRpc,
 } from "./core-rpcs.ts";
+import { tryDispatchDepsRpc } from "./deps-rpcs.ts";
 import {
   tryDispatchDeploymentRpc,
   tryDispatchIndexRebodyRpc,
@@ -68,6 +69,7 @@ import {
   tryDispatchStatuspageRpc,
   tryDispatchUpdateSynthesisRpc,
 } from "./ops-rpcs.ts";
+import { tryDispatchPanicRpc } from "./panic-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
 import { tryDispatchServicesRpc } from "./services-rpcs.ts";
 import {
@@ -170,6 +172,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchDemoRpc,
   tryDispatchFilesystemRpc,
   tryDispatchPolicyRpc,
+  tryDispatchPanicRpc,
   tryDispatchChatopsRpc,
   tryDispatchTribalRpc,
   tryDispatchShareRpc,
@@ -181,6 +184,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchStatuspageRpc,
   tryDispatchFlagsRpc,
   tryDispatchServicesRpc,
+  tryDispatchDepsRpc,
   tryDispatchCostRpc,
   tryDispatchOncallPushRpc,
   tryDispatchBriefingRpc,

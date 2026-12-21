@@ -76,6 +76,33 @@ export async function waitForGatewayReady(
   return false;
 }
 
+export type NotReadyOutcome =
+  | { readonly kind: "another"; readonly pid: number }
+  | { readonly kind: "failed"; readonly ownsState: boolean };
+
+/**
+ * Why the gateway we spawned never became ready. Another launcher (the desktop app, an editor) can
+ * bind the socket first: then a live gateway that answers and owns gateway.json is already running,
+ * and the file is its, not ours to clear. Otherwise the start failed, and the file is ours to clear
+ * only when it names the pid we spawned.
+ */
+export async function classifyNotReady(
+  socketPath: string,
+  pid: number,
+  deps: Pick<ReadyWaitDeps, "isAlive" | "probe" | "statePid">,
+): Promise<NotReadyOutcome> {
+  const owner = await deps.statePid();
+  if (owner === pid) return { kind: "failed", ownsState: true };
+  if (
+    owner !== undefined &&
+    deps.isAlive(owner) &&
+    (await deps.probe(socketPath, SOCKET_PROBE_TIMEOUT_MS))
+  ) {
+    return { kind: "another", pid: owner };
+  }
+  return { kind: "failed", ownsState: false };
+}
+
 export function wantsNoWizard(args: readonly string[]): boolean {
   return args.includes("--no-wizard");
 }
@@ -212,6 +239,7 @@ async function reportGatewayNotReady(
   logPath: string | undefined,
   logStartOffset: number,
   readyTimeoutMs: number,
+  ownsState: boolean,
 ): Promise<void> {
   const stillAlive = isProcessAlive(pid);
   console.error(
@@ -234,7 +262,21 @@ async function reportGatewayNotReady(
       /* best-effort */
     }
   }
-  await unlink(gatewayStatePath(paths)).catch(() => {});
+  if (ownsState) await unlink(gatewayStatePath(paths)).catch(() => {});
+}
+
+/** Our spawned gateway lost the race to another launcher's: stop ours, keep theirs. */
+function reportAnotherGateway(ownPid: number, otherPid: number): void {
+  if (isProcessAlive(ownPid)) {
+    try {
+      process.kill(ownPid, "SIGTERM");
+    } catch {
+      /* best-effort */
+    }
+  }
+  console.log(
+    `Gateway already running (pid ${String(otherPid)}): another launcher started it first.`,
+  );
 }
 
 export async function runStart(args: string[]): Promise<void> {
@@ -270,6 +312,11 @@ export async function runStart(args: string[]): Promise<void> {
   const tailer = new GatewayLogTailer(logStartOffset);
   let lastPreview = "";
   const tailedLogPath = logPath;
+  const readyDeps = {
+    isAlive: isProcessAlive,
+    probe: probeSocketReachable,
+    statePid: async () => (await readGatewayState(paths))?.pid,
+  };
   const ready = await waitForGatewayReady(
     paths.socketPath,
     pid,
@@ -283,17 +330,24 @@ export async function runStart(args: string[]): Promise<void> {
       const suffix = lastPreview === "" ? "" : ` — ${truncatePreview(lastPreview)}`;
       s.message(`Waiting for Gateway IPC (${String(elapsedSec)}s)${suffix}`);
     },
-    {
-      isAlive: isProcessAlive,
-      probe: probeSocketReachable,
-      statePid: async () => (await readGatewayState(paths))?.pid,
-      sleep,
-      now: Date.now,
-    },
+    { ...readyDeps, sleep, now: Date.now },
   );
   if (!ready) {
+    const outcome = await classifyNotReady(paths.socketPath, pid, readyDeps);
+    if (outcome.kind === "another") {
+      s.stop("Gateway already running");
+      reportAnotherGateway(pid, outcome.pid);
+      return;
+    }
     s.stop("Gateway did not become ready");
-    await reportGatewayNotReady(paths, pid, logPath, logStartOffset, readyTimeoutMs);
+    await reportGatewayNotReady(
+      paths,
+      pid,
+      logPath,
+      logStartOffset,
+      readyTimeoutMs,
+      outcome.ownsState,
+    );
     process.exitCode = 1;
     return;
   }

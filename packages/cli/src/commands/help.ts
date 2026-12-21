@@ -55,7 +55,7 @@ AGENTS — read-only briefs over the local index
   nimbus pre-review <pr-url>         Lint-plus checks for a PR from this repo's merged history and your own reviews
   nimbus negotiate [--since 90d]     Your own contribution record, for a compensation conversation
   nimbus changelog [--since 7d]      Merged PRs, deployments and incidents in one window, per service
-  nimbus excellence [--team <owner>] Top services by recent change: DORA, stale flags, open incidents
+  nimbus excellence [--team <owner>] Top services by recent change: DORA, flags, incidents, security
   nimbus standup [--since 24h]       What YOU did — PRs, reviews, tickets, incidents, Slack
   nimbus oncall [--service <name>]   Your active incident, the deploy before it, and what shipped
   nimbus oncall now [--service <id>] Who is on call right now, from the index (PagerDuty, Jira Service Management)
@@ -126,6 +126,10 @@ PRIVACY & AUDIT
                               Evaluate every enabled extension (one approval); compare with the registry's score
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
+  nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]
+                              What each open Dependabot/Renovate PR changes for you, and its risk score
+  nimbus deps audit-history <pkg> [--service <id>] [--json]
+                              Each version of a package per repository, how long it stayed, incidents after it
   nimbus cost anomalies [--service <id>] [--days <n>] [--json]
                               Days whose cloud spend jumped over the 7-day baseline, from the local index
   nimbus cost waste [--service <id>] [--kind <kind>] [--json]
@@ -155,7 +159,8 @@ TEAM (multi-machine — optional)
   nimbus team …             Peer pairing, namespaces, grants, federated queries
   nimbus identity …         OIDC SSO device-code login and operator bindings
   nimbus scim …             SCIM v2 provisioning
-  nimbus policy …           Signed org policy (tighten-only)
+  nimbus policy …           Signed org policy (tighten-only); freeze a possibly stolen anchor
+  nimbus panic [--plan]     Emergency revoke: cut every door, rotate keys; --plan prints the card
   nimbus chatops …          Slack/Teams operator surface
   nimbus tribal …           Tribal-knowledge capture to Notion/Confluence
   nimbus lan …              LAN server exposure controls

@@ -60,17 +60,9 @@ describe("V116 security_finding (Phase 12, normalized security findings)", () =>
     db.close();
   });
 
-  test("CURRENT_SCHEMA_VERSION equals maxRegisteredIndexedSchemaVersion()", () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(116);
-    expect(maxRegisteredIndexedSchemaVersion()).toBe(116);
-  });
-
-  test("STEPS_V114_PLUS has no gap from 113 to 116", () => {
-    expect(STEPS_V114_PLUS).toHaveLength(3);
-    expect(STEPS_V114_PLUS[0]?.fromVersion).toBe(113);
-    for (let i = 1; i < STEPS_V114_PLUS.length; i++) {
-      expect(STEPS_V114_PLUS[i]?.fromVersion).toBe(STEPS_V114_PLUS[i - 1]?.toVersion);
-    }
-    expect(STEPS_V114_PLUS.at(-1)?.toVersion).toBe(116);
+  test("V116 is a registered step in STEPS_V114_PLUS (the schema pins live in the newest step's test)", () => {
+    expect(STEPS_V114_PLUS.some((s) => s.fromVersion === 115 && s.toVersion === 116)).toBe(true);
+    expect(maxRegisteredIndexedSchemaVersion()).toBeGreaterThanOrEqual(116);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(116);
   });
 });

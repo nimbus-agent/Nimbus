@@ -4,7 +4,17 @@ import { k8sCostAllocationItem, mapK8sCostRow } from "./k8s-cost-mapping.ts";
 
 const ctx = { service: "opencost", scopeId: "default", aggregate: "namespace" } as const;
 
-const ROW = { date: "2026-11-20", key: "kube-system", totalCost: 3.25 };
+// The 0.27 connectors' cost-kit row (shared/cost-kit.ts): one group, the aggregate key.
+const ROW = {
+  date: "2026-11-20",
+  amount: 3.25,
+  currency: null,
+  groups: [{ name: "namespace", value: "kube-system" }],
+};
+
+function keyed(key: unknown) {
+  return { ...ROW, groups: [{ name: "namespace", value: key }] };
+}
 
 describe("mapK8sCostRow", () => {
   test("maps one namespace-day to a point with no currency", () => {
@@ -36,13 +46,13 @@ describe("mapK8sCostRow", () => {
   });
 
   test("a long key is bounded and keeps a hash suffix", () => {
-    const p = mapK8sCostRow({ ...ROW, key: "n".repeat(500) }, ctx);
+    const p = mapK8sCostRow(keyed("n".repeat(500)), ctx);
     expect(p?.dimensionValue.length).toBeLessThanOrEqual(200);
   });
 
   test.each([
     ["not an object", 7],
-    ["no date", { key: "a", totalCost: 1 }],
+    ["no date", { amount: 1, groups: ROW.groups }],
     ["date not YYYY-MM-DD", { ...ROW, date: "2026-11-20T00:00:00Z" }],
     ["impossible date", { ...ROW, date: "2026-13-45" }],
     [
@@ -50,9 +60,13 @@ describe("mapK8sCostRow", () => {
       { ...ROW, date: "2026-02-30" },
     ],
     ["April 31", { ...ROW, date: "2026-04-31" }],
-    ["empty key", { ...ROW, key: "" }],
-    ["string amount", { ...ROW, totalCost: "3" }],
-    ["NaN amount", { ...ROW, totalCost: Number.NaN }],
+    ["empty key", keyed("")],
+    ["null key", keyed(null)],
+    ["no group", { ...ROW, groups: [] }],
+    ["groups not an array", { ...ROW, groups: {} }],
+    ["string amount", { ...ROW, amount: "3" }],
+    ["NaN amount", { ...ROW, amount: Number.NaN }],
+    ["the pre-0.27 allocation row", { date: "2026-11-20", key: "a", totalCost: 1 }],
   ])("%s is not a point", (_name, raw) => {
     expect(mapK8sCostRow(raw, ctx)).toBeNull();
   });

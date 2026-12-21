@@ -70,6 +70,52 @@ export class DelegationStore implements DelegationReader {
     );
   }
 
+  /**
+   * Revokes every not-yet-revoked delegation (panic); returns how many. Rows are kept, as `revoke` does.
+   * Expired-but-unrevoked rows are revoked and counted too: panic leaves nothing live.
+   */
+  revokeAll(nowMs = Date.now()): number {
+    return this.db.transaction(() => {
+      const n = this.countUnrevoked();
+      dbRun(this.db, `UPDATE hitl_delegations SET revoked_at = ? WHERE revoked_at IS NULL`, [
+        nowMs,
+      ]);
+      return n;
+    })();
+  }
+
+  /**
+   * Revokes every not-yet-revoked delegation TO `peerId` (`nimbus team revoke-peer`); returns how
+   * many. Expired-but-unrevoked rows are revoked and counted too, as `revokeAll` does.
+   */
+  revokeAllForPeer(peerId: string, nowMs = Date.now()): number {
+    return this.db.transaction(() => {
+      const n =
+        this.db
+          .query<{ n: number }, [string]>(
+            `SELECT COUNT(*) AS n FROM hitl_delegations WHERE delegate_peer = ? AND revoked_at IS NULL`,
+          )
+          .get(peerId)?.n ?? 0;
+      dbRun(
+        this.db,
+        `UPDATE hitl_delegations SET revoked_at = ? WHERE delegate_peer = ? AND revoked_at IS NULL`,
+        [nowMs, peerId],
+      );
+      return n;
+    })();
+  }
+
+  /** Not-yet-revoked delegations, expired ones included: what `revokeAll` would revoke (read-only). */
+  countUnrevoked(): number {
+    return (
+      this.db
+        .query<{ n: number }, []>(
+          `SELECT COUNT(*) AS n FROM hitl_delegations WHERE revoked_at IS NULL`,
+        )
+        .get()?.n ?? 0
+    );
+  }
+
   /** Live-checked: is `peerId` an active, in-scope, unexpired delegate for this action? (I20 input) */
   activeDelegateFor(
     scopeKind: DelegationScopeKind,

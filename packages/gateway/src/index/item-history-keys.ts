@@ -166,6 +166,12 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
     }),
   ],
   [
+    // A package.json entry (Phase 12 slice 8, W9): the sync overwrites it in place on a bump, so `version` is the
+    // only record of its past. No creation time in the manifest; the sync stamps `modifiedAt` every pass.
+    "filesystem:dependency",
+    spec({ keys: [{ key: "version", always: true }], born: null, tracks: false }),
+  ],
+  [
     "bigeye:data_quality_test",
     spec({
       keys: [

@@ -56,13 +56,21 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
   },
   aws: {
     reads: [
+      "aws_budget_get",
+      "aws_budget_list",
+      "aws_cost_allocation_tag_list",
+      "aws_cost_anomaly_list",
+      "aws_cost_anomaly_monitor_list",
+      "aws_cost_anomaly_subscription_list",
+      "aws_cost_list",
+      "aws_cost_recommendation_list",
       "aws_ec2_instance_get",
       "aws_ecs_service_get",
       "aws_ecs_service_list",
       "aws_lambda_get",
       "aws_lambda_list",
     ],
-    why: "fixed `aws` subcommands; the caller values (`--cluster`, `--services`, `--instance-ids`, `--function-name`) are flag values, the instance id additionally matching `^i-[0-9a-f]{8,17}$` and the function a Lambda name or function ARN (`awsCliArg`, so no `file://` or `@=` value) (aws → native .exe)",
+    why: "fixed `aws` subcommands; the caller values (`--cluster`, `--services`, `--instance-ids`, `--function-name`) are flag values, the instance id additionally matching `^i-[0-9a-f]{8,17}$` and the function a Lambda name or function ARN (`awsCliArg`, so no `file://` or `@=` value) (aws → native .exe). Connectors 0.28.0 cost reads (`aws ce`, `aws budgets`, `aws cost-optimization-hub`): a budget name, a monitor ARN (matching the `anomalymonitor` ARN form), a page cursor and the status/type enums are flag values through `awsCliArg`; group-by keys, service names, resource types, regions and account ids go into a JSON document the connector writes to a scratch file it names itself, never into argv",
   },
   azure: {
     reads: [],

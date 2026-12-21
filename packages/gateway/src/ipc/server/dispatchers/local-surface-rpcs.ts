@@ -19,6 +19,7 @@ import {
 import { dispatchIndexRegraphRpc, IndexRegraphRpcError } from "../../index-regraph-rpc.ts";
 import { generatePairingCode } from "../../lan-pairing.ts";
 import { dispatchLocalityRpc, LocalityRpcError } from "../../locality-rpc.ts";
+import { dispatchPolicyFreezeRpc } from "../../policy-freeze-rpc.ts";
 import { dispatchPolicyRpc, PolicyRpcError } from "../../policy-rpc.ts";
 import { dispatchProfileRpc, ProfileRpcError } from "../../profile-rpc.ts";
 import { secretResult } from "../../proof/secret-result.ts";
@@ -416,11 +417,19 @@ export async function tryDispatchPolicyRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   // policy.* + the team.purge GDPR entrypoint share one dependency seam.
   if (!method.startsWith("policy.") && method !== "team.purge") return phase4RpcSkipped;
   if (ctx.options.policyRpcCtx === undefined) return phase4RpcSkipped;
   try {
+    // policy.freeze is an owner write: checked against the CONNECTION's kind, never a param (I63).
+    const freeze = await dispatchPolicyFreezeRpc(
+      method,
+      ctx.getClientKind(clientId),
+      ctx.options.policyRpcCtx,
+    );
+    if (freeze.kind === "hit") return freeze.value;
     const out = await dispatchPolicyRpc(method, params, ctx.options.policyRpcCtx);
     if (out.kind === "hit") return out.value;
   } catch (e) {

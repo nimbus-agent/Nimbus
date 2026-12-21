@@ -41,6 +41,7 @@ export {
 } from "./invariants/briefing-incident-workflow-toolgen.ts";
 export { checkClipFetchAppenderConfinement } from "./invariants/clip-fetch-egress.ts";
 export { checkCostLineConfinement } from "./invariants/cost-line.ts";
+export { checkDepsReadConfinement } from "./invariants/deps-read.ts";
 export {
   checkBoundCapabilities,
   checkDriftCheckConfined,

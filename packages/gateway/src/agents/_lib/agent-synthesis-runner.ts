@@ -35,7 +35,12 @@ export function briefKindForMethod(method: string): string {
  * `allow-remote` setting made for other briefs must not send it off the machine. The mode is only
  * ever narrowed here: `"off"` stays off.
  */
-export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set(["agents.security"]);
+export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set([
+  "agents.security",
+  // Owner ruling U0 (2026-12-15): the deps-update verdict is written by a local model only. Its brief names the
+  // owner's dependencies, the files that import them, open findings and incidents, so no remote model sees it.
+  "agents.depsUpdate",
+]);
 
 export type AgentSynthesisRunnerDeps = {
   /** `nimbus.toml`'s directory. `undefined` falls back to `DEFAULT_NIMBUS_AGENTS_TOML` (synthesis: "local"). */
@@ -50,6 +55,12 @@ export type AgentSynthesisRunnerDeps = {
   readonly router: SynthesisRouter | undefined;
   /** The full RPC method, e.g. `"agents.why"` — both `tryDispatchAgentsRpc` and `resolveExternalAgentMethod` already produce this shape. */
   readonly method: string;
+  /**
+   * Narrows this one brief's synthesis exactly as `LOCAL_ONLY_SYNTHESIS_METHODS` does (`allow-remote`
+   * becomes `local`; `off` stays off; never widens). The socket dispatcher sets it for an
+   * `agents.excellence` brief whose security lane is filled (Phase 12 slice 9, X2).
+   */
+  readonly localOnly?: boolean;
   readonly now?: () => number;
 };
 
@@ -59,7 +70,8 @@ export type AgentSynthesisRunnerDeps = {
  * `agent-runs/agent-http-invoke.ts`'s `buildAgentHttpInvoker` (the HTTP path). Both read the SAME
  * `[agents]` config (via `configDir`) and the SAME router (`LlmRegistry.llmRouter`), so an HTTP
  * brief and a socket brief for the same method+params are byte-identical UNDER EVERY SYNTHESIS
- * MODE by construction — not because both callers happen to omit the field, which was the
+ * MODE by construction (the one exception is `localOnly`, which only the socket path sets, for an
+ * excellence brief that carries the owner-only security lane and so differs anyway) — not because both callers happen to omit the field, which was the
  * pre-Task-6 state that left the whole synthesis feature unreachable in production.
  *
  * Returns `undefined` when there is no router to synthesize with, before ever consulting config —
@@ -78,7 +90,8 @@ export function buildAgentSynthesisRunner(
       ? DEFAULT_NIMBUS_AGENTS_TOML
       : loadNimbusAgentsFromConfigDir(deps.configDir);
   const config =
-    loaded.synthesis === "allow-remote" && LOCAL_ONLY_SYNTHESIS_METHODS.has(deps.method)
+    loaded.synthesis === "allow-remote" &&
+    (deps.localOnly === true || LOCAL_ONLY_SYNTHESIS_METHODS.has(deps.method))
       ? { ...loaded, synthesis: "local" as const }
       : loaded;
   // No logger: this runs per brief, and warning on every brief would be noise. The single

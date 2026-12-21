@@ -26,7 +26,8 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   // Phase 12 slice 3: a repository's findings, replaced per repository after its scan's report was read.
   trivy: ["finding"],
   // Phase 12 slice 6: code imports, replaced per root (`imp:<rootKey>:` prefix) only after a complete walk.
-  filesystem: ["code_import"],
+  // Code symbols: a read file's own rows, and per root (`sym:<rootKey>:`) only after a complete walk.
+  filesystem: ["code_import", "code_symbol"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */
@@ -150,7 +151,8 @@ function isCandidate(
  * Deletes the rows of (`service`, `type`) that are CANDIDATES and whose `external_id` is not in
  * `keep`; returns the deleted count. The candidate set is every row of the pair, narrowed by
  * `opts.externalIdPrefix`, `opts.endBeforeMs`, `opts.metadataIn` and `opts.metadataNotIn` (all
- * narrow; they never widen). The service is the
+ * narrow; they never widen). Only the rows starting with `externalIdPrefix` are loaded when it is
+ * given (the prefix is matched in SQL, then again in JS); the other narrowings run in JS. The service is the
  * capability's closure, never a caller parameter. Each row goes through `deleteItemByPrimaryKey`,
  * the delete path of `deleteItem` (graph entities, then the row; FTS, embeddings and the V91
  * snapshot follow by trigger), inside ONE transaction: a failure leaves every row in place.
@@ -165,9 +167,23 @@ export function replaceItemSetRows(
 ): number {
   validate(service, type, keep, opts);
   const keepSet = new Set(keep);
-  const rows = db
-    .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
-    .all(service, type) as CandidateRow[];
+  // The prefix narrows in SQL too, so a caller that prunes one file's rows at a time (the
+  // filesystem symbol pass) loads only those rows rather than the whole (service, type) set.
+  // `substr` over `length(?)` counts characters on both sides and needs no `LIKE` escaping; the
+  // JS `startsWith` in `isCandidate` stays the narrowing of record. SQLite's `length()` stops at the
+  // first NUL, so a prefix containing one skips the SQL narrowing (it would match nothing there).
+  const prefix = opts.externalIdPrefix;
+  const rows = (
+    prefix === undefined || prefix.includes("\0")
+      ? db
+          .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
+          .all(service, type)
+      : db
+          .query(
+            "SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ? AND substr(external_id, 1, length(?3)) = ?3",
+          )
+          .all(service, type, prefix)
+  ) as CandidateRow[];
   const doomed = rows.filter((row) => isCandidate(row, keepSet, opts));
   if (doomed.length === 0) return 0;
   db.transaction(() => {

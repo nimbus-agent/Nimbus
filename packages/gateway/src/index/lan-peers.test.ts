@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { removeLanPeerRows } from "./lan-peer-insert.ts";
 import { LocalIndex } from "./local-index.ts";
 
 function newIdx(): LocalIndex {
@@ -96,5 +97,31 @@ describe("LocalIndex.addLanPeer (S3-F5)", () => {
     const idx = newIdx();
     const got = idx.getLanPeerByPubkey(new Uint8Array(32).fill(99));
     expect(got == null).toBe(true);
+  });
+  test("removeAllLanPeers deletes every peer and its known namespaces, returns the count", () => {
+    const idx = newIdx();
+    expect(idx.removeAllLanPeers()).toBe(0);
+    for (const n of [1, 2]) {
+      idx.addLanPeer({
+        peerId: `peer-${n}`,
+        peerPubkey: new Uint8Array(32).fill(n),
+        direction: "inbound",
+      });
+    }
+    expect(idx.removeAllLanPeers()).toBe(2);
+    expect(idx.listLanPeers()).toEqual([]);
+  });
+  test("removeLanPeerRows refuses an empty or missing peerId and deletes nothing", () => {
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    const idx = new LocalIndex(db);
+    idx.addLanPeer({
+      peerId: "peer-1",
+      peerPubkey: new Uint8Array(32).fill(1),
+      direction: "inbound",
+    });
+    expect(() => removeLanPeerRows(db, "")).toThrow();
+    expect(() => removeLanPeerRows(db, undefined as unknown as string)).toThrow();
+    expect(idx.listLanPeers()).toHaveLength(1);
   });
 });

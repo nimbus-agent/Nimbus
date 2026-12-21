@@ -7,12 +7,14 @@ import { stripControlChars } from "../lib/strip-control-chars.ts";
 import type { CliPlatformPaths } from "../paths.ts";
 import { type BriefingStatusLike, doctorBriefingLines } from "./briefing-format.ts";
 import { doctorCapturesLines, parseStatus } from "./captures-format.ts";
+import { doctorPrintBunCheck } from "./doctor-bun-check.ts";
 import {
   createDoctorBwrapDeps,
   type DoctorBwrapDeps,
   doctorPrintLinuxSandbox,
   gatewaySandboxPosture,
 } from "./doctor-bwrap.ts";
+import { type DiskEncryptionDeps, doctorPrintDiskEncryption } from "./doctor-disk-encryption.ts";
 import { type FixKeyringDeps, runFixKeyringCommand } from "./doctor-fix-keyring.ts";
 import { doctorPrintVaultRecoveryFromSnapshot } from "./doctor-vault-recovery.ts";
 import {
@@ -373,24 +375,6 @@ export function createDoctorVaultExec(timeoutMs: number = VAULT_PROBE_TIMEOUT_MS
   };
 }
 
-const MIN_BUN_MAJOR = 1;
-const MIN_BUN_MINOR = 2;
-
-/**
- * Whether `version` meets the minimum. A version string this cannot parse passes rather than
- * fails. Takes the version as a parameter, rather than reading `Bun.version` itself, so the check
- * is testable on a current runtime — `Bun.version` is a non-configurable property.
- */
-export function bunVersionOk(version: string): boolean {
-  const m = /^(\d+)\.(\d+)\./.exec(version);
-  if (m === null) {
-    return true;
-  }
-  const major = Number(m[1]);
-  const minor = Number(m[2]);
-  return major > MIN_BUN_MAJOR || (major === MIN_BUN_MAJOR && minor >= MIN_BUN_MINOR);
-}
-
 type ConnectorHealthRow = {
   connectorId?: unknown;
   state?: unknown;
@@ -411,6 +395,8 @@ export interface DoctorCoreDeps {
   readonly fixKeyringDeps: FixKeyringDeps;
   /** DI seam for the Linux bubblewrap check; production passes none and gets the real probe. */
   readonly bwrapDeps?: DoctorBwrapDeps;
+  /** DI seam for the disk-encryption line; production passes none and gets the real probe. */
+  readonly diskEncryptionDeps?: DiskEncryptionDeps;
 }
 
 export function worstHealthSeverity(rows: ConnectorHealthRow[]): "ok" | "warn" | "fail" {
@@ -439,18 +425,6 @@ export function healthStateMark(st: string): string {
 }
 
 /** `version` defaults to the running Bun; injectable for the same reason as {@link bunVersionOk}. */
-export function doctorPrintBunCheck(version: string = Bun.version): number {
-  console.log(`Runtime: Bun ${version}`);
-  if (bunVersionOk(version)) {
-    console.log("[ok] Bun version meets minimum.");
-    return 0;
-  }
-  console.log(
-    `[fail] Nimbus expects Bun >= ${String(MIN_BUN_MAJOR)}.${String(MIN_BUN_MINOR)} (see repository README).`,
-  );
-  return 2;
-}
-
 /** The demo gateway's Vault is an `EphemeralVault` — nothing to probe on disk or over D-Bus. */
 const DEMO_VAULT_LINE = "Vault: in-memory (demo root) — the OS credential store is not used";
 
@@ -1281,6 +1255,7 @@ export async function runDoctor(args: string[], deps: DoctorCoreDeps): Promise<v
   console.log(`Gateway state file: ${deps.gatewayStatePath(paths)}`);
 
   exit = Math.max(exit, doctorPrintVaultCheck(paths.demo === true));
+  exit = Math.max(exit, doctorPrintDiskEncryption(paths.dataDir, deps.diskEncryptionDeps));
   // The sandbox line is printed once. With a gateway running it waits for that gateway's own answer,
   // which outranks this process's probe (a copy of the gateway's start that can pass where the
   // gateway refuses); with none, or when the gateway cannot be asked, the probe decides alone.

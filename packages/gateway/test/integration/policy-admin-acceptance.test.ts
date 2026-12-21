@@ -18,6 +18,7 @@ import { rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CURRENT_SCHEMA_VERSION } from "../../src/index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../src/index/migrations/runner.ts";
 import { startReadOnlyHttpServer } from "../../src/ipc/http-server.ts";
 import { partitionByAllowlist } from "../../src/policy/connector-allowlist.ts";
@@ -62,7 +63,7 @@ const ANCHOR_TOML = [
 describe("Phase 6 Slice 4 acceptance — policy authoring, peer refresh, allowlist, admin observability, GDPR retry", () => {
   // Shared anchor state: authored once, served to the peer + the HTTP surface.
   const anchorDb = new Database(":memory:");
-  runIndexedSchemaMigrations(anchorDb, 37);
+  runIndexedSchemaMigrations(anchorDb, CURRENT_SCHEMA_VERSION);
   const anchorStore = new PolicyStore(anchorDb);
   const anchorGate = new PolicyGate(anchorStore, BASELINE(7));
   const { privkey: anchorPriv, pubkey: anchorPub } = generateEd25519Keypair();
@@ -78,7 +79,7 @@ describe("Phase 6 Slice 4 acceptance — policy authoring, peer refresh, allowli
     tmpDir = await mkdtemp(join(tmpdir(), "nimbus-slice4-"));
     dbPath = join(tmpDir, "index.db");
     const fileDb = new Database(dbPath, { create: true });
-    runIndexedSchemaMigrations(fileDb, 37);
+    runIndexedSchemaMigrations(fileDb, CURRENT_SCHEMA_VERSION);
     fileDb.close();
   });
 
@@ -121,7 +122,7 @@ describe("Phase 6 Slice 4 acceptance — policy authoring, peer refresh, allowli
 
   // The peer governed by the anchor — pins the anchor pubkey, refreshes from servePolicy(anchorStore).
   const peerDb = new Database(":memory:");
-  runIndexedSchemaMigrations(peerDb, 37);
+  runIndexedSchemaMigrations(peerDb, CURRENT_SCHEMA_VERSION);
   const peerStore = new PolicyStore(peerDb);
   const peerGate = new PolicyGate(peerStore, BASELINE(7));
 
@@ -218,7 +219,7 @@ describe("Phase 6 Slice 4 acceptance — policy authoring, peer refresh, allowli
 
   test("(7) GDPR purge retry tolerates an offline peer until every request is done", async () => {
     const gdprDb = new Database(":memory:");
-    runIndexedSchemaMigrations(gdprDb, 37);
+    runIndexedSchemaMigrations(gdprDb, CURRENT_SCHEMA_VERSION);
     const store = new GdprPurgeStore(gdprDb);
     store.openJob({
       jobId: "j1",

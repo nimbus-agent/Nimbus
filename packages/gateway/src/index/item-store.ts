@@ -16,6 +16,10 @@ import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
 import { RAW_META_MAX_BYTES } from "./constants.ts";
+import {
+  deleteDepsWatchMarkersForItems,
+  deleteDepsWatchMarkersForService,
+} from "./deps-watch-marker-delete.ts";
 import { listDirectChildIds } from "./item-children.ts";
 import {
   deleteItemHistoryForService,
@@ -343,6 +347,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
     if (row !== null) {
       deleteGraphEntitiesForItemKeys(db, [row.id]);
       deleteSecurityFindingsForItems(db, [row.id]);
+      deleteDepsWatchMarkersForItems(db, [row.id]);
       // An upstream deletion of a tracked item is part of its history (Phase 10 IC1).
       recordItemDeleteHistory(db, row, nowMs);
     }
@@ -370,6 +375,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
       );
     }
     deleteSecurityFindingsForService(db, service);
+    deleteDepsWatchMarkersForService(db, service);
     dbRun(db, "DELETE FROM item WHERE service = ?", [service]);
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);

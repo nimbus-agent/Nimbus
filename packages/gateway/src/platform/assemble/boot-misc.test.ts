@@ -15,6 +15,7 @@ import {
   appendBootMarkerOrWarn,
   assignIfPresent,
   bootCaptureStore,
+  loadDependsOnMapOrEmpty,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
   pushSchedulerMeshStops,
@@ -189,11 +190,12 @@ describe("pushSchedulerMeshStops", () => {
       decisionsRefresher: undefined,
       ownershipRefresher: s("ownership"),
       premortemRefresher: undefined,
+      depsWatchRefresher: s("deps-watch"),
       oncallPush: s("oncall"),
       trivyShutdown: s("trivy"),
     });
     for (const stop of stops) stop();
-    expect(stopped).toEqual(["glossary", "ownership", "oncall", "trivy"]);
+    expect(stopped).toEqual(["glossary", "ownership", "deps-watch", "oncall", "trivy"]);
   });
 
   it("a real Trivy shutdown stop kills its runner (later calls refuse)", async () => {
@@ -217,6 +219,7 @@ describe("pushSchedulerMeshStops", () => {
       decisionsRefresher: undefined,
       ownershipRefresher: undefined,
       premortemRefresher: undefined,
+      depsWatchRefresher: undefined,
       oncallPush: undefined,
       trivyShutdown: trivyShutdownOf(runner),
     });
@@ -317,5 +320,22 @@ describe("startPendingRegraph", () => {
     db.close();
     await until(() => warn.mock.calls.length > 0);
     expect(warn.mock.calls.some((c) => String(c[1]).includes("regraph (IC2) failed"))).toBe(true);
+  });
+});
+
+describe("loadDependsOnMapOrEmpty", () => {
+  it("returns each service's depends_on for a well-formed file", () => {
+    writeToml(
+      ["[ci.service.checkout]", 'repos = ["github:acme/checkout"]', 'depends_on = ["db"]'].join(
+        "\n",
+      ),
+    );
+    expect([...loadDependsOnMapOrEmpty(configDir).entries()]).toEqual([["checkout", ["db"]]]);
+  });
+
+  it("degrades a malformed block, or no config dir, to an empty map instead of throwing", () => {
+    writeToml(MALFORMED_SERVICE_TOML);
+    expect(loadDependsOnMapOrEmpty(configDir).size).toBe(0);
+    expect(loadDependsOnMapOrEmpty(undefined).size).toBe(0);
   });
 });

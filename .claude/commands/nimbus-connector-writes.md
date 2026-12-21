@@ -124,6 +124,8 @@ Used by the incident engine's remediation (see `nimbus-incident-engine`).
 
 **Security triage (Phase 12 slice 5).** `connector-writes/security.ts` holds the four rows (`semgrep.finding.triage`, `sonarqube.issue.transition`, `sonarqube.hotspot.change_status`, `gitguardian.incident.set_status`), `SECURITY_TRIAGE_TARGETS` / `securityTriageTarget(service, type)` (indexed finding → row and input) and `connectorWriteRowByActionType`; `security-reversibility.ts` the inverses and the mirrored reason enums. The owner door is `security.triage` (`ipc/security-triage-rpc.ts`, `security/triage/{resolve-finding,triage-verbs}.ts`) through `buildSecurityTriageExecutor` (`engine/run-ask.ts`, late-bound by `platform/security-triage-executor-slot.ts`). AC4 end to end: `security-invariants/x-security-triage-ac4.test.ts`.
 
+**AWS cost (connectors 0.28.0).** `connector-writes/aws-cost-rows.ts` holds the ten rows (nine Wave 4 on a whole-name or whole-ARN confirm; the tag update Wave 3, with no confirm since its only input is a list); `aws-cost-readers.ts` the readers (a list read picks its target from ONE first page, by ARN or key, and throws when it is not there); `aws-cost-reversibility.ts` the inverses (captures are JSON, `none` when unrestorable). The three creates are in `MODEL_NEVER_OFFERED_REASONS`, and have no reversibility entry because a create has no before reader. Fixtures: `connectors/testing/aws-cost-fixtures.ts`.
+
 ## Pitfalls
 
 - Counts in prose go stale; derive from the table. A new row can silently change the agent door's accepted set (it follows the table plus the owner's list).

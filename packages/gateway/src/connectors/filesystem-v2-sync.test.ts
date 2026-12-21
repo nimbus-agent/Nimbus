@@ -10,10 +10,10 @@ import {
   syncTestContext,
   testConnectorSyncNoop,
 } from "./connector-sync-test-helpers.ts";
+import { excerptWithStartLine } from "./filesystem-v2-code-files.ts";
 import {
   type BlameRange,
   createFilesystemV2Syncable,
-  excerptWithStartLine,
   gitBlameLinePorcelain,
   gitLogRecords,
   mergeRanges,

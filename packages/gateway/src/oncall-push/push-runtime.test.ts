@@ -468,7 +468,7 @@ test("a run settled with a poster posts the headline through it and records deli
 test("the cascade's depends_on provider THROWS on a malformed block (never an empty map): the push then says the ranking is unavailable", () => {
   for (const rel of ["push-runtime.ts", "../platform/assemble.ts"]) {
     const src = readFileSync(join(import.meta.dir, rel), "utf8");
-    const at = src.indexOf("dependsOn: () =>");
+    const at = src.indexOf("dependsOn: () =>", src.indexOf("incidentRpcCtx = {") + 1); // not the remediation's
     expect(at).toBeGreaterThan(-1);
     const clause = src.slice(at, at + 200);
     expect(clause).toContain("loadDependsOnMap(");
