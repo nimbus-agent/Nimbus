@@ -9,7 +9,7 @@ import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { bootGuard, bootGuardContext } from "./guard-boot.ts";
 import { getGuardContext, setGuardContext } from "./guard-context.ts";
-import { isGuardRebuildRunning } from "./guard-rebuild.ts";
+import { guardStatus, isGuardRebuildRunning } from "./guard-rebuild.ts";
 import { GUARD_FINGERPRINT_SALT } from "./guard-salt.ts";
 
 let dir: string;
@@ -104,6 +104,28 @@ test("a boot rebuild that throws is logged, releases the flag, and leaves the ro
   expect(lines.some((l) => l.startsWith("guard: fingerprint rebuild failed:"))).toBe(true);
   expect(isGuardRebuildRunning()).toBe(false);
   expect(db.query("SELECT value FROM guard_meta WHERE key = 'built_at'").get()).toBeNull();
+  expect(guardStatus(db).stale).toBe(true);
+});
+
+test("a boot rebuild under a new salt whose first transaction throws leaves the old build stale", async () => {
+  addItems(1);
+  const log = { info: () => {}, error: () => {} };
+  await bootGuardContext(db, dir, new Uint8Array(32).fill(4), [], log as never, {
+    readGitEmail: async () => null,
+  });
+  expect(guardStatus(db).stale).toBe(false);
+  // The new salt makes the rebuild wipe `guard_fp` in its first transaction; that throws and rolls
+  // back its in-progress flag, so only the stale mark written after it keeps the old rows out of date.
+  db.run("DROP TABLE guard_fp");
+  setGuardContext(undefined);
+  await bootGuardContext(db, dir, new Uint8Array(32).fill(5), [], log as never, {
+    readGitEmail: async () => null,
+  });
+  expect(db.query("SELECT value FROM guard_meta WHERE key = 'built_at'").get()).not.toBeNull();
+  expect(
+    db.query("SELECT value FROM guard_meta WHERE key = 'rebuild_in_progress'").get(),
+  ).toBeNull();
+  expect(guardStatus(db).stale).toBe(true);
 });
 
 test("a background rebuild that throws is logged and releases the flag", async () => {
@@ -120,6 +142,7 @@ test("a background rebuild that throws is logged and releases the flag", async (
   await settle();
   expect(isGuardRebuildRunning()).toBe(false);
   expect(lines.some((l) => l.startsWith("guard: fingerprint rebuild failed:"))).toBe(true);
+  expect(guardStatus(db).stale).toBe(true);
 });
 
 test("without a logger a boot rebuild still runs to completion", async () => {

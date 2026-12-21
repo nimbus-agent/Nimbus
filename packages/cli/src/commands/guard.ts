@@ -1,7 +1,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { streamJob } from "../lib/stream-job.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { streamJob } from "./index-cmd.ts";
 
 /**
  * `nimbus guard status [--json]` and `nimbus guard rebuild [--json]`: the customer-data guard's
@@ -13,7 +13,10 @@ import { streamJob } from "./index-cmd.ts";
 
 export const GUARD_USAGE = "Usage: nimbus guard status [--json] | nimbus guard rebuild [--json]";
 
-export type GuardClient = Pick<IPCClient, "call" | "onNotification">;
+export type GuardClient = Pick<
+  IPCClient,
+  "call" | "onNotification" | "offNotification" | "onClose" | "offClose"
+>;
 
 const KINDS = ["email", "phone", "name", "text"] as const;
 
@@ -55,18 +58,29 @@ export interface GuardIo {
   readonly err: (s: string) => void;
 }
 
+/** The subcommand and `--json`, or `undefined` for anything else (usage, exit 2). */
+function parseGuardArgv(
+  argv: readonly string[],
+): { sub: "status" | "rebuild"; json: boolean } | undefined {
+  const [sub, ...flags] = argv;
+  if ((sub !== "status" && sub !== "rebuild") || flags.some((f) => f !== "--json")) {
+    return undefined;
+  }
+  return { sub, json: flags.length > 0 };
+}
+
 /** Runs one `guard` subcommand on a connection; returns the exit code. */
 export async function runGuardWithClient(
   argv: readonly string[],
   c: GuardClient,
   io: GuardIo,
 ): Promise<number> {
-  const [sub, ...flags] = argv;
-  const json = flags.includes("--json");
-  if ((sub !== "status" && sub !== "rebuild") || flags.some((f) => f !== "--json")) {
+  const parsed = parseGuardArgv(argv);
+  if (parsed === undefined) {
     io.err(`${GUARD_USAGE}\n`);
     return 2;
   }
+  const { sub, json } = parsed;
   await declareCliClientKind(c);
   if (sub === "status") {
     const s = await c.call<GuardStatusResult>("guard.status", {});
@@ -117,6 +131,12 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
     out: (s) => process.stdout.write(s),
     err: (s) => process.stderr.write(s),
   };
+  // Usage is checked before connecting, so a bad command says so even when the gateway is stopped.
+  if (parseGuardArgv(argv) === undefined) {
+    io.err(`${GUARD_USAGE}\n`);
+    process.exitCode = 2;
+    return;
+  }
   const withIpc = deps.withIpc ?? withGatewayIpc;
   try {
     const code = await withIpc((c) => runGuardWithClient(argv, c, io));

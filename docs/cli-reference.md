@@ -3130,7 +3130,7 @@ Configure which domains count as yours in `nimbus.toml`:
 own_domains = ["acme.io", "acme.dev"]
 ```
 
-`own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner should set `own_domains`. An edit applies at the next gateway start.
+`own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner should set `own_domains`. `own_domains = []` names none. An edit applies at the next gateway start; the start does not re-fingerprint the mail already indexed, so run `nimbus guard rebuild` after it.
 
 ### `nimbus panic`
 

@@ -13,6 +13,7 @@ const STATUS = {
 function fake(handlers: Record<string, (p: unknown) => unknown>) {
   const calls: string[] = [];
   const subs = new Map<string, (n: unknown) => void>();
+  const closers = new Set<(err: Error) => void>();
   const client = {
     call: (method: string, params?: unknown) => {
       calls.push(method);
@@ -24,8 +25,25 @@ function fake(handlers: Record<string, (p: unknown) => unknown>) {
     onNotification: (m: string, cb: (n: unknown) => void) => {
       subs.set(m, cb);
     },
+    offNotification: (m: string, cb: (n: unknown) => void) => {
+      if (subs.get(m) === cb) subs.delete(m);
+    },
+    onClose: (cb: (err: Error) => void) => {
+      closers.add(cb);
+    },
+    offClose: (cb: (err: Error) => void) => {
+      closers.delete(cb);
+    },
   } as unknown as GuardClient;
-  return { client, calls, emit: (m: string, p: unknown) => subs.get(m)?.(p) };
+  return {
+    client,
+    calls,
+    emit: (m: string, p: unknown) => subs.get(m)?.(p),
+    close: (err: Error) => {
+      for (const cb of [...closers]) cb(err);
+    },
+    listeners: () => subs.size + closers.size,
+  };
 }
 
 function io() {
@@ -75,6 +93,37 @@ test("rebuild waits for the done notification", async () => {
   const o = io();
   expect(await runGuardWithClient(["rebuild"], f.client, o.io)).toBe(0);
   expect(o.out.join("")).toContain("Rebuilt fingerprints for 2 item(s); 1 customer");
+});
+
+test("rebuild fails when the gateway connection closes after the job started", async () => {
+  const f = fake({
+    "session.declareKind": () => ({}),
+    "guard.rebuild": () => {
+      setTimeout(() => f.close(new Error("socket closed")), 0);
+      return { jobId: "j1" };
+    },
+  });
+  const o = io();
+  await expect(runGuardWithClient(["rebuild"], f.client, o.io)).rejects.toThrow(
+    "gateway connection closed during the job: socket closed",
+  );
+  expect(f.listeners()).toBe(0);
+});
+
+test("a settled rebuild removes its handlers, so a later close changes nothing", async () => {
+  const f = fake({
+    "session.declareKind": () => ({}),
+    "guard.rebuild": () => {
+      queueMicrotask(() =>
+        f.emit("guard.rebuildDone", { jobId: "j1", items: 2, marked: 1, durationMs: 5 }),
+      );
+      return { jobId: "j1" };
+    },
+  });
+  const o = io();
+  expect(await runGuardWithClient(["rebuild"], f.client, o.io)).toBe(0);
+  expect(f.listeners()).toBe(0);
+  f.close(new Error("late"));
 });
 
 test("a bad subcommand prints usage and exits 2 without calling the gateway", async () => {
@@ -176,9 +225,42 @@ describe("runGuard", () => {
   });
 
   test("a non-zero code becomes the exit code", async () => {
+    const f = fake({
+      "session.declareKind": () => ({}),
+      "guard.rebuild": () => {
+        queueMicrotask(() =>
+          f.emit("guard.rebuildDone", {
+            jobId: "j1",
+            items: 1,
+            marked: 0,
+            complete: false,
+            durationMs: 1,
+          }),
+        );
+        return { jobId: "j1" };
+      },
+    });
     const o = io();
-    await runGuard(["nope"], { withIpc: (fn) => fn(fake({}).client), io: o.io });
-    expect(process.exitCode).toBe(2);
+    await runGuard(["rebuild"], { withIpc: (fn) => fn(f.client), io: o.io });
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("bad arguments print usage and exit 2 without connecting to the gateway", async () => {
+    for (const argv of [["nope"], ["status", "--yaml"], []]) {
+      process.exitCode = 0;
+      let connected = false;
+      const o = io();
+      await runGuard(argv, {
+        withIpc: () => {
+          connected = true;
+          return Promise.reject(new Error("gateway is not running"));
+        },
+        io: o.io,
+      });
+      expect(connected).toBe(false);
+      expect(o.err.join("")).toContain("Usage: nimbus guard");
+      expect(process.exitCode).toBe(2);
+    }
   });
 
   test("a failure to reach the gateway is printed and exits 1", async () => {

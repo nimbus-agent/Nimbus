@@ -109,6 +109,10 @@ describe("tryDispatchGuardRpc", () => {
     for (let i = 0; i < 400 && !notes.some((n) => n.method === "guard.rebuildDone"); i++) {
       await new Promise((r) => setTimeout(r, 5));
     }
-    expect(notes.find((n) => n.method === "guard.rebuildDone")?.params).toMatchObject({ jobId });
+    // The cancel stopped the run: a rebuild that ignored it would report `complete: true`.
+    expect(notes.find((n) => n.method === "guard.rebuildDone")?.params).toMatchObject({
+      jobId,
+      complete: false,
+    });
   });
 });

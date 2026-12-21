@@ -24,4 +24,12 @@ describe("[guard]", () => {
     expect(parseNimbusGuardToml("[other]\nx = 1\n")).toEqual({ ownDomains: [] });
     expect(() => parseNimbusGuardToml("[guard]\nown_domains = [acme.io]\n")).toThrow();
   });
+  test("text form: an explicit empty list is no own domains; malformed lists still throw", () => {
+    expect(parseNimbusGuardToml("[guard]\nown_domains = []\n")).toEqual({ ownDomains: [] });
+    expect(parseNimbusGuardToml("[guard]\nown_domains = [ ]\n")).toEqual({ ownDomains: [] });
+    expect(() => parseNimbusGuardToml("[guard]\nown_domains = [,]\n")).toThrow();
+    expect(() => parseNimbusGuardToml('[guard]\nown_domains = ["a.io",]\n')).toThrow();
+    const tooMany = Array.from({ length: 65 }, () => '"a.io"').join(", ");
+    expect(() => parseNimbusGuardToml(`[guard]\nown_domains = [${tooMany}]\n`)).toThrow();
+  });
 });

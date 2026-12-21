@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import { defaultRunGitConfigUserEmail } from "../agents/_lib/self-person.ts";
 import { loadNimbusGuardFromConfigDir } from "../config/nimbus-toml.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { markGuardStale } from "./fingerprints.ts";
 import { type GuardContext, rememberGuardOwnInputs, setGuardContext } from "./guard-context.ts";
 import {
   abortActiveGuardRebuild,
@@ -83,7 +84,7 @@ export async function bootGuardContext(
       );
       finished = res.complete;
     } catch (e) {
-      logFailure(e, log);
+      logFailure(db, e, log);
       finished = true; // nothing to continue: the next boot resumes from the cursor
     }
     if (finished) {
@@ -97,7 +98,7 @@ export async function bootGuardContext(
         { signal: stop.signal, batchSize: tuning.batchSize, sliceMs: tuning.sliceMs },
         log,
       )
-        .catch((e: unknown) => logFailure(e, log))
+        .catch((e: unknown) => logFailure(db, e, log))
         .finally(endGuardRebuild);
     }
   }
@@ -130,7 +131,14 @@ async function runRebuild(
   return res;
 }
 
-/** The rows stay out of date (the rebuild set its in-progress flag first), so `guard.status` says out of date. */
-function logFailure(e: unknown, log: BootLog | undefined): void {
+/**
+ * Marks the fingerprints stale, then logs. A failure inside a batch leaves the in-progress flag, but one in
+ * the rebuild's first transaction rolls that flag back with it, which would leave rows made under another
+ * salt or version reading as current; the stale mark, written outside that transaction, keeps them out of
+ * date until a later rebuild completes. `markGuardStale` never throws (an index refusing every write stays
+ * a stated bound).
+ */
+function logFailure(db: Database, e: unknown, log: BootLog | undefined): void {
+  markGuardStale(db);
   log?.error(`guard: fingerprint rebuild failed: ${e instanceof Error ? e.message : String(e)}`);
 }

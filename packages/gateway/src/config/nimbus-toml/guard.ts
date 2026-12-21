@@ -25,6 +25,11 @@ export function parseNimbusGuardToml(source: string): NimbusGuardToml {
   let ownDomains: unknown;
   forEachSectionEntry(source, "[guard]", (key, valRaw) => {
     if (key !== "own_domains") return;
+    // The shared strict parser refuses an empty list; here `[]` is a valid "no own domains".
+    if (/^\[\s*\]$/.test(valRaw.trim())) {
+      ownDomains = [];
+      return;
+    }
     const list = parseStrictStringList(valRaw, () => true);
     if (list === undefined) {
       throw new TypeError("[guard].own_domains must be a list of at most 64 quoted domains");
