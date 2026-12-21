@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797863054188,
+  "lastUpdate": 1797864864019,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e61f18776bd423edb8be114a0f3d89350f710ec0",
-          "message": "chore: release main (#1844)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.14.0</summary>\n\n##\n[10.14.0](https://github.com/nimbus-agent/Nimbus/compare/v10.13.0...v10.14.0)\n(2026-11-01)\n\n\n### Features\n\n* **sandbox:** ship the Linux network forwarder, so a child reaches only\nits declared hosts\n([#1841](https://github.com/nimbus-agent/Nimbus/issues/1841))\n([860cfd8](https://github.com/nimbus-agent/Nimbus/commit/860cfd87df3ce98cfacedbd85ed43ce0dc1dee05))\n\n\n### Bug Fixes\n\n* **sandbox:** let a macOS child with a declared network start, limited\nto its declared ports\n([#1842](https://github.com/nimbus-agent/Nimbus/issues/1842))\n([c4730bb](https://github.com/nimbus-agent/Nimbus/commit/c4730bbbf0c03db327f6f1ddb03eee232111e77b))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-01T05:19:01Z",
-          "tree_id": "120cbee54b4a68b95114546d309b269bf4e3a30e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e61f18776bd423edb8be114a0f3d89350f710ec0"
-        },
-        "date": 1793510771956,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 173.64078959999716,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 166.7566299499973,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 279.7182856999956,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bb8929855f83ae3c1d38c29440d5505bd5a4495",
+          "message": "feat(doctor): report whether the data folder's disk is encrypted (#2472)\n\nPhase 12 Wave 5 follow-up, approved by the owner with `nimbus panic`\n(#2465): after a theft, the first question is whether the data was\nreadable.\n\n## What changed\n\n`nimbus doctor` prints one `Disk encryption:` line for the volume that\nholds the data folder, with no admin rights and no gateway needed:\n\n- `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`\n- `[warn] ... is NOT encrypted ...` with how to turn it on (exit 1)\n- `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how\nto check by hand>.` (exit 1). \"Could not tell\" never counts as\nencrypted.\n\nPer OS:\n- **Windows:** elevated → `Get-BitLockerVolume` (documented). Not\nelevated → the only readable source is the undocumented\n`System.Volume.BitLockerProtection` shell property (File Explorer's\npadlock). **Owner ruling 2026-12-21:** it is trusted for \"encrypted\"\nonly (1, 3, 5); every other value is could-not-tell and names\n`manage-bde -status <drive>`, never \"not encrypted\". A UNC path is\ncould-not-tell.\n- **macOS:** `df -P` → mount point → `diskutil info` (`FileVault:\nYes/No`).\n- **Linux:** `findmnt` → device (btrfs subvolume suffix stripped) →\n`lsblk -s`; a `crypt` ancestor is encrypted. ZFS, eCryptfs, bcachefs and\nnon-`/dev` sources (overlay, tmpfs, network) are could-not-tell.\n\nA data folder not created yet is measured at its nearest existing\nparent. Each probe has a 10 s timeout and a hidden window.\n\n`doctor-core.ts` is at its size cap, so the Bun version check moved to\n`doctor-bun-check.ts`, and the doctor test fakes moved to\n`packages/cli/test/helpers/doctor-fakes.ts`. The existing `runDoctor`\ntests inject a fixed \"encrypted\" probe, so none of them starts\nPowerShell, diskutil or lsblk.\n\n## Stated bounds\n\n- On Windows without admin rights, an unencrypted drive reads \"could not\ntell\"; run `doctor` as administrator for a firm answer.\n- Per-directory fscrypt on ext4 or f2fs is not detected; it reads as not\nencrypted.\n\n## Tests\n\n- `doctor-disk-encryption.test.ts`: 34 tests over every branch on all\nthree OSes through injected command results, plus one real probe on the\nhost.\n- All doctor tests: 290 pass. `preflight:fast` passed.\n- Real run on Windows, not elevated: `[warn] Disk encryption: could not\ntell for C: (Windows reports it only to an administrator) — run\nmanage-bde -status C: in an administrator terminal.`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T16:43:12+02:00",
+          "tree_id": "b691e25721fd8a5f99e597e791a708d577e6ff5f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5bb8929855f83ae3c1d38c29440d5505bd5a4495"
+        },
+        "date": 1797864857687,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 282.7151983500007,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 279.0453337000046,
             "unit": "ms"
           }
         ]
