@@ -296,7 +296,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 - Create: `packages/gateway/src/guard/guard-actions.ts`:
   - `GUARD_CONFIRM_TEXT = { "guard.reveal": "reveal to agents" } as const` (Task 10 adds `"guard.allow": "allow this commit"`)
   - `guardConfirmPlan(type: string): { kind: "text"; text: string } | undefined`
-  - `runGuardApproval(ctx: ServerCtx, clientId: string, action: { type: GuardActionType; payload: Record<string, unknown> }` where `GuardActionType = keyof typeof GUARD_CONFIRM_TEXT`, `): Promise<boolean>` builds a `ToolExecutor` exactly like the `egress.prune` approval in `ipc/server/dispatchers/share-rpcs.ts:~185-197`. Its consent channel is `bindConsentChannel(humanOnlyConsent(ctx.consentImpl, () => {}), clientId)` (`humanOnlyConsent` wraps a `ConsentCoordinator`; `bindConsentChannel` turns one into a `ConsentChannel`), and it returns `gate === "proceed"`.
+  - `runGuardApproval(ctx: ServerCtx, clientId: string, action: { type: GuardActionType; payload: Record<string, unknown> }): Promise<boolean>`, where `GuardActionType = keyof typeof GUARD_CONFIRM_TEXT`, builds a `ToolExecutor` exactly like the `egress.prune` approval in `ipc/server/dispatchers/share-rpcs.ts:~185-197`. Its consent channel is `bindConsentChannel(humanOnlyConsent(ctx.consentImpl, () => {}), clientId)` (`humanOnlyConsent` wraps a `ConsentCoordinator`; `bindConsentChannel` turns one into a `ConsentChannel`), and it returns `gate === "proceed"`.
 - Modify: `packages/gateway/src/ipc/guard-rpc.ts`. Add `guard.reveal` `{ itemId: string; forMs?: number }`:
   - `forMs` defaults to 3,600,000 and is capped at 86,400,000;
   - `ERR_GUARD_UNKNOWN_ITEM` if the item does not exist;
