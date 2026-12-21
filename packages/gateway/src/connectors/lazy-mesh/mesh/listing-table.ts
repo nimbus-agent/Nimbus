@@ -129,6 +129,28 @@ export interface FirstPartyListingEntry {
   ensure(): Promise<void>;
 }
 
+/** The services whose server runs on a mesh slot of its own, outside the per-service table above. */
+const OWN_SLOT_SERVICES: ReadonlySet<string> = new Set([
+  "mendeley",
+  "workday",
+  "zoom",
+  "hubspot",
+  "miro",
+  "canva",
+  "figma",
+  "salesforce",
+]);
+
+/**
+ * Whether `service` may run inside the phase 3 bundle: every service that has no slot of its own.
+ * The bundle (`buildPhase3Servers`) holds more services than {@link PHASE3_LISTING_ADDERS} lists, so
+ * the listing table cannot answer this; a service outside the bundle that is matched here only costs
+ * a needless respawn.
+ */
+export function isPhase3BundleService(service: string): boolean {
+  return !Object.hasOwn(WAVE2_LISTING, service) && !OWN_SLOT_SERVICES.has(service);
+}
+
 /**
  * The explicit listing map: the phase-3 services on the phase-3 bundle (`PHASE3_LISTING_ADDERS`) (today's spawner probe)
  * and each per-service-slot service (`WAVE2_LISTING`) on its own slot. Each `ensure` calls the mesh's own `ensure*Running`
