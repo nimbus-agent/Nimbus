@@ -241,11 +241,22 @@
       }
     },
     "azure": {
-      "reaches": "az CLI to management.azure.com; login.microsoftonline.com for tokens.",
-      "decision": "Both are declared. az webapp and az aks nodepool are ARM calls. az telemetry to other hosts is out of process and does not fail the command. Not run against a live tenant. Connectors 0.8.0 (D-X PR1): azure_aks_node_pool_get runs az aks nodepool show, an ARM call to management.azure.com; no new host. \"count\" is a field name in that read's projection list (AKS_NODE_POOL_KEYS), not a command.",
+      "reaches": "az CLI to management.azure.com; login.microsoftonline.com for tokens; the cost tools call the ARM REST API at management.azure.com over HTTPS.",
+      "decision": "Both are declared. az webapp and az aks nodepool are ARM calls. az telemetry to other hosts is out of process and does not fail the command. Not run against a live tenant. Connectors 0.8.0 (D-X PR1): azure_aks_node_pool_get runs az aks nodepool show, an ARM call to management.azure.com; no new host. \"count\" is a field name in that read's projection list (AKS_NODE_POOL_KEYS), not a command. Connectors 0.29.0: the cost tools (azure_cost_list, the budget and Advisor tools) call the ARM REST API at management.azure.com over HTTPS, with a token from the service principal at login.microsoftonline.com (or from az account get-access-token); no new host. Of the new words the audit reads as commands, only az account (az account get-access-token, the token fallback, a fixed argv with no caller value) is one; category, departments and providers are ARM scope and path words in the cost tools.",
       "covers": {
         "env": [],
-        "cli": ["aks", "az", "az aks", "az webapp", "count", "webapp"],
+        "cli": [
+          "aks",
+          "az",
+          "az account",
+          "az aks",
+          "az webapp",
+          "category",
+          "count",
+          "departments",
+          "providers",
+          "webapp"
+        ],
         "dynamicUrls": []
       }
     },

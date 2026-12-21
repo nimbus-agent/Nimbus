@@ -256,6 +256,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     "aws_budget_delete",
     "aws_cost_anomaly_monitor_delete",
     "aws_cost_anomaly_subscription_delete",
+    "azure_budget_delete",
   ];
 
   test.each(IRREVERSIBLE)("%s is declared irreversible, with a reason", (toolId) => {
@@ -265,7 +266,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the seventeen reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts)", () => {
+  test("the table holds exactly the twenty-one reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
@@ -279,6 +280,10 @@ describe("reversibility: the irreversible rows and the default", () => {
       "aws_ec2_instance_start",
       "aws_ec2_instance_stop",
       "aws_ecs_service_update",
+      "azure_advisor_recommendation_dismiss",
+      "azure_advisor_recommendation_postpone",
+      "azure_advisor_recommendation_reactivate",
+      "azure_budget_update",
       "flagsmith_feature_state_set",
       "gitguardian_incident_set_status",
       "launchdarkly_flag_toggle",

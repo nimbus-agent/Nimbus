@@ -17,6 +17,9 @@
  * reached by reflection, are outside the scan (see the helper's module comment).
  */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
 import {
   CONNECTOR_CODE_EXECUTION_TOOL_IDS,
@@ -35,6 +38,19 @@ import {
 const SCAN = scanProcessSpawningConnectors(
   readConnectorPackageSources(installedConnectorsPackageRoot()),
 );
+
+/**
+ * The Azure reads of connectors 0.29.0 that call the ARM REST API over HTTPS rather than `az`. They are
+ * reviewed reads (so a before-state read and a share replay may use them), unlike every other read of
+ * the four `az` / `gcloud` connectors.
+ */
+const AZURE_REST_READS = [
+  "azure_advisor_cost_recommendation_list",
+  "azure_advisor_recommendation_get",
+  "azure_budget_get",
+  "azure_budget_list",
+  "azure_cost_list",
+] as const;
 
 /**
  * The review: every connector whose source can start a process, and each of its READ tools that
@@ -73,8 +89,8 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
     why: "fixed `aws` subcommands; the caller values (`--cluster`, `--services`, `--instance-ids`, `--function-name`) are flag values, the instance id additionally matching `^i-[0-9a-f]{8,17}$` and the function a Lambda name or function ARN (`awsCliArg`, so no `file://` or `@=` value) (aws → native .exe). Connectors 0.28.0 cost reads (`aws ce`, `aws budgets`, `aws cost-optimization-hub`): a budget name, a monitor ARN (matching the `anomalymonitor` ARN form), a page cursor and the status/type enums are flag values through `awsCliArg`; group-by keys, service names, resource types, regions and account ids go into a JSON document the connector writes to a scratch file it names itself, never into argv",
   },
   azure: {
-    reads: [],
-    why: "its reads invoke `az`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (azure_app_service_list, unguarded subscriptionId/resourceGroup), so all reads are refused as code execution",
+    reads: [...AZURE_REST_READS],
+    why: "its original reads invoke `az`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (azure_app_service_list, unguarded subscriptionId/resourceGroup), so those are refused as code execution. Connectors 0.29.0 cost reads (reviewed 2026-12-21): the five ARM REST reads below send their values as an encoded URL path (`encodedPath`, each segment `encodeURIComponent`-encoded after a per-value schema) and a JSON body to management.azure.com over HTTPS; the only process the cost tools start is `az account get-access-token` with a fixed argv and no caller value (`arm.ts` `defaultAzToken`), checked by the test `the Azure cost reads never put a caller value into an argv`",
   },
   bigquery: {
     reads: ["bigquery_get", "bigquery_list", "bigquery_search"],
@@ -201,16 +217,51 @@ describe("I26 code-execution sync guard — the installed connectors package", (
     // argv change inside one cannot silently reopen the vector.
     const stillAnswerable: string[] = [];
     for (const id of CMD_WRAPPER_CONNECTORS) {
-      expect(REVIEWED_PROCESS_CONNECTORS[id]?.reads, id).toEqual([]);
+      expect(REVIEWED_PROCESS_CONNECTORS[id]?.reads, id).toEqual(
+        id === "azure" ? [...AZURE_REST_READS] : [],
+      );
       const derived = SCAN.connectors.find((c) => c.id === id);
       expect(derived, `${id} is no longer process-capable in the census`).toBeDefined();
       for (const tool of derived?.toolIds ?? []) {
-        if (verdict(id, tool) === "reviewed read" || verdict(id, tool) === "UNCLASSIFIED") {
+        const restRead = id === "azure" && (AZURE_REST_READS as readonly string[]).includes(tool);
+        if (
+          !restRead &&
+          (verdict(id, tool) === "reviewed read" || verdict(id, tool) === "UNCLASSIFIED")
+        ) {
           stillAnswerable.push(`${id}: ${tool} (${verdict(id, tool)})`);
         }
       }
     }
     expect(stillAnswerable).toEqual([]);
+  });
+
+  test("the Azure cost reads never put a caller value into an argv", () => {
+    // `az` is a `.cmd` wrapper on Windows: a value in its argv could escape its slot. The five REST
+    // reads are exempt from the refusal only while no code of theirs starts a process with a value.
+    // The scanned modules build and send the REST calls and never import the process helpers; the one
+    // process they cause is `arm.ts`'s token request, whose argv is all literals.
+    const dir = join(installedConnectorsPackageRoot(), "connectors", "azure", "src");
+    const read = (f: string) => stripComments(readFileSync(join(dir, f), "utf8"));
+    for (const f of [
+      "cost-tools.ts",
+      "advisor.ts",
+      "budgets.ts",
+      "cost-query.ts",
+      "arm-paths.ts",
+    ]) {
+      expect(read(f), f).not.toMatch(/run-cli-json|runCli|azJson|Bun\.spawn|child_process|spawn\(/);
+    }
+    const arm = read("arm.ts");
+    expect(arm.match(/runCliJsonThrowing\(/g)?.length).toBe(1); // the one token call
+    const call = /return runCliJsonThrowing\(\s*\[([^\]]*)\]/.exec(arm)?.[1] ?? "";
+    // Every element of the argv is a string literal: nothing a caller chooses.
+    expect(
+      call
+        .split(",")
+        .map((x) => x.trim())
+        .filter((x) => x !== ""),
+    ).toSatisfy((xs: string[]) => xs.every((x) => /^"[A-Za-z0-9:./ -]*"$/.test(x)));
+    expect(call).toContain('"get-access-token"');
   });
 
   test("no code-executing tool is read-only to share replay, the other door a caller names tools through", () => {

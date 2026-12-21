@@ -110,9 +110,9 @@ const REFUSED_BEFORE_A1: readonly string[] = [
 ];
 
 describe("connector write rows", () => {
-  test("158 rows, unique tool ids", () => {
-    expect(CONNECTOR_WRITE_ROWS).toHaveLength(158);
-    expect(new Set(CONNECTOR_WRITE_ROWS.map((r) => r.toolId)).size).toBe(158);
+  test("164 rows, unique tool ids", () => {
+    expect(CONNECTOR_WRITE_ROWS).toHaveLength(164);
+    expect(new Set(CONNECTOR_WRITE_ROWS.map((r) => r.toolId)).size).toBe(164);
   });
 
   test("every row's action type is in the HITL frozen set", () => {
@@ -286,7 +286,7 @@ describe("connectors 0.4.0 writes (B-X)", () => {
 });
 
 /** Wave-3 rows: 25, 36 with 0.6.0's 11 writes, 37 with 0.21.0's init, 40 with 0.22.0's flags, 44 with 0.25.0's triages, 45 with 0.28.0's AWS tag update. */
-const WAVE3_COUNT = 45;
+const WAVE3_COUNT = 48;
 
 /**
  * The 11 writes `@nimbus-dev/connectors` 0.6.0 added (Phase 9.7 C1), spelled out with the

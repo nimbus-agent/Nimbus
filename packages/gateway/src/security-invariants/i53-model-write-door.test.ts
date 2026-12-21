@@ -36,7 +36,7 @@ describe("I53 — a first-party connector write reaches the model only through t
   test("D0a: every Wave 4 write on every door reaches dispatch only after an exact type-to-confirm match at the executor gate", async () => {
     const { NO_POLICY_OVERLAY, ToolExecutor } = await import("../engine/executor.ts");
     const wave4 = CONNECTOR_WRITE_ROWS.filter((r) => r.wave === 4);
-    expect(wave4).toHaveLength(61);
+    expect(wave4).toHaveLength(64);
     const failures: string[] = [];
     for (const row of wave4) {
       const input = confirmableInput(row);
@@ -126,7 +126,7 @@ describe("I53 — a first-party connector write reaches the model only through t
     const { NO_POLICY_OVERLAY, ToolExecutor } = await import("../engine/executor.ts");
     const { createConnectorDispatcher } = await import("../connectors/registry.ts");
     const wave4 = CONNECTOR_WRITE_ROWS.filter((r) => r.wave === 4 && r.transport === "mesh");
-    expect(wave4).toHaveLength(53);
+    expect(wave4).toHaveLength(56);
     const failures: string[] = [];
     for (const row of wave4) {
       const input = confirmableInput(row);
@@ -214,7 +214,7 @@ describe("I53 — a first-party connector write reaches the model only through t
     // since D2 the rows that stay owner-only: Terraform destroy, Pulumi, the change-set discard and
     // (OR-S4-DRIFT) the accept-drift apply (D3a took the Kubernetes apply off the list: it is offered while a pair is approved),
     // since the Phase 9.7 close (OR-97-1) the four az/gcloud-read cloud rows and the pod delete, the 0.21.0 init and the 0.28.0 AWS cost creates.
-    expect(MODEL_NEVER_OFFERED_TOOL_IDS.size).toBe(21);
+    expect(MODEL_NEVER_OFFERED_TOOL_IDS.size).toBe(22);
     expect(MODEL_NEVER_OFFERED_TOOL_IDS.has("gcp_cloud_run_deploy")).toBe(true);
     expect(MODEL_NEVER_OFFERED_TOOL_IDS.has("bitbucket_pr_merge")).toBe(true);
     for (const r of CONNECTOR_WRITE_ROWS) {
@@ -247,7 +247,7 @@ describe("I53 — a first-party connector write reaches the model only through t
     // mobile-release writes (D3b) through a before-state, the Kubernetes apply (D3a) through a
     // prepare step and the Kubernetes restart and scale (D3c) through a before-state, and the six
     // 0.28.0 AWS cost updates and deletes through a before-state; the destroy is bound but never offered.
-    expect(offeredWave4).toHaveLength(48);
+    expect(offeredWave4).toHaveLength(50);
     expect(offeredWave4.filter((r) => r.bound !== undefined).map((r) => r.toolId)).toEqual([
       "github_file_commit",
       "gitlab_commit_create",
