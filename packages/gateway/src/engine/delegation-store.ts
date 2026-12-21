@@ -76,17 +76,23 @@ export class DelegationStore implements DelegationReader {
    */
   revokeAll(nowMs = Date.now()): number {
     return this.db.transaction(() => {
-      const n =
-        this.db
-          .query<{ n: number }, []>(
-            `SELECT COUNT(*) AS n FROM hitl_delegations WHERE revoked_at IS NULL`,
-          )
-          .get()?.n ?? 0;
+      const n = this.countUnrevoked();
       dbRun(this.db, `UPDATE hitl_delegations SET revoked_at = ? WHERE revoked_at IS NULL`, [
         nowMs,
       ]);
       return n;
     })();
+  }
+
+  /** Not-yet-revoked delegations, expired ones included: what `revokeAll` would revoke (read-only). */
+  countUnrevoked(): number {
+    return (
+      this.db
+        .query<{ n: number }, []>(
+          `SELECT COUNT(*) AS n FROM hitl_delegations WHERE revoked_at IS NULL`,
+        )
+        .get()?.n ?? 0
+    );
   }
 
   /** Live-checked: is `peerId` an active, in-scope, unexpired delegate for this action? (I20 input) */
