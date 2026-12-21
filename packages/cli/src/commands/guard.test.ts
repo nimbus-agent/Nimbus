@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { type GuardClient, renderGuardStatus, runGuardWithClient } from "./guard.ts";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { type GuardClient, renderGuardStatus, runGuard, runGuardWithClient } from "./guard.ts";
 
 const STATUS = {
   builtAt: Date.UTC(2026, 11, 21),
@@ -105,4 +105,91 @@ test("a rebuild that stopped early says so and exits non-zero", async () => {
   expect(await runGuardWithClient(["rebuild"], f.client, o.io)).toBe(1);
   expect(o.err.join("")).toContain("Rebuild stopped early; fingerprints are out of date.");
   expect(o.out.join("")).not.toContain("Rebuilt fingerprints");
+});
+
+test("an unknown flag or a missing subcommand prints usage and exits 2", async () => {
+  for (const argv of [["status", "--yaml"], []]) {
+    const f = fake({});
+    const o = io();
+    expect(await runGuardWithClient(argv, f.client, o.io)).toBe(2);
+    expect(f.calls).toEqual([]);
+  }
+});
+
+test("status text says none for no own domains and 0 for a kind the gateway left out", () => {
+  const text = renderGuardStatus({
+    ...STATUS,
+    ownDomains: [],
+    fingerprints: { email: 1 } as never,
+  });
+  expect(text).toContain("Own domains: none");
+  expect(text).toContain("phone: 0");
+  expect(text).toContain("Fingerprints built: 2026-12-21T00:00:00.000Z");
+});
+
+test("rebuild --json prints the done document and no progress lines", async () => {
+  const done = { jobId: "j1", items: 2, marked: 1, durationMs: 5 };
+  const f = fake({
+    "session.declareKind": () => ({}),
+    "guard.rebuild": () => {
+      queueMicrotask(() => f.emit("guard.rebuildProgress", { jobId: "j1", done: 1, total: 2 }));
+      queueMicrotask(() => f.emit("guard.rebuildDone", done));
+      return { jobId: "j1" };
+    },
+  });
+  const o = io();
+  expect(await runGuardWithClient(["rebuild", "--json"], f.client, o.io)).toBe(0);
+  expect(JSON.parse(o.out.join(""))).toEqual(done);
+});
+
+test("rebuild --json that stopped early prints the document and the warning, exit 1", async () => {
+  const done = { jobId: "j1", items: 1, marked: 0, complete: false, durationMs: 1 };
+  const f = fake({
+    "session.declareKind": () => ({}),
+    "guard.rebuild": () => {
+      queueMicrotask(() => f.emit("guard.rebuildDone", done));
+      return { jobId: "j1" };
+    },
+  });
+  const o = io();
+  expect(await runGuardWithClient(["rebuild", "--json"], f.client, o.io)).toBe(1);
+  expect(JSON.parse(o.out.join(""))).toEqual(done);
+  expect(o.err.join("")).toContain("Rebuild stopped early");
+});
+
+describe("runGuard", () => {
+  let saved: typeof process.exitCode;
+  beforeEach(() => {
+    saved = process.exitCode;
+    process.exitCode = 0;
+  });
+  afterEach(() => {
+    process.exitCode = saved;
+  });
+
+  test("runs on the injected connection and leaves the exit code alone on success", async () => {
+    const f = fake({ "session.declareKind": () => ({}), "guard.status": () => STATUS });
+    const o = io();
+    await runGuard(["status"], { withIpc: (fn) => fn(f.client), io: o.io });
+    expect(o.out.join("")).toContain("Own domains: acme.io, acme.dev");
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("a non-zero code becomes the exit code", async () => {
+    const o = io();
+    await runGuard(["nope"], { withIpc: (fn) => fn(fake({}).client), io: o.io });
+    expect(process.exitCode).toBe(2);
+  });
+
+  test("a failure to reach the gateway is printed and exits 1", async () => {
+    for (const thrown of [new Error("gateway is not running"), "plain"]) {
+      process.exitCode = 0;
+      const o = io();
+      await runGuard(["status"], { withIpc: () => Promise.reject(thrown), io: o.io });
+      expect(o.err.join("")).toContain(
+        `nimbus guard: ${thrown instanceof Error ? thrown.message : thrown}`,
+      );
+      expect(process.exitCode).toBe(1);
+    }
+  });
 });

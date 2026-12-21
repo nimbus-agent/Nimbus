@@ -105,13 +105,19 @@ export async function runGuardWithClient(
   return 0;
 }
 
-export async function runGuard(argv: string[]): Promise<void> {
-  const io: GuardIo = {
+export interface GuardDeps {
+  readonly withIpc?: <T>(fn: (c: GuardClient) => Promise<T>) => Promise<T>;
+  readonly io?: GuardIo;
+}
+
+export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<void> {
+  const io: GuardIo = deps.io ?? {
     out: (s) => process.stdout.write(s),
     err: (s) => process.stderr.write(s),
   };
+  const withIpc = deps.withIpc ?? withGatewayIpc;
   try {
-    const code = await withGatewayIpc((c) => runGuardWithClient(argv, c, io));
+    const code = await withIpc((c) => runGuardWithClient(argv, c, io));
     if (code !== 0) process.exitCode = code;
   } catch (e) {
     io.err(`nimbus guard: ${e instanceof Error ? e.message : String(e)}\n`);
