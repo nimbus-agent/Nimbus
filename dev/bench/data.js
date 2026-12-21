@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797864864019,
+  "lastUpdate": 1797865442013,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "114cf699561212493feb171d1873f36add7a0b0e",
-          "message": "fix(release): build the rpm with rpmbuild so the apt and dnf repo can publish again (#1845)\n\napt and dnf users have been stuck on 9.2.1 since 2026-10-18. Every\n`Publish Linux repo` run since has failed at `git push`, because the\n`.rpm` grew past the 100 MiB GitHub allows for one file in\n`nimbus-agent/linux-repo`. Nothing reported it, since the Release and\nits smoke test read the release assets, not that repository.\n\n## The fix\n\nThe `.rpm` now comes from `rpmbuild`, with zstd level 19 and a 128 MiB\nwindow. The gateway and the CLI each embed the Bun runtime, and only a\nwindow that wide sees the second copy as a repeat of the first.\n\nSizes on the published v10.14.0 binaries, against the 100 MiB limit:\n\n| Build | Size |\n|---|---|\n| `nfpm` gzip, as shipped | 117.9 MiB |\n| `nfpm` xz | 100.9 MiB |\n| `nfpm` zstd 19 | 99.0 MiB |\n| `rpmbuild` zstd 19 | 89.4 MiB |\n| `rpmbuild` xz 9 | 81.4 MiB |\n| `rpmbuild` zstd 19 with the 128 MiB window | **48.5 MiB** |\n\n`nfpm` offers no window setting, which is why it goes. The `rpm` package\nnow comes from Ubuntu's archive in place of a checksum-pinned `nfpm`\ndownload.\n\n## Also in this PR\n\n- **Failure alert:** a failed publish now opens an issue titled \"The apt\nand dnf repo is not publishing\", comments on it while the failure lasts,\nand closes it on the next success.\n- **Release check:** the release job extracts the `.rpm` and compares\nthe gateway and CLI byte for byte with the bundle, so a stripped or\nunreadable package stops there.\n- **Existing bug:** the packager exited 0 when the build tool reported\nsuccess and wrote no package. It now fails.\n\n## Proof\n\nThe branch's packager built a real package in Linux Docker from the\npublished v10.14.0 binaries.\n\n- **`createrepo_c` and `dnf install` on Rocky 8, Rocky 9 and Fedora\n44:** bubblewrap was pulled in, `nimbus --version` printed 10.14.0, and\n`rpm -V` was clean. `createrepo_c` here is each distro's own build.\n- **Direct `rpm -i` on an earlier build with the same payload setting:**\nRocky 8, Rocky 9, Fedora 44 and openSUSE Leap 15.6, oldest `rpm` 4.14.3,\nwith file hashes matching.\n- **`rpm -qi`, `-qR` and `-qlv`:** bubblewrap is the only package\ndependency, and every file is root-owned at the same path and mode as\nbefore.\n- **Tests and gates:** the 41 packager and spec tests pass on Linux, and\n`preflight:fast` passes.\n\n**Not proved until the next release:** the Release workflow's own run of\nthis step, the `git push` to `linux-repo`, and an install from the real\nsigned repo. The issue-opening job has not run either. This is confirmed\nby reading what `linux-repo` serves after the next release, which this\n`fix:` title will cut.\n\n## What this costs\n\n- **Older distros:** the package now needs rpm 4.14 or later, which\nrules out RHEL 7 and CentOS 7. Both are past end of life.\n- **Memory to install:** decompressing the payload can use about 128\nMiB.\n- **Release time:** the `.rpm` takes about a minute to compress, up from\nseconds.\n\n## Left alone\n\n- **`.deb`:** it stays at 89.4 MiB, because `dpkg-deb` has no window\noption. It has been flat since v10.0.0, but the step before that added\n15 MiB, so one more like it would put it over the limit. The new alert\nwould report that.\n- **`linux-repo` history:** the repository is 14.6 GB against GitHub's\nrecommended 1 GB for a Pages source, since every release commits its\npackages to Git. This PR does not touch it. Rewriting that history is\nthe owner's call.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Linux installer packages can now be built as `.deb`, tarball, or\nAppImage by default, with RPM packages available using the RPM option.\n* Linux repository publishing failures are tracked in an issue, which is\nupdated while publishing remains unsuccessful and closed after a\nsuccessful publish.\n* **Improvements**\n* RPM builds require the system RPM build tool and verify that the\npackaged gateway and CLI match the staged binaries.\n* If Linux repository publishing fails, apt and dnf users remain on the\nlast successfully published version until a later publish succeeds.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-01T11:21:29+02:00",
-          "tree_id": "29a2f0c6a53e8742e3d1feb97ba80bc81928a905",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/114cf699561212493feb171d1873f36add7a0b0e"
-        },
-        "date": 1793525373151,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 217.7193891000019,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 217.54524605000006,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 279.0453337000046,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a6f7846ba0315095df2af80158547e15cc8ddd4",
+          "message": "test(filesystem): a deleted git worktree's symbols are pruned with its directory (#2469)\n\n## What\n\nThe editor reported two stale-index cases:\n- On 2026-12-14, a deleted file's item stayed in the index, so the\nsecret scan, which reads index excerpts, still found it.\n- On 2026-12-15, 40 of 50 *Related* items were copies under removed git\nworktrees.\n\nBoth are `code_symbol` items, and the 2026-12-21 prune on `main` already\nremoves them, so a release fixes both. Its tests covered a deleted file\nand a newly excluded directory, but not a removed directory. This PR\nadds that case: a nested worktree directory, `.git` file included, is\ndeleted, and the next complete walk drops its rows. The new test passed\non its first run, which confirms `main` already handles it.\n\n## Not covered (unchanged)\n\n`media_image` / `media_av` items (keyed by absolute path) and\n`dependency` items (from a `package.json`) are still not pruned when\ntheir file goes. Neither was among the cases we hit.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T14:56:11Z",
+          "tree_id": "809c31be4b5c2b1b0798cd4debf06df472315cbd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1a6f7846ba0315095df2af80158547e15cc8ddd4"
+        },
+        "date": 1797865435775,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 216.72080380000224,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 213.42990080000126,
             "unit": "ms"
           }
         ]
