@@ -5,16 +5,16 @@ import { ensureGuardSalt, GUARD_FINGERPRINT_SALT } from "./guard-salt.ts";
 
 function fakeVault(failSet = false): {
   vault: NimbusVault;
-  sets: number;
+  counts: { sets: number };
   store: Map<string, string>;
 } {
   const store = new Map<string, string>();
-  const state = { vault: {} as NimbusVault, sets: 0, store };
-  state.vault = {
+  const counts = { sets: 0 };
+  const vault: NimbusVault = {
     get: async (k) => store.get(k) ?? null,
     set: async (k, v) => {
       if (failSet) throw new Error("vault down");
-      state.sets += 1;
+      counts.sets += 1;
       store.set(k, v);
     },
     delete: async (k) => {
@@ -22,7 +22,7 @@ function fakeVault(failSet = false): {
     },
     listKeys: async () => [...store.keys()],
   };
-  return state;
+  return { vault, counts, store };
 }
 
 test("a missing salt is created once and then reused", async () => {
@@ -31,7 +31,7 @@ test("a missing salt is created once and then reused", async () => {
   const b = await ensureGuardSalt(f.vault);
   expect(a.length).toBe(32);
   expect(b).toEqual(a);
-  expect(f.sets).toBe(1);
+  expect(f.counts.sets).toBe(1);
 });
 
 test("an invalid stored salt is replaced", async () => {
