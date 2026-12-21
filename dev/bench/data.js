@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797832437548,
+  "lastUpdate": 1797835781221,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "98c20380509d47929ee3283d072754d95a253586",
-          "message": "chore: release main (#1837)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.11.2</summary>\n\n##\n[10.11.2](https://github.com/nimbus-agent/Nimbus/compare/v10.11.1...v10.11.2)\n(2026-10-31)\n\n\n### Bug Fixes\n\n* **connectors:** keep the port of a self-hosted connector's URL, and\ndeclare every host a connector calls\n([#1830](https://github.com/nimbus-agent/Nimbus/issues/1830))\n([eb9bc7e](https://github.com/nimbus-agent/Nimbus/commit/eb9bc7eb97897effe9d5629198e45794b7c1441f))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-31T12:52:50Z",
-          "tree_id": "34435a0a4157309a0ec628ac9ae0da65efd65fe1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/98c20380509d47929ee3283d072754d95a253586"
-        },
-        "date": 1793451672530,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 209.47120090000425,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 221.0175490000005,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 253.40594190000155,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6de067ecc25c0677de3178d02a32ad19bd162746",
+          "message": "feat(filesystem): prune stale code_symbol rows per root (#2457)\n\nPhase 12, Wave 3.5 row \"Prune stale `code_symbol` rows\". Filesystem v2\nnever removed a `code_symbol` row for a deleted or renamed file, or for\na renamed export. `nimbus why` and the security scan's line attribution\nread those rows, so they could cite code that no longer exists.\n\n## What changed\nThis mirrors the `code_import` prune from slice 6. Both halves are per\nroot, narrowed to the `sym:<rootKey>:` prefix, and matched on the row's\nmetadata `file`, not a bare id prefix, so `a.ts` can never sweep a file\nnamed `a.ts:b.ts`:\n\n- **A file the pass re-reads** keeps exactly the symbols it exports now:\n`replaceItemSet` with `metadataIn` on its `file`. A renamed or removed\nexport drops out, and so do the rows of a file that now exports nothing.\n- **After a complete walk**, the root's rows whose `file` the walk no\nlonger lists are deleted: `metadataNotIn` over the walked files. This\nremoves deleted, renamed and newly excluded files.\n- `replaceItemSet` now narrows by id prefix in its SQL query, so each\nper-file prune loads only that file's rows.\n- **When nothing is pruned:**\n- an unreadable directory, reported by a new `CodeWalkStatus` on\n`listCodeFiles`, skips the root-wide sweep (a re-read file is still\nreplaced) and logs a warning;\n- a missing root, or one removed from config, is never walked, so it\nloses nothing;\n  - a file that failed to read is still listed, so it keeps its rows.\n- `REPLACE_ITEM_SET_TYPES` now lists `filesystem: [\"code_import\",\n\"code_symbol\"]`.\n- The sync result's `itemsDeleted` now includes symbol deletions.\n\n**Moved:**\n- The symbol pass leaves `filesystem-v2-sync.ts`, which was at its\nfile-size baseline, for a new `filesystem-v2-symbols.ts`.\n`filesystem-v2-sync.ts` drops from 911 to 742 lines, and the baseline\nwas lowered to match.\n- `excerptWithStartLine` moves to `filesystem-v2-code-files.ts`.\n- The git blame helpers stay in `filesystem-v2-sync.ts`, so the D25\n`Bun.spawn` allow-list is unchanged. They reach the pass as an injected\ncallback, which also avoids a circular import.\n- The S9382 entry in `sonarqube-rule-tuning.md` follows the moved\n`NOSONAR`.\n\n**Not changed:** `docs/structure-audit/index-lane-census.json`. It is a\nreport and the gate recomputes it, so it was not regenerated. It already\ndrifted before this PR, after slices 7–8.\n\n## Tests\nNew `filesystem-v2-symbols-prune.test.ts`, 8 tests:\n- a deleted file;\n- a renamed export;\n- a file that now exports nothing;\n- a newly excluded directory;\n- per-root isolation;\n- a root dropped from config;\n- `listCodeFiles` reporting an unreadable directory;\n- an incomplete walk deleting nothing.\n\nTo check the tests can fail, I switched off each half of the prune in\nturn: 3 tests failed without the walk prune, and 2 without the per-file\nreplace.\n\n## Checks\n- `preflight:fast` passes.\n- The connectors, index, agents, egress, sync and security suites pass:\n15,603 tests, 0 failures.\n\n**Stated bounds:**\n- The first 120 files of a root are the index, so a file pushed past the\n120th by new files leaves it.\n- Blame rows of a deleted file are not removed.\n\nNo schema change, no new invariant, no IPC method.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Filesystem indexing now removes symbols for deleted files and exports,\nwhile preserving existing symbols when a directory can’t be read.\n* Changed files are re-indexed, and cleanup is limited to the relevant\nfilesystem root.\n* Files in newly excluded directories and roots removed from\nconfiguration are cleaned up when a complete indexing pass allows it.\nIncomplete walks retain symbols for files that may not have been found.\n* **Documentation**\n* Updated filesystem indexing guidance and roadmap notes to reflect\nsymbol cleanup behavior and its limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T06:42:01Z",
+          "tree_id": "04520ccee64afdf80727b0e800792fe8f7175910",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6de067ecc25c0677de3178d02a32ad19bd162746"
+        },
+        "date": 1797835774482,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 199.66961554999708,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.95470154999967,
             "unit": "ms"
           }
         ]
