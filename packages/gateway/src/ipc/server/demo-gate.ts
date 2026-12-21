@@ -41,6 +41,10 @@ const DEMO_REFUSED_METHODS: ReadonlySet<string> = new Set([
   "items.fetch",
   // A security triage changes a real finding in a real scanner (Phase 12 slice 5); the executor is never bound here either.
   "security.triage",
+  // `nimbus panic` rotates keys and empties stores; a demo root has nothing to close (`panic.plan` stays a read).
+  "panic.run",
+  // `nimbus team revoke-peer` revokes grants and removes a pairing; its peer-side twin of panic.run.
+  "team.revokePeer",
 ]);
 
 /** The refusal for `method` on a demo-rooted gateway, or `undefined` when it may proceed. */

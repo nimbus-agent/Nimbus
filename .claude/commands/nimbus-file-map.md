@@ -415,6 +415,24 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
+## `nimbus panic` (Phase 12 Wave 5)
+
+| File | Purpose |
+|---|---|
+| `packages/gateway/src/panic/panic-run.ts` | `runPanic` — the fixed step order, revoke first then audit (`panic.<step>`, `panic.run`), `panicAuditFor` |
+| `packages/gateway/src/panic/panic-steps.ts` | `buildPanicSteps` — the eight steps and their restore lines |
+| `packages/gateway/src/panic/panic-inventory.ts` | `buildPanicInventory` (the `panic.plan` card, read-only), `PANIC_HTTP_BEARER_KEYS`, `peerFingerprint` |
+| `packages/gateway/src/panic/panic-keys.ts` | Identity-key and signing-key rotation |
+| `packages/gateway/src/panic/panic-rotation-table.ts` | Verified provider rotate-at pages, generic text otherwise |
+| `packages/gateway/src/panic/panic-latch.ts` (+ `platform/assemble/panic-latch-boot.ts`) | `PanicLatch` — the one in-memory latch LAN, mDNS, ChatOps and the outbound LAN client obey |
+| `packages/gateway/src/ipc/panic-rpc.ts` (+ `ipc/server/dispatchers/panic-rpcs.ts`) | `panic.plan` / `panic.run` (owner-write kinds, single-flight) and the `team.revokePeer` route |
+| `packages/gateway/src/ipc/team-revoke-peer-rpc.ts` | `team.revokePeer` — one peer's grants, team-vault grants, delegations and pairing, one transaction |
+| `packages/gateway/src/ipc/policy-freeze-rpc.ts` (+ `index/policy-freeze-v118-sql.ts`) | `policy.freeze` — V118 `policy_anchor_pin.frozen` |
+| `packages/cli/src/commands/{panic,panic-render}.ts` | `nimbus panic [--plan] [--json] [--out <file> [--force]] [--yes]` |
+| `packages/cli/src/commands/team-revoke-peer.ts` | `nimbus team revoke-peer <fingerprint\|name> [--yes]` (routed by `team-entry.ts`) |
+| `packages/cli/src/commands/policy.ts` | `nimbus policy … freeze [--yes]` |
+| `packages/gateway/test/e2e/panic.e2e.test.ts` | Acceptance — real gateway + real CLI: plan equals run, doors closed, audit rows, no secret in output |
+
 ## Phase 6 — Team, Federation & Share
 
 | File | Purpose |

@@ -53,6 +53,7 @@ export const COMMAND_NAMES = [
   "notifications",
   "owners",
   "pack",
+  "panic",
   "people",
   "policy",
   "pre-mortem",

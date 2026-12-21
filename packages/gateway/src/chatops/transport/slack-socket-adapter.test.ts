@@ -288,6 +288,7 @@ describe("SlackSocketAdapter", () => {
       scheduleReconnect: (_ms, fn) => {
         scheduled++;
         fn();
+        return () => {};
       },
     });
     adapter.onMessage(async () => {});
@@ -311,6 +312,7 @@ describe("SlackSocketAdapter", () => {
       scheduleReconnect: (_ms, fn) => {
         scheduled++;
         fn();
+        return () => {};
       },
     });
     adapter.onMessage(async () => {});
@@ -319,6 +321,159 @@ describe("SlackSocketAdapter", () => {
     await Promise.resolve();
     expect(scheduled).toBe(1);
     expect(sockets).toHaveLength(2); // reconnected
+    await adapter.stop();
+  });
+
+  test("stop() cancels a pending reconnect: firing the timer afterwards opens no socket", async () => {
+    const sockets: FakeSocket[] = [];
+    const pending: { fn: () => void; cancelled: boolean }[] = [];
+    const adapter = new SlackSocketAdapter({
+      openSocket: async () => ({ url: "wss://x" }),
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      scheduleReconnect: (_ms, fn) => {
+        const entry = { fn, cancelled: false };
+        pending.push(entry);
+        return () => {
+          entry.cancelled = true;
+        };
+      },
+    });
+    adapter.onMessage(async () => {});
+    await adapter.start();
+    sockets[0]?.closeCb?.();
+    expect(pending).toHaveLength(1);
+    await adapter.stop();
+    expect(pending[0]?.cancelled).toBe(true);
+    // Even a timer that fires anyway (cancel raced it) must not resurrect the adapter.
+    pending[0]?.fn();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(sockets).toHaveLength(1);
+    expect(adapter.connected()).toBe(false);
+  });
+
+  test("stop() racing start(): a socket opened after stop() is never left open", async () => {
+    const sockets: FakeSocket[] = [];
+    let resolveOpen: ((v: { url: string }) => void) | undefined;
+    const adapter = new SlackSocketAdapter({
+      openSocket: () =>
+        new Promise((resolve) => {
+          resolveOpen = resolve;
+        }),
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+    });
+    const started = adapter.start();
+    await adapter.stop();
+    resolveOpen?.({ url: "wss://x" });
+    await started;
+    expect(adapter.connected()).toBe(false);
+    expect(sockets.every((s) => s.closed)).toBe(true);
+  });
+
+  test("an explicit start() after stop() still connects", async () => {
+    const sockets: FakeSocket[] = [];
+    const adapter = new SlackSocketAdapter({
+      openSocket: async () => ({ url: "wss://x" }),
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+    });
+    await adapter.start();
+    await adapter.stop();
+    await adapter.start();
+    expect(adapter.connected()).toBe(true);
+    expect(sockets).toHaveLength(2);
+    await adapter.stop();
+  });
+
+  test("a reconnect whose openSocket rejects is rescheduled and then connects", async () => {
+    const sockets: FakeSocket[] = [];
+    const pending: (() => void)[] = [];
+    let opens = 0;
+    const adapter = new SlackSocketAdapter({
+      openSocket: async () => {
+        opens++;
+        if (opens === 2) throw new Error("open failed");
+        return { url: "wss://x" };
+      },
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      scheduleReconnect: (_ms, fn) => {
+        pending.push(fn);
+        return () => {};
+      },
+    });
+    await adapter.start();
+    sockets[0]?.closeCb?.();
+    pending[0]?.(); // reconnect attempt 1: openSocket rejects
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(pending).toHaveLength(2); // the failure scheduled the next attempt
+    pending[1]?.();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(sockets).toHaveLength(2);
+    expect(adapter.connected()).toBe(true);
+    await adapter.stop();
+  });
+
+  test("a reconnect that rejects after stop() schedules nothing", async () => {
+    const sockets: FakeSocket[] = [];
+    const pending: (() => void)[] = [];
+    let rejectOpen: ((e: Error) => void) | undefined;
+    let opens = 0;
+    const adapter = new SlackSocketAdapter({
+      openSocket: () => {
+        opens++;
+        if (opens === 1) return Promise.resolve({ url: "wss://x" });
+        return new Promise((_res, rej) => {
+          rejectOpen = rej;
+        });
+      },
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      scheduleReconnect: (_ms, fn) => {
+        pending.push(fn);
+        return () => {};
+      },
+    });
+    await adapter.start();
+    sockets[0]?.closeCb?.();
+    pending[0]?.(); // attempt in flight
+    await adapter.stop();
+    rejectOpen?.(new Error("late failure"));
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(pending).toHaveLength(1);
+  });
+
+  test("an explicit start() over a live socket closes the earlier socket", async () => {
+    const sockets: FakeSocket[] = [];
+    const adapter = new SlackSocketAdapter({
+      openSocket: async () => ({ url: "wss://x" }),
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+    });
+    await adapter.start();
+    await adapter.start();
+    expect(sockets).toHaveLength(2);
+    expect(sockets[0]?.closed).toBe(true);
+    expect(sockets[1]?.closed).toBe(false);
     await adapter.stop();
   });
 });

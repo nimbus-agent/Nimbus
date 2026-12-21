@@ -17,6 +17,10 @@ import { LAN_PEER_PROTO_V95_SQL } from "../lan-peer-proto-v95-sql.ts";
 import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
 import { PERSON_HANDLES_V5_ALTER_SQL } from "../person-handles-v5-sql.ts";
 import { PERSON_LINKED_V4_ALTER_SQL } from "../person-linked-v4-sql.ts";
+import {
+  POLICY_FREEZE_V118_ALTER_SQL,
+  POLICY_FREEZE_V118_DESCRIPTION,
+} from "../policy-freeze-v118-sql.ts";
 import { USER_MCP_WRITE_V98_SQL } from "../user-mcp-write-v98-sql.ts";
 
 /**
@@ -198,5 +202,21 @@ export function migrateIndexedV15ToV16(db: Database, now: number): void {
     }
     dbExec(db, "PRAGMA user_version = 16");
     recordMigration(db, 16, "llm_models table + sync_state.context_window_tokens", now);
+  })();
+}
+
+/** V118 - `policy_anchor_pin.frozen` (Phase 12 Wave 5, `nimbus panic`'s policy freeze). Probe finalized first, as V110's is. */
+export function migrateIndexedV117ToV118(db: Database, now: number): void {
+  db.transaction(() => {
+    const probe = db.prepare("PRAGMA table_info(policy_anchor_pin)");
+    let present: boolean;
+    try {
+      present = (probe.all() as Array<{ name: string }>).some((r) => r.name === "frozen");
+    } finally {
+      probe.finalize();
+    }
+    if (!present) dbExec(db, POLICY_FREEZE_V118_ALTER_SQL);
+    dbExec(db, "PRAGMA user_version = 118");
+    recordMigration(db, 118, POLICY_FREEZE_V118_DESCRIPTION, now);
   })();
 }

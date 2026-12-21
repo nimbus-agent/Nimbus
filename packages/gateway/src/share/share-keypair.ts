@@ -1,6 +1,7 @@
+import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import nacl from "tweetnacl";
 import { decodeBase64, encodeBase64 } from "../util/base64.ts";
-import { ensureVaultEd25519Keypair } from "../util/ed25519.ts";
+import { ensureVaultEd25519Keypair, rotateVaultEd25519Keypair } from "../util/ed25519.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 /** Vault key for the share signing seed (base64, 32-byte Ed25519 seed). NEVER leaves the Vault. */
@@ -39,4 +40,25 @@ export async function signBytesWithShareKey(
   const kp = nacl.sign.keyPair.fromSeed(decodeBase64(privkeyB64));
   const sig = nacl.sign.detached(bytes, kp.secretKey);
   return { sigB64: encodeBase64(sig), pubkeyB64 };
+}
+
+/**
+ * Replace the share signing pair with a fresh one, whatever is stored (`nimbus panic`). Here, not in
+ * `panic/`, because D21 confines the `share.signing.privkey` literal to this file.
+ *
+ * Shares already sent carry their own public key and still verify, and a thief holding the old seed
+ * can still sign with it (stated bound); what rotation changes is the key the owner's future shares
+ * carry. `oldFingerprint` is `publisherKeyFingerprint` of the retired public key (the format signed
+ * workflow bundles show as their signer), so the owner can name it to recipients; `null` when no
+ * public key was stored.
+ */
+export async function rotateShareKeypair(
+  vault: NimbusVault,
+): Promise<{ oldFingerprint: string | null }> {
+  const { oldPubkeyB64 } = await rotateVaultEd25519Keypair(
+    vault,
+    SHARE_SIGNING_PRIVKEY,
+    SHARE_SIGNING_PUBKEY,
+  );
+  return { oldFingerprint: oldPubkeyB64 === null ? null : publisherKeyFingerprint(oldPubkeyB64) };
 }

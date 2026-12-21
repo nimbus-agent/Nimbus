@@ -263,8 +263,18 @@ const FORBIDDEN_OVER_LAN = new Set([
   // free/busy prompt: admitting it over the wire would let a paired peer approve its own request. The answering
   // method itself, `federation.freeBusy`, is admitted and goes through the gate in `federation/free-busy-gate.ts`.
   "scheduling",
-  "team", // team.auditMerged — local-only asker entrypoint (fans out federation.auditExport); not answerable over LAN
+  "team", // team.auditMerged (local-only asker; fans out federation.auditExport) and team.revokePeer (owner write); never over LAN
   "teamvault", // teamvault.put/delete/grant/revoke/list — secret + RBAC management, never over LAN
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `policy.freeze` stops this peer trusting
+  // a possibly stolen anchor, and `policy.trust`/`sign`/`refetch` decide which anchor is trusted: a
+  // paired peer (possibly the suspect laptop itself) must do none of them. Nothing dispatches
+  // `policy.*` over the LAN today (the LAN server answers federation methods only), so the forbid
+  // costs nothing and keeps a future LAN dispatcher from admitting them by default.
+  "policy",
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `panic.run` stops the LAN listener and
+  // rotates the identity key a paired peer (possibly the stolen laptop) authenticates with, and
+  // `panic.plan` names every peer and credential; the owner's CLI and desktop only.
+  "panic",
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

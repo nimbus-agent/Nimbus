@@ -13,6 +13,7 @@ import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
+import { freezePolicyAnchor } from "../../ipc/policy-freeze-rpc.ts";
 import type { PolicyRpcCtx } from "../../ipc/policy-rpc.ts";
 import { ensureAnchorKeypair } from "../../policy/anchor-keypair.ts";
 import { connectorAllowPredicate, partitionByAllowlist } from "../../policy/connector-allowlist.ts";
@@ -178,7 +179,22 @@ export function buildPolicyRpcCtx(deps: {
         },
         externalId,
       ),
+    // Owner-only (the kind check lives in ipc/policy-freeze-rpc.ts), LAN-refused, audited.
+    freeze: () => freezePolicyAnchor({ store: policyStore, db, nowMs: Date.now() }),
     // Local IPC socket is operator/owner-trusted (see ipc/server): treat local calls as the anchor.
     isAnchor: true,
   };
+}
+
+/**
+ * The policy IPC seams in one call, so they never drift apart: `policy.*` + `team.purge`
+ * (`policyRpcCtx`) and the store and gate `panic.run` rotates the policy anchor through
+ * (`panicPolicy`, `nimbus panic` step 8): the same instances the rest of the gateway enforces with.
+ */
+export function bindPolicyIpc(
+  ipcOpts: Parameters<typeof createIpcServer>[0],
+  deps: Parameters<typeof buildPolicyRpcCtx>[0],
+): void {
+  ipcOpts.policyRpcCtx = buildPolicyRpcCtx(deps);
+  ipcOpts.panicPolicy = { store: deps.policyStore, gate: deps.policyGate };
 }

@@ -59,7 +59,7 @@ import {
   itemPrimaryKey,
   upsertNimbusItemIntoItemTable,
 } from "./item-store.ts";
-import { insertLanPeer, type LanPeerInsert } from "./lan-peer-insert.ts";
+import * as lanPeers from "./lan-peer-insert.ts";
 import { type MigrationBackupOptions, runIndexedSchemaMigrations } from "./migrations/runner.ts";
 import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
@@ -295,7 +295,7 @@ export interface LanPeerRow {
   proto_version: number;
 }
 
-export const CURRENT_SCHEMA_VERSION = 117;
+export const CURRENT_SCHEMA_VERSION = 118;
 
 // `role_pack_card_dismissed`: the desktop's "Try a role pack" card, set once when an upgraded user
 // dismisses it so it never returns (role packs P5).
@@ -944,8 +944,8 @@ export class LocalIndex {
     return this.db.query(`SELECT * FROM lan_peers ORDER BY paired_at ASC`).all() as LanPeerRow[];
   }
 
-  public addLanPeer(params: LanPeerInsert): void {
-    insertLanPeer(this.db, params);
+  public addLanPeer(params: lanPeers.LanPeerInsert): void {
+    lanPeers.insertLanPeer(this.db, params);
   }
 
   /**
@@ -961,24 +961,19 @@ export class LocalIndex {
   }
 
   public grantLanWrite(peerId: string): void {
-    dbRun(
-      this.db,
-      `UPDATE lan_peers SET write_allowed = 1 WHERE peer_id = ? AND direction = 'inbound'`,
-      [peerId],
-    );
+    lanPeers.setLanWrite(this.db, peerId, 1);
   }
 
   public revokeLanWrite(peerId: string): void {
-    dbRun(
-      this.db,
-      `UPDATE lan_peers SET write_allowed = 0 WHERE peer_id = ? AND direction = 'inbound'`,
-      [peerId],
-    );
+    lanPeers.setLanWrite(this.db, peerId, 0);
   }
 
   public removeLanPeer(peerId: string): void {
-    dbRun(this.db, `DELETE FROM lan_peers WHERE peer_id = ?`, [peerId]);
-    dbRun(this.db, `DELETE FROM federation_known_namespaces WHERE peer_id = ?`, [peerId]);
+    lanPeers.removeLanPeerRows(this.db, peerId);
+  }
+
+  public removeAllLanPeers(): number {
+    return lanPeers.removeAllLanPeerRows(this.db);
   }
 
   public getLanPeerByPubkey(pubkey: Uint8Array): LanPeerRow | undefined {

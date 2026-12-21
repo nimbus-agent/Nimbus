@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { generateBoxKeypair } from "../ipc/lan-crypto.ts";
+import { PanicLatch } from "../panic/panic-latch.ts";
 import { InMemoryDiscoveryProvider } from "./discovery.ts";
 import { buildFederationRuntime } from "./federation-runtime.ts";
 import { MdnsDiscoveryProvider } from "./mdns-discovery-provider.ts";
@@ -55,4 +56,12 @@ test("buildFederationRuntime wires a real outbound handshake (initiatePair no lo
   expect(msg).not.toContain("outbound pair handshake not wired");
   // a real connection was attempted (port 1 refuses): connection-class error, not the sentinel
   expect(msg).toMatch(/connect|refus|ECONN|fail|timeout|reset/i);
+});
+
+test("the panic latch reaches the mDNS provider: once tripped, advertise is refused", async () => {
+  const latch = new PanicLatch();
+  const rt = buildFederationRuntime(base, index, generateBoxKeypair(), undefined, latch);
+  latch.trip();
+  await expect(rt?.discovery.advertise("nimbus-1", 7475)).rejects.toThrow("panic_latched");
+  await expect(rt?.discovery.start()).rejects.toThrow("panic_latched");
 });

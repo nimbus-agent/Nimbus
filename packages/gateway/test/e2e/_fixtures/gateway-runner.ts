@@ -30,6 +30,7 @@ import { upsertIndexedItem } from "../../../src/index/item-store.ts";
 import { assemblePlatformServices } from "../../../src/platform/assemble.ts";
 import type { AssembleCompositionOptions } from "../../../src/platform/migration-boot.ts";
 import type { PlatformPaths } from "../../../src/platform/paths.ts";
+import { EphemeralVault } from "../../../src/vault/ephemeral.ts";
 import { createNimbusVault } from "../../../src/vault/factory.ts";
 
 function envJson<T>(name: string): T | undefined {
@@ -51,9 +52,15 @@ if (typeof paths.sandboxDir !== "string" || paths.sandboxDir === "") {
 }
 
 // Seed the vault BEFORE assembly (same backing store the gateway opens).
+//   NIMBUS_E2E_EPHEMERAL_VAULT=1 — the gateway gets one in-process EphemeralVault (seeded here) in
+//   place of the OS store. A test whose gateway DELETES or ROTATES Vault keys (`nimbus panic`) must
+//   set it: on macOS (Keychain, fixed service) and Linux (libsecret) the OS store is shared by every
+//   gateway on the machine, so the real one would wipe the developer's keys and race other suites.
 const vaultSeeds = envJson<Record<string, string>>("NIMBUS_E2E_SEED_VAULT_JSON") ?? {};
+const ephemeralVault =
+  process.env["NIMBUS_E2E_EPHEMERAL_VAULT"] === "1" ? new EphemeralVault() : undefined;
 {
-  const seedVault = await createNimbusVault(paths);
+  const seedVault = ephemeralVault ?? (await createNimbusVault(paths));
   for (const [key, value] of Object.entries(vaultSeeds)) {
     await seedVault.set(key, value);
   }
@@ -71,7 +78,7 @@ const migrationFixture = envJson<NonNullable<AssembleCompositionOptions["migrati
 // Unless the fixture names a built-in registry, the gateway boots with NONE, so no E2E reaches the
 // real official host (github.io) — including a fixture that sets only `continuityTable`, which
 // would otherwise fall back to the baked built-in. A test that wants one names it.
-const services = await assemblePlatformServices(paths, undefined, {
+const services = await assemblePlatformServices(paths, ephemeralVault, {
   migration: { builtin: null, ...migrationFixture },
   // The baked trust feed would be fetched 5 s after boot (a real cloud call and one `registry`
   // ledger row, which can land inside a test's own row-count window).

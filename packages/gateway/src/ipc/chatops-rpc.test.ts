@@ -9,6 +9,7 @@ const ctx: ChatopsRpcCtx = {
   }),
   start: async () => {},
   stop: async () => {},
+  isRunning: () => false,
   testParse: (text: string) => ({ kind: "read" as const, query: text }),
 };
 

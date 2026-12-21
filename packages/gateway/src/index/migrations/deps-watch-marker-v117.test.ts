@@ -83,18 +83,18 @@ describe("V117 deps_watch_marker (Phase 12 slice 8, W1)", () => {
     db.close();
   });
 
-  test("CURRENT_SCHEMA_VERSION equals maxRegisteredIndexedSchemaVersion(), 117", () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(117);
-    expect(maxRegisteredIndexedSchemaVersion()).toBe(117);
+  test("CURRENT_SCHEMA_VERSION equals maxRegisteredIndexedSchemaVersion(), at least 117", () => {
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(117);
+    expect(maxRegisteredIndexedSchemaVersion()).toBe(CURRENT_SCHEMA_VERSION);
   });
 
-  test("STEPS_V114_PLUS has no gap from 113 to 117", () => {
-    expect(STEPS_V114_PLUS).toHaveLength(4);
+  test("STEPS_V114_PLUS has no gap from 113 to the current version", () => {
+    expect(STEPS_V114_PLUS).toHaveLength(CURRENT_SCHEMA_VERSION - 113);
     expect(STEPS_V114_PLUS[0]?.fromVersion).toBe(113);
     for (let i = 1; i < STEPS_V114_PLUS.length; i++) {
       expect(STEPS_V114_PLUS[i]?.fromVersion).toBe(STEPS_V114_PLUS[i - 1]?.toVersion);
     }
-    expect(STEPS_V114_PLUS.at(-1)?.toVersion).toBe(117);
+    expect(STEPS_V114_PLUS.at(-1)?.toVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 });
 

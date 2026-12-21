@@ -119,7 +119,6 @@ import { createLiveInvestigator } from "../investigation/investigation-live.ts";
 import { resumePendingRemovals } from "../ipc/connector-rpc-handlers/index.ts";
 import type { EgressRpcCtx } from "../ipc/egress-rpc.ts";
 import { emitGatewayEvent } from "../ipc/gateway-events.ts";
-import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
 import { createIpcServer } from "../ipc/index.ts";
 import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
 import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
@@ -221,6 +220,7 @@ import { startFinopsSidecars } from "./assemble/finops-sidecars.ts";
 import { assembleFleetRuntime, fleetRpcCtxFor } from "./assemble/fleet-boot.ts";
 import { bindGatewayEventStreams } from "./assemble/gateway-event-binding.ts";
 import {
+  bindHttpBearerTokens,
   collectSidecarsFromEnv,
   type HttpSidecarOpts,
   parseSidecarPortEnv,
@@ -239,10 +239,11 @@ import {
 import { startIndexRetentionSidecars } from "./assemble/index-retention-sidecars.ts";
 import { buildLlmRegistryFromToml } from "./assemble/llm-registry.ts";
 import { resolveAgentVendor } from "./assemble/llm-vendors.ts";
+import { createGatewayPanicLatch } from "./assemble/panic-latch-boot.ts";
 import {
+  bindPolicyIpc,
   bootIdentityIntoIpcOpts,
   bootPolicyGateWithConnectorAllowlist,
-  buildPolicyRpcCtx,
 } from "./assemble/policy-identity-boot.ts";
 import { createSchedulerWithMesh } from "./assemble/scheduler-mesh.ts";
 import { buildStatusReaders } from "./assemble/status-readers.ts";
@@ -629,15 +630,13 @@ export async function assemblePlatformServices(
   });
   sidecarStops.push(() => incidentPredict.stop());
 
-  // GDPR purge-retry (Task 25): each cycle, retry the pending `federation.purge`
-  // requests durable in the gdpr_purge ledger; when all of a job's requests are
-  // done, close it with an aggregate signed completion record + a
-  // `team.purge.completed` audit entry. The anchor seed stays inside this closure
-  // (never persisted/returned/logged). The concrete over-the-wire `requestPurge`
-  // lands in Task 26; until then this is a no-op retry that keeps the loop,
-  // attempt-counting, and job-completion machinery live.
-  const { privkeyB64: anchorPrivkeyB64 } = await ensureAnchorKeypair(vault); // gitleaks:allow — Vault-resolved seed, not a literal
-  const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64 });
+  // GDPR purge-retry (Task 25): each cycle retries the pending `federation.purge` requests in the
+  // gdpr_purge ledger and closes a finished job with a signed completion record + audit entry. The
+  // anchor seed is re-read from the Vault each cycle (never cached, persisted, returned or logged),
+  // so a rotation by `nimbus panic` takes effect without a restart. `requestPurge` is a no-op until
+  // Task 26 lands the over-the-wire request.
+  const anchorSeed = async () => (await ensureAnchorKeypair(vault)).privkeyB64; // gitleaks:allow — Vault-resolved seed, not a literal
+  const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64: anchorSeed });
   sidecarStops.push(() => gdprPurgeRetry.stop());
 
   // Started after the policy gate so it reads the enforced policy (see `maybeStartAuditShipper`).
@@ -881,6 +880,7 @@ export async function assemblePlatformServices(
     sandboxRunner,
     sandboxDir: paths.sandboxDir,
     llmRegistry,
+    panicLatch: createGatewayPanicLatch(),
     ...autoUpdateIpcOpts(autoUpdateRuntime, paths.configDir, registryFetch.enforceAirGap()),
   };
   assignIfPresent(ipcOpts, "sessionMemoryStore", sessionMemoryStore);
@@ -909,8 +909,7 @@ export async function assemblePlatformServices(
   // one missing link, not a new surface.
   //
   // Switching a profile still requires a gateway restart: NIMBUS_PROFILE is read at spawn
-  // (cli/src/lib/spawn-gateway.ts), so the switch takes effect on the next start. The CLI
-  // already prints that, and ProfilesPanel must say it too.
+  // (cli/src/lib/spawn-gateway.ts); the CLI already prints that, and ProfilesPanel must too.
   ipcOpts.profileManager = new ProfileManager(paths.configDir);
 
   const federationCfg = loadNimbusFederationFromConfigDir(paths.configDir);
@@ -926,6 +925,7 @@ export async function assemblePlatformServices(
     isConnectorAllowed,
     identityEnabled,
     identityBootRefHolder,
+    log: syncLogger,
   });
 
   // Web-clipper (Task 7): create the SINGLETON PairingWindowController once here and inject it into
@@ -961,9 +961,8 @@ export async function assemblePlatformServices(
     httpSidecarOpts,
   });
 
-  // Agents over HTTP. Placed AFTER bootFederationIntoIpcOpts (above) so `federationIdentity` is
-  // already populated when the invoker captures it — the socket path reads it per call, this one
-  // captures once, so the ordering is load-bearing rather than cosmetic.
+  // Agents over HTTP, AFTER bootFederationIntoIpcOpts (above): this invoker captures
+  // `federationIdentity` once (the socket path reads it per call), so the order is load-bearing.
   // Telemetry agent-invocation latency. ONE in-memory ring for the process, constructed before
   // every writer (socket/HTTP/ChatOps `agents.*` dispatch, both `runAsk` sites in
   // `gateway-main.ts`) and reader (`telemetry.preview`/`getStatus`, the opt-in flush) is built.
@@ -1065,9 +1064,8 @@ export async function assemblePlatformServices(
     db,
     localIndex,
     configDir: paths.configDir,
-    // The fix: `ipcOpts.federationIdentity` is populated by `bootFederationIntoIpcOpts` above
-    // (undefined when `[federation]` is disabled — `federatedAgentBase` falls back to
-    // `ZERO_IDENTITY` in that case, same as the HTTP invoker).
+    // The fix: `ipcOpts.federationIdentity` is set by `bootFederationIntoIpcOpts` above (undefined
+    // without `[federation]`: `federatedAgentBase` uses `ZERO_IDENTITY`, as the HTTP invoker does).
     selfIdentity: ipcOpts.federationIdentity,
     llmRouter: llmRegistry.llmRouter,
     agentLatencyRecorder,
@@ -1086,11 +1084,8 @@ export async function assemblePlatformServices(
   });
   ipcOpts.statusReaders = statusReaders;
   httpSidecarOpts.statusReaders = statusReaders;
-  // Admin/metrics bearer = the I13 HTTP write-surface token (vault key http_api.deployment_token).
-  // No dedicated admin token exists, so the observability surface reuses the same constant-time
-  // mechanism; "" (key absent) → requireBearer fails closed (surfaceDisabled), routes 401.
-  httpSidecarOpts.resolveAdminToken = async (): Promise<string> =>
-    (await vault.get(HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY)) ?? "";
+  // The admin/metrics and deployment bearers: both the Vault's http_api.deployment_token (I13).
+  bindHttpBearerTokens(httpSidecarOpts, vault);
 
   // Anchor policy write surface (Task 18b): PUT /v1/admin/policy. The closure resolves the
   // Vault-only anchor signing keypair (generated on first use) and delegates all validate+sign+
@@ -1104,8 +1099,8 @@ export async function assemblePlatformServices(
     );
   };
 
-  // policy.* + team.purge IPC namespace (Task 26, Lanes A–G integration hub) — see buildPolicyRpcCtx.
-  ipcOpts.policyRpcCtx = buildPolicyRpcCtx({
+  // policy.* + team.purge IPC (Task 26) and panic.run's policy store/gate: see bindPolicyIpc.
+  bindPolicyIpc(ipcOpts, {
     db,
     vault,
     localIndex,
