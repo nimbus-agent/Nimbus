@@ -147,8 +147,8 @@ const AGENTS_METHOD_PREFIX = "agents.";
  * `@nimbus excellence` shortcut as its point, so `changelog`'s settle-on-one-consumer reason is
  * answered by shipping its typed brief, its I31 disclosures and the MCP schema together. Its
  * `security` lane (Phase 12 slice 9) is the exception inside it: filled only for a local `cli`/`ui`
- * caller (`excellenceSecurityAllowed`, owner ruling X1; the desktop app has no excellence view), so on HTTP, ChatOps and MCP that lane is
- * always the refusal and no security read runs.
+ * caller (`excellenceSecurityAllowed`, owner ruling X1; the desktop app has no excellence view), so on
+ * HTTP, ChatOps and MCP that lane is always the refusal and no security read runs.
  */
 const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.preflight",

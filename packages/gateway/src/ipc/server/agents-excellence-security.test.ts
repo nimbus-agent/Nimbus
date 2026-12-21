@@ -1,5 +1,5 @@
 /**
- * `agents.excellence` on the socket (Phase 12 slice 9). For the owner's CLI or desktop app the brief
+ * `agents.excellence` on the socket (Phase 12 slice 9). For the owner's local CLI the brief
  * carries the security lane, so it is delivered to the calling session only (X1b, failing closed with
  * no per-client send) and its synthesis never reaches a remote model (X2). Every other caller keeps
  * the broadcast and the configured synthesis: its brief carries no filled lane.
