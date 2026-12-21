@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -402,6 +411,23 @@ describe("nimbus panic --plan", () => {
     await runPanicWithIo(["--plan", "--out", replaced, "--force"], fakeIo().io);
     expect(readFileSync(replaced, "utf8")).toContain("federation_grants");
     if (process.platform !== "win32") expect(statSync(replaced).mode & 0o777).toBe(0o600);
+  });
+
+  it("--out --force replaces a symlink at the path instead of writing through it", async () => {
+    const dir = tempDir();
+    const target = join(dir, "elsewhere.txt");
+    writeFileSync(target, "untouched");
+    const link = join(dir, "card.txt");
+    try {
+      symlinkSync(target, link);
+    } catch {
+      // Windows without the symlink privilege cannot create one; nothing to replace there.
+      return;
+    }
+    await runPanicWithIo(["--plan", "--out", link, "--force"], fakeIo().io);
+    expect(readFileSync(target, "utf8")).toBe("untouched");
+    expect(lstatSync(link).isSymbolicLink()).toBe(false);
+    expect(readFileSync(link, "utf8")).toContain("federation_grants");
   });
 
   it("--out into a missing directory fails with exit 1 and writes nothing", async () => {

@@ -32,7 +32,9 @@ export async function ensureAnchorKeypair(
 /**
  * Whether this machine governs itself as a policy anchor: its pinned anchor key is its OWN stored
  * anchor public key. Read-only. `nimbus panic` reports an anchor rotation (plan and run alike) only
- * then; a pair no peer here trusts rotates silently.
+ * then; a pair no peer here trusts rotates silently. A FROZEN self-pin still counts: the pair
+ * rotates and is reported, but `rotateAnchorKeypair` does not re-pin while frozen, so the freeze
+ * note's advice (freeze the peers too) holds either way.
  */
 export async function anchorPinIsOwnKey(
   vault: NimbusVault,

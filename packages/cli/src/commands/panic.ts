@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chmod, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
@@ -78,9 +78,12 @@ export interface PanicFiles {
  */
 export const REAL_PANIC_FILES: PanicFiles = {
   exists: (p) => existsSync(p),
+  // `--force` removes the old path first and always creates a fresh file (`wx`, 0600): the card is
+  // never written into an existing file's looser mode, and a symlink at the path is replaced, not
+  // followed.
   write: async (p, text, force) => {
-    await writeFile(p, text, { encoding: "utf8", flag: force ? "w" : "wx", mode: 0o600 });
-    if (force) await chmod(p, 0o600);
+    if (force) await rm(p, { force: true });
+    await writeFile(p, text, { encoding: "utf8", flag: "wx", mode: 0o600 });
   },
   resolve: (p) => resolve(p),
 };
