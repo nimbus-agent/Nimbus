@@ -27,9 +27,10 @@ type AgentBriefRequest<B> = {
   guard: (x: unknown) => x is B;
   /**
    * Declare this connection as the owner's CLI (`session.declareKind { kind: "cli" }`) as its first
-   * frame, before the `agents.*` call. Opt-in per command: `nimbus excellence` needs it because the
-   * gateway fills the brief's security lane only for a local owner caller (`cli`/`ui`); every other
-   * agent-brief connection stays undeclared. Best-effort, as `declareCliClientKind` is: an older
+   * frame, before the `agents.*` call. Opt-in per command, for the briefs the gateway serves (or fills)
+   * only for a local owner caller (`cli`/`ui`): `nimbus security` and `nimbus deps update` (refused for
+   * any other kind) and `nimbus excellence` (its security lane); every other agent-brief connection
+   * stays undeclared. Best-effort, as `declareCliClientKind` is: an older
    * gateway or a failed declare leaves the connection `unknown`, and the lane withheld.
    */
   declareCli?: boolean;
@@ -115,6 +116,8 @@ export function runAgentCli<B extends { gaps: readonly { category: string }[] }>
   callParams: Record<string, unknown>;
   guard: (x: unknown) => x is B;
   json: boolean;
+  /** See {@link AgentBriefRequest}'s `declareCli`. */
+  declareCli?: boolean;
 }): Promise<void> {
   return withAgentBrief(opts, ({ brief, findings }, demo) => {
     renderAgentBrief(brief, findings, opts.json, demo);
