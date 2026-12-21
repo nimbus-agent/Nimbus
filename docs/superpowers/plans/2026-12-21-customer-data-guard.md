@@ -72,7 +72,7 @@ Each slice is its own branch from `main` (`dev/asaf/guard-<n>-<topic>`), its own
 V119 tables:
 - `guard_fp(hash BLOB NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('email','phone','name','text')), item_id TEXT NOT NULL, PRIMARY KEY(hash, kind, item_id))`, plus `CREATE INDEX guard_fp_item ON guard_fp(item_id)`.
 - `guard_common(hash BLOB PRIMARY KEY)`.
-- `guard_reveal(item_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, revealed_at INTEGER NOT NULL)`.
+- `guard_reveal(item_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, revealed_at INTEGER NOT NULL)`. Deliberate delta from the spec: no `revealed_by` column; the only approver is the local owner, and the `guard.reveal` audit row records the approval.
 - `guard_allow(repo_key TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)`.
 - `guard_own_address(address TEXT PRIMARY KEY, source TEXT NOT NULL)`.
 - `guard_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`.
@@ -161,7 +161,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 
 **Files:**
 - Create: `packages/gateway/src/guard/guard-context.ts`, `packages/gateway/src/guard/fingerprints.ts`
-- Modify: `packages/gateway/src/index/item-store.ts`. Add exactly one call in `upsertIndexedItem` after the write, and one cleanup call in each of `deleteOneItem` and `deleteAllItemsForService`. The file must stay under 500 lines.
+- Modify: `packages/gateway/src/index/item-store.ts`. Add exactly one call in `upsertIndexedItem` after the write, and one cleanup call in each of `deleteOneItem` (`deleteItemGuardRows`) and `deleteAllItemsForService` (`deleteGuardRowsForItems`, before the item rows are deleted). The file must stay under 500 lines.
 - Modify: the boot site from Task 1. After `ensureGuardSalt`, call `setGuardContext(...)`.
 - Test: `packages/gateway/src/guard/fingerprints.test.ts`, `packages/gateway/src/index/item-store.guard.test.ts`
 
@@ -178,7 +178,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 
     If the item is NOT marked, it inserts up to `GUARD_COMMON_SAMPLE = 200` text-run hashes into `guard_common` (`INSERT OR IGNORE`). It does nothing when `getGuardContext()` is undefined.
   - `deleteItemGuardRows(db: Database, itemId: string): void` (removes `guard_fp` + `guard_reveal`)
-  - `deleteServiceGuardRows(db: Database, service: string): void`
+  - `deleteGuardRowsForItems(db: Database, itemIds: readonly string[]): void`. The guard tables have no `service` column, so `deleteAllItemsForService` passes the item ids it already collects (`keys.map(k => k.id)`, as for `deleteGraphEntitiesForItemKeys`) BEFORE its `DELETE FROM item`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `fingerprints.test.ts` (an in-memory DB migrated to 119, context set with a fixed salt and `own = {acme.io}`):
@@ -209,7 +209,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 - Produces:
   - `rebuildGuardFingerprints(db: Database, ctx: GuardContext, opts?: { batchSize?: number; signal?: AbortSignal; onProgress?: (done: number, total: number) => void }): { items: number; marked: number }`: it clears `guard_fp` and `guard_common`, walks `item` in `batchSize` (default 500) batches, and sets `guard_meta.built_at`.
   - `guardStatus(db): { builtAt: number | null; markedItems: number; fingerprints: Record<GuardKind, number>; ownDomains: string[]; reveals: number }`
-  - IPC `guard.status` (owner read kinds), and `guard.rebuild` as a `LongRunningJobRegistry` job with `guard.rebuildProgress`/`guard.rebuildDone`/`guard.rebuildError`, gated with `isOwnerWriteKind`.
+  - IPC `guard.status`, gated with `isOwnerReadKind` (deliberate delta from the spec's `isOwnerWriteKind`: it returns counts only, with no customer value, so the owner's editor may show it), and `guard.rebuild` as a `LongRunningJobRegistry` job with `guard.rebuildProgress`/`guard.rebuildDone`/`guard.rebuildError`, gated with `isOwnerWriteKind`.
   - CLI `nimbus guard status [--json]`, `nimbus guard rebuild`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -253,16 +253,16 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 ### Task 7: masking at the IPC and HTTP write boundaries, and invariant I67
 
 **Files:**
-- Modify: `packages/gateway/src/ipc/session.ts`. Add `setOutboundTransform(fn: (msg: JsonRpcOutbound) => JsonRpcOutbound): void`. `writeOutbound` (`:78`) applies it before `encodeWithinLimit`.
+- Modify: `packages/gateway/src/ipc/session.ts`. Add `setOutboundTransform(fn: (msg: JsonRpcOutbound) => JsonRpcOutbound): void`. `writeOutbound` (`:78`) applies it before `encodeWithinLimit`, and the session's own error sends that call `this.write` directly today (`:53`, `:69`, `:94`) are routed through `writeOutbound`, so nothing leaves a session without the transform.
 - Modify: `packages/gateway/src/ipc/server/server.ts`. Where each session is created, set a transform that returns `msg` when `isOwnerReadKind(clientKinds.get(clientId))`, and otherwise `maskOutbound(msg)` (the kind is read at write time, so an `unknown` connection is masked from its first byte).
 - Create: `packages/gateway/src/guard/mask-boundaries.ts`:
-  - `maskOutbound(msg: JsonRpcOutbound): JsonRpcOutbound` masks `result`, `params` and `error.data`.
-  - `maskHttpResponse(res: Response, path: string): Promise<Response>` returns JSON and `text/*` bodies masked. It skips `/v1/health` and `/v1/openapi.json`. It keeps the status and headers, minus `content-length`.
+  - `maskOutbound(db: Database, msg: JsonRpcOutbound): JsonRpcOutbound` masks `result`, `params`, `error.message` and `error.data`.
+  - `maskHttpResponse(db: Database, req: Request, res: Response): Promise<Response>` masks bodies whose content type is `application/json`, any `+json` (SCIM's `application/scim+json`) or `text/*`. It passes through unchanged: status 204 and 304, `HEAD` requests, `/v1/health` and `/v1/openapi.json`. It keeps status and headers, minus `content-length`.
 
-  Both use `getGuardContext()` and the index DB handle. If the context is unset, they return the message unchanged: boot sets the context before either server starts (Task 5).
-- Modify: `packages/gateway/src/ipc/http-server.ts`. Rename the inner `fetch` body to `fetchUnmasked`, and make `fetch(req) => maskHttpResponse(await fetchUnmasked(req), url.pathname)`.
+  Both take the DB explicitly (the IPC server passes its index DB; the HTTP server passes the `db` it opens in `startReadOnlyHttpServer`) and read `getGuardContext()` for salt and own domains. If the context is unset, they return the message unchanged: boot sets the context before either server starts (Task 5).
+- Modify: `packages/gateway/src/ipc/http-server.ts`. Rename the inner `fetch` body to `fetchUnmasked`, and make `fetch(req) => maskHttpResponse(db, req, await fetchUnmasked(req))` (the path is read from `req` inside the masker).
 - Create: `packages/gateway/src/security-invariants/i67-agent-masking.test.ts`
-- Docs: `docs/SECURITY-INVARIANTS.md` `## I67` (the spec's I67 text, the stated bounds from the spec, and the anti-pattern "masking per method or per tool"), the `CLAUDE.md`/`GEMINI.md` invariant table row and the range I1–I67.
+- Docs: `docs/SECURITY-INVARIANTS.md` `## I67` (the spec's I67 text WITHOUT the `guard.allow` clause, which Task 10 adds when `guard.allow` exists; the stated bounds from the spec, and the anti-pattern "masking per method or per tool"), the `CLAUDE.md`/`GEMINI.md` invariant table row and the range I1–I67.
 - Test: `mask-boundaries.test.ts`, and a server-level test `ipc/server/guard-masking.test.ts` using the real handshake (`session.declareKind`), as `panic-kind.test.ts` does.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -274,6 +274,10 @@ None of them has a foreign key; the delete paths clean up (Task 4).
     - A JSON `Response` with the email is masked, and its status (e.g. 201) is preserved.
     - `/v1/health` is untouched.
     - A `image/png` body is untouched.
+    - An `application/scim+json` body is masked.
+    - A 204 response and a `HEAD` request pass through without error.
+    - An IPC error response whose `error.message` contains the email is masked for `mcp`.
+    - A session-level error (malformed JSON from an `mcp` client) goes through the transform.
   - `i67-agent-masking.test.ts` (source-pinned):
     - `session.ts` `writeOutbound` applies the transform before encoding.
     - `server.ts` sets the transform for every session it creates, and the kind check goes through `isOwnerReadKind`.
@@ -286,13 +290,13 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 
 **Files:**
 - Modify: `packages/gateway/src/engine/executor.ts`:
-  - add `"guard.reveal"` and `"guard.allow"` to `HITL_REQUIRED_BACKING` (`:100`), with a comment naming `guard/guard-actions.ts`;
-  - extend `isOwnerOnlyActionType` (`:409`) with `|| type.startsWith("guard.")`;
-  - in `renderConfirmPhase` (`:1330`), one call to `guardConfirmPlan(action.type)` from `guard/guard-actions.ts` before the `NO_CONFIRM` fallback.
+  - add `"guard.reveal"` (only; `guard.allow` comes in Task 10) to `HITL_REQUIRED_BACKING` (`:100`), with a comment naming `guard/guard-actions.ts`;
+  - extend `isOwnerOnlyActionType` (`:412`) with `|| type.startsWith("guard.")`;
+  - in `renderConfirmPhase` (`:1335`), one call to `guardConfirmPlan(action.type)` from `guard/guard-actions.ts` before the `NO_CONFIRM` fallback.
 - Create: `packages/gateway/src/guard/guard-actions.ts`:
-  - `GUARD_CONFIRM_TEXT = { "guard.allow": "allow this commit", "guard.reveal": "reveal to agents" } as const`
+  - `GUARD_CONFIRM_TEXT = { "guard.reveal": "reveal to agents" } as const` (Task 10 adds `"guard.allow": "allow this commit"`)
   - `guardConfirmPlan(type: string): { kind: "text"; text: string } | undefined`
-  - `runGuardApproval(ctx: ServerCtx, clientId: string, action: { type: "guard.allow" | "guard.reveal"; payload: Record<string, unknown> }): Promise<boolean>` builds a `ToolExecutor` exactly like the `egress.prune` approval in `ipc/server/dispatchers/share-rpcs.ts:~185-197`. Its consent channel is `humanOnlyConsent(bindConsentChannel(ctx.consentImpl, clientId), () => {})`, and it returns `gate === "proceed"`.
+  - `runGuardApproval(ctx: ServerCtx, clientId: string, action: { type: GuardActionType; payload: Record<string, unknown> }` where `GuardActionType = keyof typeof GUARD_CONFIRM_TEXT`, `): Promise<boolean>` builds a `ToolExecutor` exactly like the `egress.prune` approval in `ipc/server/dispatchers/share-rpcs.ts:~185-197`. Its consent channel is `bindConsentChannel(humanOnlyConsent(ctx.consentImpl, () => {}), clientId)` (`humanOnlyConsent` wraps a `ConsentCoordinator`; `bindConsentChannel` turns one into a `ConsentChannel`), and it returns `gate === "proceed"`.
 - Modify: `packages/gateway/src/ipc/guard-rpc.ts`. Add `guard.reveal` `{ itemId: string; forMs?: number }`:
   - `forMs` defaults to 3,600,000 and is capped at 86,400,000;
   - `ERR_GUARD_UNKNOWN_ITEM` if the item does not exist;
@@ -320,14 +324,14 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 **Files:**
 - Create: `packages/gateway/src/guard/stand-ins.ts`: `containsStandIn(value: unknown): boolean` (a deep walk over strings, using `STAND_IN_RE`) and `STAND_IN_REFUSAL = "contains a hidden customer value; the owner must reveal the record first"`.
 - Modify: `packages/gateway/src/connectors/connector-writes/model-write-refusals.ts` `modelWriteRefusal` (`:812`). Return `STAND_IN_REFUSAL` when `containsStandIn(input)`.
-- Modify: `packages/gateway/src/engine/executor.ts`. Add one call at the top of `gate()`'s outside-origin handling: if `isOutsideOrigin(action) && containsStandIn(action.payload)`, reject with `STAND_IN_REFUSAL` before any phase runs. This covers agent-door writes and `mcp_*`.
-- Modify: `packages/cli/src/agent-kits/steer-table.ts`. Add `["nimbus","guard"]`, `["nimbus","search"]`, `["nimbus","ask"]`, `["nimbus","query"]` and `["nimbus","item"]` to `OWNER_COMMANDS`. `STEER_TABLE_VERSION` goes 1 → 2. Update the `OWNER_COMMAND_REASON` copy and `scripts/agent-kits/steer-table.test.ts`.
+- Modify: `packages/gateway/src/engine/executor.ts`. Add the first branch of `runGateChecks` (`:~1656`, reached by both `gate()` and `execute()`'s `gateWithin()`): `if (isOutsideOrigin(action) && containsStandIn(action.payload)) return refuseGate(record, STAND_IN_REFUSAL);`, so the refusal is audited and egress-recorded like the other gate refusals. This covers agent-door writes and `mcp_*`.
+- Modify: `packages/cli/src/agent-kits/steer-table.ts`. Add `["nimbus","guard","allow"]`, `["nimbus","guard","reveal"]`, `["nimbus","search"]`, `["nimbus","ask"]`, `["nimbus","query"]` and `["nimbus","item"]` to `OWNER_COMMANDS`. `STEER_TABLE_VERSION` goes 1 → 2. Update the `OWNER_COMMAND_REASON` copy and `scripts/agent-kits/steer-table.test.ts`.
 - Docs for slice 2: cli-reference (`guard reveal`, and the hidden-values note on `nimbus mcp`), architecture, `SECURITY-INVARIANTS` I67 (already), the agent-kit docs page, roadmap (Wave 5 row 1 progress), CHANGELOG, file map.
 - Test: `stand-ins.test.ts`, executor test `engine/executor.stand-in.test.ts`, the model-write-refusals case, the steer-table test.
 
 - [ ] **Step 1: Write the failing tests.**
   - `containsStandIn({ body: "hi <customer-email-2>" })` is true. `"<customer-x-1>"` is false.
-  - An agent-origin action `{ type: "zendesk.ticket.reply", payload: { body: "to <customer-email-1>" }, origin: <agent> }` is rejected with `STAND_IN_REFUSAL`, and the dispatcher is never called.
+  - An agent-origin action `{ type: "zendesk.ticket.reply", payload: { body: "to <customer-email-1>" }, origin: <agent> }` is rejected with `STAND_IN_REFUSAL` through BOTH `gate()` and `execute()`; the dispatcher is never called, and the audit row records the refusal.
   - An owner `cli`-origin action with the same payload is not refused by this check.
   - `modelWriteRefusal("zendesk_ticket_reply", { body: "<customer-name-1>" }, ctx)` returns `STAND_IN_REFUSAL`.
 - [ ] **Step 2: Run them and see them fail.** **Step 3: Implement.** **Step 4: Run them and see them pass.**
@@ -347,6 +351,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
   - `guard.allowCommit { repoKey: string; repoPath: string; matchCount: number }` runs `runGuardApproval` with `guard.allow`. On approval it upserts `guard_allow(repoKey, now + 600000)` and audits `guard.allow`. Returns `{ approved: boolean }`.
 
   Both are gated with `isOwnerWriteKind`.
+- Modify: `executor.ts` `HITL_REQUIRED_BACKING`: add `"guard.allow"`; `guard/guard-actions.ts` `GUARD_CONFIRM_TEXT`: add `"guard.allow": "allow this commit"` (the `guard.` prefix in `isOwnerOnlyActionType` from Task 8 already covers it).
 - Modify: `SECRET_IPC_METHODS` parity places. Add `guard.checkStaged` and `guard.allowCommit`; the count goes 14 → 16.
 - Docs: `SECURITY-INVARIANTS` I67 gains the sentence "`guard.allow` takes effect only on the owner's human typed approval".
 - Test: `ipc/guard-check-staged.test.ts`
@@ -411,12 +416,13 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 **Files:**
 - Create: `packages/gateway/src/guard/mail-escalation.ts`:
   - `mailEscalationTypes(rows: readonly ConnectorWriteRow[]): ReadonlySet<string>`: every row whose `actionType` ends in `.mail.send`, `.message.send` or `.draft.create`, plus `email.send` and `email.draft.create`. Exclude `gmail.draft.send` (it carries only a draft id; a stated bound).
-  - `guardMailMatches(db, ctx, payload: Record<string, unknown>): GuardMatch[]`: `matchText` over the joined string values of `subject`, `body`, `html`, `text`, `to`, `cc` and `bcc`, if present.
+  - `guardMailMatches(db, ctx, action: PlannedAction): GuardMatch[]`: reads `extractToolInput(action)` (`engine/tool-input.ts`; connector writes nest their arguments under `payload.input`), falling back to `action.payload` for the generic `email.*` types, and runs `matchText` over the joined string values of `subject`, `body`, `html`, `text`, `to`, `cc` and `bcc`, if present.
+  - `type GuardMailCheck = (action: PlannedAction) => GuardMatch[]` and `createGuardMailCheck(db: Database): GuardMailCheck` (reads `getGuardContext()`; returns `[]` when unset).
   - `guardMailPromptBlock(db, matches): string`: `Customer data:` and one line per distinct item, `- <service> <title>`. The owner sees titles, never the matched values.
-- Modify: `packages/gateway/src/engine/executor.ts`, one call each:
-  - Before `renderConfirmPhase` in `resolveHitlApproval`, compute `scope.guardMatches` (a new optional field on `GateScope`, `:730`; never on `PlannedAction`).
+- Modify: `packages/gateway/src/engine/executor.ts`. `ToolExecutor` holds no `Database`, so add `guardMailCheck?: GuardMailCheck` to `ToolExecutorExtras` (`:864`), wired in production where the executor is built with the index DB (`createGuardMailCheck(db)`); absent means no escalation. Then, one call each:
+  - Before `renderConfirmPhase` in `resolveHitlApproval`, when `action.type` is in `mailEscalationTypes(this.rows())`, compute `scope.guardMatches` (a new optional field on `GateScope`, `:729`; never on `PlannedAction`). Thread `scope` into `renderConfirmPhase`, `approvalPhase` and `tryDelegatedApproval` (they do not take it today).
   - In `renderConfirmPhase`, if `guardMatches` is non-empty, return `{ kind: "text", text: "send customer data" }`. A wave-4 row's own confirm text wins; append ours to its prompt.
-  - In `tryDelegatedApproval` (`:1061`), return `"fallback"` when `guardMatches` is non-empty, beside the `boundRowOf` check.
+  - In `tryDelegatedApproval` (`:1060`), return `"fallback"` when `guardMatches` is non-empty, beside the `boundRowOf` check.
   - At the `standingRuleStep` call (`:1375`), skip standing rules when `guardMatches` is non-empty.
   - Append the prompt block in the consent prompt (`engine/executor/consent-display.ts`).
   - Set the audit field `guard_matches` to the count on `GateRecord`.
@@ -424,7 +430,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 - Test: `guard/mail-escalation.test.ts`, `engine/executor.guard-mail.test.ts`
 
 - [ ] **Step 1: Write the failing tests.**
-  - `mailEscalationTypes(ALL_ROWS)` equals exactly `{gmail.message.send, outlook.mail.send, fastmail.mail.send, imap.mail.send, protonmail.mail.send, apple.mail.send, gmail.draft.create, apple.mail.draft.create, outlook.draft.create, email.send, email.draft.create}`, computed from the real row table. The test fails if a new mail row appears unaccounted for.
+  - `mailEscalationTypes(CONNECTOR_WRITE_ROWS)` (export of `connectors/connector-writes/index.ts`) equals exactly `{gmail.message.send, outlook.mail.send, fastmail.mail.send, imap.mail.send, protonmail.mail.send, apple.mail.send, gmail.draft.create, apple.mail.draft.create, outlook.draft.create, email.send, email.draft.create}`, computed from the real row table. The test fails if a new mail row appears unaccounted for.
   - A `gmail.message.send` whose body has the fixture email:
     - The prompt contains `Customer data:` and `- zendesk <ticket title>`, and not the email itself.
     - A typed `send customer data` with `answerSource:"human"` proceeds.
