@@ -1,0 +1,39 @@
+---
+title: Local Data Profiling
+description: Index schema metadata from local Parquet, CSV, JSON Lines, and JSON files.
+---
+
+The Local Data Profiling connector indexes schema metadata from files in a directory you choose. You can use it to find which datasets contain a given column or check the estimated row count of an export. The connector works locally and requires no account or credentials.
+
+---
+
+## What's indexed
+
+- **Service id:** `dataprofile`
+- **Item type:** `data_model` (`dataprofile:data_model`)
+
+Supported file types are `.parquet`, `.csv`, `.jsonl`, `.ndjson`, and `.json`. Each profile includes the relative path, file format, column names, column count, and file size. Column types and row-count estimates are included when available. Cell values and row samples are never indexed.
+
+## Authenticate
+
+Set `dataprofile.dir` to the directory containing your data files.
+
+```bash
+nimbus vault set dataprofile.dir "/path/to/your/data-files"
+```
+
+The only Vault setting, `dataprofile.dir`, stores a non-secret path. Nimbus grants the connector read access to that directory when it starts. The connector has no network access.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `dataprofile_list` | List profiled files in the configured directory. |
+| `dataprofile_get` | Profile a single file by its path relative to the configured directory. |
+| `dataprofile_search` | Find profiles by matching a substring in the relative path, file format, or column names. |
+
+The connector has no write tools.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
