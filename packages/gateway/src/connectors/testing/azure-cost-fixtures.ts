@@ -2,13 +2,7 @@
 // Advisor recommendation id in the forms Azure issues, recorded read replies in the connector's own
 // projections, and the helpers that run a row's before-state reader and its reversibility capture the
 // way the runner does.
-import { CONNECTOR_WRITE_ROWS } from "../connector-writes/index.ts";
-import { REVERSIBILITY_TABLE } from "../connector-writes/reversibility.ts";
-import {
-  type BeforeStateReader,
-  type ConnectorWriteRow,
-  pickBeforeReaderArgs,
-} from "../connector-writes/types.ts";
+export { capture, inverse, picked, readArgs, readerOf, rowOf, shown } from "./cost-row-fixtures.ts";
 
 export const BUDGET_CREATE = "azure_budget_create";
 export const BUDGET_UPDATE = "azure_budget_update";
@@ -23,40 +17,6 @@ export const IDS = [...BUDGETS, ...ADVISOR] as const;
 
 export const SCOPE = "/subscriptions/00000000-1111-2222-3333-444444444444";
 export const RECOMMENDATION = `${SCOPE}/resourceGroups/prod/providers/Microsoft.Compute/virtualMachines/vm1/providers/Microsoft.Advisor/recommendations/0b1c2d3e-aaaa-bbbb-cccc-1234567890ab`;
-
-export function rowOf(id: string): ConnectorWriteRow {
-  const r = CONNECTOR_WRITE_ROWS.find((x) => x.toolId === id);
-  if (r === undefined) throw new Error(`no row ${id}`);
-  return r;
-}
-
-export function readerOf(id: string): BeforeStateReader {
-  const b = rowOf(id).before;
-  if (b === undefined) throw new Error(`${id}: no reader`);
-  return b;
-}
-
-/** What the runner hands the reader: the input cut to its `argKeys`. */
-export const picked = (id: string, input: Record<string, unknown>) =>
-  pickBeforeReaderArgs(readerOf(id).argKeys, input);
-
-export const readArgs = (id: string, input: Record<string, unknown>) =>
-  readerOf(id).args(picked(id, input));
-
-export const shown = (id: string, input: Record<string, unknown>, reply: unknown) =>
-  readerOf(id).select(reply, picked(id, input), undefined);
-
-export function capture(id: string, input: Record<string, unknown>, reply: unknown) {
-  const entry = REVERSIBILITY_TABLE[id];
-  if (entry?.captures === undefined) throw new Error(`${id}: no captures`);
-  return entry.captures.pick(reply, picked(id, input), undefined);
-}
-
-export function inverse(id: string, input: Record<string, unknown>, reply: unknown) {
-  const decl = REVERSIBILITY_TABLE[id]?.decl;
-  if (decl?.class !== "reversible") throw new Error(`${id}: not reversible`);
-  return decl.invert(input, capture(id, input, reply));
-}
 
 /** `azure_budget_get`'s reply: the cost kit's `Budget`. */
 export const BUDGET_REPLY = {
