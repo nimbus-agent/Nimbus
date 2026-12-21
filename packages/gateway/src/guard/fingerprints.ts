@@ -78,52 +78,91 @@ function candidatesFor(
   return out;
 }
 
-function runsFor(row: GuardItemInput): Candidate[] {
-  return [...extractTextRuns(row.title), ...extractTextRuns(bodyText(row))];
+function runsFor(row: GuardItemInput, limit = Number.POSITIVE_INFINITY): Candidate[] {
+  const title = extractTextRuns(row.title, limit);
+  return [...title, ...extractTextRuns(bodyText(row), limit - title.length)];
 }
 
-/** Rewrites one item's fingerprints. Does nothing before boot has set the guard context. */
+/**
+ * Rewrites one item's fingerprints in a savepoint: a failure rolls back to the previous rows.
+ * Does nothing before boot has set the guard context.
+ */
 export function refreshItemFingerprints(db: Database, itemId: string, row: GuardItemInput): void {
   const ctx = getGuardContext();
   if (ctx === undefined) return;
-  dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
-  const marked = isCustomerItem(
-    {
-      service: row.service,
-      type: row.type,
-      authorId: row.authorId ?? null,
-      ...(row.metadata === undefined ? {} : { metadata: row.metadata }),
-    },
-    ctx.own,
-    (id) => getPersonById(db, id)?.canonicalEmail ?? null,
-  );
-  if (!marked) {
-    const insert = db.prepare("INSERT OR IGNORE INTO guard_common (hash) VALUES (?)");
-    try {
-      for (const c of runsFor(row).slice(0, GUARD_COMMON_SAMPLE)) {
+  db.transaction(() => {
+    dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
+    const marked = isCustomerItem(
+      {
+        service: row.service,
+        type: row.type,
+        authorId: row.authorId ?? null,
+        ...(row.metadata === undefined ? {} : { metadata: row.metadata }),
+      },
+      ctx.own,
+      (id) => getPersonById(db, id)?.canonicalEmail ?? null,
+    );
+    if (!marked) {
+      const insert = db.query("INSERT OR IGNORE INTO guard_common (hash) VALUES (?)");
+      for (const c of runsFor(row, GUARD_COMMON_SAMPLE)) {
         dbStmtRun(insert, guardHash(ctx.salt, "text", c.norm));
       }
-    } finally {
-      insert.finalize();
+      return;
     }
-    return;
-  }
-  const rows = new Map<string, { kind: GuardKind; hash: Uint8Array }>();
-  const candidates = [
-    ...candidatesFor(db, row, (email) => isOwnSender(ctx.own, email)),
-    ...runsFor(row),
-  ];
-  for (const c of candidates) {
-    const hash = guardHash(ctx.salt, c.kind, c.norm);
-    rows.set(`${c.kind}:${Buffer.from(hash).toString("hex")}`, { kind: c.kind, hash });
-  }
-  const insert = db.prepare(
-    "INSERT OR IGNORE INTO guard_fp (hash, kind, item_id) VALUES (?, ?, ?)",
-  );
-  try {
+    const rows = new Map<string, { kind: GuardKind; hash: Uint8Array }>();
+    const candidates = [
+      ...candidatesFor(db, row, (email) => isOwnSender(ctx.own, email)),
+      ...runsFor(row),
+    ];
+    for (const c of candidates) {
+      const hash = guardHash(ctx.salt, c.kind, c.norm);
+      rows.set(`${c.kind}:${Buffer.from(hash).toString("hex")}`, { kind: c.kind, hash });
+    }
+    const insert = db.query(
+      "INSERT OR IGNORE INTO guard_fp (hash, kind, item_id) VALUES (?, ?, ?)",
+    );
     for (const r of rows.values()) dbStmtRun(insert, r.hash, r.kind, itemId);
-  } finally {
-    insert.finalize();
+  })();
+}
+
+/** Re-fingerprints stored items from their rows (after something rewrote their bodies); a failure marks the guard stale. */
+export function refreshStoredItemFingerprints(db: Database, itemIds: readonly string[]): void {
+  const read = db.query(
+    "SELECT service, type, title, body, body_preview, author_id, metadata FROM item WHERE id = ?",
+  );
+  for (const id of itemIds) {
+    const r = read.get(id) as {
+      service: string;
+      type: string;
+      title: string;
+      body: string | null;
+      body_preview: string | null;
+      author_id: string | null;
+      metadata: string | null;
+    } | null;
+    if (r === null) continue;
+    try {
+      let metadata: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = JSON.parse(r.metadata ?? "{}");
+        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+          metadata = parsed as Record<string, unknown>;
+        }
+      } catch {
+        // unreadable metadata: fingerprint without it
+      }
+      refreshItemFingerprints(db, id, {
+        service: r.service,
+        type: r.type,
+        title: r.title,
+        body: r.body,
+        bodyPreview: r.body_preview,
+        authorId: r.author_id,
+        metadata,
+      });
+    } catch {
+      markGuardStale(db);
+    }
   }
 }
 

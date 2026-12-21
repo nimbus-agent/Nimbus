@@ -9,10 +9,13 @@ export async function bootGuardContext(
   db: Database,
   configDir: string,
   salt: Uint8Array,
+  sidecarStops: Array<() => void> = [],
 ): Promise<void> {
   const configured = loadNimbusGuardFromConfigDir(configDir).ownDomains;
   const git = (await defaultRunGitConfigUserEmail())?.trim();
   const gitEmail = git === undefined || git === "" ? null : git;
   rememberGuardOwnInputs(configured, gitEmail);
   setGuardContext({ salt, own: loadOwnDomains(db, configured, gitEmail) });
+  // Torn down with the other module-level state at gateway shutdown (`disposeSidecars`).
+  sidecarStops.push(() => setGuardContext(undefined));
 }

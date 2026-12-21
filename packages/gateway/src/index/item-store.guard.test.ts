@@ -44,12 +44,20 @@ function putInvoice(): void {
 test("upserting a stripe invoice writes fingerprints", () => {
   putInvoice();
   expect(fpCount()).toBeGreaterThan(0);
+  const emails = db.query("SELECT COUNT(*) AS n FROM guard_fp WHERE kind = 'email'").get() as {
+    n: number;
+  };
+  expect(emails.n).toBe(1);
 });
 
 test("deleteItemByPrimaryKey removes them", () => {
   putInvoice();
+  db.run(
+    "INSERT INTO guard_reveal (item_id, expires_at, revealed_at) VALUES ('stripe:in_1', 9, 1)",
+  );
   deleteItemByPrimaryKey(db, "stripe:in_1");
   expect(fpCount()).toBe(0);
+  expect((db.query("SELECT COUNT(*) AS n FROM guard_reveal").get() as { n: number }).n).toBe(0);
 });
 
 test("deleteAllItemsForService removes them and the reveal row", () => {

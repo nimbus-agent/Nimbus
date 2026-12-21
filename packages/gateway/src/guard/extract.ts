@@ -160,21 +160,23 @@ export function extractNameFields(values: readonly string[]): Candidate[] {
   return out;
 }
 
-/** Every run of 8 consecutive words (lower-cased, punctuation dropped). */
-export function extractTextRuns(text: string): Candidate[] {
-  const words = [...text.matchAll(WORD_RE)];
+/** Every run of 8 consecutive words (lower-cased, punctuation dropped); stops after `limit` runs when given. */
+export function extractTextRuns(text: string, limit = Number.POSITIVE_INFINITY): Candidate[] {
   const out: Candidate[] = [];
-  for (let i = 0; i + TEXT_RUN_WORDS <= words.length; i++) {
-    const win = words.slice(i, i + TEXT_RUN_WORDS);
+  const win: RegExpMatchArray[] = [];
+  for (const word of text.matchAll(WORD_RE)) {
+    win.push(word);
+    if (win.length > TEXT_RUN_WORDS) win.shift();
     const first = win[0];
-    const last = win.at(-1);
-    if (first === undefined || last === undefined) continue;
+    if (win.length < TEXT_RUN_WORDS || first === undefined) continue;
+    const last = word;
     out.push({
       kind: "text",
       norm: nfcLower(win.map((w) => w[0]).join(" ")),
-      start: first.index,
-      end: last.index + last[0].length,
+      start: first.index ?? 0,
+      end: (last.index ?? 0) + last[0].length,
     });
+    if (out.length >= limit) break;
   }
   return out;
 }

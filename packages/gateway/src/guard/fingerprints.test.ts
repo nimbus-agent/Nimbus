@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
-import { refreshItemFingerprints } from "./fingerprints.ts";
+import { refreshItemFingerprints, refreshStoredItemFingerprints } from "./fingerprints.ts";
 import { getGuardContext, setGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import type { OwnDomains } from "./own-domains.ts";
@@ -35,10 +35,10 @@ test("a zendesk ticket gets one email row and three text rows", () => {
     service: "zendesk",
     type: "ticket",
     title: "Help",
-    body: `Reach me at jane@cust.com. ${TEN_WORDS}`,
+    body: "jane@cust.com alpha beta gamma delta epsilon zeta eta",
   });
   expect(count("guard_fp", "kind = 'email'")).toBe(1);
-  expect(count("guard_fp", "kind = 'text'")).toBeGreaterThanOrEqual(3);
+  expect(count("guard_fp", "kind = 'text'")).toBe(3);
   const row = db.query("SELECT hash FROM guard_fp WHERE kind = 'email'").get() as {
     hash: Uint8Array;
   };
@@ -105,4 +105,40 @@ test("reloadGuardOwnDomains picks up a newly recorded own address", async () => 
   reloadGuardOwnDomains(db);
   expect(getGuardContext()?.own.addresses.has("me@gmail.com")).toBe(true);
   expect(getGuardContext()?.salt).toEqual(SALT);
+});
+
+test("a failure part-way through leaves the previous fingerprints intact", () => {
+  const base = { service: "zendesk", type: "ticket", title: "Help" };
+  refreshItemFingerprints(db, "zendesk:1", { ...base, body: `jane@cust.com ${TEN_WORDS}` });
+  const before = db.query("SELECT hash, kind FROM guard_fp ORDER BY kind, hash").all();
+  db.run(
+    "CREATE TRIGGER guard_fp_boom BEFORE INSERT ON guard_fp WHEN NEW.kind = 'text' BEGIN SELECT RAISE(ABORT, 'boom'); END",
+  );
+  expect(() =>
+    refreshItemFingerprints(db, "zendesk:1", { ...base, body: `other@cust.com ${TEN_WORDS}` }),
+  ).toThrow();
+  expect(db.query("SELECT hash, kind FROM guard_fp ORDER BY kind, hash").all()).toEqual(before);
+});
+
+test("an unmarked item adds at most the sample cap to guard_common", () => {
+  const long = Array.from({ length: 400 }, (_, i) => `w${String(i)}`).join(" ");
+  refreshItemFingerprints(db, "github:2", {
+    service: "github",
+    type: "issue",
+    title: "t",
+    body: long,
+  });
+  expect(count("guard_common")).toBe(200);
+});
+
+test("refreshStoredItemFingerprints drops body-derived rows once the body is gone", () => {
+  db.run(
+    "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at, pinned) VALUES ('zendesk:9','zendesk','ticket','9','Help',?,1,1,0)",
+    [`jane@cust.com ${TEN_WORDS}`],
+  );
+  refreshStoredItemFingerprints(db, ["zendesk:9"]);
+  expect(count("guard_fp", "kind = 'email'")).toBe(1);
+  db.run("UPDATE item SET body = NULL, body_preview = NULL WHERE id = 'zendesk:9'");
+  refreshStoredItemFingerprints(db, ["zendesk:9"]);
+  expect(count("guard_fp")).toBe(0);
 });

@@ -314,6 +314,7 @@ export async function assemblePlatformServices(
     packs: packLayerStore,
   });
   const bootPolicy = bootPolicyFor(paths);
+  // Built before `db` so a boot-marker append failure has somewhere to log.
   const syncLogger: Logger = createGatewayPinoLogger(paths.logDir);
   syncLogger.info(
     `config: profile "${layeredConfig.profile.name}" (from ${layeredConfig.profile.source})`,
@@ -327,13 +328,12 @@ export async function assemblePlatformServices(
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
-  await bootGuardContext(db, paths.configDir, guardSalt); // before anything can index an item
+  await bootGuardContext(db, paths.configDir, guardSalt, sidecarStops); // before anything can index an item
   // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
   // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
   // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
-  // OAuth migration first (a token it restores is never parked), then macOS Vault recovery, before
-  // the LLM registry and policy anchor reads. A locked keychain still fails the migration fast.
+  // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
   await migrateToPerServiceOAuthKeys(vault);
   await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import os from "node:os";
 import pino from "pino";
+import { getGuardContext, setGuardContext } from "../guard/guard-context.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import { ProviderRateLimiter } from "./rate-limiter.ts";
 import { SyncScheduler } from "./scheduler.ts";
@@ -34,6 +35,22 @@ describe("the per-run sync context", () => {
     expect(root.db.query("SELECT address FROM guard_own_address").all()).toEqual([
       { address: "me@example.com" },
     ]);
+  });
+
+  test("a new own address reloads the guard context; a repeat does not", async () => {
+    const root = await jiraContext();
+    setGuardContext({
+      salt: new Uint8Array(32).fill(1),
+      own: { domains: new Set(), addresses: new Set() },
+    });
+    try {
+      const ctx = buildServiceContext(root, "gmail", "full");
+      expect(ctx.recordOwnAddress?.("me@gmail.com", "gmail")).toBe(true);
+      expect(getGuardContext()?.own.addresses.has("me@gmail.com")).toBe(true);
+      expect(getGuardContext()?.salt).toEqual(new Uint8Array(32).fill(1));
+    } finally {
+      setGuardContext(undefined);
+    }
   });
 
   test("a run that answers forceSync is marked forced; a scheduled run is not", async () => {
