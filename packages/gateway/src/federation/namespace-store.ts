@@ -155,6 +155,27 @@ export class NamespaceStore {
     return before?.n ?? 0;
   }
 
+  /**
+   * Revoke EVERY active grant (panic). The peer list comes from `federation_grants` itself, never the
+   * LAN pairing list, so a grant whose peer was already unpaired is revoked too.
+   */
+  revokeAll(nowMs = Date.now()): { peers: string[]; count: number } {
+    const peers = this.db
+      .query<{ peer_id: string }, []>(
+        `SELECT DISTINCT peer_id FROM federation_grants WHERE revoked_at IS NULL ORDER BY peer_id`,
+      )
+      .all()
+      .map((r) => r.peer_id);
+    const count =
+      this.db
+        .query<{ n: number }, []>(
+          `SELECT COUNT(*) AS n FROM federation_grants WHERE revoked_at IS NULL`,
+        )
+        .get()?.n ?? 0;
+    dbRun(this.db, `UPDATE federation_grants SET revoked_at = ? WHERE revoked_at IS NULL`, [nowMs]);
+    return { peers, count };
+  }
+
   /** Live-checked: returns the grant ONLY if it exists and is not revoked. */
   getActiveGrant(name: string, peerId: string): NamespaceGrant | undefined {
     const id = namespaceIdFor(name);

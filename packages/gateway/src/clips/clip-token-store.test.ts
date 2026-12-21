@@ -275,4 +275,26 @@ describe("clip-token-store", () => {
     expect(typeof parsed).toBe("object");
     expect(Object.hasOwn(parsed as Record<string, unknown>, "__proto__")).toBe(true);
   });
+  test("revokeClipToken('*') removes every label and returns the count", async () => {
+    const v = fakeVault();
+    await addApiToken(v, "a", "tok-a", ["clip"]);
+    await addApiToken(v, "b", "tok-b", ["clip"]);
+    expect(await revokeClipToken(v, "*")).toBe(2);
+    expect(await v.get(CLIP_TOKENS_VAULT_KEY)).toBeNull();
+  });
+
+  test("revokeClipToken('*') on an empty store returns 0 without calling vault.delete", async () => {
+    const v = fakeVault();
+    let deletes = 0;
+    const spy: NimbusVault = {
+      ...v,
+      delete: async (k) => {
+        deletes += 1;
+        await v.delete(k);
+      },
+    };
+    expect(await revokeClipToken(spy, "*")).toBe(0);
+    expect(deletes).toBe(0);
+  });
+
 });

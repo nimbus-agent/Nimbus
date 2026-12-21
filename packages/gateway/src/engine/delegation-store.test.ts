@@ -113,4 +113,23 @@ describe("DelegationStore", () => {
     // After revocation the delegation must be inactive regardless of query time
     expect(store.activeDelegateFor("service", "gcp", "peer:dave", 5)).toBe(false);
   });
+  it("revokeAll revokes every live delegation, returns the count, and is idempotent", () => {
+    for (const peer of ["peer:a", "peer:b"]) {
+      store.create({
+        delegatePeer: peer,
+        scopeKind: "service",
+        scopeValue: "github",
+        expiresAt: 10_000,
+        nowMs: 1000,
+      });
+    }
+    expect(store.revokeAll(2000)).toBe(2);
+    expect(store.listActive(3000)).toEqual([]);
+    expect(store.revokeAll(2500)).toBe(0);
+  });
+
+  it("revokeAll on an empty table returns zero", () => {
+    expect(store.revokeAll(1)).toBe(0);
+  });
+
 });

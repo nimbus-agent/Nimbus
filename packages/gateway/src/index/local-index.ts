@@ -59,7 +59,7 @@ import {
   itemPrimaryKey,
   upsertNimbusItemIntoItemTable,
 } from "./item-store.ts";
-import { insertLanPeer, type LanPeerInsert } from "./lan-peer-insert.ts";
+import { insertLanPeer, type LanPeerInsert, removeAllLanPeerRows, removeLanPeerRows } from "./lan-peer-insert.ts";
 import { type MigrationBackupOptions, runIndexedSchemaMigrations } from "./migrations/runner.ts";
 import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
@@ -977,9 +977,9 @@ export class LocalIndex {
   }
 
   public removeLanPeer(peerId: string): void {
-    dbRun(this.db, `DELETE FROM lan_peers WHERE peer_id = ?`, [peerId]);
-    dbRun(this.db, `DELETE FROM federation_known_namespaces WHERE peer_id = ?`, [peerId]);
+    removeLanPeerRows(this.db, peerId);
   }
+  public removeAllLanPeers = (): number => removeAllLanPeerRows(this.db);
 
   public getLanPeerByPubkey(pubkey: Uint8Array): LanPeerRow | undefined {
     const row = this.db

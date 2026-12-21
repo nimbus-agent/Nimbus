@@ -97,4 +97,18 @@ describe("LocalIndex.addLanPeer (S3-F5)", () => {
     const got = idx.getLanPeerByPubkey(new Uint8Array(32).fill(99));
     expect(got == null).toBe(true);
   });
+  test("removeAllLanPeers deletes every peer and its known namespaces, returns the count", () => {
+    const idx = newIdx();
+    expect(idx.removeAllLanPeers()).toBe(0);
+    for (const n of [1, 2]) {
+      idx.addLanPeer({
+        peerId: `peer-${n}`,
+        peerPubkey: new Uint8Array(32).fill(n),
+        direction: "inbound",
+      });
+    }
+    expect(idx.removeAllLanPeers()).toBe(2);
+    expect(idx.listLanPeers()).toEqual([]);
+  });
+
 });

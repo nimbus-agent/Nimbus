@@ -70,6 +70,18 @@ export class DelegationStore implements DelegationReader {
     );
   }
 
+  /** Revokes every not-yet-revoked delegation (panic); returns how many. Rows are kept, as `revoke` does. */
+  revokeAll(nowMs = Date.now()): number {
+    const n =
+      this.db
+        .query<{ n: number }, []>(
+          `SELECT COUNT(*) AS n FROM hitl_delegations WHERE revoked_at IS NULL`,
+        )
+        .get()?.n ?? 0;
+    dbRun(this.db, `UPDATE hitl_delegations SET revoked_at = ? WHERE revoked_at IS NULL`, [nowMs]);
+    return n;
+  }
+
   /** Live-checked: is `peerId` an active, in-scope, unexpired delegate for this action? (I20 input) */
   activeDelegateFor(
     scopeKind: DelegationScopeKind,

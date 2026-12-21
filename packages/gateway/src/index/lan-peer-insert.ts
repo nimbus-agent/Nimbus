@@ -53,3 +53,17 @@ export function insertLanPeer(db: Database, params: LanPeerInsert): void {
     [...values, params.protoVersion],
   );
 }
+
+/** Deletes one peer's `lan_peers` row and the namespaces it advertised (`LocalIndex.removeLanPeer`). */
+export function removeLanPeerRows(db: Database, peerId: string): void {
+  dbRun(db, `DELETE FROM lan_peers WHERE peer_id = ?`, [peerId]);
+  dbRun(db, `DELETE FROM federation_known_namespaces WHERE peer_id = ?`, [peerId]);
+}
+
+/** Same as `removeLanPeerRows` for every paired peer; returns how many `lan_peers` rows went. */
+export function removeAllLanPeerRows(db: Database): number {
+  const n = db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM lan_peers`).get()?.n ?? 0;
+  dbRun(db, `DELETE FROM lan_peers`, []);
+  dbRun(db, `DELETE FROM federation_known_namespaces`, []);
+  return n;
+}
