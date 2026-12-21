@@ -118,6 +118,21 @@ describe("filesystem v2 prunes stale code_symbol rows", () => {
     expect(names(db)).toEqual(["goneSoon", "keepMe"]);
   });
 
+  test("a removed directory, such as a deleted git worktree, drops out with everything in it", async () => {
+    const db = createMemoryIndexDb();
+    const dir = tempRoot();
+    const wt = join(dir, ".claude", "worktrees", "topic");
+    mkdirSync(join(wt, "src"), { recursive: true });
+    writeFileSync(join(wt, ".git"), "gitdir: /elsewhere/.git/worktrees/topic\n");
+    writeFileSync(join(wt, "src", "copy.ts"), "export function copyInWorktree() {}\n");
+    const first = await runSync(db, [root(dir)], null);
+    expect(names(db)).toEqual(["copyInWorktree", "generated", "goneSoon", "keepMe"]);
+    rmDirWithRetry(join(dir, ".claude"));
+    const second = await runSync(db, [root(dir)], first.cursor);
+    expect(names(db)).toEqual(["generated", "goneSoon", "keepMe"]);
+    expect(second.deleted).toBe(1);
+  });
+
   test("the prune is per root: deleting a file in one root leaves the other root's rows", async () => {
     const db = createMemoryIndexDb();
     const a = tempRoot();
