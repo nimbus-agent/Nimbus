@@ -41,6 +41,18 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$TOOLS_DIR" ] || fail "--tools-dir is empty"
 
+# GNU coreutils' sha256sum on Linux (CI); `shasum -a 256` where only Perl's shasum exists (a stock
+# macOS running the tests). Both print the hex digest first.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  else
+    fail "neither sha256sum nor shasum is installed"
+  fi
+}
+
 # Only the x86_64 Linux leg builds an AppImage today; another arch needs its own digests.
 case "$TRIPLE" in
   x86_64-unknown-linux-gnu) ;;
@@ -66,7 +78,7 @@ for entry in "${TOOLS[@]}"; do
   rm -f "$part" "$dest"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
     --retry 3 --retry-delay 5 --output "$part" "$url"
-  got="$(sha256sum "$part" | cut -d' ' -f1)"
+  got="$(sha256_of "$part")"
   if [ "$got" != "$sha" ]; then
     rm -f "$part"
     fail "$name: SHA-256 $got does not match the pinned $sha ($url)"
