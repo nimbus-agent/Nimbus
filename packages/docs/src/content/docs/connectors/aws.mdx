@@ -59,7 +59,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | `aws_cost_anomaly_subscription_delete` | Delete an anomaly subscription. |
 | `aws_cost_allocation_tag_update` | Activate or deactivate cost-allocation tag keys. |
 
-The cost writes (connectors 0.28.0) are Wave 4, approved by typing the budget name or the whole ARN, except the tag update, which is Wave 3. The three creates are never offered to the model: there is nothing to show you before they run, so making a budget, monitor or subscription stays your own action. Before an update or delete you see the target's current state; a monitor, subscription or tag key that is not among the first 100 the account lists cannot be approved. An update and a tag change can be undone through Nimbus; a delete cannot.
+The cost writes (connectors 0.28.0) are Wave 4, approved by typing the budget name or the whole ARN, except the tag update, which is Wave 3. The three creates are never offered to the model: there is nothing to show you before they run, so making a budget, monitor or subscription stays your own action. Before an update or delete you see the target's current state; a monitor, subscription or tag key that is not among the first 100 the account lists cannot be approved. An update or a tag change can usually be undone through Nimbus, from the state read before it ran: not when that state cannot be written back through the tool (for example a subscription threshold built with OR) or is too long to record. A delete cannot be undone.
 
 ## Platform notes
 

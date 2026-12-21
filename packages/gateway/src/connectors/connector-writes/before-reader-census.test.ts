@@ -144,6 +144,7 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
     const guarded = CONNECTOR_WRITE_ROWS.filter((r) => r.before?.guard !== undefined);
     expect(guarded.map((r) => r.toolId).sort((a, b) => a.localeCompare(b))).toEqual([
       "argocd_app_rollback",
+      "aws_cost_allocation_tag_update",
       "circleci_pipeline_trigger",
       "confluence_page_append",
       "confluence_page_update",

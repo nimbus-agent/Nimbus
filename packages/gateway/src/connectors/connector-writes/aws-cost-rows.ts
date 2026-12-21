@@ -7,6 +7,7 @@
 // (nothing exists yet to read) and are never offered to the model (`model-offerable.ts`). Kept out
 // of `cloud-infra.ts`; spread into the one row table by `index.ts`.
 import {
+  AWS_TAG_GUARD,
   awsBudgetReadArgs,
   awsCostListReadArgs,
   awsTagListReadArgs,
@@ -204,6 +205,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
       tool: "aws_cost_allocation_tag_list",
       argKeys: ["tags"],
       args: awsTagListReadArgs,
+      guard: AWS_TAG_GUARD,
       select: selectAwsTagStatuses,
     },
   ),

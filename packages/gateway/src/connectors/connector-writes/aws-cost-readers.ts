@@ -20,7 +20,7 @@ import {
   shownHead,
   stringAt,
 } from "./before-select.ts";
-import type { BeforeStateField } from "./types.ts";
+import type { BeforeStateField, BeforeStateGuard } from "./types.ts";
 
 /** The most records a list read returns (the connector's `limit` maximum): the first page only. */
 export const AWS_COST_LIST_PAGE = 100;
@@ -177,3 +177,21 @@ export function selectAwsTagStatuses(
     value: excerptHead(`${String(now.get(key))} -> ${status}`),
   }));
 }
+
+/**
+ * The tag update's guard. A Wave 3 row is still prompted when its reader fails (the prompt shows the
+ * state as unavailable), so a key not on the first page would be approved blind. The guard refuses
+ * it before the prompt instead, as it refuses a reply it cannot read.
+ */
+export const AWS_TAG_GUARD: BeforeStateGuard = {
+  reason: `a cost-allocation tag key is not in the first ${String(AWS_COST_LIST_PAGE)} the account lists, so its current status cannot be shown`,
+  appliesTo: () => true,
+  allows(reply, picked) {
+    try {
+      currentTagStatuses(reply, picked["tags"]);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};

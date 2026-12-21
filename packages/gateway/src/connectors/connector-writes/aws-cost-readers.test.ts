@@ -8,7 +8,9 @@ import {
   MONITORS_REPLY,
   monitorItem,
   OTHER_MONITOR,
+  picked,
   readArgs,
+  readerOf,
   SUBSCRIPTION,
   shown,
   subscriptionItem,
@@ -139,5 +141,22 @@ describe("AWS cost writes: the before-state readers", () => {
         { key: "team", status: "Active" },
       ]),
     ).toThrow(/not in the first 100/);
+  });
+
+  test("a tag update naming a key not on the first page is refused before the prompt (a guard), not shown as unavailable", () => {
+    const guard = readerOf(TAGS).guard;
+    if (guard === undefined) throw new Error("the tag update has no guard");
+    const on = { tags: [{ key: "team", status: "Active" }] };
+    const off = {
+      tags: [
+        { key: "team", status: "Active" },
+        { key: "nope", status: "Active" },
+      ],
+    };
+    expect(guard.appliesTo(picked(TAGS, on), undefined)).toBe(true);
+    expect(guard.allows(TAGS_REPLY, picked(TAGS, on), undefined, undefined)).toBe(true);
+    expect(guard.allows(TAGS_REPLY, picked(TAGS, off), undefined, undefined)).toBe(false);
+    expect(guard.allows({ nothing: true }, picked(TAGS, on), undefined, undefined)).toBe(false);
+    expect(guard.reason).toMatch(/first 100/);
   });
 });
