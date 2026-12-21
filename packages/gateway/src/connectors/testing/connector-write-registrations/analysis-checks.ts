@@ -2,7 +2,16 @@ import { AnalysisResolve } from "./analysis-resolve.ts";
 import { ENDS_IN_FUNCTION_KEYWORD, escapeRe, type File } from "./analysis-state.ts";
 import { bindingsSeenAt } from "./binding-sites.ts";
 import { isSimplePattern, type NamedImport } from "./file-index.ts";
-import { CLOSE, matchForward, OPEN, skipWs, stringLiteralAt } from "./lexical.ts";
+import {
+  CLOSE,
+  IDENT,
+  matchForward,
+  OPEN,
+  skipWs,
+  skipWsBack,
+  splitGroup,
+  stringLiteralAt,
+} from "./lexical.ts";
 import {
   DECLARATION_LEAD,
   DEFAULT_EXPORTED_FUNCTION,
@@ -64,11 +73,57 @@ export class Analysis extends AnalysisResolve {
         new RegExp(String.raw`(?<![\w$.])${escapeRe(name)}(?![\w$])`, "g"),
       )) {
         const o = m.index ?? 0;
-        if (!isTrackedUse(s, o, name.length) && !this.isTopLevelOfInit(f, o)) {
+        if (
+          !isTrackedUse(s, o, name.length) &&
+          !this.isTopLevelOfInit(f, o) &&
+          !this.isPassedToTypedParam(f, o, name.length)
+        ) {
           this.violation(f, o, `registrar \`${name}\` is used as a value the scan does not follow`);
         }
       }
     }
+  }
+
+  /**
+   * `callee(a, registerWriteTool)`: the registrar is a whole argument of a plain call, and some
+   * function named `callee` in the package declares a parameter at that position typed
+   * `*WriteToolRegistrar`. That parameter is itself a tracked registrar key, so the callee's
+   * registrations are read; any other positional hand-off stays a violation.
+   */
+  isPassedToTypedParam(f: File, o: number, len: number): boolean {
+    const s = f.p.blank;
+    if (!/^\s*[,)]/.test(s.slice(o + len, o + len + 40))) return false;
+    let depth = 0;
+    let index = 0;
+    for (let i = o - 1; i >= 0; i--) {
+      const c = s.charAt(i);
+      if (CLOSE.includes(c)) depth++;
+      else if (OPEN.includes(c)) {
+        if (depth > 0) depth--;
+        else return c === "(" && this.calleeTakesRegistrarAt(s, i, index);
+      } else if (c === "," && depth === 0) index++;
+      else if (depth === 0 && !/\s/.test(c) && i === o - 1) return false;
+    }
+    return false;
+  }
+
+  /** Whether the call opening at `open` names a package function typed to take a registrar at `index`. */
+  calleeTakesRegistrarAt(s: string, open: number, index: number): boolean {
+    const end = skipWsBack(s, open - 1) + 1;
+    const callee = new RegExp(`(?<![\\w$.])(${IDENT})$`).exec(
+      s.slice(Math.max(0, end - 80), end),
+    )?.[1];
+    if (callee === undefined) return false;
+    const typed = /^[^:]*:\s*(?:Readonly<\s*)?[A-Za-z_$]*WriteToolRegistrar\b/;
+    const declaration = new RegExp(String.raw`\bfunction\s+${escapeRe(callee)}\s*[<(]`, "g");
+    for (const g of this.files) {
+      for (const m of g.p.blank.matchAll(declaration)) {
+        const paren = g.p.blank.indexOf("(", m.index);
+        const part = splitGroup(g.p.blank, paren)[index];
+        if (part !== undefined && typed.test(g.p.blank.slice(part[0], part[1]))) return true;
+      }
+    }
+    return false;
   }
 
   /**

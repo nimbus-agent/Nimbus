@@ -13,7 +13,6 @@ import {
   buildConnectorWritePreviewFrom,
   type ConnectorWritePreview,
   findConnectorWriteRow,
-  isPlainObject,
   type PreviewPlan,
   rowNamedByToolId,
 } from "../connectors/connector-writes/preview.ts";
@@ -48,6 +47,7 @@ import type { DelegationReader } from "./delegation-store.ts";
 import { isStandingRuleActionType, isUserMcpActionType } from "./executor/action-types.ts";
 import { auditedAction, boundValuesDigest } from "./executor/audit-shape.ts";
 import { consentDisplayPayload, formatConsentPrompt } from "./executor/consent-display.ts";
+import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
 import {
   assertLinkedActionAllowed,
   type IncidentLink,
@@ -187,6 +187,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "jira.ops.alert.acknowledge",
   "jira.ops.alert.close",
   "aws.cost.allocation_tag.update",
+  "azure.advisor.recommendation.dismiss",
+  "azure.advisor.recommendation.postpone",
+  "azure.advisor.recommendation.reactivate",
   // Wave 7 — files + cloud.
   "google_drive.file.create",
   "google_drive.file.move",
@@ -256,6 +259,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "aws.cost.anomaly_subscription.delete",
   "azure.app_service.restart",
   "azure.aks.node_pool.scale",
+  "azure.budget.create",
+  "azure.budget.update",
+  "azure.budget.delete",
   "gcp.cloud_run.deploy",
   "gcp.gke.workload.restart",
   "iac.terraform.apply",
@@ -818,16 +824,6 @@ function subStepIncident(
   const link = incidentOf(action, scope);
   if (link === undefined) return {};
   return read ? { incident: link, incidentSubStep: true, step: scope.step } : { incident: link };
-}
-
-/** Writes `directory` as the working directory of the action's tool input (nested or flat). */
-function pinWorkingDirectory(action: PlannedAction, directory: string): void {
-  const payload: Record<string, unknown> = { ...action.payload };
-  const nested = payload["input"];
-  action.payload =
-    Object.hasOwn(payload, "input") && isPlainObject(nested)
-      ? { ...payload, input: { ...nested, workingDirectory: directory } }
-      : { ...payload, workingDirectory: directory };
 }
 
 /** The change set a discard scope may remove: the stack it belongs to and the id the settler bound. */

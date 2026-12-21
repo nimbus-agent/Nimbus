@@ -9,6 +9,10 @@ const CLI_READ_ONLY =
 const AWS_COST_CREATE =
   "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget, monitor or subscription stays the owner's to make (connectors 0.28.0 ruling)";
 
+/** The reason of the Azure budget create (owner ruling, connectors 0.29.0). */
+const AZURE_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.29.0 ruling)";
+
 /**
  * Why a row is never offered to the model, keyed by tool id (a row's identity). The seven mail
  * sends are owner ruling OR-W34-1 (spec § 15, 2026-11-06; OR-B3w-1 for Outlook): no mail send is
@@ -46,6 +50,7 @@ export const MODEL_NEVER_OFFERED_REASONS: Readonly<Record<string, string>> = Obj
   aws_budget_create: AWS_COST_CREATE,
   aws_cost_anomaly_monitor_create: AWS_COST_CREATE,
   aws_cost_anomaly_subscription_create: AWS_COST_CREATE,
+  azure_budget_create: AZURE_COST_CREATE,
 });
 
 /** The tool ids of {@link MODEL_NEVER_OFFERED_REASONS}: a row in this set is never offered. */

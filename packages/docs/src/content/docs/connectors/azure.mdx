@@ -1,6 +1,6 @@
 ---
 title: Azure
-description: Index Azure subscription metadata and act on App Services and AKS node pools through the Azure CLI.
+description: Index Azure subscription metadata, act on App Services and AKS node pools through the Azure CLI, and read and manage Azure cost (Cost Management, budgets and Advisor cost recommendations).
 ---
 
 The Azure connector indexes basic subscription metadata into the local SQLite index and exposes a small read + HITL-gated write surface. The MCP server shells out to the `az` CLI, using either a service-principal session seeded from the Vault or a pre-existing `az login` session.
@@ -25,6 +25,13 @@ The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.c
 | Tool | Purpose |
 |---|---|
 | `azure_app_service_list` | List App Services in a resource group. |
+| `azure_cost_list` | Spend from Cost Management as cost rows, by day or month, grouped by up to two dimensions or tags (connectors 0.29.0). |
+| `azure_budget_list` | The budgets at a scope (a subscription, resource group, billing account or management group), with actual and forecast spend. |
+| `azure_budget_get` | One budget at a scope, by name. |
+| `azure_advisor_cost_recommendation_list` | Azure Advisor's cost recommendations for a subscription. |
+| `azure_advisor_recommendation_get` | One Advisor recommendation, by its ARM id. |
+
+The cost tools call the Azure Resource Manager API over HTTPS (`management.azure.com`) with the same service principal or `az login` session; they do not run `az` commands, and the Cost Management query API is rate limited per tenant.
 
 ## Write tools (HITL-gated)
 
@@ -34,10 +41,19 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 |---|---|
 | `azure_aks_node_pool_scale` | Scale an AKS node pool. |
 | `azure_app_service_restart` | Restart an App Service. |
+| `azure_budget_create` | Create a budget at a scope, with one to five alerts. |
+| `azure_budget_update` | Change a budget's limit, period, end date or alerts. |
+| `azure_budget_delete` | Delete a budget, with its alerts. |
+| `azure_advisor_recommendation_dismiss` | Dismiss an Advisor recommendation until it is reactivated. |
+| `azure_advisor_recommendation_postpone` | Postpone an Advisor recommendation for 1 to 90 days. |
+| `azure_advisor_recommendation_reactivate` | Remove every postponement and dismissal of an Advisor recommendation. |
+
+The budget writes (connectors 0.29.0) are Wave 4, approved by typing the budget name. The three budget tools show the budget's scope in the prompt's target; the name is what you type. The budget create is never offered to the model: there is nothing to show you before it runs, so making a budget stays your own action. Before an update or delete you see the budget as it stands. A budget update can be undone through Nimbus when it changes the limit, period or end date (not when it replaces the alerts, which the read does not show); a delete cannot. The three Advisor writes are Wave 3, since they only hide or show a recommendation and delete nothing. A dismissal or postponement of a recommendation that was new can be undone by a reactivation, and a reactivation of a dismissed one by a dismissal; a postponement cannot be put back because its length is not shown.
 
 ## Platform notes
 
 - Requires the **`az` CLI** on `PATH` — the MCP server invokes it via `Bun.spawn(["az", ...])`.
+- The cost tools call `management.azure.com` and, with a service principal, `login.microsoftonline.com`; both are on the spawn's network list already.
 - The sync handler runs `az account show` once per cycle to seed the indexed subscription item.
 
 ## See also
