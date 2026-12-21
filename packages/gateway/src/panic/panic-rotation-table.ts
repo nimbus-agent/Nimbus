@@ -22,18 +22,15 @@ export const NO_CREDENTIAL = "none (local settings only)";
 const NOTHING_TO_ROTATE = "nothing to rotate";
 
 const GITHUB = "https://github.com/settings/tokens";
-const GITLAB = "https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html";
+const GITLAB = "https://docs.gitlab.com/user/profile/personal_access_tokens/";
 const SLACK = "https://api.slack.com/apps";
-const GOOGLE_GRANTS = "https://myaccount.google.com/permissions";
-const MICROSOFT_GRANTS =
-  "https://account.live.com/consent/Manage (personal account) or https://myapps.microsoft.com (work or school account)";
-const GCP_KEYS = "https://cloud.google.com/iam/docs/keys-create-delete";
+const GOOGLE_GRANTS = "https://myaccount.google.com/linkedapps?filters=3";
+const GCP_KEYS = "https://docs.cloud.google.com/iam/docs/keys-create-delete";
 const AWS_KEYS = "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html";
 const AZURE_SECRETS =
   "https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-service-principal-portal";
 const ATLASSIAN = "https://id.atlassian.com/manage-profile/security/api-tokens";
-const NOTION = "https://www.notion.so/my-integrations";
-const LINEAR = "https://linear.app/settings/api";
+const LINEAR = "https://linear.app/settings/account/security";
 const OPENAI_ADMIN = "https://platform.openai.com/settings/organization/admin-keys";
 const ANTHROPIC_ADMIN = "https://platform.claude.com/docs/en/manage-claude/admin-api-keys";
 const G = GENERIC_ROTATE_AT;
@@ -50,7 +47,7 @@ const OAUTH = "OAuth grant";
 const CLIENT_SECRET = "OAuth client secret";
 const PASSWORD = "username and password";
 const GOOGLE_GRANT = row("Google OAuth grant", GOOGLE_GRANTS);
-const MICROSOFT_GRANT = row("Microsoft OAuth grant", MICROSOFT_GRANTS);
+const MICROSOFT_GRANT = generic("Microsoft OAuth grant");
 const AWS_SHARED = row("shared AWS access key", AWS_KEYS);
 const GCP_SHARED = row("shared GCP service account key", GCP_KEYS);
 
@@ -83,12 +80,12 @@ const TABLE = {
   flexera: generic("refresh token"),
   cloud_carbon_footprint: local,
   climatiq: generic(API_KEY),
-  bitbucket: row("Atlassian API token (or app password)", ATLASSIAN),
+  bitbucket: row("Atlassian API token", ATLASSIAN),
   bitbucket_billing: row("shared Atlassian API token", ATLASSIAN),
   jenkins_billing: generic("shared Jenkins API token"),
   linear: row(API_KEY, LINEAR),
   jira: row("Atlassian API token", ATLASSIAN),
-  notion: row(OAUTH, NOTION),
+  notion: generic(OAUTH),
   confluence: row("Atlassian API token", ATLASSIAN),
   discord: row("bot token", "https://discord.com/developers/applications"),
   jenkins: generic(API_TOKEN),
@@ -172,7 +169,7 @@ const TABLE = {
   montecarlo: generic(API_TOKEN),
   bigeye: generic(API_KEY),
   workday: generic(OAUTH),
-  apple: row("app-specific password", "https://appleid.apple.com"),
+  apple: row("app-specific password", "https://account.apple.com"),
 } satisfies Record<ConnectorServiceId, RotationInfo>;
 
 /** Keyed by connector service id (`CONNECTOR_VAULT_SECRET_KEYS`); the compiler holds it complete. */
@@ -181,9 +178,9 @@ export const ROTATION_TABLE: Readonly<Record<string, RotationInfo>> = TABLE;
 /** Keyed by OAuth provider (`OAUTH_PROVIDERS`); the compiler holds it complete. */
 export const OAUTH_ROTATION_TABLE: Readonly<Record<OAuthProvider, RotationInfo>> = {
   google: row(OAUTH, GOOGLE_GRANTS),
-  microsoft: row(OAUTH, MICROSOFT_GRANTS),
-  slack: row(OAUTH, SLACK),
-  notion: row(OAUTH, NOTION),
+  microsoft: generic(OAUTH),
+  slack: generic(OAUTH),
+  notion: generic(OAUTH),
   zoom: generic(OAUTH),
   hubspot: generic(OAUTH),
   miro: generic(OAUTH),

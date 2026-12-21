@@ -17,13 +17,10 @@ const PROVIDER_HOSTS = new Set([
   "docs.gitlab.com",
   "api.slack.com",
   "myaccount.google.com",
-  "cloud.google.com",
+  "docs.cloud.google.com",
   "docs.aws.amazon.com",
   "learn.microsoft.com",
-  "account.live.com",
-  "myapps.microsoft.com",
   "id.atlassian.com",
-  "www.notion.so",
   "linear.app",
   "platform.openai.com",
   "platform.claude.com",
@@ -34,7 +31,7 @@ const PROVIDER_HOSTS = new Set([
   "app.circleci.com",
   "readwise.io",
   "www.zotero.org",
-  "appleid.apple.com",
+  "account.apple.com",
 ]);
 
 function linksIn(text: string): string[] {

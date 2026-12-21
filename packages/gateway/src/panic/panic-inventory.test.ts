@@ -151,6 +151,22 @@ describe("buildPanicInventory — counts", () => {
   });
 });
 
+test("clip tokens: only parsable entries count, as revokeClipToken counts them", async () => {
+  const f = fixture();
+  await f.vault.set(
+    "http_api.web_clipper_tokens",
+    JSON.stringify({
+      good: { token: SECRET, scopes: ["clip"] },
+      legacy: `${SECRET}-l`,
+      bad: 42,
+      empty: "",
+    }),
+  );
+  const inv = await buildPanicInventory(f.deps);
+  expect(inv.counts.http_bearers).toBe(2);
+  expect(await revokeClipToken(f.vault, "*")).toBe(inv.counts.http_bearers);
+});
+
 describe("buildPanicInventory — peers and anchor", () => {
   test("peers are the union of grant holders and paired peers", async () => {
     const f = fixture();

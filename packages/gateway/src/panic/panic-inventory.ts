@@ -79,6 +79,12 @@ export function peerFingerprint(pubkey: Uint8Array): string {
   return publisherKeyFingerprint(Buffer.from(pubkey).toString("base64"));
 }
 
+/** Plain code-unit order: the same on every machine, whatever its locale. */
+function compareText(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 const present = async (vault: NimbusVault, key: string): Promise<boolean> =>
   (await vault.get(key)) !== null;
 
@@ -119,7 +125,7 @@ function collectPeers(deps: PanicInventoryDeps, grantPeers: readonly string[]) {
     // A grant whose peer is no longer paired: no pinned key is left to fingerprint.
     if (!byId.has(peerId)) byId.set(peerId, { peerId, name: peerId, fingerprint: "" });
   }
-  return [...byId.values()].sort((a, b) => a.peerId.localeCompare(b.peerId));
+  return [...byId.values()].sort((a, b) => compareText(a.peerId, b.peerId));
 }
 
 /** The OAuth grant each Vault key belongs to: the provider key and its per-service mirrors. */
@@ -140,13 +146,13 @@ function connectorAndOauthEntries(keys: ReadonlySet<string>): RotationEntry[] {
   const providers = new Set<OAuthProvider>();
   for (const [key, provider] of owners) if (keys.has(key)) providers.add(provider);
   const out: RotationEntry[] = [...providers]
-    .sort((a, b) => a.localeCompare(b))
+    .sort(compareText)
     .map((p) => ({ source: "oauth", service: p, ...OAUTH_ROTATION_TABLE[p] }));
 
   const services = Object.entries(CONNECTOR_VAULT_SECRET_KEYS)
     .filter(([, list]) => (list as readonly string[]).some((k) => !owners.has(k) && keys.has(k)))
     .map(([id]) => id)
-    .sort((a, b) => a.localeCompare(b));
+    .sort(compareText);
   for (const service of services) {
     const info = ROTATION_TABLE[service];
     if (info === undefined || info.credential === NO_CREDENTIAL) continue;
@@ -158,7 +164,7 @@ function connectorAndOauthEntries(keys: ReadonlySet<string>): RotationEntry[] {
 async function toolgenEntries(vault: NimbusVault): Promise<RotationEntry[]> {
   const creds = await listToolCredentials(vault);
   return creds
-    .sort((a, b) => a.toolId.localeCompare(b.toolId) || a.host.localeCompare(b.host))
+    .sort((a, b) => compareText(a.toolId, b.toolId) || compareText(a.host, b.host))
     .map(({ toolId, host }) => ({
       source: "toolgen",
       service: toolId,
@@ -178,9 +184,9 @@ async function teamVaultEntries(vault: NimbusVault): Promise<RotationEntry[]> {
     services.set(entry, set);
   }
   return [...services.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareText(a, b))
     .map(([entry, set]) => {
-      const svc = [...set].sort((a, b) => a.localeCompare(b));
+      const svc = [...set].sort(compareText);
       const info = svc.length === 1 ? ROTATION_TABLE[svc[0] ?? ""] : undefined;
       return {
         source: "teamvault",
