@@ -257,6 +257,7 @@ describe("runPanic — order and failures", () => {
     };
     const r = await runPanic(buildPanicSteps(f.deps), audit, () => 5, await f.inventory());
     expect(r.summaryAudited).toBe(false);
+    expect(r.anyFailed).toBe(true);
     expect(r.steps).toHaveLength(PANIC_STEP_ORDER.length);
     expect(r.rotation.map((e) => e.service)).toEqual(["github"]);
     expect(r.restore.length).toBeGreaterThan(0);
@@ -431,6 +432,27 @@ describe("runPanic — the real steps", () => {
     ] as const) {
       expect(r.steps.find((s) => s.step === step)?.outcome, step).toBe("nothing_to_do");
     }
+    expect(deleted).toEqual([]);
+  });
+
+  test("an unparsable clip-token store: 0 in plan and run, no throw, nothing deleted", async () => {
+    const f = fixture();
+    await f.vault.set("http_api.web_clipper_tokens", "{not json");
+    const deleted: string[] = [];
+    const vaultDelete = f.vault.delete;
+    f.vault.delete = async (k) => {
+      deleted.push(k);
+      await vaultDelete(k);
+    };
+    const inv = await f.inventory();
+    expect(inv.counts.http_bearers).toBe(0);
+    const r = await runPanic(buildPanicSteps(f.deps), f.audit, () => 5, inv);
+    expect(r.steps.find((s) => s.step === "http_bearers")).toEqual({
+      step: "http_bearers",
+      outcome: "nothing_to_do",
+      count: 0,
+    });
+    expect(r.counts.http_bearers).toBe(inv.counts.http_bearers);
     expect(deleted).toEqual([]);
   });
 

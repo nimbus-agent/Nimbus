@@ -7,6 +7,9 @@
  * still returns the whole result (`summaryAudited: false`): the owner is never blind during an
  * incident. Audit rows carry `{runId, step, outcome, count}` (the summary: run id, overall outcome,
  * failed step names); never an error text, a key name or a Vault value.
+ *
+ * Rows are written with `hitlStatus: "not_required"`: the owner's typed `panic` confirmation is a
+ * CLI-side check, not an executor gate, and only the gate records an approval (I4).
  */
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
@@ -53,7 +56,10 @@ export type PanicResult = {
   steps: (StepResult & { step: PanicStepName })[];
   counts: Record<PanicStepName, number>;
   peers: PanicInventory["peers"];
-  /** True when any step failed (its own work or its audit row): the CLI exits non-zero. */
+  /**
+   * True when any step failed (its own work or its audit row) or the summary row could not be
+   * appended: the CLI exits non-zero.
+   */
   anyFailed: boolean;
   summaryAudited: boolean;
   restore: string[];
@@ -181,7 +187,7 @@ export async function runPanic(
     steps: results,
     counts,
     peers: inventory.peers,
-    anyFailed: failed.length > 0,
+    anyFailed: failed.length > 0 || !summaryAudited,
     summaryAudited,
     restore: [...restore, ...runRestore(inventory)],
     rotation: inventory.rotation,

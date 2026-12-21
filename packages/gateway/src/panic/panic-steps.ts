@@ -112,8 +112,9 @@ async function lanStop(deps: PanicStepsDeps): Promise<PanicStepOutput> {
 }
 
 /**
- * Step 2: latch, stop ChatOps, rotate its channel salt. `count` is the service (as the inventory
- * counts it); a rotated salt alone makes the step `done` with count 0 and a note.
+ * Step 2: latch, stop ChatOps, rotate its channel salt. `count` is the service only, as the
+ * inventory counts it. A salt-only rotation (ChatOps not running, a salt stored) is `done` with
+ * count 0, and its note in `result.notes` says the salt rotated.
  */
 async function chatopsStop(deps: PanicStepsDeps): Promise<PanicStepOutput> {
   deps.latch.trip();
@@ -175,6 +176,8 @@ async function identityKey(
   prior: ReadonlyMap<PanicStepName, { outcome: string }>,
 ): Promise<PanicStepOutput> {
   const r = await rotateIdentityKey(deps.vault);
+  // ANY lan_stop failure fires the note, a discovery-only failure with the listener stopped
+  // included, by design: the run cannot prove the listener released the old key (spec step 7).
   if (prior.get("lan_stop")?.outcome === "failed") {
     const error =
       r.error === undefined ? IDENTITY_STILL_LIVE_NOTE : `${r.error}; ${IDENTITY_STILL_LIVE_NOTE}`;

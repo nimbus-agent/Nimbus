@@ -251,6 +251,9 @@ names the peers and tells the owner to run this on each.
 - **Peer-side revoke.** Purely local. Addressed by the peer's pinned key fingerprint, with its name
   shown; a name is accepted only when it matches exactly one peer. Asks y/n (not a typed word),
   `--yes` skips it. Audited.
+- **A later step reads an earlier step's own outcome** (from before its audit append): a step whose
+  work was done but whose audit row failed is reported `failed`, yet does not make a later step act
+  as if that work was not done (e.g. `identity_key` reads `lan_stop`'s own outcome).
 - **The I62 key file** is not rotated: it only proves a local connection on this machine, which a
   copy of the files does not give a thief.
 
