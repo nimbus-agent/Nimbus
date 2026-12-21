@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797884535717,
+  "lastUpdate": 1797885181843,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "00482fb2182709843f24b873150dd19e4eb3fd4d",
-          "message": "ci(release): read the linux channel from the site users install from (#1855)\n\n`audit:release-staleness` read the linux channel's `Packages` file from\n`linux-repo`'s Git branch. Since the switch to `actions` deploy on\n2026-11-02, that branch no longer moves on a release, so the file stays\nat 10.14.2.\n\nLeft alone, the daily drift job would report the linux channel stale\nfrom 6 hours after 10.15.0 publishes, even with users getting 10.15.0,\nand it could never see a real lag. #1851 should have caught this and did\nnot.\n\n## The change\n\nThe linux channel now reads the apt index users fetch,\n`https://nimbus-agent.github.io/linux-repo/apt/dists/stable/main/binary-amd64/Packages`.\nThat is right in both deploy modes, so a rollback to Git mode needs no\nchange here.\n\n- A 404 is `absent`, which reports stale. A 5xx, timeout or network\nfailure is `indeterminate`.\n- The fetch has a 10-second limit, like the npm read beside it.\n- The `Packages.gz` fallback is gone. It read the Git branch too, and\nthe site serves the plain index.\n- `docs/ci-secrets.md` now says to read the site, not the branch.\n\n## Evidence\n\n| Claim | How it was checked |\n|---|---|\n| The real site reads correctly | `readServedLinuxChannel` against the\nlive URL returned `read`, `10.14.2` |\n| The audit runs end to end | A local run reported no linux finding |\n| The manifest test fails without the change | With `main`'s\n`release-train.json` restored: 1 fail, the test that pins the served URL\n|\n| Status handling | Unit tests for 200, 404, 503 and a thrown network\nerror, through an injected fetch |\n| Static gates | `bun run preflight:fast` passed |\n\n**Not proved until 10.15.0:** a version change seen through the served\nindex.\n\nThe same local run also reports `sdk:nimbus-client` and\n`sdk:nimbus-vscode` behind npm 2.1.0. Those are why the drift job is\nalready red every day, and this PR does not touch them.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Linux release-staleness checks now read the served package index, so\nreported versions reflect what is available for installation. Missing\nindexes are distinguished from temporary service or network errors,\nwhich are reported as indeterminate.\n* **Documentation**\n* Updated deployment guidance to identify the served package index as\nthe source checked in both deployment modes. This clarifies where Linux\nrelease-staleness information comes from.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-02T19:30:57+02:00",
-          "tree_id": "24a8c73b24081952854123c303ee95b923110b3e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/00482fb2182709843f24b873150dd19e4eb3fd4d"
-        },
-        "date": 1793641506107,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 313.1130209499981,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 312.52166614999226,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 211.6347955000012,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6dc20dedc834c79c83200d1b99e8d153e4c7b080",
+          "message": "feat(connectors): the GCP cost tools, with seven writes behind your approval (connectors 0.30.1) (#2475)\n\n## Summary\n\nThe GCP half of the cost connectors (connectors 0.30.1), after the Azure\nhalf (#2470, merged). This replaces #2473: that PR was merged into\n#2470's branch, but the GCP commit was dropped by a later rebase of that\nbranch before #2470 landed, so none of it reached `main`.\n\n- `@nimbus-dev/connectors` moves to `^0.30.1`. Its gcp connector adds\nfive cost reads (billing-export spend, budgets, Recommender cost\nrecommendations) and seven writes. They become seven `mesh` rows in\n`connector-writes/gcp-cost-rows.ts` (171 rows), and seven types in the\nfrozen HITL set (233).\n- **Budget create, update, delete: Wave 4.** An update or delete is\nconfirmed on the whole budget resource name, the create on its display\nname. The create is never offered to the model, because nothing exists\nyet to show before it runs. The update and delete are read first by\n`gcp_budget_get`.\n- **The four recommendation marks (claimed, succeeded, failed,\ndismissed): Wave 3.** They are read first by `gcp_recommendation_get`.\nThey are irreversible, because only `markActive` returns ACTIVE.\n- **Undo.** A budget update is undone from the old display name and\nlimit. It has no inverse when it set thresholds or channels, named\nanother currency, or replaced a last-period amount. A delete is\nirreversible.\n- **Reads.** The five gcp cost reads are Google REST, so the\ncode-execution guard reviews them as reads (`REST_READS`, one table with\nAzure's).\n- **Hosts.** The gcp spawn adds `bigquery`, `billingbudgets` and\n`recommender.googleapis.com` (`GCP_COST_HOSTS`), and\n`connector-host-gaps.json` records the hand read.\n- **Refactor.** The Azure cost capture and saving helpers move to\n`cost-captures.ts` and `cost-saving-text.ts` so GCP shares them, with no\nAzure behaviour change.\n\n## Related Issue\n\nRelates to #2470, supersedes #2473\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Refactor (no behaviour change)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests\n(`gcp-cost-{rows,readers,reversibility}.test.ts`,\n`phase3-cloud.test.ts`)\n\n## Testing\n\n- `bun run preflight:fast`: every gate green (Windows).\n- `bun test` over `src/connectors`, `src/security-invariants` and\n`src/engine`: 14,889 pass, 0 fail. After rebasing onto `main` with #2470\nmerged, `preflight:fast` was re-run (green) and so were the write-row,\nwrite-registration, invariant, lazy-mesh and executor suites: 7,007\npass, 0 fail.\n- The new reader and reversibility tests were mutation-checked. They\ncatch an inexact name compare, a dropped unread-keys guard, and a\ndropped currency guard.\n\n## Notes for Reviewers\n\n- The recommendation reader compares names from `/locations/` on,\nbecause Recommender returns the project number where a write may name\nthe id.\n- gcp's unsafe-region host test moved from `phase3-config.test.ts` to\n`phase3-cloud.test.ts`, with the same assertion plus the cost hosts.\n`phase3-config.test.ts` is at its file-size baseline.\n- `engine/executor.ts` condensed two comments to take the seven types\nwithin its size baseline.\n- Deferred minors from the branch review:\n  - the REST-read argv check scans a hand-typed module list;\n- the recommendation reader does not compare the part before\n`/locations/`;\n  - no test covers a last-period budget update that names a currency;\n  - a limit above about 1e9 loses nanos when restored.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEq3b6DNBYoVh6twjz\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Google Cloud cost tools for reviewing billing-export costs,\nbudgets, and cost-saving recommendations.\n* Budget management now supports creating, updating, and deleting\nbudgets, with confirmation required for changes. Budget updates may be\nreversible in supported cases; deletions and recommendation status\nchanges cannot be undone.\n* Recommendations can be marked claimed, succeeded, failed, or\ndismissed. Budget creation remains owner-managed.\n* **Documentation**\n* Updated Google Cloud connector guidance with available capabilities,\naccess requirements, and reversibility details.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T22:18:47+02:00",
+          "tree_id": "53e36761e2766c7329d91159d1e20f7f5fdcc7dd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6dc20dedc834c79c83200d1b99e8d153e4c7b080"
+        },
+        "date": 1797885175640,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 277.2445796999975,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 274.25534360000745,
             "unit": "ms"
           }
         ]
