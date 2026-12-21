@@ -308,6 +308,22 @@ only.
 
 **Notification:** `depsUpdate.briefReady { sessionId, brief, findings }`.
 
+### `nimbus deps audit-history <pkg>`
+
+Your own history with one package: per repository, every version the index has
+seen (from merged Dependabot and Renovate PRs, and from the local
+`package.json` versions recorded from this release on), how long each was in
+place, and the incidents on an owning service within 7 days after it arrived.
+A plain read of the local index: no model, no network. A span is time in the
+merged branch or the local manifest, never deploy time, and local history is
+kept for `[index] history_retention_days` (default 180 days).
+
+```bash
+nimbus deps audit-history lodash
+nimbus deps audit-history lodash --service payments
+nimbus deps audit-history lodash --json
+```
+
 ## `nimbus owners [<path>]`
 
 Answers *who wrote this code, and how much?* — ranks people against a file,

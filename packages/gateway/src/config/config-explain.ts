@@ -10,6 +10,7 @@ import { loadNimbusClipsFromConfigDir } from "./clips-toml.ts";
 import { CONFIG_ENV_OVERRIDES, isPolicyConstrainedPath } from "./config-env-overrides.ts";
 import { fleetJobNotes } from "./config-explain-fleet.ts";
 import type { ExplainEntry, ExplainResult } from "./config-explain-types.ts";
+import { loadNimbusDepsFromConfigDir } from "./deps-toml.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "./filesystem-toml.ts";
 import { loadNimbusCostFromConfigDir, loadNimbusFinopsFromConfigDir } from "./finops-toml.ts";
 import { loadNimbusFlagsFromConfigDir } from "./flags-toml.ts";
@@ -96,6 +97,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   cost: loadNimbusCostFromConfigDir,
   "connectors.workday": loadNimbusWorkdayFromConfigDir,
   decisions: loadNimbusDecisionsFromConfigDir,
+  deps: loadNimbusDepsFromConfigDir,
   embedding: loadNimbusEmbeddingFromConfigDir,
   extensions: loadNimbusExtensionsFromConfigDir,
   federation: loadNimbusFederationFromConfigDir,

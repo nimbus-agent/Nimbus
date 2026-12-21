@@ -128,6 +128,8 @@ PRIVACY & AUDIT
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
   nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]
                               What each open Dependabot/Renovate PR changes for you, and its risk score
+  nimbus deps audit-history <pkg> [--service <id>] [--json]
+                              Each version of a package per repository, how long it stayed, incidents after it
   nimbus cost anomalies [--service <id>] [--days <n>] [--json]
                               Days whose cloud spend jumped over the 7-day baseline, from the local index
   nimbus cost waste [--service <id>] [--kind <kind>] [--json]

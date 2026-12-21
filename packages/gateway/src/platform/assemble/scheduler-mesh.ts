@@ -58,6 +58,7 @@ import { registerConnectorMeshSyncables } from "../assemble-sync-registrations.t
 import { bootPolicyFor } from "../demo-boot.ts";
 import { showIgnoringFailure } from "../notifications/notifications-runtime.ts";
 import { registerUserMcpSyncablesFromDatabase } from "../register-user-mcp-sync.ts";
+import { createSchedulerDepsWatchRefresher } from "./deps-watch-boot.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
 import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
@@ -241,6 +242,7 @@ export async function createSchedulerWithMesh(
 
   const catalogRefresher = createSchedulerCatalogRefresher(paths.configDir, db, syncLogger);
   const ownershipRefresher = createSchedulerOwnershipRefresher(paths, vault, db, syncLogger);
+  const depsWatchRefresher = createSchedulerDepsWatchRefresher(paths, db, syncLogger);
 
   // Incident engine (Phase 10 IC3, I57 (a)): assembles incident records from the local index after a sync.
   // Its deps carry no dispatcher, executor, egress sink or model, so a pass can read and store only.
@@ -330,6 +332,7 @@ export async function createSchedulerWithMesh(
       premortemRefresher?.trigger();
       ownershipRefresher?.trigger();
       catalogRefresher.trigger();
+      depsWatchRefresher.onSync(serviceId);
     },
     // I29/D22(b): the scheduled-sync closure around the `sync` egress class's shared appender —
     // one of FIVE production callers of `recordSyncEgress` (the other four: `sync/targeted-fetch.ts`,
@@ -458,6 +461,7 @@ export async function createSchedulerWithMesh(
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
+    depsWatchRefresher,
     oncallPush,
     incidentEngine,
     watcherChat,

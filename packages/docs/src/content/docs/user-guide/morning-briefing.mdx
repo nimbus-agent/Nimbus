@@ -33,7 +33,7 @@ nimbus briefing status   # what is on, when it fires next, which sources are con
 
 ## What the notification shows
 
-Only counts, for example `3 meetings · 2 reviews waiting · on call today`. It never shows a title, a
+Only counts, for example `3 meetings · 2 reviews waiting · on call today` (or `1 risky dependency PR`). It never shows a title, a
 sender, a repository, a channel or a time, so nothing private appears on a lock screen. The full text is
 in `nimbus briefing`.
 
@@ -46,9 +46,21 @@ in `nimbus briefing`.
 sections = ["calendar", "tickets", "mail"]
 ```
 
-The choices are `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat` and `flags` (stale feature flags; it only appears once a LaunchDarkly, Flagsmith, Split, Statsig or Unleash connector is connected; a Split flag is stale when it serves one treatment to everyone, or is killed, in every environment, unchanged for `[flags] stale_after_days`). A section
+The choices are `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags` (stale feature flags; it only appears once a LaunchDarkly, Flagsmith, Split, Statsig or Unleash connector is connected; a Split flag is stale when it serves one treatment to everyone, or is killed, in every environment, unchanged for `[flags] stale_after_days`) and `deps` (risky dependency PRs; it only appears once the GitHub connector is connected, and lists the open Dependabot and Renovate PRs scored at or above `[deps] watch_threshold`, default `0.6`). A section
 whose service is not connected says so under **Gaps** instead of looking empty, and **Data freshness**
 shows how old each source is.
+
+The `deps` section is filled after each GitHub sync, from the local index only: every open dependency-bot
+PR not seen before (or whose bumped versions changed) gets the `nimbus deps update` score without the
+upstream search, and one at or above the threshold is listed with its score, the factors behind it, its
+owning teams and the `nimbus deps update <package>` command for the full brief. At most 10 are listed,
+and only PRs scored since the last successful briefing that are still open. The briefing never sends
+anything: the team is a label in your own briefing.
+
+```toml
+[deps]
+watch_threshold = 0.6
+```
 
 ## Deadline notices
 

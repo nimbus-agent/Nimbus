@@ -206,6 +206,44 @@ const MERGED_BOT_PRS_SQL = `SELECT id, title, url, modified_at, metadata FROM it
   LIMIT ?`;
 
 /**
+ * Trimmed of ASCII whitespace (space, tab, LF, VT, FF, CR: the ASCII part of what JS `trim()` strips; SQLite's
+ * one-argument `TRIM` strips spaces only), separators pip folds (`-`, `_`, `.`) dropped and the case folded: a superset
+ * key of every ecosystem's match. SQLite's `LOWER` folds ASCII only, and non-ASCII whitespace is not trimmed, so such a
+ * name must match exactly here (the code match then decides).
+ */
+const ASCII_WHITESPACE_SQL = "' ' || char(9) || char(10) || char(11) || char(12) || char(13)";
+const LOOSE_PACKAGE_SQL = (expr: string): string =>
+  `REPLACE(REPLACE(REPLACE(LOWER(TRIM(${expr}, ${ASCII_WHITESPACE_SQL})), '-', ''), '_', ''), '.', '')`;
+
+/** Reads a bump element's key only when the element is an object, so no `json_*` call ever sees a bare text element. */
+const BUMP_KEY_SQL = (fn: "json_type" | "json_extract"): string =>
+  `CASE WHEN b.type = 'object' THEN ${fn}(b.value, '$.package') END`;
+
+// lane-census: scope=pr service=github
+const MERGED_BOT_PRS_FOR_PACKAGE_SQL = `SELECT id, title, url, modified_at, metadata FROM item
+  WHERE service = 'github' AND type = 'pr' AND json_valid(metadata)
+    AND json_extract(metadata, '$.bot_pr') IS NOT NULL AND json_extract(metadata, '$.state') = 'merged'
+    AND json_type(metadata, '$.dependency_bumps') = 'array'
+    AND EXISTS (SELECT 1 FROM json_each(metadata, '$.dependency_bumps') b
+      WHERE ${BUMP_KEY_SQL("json_type")} = 'text'
+        AND ${LOOSE_PACKAGE_SQL(BUMP_KEY_SQL("json_extract"))} = ${LOOSE_PACKAGE_SQL("?")})
+  ORDER BY json_extract(metadata, '$.merged_at') IS NULL, json_extract(metadata, '$.merged_at') DESC, id ASC
+  LIMIT ?`;
+
+/**
+ * Merged bot PRs with a bump whose package loosely matches `pkg` (case folded, `-_.` dropped), newest merge first,
+ * capped at {@link DEPS_PR_SCAN_CAP}. A superset of every ecosystem's match: the caller applies the exact one
+ * (`bumpMatchesPkg`). Unlike {@link DepsReaders.mergedBotPrs}, newer bot PRs of other packages never crowd it out.
+ */
+export function mergedBotPrsForPackage(db: Database, pkg: string): DepsPrScan {
+  const rows = db
+    .query(MERGED_BOT_PRS_FOR_PACKAGE_SQL)
+    .all(pkg.trim(), DEPS_PR_SCAN_CAP + 1) as PrDbRow[];
+  const read = capped(rows, DEPS_PR_SCAN_CAP);
+  return { rows: read.rows.map(toPrRow), truncated: read.truncated };
+}
+
+/**
  * Run a query per chunk of `items`, stopping once `max + 1` rows are in hand: each chunk asks only for what is
  * still needed, so the total read is bounded and an overflow is still detected.
  */

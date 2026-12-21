@@ -34,10 +34,14 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
   skipsBotPrs("agents/premortem.ts", "repoPrDurations (the pre-mortem's repo-wide baseline)"),
   skipsBotPrs("agents/expert.ts", "subPrAuthored (the expert's pr_authored lane)"),
   // `nimbus deps update` (Phase 12 slice 7) reads the bot keys themselves: the open and merged scans select on
-  // `bot_pr` (two SQL reads), and `toPrRow` reads `bot_pr`, `bot_pr_kind`, `dependency_bumps` and `head_sha`.
+  // `bot_pr` (two SQL reads), slice 8's per-package merged scan for `nimbus deps audit-history` a third, and `toPrRow` reads `bot_pr`, `bot_pr_kind`, `dependency_bumps` and `head_sha`.
   ...(
     [
-      ["bot_pr", 3, "the open/merged bot-PR scans and toPrRow"],
+      [
+        "bot_pr",
+        4,
+        "the open/merged bot-PR scans, the per-package merged scan (audit-history) and toPrRow",
+      ],
       ["bot_pr_kind", 1, "toPrRow (a maintenance PR is listed with no per-bump sections)"],
       ["dependency_bumps", 1, "toPrRow (absent or empty: the PR is listed in Gaps as not parsed)"],
       ["head_sha", 1, "toPrRow (absent: this PR's CI is a Gap, ci_no_head_sha)"],
@@ -49,6 +53,22 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       category: "census-blind",
       reads,
       reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+    }),
+  ),
+  // The deps-watch pass (Phase 12 slice 8, W2) selects its candidates on the same bot keys: `bot_pr` set and
+  // `bot_pr_kind` not `maintenance` (its `dependency_bumps` test is `json_type`, which the census does not read).
+  ...(
+    [
+      ["bot_pr", "the deps-watch candidate read selects open PRs carrying it"],
+      ["bot_pr_kind", "the deps-watch candidate read skips a maintenance PR (absent: a bump PR)"],
+    ] as const
+  ).map(
+    ([key, reader]): LaneExemption => ({
+      file: "packages/gateway/src/agents/_lib/deps-watch.ts",
+      key,
+      category: "census-blind",
+      reads: 1,
+      reason: `${reader}; ${key} is written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
     }),
   ),
   {

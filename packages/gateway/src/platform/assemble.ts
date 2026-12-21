@@ -392,13 +392,12 @@ export async function assemblePlatformServices(
     notificationsRuntime.close();
   });
   // A2: resolve the persona ONCE at boot, discarding the result, purely so an unrecognised
-  // `[persona]` value is reported. This is the ONLY site that passes a logger.
-  //
-  // Why it has to exist: `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona per
-  // invocation and deliberately pass NO logger (warning on every turn and brief would be noise).
-  // Without this line the warn-once path in `config/persona.ts` is never reached in production: the
-  // loader would be `OrWarn` in name only, and `tone = "tree"` would get silent neutral behaviour,
-  // the exact failure the design review raised (Q2).
+  // `[persona]` value is reported. This is the ONLY site that passes a logger. Why it has to exist:
+  // `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona per invocation and
+  // deliberately pass NO logger (warning on every turn and brief would be noise). Without this line
+  // the warn-once path in `config/persona.ts` is never reached in production: the loader would be
+  // `OrWarn` in name only, and `tone = "tree"` would get silent neutral behaviour, the exact
+  // failure the design review raised (Q2).
   resolvePersona(paths.configDir, syncLogger);
   const sessionToml = loadNimbusSessionFromConfigDir(paths.configDir);
   // `[llm] max_agent_depth` / `max_tool_calls_per_session` are LIVE from here on: resolved
@@ -536,13 +535,12 @@ export async function assemblePlatformServices(
   };
 
   // Timeline correlation (deployment <-> incident, `correlates_with`): binds an item's
-  // PagerDuty/repo metadata to a nimbus service id via the [metrics.dora.<id>] /
-  // [ci.service.<id>] config, so cross-provider service identifiers (PagerDuty's
-  // "PSVC1" vs. a forge's "checkout-web") resolve to the same `ServiceConfig.serviceId`.
-  //
-  // M-1 (see `loadServiceConfigsOrDegrade`): a malformed `[metrics.dora.*]`/
-  // `[ci.service.*]` block degrades to no service-identity bindings rather than
-  // aborting boot. This is the only call site reached unconditionally at boot.
+  // PagerDuty/repo metadata to a nimbus service id via the [metrics.dora.<id>] / [ci.service.<id>]
+  // config, so cross-provider service identifiers (PagerDuty's "PSVC1" vs. a forge's
+  // "checkout-web") resolve to the same `ServiceConfig.serviceId`. M-1 (see
+  // `loadServiceConfigsOrDegrade`): a malformed `[metrics.dora.*]`/`[ci.service.*]` block degrades
+  // to no service-identity bindings rather than aborting boot. This is the only call site reached
+  // unconditionally at boot.
   const serviceConfigs = loadServiceConfigsOrDegrade(paths.configDir, syncLogger);
   // M-2: two ServiceConfigs claiming the same pagerdutyServices entry or repo URN
   // (a monorepo) resolve deterministically but silently otherwise; surface it the
@@ -689,6 +687,7 @@ export async function assemblePlatformServices(
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
+    depsWatchRefresher,
     oncallPush,
     incidentEngine,
     watcherChat,
@@ -720,6 +719,7 @@ export async function assemblePlatformServices(
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
+    depsWatchRefresher,
     oncallPush,
     trivyShutdown,
   });

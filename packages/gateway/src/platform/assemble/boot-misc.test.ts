@@ -190,11 +190,12 @@ describe("pushSchedulerMeshStops", () => {
       decisionsRefresher: undefined,
       ownershipRefresher: s("ownership"),
       premortemRefresher: undefined,
+      depsWatchRefresher: s("deps-watch"),
       oncallPush: s("oncall"),
       trivyShutdown: s("trivy"),
     });
     for (const stop of stops) stop();
-    expect(stopped).toEqual(["glossary", "ownership", "oncall", "trivy"]);
+    expect(stopped).toEqual(["glossary", "ownership", "deps-watch", "oncall", "trivy"]);
   });
 
   it("a real Trivy shutdown stop kills its runner (later calls refuse)", async () => {
@@ -218,6 +219,7 @@ describe("pushSchedulerMeshStops", () => {
       decisionsRefresher: undefined,
       ownershipRefresher: undefined,
       premortemRefresher: undefined,
+      depsWatchRefresher: undefined,
       oncallPush: undefined,
       trivyShutdown: trivyShutdownOf(runner),
     });
