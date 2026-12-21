@@ -2,6 +2,20 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.11.0](https://github.com/nimbus-agent/Nimbus/compare/v12.10.0...v12.11.0) (2026-12-21)
+
+
+### Features
+
+* **agents:** nimbus deps update — what a dependency-bot PR changes for you, scored ([#2449](https://github.com/nimbus-agent/Nimbus/issues/2449)) ([4aa8ff1](https://github.com/nimbus-agent/Nimbus/commit/4aa8ff112a423bbe7e909f213a34824623f930b2))
+* **deps:** deps-watch puts risky dependency-bot PRs in the morning briefing; nimbus deps audit-history ([#2452](https://github.com/nimbus-agent/Nimbus/issues/2452)) ([292dcdb](https://github.com/nimbus-agent/Nimbus/commit/292dcdb3284d072afaa5a6051d56805bb0a0b7da))
+* **excellence:** a local-only security lane; nimbus security and deps update declare their CLI connection ([#2453](https://github.com/nimbus-agent/Nimbus/issues/2453)) ([34cb7f0](https://github.com/nimbus-agent/Nimbus/commit/34cb7f0616723afcd8c4f5466594987deaa9a043))
+
+
+### Bug Fixes
+
+* **desktop:** the export wizard names the secrets the backup left out ([#2446](https://github.com/nimbus-agent/Nimbus/issues/2446)) ([cc4963c](https://github.com/nimbus-agent/Nimbus/commit/cc4963c6026e1845a5e47d947501bc182cf38995))
+
 ## [12.10.0](https://github.com/nimbus-agent/Nimbus/compare/v12.9.0...v12.10.0) (2026-12-15)
 
 
