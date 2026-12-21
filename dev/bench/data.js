@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797881666526,
+  "lastUpdate": 1797883199373,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d25dcdb9406fc89b755464b5430425419774f2d9",
-          "message": "chore: release main (#1853)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.15.0</summary>\n\n##\n[10.15.0](https://github.com/nimbus-agent/Nimbus/compare/v10.14.2...v10.15.0)\n(2026-11-02)\n\n\n### Features\n\n* **extensions:** show what the sandbox will actually do, on every\npermission surface\n([#1852](https://github.com/nimbus-agent/Nimbus/issues/1852))\n([51953ee](https://github.com/nimbus-agent/Nimbus/commit/51953ee8f308ec56fcc30ad6d31c7979e0e8df66))\n* **extensions:** state who tested a package, and show a score drop on\nupdate ([#1854](https://github.com/nimbus-agent/Nimbus/issues/1854))\n([ec4ebf6](https://github.com/nimbus-agent/Nimbus/commit/ec4ebf6a20966e1683b74bf2daef800706bd9d52))\n* **registry:** sign a Nimbus-owned baseline for every package, and let\nmaintain add sign scores\n([#1857](https://github.com/nimbus-agent/Nimbus/issues/1857))\n([81202a5](https://github.com/nimbus-agent/Nimbus/commit/81202a56afa77bd0ebe2325241fb4c69d084db18))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-02T10:52:45+02:00",
-          "tree_id": "48644ee1dd2aab6ad07f82c731e9bd5e74e6bf13",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d25dcdb9406fc89b755464b5430425419774f2d9"
-        },
-        "date": 1793610197470,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 280.9724678500021,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.16663435000373,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 218.90389180000057,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fbddf49f7bedae4dbe01d26a8357ee44932d051c",
+          "message": "fix(connectors): enabling iac takes effect without a gateway restart (#2467)\n\n`nimbus connector auth iac --enable` stored `iac.enabled`, but the iac\ntools stayed missing until the gateway restarted (hit while testing IaC\ndrift from the VS Code extension).\n\n**Why:** iac runs inside the **phase 3 bundle** — one MCP client for\nsome forty connectors (iac, the flag providers, the clouds' cost\ntools…). `ensurePhase3BundleMcp` builds it from the Vault at spawn and\nreuses it while it lives, and every use pushes its idle timeout back, so\na service enabled (or re-credentialed) while anything in the bundle was\nin use never joined it. Jira, GitHub and PagerDuty already solve this\nfor their own slots with `restart*()` after `connector.auth`; the bundle\nhad no equivalent.\n\n**What changes**\n- `MeshEnsureRunners.restartPhase3Bundle()` — the same\ndrain-then-respawn as `restartJira` (a call in flight finishes on the\nold child; the tools epoch bumps).\n- `isPhase3BundleService(service)` (from the bundle's own listing table,\nre-exported through the `mesh.ts` facade).\n- `ipc/connector-rpc-handlers/auth-bundle-restart.ts`\n`authenticateConnector`: `connector.auth`, then — on success, for a\nbundle service — retire the bundle. `connector.rpc` uses it for both\n`connector.auth` and `connector.adoptLocalAuth`. A refused call retires\nnothing. `auth.ts` is untouched (it sits at its size baseline).\n\n**Stated bound:** a bundle service set up with `nimbus vault set`\n(codemagic, bitrise, testflight…) is not retired by that write.\n\n**Tests** (each red first): `mesh-phase3-restart.test.ts` (retires the\nslot and bumps the epoch; no slot, no-op), `auth-bundle-restart.test.ts`\n(iac enable retires it; a refused enable doesn't; a non-bundle service\ndoesn't; aws does). Mesh + connector RPC tests: 1,910 pass.\n`preflight:fast` passed.\n\nDocs: `docs/architecture.md` (Credential Flow), `docs/CHANGELOG.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Behavior Changes**\n* Successful authentication or local credential adoption for supported\nbundle services now restarts the whole bundle. Calls already in progress\ncan finish using the existing connection.\n* Refused authentication does not restart the bundle. Credentials set\ndirectly with `nimbus vault set` take effect after the bundle becomes\nidle or the gateway restarts.\n* **Documentation**\n* Updated the changelog and architecture guidance with details about\nbundle restarts and credential activation.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T21:52:52+02:00",
+          "tree_id": "b314700304a1dd7d9ca6ff13b7a8a16a18e2c1a1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fbddf49f7bedae4dbe01d26a8357ee44932d051c"
+        },
+        "date": 1797883193649,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 214.51934265000637,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 219.61726975000383,
             "unit": "ms"
           }
         ]
