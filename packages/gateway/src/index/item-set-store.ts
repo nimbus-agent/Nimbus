@@ -166,9 +166,22 @@ export function replaceItemSetRows(
 ): number {
   validate(service, type, keep, opts);
   const keepSet = new Set(keep);
-  const rows = db
-    .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
-    .all(service, type) as CandidateRow[];
+  // The prefix narrows in SQL too, so a caller that prunes one file's rows at a time (the
+  // filesystem symbol pass) loads only those rows rather than the whole (service, type) set.
+  // `substr` over `length(?)` counts characters on both sides and needs no `LIKE` escaping; the
+  // JS `startsWith` in `isCandidate` stays the narrowing of record.
+  const prefix = opts.externalIdPrefix;
+  const rows = (
+    prefix === undefined
+      ? db
+          .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
+          .all(service, type)
+      : db
+          .query(
+            "SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ? AND substr(external_id, 1, length(?3)) = ?3",
+          )
+          .all(service, type, prefix)
+  ) as CandidateRow[];
   const doomed = rows.filter((row) => isCandidate(row, keepSet, opts));
   if (doomed.length === 0) return 0;
   db.transaction(() => {

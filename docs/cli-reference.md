@@ -3100,8 +3100,9 @@ one sync tick is pruned: a root that is missing, unreadable, removed from config
 `code_index = false` keeps its `code_import` items until it is read again, and removing every root
 prunes nothing. The exported-symbol (`code_symbol`) items are pruned the same way, per root: a file
 re-read after an edit keeps only the symbols it exports now, and after a complete walk the symbols of a
-file the walk no longer finds (deleted, renamed, or newly excluded) are removed; a directory that cannot
-be read, a missing root, or a root removed from config prunes nothing. Nothing reads the `code_import`
+file the walk no longer finds (deleted, renamed, or newly excluded) are removed. A walk that hit an
+unreadable directory skips that root-wide removal (files it re-read are still replaced); a missing root,
+or a root removed from config, prunes nothing. Nothing reads the `code_import`
 items yet.
 
 ---

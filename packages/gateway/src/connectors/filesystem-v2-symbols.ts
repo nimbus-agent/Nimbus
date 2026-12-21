@@ -21,8 +21,8 @@ import {
  *   drops out;
  * - after a COMPLETE walk, rows whose file the walk no longer lists are deleted, so a deleted,
  *   renamed or newly excluded file drops out. An incomplete walk (a directory that could not be
- *   read) deletes nothing for the root; a root that is missing, or no longer configured, is never
- *   walked and so loses nothing either. A file that failed to read is still listed, so it keeps
+ *   read) skips this sweep, though a file it re-read still had its own rows replaced; a root that
+ *   is missing, or no longer configured, is never walked and so loses nothing. A file that failed to read is still listed, so it keeps
  *   its old rows until it can be read.
  */
 

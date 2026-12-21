@@ -110,6 +110,22 @@ describe("replaceItemSetRows — externalIdPrefix", () => {
       expect(ids(db, "google_calendar", "event")).toEqual(["c1|a", "c2|a"]);
     });
   });
+
+  test("a non-ASCII prefix (accented and astral) matches exactly in the SQL narrowing", () => {
+    withDb((db) => {
+      seed(db, "google_calendar", "event", "café|1");
+      seed(db, "google_calendar", "event", "cafe|1");
+      seed(db, "google_calendar", "event", "😀x|1");
+      seed(db, "google_calendar", "event", "😀|1");
+      expect(
+        replaceItemSetRows(db, "google_calendar", "event", [], { externalIdPrefix: "café|" }),
+      ).toBe(1);
+      expect(
+        replaceItemSetRows(db, "google_calendar", "event", [], { externalIdPrefix: "😀|" }),
+      ).toBe(1);
+      expect(ids(db, "google_calendar", "event")).toEqual(["cafe|1", "😀x|1"]);
+    });
+  });
 });
 
 describe("replaceItemSetRows — endBeforeMs", () => {
