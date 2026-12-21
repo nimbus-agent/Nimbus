@@ -1,5 +1,5 @@
-// Phase 9.7 D1 through the real door: the 36 Wave 4 rows (the 27 of D1, since connectors 0.20.0
-// the Google Calendar delete, and since 0.28.0 the six AWS cost updates and deletes, and since 0.29.0 the two Azure budget ones) are offered only at `--wave 4` with each
+// Phase 9.7 D1 through the real door: the 38 Wave 4 rows (the 27 of D1, since connectors 0.20.0
+// the Google Calendar delete, and since 0.28.0 the six AWS cost updates and deletes, and since 0.29.0 and 0.30.0 the two Azure and two GCP budget ones) are offered only at `--wave 4` with each
 // write approved by name, read before they prompt, refused when their current state cannot be
 // read, typed to confirm, and run as `origin: "model"` actions through the door's executor. The
 // rows, the listing check, the before-state runner and the executor are the production ones; the
@@ -181,8 +181,8 @@ describe("D1 through the real door", () => {
   const writesOnly = (d: { dispatched: PlannedAction[] }) =>
     d.dispatched.filter((a) => !isBeforeReadActionType(a.type));
 
-  test("the 36 rows are on 15 services, and 36 names are expected", () => {
-    expect(D1_OFFERED).toHaveLength(36);
+  test("the 38 rows are on 16 services, and 38 names are expected", () => {
+    expect(D1_OFFERED).toHaveLength(38);
     expect(D1_SERVICES).toEqual([
       "apple",
       "argocd",
@@ -190,6 +190,7 @@ describe("D1 through the real door", () => {
       "azure",
       "circleci",
       "flux",
+      "gcp",
       "github",
       "github_actions",
       "gitlab",
@@ -202,7 +203,7 @@ describe("D1 through the real door", () => {
     ]);
   });
 
-  test("at max_wave 3 (the default) none of the 36 is offered, whatever was approved", async () => {
+  test("at max_wave 3 (the default) none of the 38 is offered, whatever was approved", async () => {
     enableAll(3, () => true);
     const d = await door({});
     expect(d.offered.filter((n) => OFFERED_NAMES.includes(n))).toEqual([]);
@@ -211,15 +212,17 @@ describe("D1 through the real door", () => {
     }
   });
 
-  test("at max_wave 4, with each write approved by name, exactly the 36 are offered, under names that fit", async () => {
+  test("at max_wave 4, with each write approved by name, exactly the 38 are offered, under names that fit", async () => {
     enableAll(4, () => true);
     const d = await door({});
     expect(d.offered.filter((n) => OFFERED_NAMES.includes(n))).toEqual(OFFERED_NAMES);
     // Nothing else of Wave 4 slips in: the Bitbucket merge, the Azure App Service and AKS rows, Cloud Run
-    // and the commits are out (the two Azure budget rows of connectors 0.29.0 are in OFFERED_NAMES).
+    // and the commits are out (the Azure and GCP budget rows of 0.29.0 and 0.30.0 are in OFFERED_NAMES).
     expect(
       d.offered.filter((n) =>
-        /bitbucket|azure__azure_(app_service|aks)|gcp|file_commit|commit_create/.test(n),
+        /bitbucket|azure__azure_(app_service|aks)|gcp__gcp_(cloud_run|gke)|file_commit|commit_create/.test(
+          n,
+        ),
       ),
     ).toEqual([]);
     for (const n of OFFERED_NAMES) {
@@ -234,7 +237,7 @@ describe("D1 through the real door", () => {
             .length,
         0,
       ),
-    ).toBe(36);
+    ).toBe(38);
   });
 
   test("an opt-in from before D1 (wave 4, nothing approved by name) offers none; a write not approved is not offered", async () => {

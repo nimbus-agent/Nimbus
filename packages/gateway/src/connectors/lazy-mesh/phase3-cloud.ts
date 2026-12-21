@@ -54,6 +54,17 @@ export async function phase3AddAwsMcp(
   );
 }
 
+/**
+ * The fixed hosts of the gcp cost tools (connectors 0.30.0): the BigQuery billing export, Cloud
+ * Billing budgets and Recommender, each global. The token exchange is `oauth2.googleapis.com`,
+ * already in the gcp manifest.
+ */
+export const GCP_COST_HOSTS: readonly string[] = Object.freeze([
+  "bigquery.googleapis.com",
+  "billingbudgets.googleapis.com",
+  "recommender.googleapis.com",
+]);
+
 export async function phase3AddAzureMcp(
   vault: NimbusVault,
   servers: Record<string, ServerSpec>,
@@ -94,7 +105,7 @@ export async function phase3AddGcpMcp(
   if (region !== "" && !isSafeRegion(region)) warnRegionRefused("gcp");
   const gcpManifest = manifestWithExtraNetworkHosts(
     "gcp",
-    isSafeRegion(region) ? [`${region}-run.googleapis.com`] : [],
+    [...(isSafeRegion(region) ? [`${region}-run.googleapis.com`] : []), ...GCP_COST_HOSTS],
     { ownerConfigured: [] }, // a region template; the host name is built in code
   );
   servers["gcp"] = wrapServerSpec(

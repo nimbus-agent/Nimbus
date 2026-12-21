@@ -1,13 +1,19 @@
-// The aws connector's network list at spawn: the hosts its tools call that do not depend on the
-// stored region (connectors 0.28.0: the cost tools' fixed us-east-1 and global endpoints), and no
-// regional host at all when no region is known. The regional hosts themselves are tested in
-// `phase3-config.test.ts`.
+// The aws and gcp connectors' network lists at spawn: the hosts their tools call that do not depend
+// on the stored region (the cost tools' fixed endpoints: aws in connectors 0.28.0, gcp in 0.30.0),
+// and, for aws, no regional host at all when no region is known. The regional hosts themselves are
+// tested in `phase3-config.test.ts`; gcp's unsafe-region case is here, with its cost hosts.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMockVault } from "../../vault/mock.ts";
-import { AWS_COST_HOSTS, phase3AddAwsMcp } from "./phase3-cloud.ts";
+import { manifestForFirstParty } from "./first-party-manifests.ts";
+import {
+  AWS_COST_HOSTS,
+  GCP_COST_HOSTS,
+  phase3AddAwsMcp,
+  phase3AddGcpMcp,
+} from "./phase3-cloud.ts";
 import type { ServerSpec } from "./slot.ts";
 
 let sandboxCwd: string;
@@ -57,5 +63,53 @@ describe("phase3AddAwsMcp: the hosts that do not depend on the region", () => {
       "cost-optimization-hub.us-east-1.amazonaws.com",
     ]);
     expect(network).toContain("budgets.amazonaws.com");
+  });
+});
+
+/** The network list the gcp spawn's sandbox policy declares, for these stored secrets. */
+async function gcpNetwork(secrets: Readonly<Record<string, string>>): Promise<string[]> {
+  const vault = createMockVault();
+  for (const [key, value] of Object.entries(secrets)) await vault.set(key, value);
+  const servers: Record<string, ServerSpec> = {};
+  await phase3AddGcpMcp(vault, servers, sandboxCwd);
+  const spec = servers["gcp"];
+  if (spec === undefined) throw new Error("gcp was not spawned");
+  const raw = spec.env?.["NIMBUS_SANDBOX_POLICY_JSON"];
+  if (raw === undefined) throw new Error("gcp has no sandbox policy");
+  return (JSON.parse(raw) as { permissions: { network: string[] } }).permissions.network;
+}
+
+describe("phase3AddGcpMcp: the cost tools' hosts", () => {
+  test("they are the BigQuery billing export, Cloud Billing budgets and Recommender", () => {
+    expect(GCP_COST_HOSTS).toEqual([
+      "bigquery.googleapis.com",
+      "billingbudgets.googleapis.com",
+      "recommender.googleapis.com",
+    ]);
+  });
+
+  test("they are declared with a key file or a gcloud login, with or without a stored region", async () => {
+    for (const secrets of [
+      { "gcp.credentials_json_path": "/keys/sa.json" },
+      { "gcp.auth_source": "gcloud", "gcp.region": "europe-west1" },
+    ]) {
+      const network = await gcpNetwork(secrets);
+      for (const host of GCP_COST_HOSTS) expect(network, host).toContain(host);
+      expect(network).toContain("oauth2.googleapis.com");
+    }
+    expect(
+      await gcpNetwork({ "gcp.auth_source": "gcloud", "gcp.region": "europe-west1" }),
+    ).toContain("europe-west1-run.googleapis.com");
+  });
+
+  test("with an unsafe stored region, no regional host: only the manifest's and the cost tools'", async () => {
+    const network = await gcpNetwork({
+      "gcp.credentials_json_path": "/tmp/k.json",
+      "gcp.region": "-bad",
+    });
+    expect(network).toEqual([
+      ...manifestForFirstParty("gcp").permissions.network,
+      ...GCP_COST_HOSTS,
+    ]);
   });
 });

@@ -8,6 +8,7 @@ import { CLOUD_INFRA_ROWS } from "./cloud-infra.ts";
 import { DEPLOY_MOBILE_ROWS } from "./deploy-mobile.ts";
 import { FILES_ROWS } from "./files.ts";
 import { FLAGS_ROWS } from "./flags.ts";
+import { GCP_COST_ROWS } from "./gcp-cost-rows.ts";
 import { GITHUB_PR_REVIEW_ROWS } from "./github-pr-review-rows.ts";
 import { GITOPS_ML_ROWS } from "./gitops-ml.ts";
 import { GOOGLE_CALENDAR_ROWS } from "./google-calendar-rows.ts";
@@ -41,6 +42,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...CLOUD_INFRA_ROWS,
   ...AWS_COST_ROWS,
   ...AZURE_COST_ROWS,
+  ...GCP_COST_ROWS,
   ...DEPLOY_MOBILE_ROWS,
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,

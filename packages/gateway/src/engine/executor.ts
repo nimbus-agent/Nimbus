@@ -167,7 +167,7 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "outlook.draft.create",
   "discord.message.post",
   "confluence.page.append",
-  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0, 0.25.0 and 0.28.0: hand-written (I2), never derived from the rows.
+  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0, 0.25.0, 0.28.0, 0.29.0 and 0.30.0: hand-written (I2), never derived from the rows.
   "github.branch.create",
   "github.pr.create",
   "github.pr.update",
@@ -190,6 +190,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "azure.advisor.recommendation.dismiss",
   "azure.advisor.recommendation.postpone",
   "azure.advisor.recommendation.reactivate",
+  "gcp.recommendation.mark_claimed",
+  "gcp.recommendation.mark_succeeded",
+  "gcp.recommendation.mark_failed",
+  "gcp.recommendation.mark_dismissed",
   // Wave 7 — files + cloud.
   "google_drive.file.create",
   "google_drive.file.move",
@@ -264,6 +268,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "azure.budget.delete",
   "gcp.cloud_run.deploy",
   "gcp.gke.workload.restart",
+  "gcp.budget.create",
+  "gcp.budget.update",
+  "gcp.budget.delete",
   "iac.terraform.apply",
   "iac.terraform.destroy",
   "iac.terraform.apply_refresh_only",
@@ -679,28 +686,21 @@ export interface ExecutorDelegationDep {
 /**
  * I22 — the tighten-only HITL overlay from a signature-verified org policy.
  *
- * `PolicyGate` has always computed `EnforcedPolicy.hitlRequired` as a monotonic union (baseline ∪
- * `[policy.hitl] require`), `docs/SECURITY-INVARIANTS.md` has always described enforcement as
- * reading it, and until 2026-08-16 **nothing read it**: `isHitlRequiredByPolicy` had zero
- * production callers, so an org admin could sign a policy, watch it verify, and get no gate. This
- * is the consumer that makes the resolved field mean something.
+ * The consumer of `EnforcedPolicy.hitlRequired`, the monotonic union (baseline ∪ `[policy.hitl]
+ * require`) that `PolicyGate` computes; until 2026-08-16 nothing read it, so a policy gated nothing.
  *
- * It can only ADD. `gate()` ORs this with `HITL_REQUIRED.has(action.type)`, so no policy — signed,
- * unsigned, hostile or merely wrong — can take an action type OUT of the frozen set. That ordering
- * is the whole reason this is compatible with I2's "cannot be bypassed or configured away": the
- * frozen set is the floor, policy is a ratchet above it.
+ * It can only ADD. `gate()` ORs this with `HITL_REQUIRED.has(action.type)`, so no policy (signed,
+ * unsigned, hostile or wrong) can take a type OUT of the frozen set: that is why it is compatible
+ * with I2's "cannot be bypassed or configured away". The frozen set is the floor, policy a ratchet.
  */
 export interface ExecutorPolicyDep {
   readonly isHitlRequiredByPolicy: (actionType: string) => boolean;
 }
 
 /**
- * The explicit "no org policy applies here" overlay.
- *
- * Named rather than `undefined` for the same reason `NULL_EGRESS_SINK` is (I29): every
- * `new ToolExecutor(...)` site then states its choice, and a site that simply forgot is a missing
- * argument rather than a silent default. An enforcement test pins that every production site
- * passes one or the other.
+ * The explicit "no org policy applies here" overlay, named (as `NULL_EGRESS_SINK` is, I29) so every
+ * `new ToolExecutor(...)` site states its choice and a forgotten one is a missing argument, not a
+ * silent default. An enforcement test pins that every production site passes one or the other.
  */
 export const NO_POLICY_OVERLAY: ExecutorPolicyDep = Object.freeze({
   isHitlRequiredByPolicy: () => false,
