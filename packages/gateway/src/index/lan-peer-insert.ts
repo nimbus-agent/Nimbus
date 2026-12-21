@@ -54,18 +54,20 @@ export function insertLanPeer(db: Database, params: LanPeerInsert): void {
   );
 }
 
-/**
- * Deletes a `lan_peers` row and the namespaces that peer advertised (`LocalIndex.removeLanPeer`), or,
- * with no `peerId`, every paired peer (`removeAllLanPeers`). Returns how many `lan_peers` rows went.
- */
-export function removeLanPeerRows(db: Database, peerId?: string): number {
-  const where = peerId === undefined ? "" : " WHERE peer_id = ?";
-  const params = peerId === undefined ? [] : [peerId];
-  const n =
-    db.query<{ n: number }, string[]>(`SELECT COUNT(*) AS n FROM lan_peers${where}`).get(...params)
-      ?.n ?? 0;
-  dbRun(db, `DELETE FROM lan_peers${where}`, params);
-  dbRun(db, `DELETE FROM federation_known_namespaces${where}`, params);
+/** Deletes one peer's `lan_peers` row and the namespaces it advertised (`LocalIndex.removeLanPeer`). */
+export function removeLanPeerRows(db: Database, peerId: string): void {
+  if (typeof peerId !== "string" || peerId === "") {
+    throw new Error("removeLanPeerRows: a non-empty peerId is required (use removeAllLanPeerRows)");
+  }
+  dbRun(db, `DELETE FROM lan_peers WHERE peer_id = ?`, [peerId]);
+  dbRun(db, `DELETE FROM federation_known_namespaces WHERE peer_id = ?`, [peerId]);
+}
+
+/** Deletes every `lan_peers` row and known namespace (`LocalIndex.removeAllLanPeers`); returns the peer count. */
+export function removeAllLanPeerRows(db: Database): number {
+  const n = db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM lan_peers`).get()?.n ?? 0;
+  dbRun(db, `DELETE FROM lan_peers`, []);
+  dbRun(db, `DELETE FROM federation_known_namespaces`, []);
   return n;
 }
 

@@ -291,7 +291,7 @@
     "packages/gateway/src/incident/remediation.test.ts": 967,
     "packages/gateway/src/incident/remediation.ts": 714,
     "packages/gateway/src/index/local-index.test.ts": 2246,
-    "packages/gateway/src/index/local-index.ts": 1040,
+    "packages/gateway/src/index/local-index.ts": 1035,
     "packages/gateway/src/index/migrations/runner.test.ts": 1097,
     "packages/gateway/src/index/migrations/runner.ts": 912,
     "packages/gateway/src/index/negation-predicates.test.ts": 529,

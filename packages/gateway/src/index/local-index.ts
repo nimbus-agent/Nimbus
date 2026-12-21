@@ -59,12 +59,7 @@ import {
   itemPrimaryKey,
   upsertNimbusItemIntoItemTable,
 } from "./item-store.ts";
-import {
-  insertLanPeer,
-  type LanPeerInsert,
-  removeLanPeerRows,
-  setLanWrite,
-} from "./lan-peer-insert.ts";
+import * as lanPeers from "./lan-peer-insert.ts";
 import { type MigrationBackupOptions, runIndexedSchemaMigrations } from "./migrations/runner.ts";
 import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
@@ -949,8 +944,8 @@ export class LocalIndex {
     return this.db.query(`SELECT * FROM lan_peers ORDER BY paired_at ASC`).all() as LanPeerRow[];
   }
 
-  public addLanPeer(params: LanPeerInsert): void {
-    insertLanPeer(this.db, params);
+  public addLanPeer(params: lanPeers.LanPeerInsert): void {
+    lanPeers.insertLanPeer(this.db, params);
   }
 
   /**
@@ -966,19 +961,19 @@ export class LocalIndex {
   }
 
   public grantLanWrite(peerId: string): void {
-    setLanWrite(this.db, peerId, 1);
+    lanPeers.setLanWrite(this.db, peerId, 1);
   }
 
   public revokeLanWrite(peerId: string): void {
-    setLanWrite(this.db, peerId, 0);
+    lanPeers.setLanWrite(this.db, peerId, 0);
   }
 
   public removeLanPeer(peerId: string): void {
-    removeLanPeerRows(this.db, peerId);
+    lanPeers.removeLanPeerRows(this.db, peerId);
   }
 
   public removeAllLanPeers(): number {
-    return removeLanPeerRows(this.db);
+    return lanPeers.removeAllLanPeerRows(this.db);
   }
 
   public getLanPeerByPubkey(pubkey: Uint8Array): LanPeerRow | undefined {
