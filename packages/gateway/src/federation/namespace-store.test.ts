@@ -90,3 +90,22 @@ test("publish with an empty filter set yields a namespace with no declared types
   expect(store.declaredTypes("empty")).toEqual([]);
   expect(store.declaredServices("empty")).toEqual([]);
 });
+
+test("revokeAll revokes a grant whose peer has no LAN pairing and lists its peer", () => {
+  store.publish("ns1", [{ kind: "type", value: "issue" }]);
+  store.publish("ns2", [{ kind: "type", value: "pull_request" }]);
+  store.grant("ns1", "unpairedPeer", "viewer", false);
+  store.grant("ns2", "unpairedPeer", "owner", true);
+  store.grant("ns1", "peerB", "viewer", false);
+  store.revoke("ns1", "peerB", 1);
+
+  const res = store.revokeAll(5000);
+  expect(res.count).toBe(2);
+  expect(res.peers).toEqual(["unpairedPeer"]);
+  expect(store.getActiveGrant("ns1", "unpairedPeer")).toBeUndefined();
+  expect(store.getActiveGrant("ns2", "unpairedPeer")).toBeUndefined();
+});
+
+test("revokeAll on empty tables returns zero", () => {
+  expect(store.revokeAll(1)).toEqual({ peers: [], count: 0 });
+});

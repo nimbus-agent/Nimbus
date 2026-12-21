@@ -13,6 +13,7 @@ import { IdentityStore } from "../../identity/identity-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
+import { PanicLatch } from "../../panic/panic-latch.ts";
 import type { TribalBoot } from "../../tribal/tribal-boot.ts";
 import { processEnvGet, processEnvSet } from "../env-access.ts";
 import { createLinuxPaths } from "../paths.ts";
@@ -129,6 +130,15 @@ describe("bootChatopsIntoAssembly", () => {
     expect(ipcOpts.chatopsRpcCtx).toBe(b?.rpcCtx as NonNullable<IpcOpts["chatopsRpcCtx"]>);
     expect(stops).toHaveLength(1);
     expect(httpOpts.resolveTeamsEventsSurface).toBeUndefined();
+  });
+
+  test("the service obeys the panic latch on ipcOpts: once tripped, the RPC start is refused", async () => {
+    const latch = new PanicLatch();
+    ipcOpts.panicLatch = latch;
+    const b = await boot();
+    latch.trip();
+    await expect(b?.rpcCtx.start()).rejects.toThrow("panic_latched");
+    await expect(b?.service.start()).rejects.toThrow("panic_latched");
   });
 
   test("Teams with a bot app id registers the Teams events surface on the HTTP sidecar", async () => {

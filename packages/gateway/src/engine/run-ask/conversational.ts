@@ -33,6 +33,7 @@ export function conversationalAgentParams(
     sendChunk: p.sendChunk,
     priorTurns: c.priorTurns,
     ...(p.conversationalAgent === undefined ? {} : { agent: p.conversationalAgent }),
+    ...(p.agentName === undefined ? {} : { agentName: p.agentName }),
     ...(p.llmRouter === undefined ? {} : { llmRouter: p.llmRouter }),
     ...(c.localContext === undefined
       ? {}
@@ -79,4 +80,15 @@ export function noteConversationalOutcome(
     };
   }
   partial.route = conversationalExplainRoute(result.toolless, localContext);
+}
+
+/** Indexed context is built for the local router: always with no agent, else only when it is preferred. */
+export function shouldBuildLocalContext(p: RunAskParams): boolean {
+  if (p.llmRouter === undefined) {
+    return false;
+  }
+  if (p.conversationalAgent === undefined) {
+    return true;
+  }
+  return p.llmRouter.prefersLocal();
 }

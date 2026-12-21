@@ -391,10 +391,23 @@ Registered in `packages/gateway/src/ipc/index-rebody-rpc.ts`, catalogued in `doc
 |---|---|---|
 | `policy.show` | request | Current `PolicyState`. **Renderer-callable** |
 | `policy.verify` | request | Signature + anchor-pin verification |
-| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`) |
+| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`); refused over LAN (the whole `policy` namespace is in `FORBIDDEN_OVER_LAN`) |
+| `policy.freeze` | request | Freeze the pinned anchor (V118): the last valid policy stays, every update is refused until a NEW key is pinned; audited. Owner-write kinds (`cli`, `ui`), `FORBIDDEN_OVER_LAN`, not in the Tauri allowlist (`ipc/policy-freeze-rpc.ts`) |
 | `team.purge` | request | GDPR right-to-erasure orchestration — registered in `policy-rpc.ts` despite the `team.` prefix |
 
 Enforcement always reads the resolved `EnforcedPolicy` from `policy-gate.ts`, never raw policy TOML (`I22` / `D16`).
+
+---
+
+### `panic.*` and `team.revokePeer` — the emergency revoke (Phase 12 Wave 5)
+
+| Method | Type | Description |
+|---|---|---|
+| `panic.plan` | request | `{}` → the panic card (`PanicInventory`: per-step counts, peers, `policyAnchor`, `selfFingerprint`, rotation list). Changes nothing, writes no audit row |
+| `panic.run` | request | `{ confirm: "panic" }` → `PanicResult` (run id, eight step outcomes, counts, peers, `anyFailed`, `summaryAudited`, restore, rotation, notes). Audits `panic.<step>` and `panic.run`. Single-flight (`ERR_PANIC_RUNNING`); `DEMO_REFUSED_METHODS` |
+| `team.revokePeer` | request | `{ peer: fingerprint\|name }` → `{ peerId, name, grantsRevoked, teamVaultGrantsRevoked, delegationsRevoked, pairingRemoved, policyAnchorPinned }`; one transaction, then a `team.revokePeer` audit row. `DEMO_REFUSED_METHODS` |
+
+All three serve only owner-write kinds (`isOwnerWriteKind`: `cli`, `ui`) on the connection's declared kind, checked first (`editor` is refused even `panic.plan`, which names every credential and peer). The `panic` namespace and `team.*` are in `FORBIDDEN_OVER_LAN`; none is in the Tauri `ALLOWED_METHODS`, on HTTP, or a model/agent tool. Routed by `ipc/server/dispatchers/panic-rpcs.ts`.
 
 ---
 

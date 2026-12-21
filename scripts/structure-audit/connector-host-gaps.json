@@ -219,8 +219,8 @@
       }
     },
     "aws": {
-      "reaches": "aws CLI to ecs, lambda and ec2 at <region>.amazonaws.com; sts for an assume-role profile.",
-      "decision": "Every tool is a regional call and the fixed list named none of them, so the connector would have failed outright. Regional hosts are added at spawn from aws.default_region. With no region stored they are Linux wildcards on amazonaws.com and amazonaws.com.cn; macOS enforces only ports, so 443 reaches them there. Local auth adoption stores the profile's region when it has one, so this needs a profile with no region or a hand-set profile. The fixed list's iam, s3, ec2 and cloudfront hosts are not called by any tool; left in place and reported. An SSO profile's portal.sso.<sso_region> hosts are never declared. Connectors 0.8.0 (D-X PR1): aws_ec2_instance_get runs aws ec2 describe-instances --instance-ids <id>, the same regional EC2 host as start/stop-instances; no new host. Connectors 0.21.0: aws_lambda_get runs aws lambda get-function-configuration and aws_lambda_list aws lambda list-functions, both through one lambdaRead helper (so the bare lambda array is gone), the same regional Lambda host as the invoke; no new host.",
+      "reaches": "aws CLI to ecs, lambda and ec2 at <region>.amazonaws.com; sts for an assume-role profile and for the account id; ce and cost-optimization-hub at us-east-1; budgets at budgets.amazonaws.com.",
+      "decision": "Every tool is a regional call and the fixed list named none of them, so the connector would have failed outright. Regional hosts are added at spawn from aws.default_region. With no region stored they are Linux wildcards on amazonaws.com and amazonaws.com.cn; macOS enforces only ports, so 443 reaches them there. Local auth adoption stores the profile's region when it has one, so this needs a profile with no region or a hand-set profile. The fixed list's iam, s3, ec2 and cloudfront hosts are not called by any tool; left in place and reported. An SSO profile's portal.sso.<sso_region> hosts are never declared. Connectors 0.8.0 (D-X PR1): aws_ec2_instance_get runs aws ec2 describe-instances --instance-ids <id>, the same regional EC2 host as start/stop-instances; no new host. Connectors 0.21.0: aws_lambda_get runs aws lambda get-function-configuration and aws_lambda_list aws lambda list-functions, both through one lambdaRead helper (so the bare lambda array is gone), the same regional Lambda host as the invoke; no new host. Connectors 0.28.0: the cost tools run aws ce and aws cost-optimization-hub with --region us-east-1 (their one endpoint each, so ce.us-east-1.amazonaws.com and cost-optimization-hub.us-east-1.amazonaws.com whatever the stored region), aws budgets at the global budgets.amazonaws.com, and aws sts get-caller-identity for the account id when AWS_ACCOUNT_ID is unset, at the regional sts host awsRegionalHosts already adds. The three cost hosts are added at spawn by phase3-cloud.ts (AWS_COST_HOSTS).",
       "covers": {
         "env": [],
         "cli": [
@@ -228,20 +228,35 @@
           "aws ec2",
           "aws ecs",
           "aws lambda",
+          "budgets",
+          "ce",
+          "cost-optimization-hub",
           "ec2",
           "ecs",
           "get-function-configuration",
-          "list-functions"
+          "list-functions",
+          "sts"
         ],
         "dynamicUrls": []
       }
     },
     "azure": {
-      "reaches": "az CLI to management.azure.com; login.microsoftonline.com for tokens.",
-      "decision": "Both are declared. az webapp and az aks nodepool are ARM calls. az telemetry to other hosts is out of process and does not fail the command. Not run against a live tenant. Connectors 0.8.0 (D-X PR1): azure_aks_node_pool_get runs az aks nodepool show, an ARM call to management.azure.com; no new host. \"count\" is a field name in that read's projection list (AKS_NODE_POOL_KEYS), not a command.",
+      "reaches": "az CLI to management.azure.com; login.microsoftonline.com for tokens; the cost tools call the ARM REST API at management.azure.com over HTTPS.",
+      "decision": "Both are declared. az webapp and az aks nodepool are ARM calls. az telemetry to other hosts is out of process and does not fail the command. Not run against a live tenant. Connectors 0.8.0 (D-X PR1): azure_aks_node_pool_get runs az aks nodepool show, an ARM call to management.azure.com; no new host. \"count\" is a field name in that read's projection list (AKS_NODE_POOL_KEYS), not a command. Connectors 0.29.0: the cost tools (azure_cost_list, the budget and Advisor tools) call the ARM REST API at management.azure.com over HTTPS, with a token from the service principal at login.microsoftonline.com (or from az account get-access-token); no new host. Of the new words the audit reads as commands, only az account (az account get-access-token, the token fallback, a fixed argv with no caller value) is one; category, departments and providers are ARM scope and path words in the cost tools.",
       "covers": {
         "env": [],
-        "cli": ["aks", "az", "az aks", "az webapp", "count", "webapp"],
+        "cli": [
+          "aks",
+          "az",
+          "az account",
+          "az aks",
+          "az webapp",
+          "category",
+          "count",
+          "departments",
+          "providers",
+          "webapp"
+        ],
         "dynamicUrls": []
       }
     },

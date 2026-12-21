@@ -251,7 +251,7 @@ export const OAUTH_PROVIDERS: Record<OAuthProvider, OAuthProviderDescriptor> = {
     secretPlacement: "body",
     bodyFormat: "form",
     mirrorPerService: true,
-    offlineAccess: { revokeUrl: "https://myaccount.google.com/permissions" },
+    offlineAccess: { revokeUrl: "https://myaccount.google.com/linkedapps?filters=3" },
     buildAuthorizeParams: (a) => ({
       ...pkceAuthorizeParams(a),
       access_type: "offline",

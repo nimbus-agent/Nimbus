@@ -210,6 +210,8 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/agents/security.ts`, `agents/_lib/security-{types,queries,disclosures}.ts`, `agents/_lib/render/security.ts`, `ipc/agents-rpc/{handlers,params}-security.ts`, `packages/cli/src/commands/security-brief.ts` | `nimbus security <target>` (Phase 12 slice 2): scope resolution in the handler, ranked finding groups over `security/findings/`; local socket only (`EXTERNAL_EXCLUDED_AGENT_METHODS`, `FORBIDDEN_OVER_LAN`) |
 | `packages/gateway/src/agents/deps-update.ts`, `agents/_lib/deps-*.ts` (version, sections, score, upstream reader, brief), `agents/_lib/render/deps-update*.ts`, `engine/deps-read{,-executor}.ts`, `platform/deps-read-executor-slot.ts`, `servicecatalog/github-watched-repos.ts`, `ipc/agents-rpc/{handlers,params}-deps.ts`, `packages/cli/src/commands/deps{,-update}.ts` | `nimbus deps update` (Phase 12 slice 7): open dependency-bot PRs scored; the one upstream read is `github.deps.read` through the late-bound read-only executor (I66, D53); local socket only |
 | `packages/gateway/src/connectors/connector-writes/security{,-reversibility}.ts`, `security/triage/{resolve-finding,triage-verbs}.ts`, `ipc/security-triage-rpc.ts` (routed in `ipc/server/dispatchers/core-rpcs.ts` `tryDispatchSecurityTriageRpc`), `platform/security-triage-executor-slot.ts`, `engine/run-ask.ts` `buildSecurityTriageExecutor`, `connectors/sonarqube-hotspot-{mapping,sync}.ts`, `packages/cli/src/commands/security-triage.ts` | Security triage (Phase 12 slice 5): four Wave 3 write rows, the finding resolver and verb table, the owner-only IPC door `security.triage` (cli/ui; off LAN, demo, Tauri, HTTP, MCP), the late-bound human-only executor, SonarQube hotspots indexed as `security_hotspot`, and `nimbus security triage`; AC4 in `security-invariants/x-security-triage-ac4.test.ts` |
+| `packages/gateway/src/connectors/connector-writes/aws-cost-{rows,readers,reversibility}.ts`, `connectors/testing/aws-cost-fixtures.ts`, `connectors/lazy-mesh/phase3-cloud.ts` `AWS_COST_HOSTS` | AWS cost writes (connectors 0.28.0): ten write rows (nine Wave 4, the tag update Wave 3), their before-state readers and inverses, and the fixed cost hosts the aws spawn may reach |
+| `packages/gateway/src/connectors/connector-writes/azure-cost-{rows,readers,reversibility}.ts`, `connectors/testing/azure-cost-fixtures.ts`, `connectors/testing/connector-write-registrations/analysis-checks.ts` `isPassedToTypedParam` | Azure cost writes (connectors 0.29.0): six write rows (the three budget rows Wave 4, the three Advisor rows Wave 3), their before-state readers and inverses; the write scan follows a registrar passed positionally to a function whose parameter is typed `WriteToolRegistrar` |
 | `packages/gateway/src/connectors/gitguardian-incident-mapping.ts` (`mapGitguardianIncidentToItem`, `shapeOccurrence`), `connectors/gitguardian-{api,sync}.ts` (`createGitguardianSyncable`; registered in `platform/assemble-sync-registrations-security.ts`), `security/findings/projections.ts` (`gitguardian:secret_incident`), `connectors/lazy-mesh/{phase3-security-quality,security-manifests}.ts` | GitGuardian secret incidents (Phase 12 slice 4): the index guard, built field by field so no secret hash, match or share link is stored; the projector to a `secret` finding; the MCP spawn (fails closed on an unsafe `gitguardian.api_url`) and its manifest; acceptance criterion 3 end to end in `packages/gateway/test/integration/security/gitguardian-secret-drop.test.ts` |
 | `packages/gateway/src/agents/excellence.ts`, `agents/_lib/excellence-{types,queries,disclosures,security}.ts`, `agents/_lib/render/excellence.ts`, `ipc/agents-rpc/handlers-excellence.ts`, `ipc/_lib/excellence-security-caller.ts`, `packages/cli/src/commands/excellence.ts` | `nimbus excellence` (Phase 8 S6): the scope, the change / flags / incidents / security lanes in parallel, then DORA for the top 3 (the security lane, Phase 12 slice 9, is filled only for a local `cli`/`ui` caller: `excellenceSecurityAllowed`); `requireExcellenceParams` in `ipc/agents-rpc/params-people.ts`; MCP `getServiceExcellence` in `packages/cli/src/mcp/agent-tools.ts` |
 | `packages/gateway/src/connectors/split-env-state.ts` | Phase 8 S2d: one Split environment definition reduced to `{ killed, single }`; `envKey`. The sync (`split-sync.ts` `readChanges`) builds `metadata.env_rollout` / `env_rollout_complete`, and `flags/stale-flags.ts` `judgeSplit` reads them |
@@ -382,6 +384,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `scripts/desktop/stage-desktop-sidecars.ts` | `bun run desktop:stage` (`--dev`, `--verify`) — stage gateway/CLI/sidecars into `src-tauri/binaries/` |
 | `scripts/desktop/linux-packaging.ts` | `/usr/local/bin` wrappers, channel markers, deb maintainer scripts / rpm scriptlets (slice 3c) |
 | `scripts/desktop/repack-appimage.sh` | Restore the Bun binaries linuxdeploy's `patchelf` broke, repack the AppImage |
+| `scripts/desktop/fetch-appimage-tools.sh` | Fetch linuxdeploy, its AppImage plugin and AppRun at pinned versions, check their SHA-256, and put them in Tauri's tool cache before `tauri build` (Phase 12) |
 | `scripts/desktop/desktop-release-assets.ts`, `verify-updater-signature.ts`, `desktop-release-notes*.md` | Publish staging (`nimbus-desktop-*` names), updater `.sig` checks, release-note text |
 | `scripts/desktop/{windows,macos,linux}-upgrade-smoke.*` | Upgrade-over-headless smokes run by the `desktop-*-upgrade-smoke.yml` workflows |
 | `scripts/release/carry-desktop-manifest.ts`, `linux-repo-desktop.ts`, `desktop-channel-manifests.ts` | Carry `desktop-latest.json` forward; desktop deb/rpm into apt/dnf; Homebrew cask + winget manifests |
@@ -412,6 +415,24 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/ipc/security-rpc.ts` | `dispatchSecurityRpc` — `security.scan`; CLI-only (NOT Tauri, NOT LAN) |
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
+
+## `nimbus panic` (Phase 12 Wave 5)
+
+| File | Purpose |
+|---|---|
+| `packages/gateway/src/panic/panic-run.ts` | `runPanic` — the fixed step order, revoke first then audit (`panic.<step>`, `panic.run`), `panicAuditFor` |
+| `packages/gateway/src/panic/panic-steps.ts` | `buildPanicSteps` — the eight steps and their restore lines |
+| `packages/gateway/src/panic/panic-inventory.ts` | `buildPanicInventory` (the `panic.plan` card, read-only), `PANIC_HTTP_BEARER_KEYS`, `peerFingerprint` |
+| `packages/gateway/src/panic/panic-keys.ts` | Identity-key and signing-key rotation |
+| `packages/gateway/src/panic/panic-rotation-table.ts` | Verified provider rotate-at pages, generic text otherwise |
+| `packages/gateway/src/panic/panic-latch.ts` (+ `platform/assemble/panic-latch-boot.ts`) | `PanicLatch` — the one in-memory latch LAN, mDNS, ChatOps and the outbound LAN client obey |
+| `packages/gateway/src/ipc/panic-rpc.ts` (+ `ipc/server/dispatchers/panic-rpcs.ts`) | `panic.plan` / `panic.run` (owner-write kinds, single-flight) and the `team.revokePeer` route |
+| `packages/gateway/src/ipc/team-revoke-peer-rpc.ts` | `team.revokePeer` — one peer's grants, team-vault grants, delegations and pairing, one transaction |
+| `packages/gateway/src/ipc/policy-freeze-rpc.ts` (+ `index/policy-freeze-v118-sql.ts`) | `policy.freeze` — V118 `policy_anchor_pin.frozen` |
+| `packages/cli/src/commands/{panic,panic-render}.ts` | `nimbus panic [--plan] [--json] [--out <file> [--force]] [--yes]` |
+| `packages/cli/src/commands/team-revoke-peer.ts` | `nimbus team revoke-peer <fingerprint\|name> [--yes]` (routed by `team-entry.ts`) |
+| `packages/cli/src/commands/policy.ts` | `nimbus policy … freeze [--yes]` |
+| `packages/gateway/test/e2e/panic.e2e.test.ts` | Acceptance — real gateway + real CLI: plan equals run, doors closed, audit rows, no secret in output |
 
 ## Phase 6 — Team, Federation & Share
 

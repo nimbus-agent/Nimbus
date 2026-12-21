@@ -22,6 +22,7 @@ import { generateEd25519Keypair } from "../../util/ed25519.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { HttpSidecarOpts } from "./http-sidecar.ts";
 import {
+  bindPolicyIpc,
   bootIdentityIntoIpcOpts,
   bootPolicyGateWithConnectorAllowlist,
   buildPolicyRpcCtx,
@@ -278,6 +279,24 @@ describe("bootIdentityIntoIpcOpts", () => {
       }),
     ).toBeUndefined();
     expect(httpOpts.resolveScimToken).toBeUndefined();
+  });
+});
+
+describe("bindPolicyIpc", () => {
+  test("sets the policy RPC seam and hands panic the SAME store and gate the gateway enforces with", () => {
+    const boot = bootPolicyGateWithConnectorAllowlist(db, root, loadNimbusAuditFromConfigDir(root));
+    const ipcOpts = {} as unknown as IpcOpts;
+    bindPolicyIpc(ipcOpts, {
+      db,
+      vault,
+      localIndex: new LocalIndex(db),
+      policyStore: boot.policyStore,
+      policyGate: boot.policyGate,
+      identityBoot: undefined,
+    });
+    expect(ipcOpts.policyRpcCtx?.isAnchor).toBe(true);
+    expect(ipcOpts.panicPolicy?.store).toBe(boot.policyStore);
+    expect(ipcOpts.panicPolicy?.gate).toBe(boot.policyGate);
   });
 });
 

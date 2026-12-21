@@ -21,6 +21,12 @@ function wrap(spec: ServerSpec, serviceId: string, sandboxCwd: string): ServerSp
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), sandboxCwd);
 }
 
+/** The fixed hosts of the aws cost tools, whatever the stored region. */
+export const AWS_COST_HOSTS: readonly string[] = Object.freeze([
+  "ce.us-east-1.amazonaws.com",
+  "cost-optimization-hub.us-east-1.amazonaws.com",
+  "budgets.amazonaws.com",
+]);
 export async function phase3AddAwsMcp(
   vault: NimbusVault,
   servers: Record<string, ServerSpec>,
@@ -30,10 +36,12 @@ export async function phase3AddAwsMcp(
   if (!creds.ok) {
     return;
   }
-  // The aws tools call ECS, Lambda and EC2 through the CLI, always at their regional endpoints.
+  // The aws tools call ECS, Lambda and EC2 through the CLI, always at their regional endpoints. The
+  // cost tools (connectors 0.28.0) call Cost Explorer and Cost Optimization Hub, which have one
+  // endpoint each, in us-east-1 (the connector pins `--region us-east-1`), and Budgets, which is global.
   const awsManifest = manifestWithExtraNetworkHosts(
     "aws",
-    awsRegionalHosts(creds.region, ["ecs", "lambda", "ec2"]),
+    [...awsRegionalHosts(creds.region, ["ecs", "lambda", "ec2"]), ...AWS_COST_HOSTS],
     { ownerConfigured: [] }, // a region template; the host name is built in code
   );
   servers["aws"] = wrapServerSpec(

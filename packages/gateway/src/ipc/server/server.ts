@@ -175,13 +175,22 @@ export function createIpcServer(
 
   function attachSession(write: SessionWrite): ClientSession {
     const clientId = randomUUID();
-    const session = new ClientSession(clientId, write, handleRpc, (cid) => {
-      sessions.delete(cid);
-      clientKinds.forget(cid);
-      proof.forget(cid);
-      consentImpl.onClientDisconnect(cid);
-      options.onClientDisconnected?.(cid);
-    });
+    const session = new ClientSession(
+      clientId,
+      write,
+      handleRpc,
+      (cid) => {
+        sessions.delete(cid);
+        clientKinds.forget(cid);
+        proof.forget(cid);
+        consentImpl.onClientDisconnect(cid);
+        options.onClientDisconnected?.(cid);
+      },
+      // The method name is the gateway's own; the notification's content is never logged.
+      (method) => {
+        process.stderr.write(`ipc: a ${method} notification over the frame limit was not sent\n`);
+      },
+    );
     sessions.set(clientId, session);
     options.onClientConnected?.(clientId);
     return session;

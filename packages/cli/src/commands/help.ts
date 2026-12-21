@@ -159,7 +159,8 @@ TEAM (multi-machine — optional)
   nimbus team …             Peer pairing, namespaces, grants, federated queries
   nimbus identity …         OIDC SSO device-code login and operator bindings
   nimbus scim …             SCIM v2 provisioning
-  nimbus policy …           Signed org policy (tighten-only)
+  nimbus policy …           Signed org policy (tighten-only); freeze a possibly stolen anchor
+  nimbus panic [--plan]     Emergency revoke: cut every door, rotate keys; --plan prints the card
   nimbus chatops …          Slack/Teams operator surface
   nimbus tribal …           Tribal-knowledge capture to Notion/Confluence
   nimbus lan …              LAN server exposure controls

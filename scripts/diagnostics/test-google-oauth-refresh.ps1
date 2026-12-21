@@ -394,7 +394,7 @@ if ($rejected.Count -gt 0) {
   Write-Host ''
   Write-Host 'If a re-auth does not clear it, revoke first — a plain re-auth usually reuses'
   Write-Host 'the existing grant and does not mint a fresh refresh token:'
-  Write-Host '  https://myaccount.google.com/permissions  ->  Nimbus  ->  Remove access'
+  Write-Host '  https://myaccount.google.com/linkedapps?filters=3  ->  Nimbus  ->  Remove access'
   exit 1
 }
 

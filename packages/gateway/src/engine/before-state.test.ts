@@ -22,7 +22,7 @@ import {
   withPreview,
 } from "../connectors/connector-writes/types.ts";
 import type { EgressEntry } from "../egress/egress-record.ts";
-import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { LocalIndex } from "../index/local-index.ts";
 import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
 import { signPolicy } from "../policy/policy-signing.ts";
 import { PolicyStore } from "../policy/policy-store.ts";
@@ -501,7 +501,7 @@ describe("a before-state read never raises a prompt (structural refusal in gate(
     const kp = generateEd25519Keypair();
     const toml = `[policy]\nversion=1\norg="acme"\n[policy.hitl]\nrequire=${JSON.stringify(types)}\n`;
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    LocalIndex.ensureSchema(db);
     const store = new PolicyStore(db);
     store.pinAnchorPubkey(encodeBase64(kp.pubkey), "manual", 1);
     store.persist({

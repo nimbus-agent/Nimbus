@@ -25,9 +25,9 @@ Stored in the Vault as `jira.base_url`, `jira.email`, and `jira.api_token` and i
 | Tool | Purpose |
 |---|---|
 | `jira_board_list` | List Jira boards (`GET /rest/agile/1.0/board`). |
-| `jira_epic_list` | List epics in a project via JQL search. |
+| `jira_epic_list` | List epics in a project via JQL search (`POST /rest/api/3/search/jql`, paged by `nextPageToken`; without a JQL of its own, the epics updated in the last 30 days, newest first). |
 | `jira_issue_get` | Get a Jira issue by key or id. |
-| `jira_issue_list` | Search Jira issues with JQL (`POST /rest/api/3/search`). |
+| `jira_issue_list` | Search Jira issues with JQL (`POST /rest/api/3/search/jql`, paged by `nextPageToken`; without a JQL of its own, the issues updated in the last 30 days, newest first: `updated >= -30d ORDER BY updated DESC`). |
 | `jira_sprint_list` | List sprints for a board. |
 
 ## Write tools (HITL-gated)

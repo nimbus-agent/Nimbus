@@ -6,7 +6,7 @@ import { federationConsent } from "../federation/consent-broker.ts";
 import { InMemoryDiscoveryProvider } from "../federation/discovery.ts";
 import { buildFederationLanServer } from "../federation/federation-server.ts";
 import { PeerPairing } from "../federation/peer-pairing.ts";
-import { LocalIndex } from "../index/local-index.ts";
+import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { type DeletionRecord, verifyDeletionRecord } from "../policy/deletion-record.ts";
 import { signPolicy } from "../policy/policy-signing.ts";
@@ -388,7 +388,7 @@ test("federation.ask sends the query over the wire to a paired peer and returns 
 
 test("federation.policy returns the persisted bundle and null when none is stored", async () => {
   const policyDb = new Database(":memory:");
-  runIndexedSchemaMigrations(policyDb, 36);
+  runIndexedSchemaMigrations(policyDb, CURRENT_SCHEMA_VERSION);
   const policyIndex = new LocalIndex(policyDb);
   const policyCtx: FederationRpcContext = {
     db: policyDb,

@@ -4,7 +4,6 @@ import type { ToolsInput } from "@mastra/core/agent";
 import { Agent } from "@mastra/core/agent";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
 import { createTool } from "@mastra/core/tools";
-
 import { buildComputerUseTools } from "../computer-use/cu-tools.ts";
 import type { NimbusPersonalizationToml } from "../config/personalization-toml.ts";
 import { Config } from "../config.ts";
@@ -23,6 +22,7 @@ import {
   isModelCallNotOk,
   type ToolgenModelDoorSource,
 } from "../toolgen/toolgen-model-door.ts";
+import { AGENT_FOCUS } from "./agent-choice.ts";
 import {
   getAgentRequestComputerUse,
   getAgentRequestConnectorWriteExecutor,
@@ -649,7 +649,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const nimbusAgent = new Agent({
     id: "nimbus-q1",
     name: "Nimbus",
-    instructions: `You are Nimbus, a local-first assistant. ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.nimbus} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });
@@ -657,7 +657,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const devopsAgent = new Agent({
     id: "nimbus-devops",
     name: "Nimbus DevOps",
-    instructions: `You are Nimbus DevOps. Prioritize CI/CD, deployments, connector sync health, operational incidents, and infrastructure indexed in SQLite. Use searchLocalIndex with itemType hints when helpful: e.g. ci_run, lambda_function, alert, deployment-related types; enable semantic search for vague descriptions. Start from the local index before assuming external state. ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.devops} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });
@@ -665,7 +665,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const researchAgent = new Agent({
     id: "nimbus-research",
     name: "Nimbus Research",
-    instructions: `You are Nimbus Research. Prioritize thorough index search (semantic on by default), graph traversal for linked documents and threads, and citing item ids from the index. Favor item types such as file, message, page, document, thread when narrowing searches. ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.research} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });

@@ -233,3 +233,39 @@ describe("waitForGatewayReady", () => {
     expect(probes).toBe(0);
   });
 });
+
+describe("classifyNotReady", () => {
+  // Seen 2026-12-15: another launcher's gateway bound the pipe first; the one `nimbus start`
+  // spawned exited, and start deleted the winner's gateway.json, so the CLI said "not running".
+  function deps(over: Partial<Parameters<typeof mod.classifyNotReady>[2]> = {}) {
+    return {
+      isAlive: (p: number) => p === 7,
+      probe: async () => true,
+      statePid: async (): Promise<number | undefined> => 7,
+      ...over,
+    };
+  }
+
+  it("another live gateway that answers and owns the state file is already running", async () => {
+    expect(await mod.classifyNotReady("sock", 42, deps())).toEqual({ kind: "another", pid: 7 });
+  });
+
+  it("our own pid in the state file is a failed start that owns the file", async () => {
+    const d = deps({ statePid: async () => 42 });
+    expect(await mod.classifyNotReady("sock", 42, d)).toEqual({ kind: "failed", ownsState: true });
+  });
+
+  it("another pid that is dead, or a socket that does not answer, is a failed start that leaves the file", async () => {
+    for (const d of [deps({ isAlive: () => false }), deps({ probe: async () => false })]) {
+      expect(await mod.classifyNotReady("sock", 42, d)).toEqual({
+        kind: "failed",
+        ownsState: false,
+      });
+    }
+  });
+
+  it("no state file is a failed start with nothing to clear", async () => {
+    const d = deps({ statePid: async () => undefined });
+    expect(await mod.classifyNotReady("sock", 42, d)).toEqual({ kind: "failed", ownsState: false });
+  });
+});

@@ -52,6 +52,7 @@ import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
+import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
 
 export function asBroadcastParams(params: unknown): Record<string, unknown> {
   return typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
@@ -87,6 +88,8 @@ interface BootFederationOpts {
   // `buildTeamCredentialContexts` already does for the team-credential contexts.
   identityEnabled: boolean;
   identityBootRefHolder: { current: ReturnType<typeof buildIdentityBoot> | undefined };
+  /** The boot logger (`platform/assemble.ts`'s `syncLogger`): an mDNS advertise failure goes here. */
+  log: AdvertiseLog;
 }
 
 /** Boot the federation LAN server + discovery into ipcOpts when enabled. Returns true if booted
@@ -106,6 +109,7 @@ export async function bootFederationIntoIpcOpts(
     isConnectorAllowed,
     identityEnabled,
     identityBootRefHolder,
+    log,
   } = opts;
   if (!federationCfg.enabled) return undefined;
   const identity = await loadOrCreateFederationIdentity(vault);
@@ -192,6 +196,8 @@ export async function bootFederationIntoIpcOpts(
     localIndex,
     identity,
     drainOnPair,
+    // `nimbus panic` step 1: the shared latch stops mDNS from announcing this gateway again.
+    ipcOpts.panicLatch,
   );
   if (federationRuntime === undefined) return undefined;
   void federationRuntime.discovery.start();
@@ -269,6 +275,8 @@ export async function bootFederationIntoIpcOpts(
       lockoutSeconds: lanCfg.lockoutSeconds,
       onOldWireRefused: oldWire.refused,
     },
+    // `nimbus panic` step 1: the shared latch refuses any restart of this listener once tripped.
+    panicLatch: ipcOpts.panicLatch,
     // I18 — the operator-validity guard for answers served OVER THE WIRE.
     //
     // Every federated gate already reads it (`gate-commons.ts`, `invoke-gate.ts`,
@@ -338,7 +346,13 @@ export async function bootFederationIntoIpcOpts(
   await built.lanServer.start();
   const addr = built.lanServer.listenAddr();
   if (addr !== undefined && federationCfg.mdnsEnabled) {
-    void federationRuntime.discovery.advertise(`nimbus-${GATEWAY_VERSION}`, addr.port);
+    // Never an unhandled rejection: a panic between start() and here is expected (logged at debug).
+    void advertiseUnlessPanicked(
+      federationRuntime.discovery,
+      `nimbus-${GATEWAY_VERSION}`,
+      addr.port,
+      () => log,
+    );
   }
   ipcOpts.lanServer = built.lanServer;
   ipcOpts.lanPairingWindow = built.pairingWindow;

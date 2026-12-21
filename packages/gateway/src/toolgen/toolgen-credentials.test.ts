@@ -3,6 +3,7 @@ import type { VaultDeleter, VaultLister, VaultReader, VaultWriter } from "../vau
 import {
   deleteCredentialsForTool,
   deleteToolCredential,
+  listToolCredentials,
   readToolCredential,
   toolCredentialKey,
   writeToolCredential,
@@ -313,5 +314,31 @@ describe("deleteCredentialsForTool", () => {
 
     await expect(deleteCredentialsForTool(vault, "t1")).rejects.toThrow("first-failure");
     expect(await readToolCredential(base, "t1", "c.example.com")).toBeNull();
+  });
+});
+
+describe("listToolCredentials", () => {
+  test("lists each stored credential by tool and host, never the signing pair", async () => {
+    const vault = memoryVault();
+    await vault.set(TOOLGEN_SIGNING_PRIVKEY, "seed");
+    await vault.set(TOOLGEN_SIGNING_PUBKEY, "pub");
+    const hosts = ["api.example.com", "a_b-c.d_u.io", "x--y__z..q"];
+    for (const h of hosts) {
+      await writeToolCredential(vault, "tg_a", h, { type: "bearer", token: "secret" });
+    }
+    await writeToolCredential(vault, "tg-b", "other.example.com", { type: "bearer", token: "s" });
+    const listed = await listToolCredentials(vault);
+    expect(listed).toEqual([
+      ...hosts.map((host) => ({ toolId: "tg_a", host })),
+      { toolId: "tg-b", host: "other.example.com" },
+    ]);
+    expect(JSON.stringify(listed)).not.toContain("secret");
+  });
+
+  test("skips a key whose host slug no write could produce", async () => {
+    const vault = memoryVault();
+    await vault.set("toolgen.tg_a.bad_xslug", "v");
+    await vault.set("toolgen.nodot", "v");
+    expect(await listToolCredentials(vault)).toEqual([]);
   });
 });

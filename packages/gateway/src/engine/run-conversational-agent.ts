@@ -7,6 +7,7 @@ import { pointInTimeDisclosure } from "../index/item-history-at.ts";
 import { failoverNoteForResult } from "../llm/route-failover.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
+import { type EngineAgentName, localRouterSystemPrompt } from "./agent-choice.ts";
 import { drainPointInTimeFacts } from "./agent-request-context.ts";
 import { type ContextTruncation, contextTruncationLine } from "./context-truncation-disclosure.ts";
 import { applyDevilAdvocate } from "./devil-advocate.ts";
@@ -32,6 +33,8 @@ const conversationalLog = pino({
 });
 
 export type RunConversationalAgentParams = {
+  /** The engine agent this turn answers as, for the local router, which has no Mastra `agent`. */
+  agentName?: EngineAgentName;
   agent?: Agent;
   llmRouter?: LlmRouter;
   input: string;
@@ -214,8 +217,7 @@ async function runViaLocalRouter(
   const result = await llmRouter.generate({
     task: "agent_step",
     prompt: routerPrompt,
-    systemPrompt:
-      "You are Nimbus, a local-first assistant. Answer from the provided indexed context when it is relevant. If the context is insufficient, say what is missing instead of inventing details.",
+    systemPrompt: localRouterSystemPrompt(p.agentName ?? "nimbus"),
     maxTokens: 2048,
     temperature: 0.2,
     stream: p.stream,

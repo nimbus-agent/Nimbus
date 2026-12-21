@@ -1,6 +1,6 @@
 ---
 title: AWS
-description: Index Lambda functions, ECS services, and EC2 inventory from AWS through the local AWS CLI credential chain.
+description: Index Lambda functions, ECS services, and EC2 inventory from AWS through the local AWS CLI credential chain, and read and manage AWS cost (Cost Explorer, budgets, anomaly alerts and Cost Optimization Hub).
 ---
 
 The AWS connector indexes a thin slice of your AWS account into the local SQLite index and exposes a small read + HITL-gated write surface to the agent. The MCP server shells out to the `aws` CLI v2, so it inherits whatever credential chain the CLI uses (vault-supplied access keys, `AWS_PROFILE`, or default `~/.aws/credentials`).
@@ -27,6 +27,16 @@ The Gateway resolves credentials from the Vault keys `aws.access_key_id`, `aws.s
 | `aws_ecs_service_list` | List ECS services in a cluster. |
 | `aws_lambda_get` | One Lambda function's configuration: runtime, handler, memory, timeout, layers, state and the environment variable **names** (never their values). |
 | `aws_lambda_list` | List Lambda functions (first page). Since connectors 0.21.0 each entry carries its environment variable names (`EnvironmentVariableNames`), never their values. |
+| `aws_cost_list` | Spend from Cost Explorer as cost rows, by day or month, grouped by up to two dimensions, tags or cost categories (connectors 0.28.0). |
+| `aws_cost_anomaly_list` | Cost anomalies Cost Explorer detected, with their impact and root causes. |
+| `aws_cost_anomaly_monitor_list` | The account's anomaly monitors. |
+| `aws_cost_anomaly_subscription_list` | The account's anomaly alert subscriptions: monitors, frequency, subscribers and threshold. |
+| `aws_cost_recommendation_list` | Cost Optimization Hub savings recommendations (the account must have opted in). |
+| `aws_cost_allocation_tag_list` | The cost-allocation tag keys and whether each is active. |
+| `aws_budget_list` | The account's budgets, with actual and forecast spend. |
+| `aws_budget_get` | One budget by name. |
+
+Every Cost Explorer request is billed by AWS (USD 0.01 each), including the reads the Gateway makes to show a cost write's current state before you approve it.
 
 ## Write tools (HITL-gated)
 
@@ -38,10 +48,23 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | `aws_ec2_instance_stop` | Stop EC2 instances. |
 | `aws_ecs_service_update` | Update an ECS service (e.g. new task definition). |
 | `aws_lambda_invoke` | Invoke a Lambda function. |
+| `aws_budget_create` | Create a budget, with up to five email alerts. |
+| `aws_budget_update` | Change a budget's limit or period. |
+| `aws_budget_delete` | Delete a budget, with its alerts. |
+| `aws_cost_anomaly_monitor_create` | Create an anomaly monitor. |
+| `aws_cost_anomaly_monitor_update` | Rename an anomaly monitor. |
+| `aws_cost_anomaly_monitor_delete` | Delete an anomaly monitor. |
+| `aws_cost_anomaly_subscription_create` | Subscribe to a monitor's anomaly alerts, by email or SNS. |
+| `aws_cost_anomaly_subscription_update` | Change a subscription's name, frequency, monitors, subscribers or threshold. |
+| `aws_cost_anomaly_subscription_delete` | Delete an anomaly subscription. |
+| `aws_cost_allocation_tag_update` | Activate or deactivate cost-allocation tag keys. |
+
+The cost writes (connectors 0.28.0) are Wave 4, approved by typing the budget name or the whole ARN, except the tag update, which is Wave 3. The three creates are never offered to the model: there is nothing to show you before they run, so making a budget, monitor or subscription stays your own action. Before an update or delete you see the target's current state; a monitor, subscription or tag key that is not among the first 100 the account lists cannot be approved. An update or a tag change can usually be undone through Nimbus, from the state read before it ran: not when that state cannot be written back through the tool (for example a subscription threshold built with OR) or is too long to record. A delete cannot be undone.
 
 ## Platform notes
 
 - Requires the **`aws` CLI v2** on `PATH` — the MCP server invokes it via `Bun.spawn(["aws", ...])`.
+- The cost tools call Cost Explorer and Cost Optimization Hub in `us-east-1` and Budgets at its global endpoint, whatever region you store; the Gateway's sandbox allows those three hosts.
 - Credentials are resolved from the Vault and injected as environment variables at spawn time. They are never written to the index, never logged, and never reach the LLM context.
 
 ## See also
