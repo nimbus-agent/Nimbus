@@ -247,13 +247,12 @@ describe("buildIacProfile: the kube profile", () => {
     expect(iacProfileId("kube", "a")).toBe("com.nimbus.iac-kube.a");
   });
 
-  test("kubectl is granted as the file only, POSIX only, never a system directory", () => {
+  test("kubectl is granted as the file only, never a system directory (Windows: install-reads.win32)", () => {
     const env = { homeDir: "/home/me", tmpDir: "/tmp", protectedRoots: [] as string[] };
     expect(installReads("/opt/k/bin/kubectl", "linux", "kubectl", env)).toEqual([
       "/opt/k/bin/kubectl",
     ]);
     expect(installReads("/usr/local/bin/kubectl", "linux", "kubectl", env)).toEqual([]);
-    expect(installReads("C:\\k\\kubectl.exe", "win32", "kubectl", env)).toEqual([]);
   });
 });
 

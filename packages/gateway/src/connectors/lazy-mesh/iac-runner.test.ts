@@ -193,10 +193,9 @@ describe("buildIacProfile — the per-profile grants", () => {
       expect(installReads(bin, "linux", "aws", env)).toEqual([bin]);
     });
 
-    test("system-owned binaries, Windows and an unknown binary get nothing", () => {
+    test("system-owned binaries and an unknown binary get nothing (Windows: install-reads.win32)", () => {
       expect(installReads("/usr/local/bin/terraform", "linux", "terraform", env)).toEqual([]);
       expect(installReads("/usr/bin/aws", "darwin", "aws", env)).toEqual([]);
-      expect(installReads("C:\\Tools\\terraform.exe", "win32", "terraform", env)).toEqual([]);
       expect(installReads(undefined, "linux", "terraform", env)).toEqual([]);
     });
   });

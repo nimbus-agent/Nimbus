@@ -23,7 +23,6 @@
 // The child is the only thing this module trusts less than the gateway: a call has a budget after
 // which the child is killed, and the per-directory run lock (and the run's staging and approved
 // directories) are released only once every child of the run has actually exited.
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -59,14 +58,13 @@ import {
   EXIT_WAIT_MS,
   escalationGraceMs,
   type IacChild,
-  type IacChildSpawner,
-  iacChildFromProcess,
   STOP_GRACE_MS,
   STOP_KILL_WAIT_MS,
+  spawnIacChild,
 } from "./iac-runner/iac-child.ts";
 import { loadIacCloudEnv } from "./iac-runner/iac-cloud-env.ts";
 import { IacWindowsGrants } from "./iac-runner/iac-grant-ledger.ts";
-import { type IacBinary, installReads } from "./iac-runner/iac-install-reads.ts";
+import { type IacBinary, installReads, withBinaryOnPath } from "./iac-runner/iac-install-reads.ts";
 import { listOf, setEnvIfDefined, uniq } from "./iac-runner/iac-list-util.ts";
 import { IacLiveChildren } from "./iac-runner/iac-live-children.ts";
 import { initSucceeded, moduleGitKeys, removeInitModuleGits } from "./iac-runner/iac-module-git.ts";
@@ -89,6 +87,7 @@ export {
   type IacChild,
   type IacChildSpawner,
   iacChildFromProcess,
+  spawnIacChild,
 } from "./iac-runner/iac-child.ts";
 export {
   fileIacGrantLedger,
@@ -327,18 +326,6 @@ export function buildIacProfile(req: IacProfileRequest): IacProfile {
   };
   return { manifest, env };
 }
-
-/** The production spawner: a hidden child process with the wrapped spec's own environment. */
-export const spawnIacChild: IacChildSpawner = (spec) =>
-  iacChildFromProcess(
-    // The environment was built from extensionProcessEnv(...) (I1) and wrapped by wrapIacServerSpec.
-    spawn(spec.command, spec.args, {
-      // extensionProcessEnv(...) plus the policy wire, built by the caller (I1).
-      env: spec.env,
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-    }),
-  );
 
 interface Run {
   readonly id: string;
@@ -754,7 +741,7 @@ export class IacRunner implements IacHost {
       const kubeconfigFile = join(kubeDir, "config");
       writeFileSync(kubeconfigFile, built.text, { mode: 0o600 });
       mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-      const profile = buildIacProfile({
+      const bare = buildIacProfile({
         kind: "kube",
         runId: callId,
         platform: this.deps.platform,
@@ -769,6 +756,7 @@ export class IacRunner implements IacHost {
         context,
         kubeconfigFile,
       });
+      const profile = withBinaryOnPath(bare, kubectl, this.deps.platform, process.env["PATH"]);
       const timeoutText =
         toolId === K8S_APPLY_ROW
           ? "timed out; the cluster may be partly changed; check it with kubectl"
@@ -866,7 +854,7 @@ export class IacRunner implements IacHost {
   ): IacProfile {
     const callId = this.hex(8);
     if (kind === "plan") mkdirSync(run.stagingDir, { recursive: true, mode: 0o700 });
-    return buildIacProfile({
+    const bare = buildIacProfile({
       kind,
       runId: callId,
       platform: this.deps.platform,
@@ -881,6 +869,7 @@ export class IacRunner implements IacHost {
       ],
       credentialFiles,
     });
+    return withBinaryOnPath(bare, terraform, this.deps.platform, process.env["PATH"]);
   }
 
   private async runCfn(
@@ -909,7 +898,7 @@ export class IacRunner implements IacHost {
       ? undefined
       : join(this.iacRoot, "scratch", callId);
     if (scratchDir !== undefined) mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-    const profile = buildIacProfile({
+    const bare = buildIacProfile({
       kind: "cfn",
       runId: callId,
       platform: this.deps.platform,
@@ -922,6 +911,7 @@ export class IacRunner implements IacHost {
         ...(this.deps.extraReadPaths ?? []),
       ],
     });
+    const profile = withBinaryOnPath(bare, aws, this.deps.platform, process.env["PATH"]);
     return this.spawnAndCall(
       profile,
       // The approved region, always: a profile-only credential would otherwise use its own.

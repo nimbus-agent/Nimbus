@@ -21,7 +21,6 @@
  * both levels before it writes the gateway's own values.
  */
 
-import { beforeReplyJson } from "../connectors/connector-writes/before-select.ts";
 import { type PreviewDiff, renderUnifiedDiff } from "../connectors/connector-writes/diff.ts";
 import { IAC_LIMITS } from "../connectors/connector-writes/iac-limits.ts";
 import {
@@ -40,6 +39,7 @@ import {
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import type { SettleContext, SettledWrite } from "./bound-write-capabilities.ts";
 import { type CfnOrphan, deriveCfnOrphan } from "./iac-orphan.ts";
+import { parsePrepareReply } from "./prepare-reply.ts";
 import { serviceOf } from "./service-of.ts";
 import { extractToolInput } from "./tool-input.ts";
 import type { ActionResult, PlannedAction } from "./types.ts";
@@ -396,16 +396,14 @@ async function settledPrepare(
 }
 
 /**
- * A settler reads the reply as JSON, whatever the dispatcher handed back: an MCP `CallToolResult`
- * (its first text part, under the 4 MiB cap) is unwrapped, a plain object is used as is, and
- * anything else is refused as unshowable. The settler never sees the envelope.
+ * A settler reads the reply as JSON, whatever the dispatcher handed back (`parsePrepareReply`): an
+ * error reply refuses as a failed read, anything it cannot show as unshowable. The settler never
+ * sees the envelope.
  */
 function replyJson(reply: unknown): unknown {
-  try {
-    return beforeReplyJson(reply);
-  } catch {
-    throw new PrepareRefusedError(PREPARE_REFUSALS.unshowable);
-  }
+  const parsed = parsePrepareReply(reply);
+  if (parsed.ok) return parsed.value;
+  throw new PrepareRefusedError(PREPARE_REFUSALS[parsed.refusal]);
 }
 
 const REAL_TIMERS: Timers = {
