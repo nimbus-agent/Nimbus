@@ -139,6 +139,23 @@ describe("extractIdentifiers: second review fixes", () => {
     expect(n.map((c) => c.norm)).toEqual(["jane doe"]);
     expect(text.slice(n[0]?.start, n[0]?.end)).toBe("Jane Doe");
   });
+  test("a possessive before a dangling joiner ends the name (D1)", () => {
+    for (const text of ["Jane Doe's- x", "Jane Doe's\u2013", "Jane Doe's' x"]) {
+      const n = ofKind(text, "name");
+      expect(n.map((c) => c.norm)).toEqual(["jane doe"]);
+      expect(text.slice(n[0]?.start, n[0]?.end)).toBe("Jane Doe");
+    }
+  });
+  test("a number written (+1)... is sliced from its opening parenthesis (D2)", () => {
+    const text = "call (+1)415-555-0100 now";
+    const p = ofKind(text, "phone");
+    expect(p.map((c) => c.norm)).toEqual(["14155550100", "4155550100"]);
+    expect(text.slice(p[0]?.start, p[0]?.end)).toBe("(+1)415-555-0100");
+    expect(text.slice(p[1]?.start, p[1]?.end)).toBe("415-555-0100");
+    const plain = "call (415) 555-0100 now";
+    const q = ofKind(plain, "phone");
+    expect(plain.slice(q[0]?.start, q[0]?.end)).toBe("(415) 555-0100");
+  });
 });
 
 describe("extractNameFields", () => {

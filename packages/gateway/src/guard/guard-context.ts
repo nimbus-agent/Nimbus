@@ -7,9 +7,9 @@ export interface GuardContext {
   own: OwnDomains;
 }
 
+// Set once at boot and never cleared in production: a sync still indexing during shutdown keeps
+// fingerprinting under it. Tests clear it themselves.
 let context: GuardContext | undefined;
-// True once a context was ever set: a refresh with none after that means shutdown, not a test process.
-let everSet = false;
 let ownInputs: { configured: readonly string[]; gitEmail: string | null } = {
   configured: [],
   gitEmail: null,
@@ -17,17 +17,6 @@ let ownInputs: { configured: readonly string[]; gitEmail: string | null } = {
 
 export function setGuardContext(ctx: GuardContext | undefined): void {
   context = ctx;
-  if (ctx !== undefined) everSet = true;
-}
-
-/** True when a context was set earlier in this process and has since been cleared. */
-export function guardContextWasCleared(): boolean {
-  return everSet && context === undefined;
-}
-
-/** Clears the ever-set memory. For tests only. */
-export function resetGuardContextMemoryForTests(): void {
-  everSet = false;
 }
 
 export function getGuardContext(): GuardContext | undefined {
@@ -43,8 +32,8 @@ export function rememberGuardOwnInputs(
 }
 
 /**
- * Re-reads the recorded own addresses. Items fingerprinted before this stay as they are until a rebuild.
- * Does nothing before boot has set a context.
+ * Re-reads the recorded own addresses. Does nothing before boot has set a context. Items fingerprinted
+ * before this are not touched here: the sync path follows it with `scheduleOwnAddressRefresh`.
  */
 export function reloadGuardOwnDomains(db: Database): void {
   const current = context;

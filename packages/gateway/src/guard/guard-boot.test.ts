@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { refreshItemFingerprints } from "./fingerprints.ts";
 import { bootGuardContext } from "./guard-boot.ts";
 import { getGuardContext, reloadGuardOwnDomains, setGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
@@ -27,8 +28,20 @@ test("boot sets the context from the salt and the configured own domains", async
     // The remembered configured domains survive a reload.
     reloadGuardOwnDomains(db);
     expect(getGuardContext()?.own.domains.has("acme.io")).toBe(true);
+    // I4: shutdown stops do NOT clear the context: a sync still indexing then keeps fingerprinting.
     for (const stop of stops) stop();
-    expect(getGuardContext()).toBeUndefined();
+    expect(getGuardContext()?.salt).toEqual(salt);
+    refreshItemFingerprints(db, "zd:9", {
+      service: "zendesk",
+      type: "ticket",
+      title: "t",
+      body: "late@cust.com",
+    });
+    expect(
+      (db.query("SELECT COUNT(*) AS n FROM guard_fp WHERE item_id = 'zd:9'").get() as { n: number })
+        .n,
+    ).toBe(1);
+    expect(db.query("SELECT 1 FROM guard_meta WHERE key = 'stale'").get()).toBeNull();
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -126,6 +139,53 @@ test("shutdown aborts a rebuild running in the background", async () => {
       await new Promise((r) => setTimeout(r, 5));
     expect(isGuardRebuildRunning()).toBe(false);
     expect(db.query("SELECT value FROM guard_meta WHERE key = 'built_at'").get()).toBeNull(); // stopped before the end: still out of date, resumable
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("C1: a boot over long bodies stops on its budget inside the first batch and resumes to the same rows", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-guard-boot-"));
+  try {
+    const mk = (): Database => {
+      const d = new Database(":memory:");
+      runIndexedSchemaMigrations(d, CURRENT_SCHEMA_VERSION);
+      for (const i of [1, 2, 3, 4]) {
+        const words = Array.from({ length: 4000 }, (_, w) => `t${String(i)}w${String(w)}`).join(
+          " ",
+        );
+        d.query(
+          "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at) VALUES (?, 'zendesk', 'ticket', ?, 'T', ?, 1, 1)",
+        ).run(`zd:${String(i)}`, `x${String(i)}`, `c${String(i)}@cust.com ${words}`);
+      }
+      return d;
+    };
+    const rows = (d: Database): string =>
+      JSON.stringify(
+        d.query("SELECT hex(hash) AS h, kind, item_id FROM guard_fp ORDER BY 1, 2, 3").all(),
+      );
+    const salt = new Uint8Array(32).fill(5);
+    const reference = mk();
+    await bootGuardContext(reference, dir, salt, []);
+    const db = mk();
+    const stops: Array<() => void> = [];
+    // The default batch (500) holds all four items; the budget still stops after the first, and the
+    // background run (one item per slice here) is aborted at shutdown before it ends.
+    await bootGuardContext(db, dir, salt, stops, undefined, { budgetMs: 0, sliceMs: 0 });
+    for (const stop of stops) stop(); // shutdown: abort the background run
+    for (let i = 0; i < 200 && isGuardRebuildRunning(); i++)
+      await new Promise((r) => setTimeout(r, 5));
+    const cursor = db.query("SELECT value FROM guard_meta WHERE key = 'rebuild_cursor'").get() as {
+      value: string;
+    } | null;
+    expect(cursor?.value).not.toBe("zd:4");
+    expect(db.query("SELECT value FROM guard_meta WHERE key = 'built_at'").get()).toBeNull();
+    await bootGuardContext(db, dir, salt, []); // the next boot resumes
+    for (let i = 0; i < 200 && isGuardRebuildRunning(); i++)
+      await new Promise((r) => setTimeout(r, 5));
+    expect(rows(db)).toBe(rows(reference));
+    reference.close();
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

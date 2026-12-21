@@ -10,9 +10,10 @@ import {
   extractTextRuns,
   type GuardKind,
 } from "./extract.ts";
-import { type GuardContext, getGuardContext, guardContextWasCleared } from "./guard-context.ts";
+import { type GuardContext, getGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import { isOwnSender } from "./own-domains.ts";
+import { winnowRunHashes } from "./winnow.ts";
 
 /** How many text-run hashes of an unmarked item feed the "too common to mean anything" set. */
 export const GUARD_COMMON_SAMPLE = 200;
@@ -84,17 +85,25 @@ function runsFor(row: GuardItemInput, limit = Number.POSITIVE_INFINITY): Candida
   return [...title, ...extractTextRuns(bodyText(row), limit - title.length)];
 }
 
+/** What one item's rewrite stored: whether it is customer data, and its rows per kind. */
+export interface FingerprintWrite {
+  marked: boolean;
+  kinds: Record<GuardKind, number>;
+}
+
 /**
  * Rewrites one item's fingerprints in a savepoint under the given context: a failure rolls back to the
- * previous rows. Returns true when the item is customer data (marked).
+ * previous rows. Emails, phones and names are all stored; text runs only as their winnowed subset
+ * (`winnow.ts`). The index path and the rebuild both come here, so they store the same rows.
  */
 export function writeItemFingerprints(
   db: Database,
   ctx: GuardContext,
   itemId: string,
   row: GuardItemInput,
-): boolean {
+): FingerprintWrite {
   let marked = false;
+  const kinds: Record<GuardKind, number> = { email: 0, phone: 0, name: 0, text: 0 };
   db.transaction(() => {
     dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
     marked = isCustomerItem(
@@ -115,32 +124,32 @@ export function writeItemFingerprints(
       return;
     }
     const rows = new Map<string, { kind: GuardKind; hash: Uint8Array }>();
-    const candidates = [
-      ...candidatesFor(db, row, (email) => isOwnSender(ctx.own, email)),
-      ...runsFor(row),
-    ];
-    for (const c of candidates) {
-      const hash = guardHash(ctx.salt, c.kind, c.norm);
-      rows.set(`${c.kind}:${Buffer.from(hash).toString("hex")}`, { kind: c.kind, hash });
+    const add = (kind: GuardKind, hash: Uint8Array): void => {
+      rows.set(`${kind}:${Buffer.from(hash).toString("hex")}`, { kind, hash });
+    };
+    for (const c of candidatesFor(db, row, (email) => isOwnSender(ctx.own, email))) {
+      add(c.kind, guardHash(ctx.salt, c.kind, c.norm));
     }
+    const runs = runsFor(row).map((c) => guardHash(ctx.salt, "text", c.norm));
+    for (const hash of winnowRunHashes(runs)) add("text", hash);
     const insert = db.query(
       "INSERT OR IGNORE INTO guard_fp (hash, kind, item_id) VALUES (?, ?, ?)",
     );
-    for (const r of rows.values()) dbStmtRun(insert, r.hash, r.kind, itemId);
+    for (const r of rows.values()) {
+      dbStmtRun(insert, r.hash, r.kind, itemId);
+      kinds[r.kind]++;
+    }
   })();
-  return marked;
+  return { marked, kinds };
 }
 
 /**
- * Rewrites one item's fingerprints. Does nothing before boot has set the guard context.
+ * Rewrites one item's fingerprints. Does nothing before boot has set the guard context (a process with no
+ * guard, such as a test); in a gateway the context is set before anything indexes and never cleared.
  */
 export function refreshItemFingerprints(db: Database, itemId: string, row: GuardItemInput): void {
   const ctx = getGuardContext();
-  if (ctx === undefined) {
-    // Cleared at shutdown while a sync still indexes: the rows it writes have no fingerprints.
-    if (guardContextWasCleared()) markGuardStale(db);
-    return;
-  }
+  if (ctx === undefined) return;
   writeItemFingerprints(db, ctx, itemId, row);
 }
 

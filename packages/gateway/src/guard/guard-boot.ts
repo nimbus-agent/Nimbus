@@ -19,9 +19,10 @@ type BootLog = Pick<Logger, "info" | "error">;
 
 /**
  * Sets the guard context once the salt and the index exist; call before anything can write an item.
- * When the fingerprints were never built, are stale, or were made under another salt, they are rebuilt
- * here for up to 20 s before the IPC server listens; a longer rebuild finishes in the background (still
- * "out of date" in `guard.status` until then) and resumes after a restart.
+ * When the fingerprints were never built, are out of date, or were made under another salt or algorithm
+ * version, they are rebuilt here for up to 20 s (checked after every item) before the IPC server listens;
+ * a longer rebuild finishes in the background (still "out of date" in `guard.status` until then) and
+ * resumes after a restart.
  */
 export async function bootGuardContext(
   db: Database,
@@ -29,7 +30,7 @@ export async function bootGuardContext(
   salt: Uint8Array,
   sidecarStops: Array<() => void> = [],
   log?: Pick<Logger, "info" | "error">,
-  tuning: { budgetMs?: number; batchSize?: number } = {},
+  tuning: { budgetMs?: number; batchSize?: number; sliceMs?: number } = {},
 ): Promise<void> {
   const configured = loadNimbusGuardFromConfigDir(configDir).ownDomains;
   const git = (await defaultRunGitConfigUserEmail())?.trim();
@@ -49,6 +50,7 @@ export async function bootGuardContext(
         {
           budgetMs: tuning.budgetMs ?? GUARD_BOOT_REBUILD_BUDGET_MS,
           batchSize: tuning.batchSize,
+          sliceMs: tuning.sliceMs,
           signal: stop.signal,
         },
         log,
@@ -63,19 +65,29 @@ export async function bootGuardContext(
     } else {
       log?.info("guard: fingerprinting continues in the background");
       // Same single-flight flag as `guard.rebuild`: held until this finishes.
-      void runRebuild(db, ctx, { signal: stop.signal, batchSize: tuning.batchSize }, log)
+      void runRebuild(
+        db,
+        ctx,
+        { signal: stop.signal, batchSize: tuning.batchSize, sliceMs: tuning.sliceMs },
+        log,
+      )
         .catch((e: unknown) => logFailure(e, log))
         .finally(endGuardRebuild);
     }
   }
-  // Torn down with the other module-level state at gateway shutdown (`disposeSidecars`).
-  sidecarStops.push(() => setGuardContext(undefined));
+  // The context is deliberately NOT cleared at shutdown: `sidecarStops` runs before the sync scheduler
+  // stops, and an item a sync still writes then must be fingerprinted, not left without rows.
 }
 
 async function runRebuild(
   db: Database,
   ctx: GuardContext,
-  opts: { budgetMs?: number; signal?: AbortSignal; batchSize?: number | undefined },
+  opts: {
+    budgetMs?: number;
+    signal?: AbortSignal;
+    batchSize?: number | undefined;
+    sliceMs?: number | undefined;
+  },
   log: BootLog | undefined,
 ): Promise<{ complete: boolean }> {
   const started = Date.now();

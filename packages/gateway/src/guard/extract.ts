@@ -1,3 +1,5 @@
+import { GUARD_TEXT_RUN_WORDS } from "./winnow.ts";
+
 export type GuardKind = "email" | "phone" | "name" | "text";
 
 /** One normalized identifier found in a string; `start`/`end` index the ORIGINAL input (used by masking). */
@@ -9,20 +11,21 @@ export interface Candidate {
 }
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-// A run of digits and separators with an optional leading `+` (or an opening parenthesis).
+// A run of digits and separators with an optional leading `+`, `(` or `(+` (so "(+1)415-555-0100" is sliced
+// from its opening parenthesis, not from inside it).
 // Digit groups joined by AT MOST ONE separator (a space, `.`, `-`, or a parenthesis with an optional neighbour).
-const PHONE_RUN_RE = /(?:\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/g;
+const PHONE_RUN_RE = /(?:\(?\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/g;
 // Name word: combining marks allowed (NFD input); `-`, U+2011, U+2013 and `'`/U+2019 join word parts, but a
-// trailing possessive `'s` does not.
+// trailing possessive `'s` does not: after the `s` must come a letter, or a joiner that is itself followed by
+// a letter ("Smith's-Jones" joins, "Doe's-" and "Doe's" do not).
 const NAME_WORD_RE =
-  /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}'\u2019\u2011\u2013-]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
+  /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}]|['\u2019\u2011\u2013-][\p{L}\p{M}]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
 const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
 const EDGE_PUNCT_RE = /^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu;
 const nfcLower = (s: string): string => s.toLowerCase().normalize("NFC");
 const PHONE_MIN_DIGITS = 9;
 const PHONE_MAX_DIGITS = 15;
 const PHONE_LOCAL_DIGITS = 10;
-const TEXT_RUN_WORDS = 8;
 
 interface Span {
   start: number;
@@ -167,9 +170,9 @@ export function extractTextRuns(text: string, limit = Number.POSITIVE_INFINITY):
   const win: RegExpMatchArray[] = [];
   for (const word of text.matchAll(WORD_RE)) {
     win.push(word);
-    if (win.length > TEXT_RUN_WORDS) win.shift();
+    if (win.length > GUARD_TEXT_RUN_WORDS) win.shift();
     const first = win[0];
-    if (win.length < TEXT_RUN_WORDS || first === undefined) continue;
+    if (win.length < GUARD_TEXT_RUN_WORDS || first === undefined) continue;
     const last = word;
     out.push({
       kind: "text",

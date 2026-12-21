@@ -5,13 +5,10 @@ import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { extractTextRuns } from "./extract.ts";
 import { refreshItemFingerprints, refreshStoredItemFingerprints } from "./fingerprints.ts";
-import {
-  getGuardContext,
-  resetGuardContextMemoryForTests,
-  setGuardContext,
-} from "./guard-context.ts";
+import { getGuardContext, setGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import type { OwnDomains } from "./own-domains.ts";
+import { GUARD_WINNOW_WINDOW, winnowRunHashes } from "./winnow.ts";
 
 const SALT = new Uint8Array(32).fill(7);
 const OWN: OwnDomains = { domains: new Set(["acme.io"]), addresses: new Set() };
@@ -35,7 +32,7 @@ function count(table: string, where = "1=1"): number {
 
 const TEN_WORDS = "alpha beta gamma delta epsilon zeta eta theta iota kappa";
 
-test("a zendesk ticket gets one email row and three text rows", () => {
+test("a zendesk ticket gets one email row and its three runs winnowed to one text row", () => {
   refreshItemFingerprints(db, "zendesk:1", {
     service: "zendesk",
     type: "ticket",
@@ -43,7 +40,8 @@ test("a zendesk ticket gets one email row and three text rows", () => {
     body: "jane@cust.com alpha beta gamma delta epsilon zeta eta",
   });
   expect(count("guard_fp", "kind = 'email'")).toBe(1);
-  expect(count("guard_fp", "kind = 'text'")).toBe(3);
+  // Three runs are fewer than one window of four: only their minimum is stored.
+  expect(count("guard_fp", "kind = 'text'")).toBe(1);
   const row = db.query("SELECT hash FROM guard_fp WHERE kind = 'email'").get() as {
     hash: Uint8Array;
   };
@@ -55,7 +53,7 @@ test("a refresh without the email removes the email row", () => {
   refreshItemFingerprints(db, "zendesk:1", { ...base, body: `jane@cust.com ${TEN_WORDS}` });
   refreshItemFingerprints(db, "zendesk:1", { ...base, body: TEN_WORDS });
   expect(count("guard_fp", "kind = 'email'")).toBe(0);
-  expect(count("guard_fp", "kind = 'text'")).toBe(3);
+  expect(count("guard_fp", "kind = 'text'")).toBe(1);
 });
 
 test("a name field is fingerprinted as a name", () => {
@@ -165,18 +163,63 @@ test("a title that fills the cap leaves no room for the body", () => {
   expect(count("guard_common")).toBe(200);
 });
 
-test("a refresh after the context was cleared marks the guard stale", () => {
+test("a refresh with no context writes nothing, not even a stale mark", () => {
   setGuardContext(undefined);
-  refreshItemFingerprints(db, "zendesk:1", { service: "zendesk", type: "ticket", title: "t" });
-  const stale = db.query("SELECT value FROM guard_meta WHERE key = 'stale'").get() as {
-    value: string;
-  } | null;
-  expect(stale?.value).toBe("1");
-});
-
-test("a process that never set a context stays quiet", () => {
-  setGuardContext(undefined);
-  resetGuardContextMemoryForTests();
   refreshItemFingerprints(db, "zendesk:1", { service: "zendesk", type: "ticket", title: "t" });
   expect(count("guard_meta")).toBe(0);
+  expect(count("guard_fp")).toBe(0);
+});
+
+function textRowsOf(itemId: string): string[] {
+  return (
+    db
+      .query("SELECT hex(hash) AS h FROM guard_fp WHERE kind = 'text' AND item_id = ? ORDER BY 1")
+      .all(itemId) as Array<{ h: string }>
+  ).map((r) => r.h);
+}
+
+test("text runs are stored winnowed; emails, phones and names are all stored", () => {
+  const words = Array.from({ length: 60 }, (_, i) => `w${String(i)}`).join(" ");
+  const body = `jane@cust.com 415-555-0100 ${words}`;
+  refreshItemFingerprints(db, "zendesk:5", {
+    service: "zendesk",
+    type: "ticket",
+    title: "Help",
+    body,
+    metadata: { customer_name: "Jane Doe" },
+  });
+  const all = extractTextRuns(body).map((c) => guardHash(SALT, "text", c.norm));
+  const kept = winnowRunHashes(all, GUARD_WINNOW_WINDOW);
+  const hex = (h: Uint8Array): string => Buffer.from(h).toString("hex").toUpperCase();
+  expect(textRowsOf("zendesk:5")).toEqual(kept.map(hex).sort());
+  expect(kept.length).toBeLessThan(all.length / 2);
+  // Every window of four consecutive runs keeps at least one stored hash.
+  const stored = new Set(textRowsOf("zendesk:5"));
+  for (let s = 0; s + GUARD_WINNOW_WINDOW <= all.length; s++) {
+    const win = all.slice(s, s + GUARD_WINNOW_WINDOW).map(hex);
+    expect(win.some((h) => stored.has(h))).toBe(true);
+  }
+  expect(count("guard_fp", "kind = 'email'")).toBe(1);
+  expect(count("guard_fp", "kind = 'phone'")).toBe(1);
+  expect(count("guard_fp", "kind = 'name'")).toBe(1);
+});
+
+test("any copied passage of 11 words shares a stored hash with its source", () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${String(i * 7)}`);
+  refreshItemFingerprints(db, "zendesk:6", {
+    service: "zendesk",
+    type: "ticket",
+    title: "Help",
+    body: words.join(" "),
+  });
+  const stored = new Set(textRowsOf("zendesk:6"));
+  for (let start = 0; start + 11 <= words.length; start++) {
+    const copy = words.slice(start, start + 11).join(" ");
+    const hashes = extractTextRuns(copy).map((c) =>
+      Buffer.from(guardHash(SALT, "text", c.norm))
+        .toString("hex")
+        .toUpperCase(),
+    );
+    expect(hashes.some((h) => stored.has(h))).toBe(true);
+  }
 });
