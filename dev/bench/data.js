@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797818968576,
+  "lastUpdate": 1797821600099,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "669fe4c4fcada7cf49b5c29a74bf2ebfdeec1bad",
-          "message": "chore(deps): accept two dev-only glob and minimatch advisories (#1835)\n\n`Dependency audit` is a required check, and it went red on `main` with\nno change to the repo, so every open PR inherits it (#1833).\n`audit:advisories` reports two new moderate advisories nobody has\njudged:\n\n| Advisory | Package | Installed | Reached through |\n|---|---|---|---|\n| GHSA-3g3m-2fjr-6pw4 | `glob` | 10.5.0 | `babel-plugin-istanbul` >\n`test-exclude` |\n| GHSA-g3hv-75wg-m249 | `minimatch` | 10.2.6, 9.0.9 | `test-exclude`,\n`glob`, `@stryker-mutator/core` |\n\nThis PR accepts both, with a re-check by 2026-11-30.\n\n**Why not upgrade.** Each fix sits a major above what its dependents\naccept: `test-exclude` needs `glob` ^10 and `minimatch` ^10, and Stryker\npins `minimatch` ~10.2.4. Overriding a major under the coverage\ninstrumenter risks the coverage gate, for no reachable benefit.\n\n**Why it is safe to accept.** Both are developer tools, and nothing that\nships contains either package.\n- The `glob` flaw needs a caller that passes an AbortSignal, and\n`test-exclude` passes none.\n- The `minimatch` flaw needs a hostile pattern, and every pattern here\ncomes from this repo's own coverage and mutation config.\n\nI read those call sites and did not run an exploit.\n\n## Testing\n\n`bun run audit:advisories` passes, with 5 live advisories accounted for\nby 5 rows, and the registry's own 59 tests pass.\n\nThe title is `chore`, so this cuts no release.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-31T10:35:54Z",
-          "tree_id": "5c42384e39b5854c072a8bab91061c4c6f2938c7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/669fe4c4fcada7cf49b5c29a74bf2ebfdeec1bad"
-        },
-        "date": 1793443583485,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 294.2647940000032,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.2415613999994,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 168.47611665000622,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6d8aff106df70ff4eaf1471d0aa2e42f3582dabe",
+          "message": "chore(nix): nimbus 12.11.0 (#2454)\n\nThe Nix flake now fetches v12.11.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-21T02:46:00Z",
+          "tree_id": "e5036ea552cd1ea286693dbf1fe6e4571448ef52",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6d8aff106df70ff4eaf1471d0aa2e42f3582dabe"
+        },
+        "date": 1797821595202,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 184.92846755000156,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.29343429999426,
             "unit": "ms"
           }
         ]
