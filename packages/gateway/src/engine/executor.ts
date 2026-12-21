@@ -48,7 +48,12 @@ import type { DelegationReader } from "./delegation-store.ts";
 import { isStandingRuleActionType, isUserMcpActionType } from "./executor/action-types.ts";
 import { auditedAction, boundValuesDigest } from "./executor/audit-shape.ts";
 import { consentDisplayPayload, formatConsentPrompt } from "./executor/consent-display.ts";
-import { assertLinkedActionAllowed, type IncidentLink, promptForRow } from "./incident-link.ts";
+import {
+  assertLinkedActionAllowed,
+  type IncidentLink,
+  type IncidentRowLink,
+  promptRowKeys,
+} from "./incident-link.ts";
 import { isAgentOrigin, isOutsideOrigin } from "./outside-origin.ts";
 import {
   boundInputRefusal,
@@ -162,7 +167,7 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "outlook.draft.create",
   "discord.message.post",
   "confluence.page.append",
-  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0 and 0.25.0: hand-written (I2), never derived from the rows.
+  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0, 0.25.0 and 0.28.0: hand-written (I2), never derived from the rows.
   "github.branch.create",
   "github.pr.create",
   "github.pr.update",
@@ -181,6 +186,7 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "gitguardian.incident.set_status",
   "jira.ops.alert.acknowledge",
   "jira.ops.alert.close",
+  "aws.cost.allocation_tag.update",
   // Wave 7 — files + cloud.
   "google_drive.file.create",
   "google_drive.file.move",
@@ -239,6 +245,15 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "aws.lambda.invoke",
   "aws.ec2.instance.stop",
   "aws.ec2.instance.start",
+  "aws.budget.create",
+  "aws.budget.update",
+  "aws.budget.delete",
+  "aws.cost.anomaly_monitor.create",
+  "aws.cost.anomaly_monitor.update",
+  "aws.cost.anomaly_monitor.delete",
+  "aws.cost.anomaly_subscription.create",
+  "aws.cost.anomaly_subscription.update",
+  "aws.cost.anomaly_subscription.delete",
   "azure.app_service.restart",
   "azure.aks.node_pool.scale",
   "gcp.cloud_run.deploy",
@@ -612,24 +627,6 @@ function auditPayload(
     action: auditedAction(actionBody),
     ...rest,
   });
-}
-
-/** What an audit row records of the link: the link, and whether the row is a read the executor ran FOR a linked action. */
-interface IncidentRowLink {
-  readonly link: IncidentLink;
-  readonly subStep: boolean;
-  /** The run identity shared by an action's gate row and its read rows (undefined for the gateway's own discard). */
-  readonly step: string | undefined;
-}
-
-/** The prompt keys of a linked row, in order: the hash, the (cut) text, and `promptCut` only when cut. */
-function promptRowKeys(shown: string): Record<string, unknown> {
-  const p = promptForRow(shown);
-  return {
-    promptSha256: p.promptSha256,
-    prompt: p.prompt,
-    ...(p.promptCut ? { promptCut: true } : {}),
-  };
 }
 
 /**

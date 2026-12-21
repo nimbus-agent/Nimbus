@@ -1,6 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/index.ts
 // The one row table for every connector write. Must not import the chatops or tribal gates: the
 // structure audit imports this module.
+import { AWS_COST_ROWS } from "./aws-cost-rows.ts";
 import { BITBUCKET_COMMENT_ROWS } from "./bitbucket-comment-rows.ts";
 import { CLOUD_INFRA_ROWS } from "./cloud-infra.ts";
 import { DEPLOY_MOBILE_ROWS } from "./deploy-mobile.ts";
@@ -37,6 +38,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...FLAGS_ROWS,
   ...UNLEASH_SPLIT_ROWS,
   ...CLOUD_INFRA_ROWS,
+  ...AWS_COST_ROWS,
   ...DEPLOY_MOBILE_ROWS,
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,

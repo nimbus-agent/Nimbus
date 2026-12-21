@@ -253,6 +253,9 @@ describe("reversibility: the irreversible rows and the default", () => {
     "codemagic_build_trigger",
     "k8s_pod_delete",
     "iac_terraform_init",
+    "aws_budget_delete",
+    "aws_cost_anomaly_monitor_delete",
+    "aws_cost_anomaly_subscription_delete",
   ];
 
   test.each(IRREVERSIBLE)("%s is declared irreversible, with a reason", (toolId) => {
@@ -262,13 +265,17 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the thirteen reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts)", () => {
+  test("the table holds exactly the seventeen reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
       .sort();
     expect(reversible).toEqual([
       "argocd_app_rollback",
+      "aws_budget_update",
+      "aws_cost_allocation_tag_update",
+      "aws_cost_anomaly_monitor_update",
+      "aws_cost_anomaly_subscription_update",
       "aws_ec2_instance_start",
       "aws_ec2_instance_stop",
       "aws_ecs_service_update",
