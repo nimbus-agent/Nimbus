@@ -4,6 +4,7 @@ import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { captureOutput } from "../../test/helpers/cli-output.ts";
+import { ENCRYPTED_DISK_DEPS, makeFixKeyringDeps } from "../../test/helpers/doctor-fakes.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import type { CliPlatformPaths } from "../paths.ts";
@@ -28,7 +29,6 @@ import {
   runDoctor,
   worstHealthSeverity,
 } from "./doctor-core.ts";
-import type { FixKeyringDeps } from "./doctor-fix-keyring.ts";
 
 // Single real mkdtemp root; all paths are stubbed (deps never touch disk), so
 // these only need to be unique, non-publicly-writable strings (S5443).
@@ -43,23 +43,6 @@ const FAKE_PATHS = {
   sandboxDir: join(FAKE_ROOT, "sandbox"),
 };
 
-function makeFixKeyringDeps(overrides: Partial<FixKeyringDeps> = {}): FixKeyringDeps {
-  return {
-    exec: {
-      findSecretTool: () => "/usr/bin/secret-tool",
-      lookupStderr: () => "",
-      hasBinary: () => true,
-      runQuery: () => ({ code: 0, stdout: "", stderr: "" }),
-    },
-    homeDir: () => "/home/tester",
-    statMode: () => null,
-    mkdirMode: () => {},
-    writeFileMode: () => {},
-    listDir: () => [],
-    ...overrides,
-  };
-}
-
 function makeDeps(overrides: Partial<DoctorCoreDeps> = {}): DoctorCoreDeps {
   return {
     getCliPlatformPaths: (): CliPlatformPaths => FAKE_PATHS,
@@ -68,6 +51,7 @@ function makeDeps(overrides: Partial<DoctorCoreDeps> = {}): DoctorCoreDeps {
     gatewayStatePath: (): string => join(FAKE_ROOT, "gateway.json"),
     makeClient: (): IPCClient => createMockIpcClient([]).client,
     fixKeyringDeps: makeFixKeyringDeps(),
+    diskEncryptionDeps: ENCRYPTED_DISK_DEPS,
     ...overrides,
   };
 }

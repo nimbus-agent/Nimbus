@@ -5,16 +5,16 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { captureOutput } from "../../test/helpers/cli-output.ts";
+import { ENCRYPTED_DISK_DEPS } from "../../test/helpers/doctor-fakes.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import type { CliPlatformPaths } from "../paths.ts";
+import { bunVersionOk, doctorPrintBunCheck } from "./doctor-bun-check.ts";
 import {
-  bunVersionOk,
   createDoctorVaultExec,
   type DoctorCoreDeps,
   type DoctorVaultExec,
   type DoctorVaultRun,
-  doctorPrintBunCheck,
   doctorPrintCaptures,
   doctorPrintEmbeddingFromSnapshot,
   doctorPrintExtensionObservation,
@@ -338,6 +338,7 @@ describe("runDoctor — IPC edges", () => {
         writeFileMode: () => {},
         listDir: () => [],
       },
+      diskEncryptionDeps: ENCRYPTED_DISK_DEPS,
       ...over,
     };
   }
