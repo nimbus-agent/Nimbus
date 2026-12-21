@@ -1,7 +1,7 @@
 // A Terraform installed per user on Windows (WinGet, Scoop, a hand-copied exe) must run inside the
 // AppContainer: the child is granted read on the binary FILE, never its folder, and finds it by name.
 import { describe, expect, test } from "bun:test";
-import { installReads, isSystemOwnedDir, withBinaryOnPath } from "./iac-install-reads.ts";
+import { binaryPathEnv, installReads, isSystemOwnedDir } from "./iac-install-reads.ts";
 
 const env = {
   homeDir: "C:\\Users\\me",
@@ -45,30 +45,22 @@ describe("Windows install reads", () => {
   });
 });
 
-describe("withBinaryOnPath", () => {
-  const profile: { manifest: { id: string }; env: Record<string, string> } = {
-    manifest: { id: "x" },
-    env: { TF_INPUT: "0" },
-  };
+describe("binaryPathEnv", () => {
+  const dir = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Hashicorp.Terraform_x";
 
   test("on Windows the binary's real folder goes first on the child's PATH", () => {
-    const out = withBinaryOnPath(profile, WINGET, "win32", "C:\\Windows;C:\\links");
-    expect(out.env).toEqual({
-      TF_INPUT: "0",
-      PATH: "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Hashicorp.Terraform_x;C:\\Windows;C:\\links",
+    expect(binaryPathEnv(WINGET, "win32", "C:\\Windows;C:\\links")).toEqual({
+      PATH: `${dir};C:\\Windows;C:\\links`,
     });
-    expect(out.manifest).toBe(profile.manifest);
-    expect(profile.env).toEqual({ TF_INPUT: "0" });
   });
 
   test("an empty or missing inherited PATH leaves just the folder", () => {
-    const dir = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Hashicorp.Terraform_x";
-    expect(withBinaryOnPath(profile, WINGET, "win32", undefined).env["PATH"]).toBe(dir);
-    expect(withBinaryOnPath(profile, WINGET, "win32", "").env["PATH"]).toBe(dir);
+    expect(binaryPathEnv(WINGET, "win32", undefined)).toEqual({ PATH: dir });
+    expect(binaryPathEnv(WINGET, "win32", "")).toEqual({ PATH: dir });
   });
 
-  test("POSIX is unchanged", () => {
-    expect(withBinaryOnPath(profile, "/opt/tf/terraform", "linux", "/usr/bin")).toBe(profile);
-    expect(withBinaryOnPath(profile, "/opt/tf/terraform", "darwin", "/usr/bin")).toBe(profile);
+  test("POSIX adds nothing", () => {
+    expect(binaryPathEnv("/opt/tf/terraform", "linux", "/usr/bin")).toEqual({});
+    expect(binaryPathEnv("/opt/tf/terraform", "darwin", "/usr/bin")).toEqual({});
   });
 });

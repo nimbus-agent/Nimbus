@@ -2,7 +2,7 @@
 // The started child as the iac runner sees it, and the one MCP call it makes (invariants I15, I1;
 // static D43(d)). Split out of `iac-runner.ts` with no behaviour change: it builds no profile and
 // no `ServerSpec`; the runner hands it an already-wrapped spec.
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { IAC_ESCALATE_AFTER_MS } from "../../connector-writes/iac-limits.ts";
 import type { ServerSpec } from "../slot.ts";
 
@@ -209,15 +209,3 @@ export function callChildTool(
   });
   return { result, exited };
 }
-
-/** The production spawner: a hidden child process with the wrapped spec's own environment. */
-export const spawnIacChild: IacChildSpawner = (spec) =>
-  iacChildFromProcess(
-    // The environment was built from extensionProcessEnv(...) (I1) and wrapped by wrapIacServerSpec.
-    spawn(spec.command, spec.args, {
-      // extensionProcessEnv(...) plus the policy wire, built by the caller (I1).
-      env: spec.env,
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-    }),
-  );

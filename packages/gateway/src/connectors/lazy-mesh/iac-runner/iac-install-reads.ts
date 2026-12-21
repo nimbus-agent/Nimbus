@@ -110,21 +110,20 @@ export function installReads(
 }
 
 /**
- * On Windows, `profile` with the binary's real folder first on the child's PATH; elsewhere
- * `profile` itself. The child runs the CLI by name, and the PATH it inherits may name a shim
- * (WinGet's `Links` folder holds a symbolic link into `Packages`) the AppContainer cannot follow.
- * Only the binary is readable there ({@link installReads}), so the folder on PATH exposes nothing
- * else.
+ * On Windows, the child's `PATH` with the binary's real folder first; elsewhere nothing. The child
+ * runs the CLI by name, and the PATH it inherits may name a shim (WinGet's `Links` folder holds a
+ * symbolic link into `Packages`) the AppContainer cannot follow. Only the binary is readable there
+ * ({@link installReads}), so the folder on PATH exposes nothing else. The runner merges the entry
+ * into the profile, whose env reaches the child only through `extensionProcessEnv` (I1).
  */
-export function withBinaryOnPath<P extends { readonly env: Readonly<Record<string, string>> }>(
-  profile: P,
+export function binaryPathEnv(
   binaryRealPath: string,
   platform: NodeJS.Platform,
   inheritedPath: string | undefined,
-): P {
-  if (platform !== "win32") return profile;
+): Record<string, string> {
+  if (platform !== "win32") return {};
   const dir = win32.dirname(binaryRealPath);
-  const PATH =
-    inheritedPath === undefined || inheritedPath === "" ? dir : `${dir};${inheritedPath}`;
-  return { ...profile, env: { ...profile.env, PATH } };
+  return {
+    PATH: inheritedPath === undefined || inheritedPath === "" ? dir : `${dir};${inheritedPath}`,
+  };
 }
