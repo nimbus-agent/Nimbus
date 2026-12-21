@@ -131,5 +131,4 @@ describe("DelegationStore", () => {
   it("revokeAll on an empty table returns zero", () => {
     expect(store.revokeAll(1)).toBe(0);
   });
-
 });

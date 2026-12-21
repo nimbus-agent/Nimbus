@@ -110,5 +110,4 @@ describe("LocalIndex.addLanPeer (S3-F5)", () => {
     expect(idx.removeAllLanPeers()).toBe(2);
     expect(idx.listLanPeers()).toEqual([]);
   });
-
 });

@@ -296,5 +296,4 @@ describe("clip-token-store", () => {
     expect(await revokeClipToken(spy, "*")).toBe(0);
     expect(deletes).toBe(0);
   });
-
 });

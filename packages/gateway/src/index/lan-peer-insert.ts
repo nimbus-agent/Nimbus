@@ -54,16 +54,25 @@ export function insertLanPeer(db: Database, params: LanPeerInsert): void {
   );
 }
 
-/** Deletes one peer's `lan_peers` row and the namespaces it advertised (`LocalIndex.removeLanPeer`). */
-export function removeLanPeerRows(db: Database, peerId: string): void {
-  dbRun(db, `DELETE FROM lan_peers WHERE peer_id = ?`, [peerId]);
-  dbRun(db, `DELETE FROM federation_known_namespaces WHERE peer_id = ?`, [peerId]);
+/**
+ * Deletes a `lan_peers` row and the namespaces that peer advertised (`LocalIndex.removeLanPeer`), or,
+ * with no `peerId`, every paired peer (`removeAllLanPeers`). Returns how many `lan_peers` rows went.
+ */
+export function removeLanPeerRows(db: Database, peerId?: string): number {
+  const where = peerId === undefined ? "" : " WHERE peer_id = ?";
+  const params = peerId === undefined ? [] : [peerId];
+  const n =
+    db.query<{ n: number }, string[]>(`SELECT COUNT(*) AS n FROM lan_peers${where}`).get(...params)
+      ?.n ?? 0;
+  dbRun(db, `DELETE FROM lan_peers${where}`, params);
+  dbRun(db, `DELETE FROM federation_known_namespaces${where}`, params);
+  return n;
 }
 
-/** Same as `removeLanPeerRows` for every paired peer; returns how many `lan_peers` rows went. */
-export function removeAllLanPeerRows(db: Database): number {
-  const n = db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM lan_peers`).get()?.n ?? 0;
-  dbRun(db, `DELETE FROM lan_peers`, []);
-  dbRun(db, `DELETE FROM federation_known_namespaces`, []);
-  return n;
+/** Sets `write_allowed` on an inbound peer (`LocalIndex.grantLanWrite` / `revokeLanWrite`). */
+export function setLanWrite(db: Database, peerId: string, allowed: 0 | 1): void {
+  dbRun(db, `UPDATE lan_peers SET write_allowed = ? WHERE peer_id = ? AND direction = 'inbound'`, [
+    allowed,
+    peerId,
+  ]);
 }

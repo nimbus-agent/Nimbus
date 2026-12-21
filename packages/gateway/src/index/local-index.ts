@@ -59,7 +59,12 @@ import {
   itemPrimaryKey,
   upsertNimbusItemIntoItemTable,
 } from "./item-store.ts";
-import { insertLanPeer, type LanPeerInsert, removeAllLanPeerRows, removeLanPeerRows } from "./lan-peer-insert.ts";
+import {
+  insertLanPeer,
+  type LanPeerInsert,
+  removeLanPeerRows,
+  setLanWrite,
+} from "./lan-peer-insert.ts";
 import { type MigrationBackupOptions, runIndexedSchemaMigrations } from "./migrations/runner.ts";
 import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
@@ -961,25 +966,20 @@ export class LocalIndex {
   }
 
   public grantLanWrite(peerId: string): void {
-    dbRun(
-      this.db,
-      `UPDATE lan_peers SET write_allowed = 1 WHERE peer_id = ? AND direction = 'inbound'`,
-      [peerId],
-    );
+    setLanWrite(this.db, peerId, 1);
   }
 
   public revokeLanWrite(peerId: string): void {
-    dbRun(
-      this.db,
-      `UPDATE lan_peers SET write_allowed = 0 WHERE peer_id = ? AND direction = 'inbound'`,
-      [peerId],
-    );
+    setLanWrite(this.db, peerId, 0);
   }
 
   public removeLanPeer(peerId: string): void {
     removeLanPeerRows(this.db, peerId);
   }
-  public removeAllLanPeers = (): number => removeAllLanPeerRows(this.db);
+
+  public removeAllLanPeers(): number {
+    return removeLanPeerRows(this.db);
+  }
 
   public getLanPeerByPubkey(pubkey: Uint8Array): LanPeerRow | undefined {
     const row = this.db
