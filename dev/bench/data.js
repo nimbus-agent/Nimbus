@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797817941051,
+  "lastUpdate": 1797818968576,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "eb9bc7eb97897effe9d5629198e45794b7c1441f",
-          "message": "fix(connectors): keep the port of a self-hosted connector's URL, and declare every host a connector calls (#1830)\n\nLinux is about to enforce each connector's declared hosts for the first\ntime. This PR makes those lists correct first, and enforces nothing new\non Linux itself. macOS already enforces these lists, so its fixes take\neffect at once.\n\n## What changes\n\n**Ports survive.** `hostnameFromUrl` kept only the hostname, so a\nself-hosted Jenkins at `http://jenkins:8080` got a grant for port 443.\n`networkEntryFromUrl` now keeps the port, and `http://` with no port\nmeans 80. On macOS, a non-443 self-hosted connector was denied at its\nfirst request, and now works.\n\n**A new gate, `audit:connector-hosts`,** parses all 94 connectors in\n`@nimbus-dev/connectors` and fails on an undeclared host, or on a new\nshell-out, run-time URL or env-var host that nobody has read. Its header\nstates what it still cannot see.\n\n**Real misses it found.** `aws` declared none of its regional endpoints.\n`gcp` had no Cloud Run or GKE host. Sentry, sonarqube, wiz,\nlaunchdarkly, flagsmith and fastmail were given a stored URL and never\ngranted its host. Jira and Confluence granted nothing for a `base_url`\nwith no scheme.\n\n**Every run-time entry is validated at one door,**\n`manifestWithExtraNetworkHosts`. It uses the manifest hostname rule plus\nunderscores, so a Compose name like `my_jenkins` keeps working. An\ninvalid entry is dropped with a warning that names the service and never\nthe value. Before this, a stored URL containing `\"` reached the macOS\nSBPL profile unescaped. Regions must match `^[a-z0-9][a-z0-9-]*$` before\na host is built from one.\n\n**A new label, `ownerConfiguredNetwork`,** records which entries the\nowner stored, for the address rules in the next PR. Nothing reads it\nyet, and a manifest file cannot set it.\n\n## Behaviour changes\n\nA connector whose only host is dropped has no network on Windows and\nLinux, where before it had network. This applies to connectors with an\nempty fixed list:\n\n| Stored value | Before | After |\n|---|---|---|\n| IPv6-literal URL such as `https://[fd00::1]:6443` | Network on Windows\nand Linux, broken on macOS | No network on any OS, with a warning |\n| Raw IPv6 or non-ASCII `imap.host` | Network | No network, with a\nwarning |\n| Bad region | AWS spawned and failed visibly; Vertex passed it on | AWS\nconnector absent; Vertex uses `us-central1`; both warn |\n\nA trailing dot such as `jenkins.corp.` is now stripped from the grant,\nso it keeps working.\n\n## Grants added\n\n| Connector | Hosts | Source |\n|---|---|---|\n| gcp | `run`, `container`, `serviceusage` on `googleapis.com`;\n`<gcp.region>-run.googleapis.com` | **Partly from memory, see below** |\n| apple | `p01-caldav.icloud.com` to `p10-caldav.icloud.com` | The\nconnector's own `nimbus.extension.json` |\n| aws | `ecs`, `lambda`, `ec2` on `<region>.amazonaws.com` | Installed\nCLI's botocore data |\n| aws, athena, cloudwatch, sagemaker | `sts.<region>.amazonaws.com`;\n`.amazonaws.com.cn` for `cn-*` | botocore; **v2's regional default from\nmemory** |\n| datadog | `api.<datadog.site>` | Connector source |\n| sentry, sonarqube, wiz, launchdarkly, flagsmith, fastmail, jira,\nconfluence | The owner's stored URL | Connector source |\n\nNo gcloud or az run confirmed these. From memory rather than a read\nsource: `serviceusage.googleapis.com`, which is the weakest,\n`container.googleapis.com`, the exact `<region>-run` form, and the STS\ndefault. Hosts that are declared but never named in source were left in\nplace: for example slack's `wss-*`, discord's gateway, and the aws\nglobal hosts.\n\n## Who chose each entry\n\n| Site | Owner-configured | Why |\n|---|---|---|\n| gitlab, jira, confluence, jenkins, dbt, tableau, looker, superset,\nbigeye, airflow, prefect, dagster, argocd, flux, grafana, zendesk,\nsentry, sonarqube, wiz, launchdarkly, flagsmith, fastmail, generic\nstored-URL site | Yes | URL the owner stored |\n| workday | Yes | Owner-set tenant host, no default |\n| imap | Yes | Stored hosts, required to spawn |\n| protonmail | Yes, including the `127.0.0.1` default | The one\nexception: Proton Bridge is a local app the owner chose |\n| user MCP | Yes | Every `--net` entry |\n| salesforce | No | The instance URL comes from the OAuth response |\n| apple, teams | No | Fixed in code |\n| aws family, gcp, vertex_ai, snowflake, datadog | No | Built in code\nfrom a template |\n\n## Known failures once Linux enforces\n\nThese are recorded in `connector-host-gaps.json`, and this PR does not\nfix them. They need a decision before enforcement ships:\n\n- `gha_run_log` and `onedrive_item_download`: server redirects to hosts\ndocumented only as wildcards or per tenant.\n- Cloud Run tools for a region other than the stored one, and for every\nregion if none is stored. Vertex for a region argument other than the\nspawn region.\n- `gcp_gke_workload_restart`: kubectl goes to a per-cluster address.\n- apple calendar for accounts outside `p01` to `p10`. The real partition\nrange is unverified.\n- The aws family with no valid stored region, and azure sovereign\nclouds.\n\nDrive `alt=media` and Sentry EU org redirects are unconfirmed, so\nneither is recorded.\n\n## Testing\n\nLazy-mesh, structure-audit, sandbox and invariant suites pass, as do the\nchanged tests in the Linux CI image. `audit:connector-hosts` passes over\n94 connectors and 290 files. The darwin test checks the generated SBPL\nstring, not a real `sandbox-exec` run. Spec and plan are on\n`dev/asaf/linux-network-forwarder-spec`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connector sandbox network rules now include configured service URLs,\nregional cloud endpoints, and additional service hosts. Invalid or\nunsafe host and region values are excluded.\n* Configured network hosts are identified in sandbox policies,\nclarifying which destinations come from saved settings.\n\n* **Chores**\n* Added an automated check for undeclared connector hosts and included\nit in preflight checks. It flags missing or outdated host records.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-31T06:38:29+02:00",
-          "tree_id": "51c2b7feef77a8523d1a8744f84392f73858e381",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/eb9bc7eb97897effe9d5629198e45794b7c1441f"
-        },
-        "date": 1793422160159,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 287.9735334999979,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 286.7420001499901,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 220.30448740000247,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "44cd359738842726b30409f5d40e84c28e4cf3be",
+          "message": "chore: release main (#2447)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.11.0</summary>\n\n##\n[12.11.0](https://github.com/nimbus-agent/Nimbus/compare/v12.10.0...v12.11.0)\n(2026-12-21)\n\n\n### Features\n\n* **agents:** nimbus deps update — what a dependency-bot PR changes for\nyou, scored\n([#2449](https://github.com/nimbus-agent/Nimbus/issues/2449))\n([4aa8ff1](https://github.com/nimbus-agent/Nimbus/commit/4aa8ff112a423bbe7e909f213a34824623f930b2))\n* **deps:** deps-watch puts risky dependency-bot PRs in the morning\nbriefing; nimbus deps audit-history\n([#2452](https://github.com/nimbus-agent/Nimbus/issues/2452))\n([292dcdb](https://github.com/nimbus-agent/Nimbus/commit/292dcdb3284d072afaa5a6051d56805bb0a0b7da))\n* **excellence:** a local-only security lane; nimbus security and deps\nupdate declare their CLI connection\n([#2453](https://github.com/nimbus-agent/Nimbus/issues/2453))\n([34cb7f0](https://github.com/nimbus-agent/Nimbus/commit/34cb7f0616723afcd8c4f5466594987deaa9a043))\n\n\n### Bug Fixes\n\n* **desktop:** the export wizard names the secrets the backup left out\n([#2446](https://github.com/nimbus-agent/Nimbus/issues/2446))\n([cc4963c](https://github.com/nimbus-agent/Nimbus/commit/cc4963c6026e1845a5e47d947501bc182cf38995))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-21T04:03:39+02:00",
+          "tree_id": "e2e4dd5334a8abbe8acbafa55ec64347ef8a4065",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/44cd359738842726b30409f5d40e84c28e4cf3be"
+        },
+        "date": 1797818962850,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 166.34286674999893,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 168.47611665000622,
             "unit": "ms"
           }
         ]
