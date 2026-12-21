@@ -13,6 +13,7 @@ import { LocalIndex } from "../index/local-index.ts";
 import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
 import { PolicyStore } from "../policy/policy-store.ts";
 import { ensureShareKeypair } from "../share/share-keypair.ts";
+import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { ensureToolgenKeypair } from "../toolgen/toolgen-keypair.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { buildPanicInventory } from "./panic-inventory.ts";
@@ -60,6 +61,7 @@ function fixture(vault: NimbusVault = memVault()) {
   const index = new LocalIndex(db);
   const delegations = new DelegationStore(db);
   const grants = new NamespaceStore(db);
+  const teamVaultGrants = new TeamVaultStore(db);
   const store = new PolicyStore(db);
   const gate = new PolicyGate(store, BASELINE);
   const latch = new PanicLatch();
@@ -78,6 +80,7 @@ function fixture(vault: NimbusVault = memVault()) {
     },
     delegations,
     grants,
+    teamVaultGrants,
     lanPeers: index,
     policy: { store, gate },
     now: () => 1_000,
@@ -89,6 +92,7 @@ function fixture(vault: NimbusVault = memVault()) {
       chatopsRunning: () => chatops.running,
       delegations,
       grants,
+      teamVaultGrants,
       lanPeers: index,
       policy: store,
     });

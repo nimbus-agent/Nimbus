@@ -71,6 +71,12 @@ type WireMode = "unknown" | "v2";
 interface SessionState extends PairHost {
   mode: WireMode;
   peerMatch?: LanPeerMatch;
+  /**
+   * The peer's static key from the handshake: every record re-checks it against the pairing store,
+   * so a pairing removed while the session is open (`nimbus team revoke-peer`, `lan remove`, panic)
+   * ends the session at its next record.
+   */
+  remoteStatic?: Uint8Array;
   /** The v2 transport once message 2 was sent. */
   v2?: Session;
   /** True while this socket's drain task is running (see `handleChunk`). */
@@ -309,6 +315,7 @@ export class LanServer {
     }
     writeFramedBytes(socket.data.writer, accepted.message2);
     socket.data.peerMatch = peerMatch;
+    socket.data.remoteStatic = handshake.remoteStatic;
     socket.data.v2 = accepted.session;
     this.clearHandshakeDeadline(socket);
   }
@@ -327,18 +334,24 @@ export class LanServer {
   /**
    * One v2 record. A record that does not open (a replayed request, a corrupted one) ends the session
    * and is a counted failure for the address (D-FS-14); the method denylist still runs before
-   * `onMessage`.
+   * `onMessage`. The pairing is re-checked first, on every record: authorization is never only what
+   * the handshake found, so a peer unpaired mid-session is cut off before anything is dispatched.
    */
   private async handleV2Record(
     socket: Socket<SessionState>,
     session: Session,
     record: Uint8Array,
   ): Promise<void> {
-    const peer = socket.data.peerMatch;
-    if (peer === undefined) {
+    const cached = socket.data.peerMatch;
+    const remoteStatic = socket.data.remoteStatic;
+    const live = remoteStatic === undefined ? null : this.opts.isKnownPeer(remoteStatic);
+    if (cached === undefined || !live) {
       socket.data.writer.end();
       return;
     }
+    // The live store decides who the peer is and whether it may write; the session keeps the
+    // protocol it completed (the ratchet was written at the handshake).
+    const peer: LanPeerMatch = { ...live, protoVersion: cached.protoVersion };
     let message: Uint8Array | undefined;
     try {
       message = session.openRecord(record);

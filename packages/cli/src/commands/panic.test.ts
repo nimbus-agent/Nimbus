@@ -34,7 +34,15 @@ const ROTATION = [
 ];
 
 /** A plan as the gateway answers it, plus a field the CLI must never print (seeded secret). */
-const PLAN = { counts: COUNTS, peers: PEERS, policyAnchor: true, rotation: ROTATION, leak: SECRET };
+const SELF_FP = "ef".repeat(16);
+const PLAN = {
+  counts: COUNTS,
+  peers: PEERS,
+  policyAnchor: true,
+  selfFingerprint: SELF_FP,
+  rotation: ROTATION,
+  leak: SECRET,
+};
 
 function runResult(anyFailed = false) {
   return {
@@ -66,6 +74,7 @@ function fakeIo(
     state?: boolean;
     startOk?: boolean;
     reply?: (method: string) => unknown;
+    connectFails?: boolean;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -81,6 +90,7 @@ function fakeIo(
   const client: PanicClient = {
     connect: async () => {
       connected++;
+      if (opts.connectFails === true) throw new Error("connect ECONNREFUSED");
     },
     disconnect: async () => {
       disconnected++;
@@ -250,6 +260,17 @@ describe("nimbus panic (run)", () => {
   });
 });
 
+describe("nimbus panic: a failed connection", () => {
+  it("is reported with the command prefix, exits 1 and still disconnects", async () => {
+    const f = fakeIo({ connectFails: true });
+    await runPanicWithIo(["--yes"], f.io);
+    expect(f.err()).toContain("nimbus panic: connect ECONNREFUSED");
+    expect(f.exitCode()).toBe(1);
+    expect(f.calls).toEqual([]);
+    expect(f.disconnected()).toBe(1);
+  });
+});
+
 describe("nimbus panic: gateway down", () => {
   it("non-TTY: prints how to start it and exits 1 without prompting or starting", async () => {
     const f = fakeIo({ tty: false, state: false });
@@ -295,10 +316,21 @@ describe("nimbus panic --plan", () => {
     expect(text).toContain("nothing was changed");
     expect(text).toContain("federation_grants");
     expect(text).toContain("personal access token");
-    expect(text).toContain("nimbus policy freeze");
+    expect(text).toContain("If this machine is the org policy anchor");
     expect(text).toContain("nimbus team revoke-peer");
+    expect(text).toContain(`This machine's fingerprint: ${SELF_FP}`);
+    expect(text).toContain(`nimbus team revoke-peer ${SELF_FP}`);
     expect(text).not.toContain(SECRET);
     expect(f.exitCode()).toBe(0);
+  });
+
+  it("no identity yet: says so instead of a fingerprint", async () => {
+    const f = fakeIo({
+      reply: (m) => (m === "panic.plan" ? { ...PLAN, selfFingerprint: null } : {}),
+    });
+    await runPanicWithIo(["--plan"], f.io);
+    expect(f.out()).toContain("no federation identity yet");
+    expect(f.out()).not.toContain(SELF_FP);
   });
 
   it("no freeze reminder without an anchor", async () => {

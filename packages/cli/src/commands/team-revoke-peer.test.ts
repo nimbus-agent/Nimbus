@@ -13,7 +13,13 @@ const SECRET = "s3cr3t-revoke-peer-sentinel";
 type Call = { method: string; params: unknown };
 
 function fakeIo(
-  opts: { tty?: boolean; answers?: string[]; running?: boolean; reply?: () => unknown } = {},
+  opts: {
+    tty?: boolean;
+    answers?: string[];
+    running?: boolean;
+    reply?: () => unknown;
+    connectFails?: boolean;
+  } = {},
 ) {
   const calls: Call[] = [];
   const asked: string[] = [];
@@ -23,7 +29,9 @@ function fakeIo(
   let exitCode = 0;
   let disconnected = 0;
   const client: PanicClient = {
-    connect: async () => undefined,
+    connect: async () => {
+      if (opts.connectFails === true) throw new Error("connect ECONNREFUSED");
+    },
     disconnect: async () => {
       disconnected++;
     },
@@ -34,6 +42,8 @@ function fakeIo(
         peerId: "peer:a",
         name: "laptop",
         grantsRevoked: 2,
+        teamVaultGrantsRevoked: 1,
+        delegationsRevoked: 3,
         pairingRemoved: true,
         policyAnchorPinned: false,
         extra: SECRET,
@@ -99,7 +109,9 @@ describe("nimbus team revoke-peer", () => {
     expect(f.calls.map((c) => c.method)).toEqual(["session.declareKind", "team.revokePeer"]);
     expect(f.calls[0]?.params).toEqual({ kind: "cli" });
     expect(f.calls[1]?.params).toEqual({ peer: "laptop" });
-    expect(f.out()).toContain("Revoked laptop (peer:a): 2 grants revoked, LAN pairing removed.");
+    expect(f.out()).toContain(
+      "Revoked laptop (peer:a): 2 namespace grants, 1 team-vault grant and 3 delegations revoked; LAN pairing removed.",
+    );
     expect(f.out()).not.toContain("nimbus policy freeze");
     expect(f.out()).not.toContain(SECRET);
     expect(f.exitCode()).toBe(0);
@@ -152,6 +164,23 @@ describe("nimbus team revoke-peer", () => {
     const yes = fakeIo({ tty: true, answers: ["y"] });
     await runRevokePeerWithIo(["laptop"], yes.io);
     expect(yes.calls.map((c) => c.method)).toContain("team.revokePeer");
+  });
+
+  it("a failed connection is reported with the command prefix and exits 1", async () => {
+    const f = fakeIo({ connectFails: true });
+    await runRevokePeerWithIo(["laptop", "--yes"], f.io);
+    expect(f.err()).toContain("nimbus team revoke-peer: connect ECONNREFUSED");
+    expect(f.exitCode()).toBe(1);
+    expect(f.disconnected()).toBe(1);
+  });
+
+  it("--help says how a peer is matched, and sends nothing", async () => {
+    const f = fakeIo();
+    await runRevokePeerWithIo(["--help"], f.io);
+    expect(f.out()).toContain("case-sensitive");
+    expect(f.out()).toContain("case-insensitive");
+    expect(f.calls).toEqual([]);
+    expect(f.exitCode()).toBe(0);
   });
 
   it("gateway down: prints how to start it and exits 1", async () => {

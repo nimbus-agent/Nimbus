@@ -8,6 +8,7 @@ import { type PanicResult, panicAuditFor, runPanic } from "../panic/panic-run.ts
 import { buildPanicSteps, type PanicService } from "../panic/panic-steps.ts";
 import type { PolicyGate } from "../policy/policy-gate.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
+import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
@@ -68,6 +69,7 @@ export function panicRpcDepsFrom(src: PanicSources): PanicRpcDeps | undefined {
   const db = localIndex.getDatabase();
   const delegations = new DelegationStore(db);
   const grants = new NamespaceStore(db);
+  const teamVaultGrants = new TeamVaultStore(db);
   const lanServer = src.lanServer;
   const chatops = src.chatopsRpcCtx;
   // LAN is running while it has a listen address; ChatOps while its service says so (Task 7).
@@ -86,6 +88,7 @@ export function panicRpcDepsFrom(src: PanicSources): PanicRpcDeps | undefined {
       chatopsRunning: () => chatopsSvc?.running() ?? false,
       delegations,
       grants,
+      teamVaultGrants,
       lanPeers: localIndex,
       policy: policy.store,
     });
@@ -102,6 +105,7 @@ export function panicRpcDepsFrom(src: PanicSources): PanicRpcDeps | undefined {
         ...(chatopsSvc === undefined ? {} : { chatops: chatopsSvc }),
         delegations,
         grants,
+        teamVaultGrants,
         lanPeers: localIndex,
         policy,
         now,

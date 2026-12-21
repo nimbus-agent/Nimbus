@@ -15,6 +15,7 @@ import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
 import { rotateAnchorKeypair } from "../policy/anchor-keypair.ts";
 import type { PolicyGate } from "../policy/policy-gate.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
+import type { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { rotateToolgenKeypair } from "../toolgen/toolgen-keypair.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { PANIC_HTTP_BEARER_KEYS } from "./panic-inventory.ts";
@@ -46,6 +47,7 @@ export interface PanicStepsDeps {
   readonly chatops?: PanicService;
   readonly delegations: Pick<DelegationStore, "revokeAll">;
   readonly grants: Pick<NamespaceStore, "revokeAll">;
+  readonly teamVaultGrants: Pick<TeamVaultStore, "revokeAll">;
   readonly lanPeers: Pick<LocalIndex, "removeAllLanPeers">;
   readonly policy: { readonly store: PolicyStore; readonly gate: PolicyGate };
   readonly now: () => number;
@@ -170,6 +172,37 @@ function storeStep(
   };
 }
 
+/**
+ * Step 5: every namespace grant AND every team-vault grant (both let a peer act through this
+ * gateway). Each store is revoked independently, so one failing never leaves the other open.
+ */
+async function federationGrants(deps: PanicStepsDeps): Promise<PanicStepOutput> {
+  let count = 0;
+  const errors: string[] = [];
+  const restore: string[] = [];
+  try {
+    const n = deps.grants.revokeAll(deps.now()).count;
+    count += n;
+    if (n > 0) {
+      restore.push("Re-grant namespaces to the peers you still trust, once they are re-paired.");
+    }
+  } catch (e) {
+    errors.push(`federation grants: ${errText(e)}`);
+  }
+  try {
+    const n = deps.teamVaultGrants.revokeAll(deps.now());
+    count += n;
+    if (n > 0) {
+      restore.push(
+        "Re-grant team-vault tools to the peers you still trust with `nimbus team vault grant`.",
+      );
+    }
+  } catch (e) {
+    errors.push(`team-vault grants: ${errText(e)}`);
+  }
+  return outcomeOf(count, errors, { restore });
+}
+
 /** Step 7: always rotates; `failed` with the note when step 1 failed (the old key may be live). */
 async function identityKey(
   deps: PanicStepsDeps,
@@ -243,11 +276,7 @@ export function buildPanicSteps(deps: PanicStepsDeps): PanicStep[] {
       "delegations",
       "Re-create the delegations you still want with `nimbus team delegate`.",
     ),
-    federation_grants: storeStep(
-      () => deps.grants.revokeAll(now()).count,
-      "federation grants",
-      "Re-grant namespaces to the peers you still trust, once they are re-paired.",
-    ),
+    federation_grants: () => federationGrants(deps),
     lan_pairings: storeStep(
       () => deps.lanPeers.removeAllLanPeers(),
       "LAN pairings",

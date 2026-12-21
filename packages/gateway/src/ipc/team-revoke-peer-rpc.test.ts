@@ -1,18 +1,22 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { memVault } from "../../test/fixtures/data-test-helpers.ts";
+import { DelegationStore } from "../engine/delegation-store.ts";
 import { NamespaceStore } from "../federation/namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { peerFingerprint } from "../panic/panic-inventory.ts";
 import { PanicLatch } from "../panic/panic-latch.ts";
 import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
 import { PolicyStore } from "../policy/policy-store.ts";
+import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { ConsentCoordinatorImpl } from "./consent.ts";
 import { createStreamRegistry } from "./engine-ask-stream.ts";
 import { checkLanMethodAllowed, LanError } from "./lan-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 import { phase4RpcSkipped, type ServerCtx } from "./server/context.ts";
+import { demoRefusal } from "./server/demo-gate.ts";
 import { tryDispatchPhase4Rpc } from "./server/dispatchers.ts";
+import { RpcMethodError } from "./server/rpc-error.ts";
 import type { RevokePeerResult } from "./team-revoke-peer-rpc.ts";
 
 /**
@@ -86,8 +90,22 @@ function fixture(kind: ClientKind = "cli") {
   grants.grant("ops", "peer:a", "viewer", false);
   grants.grant("eng", "peer:b", "viewer", false);
   grants.grant("eng", "peer:z", "viewer", false);
+  const teamVault = new TeamVaultStore(db);
+  teamVault.createEntry("ops-bot", "slack", "owner");
+  teamVault.grant("ops-bot", "peer:a", "slack.post");
+  teamVault.grant("ops-bot", "peer:b", "slack.post");
+  teamVault.grant("ops-bot", "peer:v", "slack.read");
+  const delegations = new DelegationStore(db);
+  for (const peer of ["peer:a", "peer:a", "peer:b"]) {
+    delegations.create({
+      delegatePeer: peer,
+      scopeKind: "service",
+      scopeValue: "github",
+      expiresAt: Date.now() + 60_000,
+    });
+  }
   const call = (params: unknown) => tryDispatchPhase4Rpc(ctx, "team.revokePeer", params, "c1");
-  return { db, ctx, localIndex, grants, store, call };
+  return { db, ctx, localIndex, grants, teamVault, delegations, store, call };
 }
 
 const peerIds = (f: ReturnType<typeof fixture>) =>
@@ -109,16 +127,24 @@ describe("team.revokePeer", () => {
       peerId: "peer:a",
       name: "laptop",
       grantsRevoked: 2,
+      teamVaultGrantsRevoked: 1,
+      delegationsRevoked: 2,
       pairingRemoved: true,
       policyAnchorPinned: false,
     });
     expect(peerIds(f)).toEqual(["peer:b", "peer:c"]);
     expect(f.grants.activeGrantSummary().peers).toEqual(["peer:b", "peer:z"]);
+    // The other peers' team-vault grants and delegations are untouched (negative control).
+    expect(f.teamVault.activeGrantSummary().peers).toEqual(["peer:b", "peer:v"]);
+    expect(f.teamVault.checkGrant("ops-bot", "peer:a", "slack.post")).toBe(false);
+    expect(f.delegations.listActive(Date.now()).map((d) => d.delegatePeer)).toEqual(["peer:b"]);
     const rows = auditRows(f);
     expect(rows).toHaveLength(1);
     expect(JSON.parse(rows[0]?.action_json ?? "{}")).toEqual({
       peerId: "peer:a",
       grantsRevoked: 2,
+      teamVaultGrantsRevoked: 1,
+      delegationsRevoked: 2,
       pairingRemoved: true,
     });
   });
@@ -144,6 +170,18 @@ describe("team.revokePeer", () => {
     expect(peerIds(f)).toEqual(["peer:a", "peer:b", "peer:c"]);
   });
 
+  test("a peer holding only a team-vault grant is a candidate too", async () => {
+    const f = fixture();
+    const r = (await f.call({ peer: "peer:v" })) as RevokePeerResult;
+    expect(r).toMatchObject({ peerId: "peer:v", teamVaultGrantsRevoked: 1, pairingRemoved: false });
+  });
+
+  test("a name match is exact and case-sensitive", async () => {
+    const f = fixture();
+    const err = (await errOf(f.call({ peer: "Laptop" }))) as Error;
+    expect(err.message).toStartWith("unknown_peer: ");
+  });
+
   test("an ambiguous name is refused, naming each match's fingerprint; nothing changes", async () => {
     const f = fixture();
     const err = (await errOf(f.call({ peer: "twin" }))) as Error;
@@ -152,6 +190,7 @@ describe("team.revokePeer", () => {
     expect(err.message).toContain(peerFingerprint(KEY_C));
     expect(peerIds(f)).toEqual(["peer:a", "peer:b", "peer:c"]);
     expect(f.grants.activeGrantSummary().count).toBe(4);
+    expect(f.teamVault.activeGrantSummary().count).toBe(3);
     expect(auditRows(f)).toHaveLength(0);
   });
 
@@ -206,6 +245,11 @@ describe("team.revokePeer", () => {
   test("other team.* methods are not claimed by this dispatcher", async () => {
     const f = fixture();
     expect(await tryDispatchPhase4Rpc(f.ctx, "team.other", {}, "c1")).toBe(phase4RpcSkipped);
+  });
+
+  test("refused on a demo gateway (I41); a sibling team read is not", () => {
+    expect(demoRefusal("team.revokePeer")).toBeInstanceOf(RpcMethodError);
+    expect(demoRefusal("team.auditMerged")).toBeUndefined();
   });
 
   test("LAN: refused by the team namespace entry", () => {

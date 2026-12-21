@@ -82,4 +82,53 @@ export class TeamVaultStore {
       .get(entry, peerId, toolId);
     return row !== null && row !== undefined;
   }
+
+  /**
+   * The peers holding an unrevoked team-vault grant and how many such grants exist: what `revokeAll`
+   * would revoke (read-only; the panic card reads it, so the card and the run agree).
+   */
+  activeGrantSummary(): { peers: string[]; count: number } {
+    const peers = this.db
+      .query<{ peer_id: string }, []>(
+        `SELECT DISTINCT peer_id FROM team_vault_grants WHERE revoked_at IS NULL ORDER BY peer_id`,
+      )
+      .all()
+      .map((r) => r.peer_id);
+    const count =
+      this.db
+        .query<{ n: number }, []>(
+          `SELECT COUNT(*) AS n FROM team_vault_grants WHERE revoked_at IS NULL`,
+        )
+        .get()?.n ?? 0;
+    return { peers, count };
+  }
+
+  /** Revokes every unrevoked team-vault grant (panic); returns how many. Rows are kept. */
+  revokeAll(nowMs = Date.now()): number {
+    return this.db.transaction(() => {
+      const { count } = this.activeGrantSummary();
+      dbRun(this.db, `UPDATE team_vault_grants SET revoked_at = ? WHERE revoked_at IS NULL`, [
+        nowMs,
+      ]);
+      return count;
+    })();
+  }
+
+  /** Revokes every unrevoked team-vault grant `peerId` holds (`nimbus team revoke-peer`). */
+  revokeAllForPeer(peerId: string, nowMs = Date.now()): number {
+    return this.db.transaction(() => {
+      const n =
+        this.db
+          .query<{ n: number }, [string]>(
+            `SELECT COUNT(*) AS n FROM team_vault_grants WHERE peer_id = ? AND revoked_at IS NULL`,
+          )
+          .get(peerId)?.n ?? 0;
+      dbRun(
+        this.db,
+        `UPDATE team_vault_grants SET revoked_at = ? WHERE peer_id = ? AND revoked_at IS NULL`,
+        [nowMs, peerId],
+      );
+      return n;
+    })();
+  }
 }

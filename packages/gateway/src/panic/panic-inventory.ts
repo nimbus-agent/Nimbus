@@ -20,14 +20,17 @@ import {
 import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
 import { perServiceOAuthVaultKey } from "../connectors/connector-vault.ts";
 import type { DelegationStore } from "../engine/delegation-store.ts";
+import { FEDERATION_IDENTITY_VAULT_KEY } from "../federation/federation-identity.ts";
 import type { NamespaceStore } from "../federation/namespace-store.ts";
 import { IDENTITY_SCIM_BEARER_KEY } from "../identity/identity-vault.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
+import { boxKeypairFromSecretKey } from "../ipc/lan-crypto.ts";
 import { POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY } from "../policy/anchor-keypair.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
 import { SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
 import { TEAM_VAULT_PREFIX } from "../teamvault/team-vault-keys.ts";
+import type { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { listToolCredentials } from "../toolgen/toolgen-credentials.ts";
 import { TOOLGEN_SIGNING_PRIVKEY, TOOLGEN_SIGNING_PUBKEY } from "../toolgen/toolgen-keypair.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -50,6 +53,12 @@ export type PanicInventory = {
   counts: Record<PanicStepName, number>;
   peers: { peerId: string; name: string; fingerprint: string }[];
   policyAnchor: boolean;
+  /**
+   * THIS machine's identity fingerprint (`peerFingerprint` of its federation identity public key), as
+   * its peers see it: the owner keeps it to run `nimbus team revoke-peer <fingerprint>` on another
+   * machine if this one is lost. `null` when no valid identity is stored (none is created here).
+   */
+  selfFingerprint: string | null;
   rotation: RotationEntry[];
 };
 
@@ -70,6 +79,8 @@ export interface PanicInventoryDeps {
   readonly chatopsRunning: () => boolean;
   readonly delegations: Pick<DelegationStore, "countUnrevoked">;
   readonly grants: Pick<NamespaceStore, "activeGrantSummary">;
+  /** Team-vault grants are federated grants too: step 5 revokes them with the namespace grants. */
+  readonly teamVaultGrants: Pick<TeamVaultStore, "activeGrantSummary">;
   readonly lanPeers: Pick<LocalIndex, "listLanPeers">;
   readonly policy: Pick<PolicyStore, "loadAnchorPin">;
 }
@@ -77,6 +88,16 @@ export interface PanicInventoryDeps {
 /** The fingerprint a peer's pinned LAN key is shown and addressed by (32 hex of SHA-256). */
 export function peerFingerprint(pubkey: Uint8Array): string {
   return publisherKeyFingerprint(Buffer.from(pubkey).toString("base64"));
+}
+
+/** This machine's identity fingerprint, read from the Vault WITHOUT creating an identity. */
+async function selfFingerprint(vault: NimbusVault): Promise<string | null> {
+  const stored = await vault.get(FEDERATION_IDENTITY_VAULT_KEY);
+  if (stored === null) return null;
+  const secret = new Uint8Array(Buffer.from(stored, "base64"));
+  // A corrupt value is what `loadOrCreateFederationIdentity` would replace: no fingerprint to keep.
+  if (secret.length !== 32) return null;
+  return peerFingerprint(boxKeypairFromSecretKey(secret).publicKey);
 }
 
 /** Plain code-unit order: the same on every machine, whatever its locale. */
@@ -200,13 +221,14 @@ async function teamVaultEntries(vault: NimbusVault): Promise<RotationEntry[]> {
 export async function buildPanicInventory(deps: PanicInventoryDeps): Promise<PanicInventory> {
   const { vault } = deps;
   const grants = deps.grants.activeGrantSummary();
-  const peers = collectPeers(deps, grants.peers);
+  const tvGrants = deps.teamVaultGrants.activeGrantSummary();
+  const peers = collectPeers(deps, [...grants.peers, ...tvGrants.peers]);
   const counts: Record<PanicStepName, number> = {
     lan_stop: deps.lanListening() ? 1 : 0,
     chatops_stop: deps.chatopsRunning() ? 1 : 0,
     http_bearers: await countHttpBearers(vault),
     delegations: deps.delegations.countUnrevoked(),
-    federation_grants: grants.count,
+    federation_grants: grants.count + tvGrants.count,
     lan_pairings: deps.lanPeers.listLanPeers().length,
     identity_key: 1,
     signing_keys: await countSigningPairs(vault),
@@ -221,6 +243,7 @@ export async function buildPanicInventory(deps: PanicInventoryDeps): Promise<Pan
     counts,
     peers,
     policyAnchor: deps.policy.loadAnchorPin() !== undefined,
+    selfFingerprint: await selfFingerprint(vault),
     rotation,
   };
 }

@@ -14,6 +14,7 @@ import { POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY } from "../policy/anchor-
 import { PolicyStore } from "../policy/policy-store.ts";
 import { SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
 import { teamVaultKey } from "../teamvault/team-vault-keys.ts";
+import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { toolCredentialKey } from "../toolgen/toolgen-credentials.ts";
 import { TOOLGEN_SIGNING_PRIVKEY, TOOLGEN_SIGNING_PUBKEY } from "../toolgen/toolgen-keypair.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -59,6 +60,7 @@ function fixture(vault: NimbusVault = memVault()) {
     chatopsRunning: () => state.chatops,
     delegations,
     grants,
+    teamVaultGrants: new TeamVaultStore(db),
     lanPeers: index,
     policy,
   };

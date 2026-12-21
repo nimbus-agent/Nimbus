@@ -34,6 +34,8 @@ export type PanicInventory = {
   counts: Record<PanicStepName, number>;
   peers: PanicPeer[];
   policyAnchor: boolean;
+  /** THIS machine's identity fingerprint as its peers see it; `null` when it has no identity yet. */
+  selfFingerprint: string | null;
   rotation: PanicRotationEntry[];
 };
 
@@ -108,6 +110,7 @@ export function projectPlan(v: unknown): PanicInventory {
     counts: projectCounts(r["counts"]),
     peers: projectPeers(r["peers"]),
     policyAnchor: r["policyAnchor"] === true,
+    selfFingerprint: typeof r["selfFingerprint"] === "string" ? r["selfFingerprint"] : null,
     rotation: projectRotation(r["rotation"]),
   };
 }
@@ -183,12 +186,28 @@ function notesSection(lines: readonly string[]): string[] {
 }
 
 const FREEZE_NOTE =
-  "This machine has an org policy anchor pinned. If it is the anchor itself, run `nimbus policy freeze` on every peer that pinned it.";
+  "If this machine is the org policy anchor, run `nimbus policy freeze` on every peer that pinned it.";
+
+/** The card's own line: what another machine needs to stop trusting this one if it is lost. */
+function selfLines(fp: string | null): string[] {
+  if (fp === null) {
+    return [
+      "",
+      "This machine has no federation identity yet: no peer can have paired with it, so there is nothing to revoke elsewhere.",
+    ];
+  }
+  return [
+    "",
+    `This machine's fingerprint: ${fp}`,
+    `  Keep it. If this machine is lost, run \`nimbus team revoke-peer ${fp}\` on each of your other machines.`,
+  ];
+}
 
 /** The panic card: what a run would close, what to rotate by hand, and who to tell. No secrets. */
 export function renderPlan(inv: PanicInventory): string {
   const lines = [
     "Nimbus panic card (nothing was changed)",
+    ...selfLines(inv.selfFingerprint),
     "",
     "What `nimbus panic` would close:",
     ...table([

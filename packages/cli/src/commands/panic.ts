@@ -193,8 +193,8 @@ export async function runPanicWithIo(argv: readonly string[], io: PanicIo): Prom
   const socketPath = await gatewaySocket(args, io);
   if (socketPath === undefined) return;
   const client = io.makeClient(socketPath);
-  await client.connect();
   try {
+    await client.connect();
     await callGateway(args, io, client);
   } catch (e) {
     io.err(`nimbus panic: ${errText(e)}\n`);

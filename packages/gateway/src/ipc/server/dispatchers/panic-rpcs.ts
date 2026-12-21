@@ -1,4 +1,6 @@
+import { DelegationStore } from "../../../engine/delegation-store.ts";
 import { NamespaceStore } from "../../../federation/namespace-store.ts";
+import { TeamVaultStore } from "../../../teamvault/team-vault-store.ts";
 import {
   dispatchPanicRpc,
   PanicRpcError,
@@ -36,6 +38,8 @@ function revokePeerDepsFrom(options: CreateIpcServerOptions): RevokePeerDeps | u
     db,
     lanPeers: index,
     grants: new NamespaceStore(db),
+    teamVaultGrants: new TeamVaultStore(db),
+    delegations: new DelegationStore(db),
     policy: policy.store,
     now: () => Date.now(),
   };

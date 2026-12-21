@@ -1,29 +1,32 @@
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import type { DelegationStore } from "../engine/delegation-store.ts";
 import type { NamespaceStore } from "../federation/namespace-store.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { peerFingerprint } from "../panic/panic-inventory.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
+import type { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
  * `team.revokePeer` (`nimbus team revoke-peer`, the peer side of `nimbus panic`): on a machine
- * paired with a possibly stolen laptop, revoke every namespace grant that peer holds and remove its
- * LAN pairing, in one audited operation. Purely local.
+ * paired with a possibly stolen laptop, revoke every grant that peer holds (namespace grants,
+ * team-vault grants and approval delegations to it) and remove its LAN pairing, in one audited
+ * operation. Purely local.
  *
  * The peer is addressed by the fingerprint of its pinned LAN key (`peerFingerprint`, the SAME one
- * the panic card prints) or by a name that matches exactly one peer. A grant whose peer is no longer
- * paired has no key left to fingerprint; its name is its peer id.
+ * the panic card prints) or by a name that matches exactly one peer (exact, case-sensitive). A
+ * namespace or team-vault grant whose peer is no longer paired has no key left to fingerprint; its
+ * name is its peer id.
  *
  * Owner write kinds only (`cli`, `ui`; I63), checked against the CONNECTION's kind first. Refused
  * over LAN by the `team` namespace entry in `ipc/lan-rpc.ts`, absent from the renderer allowlist,
  * HTTP and every model or agent door.
  *
- * Bound: the LAN server has no per-peer session close (only `stop()`), so a session the peer has
- * open now stays open until it drops. Its grants are revoked here, and the federated query gate
- * reads grants on every query, so that session can no longer get an answer.
+ * A LAN session the peer has open now is cut at its next record: the LAN server re-checks the
+ * pairing store on every record (`LanServer.handleV2Record`) and dispatches nothing once it is gone.
  */
 
 export class TeamRevokePeerError extends Error {
@@ -40,6 +43,8 @@ export type RevokePeerResult = {
   peerId: string;
   name: string;
   grantsRevoked: number;
+  teamVaultGrantsRevoked: number;
+  delegationsRevoked: number;
   pairingRemoved: boolean;
   policyAnchorPinned: boolean;
 };
@@ -48,6 +53,8 @@ export interface RevokePeerDeps {
   readonly db: Database;
   readonly lanPeers: Pick<LocalIndex, "listLanPeers" | "removeLanPeer">;
   readonly grants: Pick<NamespaceStore, "activeGrantSummary" | "revokeAllForPeer">;
+  readonly teamVaultGrants: Pick<TeamVaultStore, "activeGrantSummary" | "revokeAllForPeer">;
+  readonly delegations: Pick<DelegationStore, "revokeAllForPeer">;
   readonly policy: Pick<PolicyStore, "loadAnchorPin">;
   readonly now: () => number;
 }
@@ -64,7 +71,11 @@ function candidates(deps: RevokePeerDeps): PeerCandidate[] {
       paired: true,
     });
   }
-  for (const peerId of deps.grants.activeGrantSummary().peers) {
+  const grantPeers = [
+    ...deps.grants.activeGrantSummary().peers,
+    ...deps.teamVaultGrants.activeGrantSummary().peers,
+  ];
+  for (const peerId of grantPeers) {
     if (!byId.has(peerId))
       byId.set(peerId, { peerId, name: peerId, fingerprint: "", paired: false });
   }
@@ -117,12 +128,17 @@ function parsePeerParam(params: unknown): string {
  */
 export function revokePeer(deps: RevokePeerDeps, query: string): RevokePeerResult {
   const peer = resolvePeer(candidates(deps), query);
-  const grantsRevoked = deps.grants.revokeAllForPeer(peer.peerId, deps.now());
+  const nowMs = deps.now();
+  const grantsRevoked = deps.grants.revokeAllForPeer(peer.peerId, nowMs);
+  const teamVaultGrantsRevoked = deps.teamVaultGrants.revokeAllForPeer(peer.peerId, nowMs);
+  const delegationsRevoked = deps.delegations.revokeAllForPeer(peer.peerId, nowMs);
   if (peer.paired) deps.lanPeers.removeLanPeer(peer.peerId);
   const result: RevokePeerResult = {
     peerId: peer.peerId,
     name: peer.name,
     grantsRevoked,
+    teamVaultGrantsRevoked,
+    delegationsRevoked,
     pairingRemoved: peer.paired,
     policyAnchorPinned: deps.policy.loadAnchorPin() !== undefined,
   };
@@ -133,6 +149,8 @@ export function revokePeer(deps: RevokePeerDeps, query: string): RevokePeerResul
       actionJson: JSON.stringify({
         peerId: result.peerId,
         grantsRevoked,
+        teamVaultGrantsRevoked,
+        delegationsRevoked,
         pairingRemoved: result.pairingRemoved,
       }),
       timestamp: deps.now(),
