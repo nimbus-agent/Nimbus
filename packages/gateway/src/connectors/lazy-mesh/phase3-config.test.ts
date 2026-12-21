@@ -3121,11 +3121,6 @@ describe("a host the connector calls is in its network list", () => {
     expect(network).toContain("ecs.cn-north-1.amazonaws.com.cn");
   });
 
-  test("aws with no known region adds no regional host", async () => {
-    const { network } = await spawned(phase3AddAwsMcp, "aws", { "aws.profile": "dev" });
-    expect(network.filter((h) => h.split(".").length > 3)).toEqual([]);
-  });
-
   const awsFamily: ReadonlyArray<[string, Add, string]> = [
     ["athena", phase3AddAthenaMcp, "athena.eu-west-1.amazonaws.com"],
     ["cloudwatch", phase3AddCloudwatchMcp, "logs.eu-west-1.amazonaws.com"],

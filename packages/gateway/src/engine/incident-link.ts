@@ -269,3 +269,21 @@ export function assertLinkedActionAllowed(
   assertCarriedFields(action, own);
   assertLinksAndOwnership(action, own, scopeLink);
 }
+
+/** What an audit row records of the link: the link, and whether the row is a read the executor ran FOR a linked action. */
+export interface IncidentRowLink {
+  readonly link: IncidentLink;
+  readonly subStep: boolean;
+  /** The run identity shared by an action's gate row and its read rows (undefined for the gateway's own discard). */
+  readonly step: string | undefined;
+}
+
+/** The prompt keys of a linked row, in order: the hash, the (cut) text, and `promptCut` only when cut. */
+export function promptRowKeys(shown: string): Record<string, unknown> {
+  const p = promptForRow(shown);
+  return {
+    promptSha256: p.promptSha256,
+    prompt: p.prompt,
+    ...(p.promptCut ? { promptCut: true } : {}),
+  };
+}

@@ -6,12 +6,18 @@ import { describe, expect, test } from "bun:test";
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
 
 describe("I53 — the production before-state readers (census)", () => {
-  test("the production rows with a before reader are B1's seven comment rows, B2's nine issue writes, B3's five page writes, B4a's Drive create, B4b's Obsidian append (all wave 2), C1's eight wave-3 file, pull request and incident writes, C2's four wave-3 branch, pull request and merge request writes and C3's five wave-3 flag and alert writes and the three wave-3 Unleash and Split writes of connectors 0.22.0, D1's 28 wave-4 rows (27 offered, plus the never-offered Bitbucket merge) and D3b's seven deploy and mobile-release rows and D3c's two Kubernetes rows and SA2's Gmail thread archive, and the wave-2 Bitbucket pull request comment, and the ten wave-2 writes of connectors 0.19.0, and the Google Calendar update (wave 2) and delete (wave 4) of connectors 0.20.0, and the four wave-3 security triage rows of connectors 0.25.0", () => {
+  test("the production rows with a before reader are B1's seven comment rows, B2's nine issue writes, B3's five page writes, B4a's Drive create, B4b's Obsidian append (all wave 2), C1's eight wave-3 file, pull request and incident writes, C2's four wave-3 branch, pull request and merge request writes and C3's five wave-3 flag and alert writes and the three wave-3 Unleash and Split writes of connectors 0.22.0, D1's 28 wave-4 rows (27 offered, plus the never-offered Bitbucket merge) and D3b's seven deploy and mobile-release rows and D3c's two Kubernetes rows and SA2's Gmail thread archive, and the wave-2 Bitbucket pull request comment, and the ten wave-2 writes of connectors 0.19.0, and the Google Calendar update (wave 2) and delete (wave 4) of connectors 0.20.0, and the four wave-3 security triage rows of connectors 0.25.0, and the six wave-4 AWS cost updates and deletes and the wave-3 cost-allocation tag update of connectors 0.28.0", () => {
     const withReader = CONNECTOR_WRITE_ROWS.filter((r) => r.before !== undefined);
     const D1_WAVE4 = [
       "apple_calendar_event_delete",
       "argocd_app_rollback",
       "argocd_app_sync",
+      "aws_budget_delete",
+      "aws_budget_update",
+      "aws_cost_anomaly_monitor_delete",
+      "aws_cost_anomaly_monitor_update",
+      "aws_cost_anomaly_subscription_delete",
+      "aws_cost_anomaly_subscription_update",
       "aws_ec2_instance_start",
       "aws_ec2_instance_stop",
       "aws_ecs_service_update",
@@ -62,6 +68,7 @@ describe("I53 — the production before-state readers (census)", () => {
         .map((r) => r.toolId)
         .sort((a, b) => a.localeCompare(b)),
     ).toEqual([
+      "aws_cost_allocation_tag_update",
       "bitbucket_pr_comment_create",
       "confluence_comment_add",
       "confluence_page_append",
@@ -129,6 +136,7 @@ describe("I53 — the production before-state readers (census)", () => {
         .map((r) => r.toolId)
         .sort((a, b) => a.localeCompare(b)),
     ).toEqual([
+      "aws_cost_allocation_tag_update",
       "flagsmith_feature_state_set",
       "gdrive_file_move",
       "gdrive_file_rename",
