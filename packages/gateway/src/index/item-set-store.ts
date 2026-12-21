@@ -151,7 +151,8 @@ function isCandidate(
  * Deletes the rows of (`service`, `type`) that are CANDIDATES and whose `external_id` is not in
  * `keep`; returns the deleted count. The candidate set is every row of the pair, narrowed by
  * `opts.externalIdPrefix`, `opts.endBeforeMs`, `opts.metadataIn` and `opts.metadataNotIn` (all
- * narrow; they never widen). The service is the
+ * narrow; they never widen). Only the rows starting with `externalIdPrefix` are loaded when it is
+ * given (the prefix is matched in SQL, then again in JS); the other narrowings run in JS. The service is the
  * capability's closure, never a caller parameter. Each row goes through `deleteItemByPrimaryKey`,
  * the delete path of `deleteItem` (graph entities, then the row; FTS, embeddings and the V91
  * snapshot follow by trigger), inside ONE transaction: a failure leaves every row in place.
@@ -169,10 +170,11 @@ export function replaceItemSetRows(
   // The prefix narrows in SQL too, so a caller that prunes one file's rows at a time (the
   // filesystem symbol pass) loads only those rows rather than the whole (service, type) set.
   // `substr` over `length(?)` counts characters on both sides and needs no `LIKE` escaping; the
-  // JS `startsWith` in `isCandidate` stays the narrowing of record.
+  // JS `startsWith` in `isCandidate` stays the narrowing of record. SQLite's `length()` stops at the
+  // first NUL, so a prefix containing one skips the SQL narrowing (it would match nothing there).
   const prefix = opts.externalIdPrefix;
   const rows = (
-    prefix === undefined
+    prefix === undefined || prefix.includes("\0")
       ? db
           .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
           .all(service, type)
