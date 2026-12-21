@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { dbRun } from "../../db/write.ts";
 
 import { upsertIndexedItem } from "../../index/item-store.ts";
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../../metrics/dora-config.ts";
@@ -76,7 +77,7 @@ function semgrepWith(db: Database, id: string, repo: string, status: string): vo
 }
 
 function firstSeen(db: Database, itemId: string, ms: number): void {
-  db.run("UPDATE security_finding SET first_seen = ? WHERE item_id = ?", [ms, itemId]);
+  dbRun(db, "UPDATE security_finding SET first_seen = ? WHERE item_id = ?", [ms, itemId]);
 }
 
 function lane(db: Database, declared: ServiceConfig[], all = declared, projectRepos = {}) {
@@ -310,8 +311,10 @@ describe("oldestCriticalLabel", () => {
 
   test("no advisory: the first member's item title, then package, rule, and a fixed fallback", () => {
     const db = freshDb();
-    db.run(
-      "INSERT INTO item (id, service, type, external_id, title, modified_at, metadata, synced_at) VALUES ('semgrep:t1', 'semgrep', 'finding', 't1', 'Hard-coded key', 0, '{}', 0)",
+    dbRun(
+      db,
+      "INSERT INTO item (id, service, type, external_id, title, modified_at, metadata, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ["semgrep:t1", "semgrep", "finding", "t1", "Hard-coded key", 0, "{}", 0],
     );
     expect(oldestCriticalLabel(db, group([member({ itemId: "semgrep:t1", kind: "code" })]))).toBe(
       "Hard-coded key",

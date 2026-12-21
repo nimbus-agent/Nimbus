@@ -3,11 +3,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { freshDb, NOW } from "../agents/_lib/__fixtures__/security-seed.ts";
 import { EXCELLENCE_SECURITY_REFUSAL } from "../agents/_lib/excellence-disclosures.ts";
 import type { ExcellenceBrief } from "../agents/_lib/excellence-types.ts";
 import type { SynthesisRunner } from "../agents/_lib/synthesis-llm.ts";
+import { dbExec } from "../db/write.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import {
   excellenceCarriesSecurity,
@@ -119,7 +119,7 @@ describe("handleExcellence — the security lane", () => {
   test("every non-owner caller kind, and a missing caller, gets the refusal and no security read", async () => {
     const db = freshDb();
     // Any security read would now throw and surface as that error, not as the refusal.
-    db.run("DROP TABLE security_finding");
+    dbExec(db, "DROP TABLE security_finding");
     for (const kind of REFUSED) {
       const b = await brief(db, { clientId: "x", kind });
       expect({ kind, security: b.security }).toEqual({
@@ -139,7 +139,7 @@ describe("handleExcellence — the security lane", () => {
 
   test("an owner caller whose runner is not marked local-only gets the refusal and no security read (X2 by construction)", async () => {
     const db = freshDb();
-    db.run("DROP TABLE security_finding");
+    dbExec(db, "DROP TABLE security_finding");
     const cli = { clientId: "c1", kind: "cli" as const };
     const unmarked = await brief(db, cli, DECLARED, { runner: NO_PROVIDER });
     expect(unmarked.security).toEqual({ ok: false, reason: EXCELLENCE_SECURITY_REFUSAL });

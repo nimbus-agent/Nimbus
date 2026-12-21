@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { dbExec } from "../db/write.ts";
 
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../metrics/dora-config.ts";
 import { projectDeclaredServices } from "../servicecatalog/declared-projection.ts";
@@ -45,7 +46,7 @@ describe("runExcellence — the security lane", () => {
     const s = setup([cfg("pay", ["acme/pay"])]);
     snyk(s.db, { id: "S1", severity: "Critical" });
     // A read would now throw ("no such table") and surface as that reason instead of the refusal.
-    s.db.run("DROP TABLE security_finding");
+    dbExec(s.db, "DROP TABLE security_finding");
     const b = await runExcellence({}, s.ctx());
     expect(b.security).toEqual({ ok: false, reason: EXCELLENCE_SECURITY_REFUSAL });
     expect(b.change.ok && b.flags.ok && b.incidents.ok).toBe(true);
