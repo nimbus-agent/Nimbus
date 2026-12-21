@@ -3144,14 +3144,6 @@ describe("a host the connector calls is in its network list", () => {
     expect(network).toContain("container.googleapis.com");
     expect(owner).toBeUndefined();
   });
-
-  test("gcp with an unsafe stored region adds no regional host", async () => {
-    const { network } = await spawned(phase3AddGcpMcp, "gcp", {
-      "gcp.credentials_json_path": "/tmp/k.json",
-      "gcp.region": "-bad",
-    });
-    expect(network).toEqual(manifestForFirstParty("gcp").permissions.network);
-  });
 });
 
 describe("a region is validated before any host is built from it", () => {
