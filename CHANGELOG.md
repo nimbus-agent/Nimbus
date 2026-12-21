@@ -2,6 +2,28 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.12.0](https://github.com/nimbus-agent/Nimbus/compare/v12.11.0...v12.12.0) (2026-12-21)
+
+
+### Features
+
+* **connectors:** the AWS cost tools, with ten writes behind your approval (connectors 0.28.0) ([#2460](https://github.com/nimbus-agent/Nimbus/issues/2460)) ([0edef58](https://github.com/nimbus-agent/Nimbus/commit/0edef58be5a5b9c1e4b208bdfc353f3637e31786))
+* **connectors:** the Azure cost tools, with six writes behind your approval (connectors 0.29.0) ([#2470](https://github.com/nimbus-agent/Nimbus/issues/2470)) ([ca24e05](https://github.com/nimbus-agent/Nimbus/commit/ca24e057e1cb90a8798cdfe1b63f26cd35f1e901))
+* **doctor:** report whether the data folder's disk is encrypted ([#2472](https://github.com/nimbus-agent/Nimbus/issues/2472)) ([5bb8929](https://github.com/nimbus-agent/Nimbus/commit/5bb8929855f83ae3c1d38c29440d5505bd5a4495))
+* **filesystem:** prune stale code_symbol rows per root ([#2457](https://github.com/nimbus-agent/Nimbus/issues/2457)) ([6de067e](https://github.com/nimbus-agent/Nimbus/commit/6de067ecc25c0677de3178d02a32ad19bd162746))
+* **finops:** read the connectors' shared cost shapes; pin @nimbus-dev/connectors ^0.27.0 ([#2456](https://github.com/nimbus-agent/Nimbus/issues/2456)) ([0af20cb](https://github.com/nimbus-agent/Nimbus/commit/0af20cbc7d578fc7468d738efe09bb852de39398))
+* **panic:** nimbus panic, the emergency revoke, and nimbus team revoke-peer ([#2465](https://github.com/nimbus-agent/Nimbus/issues/2465)) ([4ba5189](https://github.com/nimbus-agent/Nimbus/commit/4ba51895570ed3d7df824119c4ba68845c847c3c))
+
+
+### Bug Fixes
+
+* **cli:** nimbus start keeps the state file of a gateway another launcher started first ([#2471](https://github.com/nimbus-agent/Nimbus/issues/2471)) ([64fcea9](https://github.com/nimbus-agent/Nimbus/commit/64fcea99c0b9a8dc808b1f9e8b959990a1deb994))
+* **connectors:** enabling iac takes effect without a gateway restart ([#2467](https://github.com/nimbus-agent/Nimbus/issues/2467)) ([fbddf49](https://github.com/nimbus-agent/Nimbus/commit/fbddf49f7bedae4dbe01d26a8357ee44932d051c))
+* **connectors:** sync Jira on the enhanced JQL search ([#2462](https://github.com/nimbus-agent/Nimbus/issues/2462)) ([aa69e8f](https://github.com/nimbus-agent/Nimbus/commit/aa69e8f540fd32d18b3e37ff47c66106f61b1575))
+* **engine:** agent.invoke says which agent answered, and the local model answers as it ([#2463](https://github.com/nimbus-agent/Nimbus/issues/2463)) ([6ae12da](https://github.com/nimbus-agent/Nimbus/commit/6ae12da62ae3e33ed6a014aec74c654490ab3a58))
+* **iac:** run a per-user Terraform on Windows, and report a failed prepare read as failed ([#2468](https://github.com/nimbus-agent/Nimbus/issues/2468)) ([9dcea42](https://github.com/nimbus-agent/Nimbus/commit/9dcea42efd80b32276e5b8f980ca55f92843ecd2))
+* **ipc:** a reply too large for one frame fails that call, not the connection ([#2464](https://github.com/nimbus-agent/Nimbus/issues/2464)) ([a9719ba](https://github.com/nimbus-agent/Nimbus/commit/a9719baff03d34c8591d0d7171b15927f21b9df2))
+
 ## [12.11.0](https://github.com/nimbus-agent/Nimbus/compare/v12.10.0...v12.11.0) (2026-12-21)
 
 
