@@ -194,5 +194,75 @@ describe("ChatopsService under the panic latch", () => {
     const svc = latched([slack, teams], latch);
     await expect(svc.start()).rejects.toThrow("panic_latched");
     expect(teams.starts).toBe(0);
+    // The transport that came up under the latch is taken down again.
+    expect(slack.connected()).toBe(false);
+  });
+
+  /** A slack transport whose start() resolves only when `release()` is called. */
+  function heldStart(slack: FakeTransport): { release: () => void; entered: Promise<void> } {
+    let release = (): void => {};
+    let enter = (): void => {};
+    const entered = new Promise<void>((r) => {
+      enter = r;
+    });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const original = slack.start.bind(slack);
+    slack.start = async () => {
+      enter();
+      await gate;
+      await original();
+    };
+    return { release, entered };
+  }
+
+  test("panic (latch, then stop) while a transport's start is in flight leaves it stopped", async () => {
+    const latch = new PanicLatch();
+    const slack = new FakeTransport("slack");
+    const teams = new FakeTransport("teams");
+    const held = heldStart(slack);
+    const svc = latched([slack, teams], latch);
+    const starting = svc.start();
+    await held.entered;
+    latch.trip();
+    await svc.stop(); // runs slack.stop() BEFORE slack.start() completes
+    held.release();
+    await expect(starting).rejects.toThrow("panic_latched");
+    expect(slack.connected()).toBe(false);
+    expect(teams.starts).toBe(0);
+    expect(svc.isRunning()).toBe(false);
+  });
+
+  test("a plain stop() while a transport's start is in flight leaves it stopped and starts no later one", async () => {
+    const slack = new FakeTransport("slack");
+    const teams = new FakeTransport("teams");
+    const held = heldStart(slack);
+    const svc = latched([slack, teams], new PanicLatch());
+    const starting = svc.start();
+    await held.entered;
+    await svc.stop();
+    held.release();
+    await starting;
+    expect(slack.connected()).toBe(false);
+    expect(teams.starts).toBe(0);
+    expect(svc.isRunning()).toBe(false);
+  });
+
+  test("stop() then a new start() during the first start: the newer start owns the transports", async () => {
+    const slack = new FakeTransport("slack");
+    const teams = new FakeTransport("teams");
+    const held = heldStart(slack);
+    const svc = latched([slack, teams], new PanicLatch());
+    const first = svc.start();
+    await held.entered;
+    await svc.stop();
+    const second = svc.start(); // waits on the same held slack start
+    held.release();
+    await Promise.all([first, second]);
+    expect(slack.connected()).toBe(true);
+    expect(teams.connected()).toBe(true);
+    expect(teams.starts).toBe(1);
+    expect(svc.isRunning()).toBe(true);
   });
 });
