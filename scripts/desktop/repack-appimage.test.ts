@@ -41,13 +41,14 @@ describe("release-desktop.yml", () => {
   const steps = stepsOf("release-desktop.yml", "build-desktop");
   const index = (name: string): number => steps.findIndex((s) => s.name === name);
   const build = index("Build the desktop app");
-  const fetch = index("Checkout the AppImage repack script (Linux)");
+  const fetch = index("Checkout the Linux packaging scripts (Linux)");
   const repack = index("Put the staged binaries back into the AppImage (Linux)");
 
   test("repacks right after the build, before the byte check, the smoke and the updater signature", () => {
     expect(build).toBeGreaterThanOrEqual(0);
-    expect(fetch).toBe(build + 1);
-    expect(repack).toBe(fetch + 1);
+    expect(fetch).toBeGreaterThanOrEqual(0);
+    expect(fetch).toBeLessThan(build);
+    expect(repack).toBe(build + 1);
     expect(repack).toBeLessThan(index("Check the bundled binaries are the staged ones"));
     expect(repack).toBeLessThan(index("Prove the upgrade over a headless install (Linux)"));
     expect(repack).toBeLessThan(index("Sign the updater artifact"));
@@ -59,7 +60,9 @@ describe("release-desktop.yml", () => {
     expect(step?.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
     expect(step?.with?.["ref"]).toBe("${{ github.sha }}");
     expect(step?.with?.["path"]).toBe(".workflow-scripts");
-    expect(step?.with?.["sparse-checkout"]).toBe("scripts/desktop/repack-appimage.sh");
+    expect(step?.with?.["sparse-checkout"]).toBe(
+      "scripts/desktop/fetch-appimage-tools.sh\nscripts/desktop/repack-appimage.sh\n",
+    );
     expect(step?.with?.["persist-credentials"]).toBe(false);
     expect(steps[repack]?.if).toBe("runner.os == 'Linux'");
     expect(steps[repack]?.run).toBe(
