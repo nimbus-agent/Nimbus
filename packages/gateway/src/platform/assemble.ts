@@ -321,11 +321,10 @@ export async function assemblePlatformServices(
   );
   // A skipped pack is never fatal, but it is reported: here, in `diag.snapshot`, and in `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
-  const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
-  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes the
-  // helper via `--check-caps` (creating, then deleting, a throwaway `nimbus-ext-probe-<pid>-<tick>`
-  // AppContainer profile) BEFORE `reapAppContainersAtBoot` below. If that probe's delete fails, the
-  // reaper right after on this same boot cleans the profile up, not a later restart.
+  const { vault, vaultLedger, guardSalt } = await createBootVault(paths, customVault, syncLogger);
+  // Load-bearing on Windows: this constructs the runner, which probes the helper via `--check-caps`
+  // (a throwaway AppContainer profile) BEFORE `reapAppContainersAtBoot` below; if the probe's delete
+  // fails, that reaper cleans the profile up on this same boot.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
@@ -1901,6 +1900,7 @@ export async function assemblePlatformServices(
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
     disposeSidecars: () => runSidecarStops(sidecarStops),
+    guardSalt,
   };
   // The members only some installs have — OMITTED when absent, never set to `undefined`
   // (`exactOptionalPropertyTypes`).

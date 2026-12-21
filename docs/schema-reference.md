@@ -1447,6 +1447,19 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V119 — the customer-data guard tables (Phase 12 Wave 5, slice 1, 2026-12-21)
+
+Authoritative source: `packages/gateway/src/index/guard-v119-sql.ts` (`simpleStep(118, 119, …)` in `index/migrations/steps-v114-plus.ts`). The per-install fingerprint salt is a Vault item, `guard.fingerprint.salt` (`guard/guard-salt.ts`, `ensureGuardSalt`, resolved with the boot Vault and held as `PlatformServices.guardSalt`).
+
+- `guard_fp(hash BLOB, kind TEXT CHECK (kind IN ('email','phone','name','text')), item_id TEXT, PRIMARY KEY (hash, kind, item_id))` plus `guard_fp_item(item_id)`: salted fingerprints of customer data found in an item, never the value.
+- `guard_common(hash BLOB PRIMARY KEY)`: fingerprints too common to mean anything.
+- `guard_reveal(item_id TEXT PRIMARY KEY, expires_at INTEGER, revealed_at INTEGER)`: the owner's time-boxed reveal of one item. There is no `revealed_by`: the only approver is the local owner, and the `guard.reveal` audit row records the approval.
+- `guard_allow(repo_key TEXT PRIMARY KEY, expires_at INTEGER)`: the owner's time-boxed allowance for one repository key.
+- `guard_own_address(address TEXT PRIMARY KEY, source TEXT)`: the owner's own addresses.
+- `guard_meta(key TEXT PRIMARY KEY, value TEXT)`: bookkeeping.
+
+No table has a foreign key to `item`; the delete paths clean up. Nothing reads or writes these tables yet.
+
 ## V118 — the policy freeze flag (Phase 12 Wave 5, `nimbus panic`, 2026-12-21)
 
 Authoritative source: `packages/gateway/src/index/policy-freeze-v118-sql.ts` (`migrateIndexedV117ToV118` in `index/migrations/column-steps.ts`, registered in `steps-v114-plus.ts`).

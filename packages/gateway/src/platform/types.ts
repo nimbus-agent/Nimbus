@@ -55,6 +55,8 @@ export type NotificationShowOptions = {
 
 export interface PlatformServices {
   vault: NimbusVault;
+  /** The customer-data guard's Vault-held fingerprint salt (32 bytes), resolved at boot. */
+  guardSalt: Uint8Array;
   ipc: IPCServer;
   paths: PlatformPaths;
   localIndex: LocalIndex;
