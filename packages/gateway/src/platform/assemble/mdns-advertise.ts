@@ -1,7 +1,7 @@
 import type { DiscoveryProvider } from "../../federation/discovery.ts";
 import { PANIC_LATCHED } from "../../panic/panic-latch.ts";
 
-/** The two log levels the advertise outcome needs; opened lazily, only when there is something to say. */
+/** The two log levels the advertise outcome needs (the boot logger, read only when there is something to say). */
 export interface AdvertiseLog {
   debug(msg: string): void;
   warn(fields: Readonly<Record<string, unknown>>, msg: string): void;

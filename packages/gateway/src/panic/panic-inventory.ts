@@ -26,7 +26,7 @@ import { IDENTITY_SCIM_BEARER_KEY } from "../identity/identity-vault.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
 import { boxKeypairFromSecretKey } from "../ipc/lan-crypto.ts";
-import { POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY } from "../policy/anchor-keypair.ts";
+import { anchorPinIsOwnKey } from "../policy/anchor-keypair.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
 import { SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
 import { TEAM_VAULT_PREFIX } from "../teamvault/team-vault-keys.ts";
@@ -52,6 +52,11 @@ export type RotationEntry = {
 export type PanicInventory = {
   counts: Record<PanicStepName, number>;
   peers: { peerId: string; name: string; fingerprint: string }[];
+  /**
+   * True when this machine governs itself as the policy anchor (its pin is its own anchor key,
+   * `anchorPinIsOwnKey`): the same rule the run uses to report the anchor rotation and its
+   * `nimbus policy freeze` note, so the card and the run agree.
+   */
   policyAnchor: boolean;
   /**
    * THIS machine's identity fingerprint (`peerFingerprint` of its federation identity public key), as
@@ -122,14 +127,20 @@ async function countHttpBearers(vault: NimbusVault): Promise<number> {
   return n;
 }
 
-/** Step 8's count, as `rotateSigningKeys` counts a pair that existed. */
-async function countSigningPairs(vault: NimbusVault): Promise<number> {
+/**
+ * Step 8's count, as `rotateSigningKeys` counts a pair that existed. The anchor pair counts only
+ * when this machine governs itself (its pin is its own anchor key, `anchorPinIsOwnKey`): the run
+ * rotates it either way but reports it only then.
+ */
+async function countSigningPairs(
+  vault: NimbusVault,
+  policy: Pick<PolicyStore, "loadAnchorPin">,
+): Promise<number> {
   const share = await present(vault, SHARE_SIGNING_PUBKEY);
   const toolgen =
     (await present(vault, TOOLGEN_SIGNING_PRIVKEY)) ||
     (await present(vault, TOOLGEN_SIGNING_PUBKEY));
-  const anchor =
-    (await present(vault, POLICY_SIGNING_PRIVKEY)) || (await present(vault, POLICY_SIGNING_PUBKEY));
+  const anchor = await anchorPinIsOwnKey(vault, policy);
   return [share, toolgen, anchor].filter(Boolean).length;
 }
 
@@ -231,7 +242,7 @@ export async function buildPanicInventory(deps: PanicInventoryDeps): Promise<Pan
     federation_grants: grants.count + tvGrants.count,
     lan_pairings: deps.lanPeers.listLanPeers().length,
     identity_key: 1,
-    signing_keys: await countSigningPairs(vault),
+    signing_keys: await countSigningPairs(vault, deps.policy),
   };
   const keys = new Set(await vault.listKeys());
   const rotation = [
@@ -242,7 +253,7 @@ export async function buildPanicInventory(deps: PanicInventoryDeps): Promise<Pan
   return {
     counts,
     peers,
-    policyAnchor: deps.policy.loadAnchorPin() !== undefined,
+    policyAnchor: await anchorPinIsOwnKey(vault, deps.policy),
     selfFingerprint: await selfFingerprint(vault),
     rotation,
   };

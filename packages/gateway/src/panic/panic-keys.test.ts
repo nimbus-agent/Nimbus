@@ -185,6 +185,7 @@ describe("rotateSigningKeys", () => {
     expect(r).toEqual({
       outcome: "done",
       count: 1,
+      anchorReported: false,
       shareOldFingerprint: publisherKeyFingerprint(share.pubkeyB64),
     });
     expect(await vault.get(SHARE_SIGNING_PUBKEY)).not.toBe(share.pubkeyB64);
@@ -230,14 +231,17 @@ describe("rotateSigningKeys", () => {
     expect(getSavedTool(db, ART.toolId)?.disabledReason).not.toBeNull();
   });
 
-  test("counts all three pairs when this machine is an anchor", async () => {
+  test("counts all three pairs when this machine governs itself as an anchor", async () => {
     const vault = memVault();
     await ensureShareKeypair(vault);
     await signArtifact(vault, "x");
     const anchor = await ensureAnchorKeypair(vault);
-    const r = await rotateSigningKeys(vault, policyDeps(migratedDb()));
+    const deps = policyDeps(migratedDb());
+    deps.store.pinAnchorPubkey(anchor.pubkeyB64, "manual", 1);
+    const r = await rotateSigningKeys(vault, deps);
     expect(r.outcome).toBe("done");
     expect(r.count).toBe(3);
+    expect(r.anchorReported).toBe(true);
     expect(await vault.get(POLICY_SIGNING_PUBKEY)).not.toBe(anchor.pubkeyB64);
   });
 
@@ -245,8 +249,10 @@ describe("rotateSigningKeys", () => {
     const vault = memVault();
     const share = await ensureShareKeypair(vault);
     const anchor = await ensureAnchorKeypair(vault);
+    const deps = policyDeps(migratedDb());
+    deps.store.pinAnchorPubkey(anchor.pubkeyB64, "manual", 1);
     const r = await rotateSigningKeys(vault, {
-      ...policyDeps(migratedDb()),
+      ...deps,
       rotate: {
         toolgen: () => Promise.reject(new Error("toolgen keychain refused")),
       },

@@ -7,12 +7,12 @@
  * Vault key is `nothing_to_do`. Notes and restore lines name keys and commands, never a value.
  */
 import { CLIP_TOKENS_VAULT_KEY, revokeClipToken } from "../clips/clip-token-store.ts";
+import type { PairingWindowController } from "../clips/pairing-window.ts";
 import type { DelegationStore } from "../engine/delegation-store.ts";
 import type { NamespaceStore } from "../federation/namespace-store.ts";
 import { IDENTITY_SCIM_BEARER_KEY } from "../identity/identity-vault.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
-import { rotateAnchorKeypair } from "../policy/anchor-keypair.ts";
 import type { PolicyGate } from "../policy/policy-gate.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
 import type { TeamVaultStore } from "../teamvault/team-vault-store.ts";
@@ -45,6 +45,8 @@ export interface PanicStepsDeps {
   readonly discovery?: { stop(): Promise<void> | void };
   /** Absent when ChatOps is not configured. */
   readonly chatops?: PanicService;
+  /** The web-clipper pairing window (I30): shut by `http_bearers`. Absent: no clip surface. */
+  readonly clipPairing?: Pick<PairingWindowController, "cancel">;
   readonly delegations: Pick<DelegationStore, "revokeAll">;
   readonly grants: Pick<NamespaceStore, "revokeAll">;
   readonly teamVaultGrants: Pick<TeamVaultStore, "revokeAll">;
@@ -62,6 +64,10 @@ const RESTART_LAN =
 const RESTART_CHATOPS =
   "Rotate the ChatOps bot credentials (their Team-Vault entries are in the rotation list), then restart the gateway to start ChatOps again.";
 const RESTART_IDENTITY = "Restart the gateway: the new identity key is used from the next start.";
+// The panic latch ends with the process: a restart starts ChatOps again from nimbus.toml, on the
+// same bot credentials, so with ChatOps configured a bare "restart" would be the wrong advice.
+const RESTART_IDENTITY_CHATOPS =
+  "Before you restart the gateway, rotate the ChatOps bot credentials at Slack or Teams (or disable [chatops] in nimbus.toml): a restart starts ChatOps again on the same credentials. The new identity key is used from the next start.";
 const IDENTITY_NEXT_START = "the new identity key is used from the next gateway start";
 
 /** What each deleted bearer means for the owner. */
@@ -141,6 +147,11 @@ async function httpBearers(deps: PanicStepsDeps): Promise<PanicStepOutput> {
   const errors: string[] = [];
   const restore: string[] = [];
   let count = 0;
+  // I30: a pairing window open now would mint a new clip token after the store is emptied.
+  if (deps.clipPairing !== undefined) {
+    const pairing = deps.clipPairing;
+    await attempt(errors, "clip pairing window", () => pairing.cancel());
+  }
   for (const key of PANIC_HTTP_BEARER_KEYS) {
     await attempt(errors, key, async () => {
       let n = 0;
@@ -217,16 +228,18 @@ async function identityKey(
     return { outcome: "failed", count: r.count, error, notes: [IDENTITY_STILL_LIVE_NOTE] };
   }
   if (r.outcome !== "done") return r;
-  return { ...r, notes: [IDENTITY_NEXT_START], restore: [RESTART_IDENTITY] };
+  const restart = deps.chatops === undefined ? RESTART_IDENTITY : RESTART_IDENTITY_CHATOPS;
+  return { ...r, notes: [IDENTITY_NEXT_START], restore: [restart] };
 }
 
-/** Step 8: the share, generated-tool and policy-anchor pairs. */
+/**
+ * Step 8: the share, generated-tool and policy-anchor pairs. The anchor pair is reported (counted,
+ * noted, a restore line) only when this machine governed itself (`anchorReported`).
+ */
 async function signingKeys(deps: PanicStepsDeps): Promise<PanicStepOutput> {
   let toolgenRotated = false;
-  let anchorRotated = false;
   const toolgen = deps.rotate?.toolgen ?? rotateToolgenKeypair;
-  const anchor = deps.rotate?.anchor ?? rotateAnchorKeypair;
-  const r = await rotateSigningKeys(deps.vault, {
+  const { anchorReported, ...r } = await rotateSigningKeys(deps.vault, {
     store: deps.policy.store,
     gate: deps.policy.gate,
     nowMs: deps.now(),
@@ -235,11 +248,6 @@ async function signingKeys(deps: PanicStepsDeps): Promise<PanicStepOutput> {
       toolgen: async (vault) => {
         toolgenRotated = await toolgen(vault);
         return toolgenRotated;
-      },
-      anchor: async (d) => {
-        const out = await anchor(d);
-        anchorRotated = out.outcome === "done";
-        return out;
       },
     },
   });
@@ -255,7 +263,7 @@ async function signingKeys(deps: PanicStepsDeps): Promise<PanicStepOutput> {
       "Re-approve each saved generated tool you still want: none runs until you do (`nimbus tool list` shows them disabled).",
     );
   }
-  if (anchorRotated) {
+  if (anchorReported) {
     notes.push("the policy anchor keypair was rotated");
     restore.push(
       "On each peer that pinned this machine as its policy anchor, run `nimbus policy freeze`: those peers still trust the old anchor key.",

@@ -57,6 +57,11 @@ export type PanicResult = {
   counts: Record<PanicStepName, number>;
   peers: PanicInventory["peers"];
   /**
+   * THIS machine's identity fingerprint from the inventory taken BEFORE the first step: the old
+   * key, the one its peers still trust, for `nimbus team revoke-peer` on the owner's other machines.
+   */
+  selfFingerprint: PanicInventory["selfFingerprint"];
+  /**
    * True when any step failed (its own work or its audit row) or the summary row could not be
    * appended: the CLI exits non-zero.
    */
@@ -187,6 +192,7 @@ export async function runPanic(
     steps: results,
     counts,
     peers: inventory.peers,
+    selfFingerprint: inventory.selfFingerprint,
     anyFailed: failed.length > 0 || !summaryAudited,
     summaryAudited,
     restore: [...restore, ...runRestore(inventory)],

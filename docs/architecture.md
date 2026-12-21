@@ -4371,11 +4371,12 @@ const streamReq: JSONRPCRequest = {
 //
 // Phase 12 Wave 5 — `nimbus panic` (ipc/panic-rpc.ts, ipc/team-revoke-peer-rpc.ts, routed by
 // ipc/server/dispatchers/panic-rpcs.ts; runner in panic/):
-// panic.plan {} -> PanicInventory { counts, peers, policyAnchor, selfFingerprint, rotation } — the panic card; changes
+// panic.plan {} -> PanicInventory { counts, peers, policyAnchor (pin == own anchor key), selfFingerprint, rotation } — the panic card; changes
 //   nothing, writes no audit row. Owner-WRITE kinds (isOwnerWriteKind: cli, ui) because it names every credential
 //   and peer; refused to editor/mcp/http/chatops/undeclared (-32000 ERR_PANIC_FORBIDDEN_CLIENT)
-// panic.run { confirm: "panic" } -> PanicResult { runId, steps, counts, peers, anyFailed, summaryAudited, restore,
-//   rotation, shareOldFingerprint?, notes } — the eight fixed steps (lan_stop, chatops_stop, http_bearers, delegations,
+// panic.run { confirm: "panic" } -> PanicResult { runId, steps, counts, peers, selfFingerprint (this machine's OLD
+//   identity fingerprint, from the pre-run inventory), anyFailed, summaryAudited, restore, rotation,
+//   shareOldFingerprint?, notes } — the eight fixed steps (lan_stop, chatops_stop, http_bearers, delegations,
 //   federation_grants, lan_pairings, identity_key, signing_keys), each audited `panic.<step>` {runId, step, outcome,
 //   count} then `panic.run` {runId, outcome, failedSteps}; hitl_status "not_required" (the typed confirm is the CLI's).
 //   Same kinds as panic.plan; single-flight (ERR_PANIC_RUNNING); any other confirm -32602 ERR_PANIC_CONFIRM_REQUIRED;

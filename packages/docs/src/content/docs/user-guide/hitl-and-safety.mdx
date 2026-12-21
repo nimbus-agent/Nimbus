@@ -239,7 +239,7 @@ nimbus panic --plan --out panic-card.txt   # prepare: a card with no secrets in 
 nimbus panic                               # type `panic` to confirm
 ```
 
-If the laptop itself is gone, run `nimbus team revoke-peer <fingerprint>` on each of your other machines (the fingerprint is on the panic card), and `nimbus policy freeze` on any machine that pinned it as its policy anchor. Every flag, exit code and stated limit is in the [CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-panic).
+If the laptop itself is gone, run `nimbus team revoke-peer <fingerprint>` on each of your other machines (the fingerprint is on the panic card), and `nimbus policy freeze` on any machine that pinned it as its policy anchor. Panic keeps LAN and ChatOps off only until the gateway stops: on the next start they come up from `nimbus.toml` again. LAN admits no one (every pairing was removed), but ChatOps runs on the same bot credentials, so rotate them at Slack or Teams, or disable `[chatops]`, before you restart. Every flag, exit code and stated limit is in the [CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-panic).
 
 ---
 

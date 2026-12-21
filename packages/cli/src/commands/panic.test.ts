@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -44,6 +44,9 @@ const PLAN = {
   leak: SECRET,
 };
 
+/** This machine's identity fingerprint from BEFORE the run (the key its peers still trust). */
+const OLD_SELF_FP = "0a".repeat(16);
+
 function runResult(anyFailed = false) {
   return {
     runId: "run-1",
@@ -55,6 +58,7 @@ function runResult(anyFailed = false) {
     })),
     counts: COUNTS,
     peers: PEERS,
+    selfFingerprint: OLD_SELF_FP,
     anyFailed,
     summaryAudited: true,
     restore: ["Set a new HTTP write token: `nimbus vault set http_api.deployment_token`."],
@@ -240,6 +244,19 @@ describe("nimbus panic (run)", () => {
     expect(f.out()).not.toContain(SECRET);
   });
 
+  it("prints this machine's OLD fingerprint for `nimbus team revoke-peer` on the other machines", async () => {
+    const f = fakeIo();
+    await runPanicWithIo(["--yes"], f.io);
+    expect(f.out()).toContain(
+      `This machine's old fingerprint (for \`nimbus team revoke-peer\` on your other machines): ${OLD_SELF_FP}`,
+    );
+    const none = fakeIo({
+      reply: (m) => (m === "panic.run" ? { ...runResult(), selfFingerprint: null } : {}),
+    });
+    await runPanicWithIo(["--yes"], none.io);
+    expect(none.out()).not.toContain("old fingerprint");
+  });
+
   it("a failed step exits non-zero and says so", async () => {
     const f = fakeIo({ reply: (m) => (m === "panic.run" ? runResult(true) : undefined) });
     await runPanicWithIo(["--yes"], f.io);
@@ -316,7 +333,7 @@ describe("nimbus panic --plan", () => {
     expect(text).toContain("nothing was changed");
     expect(text).toContain("federation_grants");
     expect(text).toContain("personal access token");
-    expect(text).toContain("If this machine is the org policy anchor");
+    expect(text).toContain("This machine is the org policy anchor");
     expect(text).toContain("nimbus team revoke-peer");
     expect(text).toContain(`This machine's fingerprint: ${SELF_FP}`);
     expect(text).toContain(`nimbus team revoke-peer ${SELF_FP}`);
@@ -371,6 +388,20 @@ describe("nimbus panic --plan", () => {
     await runPanicWithIo(["--plan", "--out", file, "--force"], forced.io);
     expect(forced.exitCode()).toBe(0);
     expect(readFileSync(file, "utf8")).toContain("federation_grants");
+  });
+
+  it("--out writes the card owner-only (0600), on create and on --force alike", async () => {
+    // Windows has no POSIX mode bits (Node reports 0o666 or 0o444 whatever is asked), so the mode
+    // is asserted on POSIX only; the write path is the same on every platform.
+    const dir = tempDir();
+    const file = join(dir, "card.txt");
+    await runPanicWithIo(["--plan", "--out", file], fakeIo().io);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+    const replaced = join(dir, "loose.txt");
+    writeFileSync(replaced, "old", { mode: 0o644 });
+    await runPanicWithIo(["--plan", "--out", replaced, "--force"], fakeIo().io);
+    expect(readFileSync(replaced, "utf8")).toContain("federation_grants");
+    if (process.platform !== "win32") expect(statSync(replaced).mode & 0o777).toBe(0o600);
   });
 
   it("--out into a missing directory fails with exit 1 and writes nothing", async () => {

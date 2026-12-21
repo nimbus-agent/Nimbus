@@ -288,3 +288,58 @@ describe("I23 (d)-(g) — the ChatOps watcher notice has a construction-bound de
     expect(posted[0]).not.toMatch(/SECRET|evil|sentry|channel/);
   });
 });
+
+describe("I23 — no operational post leaves after `nimbus panic` trips the latch", () => {
+  test("the ledgered post and modal factories refuse under the latch before the ledger row", async () => {
+    const src = stripComments(await read("packages/gateway/src/egress/chatops-egress.ts"));
+    // Both factories take the latch and refuse before `appendEgressEntry`.
+    const bodies = src.split(/export function buildLedgered/).slice(1);
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).toMatch(/panicLatch\?: PanicLatch/);
+      const gate = body.indexOf("assertNotPanicLatched(panicLatch)");
+      expect(gate).toBeGreaterThan(-1);
+      expect(gate).toBeLessThan(body.indexOf("appendEgressEntry("));
+    }
+  });
+
+  test("chatops boot hands the shared latch to both factories", async () => {
+    const src = stripComments(await read("packages/gateway/src/chatops/chatops-boot.ts"));
+    for (const factory of ["buildLedgeredChatPosts", "buildLedgeredConfirmModal"]) {
+      const at = src.indexOf(`${factory}(`, src.indexOf("const "));
+      const call = src.slice(at, src.indexOf(");", at));
+      expect(call).toContain("deps.panicLatch");
+    }
+  });
+
+  test("runtime: a tripped latch sends nothing and ledgers nothing", async () => {
+    const { buildLedgeredChatPosts } = await import("../egress/chatops-egress.ts");
+    const { CURRENT_SCHEMA_VERSION } = await import("../index/local-index.ts");
+    const { runIndexedSchemaMigrations } = await import("../index/migrations/runner.ts");
+    const { PanicLatch, PANIC_LATCHED } = await import("../panic/panic-latch.ts");
+    const db = new Database(":memory:");
+    try {
+      runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+      const latch = new PanicLatch();
+      let sent = 0;
+      const posts = buildLedgeredChatPosts(
+        db,
+        () => {
+          sent += 1;
+          return Promise.resolve();
+        },
+        "c2FsdA==",
+        Date.now,
+        latch,
+      );
+      await posts.pushedBrief("slack", "C1", "before");
+      latch.trip();
+      await expect(posts.watcherNotice("slack", "C1", "after")).rejects.toThrow(PANIC_LATCHED);
+      expect(sent).toBe(1);
+      const rows = db.query("SELECT COUNT(*) AS n FROM egress_ledger").get() as { n: number };
+      expect(rows.n).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+});

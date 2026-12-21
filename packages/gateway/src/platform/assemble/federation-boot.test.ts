@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeInMemoryVault } from "../../../test/helpers/in-memory-vault.ts";
@@ -191,6 +191,7 @@ describe("bootFederationIntoIpcOpts", () => {
       identityBootRefHolder: {
         current: undefined as ReturnType<typeof buildIdentityBoot> | undefined,
       },
+      log: { debug: () => {}, warn: () => {} },
       ...over,
     };
   }
@@ -430,5 +431,25 @@ describe("bootFederationIntoIpcOpts", () => {
       ).n;
       expect(n).toBe(1);
     });
+  });
+});
+
+describe("federation-boot source pins (nimbus panic)", () => {
+  const src = (rel: string) => readFileSync(join(import.meta.dir, rel), "utf8");
+
+  test("mDNS is advertised only through advertiseUnlessPanicked, never a bare advertise", () => {
+    const boot = src("federation-boot.ts");
+    expect(boot).toContain("advertiseUnlessPanicked(");
+    expect(boot).not.toMatch(/void\s+[\w.]*\.advertise\(/);
+    expect(boot).not.toMatch(/\bdiscovery\.advertise\(/);
+  });
+
+  test("the advertise failure logs through the boot logger, not a fresh one", () => {
+    const boot = src("federation-boot.ts");
+    expect(boot).not.toContain("createGatewayPinoLogger");
+    expect(boot).toMatch(/advertiseUnlessPanicked\([\s\S]*?\(\) => log,?\s*\)/);
+    const assemble = src("../assemble.ts");
+    const call = assemble.slice(assemble.indexOf("await bootFederationIntoIpcOpts({"));
+    expect(call.slice(0, call.indexOf("});"))).toMatch(/\blog: syncLogger\b/);
   });
 });

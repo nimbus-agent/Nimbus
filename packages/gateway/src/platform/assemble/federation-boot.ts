@@ -50,10 +50,9 @@ import { invokeTeamTool } from "../../teamvault/team-tool-invoke.ts";
 import { spawnTeamToolAndCall } from "../../teamvault/team-tool-spawn.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
-import { createGatewayPinoLogger } from "../gateway-log-file.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
-import { advertiseUnlessPanicked } from "./mdns-advertise.ts";
+import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
 
 export function asBroadcastParams(params: unknown): Record<string, unknown> {
   return typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
@@ -89,6 +88,8 @@ interface BootFederationOpts {
   // `buildTeamCredentialContexts` already does for the team-credential contexts.
   identityEnabled: boolean;
   identityBootRefHolder: { current: ReturnType<typeof buildIdentityBoot> | undefined };
+  /** The boot logger (`platform/assemble.ts`'s `syncLogger`): an mDNS advertise failure goes here. */
+  log: AdvertiseLog;
 }
 
 /** Boot the federation LAN server + discovery into ipcOpts when enabled. Returns true if booted
@@ -108,6 +109,7 @@ export async function bootFederationIntoIpcOpts(
     isConnectorAllowed,
     identityEnabled,
     identityBootRefHolder,
+    log,
   } = opts;
   if (!federationCfg.enabled) return undefined;
   const identity = await loadOrCreateFederationIdentity(vault);
@@ -349,7 +351,7 @@ export async function bootFederationIntoIpcOpts(
       federationRuntime.discovery,
       `nimbus-${GATEWAY_VERSION}`,
       addr.port,
-      () => createGatewayPinoLogger(paths.logDir),
+      () => log,
     );
   }
   ipcOpts.lanServer = built.lanServer;

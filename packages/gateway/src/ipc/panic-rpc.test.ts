@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
 import { memVault } from "../../test/fixtures/data-test-helpers.ts";
 import { addApiToken } from "../clips/clip-token-store.ts";
+import { PairingWindowController } from "../clips/pairing-window.ts";
 import { DelegationStore } from "../engine/delegation-store.ts";
 import { NamespaceStore } from "../federation/namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
@@ -271,6 +272,20 @@ describe("panic wiring to the running services", () => {
     const r = await deps.run();
     expect(r.steps.find((x) => x.step === "lan_stop")?.outcome).toBe("nothing_to_do");
     expect(r.steps.find((x) => x.step === "chatops_stop")?.count).toBe(0);
+  });
+
+  test("the gateway's clip pairing window is shut by the run (I30)", async () => {
+    const s = sources();
+    const clipPairingController = new PairingWindowController({
+      nowMs: () => 1,
+      genCode: () => "1",
+    });
+    clipPairingController.open("clipper", ["clip"]);
+    const deps = panicRpcDepsFrom({ ...s.src, clipPairingController });
+    if (deps === undefined) throw new Error("deps expected");
+    await deps.run();
+    expect(clipPairingController.isOpen()).toBe(false);
+    expect(clipPairingController.confirm("1")).toBeNull();
   });
 
   test("no deps without an index, a latch or the policy store", () => {

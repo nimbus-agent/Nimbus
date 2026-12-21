@@ -31,7 +31,8 @@ export function freezePolicyAnchor(deps: {
 /**
  * `policy.freeze`: an owner WRITE, served only to a connection that declared `cli` or `ui` (I63;
  * `editor`, `mcp`, `http` and undeclared connections are refused before anything changes). Refused
- * over LAN by name (`ipc/lan-rpc.ts`), absent from the renderer allowlist and from HTTP. Kept out of
+ * over LAN with the whole `policy` namespace (`FORBIDDEN_OVER_LAN`, `ipc/lan-rpc.ts`), absent from
+ * the renderer allowlist and from HTTP. Kept out of
  * `policy-rpc.ts`'s handler map so the kind check, which needs the CONNECTION's kind, cannot be
  * bypassed by the kind-blind dispatcher there.
  */

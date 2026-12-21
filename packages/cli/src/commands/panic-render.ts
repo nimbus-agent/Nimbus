@@ -51,6 +51,8 @@ export type PanicResult = {
   steps: PanicStepRow[];
   counts: Record<PanicStepName, number>;
   peers: PanicPeer[];
+  /** This machine's identity fingerprint from BEFORE the run: the key its peers still trust. */
+  selfFingerprint: string | null;
   anyFailed: boolean;
   summaryAudited: boolean;
   restore: string[];
@@ -134,6 +136,7 @@ export function projectRun(v: unknown): PanicResult {
     steps: list(r["steps"]).map(projectStep),
     counts: projectCounts(r["counts"]),
     peers: projectPeers(r["peers"]),
+    selfFingerprint: typeof r["selfFingerprint"] === "string" ? r["selfFingerprint"] : null,
     // Anything but an explicit `false` reads as failed: the owner is never told "all done" by default.
     anyFailed: r["anyFailed"] !== false,
     summaryAudited: r["summaryAudited"] === true,
@@ -186,7 +189,7 @@ function notesSection(lines: readonly string[]): string[] {
 }
 
 const FREEZE_NOTE =
-  "If this machine is the org policy anchor, run `nimbus policy freeze` on every peer that pinned it.";
+  "This machine is the org policy anchor: after a run, run `nimbus policy freeze` on every peer that pinned it.";
 
 /** The card's own line: what another machine needs to stop trusting this one if it is lost. */
 function selfLines(fp: string | null): string[] {
@@ -229,6 +232,11 @@ export function renderRun(r: PanicResult): string {
   if (r.shareOldFingerprint !== undefined) {
     notes.push(
       `Tell the people you share with: a share signed with key ${r.shareOldFingerprint} after now is not yours.`,
+    );
+  }
+  if (r.selfFingerprint !== null) {
+    notes.push(
+      `This machine's old fingerprint (for \`nimbus team revoke-peer\` on your other machines): ${r.selfFingerprint}`,
     );
   }
   notes.push(...peerNotes(r.peers));

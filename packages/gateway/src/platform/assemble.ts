@@ -909,8 +909,7 @@ export async function assemblePlatformServices(
   // one missing link, not a new surface.
   //
   // Switching a profile still requires a gateway restart: NIMBUS_PROFILE is read at spawn
-  // (cli/src/lib/spawn-gateway.ts), so the switch takes effect on the next start. The CLI
-  // already prints that, and ProfilesPanel must say it too.
+  // (cli/src/lib/spawn-gateway.ts); the CLI already prints that, and ProfilesPanel must too.
   ipcOpts.profileManager = new ProfileManager(paths.configDir);
 
   const federationCfg = loadNimbusFederationFromConfigDir(paths.configDir);
@@ -926,6 +925,7 @@ export async function assemblePlatformServices(
     isConnectorAllowed,
     identityEnabled,
     identityBootRefHolder,
+    log: syncLogger,
   });
 
   // Web-clipper (Task 7): create the SINGLETON PairingWindowController once here and inject it into

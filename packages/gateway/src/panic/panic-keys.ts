@@ -6,7 +6,7 @@
  */
 import { rotateChannelSalt } from "../chatops/channel-salt.ts";
 import { rotateFederationIdentity } from "../federation/federation-identity.ts";
-import { rotateAnchorKeypair } from "../policy/anchor-keypair.ts";
+import { anchorPinIsOwnKey, rotateAnchorKeypair } from "../policy/anchor-keypair.ts";
 import type { PolicyGate } from "../policy/policy-gate.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
 import { rotateShareKeypair } from "../share/share-keypair.ts";
@@ -55,20 +55,24 @@ export interface SigningKeyDeps {
 /**
  * Step 8: rotate the share, toolgen and policy-anchor pairs, each independently, so one failing
  * never stops the others. `count` is the number of pairs that existed and were replaced (a pair
- * written where none was stored is not a rotation). The result is `failed`, with every error, if
- * any rotation failed; otherwise `done` if any pair rotated, else `nothing_to_do`.
- * `shareOldFingerprint` is set whenever the share rotation succeeded and an old public key existed.
+ * written where none was stored is not a rotation). The anchor pair always rotates when stored, but
+ * counts (and `anchorReported` is true) only when this machine governs itself: its pin was its own
+ * OLD anchor key (`anchorPinIsOwnKey`, read before the rotation, as the inventory reads it). The
+ * result is `failed`, with every error, if any rotation failed; otherwise `done` if any counted pair
+ * rotated, else `nothing_to_do`. `shareOldFingerprint` is set whenever the share rotation succeeded
+ * and an old public key existed.
  */
 export async function rotateSigningKeys(
   vault: NimbusVault,
   deps: SigningKeyDeps,
-): Promise<StepResult & { shareOldFingerprint?: string }> {
+): Promise<StepResult & { shareOldFingerprint?: string; anchorReported: boolean }> {
   const rotateShare = deps.rotate?.share ?? rotateShareKeypair;
   const rotateToolgen = deps.rotate?.toolgen ?? rotateToolgenKeypair;
   const rotateAnchor = deps.rotate?.anchor ?? rotateAnchorKeypair;
   const errors: string[] = [];
   let count = 0;
   let shareOldFingerprint: string | undefined;
+  let anchorReported = false;
 
   try {
     const { oldFingerprint } = await rotateShare(vault);
@@ -87,14 +91,17 @@ export async function rotateSigningKeys(
   }
 
   try {
+    const governsItself = await anchorPinIsOwnKey(vault, deps.store);
     const anchor = await rotateAnchor({
       vault,
       store: deps.store,
       gate: deps.gate,
       nowMs: deps.nowMs,
     });
-    if (anchor.outcome === "done") count++;
-    else if (anchor.outcome === "failed") {
+    if (anchor.outcome === "done" && governsItself) {
+      anchorReported = true;
+      count++;
+    } else if (anchor.outcome === "failed") {
       errors.push(`policy anchor key: ${anchor.error ?? "failed"}`);
     }
   } catch (e) {
@@ -102,6 +109,8 @@ export async function rotateSigningKeys(
   }
 
   const fp = shareOldFingerprint === undefined ? {} : { shareOldFingerprint };
-  if (errors.length > 0) return { outcome: "failed", count, error: errors.join("; "), ...fp };
-  return { outcome: count > 0 ? "done" : "nothing_to_do", count, ...fp };
+  if (errors.length > 0) {
+    return { outcome: "failed", count, error: errors.join("; "), anchorReported, ...fp };
+  }
+  return { outcome: count > 0 ? "done" : "nothing_to_do", count, anchorReported, ...fp };
 }

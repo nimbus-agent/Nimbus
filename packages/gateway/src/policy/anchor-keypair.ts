@@ -29,6 +29,19 @@ export async function ensureAnchorKeypair(
   return ensureVaultEd25519Keypair(vault, POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY);
 }
 
+/**
+ * Whether this machine governs itself as a policy anchor: its pinned anchor key is its OWN stored
+ * anchor public key. Read-only. `nimbus panic` reports an anchor rotation (plan and run alike) only
+ * then; a pair no peer here trusts rotates silently.
+ */
+export async function anchorPinIsOwnKey(
+  vault: NimbusVault,
+  store: Pick<PolicyStore, "loadAnchorPin">,
+): Promise<boolean> {
+  const pub = await vault.get(POLICY_SIGNING_PUBKEY);
+  return pub !== null && store.loadAnchorPin()?.pubkey === pub;
+}
+
 export interface RotateAnchorDeps {
   readonly vault: NimbusVault;
   readonly store: PolicyStore;

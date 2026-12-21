@@ -1,156 +1,16 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { memVault } from "../../test/fixtures/data-test-helpers.ts";
-import { ensureChannelSalt } from "../chatops/channel-salt.ts";
-import { addApiToken, loadApiTokens } from "../clips/clip-token-store.ts";
-import { DelegationStore } from "../engine/delegation-store.ts";
-import {
-  FEDERATION_IDENTITY_VAULT_KEY,
-  loadOrCreateFederationIdentity,
-} from "../federation/federation-identity.ts";
-import { NamespaceStore } from "../federation/namespace-store.ts";
-import { LocalIndex } from "../index/local-index.ts";
-import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
-import { PolicyStore } from "../policy/policy-store.ts";
-import { ensureShareKeypair } from "../share/share-keypair.ts";
-import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
-import { ensureToolgenKeypair } from "../toolgen/toolgen-keypair.ts";
+import { fixture, SECRET, seed } from "../../test/helpers/panic-fixture.ts";
+import { loadApiTokens } from "../clips/clip-token-store.ts";
+import { FEDERATION_IDENTITY_VAULT_KEY } from "../federation/federation-identity.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
-import { buildPanicInventory } from "./panic-inventory.ts";
-import { PanicLatch } from "./panic-latch.ts";
 import {
   IDENTITY_STILL_LIVE_NOTE,
   type PanicAudit,
   type PanicStep,
-  panicAuditFor,
   runPanic,
 } from "./panic-run.ts";
-import { buildPanicSteps, type PanicService, type PanicStepsDeps } from "./panic-steps.ts";
+import { buildPanicSteps, type PanicStepsDeps } from "./panic-steps.ts";
 import { PANIC_STEP_ORDER, type PanicStepName, type StepResult } from "./panic-types.ts";
-
-const SECRET = "s3cr3t-panic-run-sentinel-0xFEEDFACE";
-const BASELINE: LocalBaseline = {
-  retentionDays: 7,
-  hitlRequired: new Set(),
-  quorum: new Map(),
-  capabilitiesDisabled: new Set(),
-};
-
-type FakeService = { running: boolean; stops: number; fail: boolean; svc: PanicService };
-
-function fakeService(running: boolean): FakeService {
-  const s: FakeService = {
-    running,
-    stops: 0,
-    fail: false,
-    svc: {
-      running: () => s.running,
-      stop: async () => {
-        s.stops++;
-        if (s.fail) throw new Error("stop refused");
-        s.running = false;
-      },
-    },
-  };
-  return s;
-}
-
-function fixture(vault: NimbusVault = memVault()) {
-  const db = new Database(":memory:");
-  LocalIndex.ensureSchema(db);
-  const index = new LocalIndex(db);
-  const delegations = new DelegationStore(db);
-  const grants = new NamespaceStore(db);
-  const teamVaultGrants = new TeamVaultStore(db);
-  const store = new PolicyStore(db);
-  const gate = new PolicyGate(store, BASELINE);
-  const latch = new PanicLatch();
-  const lan = fakeService(false);
-  const chatops = fakeService(false);
-  let discoveryStops = 0;
-  const deps: PanicStepsDeps = {
-    vault,
-    latch,
-    lan: lan.svc,
-    chatops: chatops.svc,
-    discovery: {
-      stop: () => {
-        discoveryStops++;
-      },
-    },
-    delegations,
-    grants,
-    teamVaultGrants,
-    lanPeers: index,
-    policy: { store, gate },
-    now: () => 1_000,
-  };
-  const inventory = () =>
-    buildPanicInventory({
-      vault,
-      lanListening: () => lan.running,
-      chatopsRunning: () => chatops.running,
-      delegations,
-      grants,
-      teamVaultGrants,
-      lanPeers: index,
-      policy: store,
-    });
-  const audit = panicAuditFor(db);
-  const rows = () =>
-    db
-      .query<{ action_type: string; action_json: string }, []>(
-        `SELECT action_type, action_json FROM audit_log WHERE action_type LIKE 'panic.%' ORDER BY id`,
-      )
-      .all();
-  return {
-    vault,
-    db,
-    index,
-    delegations,
-    grants,
-    store,
-    latch,
-    lan,
-    chatops,
-    deps,
-    inventory,
-    audit,
-    rows,
-    discoveryStops: () => discoveryStops,
-  };
-}
-
-type Fixture = ReturnType<typeof fixture>;
-
-async function seed(f: Fixture): Promise<void> {
-  f.lan.running = true;
-  f.chatops.running = true;
-  await f.vault.set("http_api.deployment_token", SECRET);
-  await f.vault.set("identity.scim.bearer", `${SECRET}-scim`);
-  await addApiToken(f.vault, "clipper", `${SECRET}-clip`, ["clip"]);
-  await addApiToken(f.vault, "agent", `${SECRET}-agent`, ["clip"]);
-  await f.vault.set("github.pat", `${SECRET}-gh`);
-  await ensureChannelSalt(f.vault);
-  await loadOrCreateFederationIdentity(f.vault);
-  await ensureShareKeypair(f.vault);
-  await ensureToolgenKeypair(f.vault);
-  f.delegations.create({
-    delegatePeer: "peer:a",
-    scopeKind: "service",
-    scopeValue: "github",
-    expiresAt: Date.now() + 60_000,
-  });
-  f.grants.publish("eng", []);
-  f.grants.grant("eng", "peer:a", "viewer", false);
-  // A grant whose peer is no longer paired (Review Focus 5).
-  f.grants.grant("eng", "peer:gone", "viewer", false);
-  f.index.addLanPeer({
-    peerId: "peer:a",
-    peerPubkey: new Uint8Array(32).fill(3),
-    direction: "inbound",
-  });
-}
 
 async function allVaultValues(vault: NimbusVault): Promise<string[]> {
   const out: string[] = [];
@@ -366,7 +226,7 @@ describe("runPanic — the real steps", () => {
     expect(bareText).not.toContain("nimbus clip pair");
     expect(bareText).not.toMatch(/re-pair/i);
     expect(bareText).not.toContain("rotation list");
-    expect(bareText).toContain("Restart the gateway");
+    expect(bareText).toMatch(/restart the gateway/i);
   });
 
   test("no LAN server, discovery or ChatOps configured: those steps are nothing_to_do", async () => {

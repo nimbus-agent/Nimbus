@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { chmod, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
@@ -72,9 +72,16 @@ export interface PanicFiles {
   readonly resolve: (path: string) => string;
 }
 
+/**
+ * The card names every credential and peer: it is written owner-only (0600). `mode` applies only
+ * when the file is created, so a `--force` over an existing file sets it again.
+ */
 export const REAL_PANIC_FILES: PanicFiles = {
   exists: (p) => existsSync(p),
-  write: (p, text, force) => writeFile(p, text, { encoding: "utf8", flag: force ? "w" : "wx" }),
+  write: async (p, text, force) => {
+    await writeFile(p, text, { encoding: "utf8", flag: force ? "w" : "wx", mode: 0o600 });
+    if (force) await chmod(p, 0o600);
+  },
   resolve: (p) => resolve(p),
 };
 

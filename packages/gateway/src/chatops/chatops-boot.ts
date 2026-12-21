@@ -16,6 +16,7 @@ import { EXTERNAL_AGENT_NAMES } from "../ipc/agents-rpc.ts";
 import type { ChatopsRpcCtx } from "../ipc/chatops-rpc.ts";
 import { ConsentDisconnectedError } from "../ipc/consent.ts";
 import type { TeamsEventsSurface } from "../ipc/http-write-routes.ts";
+import { PANIC_LATCHED } from "../panic/panic-latch.ts";
 import { resolveChannelBinding, resolveOwner } from "../policy/chatops-policy.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { isHitlRequiredByPolicy } from "../policy/quorum-override.ts";
@@ -137,9 +138,8 @@ export interface ChatopsBootDeps extends Pick<ChatopsServiceDeps, "panicLatch"> 
   /**
    * I29 egress ledger: appends one row before every connector dispatch. This executor is
    * dispatch-capable (it reaches real connector actions via `deps.dispatcher`), so the sink is
-   * REQUIRED — production wires a real one (`platform/assemble.ts`); a caller that wants to opt
-   * out (e.g. a test) must pass `NULL_EGRESS_SINK` explicitly so that choice is visible at the
-   * call site instead of silently defaulted.
+   * REQUIRED — production wires a real one (`platform/assemble.ts`); a test opting out passes
+   * `NULL_EGRESS_SINK` explicitly, so the choice is visible at the call site.
    */
   readonly egressSink: EgressSink;
   /** Bot Framework JWT validator (I18 verifier, aud === teamsBotAppId). Absent → the Teams
@@ -148,11 +148,8 @@ export interface ChatopsBootDeps extends Pick<ChatopsServiceDeps, "panicLatch"> 
   readonly log: (msg: string) => void;
   /**
    * Design §13.1: a failed egress-ledger append on an outbound post must be LOUD in the gateway
-   * log at `error` — nothing can be posted in-channel to say so (that would itself be an
-   * unledgerable post), and no `degraded` marker either (that is itself a row). Structured so the
-   * underlying `Error` survives intact (see #1393 — a bare string interpolation is exactly the
-   * "err":{} bug that fix closed). Optional so a caller that only cares about `log` need not
-   * change; falls back to it (at a lower apparent severity) when absent.
+   * log at `error` — nothing can be posted in-channel to say so, and no `degraded` marker (both
+   * would be rows). Structured so the `Error` survives intact (#1393). Optional: falls back to `log`.
    */
   readonly logError?: (fields: Readonly<Record<string, unknown>>, msg: string) => void;
   readonly nowMs?: () => number;
@@ -181,9 +178,8 @@ export interface ChatopsBoot {
    * Late-bind the `agents.*` invoker (`buildChatopsAgentInvoker`): `ChatopsBootDeps` does not
    * carry the `LocalIndex`/`configDir`/`selfIdentity`/`SynthesisRouter` deps that invoker needs,
    * so `platform/assemble.ts`'s `bootChatopsAgentInvoker` wires it right after this boot
-   * function returns — inside `assemblePlatformServices`, not (as it used to be) after it, in
-   * `gateway-main.ts`. That move is FIX 1 of the whole-branch review: the old post-assembly call
-   * site had no federation-identity field to read at all, so `selfIdentity` was always omitted.
+   * function returns, inside `assemblePlatformServices` (not after it, in `gateway-main.ts`,
+   * where there was no federation-identity field to read, so `selfIdentity` was always omitted).
    * Unbound, `runAgent` falls back to a fail-closed stub (same shape as the pre-bind `askEngine`).
    */
   bindAgentInvoker(fn: ChatopsAgentInvoker): void;
@@ -195,10 +191,9 @@ export interface ChatopsBoot {
    */
   replyTo(target: ReplyTarget, text: string): Promise<void>;
   /**
-   * The on-call pushed brief's headline (oncall-push PR 2). Posts to every policy `notify` channel
-   * of `namespace` through `posts.pushedBrief` (ledgered `chatops.pushedBrief`, I29) and resolves to
-   * the number of channels posted to, 0 when the namespace has none. The destination is
-   * server-derived (I23): the caller names a namespace from its own config, never a channel.
+   * The on-call pushed brief's headline: posts to every policy `notify` channel of `namespace`
+   * through `posts.pushedBrief` (ledgered, I29); resolves to the channel count (0 when none). The
+   * destination is server-derived (I23): the caller names a namespace, never a channel.
    */
   postPushedBrief(namespace: string, text: string): Promise<number>;
   /**
@@ -310,7 +305,8 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
 
   // I29 `chatops` class: every outbound post is ledgered before it leaves the machine. The raw
   // connector post is passed INLINE, never bound to a name — an unwrapped post in scope would be
-  // a bypass waiting for the next consumer to reach for it (static D17 extension).
+  // a bypass waiting for the next consumer to reach for it (static D17 extension). I23: the panic
+  // latch gates every post (and the modal open below) here, the one path they all share.
   const channelSalt = await ensureChannelSalt(deps.vault);
   const posts = buildLedgeredChatPosts(
     deps.db,
@@ -318,13 +314,16 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
       teamsServiceUrlByConversation.get(conversationId),
     ),
     channelSalt,
+    Date.now,
+    deps.panicLatch,
   );
   // I29: the typed-confirmation modal open is ledgered (`chatops.confirmModal`) before it leaves.
-  // The raw `views.open` call is passed INLINE, never bound to a name (static D17).
   const confirmModal = buildLedgeredConfirmModal(
     deps.db,
-    buildConnectorViewsOpen(runTool),
+    buildConnectorViewsOpen(runTool), // raw `views.open` INLINE, never bound to a name (D17)
     channelSalt,
+    Date.now,
+    deps.panicLatch,
   );
 
   // Shared by both operational (non-HITL) reply dispatchers below -- I23 names
@@ -639,16 +638,17 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
    * `buildLedgeredChatPosts` appends before it ever calls the raw post — so containing this here
    * loses nothing that was going to be said in-channel; it only stops an unhandled rejection from
    * reaching `platform/exit-diagnostics.ts`'s `unhandledRejection` handler and exiting the process
-   * (traced: `ReplyDispatcher.send` → `IntentRouter.handle` → here → `ChatopsService`'s
-   * `t.onMessage` callback → `SlackSocketAdapter`'s `void this.onFrame(...)` → `host.exit(1)`).
+   * (`ReplyDispatcher.send` → `IntentRouter.handle` → here → `ChatopsService` → `host.exit(1)`).
    * ONLY `EgressAppendFailedError` is caught — every other error (a bad command parse, a connector
-   * failure, a bug) still propagates and still crashes loudly, which is correct: this seam
-   * contains one named, anticipated failure mode, not errors in general.
+   * failure, a bug) still propagates and still crashes loudly: this seam contains named,
+   * anticipated failures only (that one and a `panic_latched` refusal), not errors in general.
    */
   const handleMessage = async (msg: ChatMessage): Promise<void> => {
     try {
       await handleMessageInner(msg);
     } catch (err) {
+      // I23: a reply the panic latch refused (a message in flight when panic ran) sent nothing.
+      if (err instanceof Error && err.message === PANIC_LATCHED) return;
       if (!(err instanceof EgressAppendFailedError)) throw err;
       const postKind = err.context?.["chatopsPostKind"];
       const channelId = err.context?.["chatopsChannelId"] ?? msg.channelId;

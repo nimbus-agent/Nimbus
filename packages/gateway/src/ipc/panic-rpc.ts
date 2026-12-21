@@ -1,3 +1,4 @@
+import type { PairingWindowController } from "../clips/pairing-window.ts";
 import { DelegationStore } from "../engine/delegation-store.ts";
 import type { DiscoveryProvider } from "../federation/discovery.ts";
 import { NamespaceStore } from "../federation/namespace-store.ts";
@@ -56,6 +57,8 @@ export interface PanicSources {
   readonly lanServer?: Pick<LanServer, "listenAddr" | "stop"> | undefined;
   readonly federationDiscovery?: Pick<DiscoveryProvider, "stop"> | undefined;
   readonly chatopsRpcCtx?: Pick<ChatopsRpcCtx, "isRunning" | "stop"> | undefined;
+  /** The web-clipper pairing window (I30), shut by the `http_bearers` step. */
+  readonly clipPairingController?: Pick<PairingWindowController, "cancel"> | undefined;
 }
 
 /**
@@ -103,6 +106,9 @@ export function panicRpcDepsFrom(src: PanicSources): PanicRpcDeps | undefined {
         ...(lan === undefined ? {} : { lan }),
         ...(src.federationDiscovery === undefined ? {} : { discovery: src.federationDiscovery }),
         ...(chatopsSvc === undefined ? {} : { chatops: chatopsSvc }),
+        ...(src.clipPairingController === undefined
+          ? {}
+          : { clipPairing: src.clipPairingController }),
         delegations,
         grants,
         teamVaultGrants,

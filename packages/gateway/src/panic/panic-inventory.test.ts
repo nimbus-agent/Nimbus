@@ -125,6 +125,9 @@ describe("buildPanicInventory — counts", () => {
     await f.vault.set(TOOLGEN_SIGNING_PRIVKEY, "priv");
     await f.vault.set(TOOLGEN_SIGNING_PUBKEY, "pub");
     await f.vault.set(POLICY_SIGNING_PRIVKEY, "priv");
+    // The anchor pair counts only when this machine governs itself (its pin is its own key).
+    await f.vault.set(POLICY_SIGNING_PUBKEY, "anchor-pub");
+    f.policy.pinAnchorPubkey("anchor-pub", "manual", now);
 
     const inv = await buildPanicInventory(f.deps);
     expect(inv.counts).toEqual({
@@ -194,10 +197,13 @@ describe("buildPanicInventory — peers and anchor", () => {
     ]);
   });
 
-  test("policyAnchor is true when an anchor is pinned", async () => {
+  test("policyAnchor is true only when this machine's pin is its own anchor key", async () => {
     const f = fixture();
     expect((await buildPanicInventory(f.deps)).policyAnchor).toBe(false);
     f.policy.pinAnchorPubkey("pub", "manual", Date.now());
+    // Pinned to another anchor's key: this machine does not govern itself.
+    expect((await buildPanicInventory(f.deps)).policyAnchor).toBe(false);
+    await f.vault.set(POLICY_SIGNING_PUBKEY, "pub");
     expect((await buildPanicInventory(f.deps)).policyAnchor).toBe(true);
   });
 });
