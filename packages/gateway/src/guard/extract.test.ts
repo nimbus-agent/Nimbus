@@ -213,3 +213,40 @@ describe("extractTextRuns", () => {
     expect(text.slice(runs[0]?.start, runs[0]?.end)).toBe("Hi, there! a b c d e f");
   });
 });
+
+describe("extractIdentifiers on hostile input", () => {
+  test("emails match what the original pattern matched, on adversarial strings", () => {
+    const old = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+    const alphabet = ["a", "B", "1", ".", "-", "@", "@", "x", " ", "<"];
+    let seed = 12345;
+    const rnd = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let t = 0; t < 3000; t++) {
+      let text = "";
+      for (let k = rnd(24); k > 0; k--) text += alphabet[rnd(alphabet.length)];
+      const expected = [...text.matchAll(old)].map((m) => [m.index, m[0].toLowerCase()]);
+      const got = ofKind(text, "email").map((c) => [c.start, c.norm]);
+      expect(got).toEqual(expected);
+    }
+  });
+
+  test("long pathological input returns quickly", () => {
+    const inputs = [
+      "a.".repeat(25_000),
+      `${"a".repeat(50_000)}@${"b.".repeat(25_000)}`,
+      "a@".repeat(25_000),
+      "1 ".repeat(25_000),
+      "Ab-".repeat(17_000),
+      "(1)-".repeat(12_000),
+      "!".repeat(50_000),
+    ];
+    const t0 = performance.now();
+    for (const text of inputs) {
+      extractIdentifiers(text);
+      extractNameFields([text]);
+    }
+    expect(performance.now() - t0).toBeLessThan(3000);
+  });
+});

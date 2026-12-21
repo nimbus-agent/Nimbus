@@ -10,7 +10,11 @@ export interface Candidate {
   end: number;
 }
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// Email: a hand-written scanner (a regex with adjacent overlapping quantifiers backtracks super-linearly on
+// long untrusted input). It finds the same matches as /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g.
+const EMAIL_LOCAL_RE = /[A-Za-z0-9._%+-]/;
+const EMAIL_DOMAIN_RE = /[A-Za-z0-9.-]/;
+const ASCII_LETTER_RE = /[A-Za-z]/;
 // A run of digits and separators with an optional leading `+`, `(` or `(+` (so "(+1)415-555-0100" is sliced
 // from its opening parenthesis, not from inside it).
 // Digit groups joined by AT MOST ONE separator (a space, `.`, `-`, or a parenthesis with an optional neighbour).
@@ -21,7 +25,7 @@ const PHONE_RUN_RE = /(?:\(?\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/g;
 const NAME_WORD_RE =
   /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}]|['\u2019\u2011\u2013-][\p{L}\p{M}]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
 const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
-const EDGE_PUNCT_RE = /^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu;
+const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
 const nfcLower = (s: string): string => s.toLowerCase().normalize("NFC");
 const PHONE_MIN_DIGITS = 9;
 const PHONE_MAX_DIGITS = 15;
@@ -32,15 +36,38 @@ interface Span {
   end: number;
 }
 
+/** Index just past the run of characters at `from` onward that satisfy `re` (code units; the classes are ASCII). */
+function runEnd(text: string, from: number, re: RegExp): number {
+  let i = from;
+  while (i < text.length && re.test(text.charAt(i))) i++;
+  return i;
+}
+
+/** End of the email whose `@` is at `at` and whose domain starts at `at + 1`, or -1 when no domain fits. */
+function emailEnd(text: string, at: number): number {
+  const domainEnd = runEnd(text, at + 1, EMAIL_DOMAIN_RE);
+  // The last dot (leaving at least one domain character before it) followed by at least two letters.
+  for (let dot = domainEnd - 1; dot > at + 1; dot--) {
+    if (text.charAt(dot) !== ".") continue;
+    const tldEnd = runEnd(text, dot + 1, ASCII_LETTER_RE);
+    if (tldEnd - (dot + 1) >= 2) return tldEnd;
+  }
+  return -1;
+}
+
 function emailCandidates(text: string): Candidate[] {
   const out: Candidate[] = [];
-  for (const m of text.matchAll(EMAIL_RE)) {
-    out.push({
-      kind: "email",
-      norm: m[0].toLowerCase(),
-      start: m.index,
-      end: m.index + m[0].length,
-    });
+  let from = 0;
+  for (let at = text.indexOf("@", from); at !== -1; at = text.indexOf("@", from)) {
+    let start = at;
+    while (start > from && EMAIL_LOCAL_RE.test(text.charAt(start - 1))) start--;
+    const end = start === at ? -1 : emailEnd(text, at);
+    if (end === -1) {
+      from = at + 1;
+      continue;
+    }
+    out.push({ kind: "email", norm: text.slice(start, end).toLowerCase(), start, end });
+    from = end;
   }
   return out;
 }
@@ -147,6 +174,16 @@ export function extractIdentifiers(text: string): Candidate[] {
   return [...emails, ...phoneCandidates(text, emails), ...nameCandidates(text, emails)];
 }
 
+/** `s` without leading and trailing characters that are not letters, digits or marks. */
+function stripEdgePunct(s: string): string {
+  const chars = Array.from(s);
+  let a = 0;
+  let b = chars.length;
+  while (a < b && !WORD_CHAR_RE.test(chars[a] ?? "")) a++;
+  while (b > a && !WORD_CHAR_RE.test(chars[b - 1] ?? "")) b--;
+  return chars.slice(a, b).join("");
+}
+
 interface NameWord extends Span {
   text: string;
 }
@@ -156,14 +193,14 @@ function nameFieldWords(value: string): NameWord[] {
   const words: NameWord[] = [];
   for (const m of value.matchAll(/\S+/g)) {
     const lead = /^[^\p{L}\p{N}\p{M}]*/u.exec(m[0])?.[0].length ?? 0;
-    const text = m[0].replaceAll(EDGE_PUNCT_RE, "");
+    const text = stripEdgePunct(m[0]);
     if (text === "") continue;
     words.push({ text, start: m.index + lead, end: m.index + lead + text.length });
   }
   return words;
 }
 
-/** Names from known name fields (2–3 words, any capitalization). */
+/** Names from known name fields (2â€“3 words, any capitalization). */
 export function extractNameFields(values: readonly string[]): Candidate[] {
   const out: Candidate[] = [];
   for (const value of values) {
