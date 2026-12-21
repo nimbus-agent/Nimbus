@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
 import { defaultRunGitConfigUserEmail } from "../agents/_lib/self-person.ts";
 import { loadNimbusGuardFromConfigDir } from "../config/nimbus-toml.ts";
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { type GuardContext, rememberGuardOwnInputs, setGuardContext } from "./guard-context.ts";
 import {
   abortActiveGuardRebuild,
@@ -10,12 +11,31 @@ import {
   rebuildGuardFingerprints,
   tryBeginGuardRebuild,
 } from "./guard-rebuild.ts";
+import { ensureGuardSalt } from "./guard-salt.ts";
 import { loadOwnDomains } from "./own-domains.ts";
 
 /** How long the boot waits for a rebuild before it opens the IPC server and finishes in the background. */
 export const GUARD_BOOT_REBUILD_BUDGET_MS = 20_000;
 
 type BootLog = Pick<Logger, "info" | "error">;
+
+/**
+ * The boot's one entry: resolves the fingerprint salt from the Vault (`ensureGuardSalt`), then
+ * `bootGuardContext`. Call it only AFTER the index is open, so a newer index is refused before the
+ * guard writes anything, the Vault included. A failed salt write throws and stops boot (fail-closed,
+ * like `ensureChannelSalt`); no context is set then.
+ */
+export async function bootGuard(
+  db: Database,
+  vault: NimbusVault,
+  configDir: string,
+  sidecarStops: Array<() => void>,
+  log?: BootLog,
+): Promise<Uint8Array> {
+  const salt = await ensureGuardSalt(vault);
+  await bootGuardContext(db, configDir, salt, sidecarStops, log);
+  return salt;
+}
 
 /**
  * Sets the guard context once the salt and the index exist; call before anything can write an item.
@@ -30,10 +50,16 @@ export async function bootGuardContext(
   salt: Uint8Array,
   sidecarStops: Array<() => void> = [],
   log?: Pick<Logger, "info" | "error">,
-  tuning: { budgetMs?: number; batchSize?: number; sliceMs?: number } = {},
+  tuning: {
+    budgetMs?: number;
+    batchSize?: number;
+    sliceMs?: number;
+    /** The owner's `git config user.email`; tests inject it instead of running git. */
+    readGitEmail?: () => Promise<string | null>;
+  } = {},
 ): Promise<void> {
   const configured = loadNimbusGuardFromConfigDir(configDir).ownDomains;
-  const git = (await defaultRunGitConfigUserEmail())?.trim();
+  const git = (await (tuning.readGitEmail ?? defaultRunGitConfigUserEmail)())?.trim();
   const gitEmail = git === undefined || git === "" ? null : git;
   rememberGuardOwnInputs(configured, gitEmail);
   const ctx = { salt, own: loadOwnDomains(db, configured, gitEmail) };

@@ -1449,7 +1449,7 @@ Why the shape: there is NO foreign key to `item` (an upstream deletion must not 
 
 ## V119 — the customer-data guard tables (Phase 12 Wave 5, slice 1, 2026-12-21)
 
-Authoritative source: `packages/gateway/src/index/guard-v119-sql.ts` (`simpleStep(118, 119, …)` in `index/migrations/steps-v114-plus.ts`). The per-install fingerprint salt is a Vault item, `guard.fingerprint.salt` (`guard/guard-salt.ts`, `ensureGuardSalt`, resolved with the boot Vault and held as `PlatformServices.guardSalt`).
+Authoritative source: `packages/gateway/src/index/guard-v119-sql.ts` (`simpleStep(118, 119, …)` in `index/migrations/steps-v114-plus.ts`). The per-install fingerprint salt is a Vault item, `guard.fingerprint.salt` (`guard/guard-salt.ts`, `ensureGuardSalt`, resolved by `bootGuard` after the index is opened, so a newer index is refused first, and held as `PlatformServices.guardSalt`).
 
 - `guard_fp(hash BLOB, kind TEXT CHECK (kind IN ('email','phone','name','text')), item_id TEXT, PRIMARY KEY (hash, kind, item_id)) WITHOUT ROWID` plus `guard_fp_item(item_id)`: salted fingerprints of customer data found in an item, never the value. Every email, phone and name; text runs only as their winnowed subset (window 4, `guard/winnow.ts`).
 - `guard_common(hash BLOB PRIMARY KEY)`: fingerprints too common to mean anything.

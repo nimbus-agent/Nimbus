@@ -108,7 +108,7 @@ import { freshenTrustFeed } from "../extensions/trust/trust-freshen.ts";
 import { verifyExtensionsBestEffort } from "../extensions/verify-extensions.ts";
 import { checkFleetJob } from "../fleet/fleet-job-check.ts";
 import { createGlossaryLlm } from "../glossary/glossary-llm-adapter.ts";
-import { bootGuardContext } from "../guard/guard-boot.ts";
+import { bootGuard } from "../guard/guard-boot.ts";
 import type { IacDriftRunner } from "../iac-drift/drift-runner.ts";
 import type { buildIdentityBoot } from "../identity/identity-boot.ts";
 import { startIncidentRetention } from "../incident/incident-retention.ts";
@@ -321,17 +321,17 @@ export async function assemblePlatformServices(
   );
   // A skipped pack is never fatal; it is reported here, in `diag.snapshot` and `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
-  const { vault, vaultLedger, guardSalt } = await createBootVault(paths, customVault, syncLogger);
+  const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
   // Load-bearing on Windows: this constructs the runner, which probes the helper via `--check-caps`
   // (a throwaway AppContainer profile) BEFORE `reapAppContainersAtBoot` below; if the probe's delete
   // fails, that reaper cleans the profile up on this same boot.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
-  await bootGuardContext(db, paths.configDir, guardSalt, sidecarStops, syncLogger); // before anything can index an item
-  // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
-  // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
-  // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
+  // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
+  const guardSalt = await bootGuard(db, vault, paths.configDir, sidecarStops, syncLogger);
+  // I29: record what THIS binary observes before any egress (no covering marker: `proveWindow`
+  // says `indeterminate`, not a false zero). Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
   // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
   await migrateToPerServiceOAuthKeys(vault);

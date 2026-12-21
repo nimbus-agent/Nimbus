@@ -5,7 +5,6 @@ import {
   type TeamCredentialConnector,
 } from "../../config/nimbus-toml-connectors.ts";
 import { transitionHealth } from "../../connectors/health.ts";
-import { ensureGuardSalt } from "../../guard/guard-salt.ts";
 import {
   CredentialUnreadableError,
   probeConnectorConfigured,
@@ -27,18 +26,16 @@ import type { PlatformPaths } from "../paths.ts";
 
 /**
  * The platform vault (or the caller's), wrapped so an item another Nimbus build owns reads as
- * absent, plus the run's ledger of such keys and the customer-data guard's fingerprint salt. A demo
- * root still gets its in-process vault (I41).
+ * absent, plus the run's ledger of such keys. A demo root still gets its in-process vault (I41).
  */
 export async function createBootVault(
   paths: PlatformPaths,
   customVault: NimbusVault | undefined,
   log: { info(msg: string): void },
-): Promise<{ vault: NimbusVault; vaultLedger: UnreadableVaultLedger; guardSalt: Uint8Array }> {
+): Promise<{ vault: NimbusVault; vaultLedger: UnreadableVaultLedger }> {
   const vaultLedger = createUnreadableLedger();
   const inner = customVault ?? (await createNimbusVault(paths));
-  const vault = createRecoveringVault(inner, vaultLedger, log);
-  return { vault, vaultLedger, guardSalt: await ensureGuardSalt(vault) };
+  return { vault: createRecoveringVault(inner, vaultLedger, log), vaultLedger };
 }
 
 export interface VaultRecoverySweepDeps {
