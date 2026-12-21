@@ -14,6 +14,7 @@ import { preflightConsent } from "../../../federation/preflight-consent-broker.t
 import { appendPreflightAudit, defaultRunCommand } from "../../../federation/preflight-gate.ts";
 import { writeScimBearer } from "../../../identity/identity-vault.ts";
 import { isOperatorValid } from "../../../identity/verifier.ts";
+import { excellenceCarriesSecurity } from "../../_lib/excellence-security-caller.ts";
 import { AgentsRpcError, dispatchAgentsRpc } from "../../agents-rpc.ts";
 import { AuditRpcError, dispatchAuditRpc } from "../../audit-rpc.ts";
 import { dispatchFederationRpc, FederationRpcError } from "../../federation-rpc.ts";
@@ -90,6 +91,9 @@ export async function tryDispatchAgentsRpc(
   }
   try {
     const db = ctx.options.localIndex.getDatabase();
+    const caller = { clientId, kind: ctx.getClientKind(clientId) };
+    // An excellence brief with a filled security lane (owner caller, X1) is unicast (X1b) and local-only (X2).
+    const ownerSecurity = excellenceCarriesSecurity(method, caller);
     // The SAME factory `agent-runs/agent-http-invoke.ts` calls for the HTTP path — see its doc
     // comment for why that makes a socket brief and an HTTP brief the same answer to the same
     // question, under every `[agents].synthesis` mode.
@@ -98,12 +102,13 @@ export async function tryDispatchAgentsRpc(
       db,
       router: ctx.options.llmRegistry?.llmRouter,
       method,
+      localOnly: ownerSecurity,
     });
     const out = await dispatchAgentsRpc(method, params, {
       db,
       notify: (m, p) => {
         const payload = p as Record<string, unknown>;
-        if (UNICAST_AGENT_METHODS.has(method)) {
+        if (UNICAST_AGENT_METHODS.has(method) || ownerSecurity) {
           // Fail closed: a context with no per-client send DROPS the brief, never broadcasts it.
           ctx.notifyClient?.(clientId, m, payload);
           return;
@@ -115,8 +120,9 @@ export async function tryDispatchAgentsRpc(
       ...(ctx.options.federationIdentity === undefined
         ? {}
         : { selfIdentity: ctx.options.federationIdentity }),
-      caller: { clientId, kind: ctx.getClientKind(clientId) },
+      caller,
       ...(runner === undefined ? {} : { runner }),
+      runnerLocalOnly: ownerSecurity,
       ...(ctx.options.agentLatencyRecorder === undefined
         ? {}
         : { agentLatencyRecorder: ctx.options.agentLatencyRecorder }),

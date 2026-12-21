@@ -18,6 +18,7 @@ const EXCELLENCE: ExcellenceBrief = {
   dora: { ok: true, value: [] },
   flags: { ok: true, value: { kind: "unbound" } },
   incidents: { ok: false, reason: "no incident data" },
+  security: { ok: true, value: [{ id: "pay", kind: "no_scanner_data" }] },
 };
 
 export const SECURITY_LINE: SecurityFindingLine = {

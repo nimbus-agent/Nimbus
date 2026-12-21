@@ -23,7 +23,9 @@ const USAGE =
   "  --team       the services an owner (@handle, e-mail or Backstage ref) owns\n" +
   "  --since      the window, in whole days, e.g. 30d (default: 30d; 1d..90d)\n" +
   "  --format     markdown (default) | slack | plain\n" +
-  "  --json       print structured findings instead of the brief";
+  "  --json       print structured findings instead of the brief\n" +
+  "The Security section (open critical/high findings per service) is filled only here, in the\n" +
+  "local CLI; HTTP, MCP and ChatOps callers get the brief with that section withheld.";
 
 export type ExcellenceCliArgs = {
   service: string | undefined;
@@ -57,8 +59,12 @@ export function parseExcellenceArgs(args: string[]): ExcellenceCliArgs {
 
 export type ExcellenceFetchParams = { windowDays: number; service?: string; team?: string };
 
+/**
+ * Declares the connection `cli` before `agents.excellence`: the gateway fills the Security section
+ * only for a local owner caller, and an undeclared connection is `unknown` (the section withheld).
+ */
 export function fetchExcellenceBrief(params: ExcellenceFetchParams) {
-  return fetchAgentBrief("excellence", params, isExcellenceBriefLike);
+  return fetchAgentBrief("excellence", params, isExcellenceBriefLike, { declareCli: true });
 }
 
 /** Testability seam (no `mock.module`). */

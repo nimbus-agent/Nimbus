@@ -253,6 +253,12 @@ be measured, the brief says why instead of printing 0. The metrics read only
 the services you declare in `nimbus.toml`; a service known only from a catalog
 is listed with its owners.
 
+In the terminal, a **Security** section adds each service's open critical and
+high findings (deduplicated across scanners) and its oldest open critical. A
+service with no scanner data says so instead of showing 0. The section is
+shown only to your local CLI: over HTTP, MCP or a chat integration it says the
+counts are withheld, and no finding is read.
+
 ## `nimbus security [<target>]`
 
 Answers *what is open and exploitable, and who owns it?* — ranks the open

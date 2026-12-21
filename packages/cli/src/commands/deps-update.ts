@@ -99,5 +99,7 @@ export async function runDepsUpdateCli(args: readonly string[]): Promise<void> {
     callParams: depsUpdateParams(parsed),
     guard: isDepsUpdateBriefLike,
     json: parsed.json,
+    // `agents.depsUpdate` serves only a `cli`/`ui` connection, so the brief connection declares itself first.
+    declareCli: true,
   });
 }

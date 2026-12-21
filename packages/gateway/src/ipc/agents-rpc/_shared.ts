@@ -22,6 +22,12 @@ export class AgentsRpcError extends Error {
 export type AgentsRpcContext = {
   db: Database;
   runner?: SynthesisRunner;
+  /**
+   * True when `runner` was built `localOnly` (no remote model). Set by the socket dispatcher for an
+   * owner-caller `agents.excellence` brief; the excellence handler fills the security lane only when
+   * there is no runner or this is true (Phase 12 slice 9, X2).
+   */
+  runnerLocalOnly?: boolean;
   notify: (method: string, params: unknown) => void;
   configDir?: string;
   index?: LocalIndex;
