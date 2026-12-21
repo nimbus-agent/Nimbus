@@ -243,6 +243,10 @@ export class SlackSocketAdapter implements ChatTransport {
     const generation = this.generation;
     const { url } = await this.deps.openSocket();
     if (this.stopped || generation !== this.generation) return;
+    // An explicit start() racing a timer-driven connect must not leak the earlier socket.
+    const previous = this.socket;
+    this.socket = undefined;
+    previous?.close();
     const socket = this.deps.socketFactory(url);
     this.socket = socket;
     this.attempt = 0;
@@ -253,14 +257,22 @@ export class SlackSocketAdapter implements ChatTransport {
       // A close from a socket that is no longer the current one (replaced or stopped) is stale.
       if (this.socket !== socket) return;
       this.socket = undefined;
-      if (this.stopped) return;
-      const delay = computeBackoffMs(this.attempt++);
-      const schedule = this.deps.scheduleReconnect ?? defaultScheduleReconnect;
-      this.cancelPendingReconnect();
-      this.cancelReconnect = schedule(delay, () => {
-        this.cancelReconnect = undefined;
-        if (this.stopped) return;
-        void this.connect();
+      if (!this.stopped) this.scheduleNext();
+    });
+  }
+
+  /** Schedule the next reconnect attempt with backoff; a failed attempt reschedules itself. */
+  private scheduleNext(): void {
+    const generation = this.generation;
+    const delay = computeBackoffMs(this.attempt++);
+    const schedule = this.deps.scheduleReconnect ?? defaultScheduleReconnect;
+    this.cancelPendingReconnect();
+    this.cancelReconnect = schedule(delay, () => {
+      this.cancelReconnect = undefined;
+      if (this.stopped || generation !== this.generation) return;
+      this.connect().catch(() => {
+        // openSocket failed: no socket means no onClose, so retry here unless stopped meanwhile.
+        if (!this.stopped && generation === this.generation) this.scheduleNext();
       });
     });
   }

@@ -609,13 +609,13 @@ describe("slack transport wiring", () => {
       }),
     );
     await boot.service.start();
-    expect(opens).toBe(1);
     sockets[0]?.fireClose();
+    expect(scheduled).toHaveLength(1);
     expect(scheduled[0]?.ms).toBeGreaterThan(0);
     scheduled[0]?.fn();
-    // The reconnect is asynchronous: wait for the replacement socket by condition, not by hops.
     await until(() => sockets.length === 2);
     expect(opens).toBe(2);
+    expect(sockets).toHaveLength(2);
     await boot.stop();
   });
 
