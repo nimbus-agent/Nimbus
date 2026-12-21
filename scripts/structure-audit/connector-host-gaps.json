@@ -141,6 +141,18 @@
       "host": "docs.github.com",
       "kind": "not called",
       "reason": "Connectors 0.8.0: documentation links in the github_pr_merge tool description and a code comment on github_commit_get, never fetched."
+    },
+    {
+      "connector": "gcp",
+      "host": "googleapis.com",
+      "kind": "not called",
+      "reason": "Connectors 0.30.0: the universe_domain a service-account key file must name (google-api.ts refuses any other), compared and never fetched."
+    },
+    {
+      "connector": "gcp",
+      "host": "www.googleapis.com",
+      "kind": "not called",
+      "reason": "Connectors 0.30.0: the OAuth scope string https://www.googleapis.com/auth/cloud-platform the key-file token request asks for (google-api.ts), never fetched."
     }
   ],
   "knownUnreachable": [
@@ -387,19 +399,23 @@
       }
     },
     "gcp": {
-      "reaches": "gcloud run to run.googleapis.com and <region>-run.googleapis.com; gcloud container to container.googleapis.com; oauth2.googleapis.com; kubectl to a GKE endpoint.",
-      "decision": "run, container and serviceusage added to the fixed list, and the stored region's Cloud Run host at spawn. A Cloud Run call naming another region, or any call with no stored region, is a Linux wildcard (*-run.googleapis.com); macOS enforces only ports, so 443 reaches it there. Cloud Run's reference says v1 requires locational endpoints; gcloud is not installed here, so no live run confirmed the exact hosts. serviceusage rests on recalled gcloud run deploy behaviour, not on a source read here. Workload-identity credentials would also need sts.googleapis.com, not declared. The GKE endpoint is in knownUnreachable. Connectors 0.8.0 (D-X PR1): gcp_gke_workload_get runs gcloud container clusters get-credentials into a private kubeconfig and then kubectl get deployment, the same GKE endpoint kubectl rollout uses (knownUnreachable); no new host.",
+      "reaches": "gcloud run to run.googleapis.com and <region>-run.googleapis.com; gcloud container to container.googleapis.com; oauth2.googleapis.com; kubectl to a GKE endpoint. Connectors 0.30.0: the cost tools call bigquery.googleapis.com, billingbudgets.googleapis.com and recommender.googleapis.com over HTTPS, with a token from oauth2.googleapis.com or from gcloud config config-helper.",
+      "decision": "run, container and serviceusage added to the fixed list, and the stored region's Cloud Run host at spawn. A Cloud Run call naming another region, or any call with no stored region, is a Linux wildcard (*-run.googleapis.com); macOS enforces only ports, so 443 reaches it there. Cloud Run's reference says v1 requires locational endpoints; gcloud is not installed here, so no live run confirmed the exact hosts. serviceusage rests on recalled gcloud run deploy behaviour, not on a source read here. Workload-identity credentials would also need sts.googleapis.com, not declared. The GKE endpoint is in knownUnreachable. Connectors 0.8.0 (D-X PR1): gcp_gke_workload_get runs gcloud container clusters get-credentials into a private kubeconfig and then kubectl get deployment, the same GKE endpoint kubectl rollout uses (knownUnreachable); no new host. Connectors 0.30.0: the cost tools build https://${service}.googleapis.com, where service is the GoogleService type (billingbudgets, recommender, bigquery) and the request is refused if its origin is not that base; the three hosts are added at spawn by phase3-cloud.ts (GCP_COST_HOSTS). The token comes from a service-account key file at oauth2.googleapis.com (declared), or from gcloud config config-helper --format=json, a fixed argv with no caller value, whose token refresh is the same host. Of the new words the audit reads as commands, only gcloud config is one; net is a cost-basis enum value, service a billing-export group key and sign a WebCrypto key usage.",
       "covers": {
         "env": [],
         "cli": [
           "gcloud",
+          "gcloud config",
           "gcloud container",
           "gcloud run",
           "kubectl get",
           "kubectl rollout",
-          "run"
+          "net",
+          "run",
+          "service",
+          "sign"
         ],
-        "dynamicUrls": []
+        "dynamicUrls": ["https://${}.googleapis.com"]
       }
     },
     "github-actions": {

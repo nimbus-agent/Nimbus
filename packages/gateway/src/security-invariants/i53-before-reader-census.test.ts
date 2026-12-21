@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
 
 describe("I53 — the production before-state readers (census)", () => {
-  test("the production rows with a before reader are B1's seven comment rows, B2's nine issue writes, B3's five page writes, B4a's Drive create, B4b's Obsidian append (all wave 2), C1's eight wave-3 file, pull request and incident writes, C2's four wave-3 branch, pull request and merge request writes and C3's five wave-3 flag and alert writes and the three wave-3 Unleash and Split writes of connectors 0.22.0, D1's 28 wave-4 rows (27 offered, plus the never-offered Bitbucket merge) and D3b's seven deploy and mobile-release rows and D3c's two Kubernetes rows and SA2's Gmail thread archive, and the wave-2 Bitbucket pull request comment, and the ten wave-2 writes of connectors 0.19.0, and the Google Calendar update (wave 2) and delete (wave 4) of connectors 0.20.0, and the four wave-3 security triage rows of connectors 0.25.0, and the six wave-4 AWS cost updates and deletes and the wave-3 cost-allocation tag update of connectors 0.28.0, and the two wave-4 Azure budget updates and deletes and the three wave-3 Advisor rows of connectors 0.29.0", () => {
+  test("the production rows with a before reader are B1's seven comment rows, B2's nine issue writes, B3's five page writes, B4a's Drive create, B4b's Obsidian append (all wave 2), C1's eight wave-3 file, pull request and incident writes, C2's four wave-3 branch, pull request and merge request writes and C3's five wave-3 flag and alert writes and the three wave-3 Unleash and Split writes of connectors 0.22.0, D1's 28 wave-4 rows (27 offered, plus the never-offered Bitbucket merge) and D3b's seven deploy and mobile-release rows and D3c's two Kubernetes rows and SA2's Gmail thread archive, and the wave-2 Bitbucket pull request comment, and the ten wave-2 writes of connectors 0.19.0, and the Google Calendar update (wave 2) and delete (wave 4) of connectors 0.20.0, and the four wave-3 security triage rows of connectors 0.25.0, and the six wave-4 AWS cost updates and deletes and the wave-3 cost-allocation tag update of connectors 0.28.0, and the two wave-4 Azure budget updates and deletes and the three wave-3 Advisor rows of connectors 0.29.0, and the two wave-4 GCP budget updates and deletes and the four wave-3 recommendation marks of connectors 0.30.0", () => {
     const withReader = CONNECTOR_WRITE_ROWS.filter((r) => r.before !== undefined);
     const D1_WAVE4 = [
       "apple_calendar_event_delete",
@@ -33,6 +33,8 @@ describe("I53 — the production before-state readers (census)", () => {
       "flux_helmrelease_reconcile",
       "flux_kustomization_reconcile",
       "gcal_event_delete",
+      "gcp_budget_delete",
+      "gcp_budget_update",
       "gha_run_cancel",
       "gha_run_trigger",
       "github_branch_delete",
@@ -80,6 +82,10 @@ describe("I53 — the production before-state readers (census)", () => {
       "confluence_page_update",
       "flagsmith_feature_state_set",
       "gcal_event_update",
+      "gcp_recommendation_mark_claimed",
+      "gcp_recommendation_mark_dismissed",
+      "gcp_recommendation_mark_failed",
+      "gcp_recommendation_mark_succeeded",
       "gdrive_file_create",
       "gdrive_file_move",
       "gdrive_file_rename",
@@ -146,6 +152,10 @@ describe("I53 — the production before-state readers (census)", () => {
       "azure_advisor_recommendation_postpone",
       "azure_advisor_recommendation_reactivate",
       "flagsmith_feature_state_set",
+      "gcp_recommendation_mark_claimed",
+      "gcp_recommendation_mark_dismissed",
+      "gcp_recommendation_mark_failed",
+      "gcp_recommendation_mark_succeeded",
       "gdrive_file_move",
       "gdrive_file_rename",
       "gdrive_file_trash",
