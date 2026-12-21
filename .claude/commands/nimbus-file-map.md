@@ -382,6 +382,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `scripts/desktop/stage-desktop-sidecars.ts` | `bun run desktop:stage` (`--dev`, `--verify`) — stage gateway/CLI/sidecars into `src-tauri/binaries/` |
 | `scripts/desktop/linux-packaging.ts` | `/usr/local/bin` wrappers, channel markers, deb maintainer scripts / rpm scriptlets (slice 3c) |
 | `scripts/desktop/repack-appimage.sh` | Restore the Bun binaries linuxdeploy's `patchelf` broke, repack the AppImage |
+| `scripts/desktop/fetch-appimage-tools.sh` | Fetch linuxdeploy, its AppImage plugin and AppRun at pinned versions, check their SHA-256, and put them in Tauri's tool cache before `tauri build` (Phase 12) |
 | `scripts/desktop/desktop-release-assets.ts`, `verify-updater-signature.ts`, `desktop-release-notes*.md` | Publish staging (`nimbus-desktop-*` names), updater `.sig` checks, release-note text |
 | `scripts/desktop/{windows,macos,linux}-upgrade-smoke.*` | Upgrade-over-headless smokes run by the `desktop-*-upgrade-smoke.yml` workflows |
 | `scripts/release/carry-desktop-manifest.ts`, `linux-repo-desktop.ts`, `desktop-channel-manifests.ts` | Carry `desktop-latest.json` forward; desktop deb/rpm into apt/dnf; Homebrew cask + winget manifests |

@@ -347,6 +347,7 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
       "scripts/desktop/linux-upgrade-smoke.sh",
       "scripts/desktop/linux-package-checks.sh",
       "scripts/desktop/repack-appimage.sh",
+      "scripts/desktop/fetch-appimage-tools.sh",
       "scripts/ci/run-with-optional-dbus.sh",
       "scripts/package-linux-installers.ts",
       "scripts/release/rpm-spec.ts",
