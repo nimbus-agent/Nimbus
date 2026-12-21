@@ -5,13 +5,18 @@ import { assertNotPanicLatched, PANIC_LATCHED, PanicLatch } from "./panic-latch.
 
 const SRC = join(import.meta.dir, "..");
 
-/** Every non-test `.ts` source under `packages/gateway/src`, as a forward-slash relative path. */
+/**
+ * Every production `.ts` source under `packages/gateway/src`, as a forward-slash relative path.
+ * Excluded: `*.test.ts`, `*.test-*.ts` (test helpers) and `testing/` folders. Those are never
+ * loaded by the gateway: `ipc/testing/lan-v2.test-helpers.ts` and
+ * `ipc/testing/lan-forward-secrecy.test-helpers.ts` drive raw handshakes on purpose, to test the
+ * server side, and are not a path a running gateway can take to a peer.
+ */
 function productionSources(dir: string = SRC): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
     if (statSync(full).isDirectory()) {
-      // `testing/` folders hold test-only helpers (e.g. `ipc/testing/lan-v2.test-helpers.ts`).
       if (name === "testing" || name === "node_modules") continue;
       out.push(...productionSources(full));
     } else if (name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.includes(".test-")) {
@@ -19,6 +24,24 @@ function productionSources(dir: string = SRC): string[] {
     }
   }
   return out;
+}
+
+/**
+ * The source with comments removed, so a name in a comment is not a caller: block comments that
+ * open a line, whole-line `//` comments, and trailing ` // ` comments. Deliberately conservative
+ * (a `/*` inside a string such as a glob is left alone), so it can never hide real code.
+ */
+function code(rel: string): string {
+  return readFileSync(join(SRC, rel), "utf8")
+    .replaceAll(/^\s*\/\*[\s\S]*?\*\//gm, "")
+    .replaceAll(/^\s*\/\/.*$/gm, "")
+    .replaceAll(/\s\/\/\s.*$/gm, "");
+}
+
+/** Production files that CALL `fn` (call syntax, comments stripped), other than `definedIn`. */
+function callersOf(sources: readonly string[], fn: string, definedIn: string): string[] {
+  const call = new RegExp(`\\b${fn}\\s*\\(`);
+  return sources.filter((rel) => rel !== definedIn && call.test(code(rel)));
 }
 
 describe("PanicLatch", () => {
@@ -50,19 +73,15 @@ describe("panic latch chokepoints (static)", () => {
   });
 
   test("createInitiatorHandshake has no production caller outside ipc/lan-client.ts", () => {
-    const callers = sources.filter((rel) => {
-      if (rel === "ipc/lan-session.ts") return false; // the definition
-      return /\bcreateInitiatorHandshake\b/.test(readFileSync(join(SRC, rel), "utf8"));
-    });
-    expect(callers).toEqual(["ipc/lan-client.ts"]);
+    expect(callersOf(sources, "createInitiatorHandshake", "ipc/lan-session.ts")).toEqual([
+      "ipc/lan-client.ts",
+    ]);
   });
 
   test("the pair initiator has no production caller outside ipc/lan-pair-client.ts", () => {
-    const callers = sources.filter((rel) => {
-      if (rel === "ipc/lan-pair-session.ts") return false; // the definition
-      return /\bcreatePairInitiator\b/.test(readFileSync(join(SRC, rel), "utf8"));
-    });
-    expect(callers).toEqual(["ipc/lan-pair-client.ts"]);
+    expect(callersOf(sources, "createPairInitiator", "ipc/lan-pair-session.ts")).toEqual([
+      "ipc/lan-pair-client.ts",
+    ]);
   });
 
   test("outboundPairHandshake is reached only through ipc/lan-client.ts (the latched wrapper)", () => {
@@ -85,6 +104,12 @@ describe("panic latch chokepoints (static)", () => {
   test("the LAN and ChatOps boots read the latch from ipcOpts, the one shared instance", () => {
     const fed = readFileSync(join(SRC, "platform", "assemble", "federation-boot.ts"), "utf8");
     expect(fed.includes("panicLatch: ipcOpts.panicLatch")).toBe(true);
+    // The mDNS provider gets it through `buildFederationRuntime`'s last argument.
+    expect(
+      /buildFederationRuntime\([^)]*ipcOpts\.panicLatch,?\s*\)/.test(
+        code("platform/assemble/federation-boot.ts"),
+      ),
+    ).toBe(true);
     const chat = readFileSync(join(SRC, "platform", "assemble", "chatops-boot.ts"), "utf8");
     expect(chat.includes("panicLatch: ipcOpts.panicLatch")).toBe(true);
   });

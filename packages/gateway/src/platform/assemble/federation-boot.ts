@@ -192,6 +192,8 @@ export async function bootFederationIntoIpcOpts(
     localIndex,
     identity,
     drainOnPair,
+    // `nimbus panic` step 1: the shared latch stops mDNS from announcing this gateway again.
+    ipcOpts.panicLatch,
   );
   if (federationRuntime === undefined) return undefined;
   void federationRuntime.discovery.start();

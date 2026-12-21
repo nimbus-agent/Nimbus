@@ -47,6 +47,8 @@ export class ChatopsService {
   }
 
   async start(): Promise<void> {
+    // Latch first: a refusal mid-loop below leaves `started` true, which is harmless because every
+    // later start() is refused here before `started` is read.
     assertNotPanicLatched(this.deps.panicLatch);
     if (this.started) return;
     this.started = true;

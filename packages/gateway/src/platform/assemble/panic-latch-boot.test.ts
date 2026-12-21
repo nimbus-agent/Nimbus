@@ -1,21 +1,25 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { bindOutboundPanicLatch, sendFederatedOverWire } from "../../ipc/lan-client.ts";
 import { generateBoxKeypair } from "../../ipc/lan-crypto.ts";
-import { PanicLatch } from "../../panic/panic-latch.ts";
 import { createGatewayPanicLatch } from "./panic-latch-boot.ts";
 
+let unbind: (() => void) | undefined;
 afterEach(() => {
-  // Leave the process-wide outbound binding unlatched for whatever test runs next.
-  bindOutboundPanicLatch(new PanicLatch())();
+  // Undo only this test's binding (a no-op if something else has rebound since).
+  unbind?.();
+  unbind = undefined;
 });
 
 describe("createGatewayPanicLatch", () => {
   test("returns an untripped latch", () => {
-    expect(createGatewayPanicLatch().tripped).toBe(false);
+    const latch = createGatewayPanicLatch();
+    unbind = bindOutboundPanicLatch(latch); // the same binding, now with an unbind to hand
+    expect(latch.tripped).toBe(false);
   });
 
   test("binds the same latch to the outbound LAN client: tripping it refuses outbound calls", async () => {
     const latch = createGatewayPanicLatch();
+    unbind = bindOutboundPanicLatch(latch);
     latch.trip();
     await expect(
       sendFederatedOverWire({
