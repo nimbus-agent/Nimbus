@@ -3,8 +3,13 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { extractTextRuns } from "./extract.ts";
 import { refreshItemFingerprints, refreshStoredItemFingerprints } from "./fingerprints.ts";
-import { getGuardContext, setGuardContext } from "./guard-context.ts";
+import {
+  getGuardContext,
+  resetGuardContextMemoryForTests,
+  setGuardContext,
+} from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import type { OwnDomains } from "./own-domains.ts";
 
@@ -141,4 +146,37 @@ test("refreshStoredItemFingerprints drops body-derived rows once the body is gon
   db.run("UPDATE item SET body = NULL, body_preview = NULL WHERE id = 'zendesk:9'");
   refreshStoredItemFingerprints(db, ["zendesk:9"]);
   expect(count("guard_fp")).toBe(0);
+});
+
+test("a non-positive text-run limit returns no runs", () => {
+  expect(extractTextRuns(TEN_WORDS, 0)).toEqual([]);
+  expect(extractTextRuns(TEN_WORDS, -3)).toEqual([]);
+});
+
+test("a title that fills the cap leaves no room for the body", () => {
+  const words = (n: number, p: string): string =>
+    Array.from({ length: n }, (_, i) => `${p}${String(i)}`).join(" ");
+  refreshItemFingerprints(db, "github:3", {
+    service: "github",
+    type: "issue",
+    title: words(300, "t"),
+    body: words(50, "b"),
+  });
+  expect(count("guard_common")).toBe(200);
+});
+
+test("a refresh after the context was cleared marks the guard stale", () => {
+  setGuardContext(undefined);
+  refreshItemFingerprints(db, "zendesk:1", { service: "zendesk", type: "ticket", title: "t" });
+  const stale = db.query("SELECT value FROM guard_meta WHERE key = 'stale'").get() as {
+    value: string;
+  } | null;
+  expect(stale?.value).toBe("1");
+});
+
+test("a process that never set a context stays quiet", () => {
+  setGuardContext(undefined);
+  resetGuardContextMemoryForTests();
+  refreshItemFingerprints(db, "zendesk:1", { service: "zendesk", type: "ticket", title: "t" });
+  expect(count("guard_meta")).toBe(0);
 });

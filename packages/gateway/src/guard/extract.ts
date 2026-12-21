@@ -163,6 +163,7 @@ export function extractNameFields(values: readonly string[]): Candidate[] {
 /** Every run of 8 consecutive words (lower-cased, punctuation dropped); stops after `limit` runs when given. */
 export function extractTextRuns(text: string, limit = Number.POSITIVE_INFINITY): Candidate[] {
   const out: Candidate[] = [];
+  if (limit <= 0) return out;
   const win: RegExpMatchArray[] = [];
   for (const word of text.matchAll(WORD_RE)) {
     win.push(word);

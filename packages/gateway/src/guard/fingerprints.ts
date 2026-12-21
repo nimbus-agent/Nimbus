@@ -10,7 +10,7 @@ import {
   extractTextRuns,
   type GuardKind,
 } from "./extract.ts";
-import { getGuardContext } from "./guard-context.ts";
+import { getGuardContext, guardContextWasCleared } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import { isOwnSender } from "./own-domains.ts";
 
@@ -89,7 +89,11 @@ function runsFor(row: GuardItemInput, limit = Number.POSITIVE_INFINITY): Candida
  */
 export function refreshItemFingerprints(db: Database, itemId: string, row: GuardItemInput): void {
   const ctx = getGuardContext();
-  if (ctx === undefined) return;
+  if (ctx === undefined) {
+    // Cleared at shutdown while a sync still indexes: the rows it writes have no fingerprints.
+    if (guardContextWasCleared()) markGuardStale(db);
+    return;
+  }
   db.transaction(() => {
     dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
     const marked = isCustomerItem(

@@ -8,6 +8,8 @@ export interface GuardContext {
 }
 
 let context: GuardContext | undefined;
+// True once a context was ever set: a refresh with none after that means shutdown, not a test process.
+let everSet = false;
 let ownInputs: { configured: readonly string[]; gitEmail: string | null } = {
   configured: [],
   gitEmail: null,
@@ -15,6 +17,17 @@ let ownInputs: { configured: readonly string[]; gitEmail: string | null } = {
 
 export function setGuardContext(ctx: GuardContext | undefined): void {
   context = ctx;
+  if (ctx !== undefined) everSet = true;
+}
+
+/** True when a context was set earlier in this process and has since been cleared. */
+export function guardContextWasCleared(): boolean {
+  return everSet && context === undefined;
+}
+
+/** Clears the ever-set memory. For tests only. */
+export function resetGuardContextMemoryForTests(): void {
+  everSet = false;
 }
 
 export function getGuardContext(): GuardContext | undefined {
