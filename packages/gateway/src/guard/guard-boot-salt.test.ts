@@ -61,7 +61,7 @@ async function settle(): Promise<void> {
 test("bootGuard stores a fresh salt, sets the context from it and returns it", async () => {
   const { vault, store } = vaultOf(false);
   const salt = await bootGuard(db, vault, dir, []);
-  expect(salt.length).toBe(32);
+  expect(salt).toHaveLength(32);
   expect(Buffer.from(store.get(GUARD_FINGERPRINT_SALT) ?? "", "base64")).toEqual(Buffer.from(salt));
   expect(getGuardContext()?.salt).toEqual(salt);
   // A second boot reuses the stored salt.

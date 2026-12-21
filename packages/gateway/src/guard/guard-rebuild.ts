@@ -321,7 +321,8 @@ export function guardStatus(db: Database, own?: OwnDomains, now: number = Date.n
     stale: isOutOfDate(db),
     markedItems: c.marked,
     fingerprints: { email: c.email, phone: c.phone, name: c.name, text: c.text },
-    ownDomains: own === undefined ? [] : [...own.domains].sort(),
+    ownDomains:
+      own === undefined ? [] : [...own.domains].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     reveals: reveals.n,
   };
 }

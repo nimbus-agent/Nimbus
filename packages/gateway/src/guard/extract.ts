@@ -48,6 +48,34 @@ function emailCandidates(text: string): Candidate[] {
 const overlaps = (s: Span, spans: readonly Span[]): boolean =>
   spans.some((o) => s.start < o.end && o.start < s.end);
 
+/** The whole run as one candidate, plus its last 10 digits when it is longer (a country code may be absent elsewhere). */
+function phoneRunCandidates(
+  runStart: number,
+  groups: readonly RegExpMatchArray[],
+  last: RegExpMatchArray,
+): Candidate[] {
+  const end = runStart + (last.index ?? 0) + last[0].length;
+  const digits = groups.map((g) => g[0]).join("");
+  const out: Candidate[] = [{ kind: "phone", norm: digits, start: runStart, end }];
+  if (digits.length <= PHONE_LOCAL_DIGITS) return out;
+  // Also the last 10 digits, so a number written with a country code matches one stored without it
+  // (and the reverse): start moves to the first of those digits in the original text.
+  let skip = digits.length - PHONE_LOCAL_DIGITS;
+  for (const g of groups) {
+    if (skip < g[0].length) {
+      out.push({
+        kind: "phone",
+        norm: digits.slice(-PHONE_LOCAL_DIGITS),
+        start: runStart + (g.index ?? 0) + skip,
+        end,
+      });
+      break;
+    }
+    skip -= g[0].length;
+  }
+  return out;
+}
+
 function phoneCandidates(text: string, emails: readonly Span[]): Candidate[] {
   const out: Candidate[] = [];
   for (const m of text.matchAll(PHONE_RUN_RE)) {
@@ -58,34 +86,12 @@ function phoneCandidates(text: string, emails: readonly Span[]): Candidate[] {
     // items" is a phone plus a quantity). Stated bound: a real number ending in such a group is still
     // emitted whole.
     while (groups.length > 0 && count >= PHONE_MIN_DIGITS) {
-      const last = groups[groups.length - 1];
-      const prev = groups[groups.length - 2];
+      const last = groups.at(-1);
+      const prev = groups.at(-2);
       if (last === undefined) break;
       if (count <= PHONE_MAX_DIGITS) {
-        const start = m.index;
-        const end = m.index + last.index + last[0].length;
-        const span = { start, end };
-        if (!overlaps(span, emails)) {
-          const digits = groups.map((g) => g[0]).join("");
-          out.push({ kind: "phone", norm: digits, ...span });
-          if (digits.length > PHONE_LOCAL_DIGITS) {
-            // Also the last 10 digits, so a number written with a country code matches one stored without it
-            // (and the reverse): start moves to the first of those digits in the original text.
-            let skip = digits.length - PHONE_LOCAL_DIGITS;
-            for (const g of groups) {
-              if (skip < g[0].length) {
-                out.push({
-                  kind: "phone",
-                  norm: digits.slice(-PHONE_LOCAL_DIGITS),
-                  start: m.index + g.index + skip,
-                  end,
-                });
-                break;
-              }
-              skip -= g[0].length;
-            }
-          }
-        }
+        const found = phoneRunCandidates(m.index, groups, last);
+        if (!overlaps(found[0] ?? { start: 0, end: 0 }, emails)) out.push(...found);
       }
       const sepBefore =
         prev === undefined ? "" : m[0].slice(prev.index + prev[0].length, last.index);
@@ -96,6 +102,17 @@ function phoneCandidates(text: string, emails: readonly Span[]): Candidate[] {
     }
   }
   return out;
+}
+
+/** True when only spaces or tabs separate each word of the window from the next. */
+function isSpaceChained(text: string, win: readonly Span[]): boolean {
+  for (let j = 1; j < win.length; j++) {
+    const prev = win[j - 1];
+    const cur = win[j];
+    if (prev === undefined || cur === undefined) return true;
+    if (!/^[ \t]+$/.test(text.slice(prev.end, cur.start))) return false;
+  }
+  return true;
 }
 
 /** Every 2- and 3-word window over chains of capitalized words separated only by spaces or tabs. */
@@ -112,19 +129,10 @@ function nameCandidates(text: string, emails: readonly Span[]): Candidate[] {
       if (win.length < size) break;
       const first = win[0];
       const last = win.at(-1);
-      if (first === undefined || last === undefined) break;
-      let chained = true;
-      for (let j = 1; j < win.length; j++) {
-        const prev = win[j - 1];
-        const cur = win[j];
-        if (prev === undefined || cur === undefined) break;
-        if (!/^[ \t]+$/.test(text.slice(prev.end, cur.start))) chained = false;
-      }
-      if (!chained) break;
-      const raw = text.slice(first.start, last.end);
+      if (first === undefined || last === undefined || !isSpaceChained(text, win)) break;
       out.push({
         kind: "name",
-        norm: nfcLower(raw).replaceAll(/[ \t]+/g, " "),
+        norm: nfcLower(text.slice(first.start, last.end)).replaceAll(/[ \t]+/g, " "),
         start: first.start,
         end: last.end,
       });
@@ -139,17 +147,27 @@ export function extractIdentifiers(text: string): Candidate[] {
   return [...emails, ...phoneCandidates(text, emails), ...nameCandidates(text, emails)];
 }
 
-/** Names from known name fields (2â€“3 words, any capitalization). */
+interface NameWord extends Span {
+  text: string;
+}
+
+/** The words of one name field, each trimmed of edge punctuation and indexed into the original value. */
+function nameFieldWords(value: string): NameWord[] {
+  const words: NameWord[] = [];
+  for (const m of value.matchAll(/\S+/g)) {
+    const lead = /^[^\p{L}\p{N}\p{M}]*/u.exec(m[0])?.[0].length ?? 0;
+    const text = m[0].replaceAll(EDGE_PUNCT_RE, "");
+    if (text === "") continue;
+    words.push({ text, start: m.index + lead, end: m.index + lead + text.length });
+  }
+  return words;
+}
+
+/** Names from known name fields (2–3 words, any capitalization). */
 export function extractNameFields(values: readonly string[]): Candidate[] {
   const out: Candidate[] = [];
   for (const value of values) {
-    const words: { text: string; start: number; end: number }[] = [];
-    for (const m of value.matchAll(/\S+/g)) {
-      const lead = m[0].match(/^[^\p{L}\p{N}\p{M}]*/u)?.[0].length ?? 0;
-      const text = m[0].replaceAll(EDGE_PUNCT_RE, "");
-      if (text === "") continue;
-      words.push({ text, start: m.index + lead, end: m.index + lead + text.length });
-    }
+    const words = nameFieldWords(value);
     const first = words[0];
     const last = words.at(-1);
     if (words.length < 2 || words.length > 3 || first === undefined || last === undefined) continue;

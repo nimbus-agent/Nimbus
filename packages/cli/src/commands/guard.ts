@@ -38,13 +38,15 @@ export function renderGuardStatus(s: GuardStatusResult): string {
     lines.push(`Fingerprints built: ${new Date(s.builtAt).toISOString()}`);
   }
   // The gateway counts these during a rebuild, so they are as of the last completed one.
-  lines.push(`Customer items with fingerprints (at the last rebuild): ${String(s.markedItems)}`);
-  lines.push("Fingerprints per kind (at the last rebuild):");
+  lines.push(
+    `Customer items with fingerprints (at the last rebuild): ${String(s.markedItems)}`,
+    "Fingerprints per kind (at the last rebuild):",
+  );
   for (const k of KINDS) lines.push(`  ${k}: ${String(s.fingerprints[k] ?? 0)}`);
   lines.push(
     s.ownDomains.length === 0 ? "Own domains: none" : `Own domains: ${s.ownDomains.join(", ")}`,
+    `Active reveals: ${String(s.reveals)}`,
   );
-  lines.push(`Active reveals: ${String(s.reveals)}`);
   return `${lines.join("\n")}\n`;
 }
 

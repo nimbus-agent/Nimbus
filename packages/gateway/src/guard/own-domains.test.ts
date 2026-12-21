@@ -60,7 +60,7 @@ describe("resolveOwnDomains", () => {
       (m) => warnings.push(m),
     );
     expect([...own.domains].sort()).toEqual(["acme.io", "acme.org"]);
-    expect(warnings.length).toBe(3);
+    expect(warnings).toHaveLength(3);
     expect(warnings[0]).toContain("yahoo.com");
     const w2: string[] = [];
     loadOwnDomains(db(), ["gmail.com"], null, (m) => w2.push(m));
@@ -82,7 +82,7 @@ describe("resolveOwnDomains", () => {
       process.stderr.write = orig;
       resetOwnDomainWarningsForTests();
     }
-    expect(out.length).toBe(2);
+    expect(out).toHaveLength(2);
     expect(out[0]).toContain("gmail.com");
   });
   test("a configured webmail domain is refused, junk ignored", () => {

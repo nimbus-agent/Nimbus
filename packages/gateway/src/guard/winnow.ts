@@ -23,6 +23,17 @@ export function compareHashBytes(a: Uint8Array, b: Uint8Array): number {
   return a.length - b.length;
 }
 
+/** Index in [start, end) of the smallest hash, ties to the rightmost. */
+function rightmostMinIndex(hashes: readonly Uint8Array[], start: number, end: number): number {
+  let best = start;
+  for (let i = start + 1; i < end; i++) {
+    const cur = hashes[i];
+    const min = hashes[best];
+    if (cur !== undefined && min !== undefined && compareHashBytes(cur, min) <= 0) best = i;
+  }
+  return best;
+}
+
 /**
  * The winnowed subset of `hashes` (in their order): the minimum of every window of `w` consecutive hashes,
  * ties to the rightmost, each kept once. Fewer than `w` hashes form one window. A `w` below 1 counts as 1
@@ -40,12 +51,7 @@ export function winnowRunHashes(
   const windows = Math.max(1, n - size + 1);
   for (let s = 0; s < windows && n > 0; s++) {
     const end = Math.min(n, s + size);
-    let best = s;
-    for (let i = s + 1; i < end; i++) {
-      const cur = hashes[i];
-      const min = hashes[best];
-      if (cur !== undefined && min !== undefined && compareHashBytes(cur, min) <= 0) best = i;
-    }
+    const best = rightmostMinIndex(hashes, s, end);
     if (best === lastPicked) continue;
     lastPicked = best;
     const pick = hashes[best];
