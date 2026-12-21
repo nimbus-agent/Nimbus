@@ -1,7 +1,7 @@
 /**
  * panic-kind.test.ts
  *
- * I63 for `panic.plan` / `panic.run` (`nimbus panic`), end to end through the real IPC server: the
+ * I63 for `panic.plan` / `panic.run` / `team.revokePeer` (`nimbus panic`), end to end through the real IPC server: the
  * connection's own `session.declareKind` decides whether they are served. A socket that declared
  * `editor`, and one that declared nothing, are refused both before anything changes; a `cli` socket
  * is served `panic.plan` (positive control). Driven over the real transport by `LineClient`.
@@ -49,7 +49,12 @@ function listenPath(): string {
   return join(dir, "s.sock");
 }
 
-async function boot(): Promise<{ path: string; latch: PanicLatch; vault: NimbusVault }> {
+async function boot(): Promise<{
+  path: string;
+  latch: PanicLatch;
+  vault: NimbusVault;
+  index: LocalIndex;
+}> {
   const db = new Database(":memory:");
   dbs.push(db);
   LocalIndex.ensureSchema(db);
@@ -58,17 +63,24 @@ async function boot(): Promise<{ path: string; latch: PanicLatch; vault: NimbusV
   await vault.set("http_api.deployment_token", SECRET);
   const latch = new PanicLatch();
   const path = listenPath();
+  const index = new LocalIndex(db);
+  index.addLanPeer({
+    peerId: "peer:a",
+    peerPubkey: new Uint8Array(32).fill(3),
+    direction: "inbound",
+    displayName: "laptop",
+  });
   const server = createIpcServer({
     listenPath: path,
     vault,
     version: "0.0.0-test",
-    localIndex: new LocalIndex(db),
+    localIndex: index,
     panicLatch: latch,
     panicPolicy: { store, gate: new PolicyGate(store, BASELINE) },
   });
   servers.push(server);
   await server.start();
-  return { path, latch, vault };
+  return { path, latch, vault, index };
 }
 
 async function rpc(
@@ -111,5 +123,25 @@ describe("panic.* through the real IPC server (I63)", () => {
     expect(reply["error"]).toBeUndefined();
     expect(reply["result"]).toMatchObject({ counts: { http_bearers: 1 } });
     expect(JSON.stringify(reply)).not.toContain(SECRET);
+  });
+
+  test("team.revokePeer: refused to editor and undeclared sockets; a cli socket revokes the peer", async () => {
+    const { path, index } = await boot();
+    const editor = await LineClient.connect(path);
+    await rpc(editor, "session.declareKind", { kind: "editor" });
+    const undeclared = await LineClient.connect(path);
+    for (const client of [editor, undeclared]) {
+      const reply = await rpc(client, "team.revokePeer", { peer: "laptop" });
+      expect(reply["result"]).toBeUndefined();
+      const error = reply["error"] as { code: number; message: string };
+      expect(error.code).toBe(-32000);
+      expect(error.message).toStartWith("ERR_TEAM_REVOKE_FORBIDDEN_CLIENT: ");
+    }
+    expect(index.listLanPeers()).toHaveLength(1);
+    const cli = await LineClient.connect(path);
+    await rpc(cli, "session.declareKind", { kind: "cli" });
+    const reply = await rpc(cli, "team.revokePeer", { peer: "laptop" });
+    expect(reply["result"]).toMatchObject({ peerId: "peer:a", pairingRemoved: true });
+    expect(index.listLanPeers()).toHaveLength(0);
   });
 });

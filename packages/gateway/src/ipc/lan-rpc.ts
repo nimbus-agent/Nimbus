@@ -263,7 +263,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   // free/busy prompt: admitting it over the wire would let a paired peer approve its own request. The answering
   // method itself, `federation.freeBusy`, is admitted and goes through the gate in `federation/free-busy-gate.ts`.
   "scheduling",
-  "team", // team.auditMerged — local-only asker entrypoint (fans out federation.auditExport); not answerable over LAN
+  "team", // team.auditMerged (local-only asker; fans out federation.auditExport) and team.revokePeer (owner write); never over LAN
   "teamvault", // teamvault.put/delete/grant/revoke/list — secret + RBAC management, never over LAN
   // Phase 12 Wave 5 (`nimbus panic`) — policy.freeze stops this peer trusting a possibly stolen
   // anchor. A paired peer (possibly the suspect laptop itself) must neither freeze nor be the one
