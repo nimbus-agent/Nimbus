@@ -163,11 +163,14 @@ function descriptionText(fields: Record<string, unknown>): string {
   }
 }
 
+/**
+ * `POST /rest/api/3/search/jql` (the enhanced JQL search; the old `/rest/api/3/search` answers
+ * 410 Gone). It pages by `nextPageToken`, null on the last page, and has no `startAt` or `total`.
+ */
 type SearchEnvelope = {
   issues?: ReadonlyArray<Record<string, unknown>>;
-  startAt?: number;
-  maxResults?: number;
-  total?: number;
+  nextPageToken?: string | null;
+  isLast?: boolean;
 };
 
 type JiraVaultCreds = { token: string; email: string; baseUrl: string };
@@ -293,7 +296,8 @@ function jiraJqlFromCursor(
 
 type JiraSearchPage = {
   issues: ReadonlyArray<Record<string, unknown>>;
-  envelope: SearchEnvelope;
+  /** The token for the next page, or undefined when this page is the last. */
+  next: string | undefined;
   text: string;
 };
 
@@ -301,15 +305,16 @@ async function jiraFetchSearchPage(p: {
   ctx: SyncContext;
   creds: JiraVaultCreds;
   jql: string;
-  startAt: number;
+  /** Absent for the first page. */
+  nextPageToken?: string;
   pageSize: number;
   /** Bounds the request and its body read; the incremental search passes none. */
   signal?: AbortSignal;
 }): Promise<JiraSearchPage> {
-  const { ctx, creds, jql, startAt, pageSize, signal } = p;
+  const { ctx, creds, jql, nextPageToken, pageSize, signal } = p;
   const body = JSON.stringify({
     jql,
-    startAt,
+    ...(nextPageToken === undefined ? {} : { nextPageToken }),
     maxResults: pageSize,
     fields: [
       "summary",
@@ -324,7 +329,7 @@ async function jiraFetchSearchPage(p: {
       "duedate",
     ],
   });
-  const res = await fetch(`${creds.baseUrl}/rest/api/3/search`, {
+  const res = await fetch(`${creds.baseUrl}/rest/api/3/search/jql`, {
     method: "POST",
     headers: {
       Accept: "application/json",
@@ -360,7 +365,10 @@ async function jiraFetchSearchPage(p: {
   if (issues === undefined || !Array.isArray(issues)) {
     throw new Error("Jira sync: missing issues array");
   }
-  return { issues, envelope: envelope ?? {}, text };
+  const token = envelope?.nextPageToken;
+  const next =
+    envelope?.isLast === true || typeof token !== "string" || token === "" ? undefined : token;
+  return { issues, next, text };
 }
 
 function resolveJiraIssueAuthorId(
@@ -540,21 +548,18 @@ function jiraIndexIssueKey(p: {
   return key;
 }
 
-function jiraShouldStopPaging(
-  issuesLen: number,
-  env: SearchEnvelope,
-  startAtAfterIncrement: number,
-  pageSize: number,
-): boolean {
-  if (issuesLen === 0) {
-    return true;
+/**
+ * The token to fetch next, or undefined to stop: on an empty page, on the last page, and on a
+ * token equal to the one just used, which would otherwise page forever.
+ */
+function jiraNextPageToken(
+  page: Pick<JiraSearchPage, "issues" | "next">,
+  used: string | undefined,
+): string | undefined {
+  if (page.issues.length === 0 || page.next === used) {
+    return undefined;
   }
-  const reportedTotal =
-    typeof env.total === "number" && Number.isFinite(env.total) ? env.total : undefined;
-  if (reportedTotal !== undefined) {
-    return startAtAfterIncrement >= reportedTotal;
-  }
-  return issuesLen < pageSize;
+  return page.next;
 }
 
 /**
@@ -746,18 +751,18 @@ async function jiraSnapshotAssigned(
   signal: AbortSignal,
 ): Promise<SnapshotFetch> {
   const keys: string[] = [];
-  let total: number | undefined;
+  let token: string | undefined;
   for (let page = 0; page < JIRA_SNAPSHOT_MAX_PAGES; page += 1) {
     await ctx.rateLimiter.acquire("jira");
-    const startAt = page * JIRA_SNAPSHOT_PAGE_SIZE;
-    const { issues, envelope } = await jiraFetchSearchPage({
+    const fetched = await jiraFetchSearchPage({
       ctx,
       creds,
       jql: JIRA_SNAPSHOT_JQL,
-      startAt,
+      ...(token === undefined ? {} : { nextPageToken: token }),
       pageSize: JIRA_SNAPSHOT_PAGE_SIZE,
       signal,
     });
+    const { issues } = fetched;
     ctx.writeBatch(() => {
       for (const issue of issues) {
         const row = asRecord(issue);
@@ -772,29 +777,13 @@ async function jiraSnapshotAssigned(
         if (key !== undefined) keys.push(key);
       }
     });
-    total = typeof envelope.total === "number" ? envelope.total : total;
-    if (
-      jiraShouldStopPaging(
-        issues.length,
-        envelope,
-        startAt + JIRA_SNAPSHOT_PAGE_SIZE,
-        JIRA_SNAPSHOT_PAGE_SIZE,
-      )
-    ) {
-      return {
-        kind: "complete",
-        externalIds: keys,
-        capped: false,
-        ...(total === undefined ? {} : { total }),
-      };
+    token = jiraNextPageToken(fetched, token);
+    if (token === undefined) {
+      return { kind: "complete", externalIds: keys, capped: false };
     }
   }
-  return {
-    kind: "complete",
-    externalIds: keys,
-    capped: true,
-    ...(total === undefined ? {} : { total }),
-  };
+  // The enhanced search reports no total, so a capped snapshot says only that more exist.
+  return { kind: "complete", externalIds: keys, capped: true };
 }
 
 export type JiraSyncableOptions = {
@@ -897,7 +886,7 @@ export function createJiraSyncable(options: JiraSyncableOptions): Syncable {
 
       await ctx.rateLimiter.acquire("jira");
 
-      let startAt = 0;
+      let token: string | undefined;
       const pageSize = 50;
       let upserted = 0;
       let bytesTransferred = 0;
@@ -905,13 +894,14 @@ export function createJiraSyncable(options: JiraSyncableOptions): Syncable {
       const syncTime = Date.now();
 
       for (;;) {
-        const { issues, envelope, text } = await jiraFetchSearchPage({
+        const fetched = await jiraFetchSearchPage({
           ctx,
           creds,
           jql,
-          startAt,
+          ...(token === undefined ? {} : { nextPageToken: token }),
           pageSize,
         });
+        const { issues, text } = fetched;
         bytesTransferred += text.length;
 
         for (const issue of issues) {
@@ -932,11 +922,10 @@ export function createJiraSyncable(options: JiraSyncableOptions): Syncable {
           }
         }
 
-        const nextStart = startAt + pageSize;
-        if (jiraShouldStopPaging(issues.length, envelope, nextStart, pageSize)) {
+        token = jiraNextPageToken(fetched, token);
+        if (token === undefined) {
           break;
         }
-        startAt = nextStart;
       }
 
       const nextFloor =
