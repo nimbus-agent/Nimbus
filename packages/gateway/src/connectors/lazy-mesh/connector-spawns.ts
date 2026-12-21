@@ -79,7 +79,11 @@ export async function ensurePhase3BundleMcp(ctx: MeshSpawnContext): Promise<void
     ctx.scheduleLazyDisconnect(slotKey);
     return;
   }
+  const generation = ctx.slotGeneration?.(slotKey);
   const servers = await buildPhase3Servers(ctx.vault, ctx.sandboxCwd);
+  // Retired (or filled by another spawn) while the Vault was read: what was read may predate a
+  // `connector.auth`, so install nothing; the next use reads the Vault again.
+  if (ctx.slotGeneration !== undefined && ctx.slotGeneration(slotKey) !== generation) return;
   if (Object.keys(servers).length === 0) {
     return;
   }

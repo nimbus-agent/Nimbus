@@ -132,6 +132,8 @@ export abstract class MeshEnsureRunners extends MeshCore {
    * {@link LazyConnectorMesh.restartPagerduty}.
    */
   restartPhase3Bundle(): void {
+    // Bumped even with no client running, so a spawn already reading the Vault installs nothing.
+    this.bumpSlotGeneration(LAZY_MESH.phase3Bundle);
     void this.detachLazyClient(LAZY_MESH.phase3Bundle);
   }
 

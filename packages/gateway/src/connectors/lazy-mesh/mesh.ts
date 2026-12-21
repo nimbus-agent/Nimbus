@@ -120,6 +120,7 @@ export class LazyConnectorMesh extends MeshExtensions {
       setLazyClient: (k, c) => this.setLazyClient(k, c),
       bumpToolsEpoch: () => this.bumpToolsEpoch(),
       scheduleLazyDisconnect: (k) => this.scheduleLazyDisconnect(k),
+      slotGeneration: (k) => this.slotGenerations.get(k) ?? 0,
     };
     const listRowsNow = (): readonly UserMcpConnectorRow[] => this.listUserMcpConnectors();
     this.iacPathDeps = buildIacPathDeps(paths, platform, listRowsNow);

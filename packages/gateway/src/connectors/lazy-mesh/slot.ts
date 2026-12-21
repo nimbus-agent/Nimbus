@@ -71,4 +71,10 @@ export interface MeshSpawnContext {
   setLazyClient(key: string, client: MCPClient): void;
   bumpToolsEpoch(): void;
   scheduleLazyDisconnect(key: string): void;
+  /**
+   * The slot's generation, bumped when its client is set or stopped and when it is retired with
+   * none running. A spawn reads it before the Vault and installs nothing if it moved meanwhile.
+   * Absent: the spawn installs what it built.
+   */
+  slotGeneration?(key: string): number;
 }

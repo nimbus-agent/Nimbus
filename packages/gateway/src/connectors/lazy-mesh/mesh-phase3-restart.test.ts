@@ -75,4 +75,34 @@ describe("restartPhase3Bundle", () => {
     m.restartPhase3Bundle();
     expect(m.getToolsEpoch()).toBe(epoch);
   });
+  test("a spawn still reading the Vault when the bundle is retired installs nothing", async () => {
+    base = mkdtempSync(join(tmpdir(), "nimbus-phase3-restart-"));
+    const vault = createMockVault();
+    await vault.set("gitguardian.api_key", "k");
+    let release: () => void = () => undefined;
+    const paused = new Promise<void>((r) => {
+      release = r;
+    });
+    let reading: () => void = () => undefined;
+    const started = new Promise<void>((r) => {
+      reading = r;
+    });
+    const get = vault.get.bind(vault);
+    vault.get = async (key: string) => {
+      reading();
+      await paused;
+      return get(key);
+    };
+    const m = new LazyConnectorMesh(makePaths(base), vault, {});
+    mesh = m;
+    const internals = m as unknown as { lazySlots: Map<string, { client?: unknown }> };
+    const spawn = m.ensurePhase3BundleRunning();
+    await started;
+    m.restartPhase3Bundle();
+    release();
+    await spawn;
+    expect(internals.lazySlots.get(LAZY_MESH.phase3Bundle)?.client).toBeUndefined();
+    await m.ensurePhase3BundleRunning();
+    expect(internals.lazySlots.get(LAZY_MESH.phase3Bundle)?.client).toBeDefined();
+  });
 });
