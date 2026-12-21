@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797883199373,
+  "lastUpdate": 1797884535717,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "932c79df4d0fd1b5bd20f830b68ddff05e58fd17",
-          "message": "feat(registry): show a registry's signed liveness checks on the Checked line\n\nPhase 9.5 project 6, PR 5a-1 of the quality layer. An owner now sees a registry's signed, dated liveness checks for exactly the version shown. When there are none, the line says plainly that none are published or available. Nothing about them can change an outcome.\n\nThe spec's PR 5a is split in three. This PR adds the file format and the client. 5a-2 adds the action's liveness modes and the `maintain init --github` workflow and key. 5a-3 adds golden recording. **No registry publishes `liveness.json` yet**, so every real install still reads `no checks published` until 5a-2 ships and a registry opts in.\n\n## The file\n\n`liveness.json` sits beside `index.json`:\n\n```text\n{ format: 1, livenessKey, sequence, generatedAt, nimbusVersion,\n  extensions: { \"<id>@<version>\": { checkedAt, hosts?, tests?, baseline? } }, signature }\n```\n\n- It is signed by a separate low-privilege liveness key, and the signed index names that key in a new optional `livenessKey` field. The pinned root therefore vouches for the key, and rotating it is an ordinary index change.\n- Entries carry only counts, fixed codes, strict UTC timestamps and a version string checked by regex. They are rebuilt with exact keys. No string from the file is ever displayed.\n- Older clients ignore the new index field.\n\n## The client\n\n- `liveness.json` is fetched only by `extension info --registry/--remote` and the registry install door, and only after the pinned index has verified. Search, update detection, `extension.autoUpdate`, migration and spawn never fetch it, and a starter pack skips it.\n- Each request goes through `fetchRegistryBytes`. It is ledgered as egress method `registry.liveness` and refused under the air gap.\n- The read has its own hard 10 s deadline: a timer race, plus a guard so a late verify never writes the floor.\n- Schema V80 adds `registry_liveness_state`, one floor per registry. A lower sequence, or different content at an equal one, is refused. A new liveness key replaces the floor, and `registry remove` deletes it.\n- Every failure reads `no checks available` and never fails the command.\n\n## The Checked line\n\nThe line on `extension info` and the install approval now reads, for example:\n\n```text\nChecked: 2 of 2 declared hosts answered · tests: 7 of 7 cases passed · starts and lists 7 valid tools\n         (checked 2026-11-01, 1 day ago, with Nimbus 10.16.0, by nimbus-official); does not prove the service's API is unchanged\n```\n\nIt never says \"works\". It reads stale after 14 days, and an entry for another version is never shown. The CLI and desktop already rendered `checked`, so neither changed.\n\n## Invariant I51\n\n**Liveness and baseline evidence is inert.** A liveness statement is displayed only after verification against the key the pinned, verified index names, and it never affects install, update, spawn or an approval's outcome.\n\n- **Test:** the same install runs four ways: no file, failing checks, a forged signature, and another version's entry. The approval requests differ only in `checked`. The install result, the `extension` rows and the run-grant rows are equal in full.\n- **What is proven how:** update detection and `fetchVerifiedRegistryPackage` are proven to make no liveness request by running them. Migration accept and spawn are covered by source pins only.\n- **Stated bound:** the floor is per machine. On a machine with no floor row, a validly signed older file is shown with its own date and the 14-day stale reading.\n- **Restatements:** `I1–I51` and `schema V80` are restated on every surface `check-status-drift` checks.\n\n## Verification\n\n- Tests over `registry-format`, the registry client, `registry-rpc` and `security-invariants`: 1510 pass, 0 fail.\n- The wider gateway and CLI suite with `--parallel` has only known load flakes, each green in isolation, plus the known Yoga error under Bun 1.3.14.\n- `typecheck`, `check-status-drift`, `audit:doc-refs` and `preflight:fast` pass.\n- The action dist matches a Bun 1.4.3 build byte for byte.\n- Biome's cognitive-complexity rule flags no new function. The five it reports were already over the limit before this branch, and this branch does not change them.\n- Red-proofs, each by reverting the code under test:\n  - the inherited-key lookup;\n  - a bound;\n  - the late-verify guard;\n  - the starter-pack skip;\n  - an I51 change to a field other than `checked`.\n\nNot proven here: a real registry publishing the file. That arrives with 5a-2 and the official registry's workflow in 5b.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9",
-          "timestamp": "2026-11-02T16:24:12+02:00",
-          "tree_id": "c64b9c83971f010b338abcea52fbec85aaa98084",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/932c79df4d0fd1b5bd20f830b68ddff05e58fd17"
-        },
-        "date": 1793629951110,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 230.21489340000372,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 229.5119607000015,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 219.61726975000383,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c3c595b26a977d56edd07a961ed5777a95fa4529",
+          "message": "chore: release main (#2459)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.12.0</summary>\n\n##\n[12.12.0](https://github.com/nimbus-agent/Nimbus/compare/v12.11.0...v12.12.0)\n(2026-12-21)\n\n\n### Features\n\n* **connectors:** the AWS cost tools, with ten writes behind your\napproval (connectors 0.28.0)\n([#2460](https://github.com/nimbus-agent/Nimbus/issues/2460))\n([0edef58](https://github.com/nimbus-agent/Nimbus/commit/0edef58be5a5b9c1e4b208bdfc353f3637e31786))\n* **connectors:** the Azure cost tools, with six writes behind your\napproval (connectors 0.29.0)\n([#2470](https://github.com/nimbus-agent/Nimbus/issues/2470))\n([ca24e05](https://github.com/nimbus-agent/Nimbus/commit/ca24e057e1cb90a8798cdfe1b63f26cd35f1e901))\n* **doctor:** report whether the data folder's disk is encrypted\n([#2472](https://github.com/nimbus-agent/Nimbus/issues/2472))\n([5bb8929](https://github.com/nimbus-agent/Nimbus/commit/5bb8929855f83ae3c1d38c29440d5505bd5a4495))\n* **filesystem:** prune stale code_symbol rows per root\n([#2457](https://github.com/nimbus-agent/Nimbus/issues/2457))\n([6de067e](https://github.com/nimbus-agent/Nimbus/commit/6de067ecc25c0677de3178d02a32ad19bd162746))\n* **finops:** read the connectors' shared cost shapes; pin\n@nimbus-dev/connectors ^0.27.0\n([#2456](https://github.com/nimbus-agent/Nimbus/issues/2456))\n([0af20cb](https://github.com/nimbus-agent/Nimbus/commit/0af20cbc7d578fc7468d738efe09bb852de39398))\n* **panic:** nimbus panic, the emergency revoke, and nimbus team\nrevoke-peer\n([#2465](https://github.com/nimbus-agent/Nimbus/issues/2465))\n([4ba5189](https://github.com/nimbus-agent/Nimbus/commit/4ba51895570ed3d7df824119c4ba68845c847c3c))\n\n\n### Bug Fixes\n\n* **cli:** nimbus start keeps the state file of a gateway another\nlauncher started first\n([#2471](https://github.com/nimbus-agent/Nimbus/issues/2471))\n([64fcea9](https://github.com/nimbus-agent/Nimbus/commit/64fcea99c0b9a8dc808b1f9e8b959990a1deb994))\n* **connectors:** enabling iac takes effect without a gateway restart\n([#2467](https://github.com/nimbus-agent/Nimbus/issues/2467))\n([fbddf49](https://github.com/nimbus-agent/Nimbus/commit/fbddf49f7bedae4dbe01d26a8357ee44932d051c))\n* **connectors:** sync Jira on the enhanced JQL search\n([#2462](https://github.com/nimbus-agent/Nimbus/issues/2462))\n([aa69e8f](https://github.com/nimbus-agent/Nimbus/commit/aa69e8f540fd32d18b3e37ff47c66106f61b1575))\n* **engine:** agent.invoke says which agent answered, and the local\nmodel answers as it\n([#2463](https://github.com/nimbus-agent/Nimbus/issues/2463))\n([6ae12da](https://github.com/nimbus-agent/Nimbus/commit/6ae12da62ae3e33ed6a014aec74c654490ab3a58))\n* **iac:** run a per-user Terraform on Windows, and report a failed\nprepare read as failed\n([#2468](https://github.com/nimbus-agent/Nimbus/issues/2468))\n([9dcea42](https://github.com/nimbus-agent/Nimbus/commit/9dcea42efd80b32276e5b8f980ca55f92843ecd2))\n* **ipc:** a reply too large for one frame fails that call, not the\nconnection ([#2464](https://github.com/nimbus-agent/Nimbus/issues/2464))\n([a9719ba](https://github.com/nimbus-agent/Nimbus/commit/a9719baff03d34c8591d0d7171b15927f21b9df2))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-21T20:15:29Z",
+          "tree_id": "1a2b9c60576bd8f23f9bf2d7fcb44d0e8d6b2e37",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c3c595b26a977d56edd07a961ed5777a95fa4529"
+        },
+        "date": 1797884530221,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 218.95149954999505,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 211.6347955000012,
             "unit": "ms"
           }
         ]
