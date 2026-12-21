@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797879254552,
+  "lastUpdate": 1797881187792,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ec4ebf6a20966e1683b74bf2daef800706bd9d52",
-          "message": "feat(extensions): state who tested a package, and show a score drop on update (#1854)\n\nSecond PR of Phase 9.5 project 6, the quality layer. Someone deciding on\nan install now sees separate, attributed evidence lines, led by test\ncounts, and an owner deciding on an update sees whether the signed score\nmoved.\n\n**What an owner sees today:** no live registry publishes scores yet, so\nthese lines read `not evaluated` and `quality not compared: neither\nversion is scored` until a registry does. Real scores in the official\nregistry are a later PR of this project.\n\n## What changes\n\n- **`extension info --remote`** now prints, in order: which version the\nevidence describes, `Reach on this machine:`, `Files:`, the publisher\nblock, `Tested:`, `History:`, `Checked:`, then the version list.\n- **`Tested`** leads with counts and names who signed them: `9 of 10\ncases passed (90/100), tests by the publisher, measured by <registry>`,\nplus `tests ran with no network` when the package declares a network.\n- **`History`** gives the first date the registry records and a version\ncount, attributed to that registry. A date is displayed from the parsed\nvalue, never the signed string.\n- **`Checked`** reads `no checks published` until a registry publishes\nthem.\n- **Installed `extension info`** reads no registry. A registry-sourced\nextension prints the command that does; a local one states all three\nlines.\n- **The `extension.install` approval** carries `tested`, `history` and\n`checked`, and `evidenceScope` when the plan lists other packages. The\ndesktop renders them.\n- **Score comparison.** The pending list, in the CLI and the desktop,\nand the `extension.autoUpdate` approval show `quality 92 → 71 (-21)`.\nWhen the case counts differ both are shown, `quality 92/100 on 40 cases\n→ 95/100 on 5 cases`, because a higher score from a much smaller suite\nis the trick to catch. Either side unscored or malformed is said, and\nnever reported as a change.\n\n## What it does not do\n\n- It never blocks: no threshold, no setting, no new warning. The daemon\nnever applied updates; every update already needs an owner approval.\n- A downgrade carries no comparison.\n- It does not say a package works, and it adds no combined score or\nlabel.\n- A registry signs the score and dates. The client cannot check how they\nwere produced, so each line is attributed rather than stated as fact.\n- The per-rubric breakdown and the registry page are not part of this\nPR.\n\n## A new read before a prompt\n\nAn update with no dependencies made no index read before its prompt. It\nnow makes one, because the comparison must be re-read at approval. It\ngoes through `fetchVerifiedIndex` on the recorded source registry, so\nair gap, the egress row and the rollback checks apply, and an update\nwith dependencies shares the plan's read instead of making a second. The\nread has its own 5 second deadline: an informational line must not use\nthe desktop's 30 second call budget. Past the deadline, or on any\nfailure, the line says the registry could not be read or verified, and\nthe prompt appears anyway.\n\n**Known and not changed:** the desktop's `extension.update` call has a\n30 second limit while it waits on the owner, so an approval slower than\nthat reports a timeout in the UI though the gateway still waits. This\npredates the PR.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `registry-acceptance` e2e runs a real gateway over a real signed\nindex, at the IPC level: `registry.info` evidence, the update list's\ncomparison, the approval text, and the drop being approved and applied.\nCLI printing is covered by unit tests whose fixtures copy the literals\nthe gateway tests prove.\n- `packages/ui` vitest passes.\n- `verify-in-docker --changed`: 714 pass, 35 fail, all in\n`StructuredPreview.test.tsx`, a vitest file which that script runs under\n`bun test`.\n\nNo schema change, no new IPC method, no new index field, no new\ninvariant, and nothing for a user to do.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension information now shows testing results, publication history,\nand published checks for a specific version and channel, including clear\nstates when evidence is unavailable.\n* Install approvals display relevant evidence and clarify when it covers\nonly the root package.\n* Update listings and approval prompts show signed quality-score\ncomparisons when available, including score drops and unavailable\ncomparisons. Comparisons do not block updates.\n* Local and registry-installed extensions provide distinct evidence\ndetails.\n\n* **Documentation**\n* Updated the CLI reference, changelog, roadmap, and registry status\ndocumentation to describe the evidence and comparison details.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-02T06:58:28+02:00",
-          "tree_id": "caf97362c0697b5f303b5cbda14b7049994fa818",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ec4ebf6a20966e1683b74bf2daef800706bd9d52"
-        },
-        "date": 1793596143258,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 286.84295300000065,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 287.2806957000037,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.398857149994,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2f866635fc863422d402d0a8dca193cd8f03c082",
+          "message": "chore(deps): drop the accepted glob advisory GHSA-c6wh-w8c3-cv3g, which bun audit no longer reports (#2476)\n\n## Summary\n\n`audit:advisories` fails on `main` (Security workflow on ca24e057e) and\non every open PR:\n\n```\naudit:advisories stale glob@GHSA-c6wh-w8c3-cv3g: no longer reported by bun audit — delete the row rather than leave drift\n```\n\nThe advisory changed upstream; the installed `glob@10.5.0` and the\nlockfile are unchanged. This deletes the stale row, as its own\n`unblockedBy` says to. The other glob row (GHSA-3g3m-2fjr-6pw4) is still\nreported and stays.\n\n## Related Issue\n\nUnblocks #2475.\n\n## Type of Change\n\n- [x] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Testing\n\n- `bun run audit:advisories`: OK (4 live advisories, all accounted for\nby 4 accepted rows).\n- `check-accepted-advisories.test.ts` and\n`advisory-ignore-args.test.ts`: 59 pass, 0 fail.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEq3b6DNBYoVh6twjz\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated security advisory records. No changes to app functionality are\nincluded.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T19:19:10Z",
+          "tree_id": "2f609c94fdc6a155615649de85cc438b48fcd5ac",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2f866635fc863422d402d0a8dca193cd8f03c082"
+        },
+        "date": 1797881183627,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 196.08530139999493,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.78830139999408,
             "unit": "ms"
           }
         ]
