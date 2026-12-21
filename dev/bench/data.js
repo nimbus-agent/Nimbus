@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797835781221,
+  "lastUpdate": 1797837975107,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a28f7d2f54a2bac1eba8321fa586efc2ecffb3c9",
-          "message": "feat(connectors): index a pull request's source branch and return it from resolve (#1836)\n\n## Summary\n\nIndex a pull request's source branch, and return it from `GET\n/v1/items/resolve`.\n\n- `pr` metadata gains a canonical `branch` (`PR_META_VERSION` 3), read\nfrom GitHub's `head.ref`, Bitbucket's `source.branch.name` and GitLab's\n`source_branch`. It is the same key `ci_run` rows already use.\n- A found `resolve` answer carries `item.branch` when the row has one,\nunder the existing `resolve` scope. It is the only `metadata` key that\nroute reads.\n\n**Why.** `GET /v1/preflight/deploy` scopes its failing-CI check to a\n`target_ref`, and the browser client on a PR page has no way to learn\none:\n\n- No forge wrote a branch onto the `pr` row, so the client's read of\n`metadata.branch` never found one on a PR.\n- #1702 moved `GET /v1/items/{id}` behind the `data` scope. That's the\nright call for that route, but it also opens every item's body,\n`/v1/people` and `/v1/audit`, which is far too much to learn one string,\nand it wouldn't help PR rows anyway.\n\n## Related Issue\n\nNone. The consumer is `nimbus-web-clipper`'s deploy-readiness section.\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint); the 6 info-level\nnotes are in files this PR doesn't touch\n- [ ] All existing tests pass (`bun test`): I ran\n`packages/gateway/src/{connectors,index,agents}` and the resolve\nintegration test, not the whole suite (see Testing)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\n`gitlab-sync.ts`'s one new line maps `source_branch` on the `fetchOne`\npath. I added no test that drives `fetchOne` end to end; the unit tests\nstart at `gitlabMrMetadata`.\n\n## Testing\n\nLocally on Windows:\n\n- `bun test packages/gateway/src/connectors packages/gateway/src/index\npackages/gateway/src/agents\npackages/gateway/test/integration/http/items-resolve-route.test.ts`:\n6043 pass, 0 fail.\n- `typecheck`, `typecheck:tests`, `lint`, `lint:markdown` on the\nchangelog, `audit:openapi-drift`, `audit:doc-refs` and\n`audit:status-drift` all pass.\n\nNot run against a live forge: the field names come from each forge's API\nas I know it, and the fixtures are hand-written.\n\n## Notes for Reviewers\n\n- **GitLab is partial.** The events feed has no branch, so only\n`fetchOne` writes it, and events carry it forward so a later sync can't\nerase it. An MR found by the periodic sync has no branch until something\nfetches that MR. Closing that needs an MR-detail enrichment pass, which\nI left out.\n- **Existing rows.** GitHub and Bitbucket rows gain the key the next\ntime they're synced; nothing backfills them. `meta_v` is only a stamp,\nso the bump triggers no re-fetch.\n- **Exposure.** Any `resolve`-scoped token can already read a PR's title\nfrom this route. A branch name is no more sensitive than that, but it is\nnew data on this route, so please check you agree.\n- **Ambiguous candidates** keep their shape, with no branch.\n- **Lane census.** I left `docs/structure-audit/index-lane-census.json`\nout. Running the audit rewrites it with drift that was already there and\nisn't from this change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Resolved pull requests can now include their source branch in the\nresponse when available. Branch information is supported across GitHub,\nBitbucket, and GitLab.\n* Ambiguous results remain unchanged, and responses expose no additional\nmetadata fields.\n* **Documentation**\n* Updated the changelog with branch metadata availability and\nprovider-specific limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-31T13:18:49Z",
-          "tree_id": "a3020e036c83affdfbcfd56ff9c46528124db8ca",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a28f7d2f54a2bac1eba8321fa586efc2ecffb3c9"
-        },
-        "date": 1793453236621,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 233.7164792499978,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 228.3977561999971,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.95470154999967,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9e6e55f7a378c3ce8f11e689fc9cc3b277485b8e",
+          "message": "ci(desktop): pin and SHA-256-check the AppImage build tools (#2458)\n\nPhase 12, row \"Pin and verify the AppImage build tools\" (carried from\nPhase 9).\n\n## Why\nTauri CLI 2.12.6's bundler\n(`tauri-bundler/src/bundle/linux/appimage/linuxdeploy.rs`,\n`prepare_tools`) downloads three files into its tool cache,\n`~/.cache/tauri`, and checks none of them:\n\n| File | Source |\n| --- | --- |\n| `AppRun-x86_64` | `tauri-apps/binary-releases`, release `apprun-old` |\n| `linuxdeploy-07333c6-x86_64.AppImage` | `tauri-apps/binary-releases`,\nrelease `linuxdeploy-07333c6` |\n| `linuxdeploy-plugin-appimage.AppImage` |\n`linuxdeploy/linuxdeploy-plugin-appimage`, release **`continuous`**,\nwhich is republished in place |\n\nlinuxdeploy and the plugin run over every file of the AppImage we\npublish. The bundler skips any file that already exists.\n\n## What changed\n- **New `scripts/desktop/fetch-appimage-tools.sh`.** For each of the\nthree files it:\n1. downloads a fresh copy from a fixed release (https only, with\nretries);\n  2. checks it against a SHA-256 recorded in the script;\n  3. replaces whatever the cache held, then marks it executable.\n\nA mismatch stops the build and leaves nothing behind. A leftover copy is\nnever trusted: the bundler would use it unchecked, and it rewrites three\nbytes of linuxdeploy after each run. The plugin is pinned to its newest\nfixed release, `1-alpha-20250213-1`. It refuses any triple but\n`x86_64-unknown-linux-gnu`, the one Linux leg.\n- **`release-desktop.yml`:**\n- The sparse checkout of this workflow's own commit, used so a rebuild\nof an older tag still gets the scripts, now runs before the build and\ncarries both scripts.\n  - The fetch runs right before `tauri build`.\n  - The repack still runs right after the build.\n- **`desktop-linux-upgrade-smoke.yml`:** the fetch runs before its\nbuild. The script is added to the workflow's path filter, so this PR\nruns that smoke. It builds, repacks and installs the AppImage with the\npinned plugin, which proves that version packs the same way.\n\n## Digests\n| File | Recorded from |\n| --- | --- |\n| AppRun, linuxdeploy | GitHub's own asset `digest` |\n| Plugin | A hash of the downloaded file, because its 2025 asset\npredates GitHub's digests |\n\nTo validate the hashing method, I hashed the AppRun download the same\nway; it matches GitHub's digest. The digests prove the files have not\nchanged since they were recorded on 2026-12-21. They do not prove who\nbuilt them.\n\nNSIS needs nothing: the bundler already fetches it at fixed versions and\nchecks it with SHA-1.\n\n## Tests\nNew `fetch-appimage-tools.test.ts`, 8 tests:\n- **The table:** the three exact file names the bundler looks for; https\nURLs on fixed releases, never `continuous`; full SHA-256 digests.\n- **The wiring:** both workflows run the fetch before the build, Linux\nonly.\n- **The refusals,** with a fake `curl` on `PATH`:\n  - a digest mismatch leaves neither the file nor the partial download;\n  - leftover copies are removed;\n  - an unknown triple or argument is refused.\n\nThe existing `repack-appimage` and `linux-upgrade-smoke` tests follow\nthe moved and renamed checkout step and the path filter.\n\n## Checks\n- `preflight:fast` passes.\n- `scripts/desktop` and `scripts/ci` pass: 701 tests, 0 failures.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Linux desktop packaging now uses fixed versions of its AppImage tools\nand verifies their checksums before building. Builds stop if a download\nor verification fails, and the workflow supports x86_64 Linux.\n* **Documentation**\n* Updated the changelog, architecture guide, and roadmap with details\nabout the AppImage tool verification.\n* **Tests**\n* Added checks for tool verification, unsupported build targets, and\nworkflow setup.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T07:19:19Z",
+          "tree_id": "27a20ebec25af1f62ffd80889c4ac2033106524c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9e6e55f7a378c3ce8f11e689fc9cc3b277485b8e"
+        },
+        "date": 1797837970030,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 189.630318849998,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 192.22485339999838,
             "unit": "ms"
           }
         ]
