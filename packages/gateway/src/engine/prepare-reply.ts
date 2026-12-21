@@ -16,12 +16,16 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** The first text part of an MCP result, or `""`. */
+/** The text of an MCP result's first `text` block (after any image or resource block), or `""`. */
 function firstText(reply: Record<string, unknown>): string {
   const content = reply["content"];
-  const first: unknown = Array.isArray(content) ? content[0] : undefined;
-  const text = isRecord(first) ? first["text"] : undefined;
-  return typeof text === "string" ? text : "";
+  if (!Array.isArray(content)) return "";
+  for (const block of content) {
+    if (isRecord(block) && block["type"] === "text" && typeof block["text"] === "string") {
+      return block["text"];
+    }
+  }
+  return "";
 }
 
 /**

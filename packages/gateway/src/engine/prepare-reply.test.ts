@@ -53,6 +53,19 @@ describe("parsePrepareReply", () => {
     expect(line.length).toBeLessThan(400);
   });
 
+  test("the logged text is the first TEXT block, after any other kind of block", () => {
+    const logged: string[] = [];
+    const reply = {
+      content: [
+        { type: "image", data: "AAAA", mimeType: "image/png" },
+        { type: "text", text: "terraform exited 1: plan failed" },
+      ],
+      isError: true,
+    };
+    parsePrepareReply(reply, (l) => logged.push(l));
+    expect(logged[0]).toContain("terraform exited 1: plan failed");
+  });
+
   test("an error reply with no text part is still a failed read", () => {
     const logged: string[] = [];
     expect(parsePrepareReply({ content: [], isError: true }, (l) => logged.push(l))).toEqual({
