@@ -241,9 +241,9 @@ import { buildLlmRegistryFromToml } from "./assemble/llm-registry.ts";
 import { resolveAgentVendor } from "./assemble/llm-vendors.ts";
 import { createGatewayPanicLatch } from "./assemble/panic-latch-boot.ts";
 import {
+  bindPolicyIpc,
   bootIdentityIntoIpcOpts,
   bootPolicyGateWithConnectorAllowlist,
-  buildPolicyRpcCtx,
 } from "./assemble/policy-identity-boot.ts";
 import { createSchedulerWithMesh } from "./assemble/scheduler-mesh.ts";
 import { buildStatusReaders } from "./assemble/status-readers.ts";
@@ -1102,8 +1102,8 @@ export async function assemblePlatformServices(
     );
   };
 
-  // policy.* + team.purge IPC namespace (Task 26, Lanes A–G integration hub) — see buildPolicyRpcCtx.
-  ipcOpts.policyRpcCtx = buildPolicyRpcCtx({
+  // policy.* + team.purge IPC (Task 26) and panic.run's policy store/gate: see bindPolicyIpc.
+  bindPolicyIpc(ipcOpts, {
     db,
     vault,
     localIndex,

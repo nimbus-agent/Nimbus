@@ -185,3 +185,16 @@ export function buildPolicyRpcCtx(deps: {
     isAnchor: true,
   };
 }
+
+/**
+ * The policy IPC seams in one call, so they never drift apart: `policy.*` + `team.purge`
+ * (`policyRpcCtx`) and the store and gate `panic.run` rotates the policy anchor through
+ * (`panicPolicy`, `nimbus panic` step 8): the same instances the rest of the gateway enforces with.
+ */
+export function bindPolicyIpc(
+  ipcOpts: Parameters<typeof createIpcServer>[0],
+  deps: Parameters<typeof buildPolicyRpcCtx>[0],
+): void {
+  ipcOpts.policyRpcCtx = buildPolicyRpcCtx(deps);
+  ipcOpts.panicPolicy = { store: deps.policyStore, gate: deps.policyGate };
+}

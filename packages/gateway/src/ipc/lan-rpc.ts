@@ -269,6 +269,10 @@ const FORBIDDEN_OVER_LAN = new Set([
   // anchor. A paired peer (possibly the suspect laptop itself) must neither freeze nor be the one
   // to decide trust here; the owner's CLI and desktop only. The policy reads stay LAN-admitted.
   "policy.freeze",
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `panic.run` stops the LAN listener and
+  // rotates the identity key a paired peer (possibly the stolen laptop) authenticates with, and
+  // `panic.plan` names every peer and credential; the owner's CLI and desktop only.
+  "panic",
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

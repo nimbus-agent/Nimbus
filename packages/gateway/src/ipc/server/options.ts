@@ -30,7 +30,8 @@ import type { PanicLatch } from "../../panic/panic-latch.ts";
 import type { DepsReadExecutorSlot } from "../../platform/deps-read-executor-slot.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
 import type { SecurityTriageExecutorSlot } from "../../platform/security-triage-executor-slot.ts";
-import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
+import type { EnforcedPolicy, PolicyGate } from "../../policy/policy-gate.ts";
+import type { PolicyStore } from "../../policy/policy-store.ts";
 import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import type { ForwardShareDeps, ReceiveShareDeps } from "../../share/share-forward.ts";
@@ -139,6 +140,8 @@ export type CreateIpcServerOptions = {
    * boots read it from here, so both obey the instance the outbound LAN client is bound to.
    */
   panicLatch?: PanicLatch;
+  /** The org-policy store and gate `panic.run` rotates the policy anchor through (step 8). */
+  panicPolicy?: { readonly store: PolicyStore; readonly gate: PolicyGate };
   profileManager?: ProfileManager;
   sandboxRunner?: SandboxRunner;
   /** Where sandboxed children get their per-run cwd; `extension.eval` stages under it. */

@@ -99,6 +99,15 @@ describe("ChatopsService", () => {
     expect(teams.stops).toBe(1);
   });
 
+  test("isRunning() is true between start() and stop() (`nimbus panic` step 2 reads it)", async () => {
+    const { svc } = makeService();
+    expect(svc.isRunning()).toBe(false);
+    await svc.start();
+    expect(svc.isRunning()).toBe(true);
+    await svc.stop();
+    expect(svc.isRunning()).toBe(false);
+  });
+
   test("delivered message reaches handleMessage and stamps lastEventAt", async () => {
     const { svc, slack, handled } = makeService();
     await svc.start();

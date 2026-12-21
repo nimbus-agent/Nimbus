@@ -349,12 +349,11 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
   const agentBriefDispatcher = new ReplyDispatcher({ post: posts.agentBrief, notifyChannelsFor });
   // I23: the pushed-brief counterpart. Same dispatcher shape, ledgered as `chatops.pushedBrief`.
   const pushedBriefDispatcher = new ReplyDispatcher({ post: posts.pushedBrief, notifyChannelsFor });
-  // I23: the watcher-notice counterpart, ledgered as `chatops.watcherNotice`.
-  // I23 amendment: this dispatcher alone may post to the owner's pinned channel. Tighten-only
-  // (I22): the pin stands on its own only while NO signed org policy is active; once one is, or
-  // once any channel binding exists, the pin posts only if that policy lists it as a `notify`
-  // channel. Read per post, so a policy that arrives later applies at once. A Slack-less ChatOps
-  // never posts it (the dispatcher posts as `slack`).
+  // I23: the watcher-notice counterpart, ledgered as `chatops.watcherNotice`. I23 amendment: this
+  // dispatcher alone may post to the owner's pinned channel. Tighten-only (I22): the pin stands on
+  // its own only while NO signed org policy is active; once one is, or once any channel binding
+  // exists, the pin posts only if that policy lists it as a `notify` channel. Read per post, so a
+  // policy that arrives later applies at once. A Slack-less ChatOps never posts it (as `slack`).
   const pinnedChannel =
     deps.watcherPinnedChannel !== undefined &&
     PINNED_CHANNEL_RE.test(deps.watcherPinnedChannel) &&
@@ -788,6 +787,7 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
       status: () => service.status(),
       start: () => service.start(),
       stop: () => service.stop(),
+      isRunning: () => service.isRunning(),
       testParse: (text) => service.testParse(text),
     },
     teamsSurface,

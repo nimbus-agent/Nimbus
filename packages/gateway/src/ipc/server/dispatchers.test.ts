@@ -113,6 +113,7 @@ function makeChatopsRpcCtx(overrides: Partial<ChatopsRpcCtx> = {}): ChatopsRpcCt
     status: () => ({ enabled: true, platforms: [] }),
     start: async () => {},
     stop: async () => {},
+    isRunning: () => false,
     testParse: (text: string) => ({ kind: "read", query: text }),
     ...overrides,
   };
@@ -1401,8 +1402,7 @@ describe("tryDispatchPhase4Rpc", () => {
     // carries through, not a freshly constructed one that would authenticate as nobody.
     expect(out.vault).toBe(vault);
     // The three original values are pairwise distinct, so any two-field swap among them is
-    // independently observable by the three equality assertions above — none would pass by
-    // accident.
+    // independently observable by the three equality assertions above (none passes by accident).
     expect(new Set([out.vlmBaseUrl, out.vlmModel, String(out.maxFrames)]).size).toBe(3);
   });
 

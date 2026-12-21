@@ -70,6 +70,11 @@ export class ChatopsService {
     await Promise.all(this.deps.transports.map((t) => t.stop()));
   }
 
+  /** True between a `start()` and the next `stop()` (`nimbus panic` step 2 counts it). */
+  isRunning(): boolean {
+    return this.started;
+  }
+
   testParse(text: string): ParsedCommand {
     return this.deps.testParse(text);
   }
