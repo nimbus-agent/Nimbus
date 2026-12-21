@@ -16,7 +16,12 @@ import {
   TAGS,
   TAGS_REPLY,
 } from "../testing/aws-cost-fixtures.ts";
-import { AWS_COST_LIST_PAGE } from "./aws-cost-readers.ts";
+import {
+  AWS_COST_LIST_PAGE,
+  currentTagStatuses,
+  itemWithArn,
+  tagChanges,
+} from "./aws-cost-readers.ts";
 
 describe("AWS cost writes: the before-state readers", () => {
   test("a budget is read by its name, and an update shows the limit and period it changes", () => {
@@ -81,5 +86,58 @@ describe("AWS cost writes: the before-state readers", () => {
     expect(() => shown(TAGS, { tags: [{ key: "nope", status: "Active" }] }, TAGS_REPLY)).toThrow(
       /not in the first 100/,
     );
+  });
+
+  test("a list write without its ARN, or a tag update whose tags are not a list, reads nothing", () => {
+    expect(readArgs("aws_cost_anomaly_monitor_delete", {})).toBeUndefined();
+    expect(
+      readArgs("aws_cost_anomaly_subscription_update", { subscriptionArn: "" }),
+    ).toBeUndefined();
+    expect(readArgs(TAGS, { tags: "team" })).toBeUndefined();
+  });
+
+  test("a budget with no limit, unit or spend shows only what it has; a new limit over no limit reads (unknown)", () => {
+    const bare = { name: "team-monthly", type: "USAGE", period: "MONTHLY" };
+    expect(shown("aws_budget_update", { name: "team-monthly", amount: 750 }, bare)).toEqual([
+      { label: "Budget", value: "team-monthly" },
+      { label: "Type", value: "USAGE" },
+      { label: "Limit", value: "(unknown) -> 750" },
+      { label: "Period", value: "MONTHLY" },
+    ]);
+    // A usage budget's unit is not a currency, and a missing unit leaves the bare amount.
+    expect(
+      shown("aws_budget_delete", { name: "team-monthly" }, { ...bare, limit: 40, actualSpend: 3 }),
+    ).toContainEqual({ label: "Limit", value: "40" });
+  });
+
+  test("a reply that is not a list, or an ARN that is not text, is refused", () => {
+    expect(() => itemWithArn({ nothing: true }, MONITOR, "monitor")).toThrow(/no items/);
+    expect(() => itemWithArn(MONITORS_REPLY, undefined, "monitor")).toThrow(/not in the first 100/);
+    expect(() =>
+      currentTagStatuses({ nothing: true }, [{ key: "team", status: "Active" }]),
+    ).toThrow(/no items/);
+  });
+
+  test("a subscription with no threshold shows none, and an update shows the new name and frequency", () => {
+    const fields = shown(
+      "aws_cost_anomaly_subscription_update",
+      { subscriptionArn: SUBSCRIPTION, name: "weekly-digest", frequency: "WEEKLY" },
+      subscriptions(subscriptionItem({ thresholdExpression: null })),
+    );
+    expect(fields.map((f) => f.label)).not.toContain("Threshold");
+    expect(fields).toContainEqual({ label: "Name", value: "daily-digest -> weekly-digest" });
+    expect(fields).toContainEqual({ label: "Frequency", value: "DAILY -> WEEKLY" });
+  });
+
+  test("tag changes keep only well-formed entries; a listed key with no status is refused", () => {
+    expect(tagChanges("team")).toEqual([]);
+    expect(
+      tagChanges([{ key: "team" }, { status: "Active" }, { key: "env", status: "Inactive" }]),
+    ).toEqual([{ key: "env", status: "Inactive" }]);
+    expect(() =>
+      currentTagStatuses({ items: [{ key: "team", type: "UserDefined" }] }, [
+        { key: "team", status: "Active" },
+      ]),
+    ).toThrow(/not in the first 100/);
   });
 });

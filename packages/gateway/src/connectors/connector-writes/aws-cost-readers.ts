@@ -173,6 +173,7 @@ export function selectAwsTagStatuses(
   const now = currentTagStatuses(reply, picked["tags"]);
   return tagChanges(picked["tags"]).map(({ key, status }) => ({
     label: excerptHead(`Tag ${key}`, 80),
-    value: excerptHead(`${now.get(key) ?? "(unknown)"} -> ${status}`),
+    // `currentTagStatuses` threw for any key it has no status for, so each key has one here.
+    value: excerptHead(`${String(now.get(key))} -> ${status}`),
   }));
 }
