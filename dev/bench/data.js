@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797837975107,
+  "lastUpdate": 1797840631499,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5f924e84922ec8175d3813b3ff7ac956dceae7ab",
-          "message": "chore: release main (#1840)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.13.0</summary>\n\n##\n[10.13.0](https://github.com/nimbus-agent/Nimbus/compare/v10.12.0...v10.13.0)\n(2026-10-31)\n\n\n### Features\n\n* **connectors:** index a pull request's source branch and return it\nfrom resolve\n([#1836](https://github.com/nimbus-agent/Nimbus/issues/1836))\n([a28f7d2](https://github.com/nimbus-agent/Nimbus/commit/a28f7d2f54a2bac1eba8321fa586efc2ecffb3c9))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-31T15:54:54+02:00",
-          "tree_id": "f12d223ce088cbcfa55cafa52637424622ff7dba",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5f924e84922ec8175d3813b3ff7ac956dceae7ab"
-        },
-        "date": 1793455532705,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 280.27741989999413,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 280.840808250002,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 192.22485339999838,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0edef58be5a5b9c1e4b208bdfc353f3637e31786",
+          "message": "feat(connectors): the AWS cost tools, with ten writes behind your approval (connectors 0.28.0) (#2460)\n\n## Summary\n\nThis PR pins `@nimbus-dev/connectors` to **^0.28.0** and adds the\ngateway side of the aws connector's new cost tools\n(nimbus-agent/nimbus-mcp-servers#159, released in #160). There are eight\nreads (Cost Explorer spend, anomalies, anomaly monitors and\nsubscriptions, Cost Optimization Hub recommendations, cost-allocation\ntags, budgets) and ten writes.\n\n**The write rows** (owner rulings 2026-12-21), in\n`connector-writes/aws-cost-rows.ts`:\n\n| Tool | Wave | Offered to the model | Before-state | Reversibility |\nConfirm text |\n|---|---|---|---|---|---|\n| `aws_budget_create` | 4 | never | none | unknown | `aws/create budget\n<name>` |\n| `aws_budget_update` | 4 | yes | `aws_budget_get` | reversible (old\namount, period) | `aws/update budget <name>` |\n| `aws_budget_delete` | 4 | yes | `aws_budget_get` | irreversible |\n`aws/delete budget <name>` |\n| `aws_cost_anomaly_monitor_create` | 4 | never | none | unknown |\n`aws/create monitor <name>` |\n| `aws_cost_anomaly_monitor_update` | 4 | yes | monitor list, by ARN |\nreversible (old name) | `aws/rename monitor <arn>` |\n| `aws_cost_anomaly_monitor_delete` | 4 | yes | monitor list, by ARN |\nirreversible | `aws/delete monitor <arn>` |\n| `aws_cost_anomaly_subscription_create` | 4 | never | none | unknown |\n`aws/subscribe <name>` |\n| `aws_cost_anomaly_subscription_update` | 4 | yes | subscription list,\nby ARN | reversible (the fields it changed) | `aws/update subscription\n<arn>` |\n| `aws_cost_anomaly_subscription_delete` | 4 | yes | subscription list,\nby ARN | irreversible | `aws/delete subscription <arn>` |\n| `aws_cost_allocation_tag_update` | 3 | yes | tag list, by key |\nreversible (each old status) | none (Wave 3) |\n\n- **The tag update is Wave 3.** Its only input is a list of `{key,\nstatus}`, so no typed confirm text can be built from it. A status change\ndeletes nothing.\n- **The three creates are never offered to the model.** There is no\ncurrent state to show before they run. They have no reversibility entry,\nbecause a reversible entry needs a before reader; `gcal_event_create` is\nhandled the same way.\n- **The ten action types join the frozen HITL set (220 types).** The\ntotals are now 158 rows, 61 at Wave 4, and 137 offerable.\n\n**The rest of the change:**\n- **Hosts:** the aws spawn may now reach `ce.us-east-1.amazonaws.com`,\n`cost-optimization-hub.us-east-1.amazonaws.com` and\n`budgets.amazonaws.com`, whatever region is stored (`AWS_COST_HOSTS`,\n`phase3-cloud.ts`). The `handRead.aws` host record is updated.\n- **Reviewed reads:** the eight reads join the code-execution guard's\nreviewed aws reads.\n- **`engine/executor.ts`:** `IncidentRowLink` and `promptRowKeys` move,\nunchanged, to `engine/incident-link.ts`. This keeps `executor.ts` under\nits size baseline, which is lowered to 1943.\n- **Test schema reader:** `connector-schema-source.ts` now reads a\nshorthand key (`z.object({ monitorArn })`) as a required key.\n\n## Related Issue\n\nRelates to nimbus-agent/nimbus-mcp-servers#159\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached in the Screenshots / Output section\nbelow (n/a)\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\n## Testing\n\n- `bun run preflight:fast` passes on Windows, after a rebase onto\n`6de067ecc`.\n- In `packages/gateway`, `bun test src/connectors\nsrc/security-invariants src/engine`: 14,788 pass, 0 fail.\n- `bun test scripts/structure-audit`: 1,995 pass, 0 fail.\n- New tests:\n- `aws-cost-rows.test.ts`: waves, HITL types, offer, confirm texts,\ndrift keys against the installed schemas, golden previews.\n- `aws-cost-readers.test.ts`: each reader, including the refusal of a\ntarget not on the first page.\n- `aws-cost-reversibility.test.ts`: each inverse built from a recorded\nreply.\n  - `phase3-cloud.test.ts`: the fixed cost hosts.\n- The offered-set snapshot in `connector-write-agent-tools.test.ts`\nmoves to 137 / 89. With the AWS rows removed, both 0.25.0 digests come\nback exactly.\n\n## Notes for Reviewers\n\n- **A list read can only pick its target from one first page.** The\nmonitor, subscription and tag reads have no ARN or key filter, so the\nreader takes their first 100 entries. A target that is not on that page\nis refused before the prompt; it is never shown as another target's\nstate.\n- **The before-state reads cost money.** Each monitor, subscription or\ntag read before a prompt is a Cost Explorer request, which AWS bills at\nUSD 0.01.\n- **A subscription update is undone only where the tool can write the\nold value back.** A threshold built with `Or`, or subscribers that mix\nemail and SNS, are left as they are. A captured value is JSON, or `none`\nwhen it cannot be restored or is longer than 512 characters.\n- **The subscription update preview now says what an omitted threshold\npart does.** When only one part of the threshold is given, the other\npart is removed, not left unchanged: the connector replaces the whole\nthreshold.\n- **Left unchanged on purpose:** `automation/workflow-hitl-preview.ts`\nand `connector-writes/remediation-catalog.ts`. Both are lists curated by\npurpose (workflow steps and incident fixes), and these cost writes fit\nneither. `docs/roadmap.md` is also unchanged: its cost rows track the\ngateway's own billing intake.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEq3b6DNBYoVh6twjz\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* AWS connector support now includes Cost Explorer data, cost\nrecommendations, anomaly monitors and subscriptions, allocation tags,\nand budgets.\n* You can create, update, and delete budgets and anomaly monitors or\nsubscriptions, and change cost-allocation tag status. Updates show\nexisting state and can be reversed where supported; deletes are\nirreversible.\n* Writes require approval. Budget and anomaly operations use Wave 4,\nwhile tag updates use Wave 3. Creates remain owner-managed and are not\noffered to agents.\n* Each Cost Explorer request costs USD 0.01, including reads made before\ncost writes.\n* **Documentation**\n* AWS connector guidance now covers available operations, approval\nrequirements, and network access.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T08:03:24Z",
+          "tree_id": "ccac908a209ff493ca7dd8138eed8b8bc8d6c202",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0edef58be5a5b9c1e4b208bdfc353f3637e31786"
+        },
+        "date": 1797840626666,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 183.0526234999972,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 183.0357612999989,
             "unit": "ms"
           }
         ]
