@@ -1,0 +1,154 @@
+import type { Database } from "bun:sqlite";
+import { dbRun, dbStmtRun } from "../db/write.ts";
+import { parseFromHeaderForPerson } from "../people/parse-from-header.ts";
+import { getPersonById } from "../people/person-store.ts";
+import { isCustomerItem } from "./customer-mark.ts";
+import {
+  type Candidate,
+  extractIdentifiers,
+  extractNameFields,
+  extractTextRuns,
+  type GuardKind,
+} from "./extract.ts";
+import { getGuardContext } from "./guard-context.ts";
+import { guardHash } from "./guard-hash.ts";
+import { isOwnSender } from "./own-domains.ts";
+
+/** How many text-run hashes of an unmarked item feed the "too common to mean anything" set. */
+export const GUARD_COMMON_SAMPLE = 200;
+
+const NAME_METADATA_KEYS = ["customer_name", "source_author_name", "person_name"] as const;
+const MAX_METADATA_DEPTH = 4;
+
+export interface GuardItemInput {
+  service: string;
+  type: string;
+  title: string;
+  body?: string | null;
+  bodyPreview?: string | null;
+  authorId?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+function metadataStrings(value: unknown, out: string[], depth = 0): void {
+  if (typeof value === "string") out.push(value);
+  else if (depth < MAX_METADATA_DEPTH && value !== null && typeof value === "object") {
+    for (const v of Object.values(value)) metadataStrings(v, out, depth + 1);
+  }
+}
+
+/** Display-name fields: the named metadata keys, the Gmail `From` header and the Outlook sender's person. */
+function nameFieldValues(db: Database, row: GuardItemInput): string[] {
+  const names: string[] = [];
+  const meta = row.metadata ?? {};
+  for (const key of NAME_METADATA_KEYS) {
+    const v = meta[key];
+    if (typeof v === "string") names.push(v);
+  }
+  if (row.service === "gmail" && typeof meta["from"] === "string") {
+    const display = parseFromHeaderForPerson(meta["from"]).displayName;
+    if (display !== undefined) names.push(display);
+  }
+  if (row.service === "outlook" && typeof row.authorId === "string" && row.authorId !== "") {
+    const display = getPersonById(db, row.authorId)?.displayName;
+    if (typeof display === "string") names.push(display);
+  }
+  return names;
+}
+
+function bodyText(row: GuardItemInput): string {
+  return row.body ?? row.bodyPreview ?? "";
+}
+
+function candidatesFor(
+  db: Database,
+  row: GuardItemInput,
+  isOwn: (email: string) => boolean,
+): Candidate[] {
+  const texts = [row.title, bodyText(row)];
+  metadataStrings(row.metadata, texts);
+  const out: Candidate[] = [];
+  for (const t of texts) {
+    for (const c of extractIdentifiers(t)) {
+      if (c.kind === "email" && isOwn(c.norm)) continue;
+      if (c.kind === "email" || c.kind === "phone") out.push(c);
+    }
+  }
+  out.push(...extractNameFields(nameFieldValues(db, row)));
+  return out;
+}
+
+function runsFor(row: GuardItemInput): Candidate[] {
+  return [...extractTextRuns(row.title), ...extractTextRuns(bodyText(row))];
+}
+
+/** Rewrites one item's fingerprints. Does nothing before boot has set the guard context. */
+export function refreshItemFingerprints(db: Database, itemId: string, row: GuardItemInput): void {
+  const ctx = getGuardContext();
+  if (ctx === undefined) return;
+  dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
+  const marked = isCustomerItem(
+    {
+      service: row.service,
+      type: row.type,
+      authorId: row.authorId ?? null,
+      ...(row.metadata === undefined ? {} : { metadata: row.metadata }),
+    },
+    ctx.own,
+    (id) => getPersonById(db, id)?.canonicalEmail ?? null,
+  );
+  if (!marked) {
+    const insert = db.prepare("INSERT OR IGNORE INTO guard_common (hash) VALUES (?)");
+    try {
+      for (const c of runsFor(row).slice(0, GUARD_COMMON_SAMPLE)) {
+        dbStmtRun(insert, guardHash(ctx.salt, "text", c.norm));
+      }
+    } finally {
+      insert.finalize();
+    }
+    return;
+  }
+  const rows = new Map<string, { kind: GuardKind; hash: Uint8Array }>();
+  const candidates = [
+    ...candidatesFor(db, row, (email) => isOwnSender(ctx.own, email)),
+    ...runsFor(row),
+  ];
+  for (const c of candidates) {
+    const hash = guardHash(ctx.salt, c.kind, c.norm);
+    rows.set(`${c.kind}:${Buffer.from(hash).toString("hex")}`, { kind: c.kind, hash });
+  }
+  const insert = db.prepare(
+    "INSERT OR IGNORE INTO guard_fp (hash, kind, item_id) VALUES (?, ?, ?)",
+  );
+  try {
+    for (const r of rows.values()) dbStmtRun(insert, r.hash, r.kind, itemId);
+  } finally {
+    insert.finalize();
+  }
+}
+
+/** Removes one item's fingerprints and its reveal. */
+export function deleteItemGuardRows(db: Database, itemId: string): void {
+  deleteGuardRowsForItems(db, [itemId]);
+}
+
+const DELETE_CHUNK = 500;
+
+/** The guard tables have no `service` column, so a service erasure passes the item ids it collected. */
+export function deleteGuardRowsForItems(db: Database, itemIds: readonly string[]): void {
+  for (let i = 0; i < itemIds.length; i += DELETE_CHUNK) {
+    const chunk = itemIds.slice(i, i + DELETE_CHUNK);
+    const marks = chunk.map(() => "?").join(",");
+    dbRun(db, `DELETE FROM guard_fp WHERE item_id IN (${marks})`, chunk);
+    dbRun(db, `DELETE FROM guard_reveal WHERE item_id IN (${marks})`, chunk);
+  }
+}
+
+/** Marks the fingerprints stale after a failed refresh; the boot rebuild repairs them. Never throws. */
+export function markGuardStale(db: Database): void {
+  try {
+    dbRun(db, "INSERT OR REPLACE INTO guard_meta (key, value) VALUES ('stale', '1')");
+  } catch {
+    // The index itself is failing; the item write path must still not throw from here.
+  }
+}

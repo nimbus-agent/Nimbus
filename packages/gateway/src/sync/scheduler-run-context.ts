@@ -1,4 +1,5 @@
 import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
+import { reloadGuardOwnDomains } from "../guard/guard-context.ts";
 import { recordOwnAddress } from "../guard/own-domains.ts";
 import { buildSyncCapabilities } from "./sync-capabilities.ts";
 import type { SyncContext, SyncRuntimeContext } from "./types.ts";
@@ -39,7 +40,12 @@ export function buildServiceContext(
   return {
     ...ctx,
     ...caps,
-    recordOwnAddress: (address, source) => recordOwnAddress(ctx.db, address, source),
+    recordOwnAddress: (address, source) => {
+      const added = recordOwnAddress(ctx.db, address, source);
+      // A new own address changes who is customer data; items already fingerprinted wait for a rebuild.
+      if (added) reloadGuardOwnDomains(ctx.db);
+      return added;
+    },
     depth,
     ...(extras.historyFloorMs === undefined ? {} : { historyFloorMs: extras.historyFloorMs }),
     ...(extras.forced === true ? { forced: true } : {}),
