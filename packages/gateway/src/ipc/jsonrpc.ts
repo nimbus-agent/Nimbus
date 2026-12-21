@@ -1,6 +1,6 @@
-import { NdjsonLineReader as SdkNdjsonLineReader } from "@nimbus-dev/sdk/ipc";
+import { IPC_MAX_LINE_BYTES, NdjsonLineReader as SdkNdjsonLineReader } from "@nimbus-dev/sdk/ipc";
 
-export { IPC_MAX_LINE_BYTES } from "@nimbus-dev/sdk/ipc";
+export { IPC_MAX_LINE_BYTES };
 
 export type JsonRpcId = string | number | null;
 
@@ -39,6 +39,33 @@ export type JsonRpcOutbound = JsonRpcSuccess | JsonRpcErrorResponse | JsonRpcNot
 
 export function encodeLine(message: JsonRpcOutbound): string {
   return `${JSON.stringify(message)}\n`;
+}
+
+/** The `data.code` of the error that replaces a reply too large for one frame. */
+export const REPLY_TOO_LARGE = "ERR_REPLY_TOO_LARGE";
+
+/**
+ * Encodes `message` as one frame no larger than the wire limit (framing.md §6: 1048576 UTF-8 octets,
+ * the LF not counted). A reader that sees a bigger frame must close the stream for good (§7), so a
+ * reply over the limit is replaced by a small error for the same id, and a notification over it is
+ * not sent at all (`undefined`): it has no id to answer.
+ */
+export function encodeWithinLimit(
+  message: JsonRpcOutbound,
+  limit: number = IPC_MAX_LINE_BYTES,
+): string | undefined {
+  const text = JSON.stringify(message);
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= limit) return `${text}\n`;
+  if (!("id" in message)) return undefined;
+  return encodeLine(
+    errorResponse(
+      message.id,
+      -32603,
+      `${REPLY_TOO_LARGE}: the reply is ${String(bytes)} bytes, over the ${String(limit)}-byte frame limit; ask for less`,
+      { code: REPLY_TOO_LARGE, bytes, limit },
+    ),
+  );
 }
 
 export class JsonRpcParseError extends Error {

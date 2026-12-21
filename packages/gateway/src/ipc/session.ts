@@ -1,5 +1,6 @@
 import {
   encodeLine,
+  encodeWithinLimit,
   errorResponse,
   type JsonRpcNotification,
   type JsonRpcOutbound,
@@ -20,6 +21,8 @@ export class ClientSession {
     msg: JsonRpcRequest | JsonRpcNotification,
   ) => void | Promise<void>;
   private readonly onDispose: (clientId: string) => void;
+  /** Told the method of a notification too large for one frame, which is not sent. */
+  private readonly onDroppedNotification: (method: string) => void;
   private disposed = false;
 
   constructor(
@@ -27,11 +30,13 @@ export class ClientSession {
     write: SessionWrite,
     onRpc: (clientId: string, msg: JsonRpcRequest | JsonRpcNotification) => void | Promise<void>,
     onDispose: (clientId: string) => void,
+    onDroppedNotification: (method: string) => void = () => undefined,
   ) {
     this.clientId = clientId;
     this.write = write;
     this.onRpc = onRpc;
     this.onDispose = onDispose;
+    this.onDroppedNotification = onDroppedNotification;
   }
 
   push(chunk: Uint8Array): void {
@@ -74,7 +79,13 @@ export class ClientSession {
     if (this.disposed) {
       return;
     }
-    this.write(encodeLine(msg));
+    // Never a frame over the wire limit: the client would have to close the connection (framing.md §7).
+    const line = encodeWithinLimit(msg);
+    if (line !== undefined) {
+      this.write(line);
+    } else if ("method" in msg) {
+      this.onDroppedNotification(msg.method);
+    }
   }
 
   writeNotification(n: JsonRpcNotification): void {
