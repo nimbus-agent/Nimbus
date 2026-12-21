@@ -1,6 +1,7 @@
 // Type-only module: NO executable runtime logic. It is exact-path-excluded from the coverage floor
 // in scripts/coverage-floor/exclusions.ts (a type-only file emits no SF: lcov record). Adding runtime
 // logic here would silently bypass the floor — put runtime logic in a separate, covered module.
+import type { AgentChoiceReport } from "../engine/agent-choice.ts";
 import type { NotifyGasLimit } from "../engine/step-budget.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 
@@ -57,6 +58,11 @@ export type AgentInvokeResult = {
   modelMeta?: LlmGenerateResult;
   /** Echo of the honoured `at` instant; absent when the request had none (and from an older gateway). */
   asOfMs?: number;
+  /**
+   * Present only when the request named an `agent`: what it asked for, the agent that answered, and
+   * whether the name was one the gateway knows. An unknown name answers as the default agent.
+   */
+  agentChoice?: AgentChoiceReport;
 };
 
 export type AgentInvokeHandler = (ctx: AgentInvokeContext) => Promise<AgentInvokeResult>;

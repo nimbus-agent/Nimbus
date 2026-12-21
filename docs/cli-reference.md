@@ -432,6 +432,12 @@ nimbus ask --at yesterday-09:00 "what PRs were open for payment-service?"
 nimbus ask --at 2026-11-11T09:00 "who was assigned the checkout incident?"
 ```
 
+**Choosing an agent (`--agent <name>`):** `nimbus` (the default), `devops` or `research`, matched
+without regard to case. Each starts from its own instructions, on a local model too. Any other name
+is answered by the default agent, and the CLI says so on stderr:
+`note: there is no agent named "<name>"; the default agent (nimbus) answered.` An older gateway
+answers the same way without saying so.
+
 **Devil's-advocate mode (`--devil`):** argues *against* the plan or assumption in your question
 instead of helping to carry it out — the risks it runs, the edge cases it ignores, the alternative
 reading of the evidence. A confirmation-bias antidote for a decision you have already half made.
