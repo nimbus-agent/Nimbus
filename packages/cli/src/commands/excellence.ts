@@ -59,8 +59,12 @@ export function parseExcellenceArgs(args: string[]): ExcellenceCliArgs {
 
 export type ExcellenceFetchParams = { windowDays: number; service?: string; team?: string };
 
+/**
+ * Declares the connection `cli` before `agents.excellence`: the gateway fills the Security section
+ * only for a local owner caller, and an undeclared connection is `unknown` (the section withheld).
+ */
 export function fetchExcellenceBrief(params: ExcellenceFetchParams) {
-  return fetchAgentBrief("excellence", params, isExcellenceBriefLike);
+  return fetchAgentBrief("excellence", params, isExcellenceBriefLike, { declareCli: true });
 }
 
 /** Testability seam (no `mock.module`). */

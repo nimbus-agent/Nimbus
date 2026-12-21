@@ -68,7 +68,13 @@ function repoUrnOf(raw: string): string | null {
   return BARE_OWNER_NAME.test(raw) ? parseForgeRepoUrn(`github:${raw}`) : null;
 }
 
-/** A view's valid repo URNs, lower-cased; an invalid one is skipped (see `invalidRepoGaps`). */
+/**
+ * A view's valid repo URNs, lower-cased; an invalid one is skipped (see `invalidRepoGaps`). Through
+ * `forgeRepoUrns` (Phase 12 slice 9, shared with the excellence lane) they also come deduplicated and
+ * sorted. The brief's output is unchanged: every caller already put them through a `Set` (and the
+ * scopes a `compareCodeUnits` sort), and `claimantsByRepo` is only read by key, its per-repo lists
+ * still in view order.
+ */
 function repoUrnsOf(view: ServiceView): string[] {
   return forgeRepoUrns(view.repos);
 }
