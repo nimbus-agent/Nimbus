@@ -537,7 +537,7 @@ describe("I53 — a first-party connector write reaches the model only through t
   test("B3 (R11): gateway-main passes the platform KB accessor to BOTH runAsk construction sites", async () => {
     const src = stripComments(await read("packages/gateway/src/gateway-main.ts"));
     const wiring = /getTribalKbConfig:\s*\(\)\s*=>\s*platform\.tribalKbConfig\(\)/;
-    const invokeAt = src.indexOf("platform.ipc.setAgentInvokeHandler((ctx) =>");
+    const invokeAt = src.search(/platform\.ipc\.setAgentInvokeHandler\((async )?\(ctx\) =>/);
     const chatopsAt = src.indexOf("platform.chatops?.bindAskEngine(");
     expect(invokeAt).toBeGreaterThan(-1);
     expect(chatopsAt).toBeGreaterThan(invokeAt);
