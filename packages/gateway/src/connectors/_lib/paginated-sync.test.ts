@@ -143,6 +143,7 @@ describe("runSinglePassPaginatedSync", () => {
     expect(res.bytesTransferred).toBe(140);
     expect(res.cursor).toBe("nimbus-demo1:abc");
     expect(res.hasMore).toBe(false);
+    expect(res.truncated).toBeUndefined();
   });
 
   test("first-page http_error → http-empty result with incoming cursor", async () => {
@@ -199,6 +200,7 @@ describe("runSinglePassPaginatedSync", () => {
     );
     expect(fetched).toBe(3);
     expect(res.itemsUpserted).toBe(6);
+    expect(res.truncated).toBe("page cap");
   });
 
   test("startPage 0 passes 0-based page numbers to fetchPage", async () => {

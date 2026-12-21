@@ -96,6 +96,7 @@ export async function runSinglePassPaginatedSync<C>(
   let totalBytes = 0;
   let totalUpserted = 0;
   let pageCursor = "";
+  let truncated: string | undefined;
 
   for (let i = 0; i < spec.maxPages; i += 1) {
     const page = startPage + i;
@@ -116,7 +117,9 @@ export async function runSinglePassPaginatedSync<C>(
       break;
     }
     pageCursor = parsed.nextPageCursor ?? "";
+    if (i === spec.maxPages - 1) truncated = "page cap";
   }
 
-  return syncPassCursorSuccess(t0, totalBytes, spec.pass1Cursor(), totalUpserted);
+  const result = syncPassCursorSuccess(t0, totalBytes, spec.pass1Cursor(), totalUpserted);
+  return truncated === undefined ? result : { ...result, truncated };
 }
