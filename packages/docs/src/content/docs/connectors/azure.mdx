@@ -31,7 +31,7 @@ The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.c
 | `azure_advisor_cost_recommendation_list` | Azure Advisor's cost recommendations for a subscription. |
 | `azure_advisor_recommendation_get` | One Advisor recommendation, by its ARM id. |
 
-The cost tools call the Azure Resource Manager API over HTTPS (`management.azure.com`) with the same service principal or `az login` session; they do not run `az` commands, and the Cost Management query API is rate limited per tenant.
+The cost tools read and write through the Azure Resource Manager API over HTTPS (`management.azure.com`), with the same service principal or `az login` session. With an `az login` session they get their access token by running the one fixed command `az account get-access-token`, which carries no value from the call; no other `az` command runs. The Cost Management query API is rate limited per tenant.
 
 ## Write tools (HITL-gated)
 

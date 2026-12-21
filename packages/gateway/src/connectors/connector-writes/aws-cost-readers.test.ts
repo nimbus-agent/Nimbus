@@ -47,6 +47,16 @@ describe("AWS cost writes: the before-state readers", () => {
     ).toThrow(/not the budget the write names/);
   });
 
+  test("a reply naming the budget in another letter case is refused: AWS budget names keep case", () => {
+    expect(() =>
+      shown(
+        "aws_budget_delete",
+        { name: "team-monthly" },
+        { ...BUDGET_REPLY, name: "Team-Monthly" },
+      ),
+    ).toThrow(/not the budget the write names/);
+  });
+
   test("a monitor is picked out of one first page by its ARN, with the rename shown", () => {
     const input = { monitorArn: MONITOR, name: "per-service" };
     expect(readArgs("aws_cost_anomaly_monitor_update", input)).toEqual({
