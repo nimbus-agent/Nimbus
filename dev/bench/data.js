@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797840631499,
+  "lastUpdate": 1797856198902,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c4730bbbf0c03db327f6f1ddb03eee232111e77b",
-          "message": "fix(sandbox): let a macOS child with a declared network start, limited to its declared ports (#1842)\n\nOn macOS, no sandboxed child with a declared network could start.\n`darwin.ts` emitted `(remote tcp \"*:443\" (host \"api.github.com\"))`, and\n`sandbox-exec` rejects it: `unbound variable: host`, exit 65. This\nshipped in every release since 2026-05-16, and the only test checked the\ngenerated text.\n\n## What changes\n\n**macOS now filters by port, not by host, as the owner decided.** Each\ndeclared port becomes `(allow network-outbound (remote tcp\n\"*:<port>\"))`. A declared entry allows any host on that port, including\nloopback and LAN addresses, which Linux's address rules would refuse.\nPer-host on macOS is a later project.\n\n- **Consent text.** The `extension.run` and migration prompts, and\n`connector add --mcp`, now say any host on the declared port on macOS,\nso the owner approves what really happens.\n- **Diagnostics.** A new `per_port` posture, shown by `nimbus doctor`\nand `extension info`.\n- **Docs.** `docs/sandbox.md`, `docs/SECURITY.md`,\n`docs/SECURITY-INVARIANTS.md`, `docs/architecture.md` and the skills now\nsay this plainly.\n- **Wildcard tools.** First-party tools that were listed as failing on\nmacOS reach their hosts on port 443.\n\n## Testing\n\nThe first real tests of this profile are in\n`sandbox-wrapper-spawn.test.ts`, under real `sandbox-exec`, on this PR's\nmacOS leg: a child starts, a real `fetch` with DNS and TLS, an\nundeclared port is refused, a no-network policy has no network, reads\nstay confined, a subprocess runs, and a real `github` connector gets\nGitHub's answer.\n\nThis runs only on CI, since no Mac is available here. The first CI run\nsettled the forms: `*:443`, `*:53` and `localhost:443` parse; a hostname\nor a loopback literal is refused with `host must be * or localhost`.\nLookups failed `ENOTFOUND` until the `mDNSResponder` socket was allowed,\nso that rule is now in, and it means a child with a network can look up\nany name. In that run the port filter refused an undeclared port,\nconnected to an undeclared host on a declared port, and reads outside\nthe grants stayed refused.\n\nGrep the macOS log for `[sandbox-exec ports]`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* macOS connectors with network permissions can now make outbound TCP\nconnections on declared ports, regardless of destination host. This\nincludes loopback and local-network addresses; policies with no declared\nnetwork access allow none.\n* macOS consent prompts, diagnostics, and extension information now\ndisclose that network access is limited by port, not host.\n* **Documentation**\n* Updated sandbox and network-permission guidance to explain platform\ndifferences: Linux filters by host and port, macOS by port, and Windows\nremains all-or-nothing.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-31T23:03:38+02:00",
-          "tree_id": "f4ad873a0814bc90624c3fae62ad6037c96f6f2b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c4730bbbf0c03db327f6f1ddb03eee232111e77b"
-        },
-        "date": 1793481281506,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.4475494000038,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 298.7905526999948,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.0357612999989,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa69e8f540fd32d18b3e37ff47c66106f61b1575",
+          "message": "fix(connectors): sync Jira on the enhanced JQL search (#2462)\n\nAtlassian removed `POST /rest/api/3/search`; it answers **410 Gone**, so\nevery Jira sync failed and no issue or epic could be indexed (seen\n2026-12-15 on 12.7.4; `main` still called it). The pre-mortem, which\nreads an epic's child issues, had nothing to work on.\n\n`connectors/jira-sync.ts` now calls `POST /rest/api/3/search/jql`, the\nenhanced search, for both the incremental pass and the my-open-work\nsnapshot. That endpoint pages by `nextPageToken` (null on the last page,\nwith `isLast`), has no `startAt` and no `total`, and may return a short\npage that is not the last, so paging now follows the token: it stops on\nan empty page, a page with no token, `isLast`, or a token that repeats\n(which would otherwise loop). Both queries were already bounded, as the\nendpoint requires (`updated >= …`, `assignee = currentUser()`). Request\nand response shapes were checked against Atlassian's published OpenAPI\nspec (`swagger-v3.v3.json`): `SearchAndReconcileRequestBean` /\n`SearchAndReconcileResults`.\n\nStated bound: with no total, a capped snapshot logs `snapshot_capped`\nwithout the count.\n\nTests: the new `jira-sync.search-jql.test.ts` (endpoint, no `startAt`,\ntoken paging, a short non-last page, no token, a repeated token); the\nexisting fakes in the alert, on-call, snapshot, coverage, premortem and\nintegration tests now model the new endpoint, and the three\noffset-paging tests are gone. 293 Jira-related tests pass;\n`preflight:fast` passes. The size baseline drops for `jira-sync.ts` and\nits test.\n\nNot here: the `jira_issue_list` MCP tool in `@nimbus-dev/connectors`\ncalls the old endpoint too; that is a PR in nimbus-mcp-servers, then a\npin bump here.\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Jira synchronization now uses Atlassian’s updated search API and\nfollows page tokens to retrieve results. Incremental sync stops when no\nusable token remains; assigned-work snapshots also stop on empty pages\nor at the configured page limit.\n* **Documentation**\n* Updated Jira sync guidance to describe token-based pagination and the\nabsence of a reported total.\n* Added a changelog entry covering the API and pagination changes,\nincluding that separate Jira model tools still use the previous\nendpoint.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T12:18:51Z",
+          "tree_id": "f044f8f86a472752d24d3dbdabc6b26bd6f2df32",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/aa69e8f540fd32d18b3e37ff47c66106f61b1575"
+        },
+        "date": 1797856191930,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.8186808000031,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 269.541973950003,
             "unit": "ms"
           }
         ]
