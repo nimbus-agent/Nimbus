@@ -67,13 +67,19 @@ const errText = (e: unknown): string => (e instanceof Error ? e.message : String
  * keypair (this machine is not an anchor).
  *
  * When this machine governs itself (its pin is its own old pubkey, and the pin is not frozen), the
- * policy in force is re-signed with the new seed BEFORE anything is written; then the new privkey and
- * pubkey are written, read back and checked to derive from each other; then the re-signed copy is
- * persisted (same metadata, new sig) and the pin moves to the new pubkey. With no persisted policy,
- * only the pair and the pin move. When the pin is another anchor's key, absent, or frozen, only the
- * pair rotates: the pin is a trust decision this step does not make, and a re-pin would clear a freeze.
+ * policy in force is re-signed with the new seed and verified under the new pubkey before anything
+ * is written. Then the new privkey and then the new pubkey OVERWRITE the old ones in the Vault; both
+ * are read back and the pubkey is checked to derive from the privkey; a mismatch restores the old
+ * pair. A crash between the two writes leaves a mismatched pair, which boot regenerates rather than
+ * reuses (`ensureAnchorKeypair`'s derivation check). Then the re-signed copy is persisted (same
+ * metadata, new sig) and the pin moves to the new pubkey. With no persisted policy, only the pair and
+ * the pin move. When the pin is another anchor's key, absent, or frozen, only the pair rotates: the
+ * pin is a trust decision this step does not make, and a re-pin would clear a freeze. The freeze is
+ * read again right before the persist and re-pin, with no await in between, so a freeze set while
+ * the Vault writes were in flight is kept (the rotation then moves the pair only).
  *
- * Any failure restores the old Vault values, pin and persisted copy and returns `failed`.
+ * Any failure restores the old Vault values, the exact pin row and the persisted copy, and returns
+ * `failed`.
  */
 export async function rotateAnchorKeypair(deps: RotateAnchorDeps): Promise<RotateAnchorResult> {
   const { vault, store, gate, nowMs } = deps;
@@ -81,9 +87,9 @@ export async function rotateAnchorKeypair(deps: RotateAnchorDeps): Promise<Rotat
   const oldPub = await vault.get(POLICY_SIGNING_PUBKEY);
   if (oldPriv === null && oldPub === null) return { outcome: "nothing_to_do" };
 
-  const oldPin = store.getAnchorPubkey();
+  const oldPinRow = store.loadAnchorPin();
   const persisted = store.load();
-  const selfGoverned = oldPub !== null && oldPin === oldPub && !store.isFrozen();
+  const selfGoverned = oldPub !== null && oldPinRow?.pubkey === oldPub && !store.isFrozen();
 
   const kp = generateEd25519Keypair();
   const newPriv = encodeBase64(kp.privkey);
@@ -112,7 +118,9 @@ export async function rotateAnchorKeypair(deps: RotateAnchorDeps): Promise<Rotat
     if (readPriv !== newPriv || readPub !== newPub || !isMatchingKeypair(readPriv, readPub)) {
       throw new Error("the stored anchor keypair did not read back as the pair written");
     }
-    if (selfGoverned) {
+    // Re-read the freeze here: synchronous from this check through the re-pin (no await), so a
+    // freeze set during the Vault writes above is never cleared by `pinAnchorPubkey`.
+    if (selfGoverned && !store.isFrozen()) {
       if (resigned !== undefined) {
         store.persist(resigned.copy);
         persistedMoved = true;
@@ -140,8 +148,8 @@ export async function rotateAnchorKeypair(deps: RotateAnchorDeps): Promise<Rotat
     if (persistedMoved && persisted !== undefined) {
       await undo("the persisted policy", () => store.persist(persisted));
     }
-    if (pinMoved && oldPin !== undefined) {
-      await undo("the anchor pin", () => store.pinAnchorPubkey(oldPin, "manual", nowMs));
+    if (pinMoved && oldPinRow !== undefined) {
+      await undo("the anchor pin", () => store.restoreAnchorPin(oldPinRow));
     }
     return { outcome: "failed", error: problems.join("; ") };
   }

@@ -87,7 +87,47 @@ describe("PolicyStore freeze flag", () => {
   });
 });
 
+describe("policy.trust while frozen", () => {
+  test("re-pinning the SAME frozen key is refused (same_key_while_frozen) and the freeze stays", () => {
+    const db = freshDb();
+    const store = new PolicyStore(db);
+    const pub = encodeBase64(generateEd25519Keypair().pubkey);
+    store.pinAnchorPubkey(pub, "manual", 1);
+    store.setFrozen(true);
+    expect(() => trustAnchorPubkey(store, pub, 2)).toThrow(/same_key_while_frozen/);
+    expect(store.isFrozen()).toBe(true);
+    expect(store.loadAnchorPin()?.pinnedAt).toBe(1);
+    db.close();
+  });
+
+  test("re-pinning the same key when NOT frozen is allowed", () => {
+    const db = freshDb();
+    const store = new PolicyStore(db);
+    const pub = encodeBase64(generateEd25519Keypair().pubkey);
+    store.pinAnchorPubkey(pub, "manual", 1);
+    expect(() => trustAnchorPubkey(store, pub, 2)).not.toThrow();
+    db.close();
+  });
+});
+
 describe("a frozen peer refuses every policy update", () => {
+  test("a forged bundle on a frozen peer is bad_signature, not frozen", async () => {
+    const { db, store, gate, pub } = await governedPeer();
+    store.setFrozen(true);
+    const forger = generateEd25519Keypair();
+    const toml = policyToml(3, 1);
+    const out = await refreshPolicy({
+      store,
+      gate,
+      pinnedPubkey: pub,
+      nowMs: 200,
+      fetch: async () => ({ toml, sig: signPolicy(toml, encodeBase64(forger.privkey)) }),
+    });
+    expect(out).toEqual({ applied: false, reason: "bad_signature" });
+    expect(gate.enforced().retentionDays).toBe(30);
+    db.close();
+  });
+
   test("an update signed by the pinned key is refused; the last valid policy stays in force", async () => {
     const { db, store, gate, priv, pub } = await governedPeer();
     store.setFrozen(true);

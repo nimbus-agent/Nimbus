@@ -269,3 +269,49 @@ describe("rotateAnchorKeypair", () => {
     db.close();
   });
 });
+
+describe("rotateAnchorKeypair: freeze races and exact rollback", () => {
+  it("a freeze set while the Vault writes are in flight survives; only the pair rotates", async () => {
+    const { db, store, gate, vault, oldPub } = await seededAnchor({ withPolicy: true });
+    const before = store.load();
+    const freezing: NimbusVault = {
+      get: (k) => vault.get(k),
+      set: async (k, v) => {
+        await vault.set(k, v);
+        if (k === POLICY_SIGNING_PRIVKEY) store.setFrozen(true);
+      },
+      delete: (k) => vault.delete(k),
+      listKeys: (p) => vault.listKeys(p),
+    };
+    const r = await rotateAnchorKeypair({ vault: freezing, store, gate, nowMs: 20 });
+    expect(r.outcome).toBe("done");
+    expect(store.isFrozen()).toBe(true);
+    expect(store.getAnchorPubkey()).toBe(oldPub);
+    expect(store.load()).toEqual(before);
+    expect(await vault.get(POLICY_SIGNING_PUBKEY)).not.toBe(oldPub);
+    db.close();
+  });
+
+  it("a failure after the re-pin restores the pin row exactly (pubkey, pinned_at, source, frozen)", async () => {
+    const { db, store, vault, oldPriv, oldPub } = await seededAnchor({ withPolicy: true });
+    // A distinguishable pin row: source "pairing", pinned_at 5.
+    store.pinAnchorPubkey(oldPub, "pairing", 5);
+    const pinBefore = store.loadAnchorPin();
+    const before = store.load();
+    class ThrowingGate extends PolicyGate {
+      override applyVerified(): boolean {
+        throw new Error("apply failed");
+      }
+    }
+    const gate = new ThrowingGate(store, BASELINE);
+    const r = await rotateAnchorKeypair({ vault, store, gate, nowMs: 999 });
+    expect(r.outcome).toBe("failed");
+    expect(r.error).toContain("apply failed");
+    expect(store.loadAnchorPin()).toEqual(pinBefore);
+    expect(pinBefore).toEqual({ pubkey: oldPub, pinnedAt: 5, source: "pairing", frozen: false });
+    expect(store.load()).toEqual(before);
+    expect(await vault.get(POLICY_SIGNING_PRIVKEY)).toBe(oldPriv);
+    expect(await vault.get(POLICY_SIGNING_PUBKEY)).toBe(oldPub);
+    db.close();
+  });
+});

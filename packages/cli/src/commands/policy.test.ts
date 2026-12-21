@@ -233,3 +233,40 @@ describe("nimbus policy freeze", () => {
     expect(process.exitCode).toBe(1);
   });
 });
+
+describe("nimbus policy trust while frozen", () => {
+  const cap = createStreamCapture();
+  beforeEach(() => {
+    cap.install();
+  });
+  afterEach(() => {
+    cap.restore();
+    cap.stdoutChunks.length = 0;
+    cap.stderrChunks.length = 0;
+    process.exitCode = 0;
+  });
+  afterAll(() => {
+    cap.restore();
+  });
+
+  it("prints a clear message for same_key_while_frozen and exits non-zero", async () => {
+    const client: PolicyIpc = {
+      call: async <T>(): Promise<T> => {
+        throw new Error("same_key_while_frozen: policy trust: this key is the frozen anchor key");
+      },
+    };
+    await runPolicyCommand(client, { kind: "trust", pubkey: "OLDKEY" });
+    expect(cap.stderrChunks.join("")).toContain("frozen anchor key");
+    expect(cap.stdoutChunks.join("")).not.toContain("Pinned");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("rethrows any other error", async () => {
+    const client: PolicyIpc = {
+      call: async <T>(): Promise<T> => {
+        throw new Error("boom");
+      },
+    };
+    await expect(runPolicyCommand(client, { kind: "trust", pubkey: "K" })).rejects.toThrow("boom");
+  });
+});

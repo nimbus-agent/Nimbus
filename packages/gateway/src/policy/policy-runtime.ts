@@ -27,11 +27,12 @@ function normalizeAllowlist(allow: readonly string[] | undefined): string[] | nu
 export async function refreshPolicy(deps: RefreshDeps): Promise<RefreshOutcome> {
   const bundle = await deps.fetch();
   if (bundle === null) return { applied: false, reason: "no_bundle" };
-  // A frozen anchor pin (`nimbus policy freeze`) refuses every update, whatever key signed it,
-  // before anything is persisted: the last valid policy stays in force, across restarts too.
-  if (deps.store.isFrozen()) return { applied: false, reason: "frozen" };
   const parsed = verifyCandidate(bundle.toml, bundle.sig, deps.pinnedPubkey);
   if (parsed === null) return { applied: false, reason: "bad_signature" }; // keep last-valid
+  // Checked AFTER the signature, so the outcome tells a forged bundle (`bad_signature`) from a
+  // valid one refused by the freeze. A frozen anchor pin (`nimbus policy freeze`) refuses every
+  // update before anything is persisted: the last valid policy stays in force, across restarts too.
+  if (deps.store.isFrozen()) return { applied: false, reason: "frozen" };
 
   const prev = deps.store.load();
   // pendingRestart only when the connector allowlist changes (sync re-registration is boot-time;

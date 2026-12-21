@@ -87,7 +87,16 @@ export async function runPolicyCommand(
       break;
     }
     case "trust": {
-      await client.call("policy.trust", { pubkey: cmd.pubkey });
+      try {
+        await client.call("policy.trust", { pubkey: cmd.pubkey });
+      } catch (e) {
+        if (!(e instanceof Error) || !e.message.includes("same_key_while_frozen")) throw e;
+        process.stderr.write(
+          "That key is the frozen anchor key; pinning it again would trust it again. Pin the anchor's NEW key to unfreeze.\n",
+        );
+        process.exitCode = 1;
+        break;
+      }
       process.stdout.write(`Pinned org policy anchor pubkey ${cmd.pubkey}\n`);
       break;
     }
