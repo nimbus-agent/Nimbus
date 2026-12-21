@@ -183,8 +183,16 @@ export interface SlackSocketDeps {
   readonly openSocket: () => Promise<{ url: string }>;
   /** Opens a socket to `url`. Defaults to a Bun WebSocket wrapper; injected as a fake in tests. */
   readonly socketFactory: (url: string) => SocketLike;
-  /** Schedule a reconnect attempt (injected in tests; defaults to setTimeout). */
-  readonly scheduleReconnect?: (ms: number, fn: () => void) => void;
+  /**
+   * Schedule a reconnect attempt (injected in tests; defaults to setTimeout). Returns a cancel
+   * handle: `stop()` calls it so a pending reconnect can never reopen a stopped transport.
+   */
+  readonly scheduleReconnect?: (ms: number, fn: () => void) => () => void;
+}
+
+function defaultScheduleReconnect(ms: number, fn: () => void): () => void {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
 }
 
 /**
@@ -201,6 +209,8 @@ export class SlackSocketAdapter implements ChatTransport {
   private socket: SocketLike | undefined;
   private stopped = false;
   private attempt = 0;
+  private generation = 0;
+  private cancelReconnect: (() => void) | undefined;
 
   constructor(private readonly deps: SlackSocketDeps) {}
 
@@ -218,8 +228,21 @@ export class SlackSocketAdapter implements ChatTransport {
   }
 
   async start(): Promise<void> {
+    // An explicit owner start() clears `stopped`; a timer-driven reconnect never does (see connect()).
     this.stopped = false;
+    this.cancelPendingReconnect();
+    await this.connect();
+  }
+
+  /**
+   * One connection attempt. Re-checks `stopped` and the stop generation after the await, so a
+   * `stop()` that raced the open never leaves a socket behind and a stale timer cannot resurrect a
+   * stopped adapter.
+   */
+  private async connect(): Promise<void> {
+    const generation = this.generation;
     const { url } = await this.deps.openSocket();
+    if (this.stopped || generation !== this.generation) return;
     const socket = this.deps.socketFactory(url);
     this.socket = socket;
     this.attempt = 0;
@@ -227,14 +250,25 @@ export class SlackSocketAdapter implements ChatTransport {
       void this.onFrame(raw, socket);
     });
     socket.onClose(() => {
+      // A close from a socket that is no longer the current one (replaced or stopped) is stale.
+      if (this.socket !== socket) return;
       this.socket = undefined;
       if (this.stopped) return;
       const delay = computeBackoffMs(this.attempt++);
-      const schedule = this.deps.scheduleReconnect ?? ((ms, fn) => setTimeout(fn, ms));
-      schedule(delay, () => {
-        void this.start();
+      const schedule = this.deps.scheduleReconnect ?? defaultScheduleReconnect;
+      this.cancelPendingReconnect();
+      this.cancelReconnect = schedule(delay, () => {
+        this.cancelReconnect = undefined;
+        if (this.stopped) return;
+        void this.connect();
       });
     });
+  }
+
+  private cancelPendingReconnect(): void {
+    const cancel = this.cancelReconnect;
+    this.cancelReconnect = undefined;
+    cancel?.();
   }
 
   stop(): Promise<void> {
@@ -242,8 +276,11 @@ export class SlackSocketAdapter implements ChatTransport {
     // keeps that a rejection for the caller, exactly as it was when this method was `async`.
     return Promise.try(() => {
       this.stopped = true;
-      this.socket?.close();
+      this.generation++;
+      this.cancelPendingReconnect();
+      const socket = this.socket;
       this.socket = undefined;
+      socket?.close();
     });
   }
 

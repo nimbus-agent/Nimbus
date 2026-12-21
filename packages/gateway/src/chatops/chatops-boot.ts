@@ -158,7 +158,7 @@ export interface ChatopsBootDeps {
   readonly nowMs?: () => number;
   /** Test seams for the Slack Socket Mode adapter. */
   readonly socketFactory?: (url: string) => SocketLike;
-  readonly scheduleReconnect?: (ms: number, fn: () => void) => void;
+  readonly scheduleReconnect?: (ms: number, fn: () => void) => () => void;
   /** Slice 6c: called for every inbound message (before routing). Never throws. */
   readonly onInboundMessage?: (m: ChatMessage) => Promise<void>;
   /**
