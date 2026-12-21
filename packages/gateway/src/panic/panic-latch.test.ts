@@ -28,8 +28,9 @@ function productionSources(dir: string = SRC): string[] {
 
 /**
  * The source with comments removed, so a name in a comment is not a caller: block comments that
- * open a line, whole-line `//` comments, and trailing ` // ` comments. Deliberately conservative
- * (a `/*` inside a string such as a glob is left alone), so it can never hide real code.
+ * open a line, whole-line `//` comments, and trailing ` // ` comments. A heuristic, not a parser:
+ * a `/*` inside a string is left alone, but a string or template literal containing ` // ` loses
+ * the rest of its line. Accepted because it can only miss a caller, and only in such unusual code.
  */
 function code(rel: string): string {
   return readFileSync(join(SRC, rel), "utf8")
