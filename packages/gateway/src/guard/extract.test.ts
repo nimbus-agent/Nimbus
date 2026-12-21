@@ -16,9 +16,9 @@ describe("extractIdentifiers", () => {
   test("a phone number is normalised to digits", () => {
     const text = "call +1 (415) 555-0100 now";
     const phones = ofKind(text, "phone");
-    expect(phones).toHaveLength(1);
-    expect(phones[0]?.norm).toBe("14155550100");
+    expect(phones.map((c) => c.norm)).toEqual(["14155550100", "4155550100"]);
     expect(text.slice(phones[0]?.start, phones[0]?.end)).toBe("+1 (415) 555-0100");
+    expect(text.slice(phones[1]?.start, phones[1]?.end)).toBe("415) 555-0100");
   });
 
   test("8 digits and 16 digits are not phones", () => {
@@ -113,6 +113,31 @@ describe("extractIdentifiers: review fixes", () => {
   });
   test("a run over 15 digits yields its longest clean prefix", () => {
     expect(ofKind("123 456 7890 123456", "phone").map((c) => c.norm)).toEqual(["1234567890"]);
+  });
+});
+
+describe("extractIdentifiers: second review fixes", () => {
+  test.each([
+    ["+1 415 555 0100", "14155550100", "4155550100", "415 555 0100"],
+    ["+44 20 7946 0958", "442079460958", "2079460958", "20 7946 0958"],
+  ])("%s gives the full and the last-10 form", (text, full, local, slice) => {
+    const p = ofKind(`call ${text} now`, "phone");
+    expect(p.map((c) => c.norm)).toEqual([full, local]);
+    const t = `call ${text} now`;
+    expect(t.slice(p[0]?.start, p[0]?.end)).toBe(text);
+    expect(t.slice(p[1]?.start, p[1]?.end)).toBe(slice);
+  });
+  test("a 10-digit number gives only one candidate", () => {
+    expect(ofKind("415 555 0100", "phone")).toHaveLength(1);
+  });
+  test("'s before an in-word joiner stays in the name word", () => {
+    expect(ofKind("Ann Smith's-Jones", "name").map((c) => c.norm)).toEqual(["ann smith's-jones"]);
+  });
+  test("a possessive before punctuation still ends the name", () => {
+    const text = "Jane Doe's.";
+    const n = ofKind(text, "name");
+    expect(n.map((c) => c.norm)).toEqual(["jane doe"]);
+    expect(text.slice(n[0]?.start, n[0]?.end)).toBe("Jane Doe");
   });
 });
 

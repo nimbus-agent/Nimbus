@@ -15,12 +15,13 @@ const PHONE_RUN_RE = /(?:\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/g;
 // Name word: combining marks allowed (NFD input); `-`, U+2011, U+2013 and `'`/U+2019 join word parts, but a
 // trailing possessive `'s` does not.
 const NAME_WORD_RE =
-  /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
+  /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}'\u2019\u2011\u2013-]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
 const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
 const EDGE_PUNCT_RE = /^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu;
 const nfcLower = (s: string): string => s.toLowerCase().normalize("NFC");
 const PHONE_MIN_DIGITS = 9;
 const PHONE_MAX_DIGITS = 15;
+const PHONE_LOCAL_DIGITS = 10;
 const TEXT_RUN_WORDS = 8;
 
 interface Span {
@@ -64,6 +65,23 @@ function phoneCandidates(text: string, emails: readonly Span[]): Candidate[] {
         if (!overlaps(span, emails)) {
           const digits = groups.map((g) => g[0]).join("");
           out.push({ kind: "phone", norm: digits, ...span });
+          if (digits.length > PHONE_LOCAL_DIGITS) {
+            // Also the last 10 digits, so a number written with a country code matches one stored without it
+            // (and the reverse): start moves to the first of those digits in the original text.
+            let skip = digits.length - PHONE_LOCAL_DIGITS;
+            for (const g of groups) {
+              if (skip < g[0].length) {
+                out.push({
+                  kind: "phone",
+                  norm: digits.slice(-PHONE_LOCAL_DIGITS),
+                  start: m.index + g.index + skip,
+                  end,
+                });
+                break;
+              }
+              skip -= g[0].length;
+            }
+          }
         }
       }
       const sepBefore =
