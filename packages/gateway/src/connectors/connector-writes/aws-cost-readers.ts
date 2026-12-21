@@ -20,6 +20,7 @@ import {
   shownHead,
   stringAt,
 } from "./before-select.ts";
+import { changedTo, selectBudgetFields } from "./cost-budget-fields.ts";
 import type { BeforeStateField, BeforeStateGuard } from "./types.ts";
 
 /** The most records a list read returns (the connector's `limit` maximum): the first page only. */
@@ -45,12 +46,6 @@ export function awsTagListReadArgs(input: BeforeInput): Record<string, unknown> 
   return Array.isArray(tags) && tags.length > 0 ? { limit: AWS_COST_LIST_PAGE } : undefined;
 }
 
-/** `now -> next` when the call sets a new value, else the current value. */
-function change(now: string | undefined, next: unknown): string | undefined {
-  if (next === undefined || next === null) return now;
-  return `${now ?? "(unknown)"} -> ${String(next)}`;
-}
-
 /** The record of a list reply whose `arn` is `want`; throws when it is not on the page. */
 export function itemWithArn(reply: unknown, want: unknown, what: string): unknown {
   const items = arrayAt(beforeReplyJson(reply), ["items"]);
@@ -67,32 +62,7 @@ export function itemWithArn(reply: unknown, want: unknown, what: string): unknow
  * name throws), its limit and period (with the new values an update sets), spend and dates.
  */
 export function selectAwsBudget(reply: unknown, picked: BeforePicked): readonly BeforeStateField[] {
-  const j = beforeReplyJson(reply);
-  const name = requiredStringAt(j, ["name"]);
-  if (name !== picked["name"]) throw new Error("before reply: not the budget the write names");
-  const unit = stringAt(j, ["unit"]) ?? "";
-  const limit = stringAt(j, ["limit"]);
-  const spend = (key: string) => {
-    const v = stringAt(j, [key]);
-    return v === undefined ? undefined : `${v} ${unit}`.trim();
-  };
-  return [
-    { label: "Budget", value: excerptHead(name) },
-    ...presentFields([
-      ["Type", shownHead(stringAt(j, ["type"]))],
-      [
-        "Limit",
-        shownHead(
-          change(limit === undefined ? undefined : `${limit} ${unit}`.trim(), picked["amount"]),
-        ),
-      ],
-      ["Period", shownHead(change(stringAt(j, ["period"]), picked["timeUnit"]))],
-      ["Actual spend", shownHead(spend("actualSpend"))],
-      ["Forecast spend", shownHead(spend("forecastedSpend"))],
-      ["Starts", shownHead(stringAt(j, ["startDate"]))],
-      ["Ends", shownHead(stringAt(j, ["endDate"]))],
-    ]),
-  ];
+  return selectBudgetFields(reply, picked, { periodKey: "timeUnit" });
 }
 
 /** `aws_cost_anomaly_monitor_list` (before-state) for a rename or delete: the monitor the ARN names. */
@@ -104,7 +74,7 @@ export function selectAwsAnomalyMonitor(
   return [
     { label: "Monitor", value: excerptHead(requiredStringAt(m, ["arn"])) },
     ...presentFields([
-      ["Name", shownHead(change(stringAt(m, ["name"]), picked["name"]))],
+      ["Name", shownHead(changedTo(stringAt(m, ["name"]), picked["name"]))],
       ["Type", shownHead(stringAt(m, ["type"]))],
       ["Dimension", shownHead(stringAt(m, ["dimension"]))],
       ["Created", shownHead(stringAt(m, ["createdAt"]))],
@@ -123,8 +93,8 @@ export function selectAwsAnomalySubscription(
   return [
     { label: "Subscription", value: excerptHead(requiredStringAt(s, ["arn"])) },
     ...presentFields([
-      ["Name", shownHead(change(stringAt(s, ["name"]), picked["name"]))],
-      ["Frequency", shownHead(change(stringAt(s, ["frequency"]), picked["frequency"]))],
+      ["Name", shownHead(changedTo(stringAt(s, ["name"]), picked["name"]))],
+      ["Frequency", shownHead(changedTo(stringAt(s, ["frequency"]), picked["frequency"]))],
       ["Monitors", shownHead(listAt(s, ["monitorArns"]))],
       ["Subscribers", shownHead(listAt(s, ["subscribers"], "address"))],
       [
