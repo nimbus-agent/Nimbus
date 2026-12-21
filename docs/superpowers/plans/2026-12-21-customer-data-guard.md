@@ -441,3 +441,32 @@ None of them has a foreign key; the delete paths clean up (Task 4).
   - The same send without customer data is approved exactly as before: no typed confirmation, and the prompt is unchanged.
 - [ ] **Step 2: Run them and see them fail.** **Step 3: Implement.** **Step 4: Run them and see them pass,** plus `bun test packages/gateway/src/engine packages/gateway/src/security-invariants`.
 - [ ] **Step 5: Run `bun run preflight:fast`,** check the blobs, commit and open PR 4.
+
+---
+
+## Slice 1 outcome (PR #2477) — carry forward into slices 2-4
+
+These decisions were made while slice 1 was built. Later slices must honour them.
+
+- **Text runs are winnowed** (owner, 2026-12-21): window `GUARD_WINNOW_WINDOW = 4` (`guard/winnow.ts`). The slice 3 matcher hashes EVERY 8-word run of its input and looks each one up; it never winnows its input. The guarantee is that any copied passage of 11 words or more matches.
+- **Phones** are stored both in full and as their last 10 digits. The matcher uses the same extractor.
+- **`GUARD_ALGO_VERSION`** (`guard/guard-hash.ts`) must be bumped whenever extract, hash or winnow change. Boot then rebuilds from scratch.
+- **"Out of date" means fail-closed:** `guard_meta` has `stale`, `rebuild_in_progress` or `rebuild_cursor`, or no `built_at`, or the salt or algorithm version mismatches. Slice 3: the commit check BLOCKS with "guard rebuilding". Slice 2: decide how masking behaves while out of date. Mask anything from the customer services whole, or refuse.
+- **Boot waits for the rebuild for at most 20 s**, then finishes it in the background. This departs from Review Focus 4: a rebuild that runs to completion before the gateway listens cannot finish on a large index before `nimbus start`'s 60 s ready-wait kills it.
+- **`guard.status` counts are as of the last completed rebuild**, from `guard_meta` (`count_*`).
+
+### Rulings recorded in the slice 1 ledger
+
+- Ruling: recordOwnAddress, when it inserts a NEW address, reloads own domains into the guard context (setGuardContext with loadOwnDomains) — items fingerprinted before stay as they were until `nimbus guard rebuild` (guard status says when it was built) — cost if wrong: a customer email from the owner's own new address stays marked until rebuild (over-marking, safe direction).
+- Ruling: boot backfill blocks until done, once (guard_meta.built_at) — spec Review Focus 4 — cost: a slow first start after upgrade on a large index; log progress every batch.
+- Ruling: git email at boot via agents/_lib/self-person.ts defaultRunGitConfigUserEmail (trimmed); null is fine.
+- Ruling: a changed fingerprint salt must invalidate guard_fp — Task 5 records `salt_id` (hex blake3 of the salt, first 16 bytes) in guard_meta and the boot backfill rebuilds when it differs from the live salt — reviewer risk on Task 1 (unreadable macOS item regenerates the salt silently) — cost if wrong: stale fingerprints that never match until a manual rebuild.
+- Task 3: implementer af023ee5f73b474a0 (BASE 6ff14b103). Ruling: recordOwnAddress returns boolean (new row) instead of void — Task 4 uses it to refresh the guard context (pre-flight ruling) — cost if wrong: one signature change
+- Ruling: whole-domain "own" only from the git email (non-webmail) and configured domains; mailbox-profile addresses are address-only — a webmail list can never be complete, and a false "own domain" is a leak — cost if wrong: a Workspace owner's colleagues are marked customer until they configure [guard] own_domains (over-marking, safe).
+- Ruling: email with no determinable sender = customer (fail closed); chat with unknown author = not customer — chat bots/teammates without email would over-mark nearly all chat — cost if wrong: a customer chat author with no email on file is not marked (stated bound; spec says chat marked by author email).
+- Task 4: implementer afa5e739088f2a9d1 (BASE 6f1a9c074). Ruling: a fingerprint failure never fails indexing — warn + guard_meta('stale','1'), boot/rebuild repairs — indexing is load-bearing for the whole product — cost if wrong: an item indexed without fingerprints until the next rebuild (status shows stale).
+- Ruling: person merge (people/linker.ts:424) does not refresh fingerprints — stated bound until rebuild, same as own-address reload — cost: a re-attributed item keeps its old mark until `nimbus guard rebuild`.
+- Ruling: guard_common growth is bounded by Task 5's rebuild (clear + resample) — cost if wrong: table grows ~200 rows per distinct unmarked item between rebuilds.
+- Ruling: boot rebuild is batched, per-batch committed, resumable (rebuild_cursor), with a 20 s pre-listen budget; the remainder runs after listen in the background with stale=1 — spec Review Focus 4 asked for complete-before-listen, but that cannot be met for large indexes without being killed by the 60 s ready wait — cost if wrong: for the first minutes after upgrade the guard is incomplete; slice 2/3 MUST treat stale (or rebuild_cursor present) as fail-closed (carry into slice 2/3 dispatch: commit check blocks with "guard rebuilding"; agent masking decision needed in slice 2).
+- Ruling: CLI text keeps ASCII hyphen (Windows consoles) — cosmetic.
+- OWNER DECISION 2026-12-21: winnow text-run fingerprints, 1 in 4 (window 4) — guaranteed catch >= 11 words.
