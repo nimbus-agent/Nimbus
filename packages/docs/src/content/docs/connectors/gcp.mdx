@@ -31,7 +31,7 @@ Stored in the Vault as `gcp.credentials_json_path` and `gcp.project_id`. The cre
 | `gcp_cost_recommendation_list` | Recommender's cost recommendations for a project or billing account. |
 | `gcp_recommendation_get` | One recommendation, by its full name. |
 
-The cost tools call Google's REST APIs over HTTPS with the same key file (or, with no key file, a token from your `gcloud` login); they do not run `gcloud` commands. `gcp_cost_list` runs a BigQuery query over your billing export table, which BigQuery bills by the bytes it scans; the connector caps each query's bytes billed. The Budget API reports no spend, so a budget's actual and forecast spend are always empty.
+The cost tools call Google's REST APIs over HTTPS with the same key file (or, with no key file, a token from your `gcloud` login, read by running `gcloud config config-helper`, the only command they run). `gcp_cost_list` runs a BigQuery query over your billing export table, which BigQuery bills by the bytes it scans; the connector caps each query's bytes billed. The Budget API reports no spend, so a budget's actual and forecast spend are always empty.
 
 ## Write tools (HITL-gated)
 
