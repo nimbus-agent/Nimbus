@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797875864711,
+  "lastUpdate": 1797879254552,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "51953ee8f308ec56fcc30ad6d31c7979e0e8df66",
-          "message": "feat(extensions): show what the sandbox will actually do, on every permission surface (#1852)\n\nFirst PR of Phase 9.5 project 6, the quality layer. Every surface that\nasks an owner about an extension's permissions now says what the sandbox\non this machine will actually do with them, not only what the extension\ndeclares.\n\n## What changes\n\n- **Network reach comes from the live sandbox.** One gateway function,\n`describeNetworkReach`, reads the same posture as `nimbus doctor`. The\nnamed hosts appear only where the sandbox can limit the extension to\nthem. Elsewhere the line states the wider truth: Windows opens every\ninternet host or none, macOS limits ports only, and degraded Linux\nreaches the whole network. Where no child can start it says `will not\nstart here`.\n- **Each declared path gets a predicted outcome.** The preview runs the\nrun approval's own check, `checkDeclaredPath`, so the two share one set\nof rules. A path that does not exist here, overlaps Nimbus's data, is\nrelative, or writes over the extension's own files is named. A grant of\na filesystem root, a whole drive, the home folder or a folder above it\nis flagged.\n- **Surfaces.** The `extension.install`, `extension.autoUpdate`,\n`extension.downgrade`, `extension.run` and `extension.migrate`\napprovals, `connector add --mcp`, `nimbus extension info`, `info\n--registry` and `--remote`, and the desktop preview. A downgrade reads\nthe rollback target's manifest, never the update diff.\n- **JSON.** `extension info --json` gains `access`, with `networkReach`,\n`reachKind`, `fileAccess`, `canRunHere` and `checked`. `canRunHere` is\nfalse when the sandbox refuses every child or a path would fail, null\nwhen something could not be checked, and is never a guarantee.\n- **Over-request penalty dropped, by owner decision.** The roadmap's\nQuality Score penalty and its acceptance line are reworded. `*` cannot\nbe declared, and a permission is a fact on its own line, not a score\ninput.\n\n## What it does not do\n\n- It predicts. A folder can appear or vanish before the approval, and\nthe approval's own check stays authoritative.\n- Before an install, and in remote `info`, nothing is on disk, so the\nown-files check is skipped and never reported as passed.\n- A narrower refusal on healthy Linux, such as more than 252 hosts or a\npath at or above `/run`, surfaces only at spawn, not in the preview.\n- The registry page is not part of this PR.\n\n## Security note\n\nThe final review caught that the preview, as first built, called\n`realpath` on any declared path, ahead of all consent. On Windows a\nmanifest declaring `\\host\\share\\x` would make the gateway attempt SMB,\nwhich can offer NTLM credentials, and block its event loop about 21\nseconds per path, measured locally. A preview now never touches a path\nstarting with two slashes of either kind on Windows, and reads `not\nchecked here`. The test spies on `realpath`, and removing the guard\nfails it, through the real `registry.info` handler as well.\n\nLinux and macOS have the same class of problem in the `-hosts` automount\nmap, enabled by default on macOS at `/net`, so a path under `/net` reads\nthe same way. A `-hosts` map mounted elsewhere and a local symlink\nleading to a network path are not detected, and `docs/sandbox.md` says\nso.\n\n**Known and left for a follow-up:** `extension approve` and spawn still\nresolve such a path through `resolveExtensionRunGrants`, as they did\nbefore this PR, so that touch happens after install consent, not before.\n\n## Changed text\n\n- The self-write refusal now quotes the canonical install path, matching\nthe canonical paths elsewhere in the prompt.\n- The scaffold template's Windows note says every internet host, not the\nnetwork entirely, so its pinned Windows digest moved for that one\nsentence.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `verify-in-docker --changed`: 1527 pass, 29 fail, all 29 in\n`StructuredPreview.test.tsx`, a vitest file which that script runs under\n`bun test`. It passes 29 of 29 under vitest.\n- Local Windows full suite, run before the final-review fixes, had\nfailures in 9 tests: 8 toolgen tests needing an unbuilt\n`nimbus-sandbox-helper.exe`, and 1 Linux secret-tool stand-in. They were\nattributed from the error messages, not compared with main. This PR's CI\nis the first whole-repo run of the final code on all three OSes.\n\nNo schema change, no new IPC method, no new invariant, and nothing for a\nuser to do.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension install, update, downgrade, migration, and run approvals\nshow estimated network reach and filesystem access based on the\nmachine’s sandbox settings.\n* Extension details in the CLI and desktop show access previews; CLI\nregistry details include previews for the latest version.\n* Previews may be unavailable or become outdated; run approvals remain\nauthoritative. Registry pages do not display previews.\n* **Documentation**\n* Updated sandbox and permission guidance, including platform-specific\nlimits on network and path checks.\n* Clarified that Windows network grants open access to internet hosts,\nrather than the entire network.\n* **Roadmap**\n* Removed the proposed Quality Score penalty for requesting broad\npermissions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-01T21:23:07+02:00",
-          "tree_id": "b37d51c5c8d31ff649e3437127f1666085eeb5af",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/51953ee8f308ec56fcc30ad6d31c7979e0e8df66"
-        },
-        "date": 1793561471639,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 211.05346199999912,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 212.03726794999892,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 268.35869644999474,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ca24e057e1cb90a8798cdfe1b63f26cd35f1e901",
+          "message": "feat(connectors): the Azure cost tools, with six writes behind your approval (connectors 0.29.0) (#2470)\n\n## Summary\n\nThis PR pins `@nimbus-dev/connectors` to **^0.29.0** and adds the\ngateway side of the azure connector's new cost tools\n(nimbus-agent/nimbus-mcp-servers#161). There are five reads (Cost\nManagement spend, budgets, Advisor cost recommendations) and six writes.\nThe pin also brings the **Jira tool fix**\n(nimbus-agent/nimbus-mcp-servers#163): `jira_issue_list` and\n`jira_epic_list` move to `POST /rest/api/3/search/jql`, paged by\n`nextPageToken`. The Jira page of the docs is updated; the Gateway's own\nJira sync was fixed in #2462 and does not depend on this.\n\n**The write rows** (owner rulings 2026-12-21), in\n`connector-writes/azure-cost-rows.ts`:\n\n| Tool | Wave | Offered to the model | Before-state | Reversibility |\nConfirm text |\n|---|---|---|---|---|---|\n| `azure_budget_create` | 4 | never | none | unknown | `azure/create\nbudget <name>` |\n| `azure_budget_update` | 4 | yes | `azure_budget_get` | reversible (old\nlimit, period, end date; not when alerts were replaced) | `azure/update\nbudget <name>` |\n| `azure_budget_delete` | 4 | yes | `azure_budget_get` | irreversible |\n`azure/delete budget <name>` |\n| `azure_advisor_recommendation_dismiss` | 3 | yes |\n`azure_advisor_recommendation_get` | reversible by a reactivate, only\nfrom status `New` | none (Wave 3) |\n| `azure_advisor_recommendation_postpone` | 3 | yes |\n`azure_advisor_recommendation_get` | reversible by a reactivate, only\nfrom status `New` | none (Wave 3) |\n| `azure_advisor_recommendation_reactivate` | 3 | yes |\n`azure_advisor_recommendation_get` | reversible by a dismiss, only from\nstatus `Dismissed` | none (Wave 3) |\n\n- **The six action types join the frozen HITL set (226 types).** Totals\nare now 164 rows, 64 at Wave 4, 48 at Wave 3 and 142 offerable. With the\nAzure rows removed, both 0.28.0 offered-set digests (137 / 89) come back\nexactly.\n- **All six writes are refused at the federated invoke gate (I26)**,\nbare and in the `<server>_<tool>` form.\n- **The budget create is never offered to the model**: nothing exists to\nshow before it runs. It has no reversibility entry (it has no before\nreader).\n\n## Rulings I had to make\n\n1. **The five azure cost reads are reviewed reads, not code-execution\nreads.** The code-execution guard refused every azure read (an `az` argv\nhazard on Windows). But a code-execution id is not a \"read\"\n(`isReadOnlyToolId`), so `azure_budget_get` could not back the budget\nbefore-state, which the owner's rulings require. The cost tools call the\nARM REST API over HTTPS (encoded path, no argv); the only process they\nstart is `az account get-access-token` with an all-literal argv. They\nare listed in `AZURE_REST_READS` in\n`connector-code-execution-sync.test.ts`, with a new test that fails if a\ncost module imports the process helpers or if the token argv holds\nanything but string literals. Every other azure read stays refused. Cost\nif wrong: a federated peer with an azure read grant can call these five\n(as for aws), and moving them back into the refused list makes the\nbudget and Advisor writes un-offerable (they would have no\nbefore-state).\n2. **The typed confirm is the budget name only** (as ruled), but a\nbudget name is unique only within its scope. The preview target is\n`{scope}/{name}` and the before-state shows the scope, so the owner sees\nwhere it lives. Cost if wrong: two same-named budgets at different\nscopes type the same text; making the confirm `{scope}/{name}` instead\nis a one-line change per row.\n3. **Advisor reversibility is conditional.** `reactivate` deletes every\nsuppression of a recommendation, so a dismiss or postpone is undone by\nit only from status `New`; a reactivate is undone by a dismiss only from\n`Dismissed`, since a postponement's length is not in the read. The\nstatus strings (`New`, `Dismissed`) are from the connector's own\ndocumentation of the read, not verified against a live tenant. Cost if\nwrong: an inverse that does not apply is offered or withheld wrongly for\na status spelled differently.\n4. **The write scan follows a registrar passed positionally** to a\nfunction whose parameter at that position is typed `*WriteToolRegistrar`\n(`registerAzureCostTools(reg, registerWriteTool)`). The scan refused it\nas \"used as a value\", which blocked the manifest generator. Other\npositional passes remain violations (new test file\n`connector-write-registrations.positional.test.ts`). Cost if wrong: a\ntyped parameter that forwards the registrar elsewhere in a shape the\nscan cannot see; the `mutates:` cross-check still catches an unconsumed\nwrite config.\n\n## The rest of the change\n\n- **No new host:** `management.azure.com` and\n`login.microsoftonline.com` were already on the azure spawn.\n`connector-host-gaps.json` records the new words the host audit reads as\ncommands (`az account`, `category`, `departments`, `providers`).\n- **`engine/executor.ts`:** `pinWorkingDirectory` moves, unchanged, to\n`engine/executor/pin-working-directory.ts`, which keeps the file under\nits size baseline (lowered to 1939).\n- **Docs:** azure and jira connector pages, CHANGELOG,\nSECURITY-INVARIANTS counts and a 0.29.0 paragraph,\n`nimbus-connector-writes`, `nimbus-file-map`, CLAUDE.md and GEMINI.md.\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome)\n- [x] All existing tests pass\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Testing\n\n- `bun run preflight:fast` passes on Windows.\n- `bun test packages/gateway/src/connectors packages/gateway/src/engine\npackages/gateway/src/security-invariants`: 14,834 pass, 0 fail.\n- `bun test scripts/structure-audit`: 1,995 pass, 0 fail.\n- New tests: `azure-cost-rows.test.ts` (waves, HITL types, offer,\nconfirm texts, drift keys against the installed schemas, golden\npreviews), `azure-cost-readers.test.ts`,\n`azure-cost-reversibility.test.ts`,\n`connector-write-registrations.positional.test.ts`, and the\n`AZURE_REST_READS` argv test.\n\n## Notes for Reviewers\n\n- Not run against a live Azure tenant: the reads and writes were checked\nagainst the installed connector's source, not a live API.\n- Left unchanged on purpose: `automation/workflow-hitl-preview.ts` and\n`connector-writes/remediation-catalog.ts` (lists curated by purpose, as\nin #2460).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Azure budget creation, updates, and deletion, plus Advisor\nrecommendation dismissal, postponement, and reactivation. Write actions\nrequire approval and show confirmation details; some can be reversed\nwhen prior values are available. Budget creation is not offered to the\nmodel.\n  * Added access to five reviewed Azure cost and recommendation reads.\n* **Bug Fixes**\n* Jira epic and issue searches now return paginated results, with\nclearer default sorting and date ranges.\n* **Documentation**\n* Expanded Azure connector guidance with tool capabilities,\nauthentication, approval requirements, and reversibility limits.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T18:46:37Z",
+          "tree_id": "b6534ba69ed85d8650e2e87259de7400452ada30",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ca24e057e1cb90a8798cdfe1b63f26cd35f1e901"
+        },
+        "date": 1797879249752,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.23598509999502,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.398857149994,
             "unit": "ms"
           }
         ]
