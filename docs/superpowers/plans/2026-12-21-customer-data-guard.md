@@ -254,7 +254,7 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 
 **Files:**
 - Modify: `packages/gateway/src/ipc/session.ts`. Add `setOutboundTransform(fn: (msg: JsonRpcOutbound) => JsonRpcOutbound): void`. `writeOutbound` (`:78`) applies it before `encodeWithinLimit`, and the session's own error sends that call `this.write` directly today (`:53`, `:69`, `:94`) are routed through `writeOutbound`, so nothing leaves a session without the transform.
-- Modify: `packages/gateway/src/ipc/server/server.ts`. Where each session is created, set a transform that returns `msg` when `isOwnerReadKind(clientKinds.get(clientId))`, and otherwise `maskOutbound(msg)` (the kind is read at write time, so an `unknown` connection is masked from its first byte).
+- Modify: `packages/gateway/src/ipc/server/server.ts`. Where each session is created, set a transform that returns `msg` when `isOwnerReadKind(clientKinds.get(clientId))`, and otherwise `maskOutbound(db, msg)` with the server's index DB (the kind is read at write time, so an `unknown` connection is masked from its first byte).
 - Create: `packages/gateway/src/guard/mask-boundaries.ts`:
   - `maskOutbound(db: Database, msg: JsonRpcOutbound): JsonRpcOutbound` masks `result`, `params`, `error.message` and `error.data`.
   - `maskHttpResponse(db: Database, req: Request, res: Response): Promise<Response>` masks bodies whose content type is `application/json`, any `+json` (SCIM's `application/scim+json`) or `text/*`. It passes through unchanged: status 204 and 304, `HEAD` requests, `/v1/health` and `/v1/openapi.json`. It keeps status and headers, minus `content-length`.
@@ -417,14 +417,14 @@ None of them has a foreign key; the delete paths clean up (Task 4).
 - Create: `packages/gateway/src/guard/mail-escalation.ts`:
   - `mailEscalationTypes(rows: readonly ConnectorWriteRow[]): ReadonlySet<string>`: every row whose `actionType` ends in `.mail.send`, `.message.send` or `.draft.create`, plus `email.send` and `email.draft.create`. Exclude `gmail.draft.send` (it carries only a draft id; a stated bound).
   - `guardMailMatches(db, ctx, action: PlannedAction): GuardMatch[]`: reads `extractToolInput(action)` (`engine/tool-input.ts`; connector writes nest their arguments under `payload.input`), falling back to `action.payload` for the generic `email.*` types, and runs `matchText` over the joined string values of `subject`, `body`, `html`, `text`, `to`, `cc` and `bcc`, if present.
-  - `type GuardMailCheck = (action: PlannedAction) => GuardMatch[]` and `createGuardMailCheck(db: Database): GuardMailCheck` (reads `getGuardContext()`; returns `[]` when unset).
+  - `type GuardMailCheck = (action: PlannedAction) => { matches: GuardMatch[]; promptBlock: string }` and `createGuardMailCheck(db: Database): GuardMailCheck`. It closes over `db`, reads `getGuardContext()`, and builds `promptBlock` with `guardMailPromptBlock(db, matches)`. It returns `{ matches: [], promptBlock: "" }` when the context is unset.
   - `guardMailPromptBlock(db, matches): string`: `Customer data:` and one line per distinct item, `- <service> <title>`. The owner sees titles, never the matched values.
 - Modify: `packages/gateway/src/engine/executor.ts`. `ToolExecutor` holds no `Database`, so add `guardMailCheck?: GuardMailCheck` to `ToolExecutorExtras` (`:864`), wired in production where the executor is built with the index DB (`createGuardMailCheck(db)`); absent means no escalation. Then, one call each:
-  - Before `renderConfirmPhase` in `resolveHitlApproval`, when `action.type` is in `mailEscalationTypes(this.rows())`, compute `scope.guardMatches` (a new optional field on `GateScope`, `:729`; never on `PlannedAction`). Thread `scope` into `renderConfirmPhase`, `approvalPhase` and `tryDelegatedApproval` (they do not take it today).
-  - In `renderConfirmPhase`, if `guardMatches` is non-empty, return `{ kind: "text", text: "send customer data" }`. A wave-4 row's own confirm text wins; append ours to its prompt.
-  - In `tryDelegatedApproval` (`:1060`), return `"fallback"` when `guardMatches` is non-empty, beside the `boundRowOf` check.
-  - At the `standingRuleStep` call (`:1375`), skip standing rules when `guardMatches` is non-empty.
-  - Append the prompt block in the consent prompt (`engine/executor/consent-display.ts`).
+  - Before `renderConfirmPhase` in `resolveHitlApproval`, when `action.type` is in `mailEscalationTypes(this.rows())`, compute `scope.guardMail = this.extras.guardMailCheck?.(action)` (`{ matches, promptBlock }`) (a new optional field on `GateScope`, `:729`; never on `PlannedAction`). Thread `scope` into `renderConfirmPhase`, `approvalPhase` and `tryDelegatedApproval` (they do not take it today).
+  - In `renderConfirmPhase`, if `scope.guardMail.matches` is non-empty, return `{ kind: "text", text: "send customer data" }`. A wave-4 row's own confirm text wins; append ours to its prompt.
+  - In `tryDelegatedApproval` (`:1060`), return `"fallback"` when `scope.guardMail.matches` is non-empty, beside the `boundRowOf` check.
+  - At the `standingRuleStep` call (`:1375`), skip standing rules when `scope.guardMail.matches` is non-empty.
+  - Append `scope.guardMail.promptBlock` to the consent prompt (`engine/executor/consent-display.ts` takes it as a string; it needs no DB).
   - Set the audit field `guard_matches` to the count on `GateRecord`.
 - Docs: cli-reference (the approval note on mail sends), architecture, SECURITY-INVARIANTS (I2 note: escalation), roadmap (Wave 5 row 2 ✅ with its bounds), CHANGELOG, file map.
 - Test: `guard/mail-escalation.test.ts`, `engine/executor.guard-mail.test.ts`
