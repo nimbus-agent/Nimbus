@@ -1,0 +1,105 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { setGuardContext } from "../guard/guard-context.ts";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { dispatchGuardRpc, GuardRpcError, newGuardRebuildState } from "./guard-rpc.ts";
+
+let db: Database;
+const notes: Array<{ method: string; payload: Record<string, unknown> }> = [];
+const deps = () => ({
+  db,
+  notify: (method: string, payload: Record<string, unknown>) => notes.push({ method, payload }),
+});
+
+beforeEach(() => {
+  notes.length = 0;
+  db = new Database(":memory:");
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+  db.query(
+    "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at) VALUES ('zd:1', 'zendesk', 'ticket', 'x', 'T', 'jane@cust.com', 1, 1)",
+  ).run();
+  setGuardContext({
+    salt: new Uint8Array(32).fill(1),
+    own: { domains: new Set(), addresses: new Set() },
+  });
+});
+
+afterEach(() => {
+  setGuardContext(undefined);
+  db.close();
+});
+
+function code(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof GuardRpcError) return e.message;
+    throw e;
+  }
+  return "";
+}
+
+test("guard.status from mcp is refused; from cli it returns counts", () => {
+  const state = newGuardRebuildState();
+  expect(code(() => dispatchGuardRpc("guard.status", {}, "mcp", deps, state))).toContain(
+    "ERR_GUARD_FORBIDDEN_CLIENT",
+  );
+  const out = dispatchGuardRpc("guard.status", undefined, "cli", deps, state);
+  expect(out.kind).toBe("hit");
+  if (out.kind === "hit")
+    expect(out.value).toMatchObject({ builtAt: null, stale: false, markedItems: 0 });
+});
+
+test("guard.status is served to the editor; guard.rebuild is not", () => {
+  const state = newGuardRebuildState();
+  expect(dispatchGuardRpc("guard.status", {}, "editor", deps, state).kind).toBe("hit");
+  expect(code(() => dispatchGuardRpc("guard.rebuild", {}, "editor", deps, state))).toContain(
+    "ERR_GUARD_FORBIDDEN_CLIENT",
+  );
+  for (const k of ["unknown", "http", "chatops", "fleet", "push"] as const) {
+    expect(code(() => dispatchGuardRpc("guard.rebuild", {}, k, deps, state))).toContain(
+      "FORBIDDEN",
+    );
+  }
+});
+
+test("a method that is not guard.* is a miss", () => {
+  expect(dispatchGuardRpc("panic.run", {}, "cli", deps, newGuardRebuildState()).kind).toBe("miss");
+});
+
+test("guard.rebuild runs as a job, notifies done, and a second one while running is refused", async () => {
+  const state = newGuardRebuildState();
+  const out = dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state);
+  if (out.kind !== "hit") throw new Error("expected a hit");
+  const { jobId } = out.value as { jobId: string };
+  expect(code(() => dispatchGuardRpc("guard.rebuild", {}, "ui", deps, state))).toContain(
+    "ERR_GUARD_REBUILD_RUNNING",
+  );
+  await state.registry.awaitJob(jobId);
+  const done = notes.find((n) => n.method === "guard.rebuildDone");
+  expect(done?.payload).toMatchObject({ jobId, items: 1, marked: 1 });
+  expect(notes.some((n) => n.method === "guard.rebuildProgress")).toBe(true);
+  // After it finished, another may start.
+  expect(dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state).kind).toBe("hit");
+});
+
+test("guard.rebuild with no context is ERR_GUARD_NOT_READY and the flag stays clear", () => {
+  setGuardContext(undefined);
+  const state = newGuardRebuildState();
+  expect(code(() => dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state))).toContain(
+    "ERR_GUARD_NOT_READY",
+  );
+  expect(state.running).toBe(false);
+});
+
+test("params are refused, and an unavailable index is reported", () => {
+  const state = newGuardRebuildState();
+  expect(code(() => dispatchGuardRpc("guard.status", { x: 1 }, "cli", deps, state))).toContain(
+    "no params",
+  );
+  expect(code(() => dispatchGuardRpc("guard.status", {}, "cli", () => undefined, state))).toContain(
+    "ERR_GUARD_UNAVAILABLE",
+  );
+});

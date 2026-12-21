@@ -69,6 +69,7 @@ import {
   tryDispatchStatuspageRpc,
   tryDispatchUpdateSynthesisRpc,
 } from "./ops-rpcs.ts";
+import { tryDispatchGuardRpc } from "./guard-rpcs.ts";
 import { tryDispatchPanicRpc } from "./panic-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
 import { tryDispatchServicesRpc } from "./services-rpcs.ts";
@@ -173,6 +174,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchFilesystemRpc,
   tryDispatchPolicyRpc,
   tryDispatchPanicRpc,
+  tryDispatchGuardRpc,
   tryDispatchChatopsRpc,
   tryDispatchTribalRpc,
   tryDispatchShareRpc,

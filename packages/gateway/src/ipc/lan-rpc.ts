@@ -275,6 +275,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // rotates the identity key a paired peer (possibly the stolen laptop) authenticates with, and
   // `panic.plan` names every peer and credential; the owner's CLI and desktop only.
   "panic",
+  // Customer-data guard (Phase 12 Wave 5) - the WHOLE namespace. `guard.rebuild` rewrites every fingerprint
+  // and `guard.status` describes what the owner holds about customers: the owner's CLI and desktop only.
+  "guard",
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

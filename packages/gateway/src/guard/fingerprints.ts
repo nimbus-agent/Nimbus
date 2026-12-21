@@ -10,7 +10,7 @@ import {
   extractTextRuns,
   type GuardKind,
 } from "./extract.ts";
-import { getGuardContext, guardContextWasCleared } from "./guard-context.ts";
+import { type GuardContext, getGuardContext, guardContextWasCleared } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import { isOwnSender } from "./own-domains.ts";
 
@@ -84,19 +84,19 @@ function runsFor(row: GuardItemInput, limit = Number.POSITIVE_INFINITY): Candida
 }
 
 /**
- * Rewrites one item's fingerprints in a savepoint: a failure rolls back to the previous rows.
- * Does nothing before boot has set the guard context.
+ * Rewrites one item's fingerprints in a savepoint under the given context: a failure rolls back to the
+ * previous rows. Returns true when the item is customer data (marked).
  */
-export function refreshItemFingerprints(db: Database, itemId: string, row: GuardItemInput): void {
-  const ctx = getGuardContext();
-  if (ctx === undefined) {
-    // Cleared at shutdown while a sync still indexes: the rows it writes have no fingerprints.
-    if (guardContextWasCleared()) markGuardStale(db);
-    return;
-  }
+export function writeItemFingerprints(
+  db: Database,
+  ctx: GuardContext,
+  itemId: string,
+  row: GuardItemInput,
+): boolean {
+  let marked = false;
   db.transaction(() => {
     dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
-    const marked = isCustomerItem(
+    marked = isCustomerItem(
       {
         service: row.service,
         type: row.type,
@@ -127,43 +127,65 @@ export function refreshItemFingerprints(db: Database, itemId: string, row: Guard
     );
     for (const r of rows.values()) dbStmtRun(insert, r.hash, r.kind, itemId);
   })();
+  return marked;
+}
+
+/**
+ * Rewrites one item's fingerprints. Does nothing before boot has set the guard context.
+ */
+export function refreshItemFingerprints(db: Database, itemId: string, row: GuardItemInput): void {
+  const ctx = getGuardContext();
+  if (ctx === undefined) {
+    // Cleared at shutdown while a sync still indexes: the rows it writes have no fingerprints.
+    if (guardContextWasCleared()) markGuardStale(db);
+    return;
+  }
+  writeItemFingerprints(db, ctx, itemId, row);
+}
+
+/** The columns of a stored `item` row the fingerprinting reads. */
+export interface StoredItemRow {
+  service: string;
+  type: string;
+  title: string;
+  body: string | null;
+  body_preview: string | null;
+  author_id: string | null;
+  metadata: string | null;
+}
+
+export const STORED_ITEM_COLUMNS = "service, type, title, body, body_preview, author_id, metadata";
+
+/** A stored row as fingerprint input; unreadable metadata is fingerprinted as absent. */
+export function guardInputFromRow(r: StoredItemRow): GuardItemInput {
+  let metadata: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(r.metadata ?? "{}");
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+      metadata = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // unreadable metadata: fingerprint without it
+  }
+  return {
+    service: r.service,
+    type: r.type,
+    title: r.title,
+    body: r.body,
+    bodyPreview: r.body_preview,
+    authorId: r.author_id,
+    metadata,
+  };
 }
 
 /** Re-fingerprints stored items from their rows (after something rewrote their bodies); a failure marks the guard stale. */
 export function refreshStoredItemFingerprints(db: Database, itemIds: readonly string[]): void {
-  const read = db.query(
-    "SELECT service, type, title, body, body_preview, author_id, metadata FROM item WHERE id = ?",
-  );
+  const read = db.query(`SELECT ${STORED_ITEM_COLUMNS} FROM item WHERE id = ?`);
   for (const id of itemIds) {
-    const r = read.get(id) as {
-      service: string;
-      type: string;
-      title: string;
-      body: string | null;
-      body_preview: string | null;
-      author_id: string | null;
-      metadata: string | null;
-    } | null;
+    const r = read.get(id) as StoredItemRow | null;
     if (r === null) continue;
     try {
-      let metadata: Record<string, unknown> = {};
-      try {
-        const parsed: unknown = JSON.parse(r.metadata ?? "{}");
-        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-          metadata = parsed as Record<string, unknown>;
-        }
-      } catch {
-        // unreadable metadata: fingerprint without it
-      }
-      refreshItemFingerprints(db, id, {
-        service: r.service,
-        type: r.type,
-        title: r.title,
-        body: r.body,
-        bodyPreview: r.body_preview,
-        authorId: r.author_id,
-        metadata,
-      });
+      refreshItemFingerprints(db, id, guardInputFromRow(r));
     } catch {
       markGuardStale(db);
     }

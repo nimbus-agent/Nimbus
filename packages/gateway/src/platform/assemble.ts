@@ -328,7 +328,7 @@ export async function assemblePlatformServices(
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
-  await bootGuardContext(db, paths.configDir, guardSalt, sidecarStops); // before anything can index an item
+  await bootGuardContext(db, paths.configDir, guardSalt, sidecarStops, syncLogger); // before anything can index an item
   // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
   // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
   // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
