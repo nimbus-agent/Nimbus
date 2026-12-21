@@ -510,7 +510,7 @@ export async function main(): Promise<void> {
       } catch {
         /* ignore */
       }
-      removeGatewayStateFile(platform.paths);
+      removeGatewayStateFile(platform.paths, process.pid);
     }
     process.exit(0);
   };
