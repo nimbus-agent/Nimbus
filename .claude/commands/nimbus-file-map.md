@@ -426,7 +426,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/guard-boot.ts` | `bootGuardContext` (context + boot rebuild), `guard-context.ts` holds it |
 | `packages/gateway/src/guard/guard-rebuild.ts` | `rebuildGuardFingerprints`, `guardNeedsRebuild`, `guardStatus`, `guardSaltId` |
 | `packages/gateway/src/index/guard-v119-sql.ts` | V119 tables |
-| `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` (owner write kinds, single-flight job) |
+| `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` + `guard.rebuildCancel` (owner write kinds, single-flight job) |
 | `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild [--json]` |
 
 ## `nimbus panic` (Phase 12 Wave 5)

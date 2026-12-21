@@ -14,14 +14,35 @@ import type { OwnDomains } from "./own-domains.ts";
 const DEFAULT_BATCH = 500;
 
 export interface RebuildOptions {
-  batchSize?: number;
-  signal?: AbortSignal;
+  batchSize?: number | undefined;
+  signal?: AbortSignal | undefined;
   onProgress?: (done: number, total: number) => void;
+  /** Stop early (complete: false) once this many ms have passed; checked after each batch. */
+  budgetMs?: number | undefined;
 }
 
 export interface RebuildResult {
   items: number;
   marked: number;
+  /** False when the run stopped early (budget or cancel); the cursor stays, so a later call resumes. */
+  complete: boolean;
+}
+
+let rebuildRunning = false;
+
+/** The one rebuild at a time per process (boot background run and `guard.rebuild` share it). True when taken. */
+export function tryBeginGuardRebuild(): boolean {
+  if (rebuildRunning) return false;
+  rebuildRunning = true;
+  return true;
+}
+
+export function endGuardRebuild(): void {
+  rebuildRunning = false;
+}
+
+export function isGuardRebuildRunning(): boolean {
+  return rebuildRunning;
 }
 
 /** Which salt the stored fingerprints were made under: the first 16 bytes of `blake3(salt)`, hex. Never the salt. */
@@ -40,53 +61,91 @@ export function readGuardMeta(db: Database, key: string): string | null {
   return row === null ? null : row.value;
 }
 
+const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /**
- * Rebuilds every fingerprint from the stored items, under the live context. One transaction: a failure
- * or a cancel leaves the previous rows exactly as they were. Synchronous, so nothing writes between
- * batches; `built_at` and `salt_id` are written with the rows, and a `stale` mark is cleared.
+ * Starts a rebuild, or resumes the one a stop or a crash left. Either way `stale` is set first, so an
+ * interrupted run is never read as current. A cursor built under another salt is dropped and the run
+ * starts fresh. Dropping it is safe: an item written by the normal path while a rebuild is under way is
+ * already fingerprinted under the live context, and the fresh walk rewrites every item anyway.
  */
-export function rebuildGuardFingerprints(
+function beginOrResume(db: Database, ctx: GuardContext): string {
+  const saltId = guardSaltId(ctx.salt);
+  return db.transaction((): string => {
+    if (readGuardMeta(db, "rebuild_salt_id") !== saltId) {
+      dbRun(db, "DELETE FROM guard_meta WHERE key = 'rebuild_cursor'");
+    }
+    const cursor = readGuardMeta(db, "rebuild_cursor");
+    if (cursor !== null) return cursor;
+    setMeta(db, "stale", "1");
+    dbRun(db, "DELETE FROM guard_fp");
+    dbRun(db, "DELETE FROM guard_common");
+    setMeta(db, "rebuild_cursor", "");
+    setMeta(db, "rebuild_salt_id", saltId);
+    return "";
+  })();
+}
+
+/**
+ * Rebuilds every fingerprint from the stored items under the live context, in batches that each commit
+ * with the cursor, yielding to the event loop between them. Stops early (`complete: false`) on the
+ * budget or the signal and resumes from the cursor on the next call, including after a crash. Only the
+ * final transaction writes `built_at` and `salt_id` and deletes `stale` and the cursor.
+ */
+export async function rebuildGuardFingerprints(
   db: Database,
   ctx: GuardContext,
   opts: RebuildOptions = {},
-): RebuildResult {
+): Promise<RebuildResult> {
   const batchSize =
     opts.batchSize !== undefined && Number.isFinite(opts.batchSize) && opts.batchSize >= 1
       ? Math.floor(opts.batchSize)
       : DEFAULT_BATCH;
-  return db.transaction((): RebuildResult => {
-    const total = (db.query("SELECT COUNT(*) AS n FROM item").get() as { n: number }).n;
-    dbRun(db, "DELETE FROM guard_fp");
-    dbRun(db, "DELETE FROM guard_common");
-    const page = db.query(
-      `SELECT id, ${STORED_ITEM_COLUMNS} FROM item WHERE id > ? ORDER BY id LIMIT ?`,
-    );
-    let items = 0;
-    let marked = 0;
-    let cursor = "";
-    for (;;) {
-      if (opts.signal?.aborted === true) throw new Error("ERR_GUARD_REBUILD_CANCELLED");
+  const startedAt = performance.now();
+  let cursor = beginOrResume(db, ctx);
+  const total = (
+    db.query("SELECT COUNT(*) AS n FROM item WHERE id > ?").get(cursor) as { n: number }
+  ).n;
+  const page = db.query(
+    `SELECT id, ${STORED_ITEM_COLUMNS} FROM item WHERE id > ? ORDER BY id LIMIT ?`,
+  );
+  let items = 0;
+  let marked = 0;
+  for (;;) {
+    if (opts.signal?.aborted === true) return { items, marked, complete: false };
+    const batch = db.transaction((): number => {
       const rows = page.all(cursor, batchSize) as Array<StoredItemRow & { id: string }>;
-      if (rows.length === 0) break;
       for (const r of rows) {
         if (writeItemFingerprints(db, ctx, r.id, guardInputFromRow(r))) marked++;
         items++;
       }
       const last = rows[rows.length - 1];
-      cursor = last === undefined ? cursor : last.id;
-      opts.onProgress?.(items, total);
+      if (last !== undefined) {
+        cursor = last.id;
+        setMeta(db, "rebuild_cursor", cursor);
+      }
+      return rows.length;
+    })();
+    if (batch === 0) break;
+    opts.onProgress?.(items, total);
+    if (opts.budgetMs !== undefined && performance.now() - startedAt >= opts.budgetMs) {
+      return { items, marked, complete: false };
     }
+    await yieldToEventLoop();
+  }
+  db.transaction(() => {
     setMeta(db, "built_at", String(Date.now()));
     setMeta(db, "salt_id", guardSaltId(ctx.salt));
-    dbRun(db, "DELETE FROM guard_meta WHERE key = 'stale'");
-    return { items, marked };
+    dbRun(db, "DELETE FROM guard_meta WHERE key IN ('stale', 'rebuild_cursor', 'rebuild_salt_id')");
   })();
+  return { items, marked, complete: true };
 }
 
 /** True when the boot must rebuild before serving: never built, marked stale, or built under another salt. */
 export function guardNeedsRebuild(db: Database, salt: Uint8Array): boolean {
   if (readGuardMeta(db, "built_at") === null) return true;
-  if (readGuardMeta(db, "stale") === "1") return true;
+  if (readGuardMeta(db, "stale") === "1" || readGuardMeta(db, "rebuild_cursor") !== null)
+    return true;
   return readGuardMeta(db, "salt_id") !== guardSaltId(salt);
 }
 

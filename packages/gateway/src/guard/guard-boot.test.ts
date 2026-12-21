@@ -8,6 +8,7 @@ import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { bootGuardContext } from "./guard-boot.ts";
 import { getGuardContext, reloadGuardOwnDomains, setGuardContext } from "./guard-context.ts";
+import { guardSaltId, isGuardRebuildRunning } from "./guard-rebuild.ts";
 
 afterEach(() => setGuardContext(undefined));
 
@@ -55,8 +56,46 @@ test("boot rebuilds fingerprints when never built, and not again when current", 
     await bootGuardContext(db, dir, salt, []);
     expect(n()).toBe(1);
     expect(db.query("SELECT 1 FROM guard_meta WHERE key = 'stale'").get()).toBeNull();
-    await bootGuardContext(db, dir, new Uint8Array(32).fill(6), []); // another salt
-    expect(db.query("SELECT value FROM guard_meta WHERE key = 'salt_id'").get()).not.toBeNull();
+    const other = new Uint8Array(32).fill(6);
+    await bootGuardContext(db, dir, other, []); // another salt
+    expect(db.query("SELECT value FROM guard_meta WHERE key = 'salt_id'").get()).toEqual({
+      value: guardSaltId(other),
+    });
+    expect(n()).toBe(1);
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a rebuild over the boot budget continues in the background and then completes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-guard-boot-"));
+  try {
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    for (const i of [1, 2, 3]) {
+      db.query(
+        "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at) VALUES (?, 'zendesk', 'ticket', ?, 'T', ?, 1, 1)",
+      ).run(`zd:${i}`, `x${i}`, `c${i}@cust.com`);
+    }
+    const lines: string[] = [];
+    const log = { info: (m: string) => lines.push(m), error: (m: string) => lines.push(m) };
+    const salt = new Uint8Array(32).fill(5);
+    await bootGuardContext(db, dir, salt, [], log as never, { budgetMs: 0, batchSize: 1 });
+    // Boot returned before the build finished: stale, with a cursor.
+    const meta = (k: string) =>
+      (db.query("SELECT value FROM guard_meta WHERE key = ?").get(k) as { value: string } | null)
+        ?.value ?? null;
+    expect(meta("built_at")).toBeNull();
+    expect(meta("stale")).toBe("1");
+    expect(lines.some((l) => l.includes("continues in the background"))).toBe(true);
+    expect(isGuardRebuildRunning()).toBe(true);
+    for (let i = 0; i < 200 && isGuardRebuildRunning(); i++)
+      await new Promise((r) => setTimeout(r, 5));
+    expect(isGuardRebuildRunning()).toBe(false);
+    expect(meta("built_at")).not.toBeNull();
+    expect(meta("stale")).toBeNull();
+    expect((db.query("SELECT COUNT(*) AS n FROM guard_fp").get() as { n: number }).n).toBe(3);
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

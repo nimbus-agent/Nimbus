@@ -21,7 +21,7 @@ function stateFor(options: CreateIpcServerOptions): GuardRebuildState {
 }
 
 /**
- * `guard.status` / `guard.rebuild`: routed with the CONNECTION's declared kind, which the handler checks
+ * `guard.status` / `guard.rebuild` / `guard.rebuildCancel`: routed with the CONNECTION's declared kind, which the handler checks
  * first (I63). LAN-refused by the `guard` namespace entry in `ipc/lan-rpc.ts`.
  */
 export function tryDispatchGuardRpc(

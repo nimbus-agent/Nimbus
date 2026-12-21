@@ -30,6 +30,7 @@ export interface GuardStatusResult {
 export function renderGuardStatus(s: GuardStatusResult): string {
   const lines: string[] = [];
   if (s.builtAt === null || s.stale) {
+    // The ASCII hyphen is deliberate: Windows consoles garble an em dash.
     lines.push("Fingerprints: out of date - run `nimbus guard rebuild`");
   } else {
     lines.push(`Fingerprints built: ${new Date(s.builtAt).toISOString()}`);

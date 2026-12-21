@@ -1,13 +1,19 @@
 import type { Database } from "bun:sqlite";
 import { getGuardContext } from "../guard/guard-context.ts";
-import { type GuardStatus, guardStatus, rebuildGuardFingerprints } from "../guard/guard-rebuild.ts";
+import {
+  endGuardRebuild,
+  type GuardStatus,
+  guardStatus,
+  rebuildGuardFingerprints,
+  tryBeginGuardRebuild,
+} from "../guard/guard-rebuild.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { LongRunningJobRegistry } from "./_lib/long-running.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
- * `guard.status` / `guard.rebuild` (Phase 12 Wave 5, the customer-data guard, slice 1).
+ * `guard.status` / `guard.rebuild` / `guard.rebuildCancel` (Phase 12 Wave 5, the customer-data guard, slice 1).
  *
  * `guard.status` returns counts only (no customer value, no hash, no item id), so it is served to the
  * owner READ kinds (`cli`, `ui`, `editor`; I63). `guard.rebuild` rewrites every fingerprint, so it is an
@@ -30,14 +36,15 @@ export interface GuardRpcDeps {
   notify: (method: string, params: Record<string, unknown>) => void;
 }
 
-/** One per gateway: a second `guard.rebuild` while one runs is refused. */
+/** One per gateway. The single-flight flag is process-wide (`tryBeginGuardRebuild`), shared with the boot's background run. */
 export interface GuardRebuildState {
   readonly registry: LongRunningJobRegistry;
-  running: boolean;
+  /** The job `guard.rebuildCancel` aborts when it names none. */
+  currentJobId: string | undefined;
 }
 
 export function newGuardRebuildState(): GuardRebuildState {
-  return { registry: new LongRunningJobRegistry(), running: false };
+  return { registry: new LongRunningJobRegistry(), currentJobId: undefined };
 }
 
 function isEmptyParams(params: unknown): boolean {
@@ -52,19 +59,29 @@ function refuse(method: string): GuardRpcError {
   );
 }
 
+/** `guard.rebuildCancel { jobId? }`: aborts the job (the current one without a `jobId`); the run stops at its next batch and can resume. */
+function cancelRebuild(params: unknown, state: GuardRebuildState): { cancelled: boolean } {
+  const rec =
+    params !== null && typeof params === "object" ? (params as Record<string, unknown>) : {};
+  const jobId = rec["jobId"] ?? state.currentJobId;
+  if (jobId !== undefined && typeof jobId !== "string") {
+    throw new GuardRpcError(-32602, "params.jobId must be a string");
+  }
+  return { cancelled: jobId === undefined ? false : state.registry.cancel(jobId) };
+}
+
 function startRebuild(deps: GuardRpcDeps, state: GuardRebuildState): { jobId: string } {
   const ctx = getGuardContext();
   if (ctx === undefined) {
     throw new GuardRpcError(-32000, "ERR_GUARD_NOT_READY: the guard has not been set up yet");
   }
-  if (state.running) {
+  if (!tryBeginGuardRebuild()) {
     throw new GuardRpcError(
       -32000,
       "ERR_GUARD_REBUILD_RUNNING: a guard rebuild is already in progress",
     );
   }
-  state.running = true;
-  return state.registry.start({
+  const handle = state.registry.start({
     jobIdPrefix: "guardrebuild",
     progressMethod: "guard.rebuildProgress",
     doneMethod: "guard.rebuildDone",
@@ -72,17 +89,19 @@ function startRebuild(deps: GuardRpcDeps, state: GuardRebuildState): { jobId: st
     emit: deps.notify,
     run: async (progress, signal) => {
       try {
-        // Let the response carrying the job id go out before the (synchronous) rebuild starts.
+        // Let the response carrying the job id go out before the rebuild starts.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        return rebuildGuardFingerprints(deps.db, ctx, {
+        return await rebuildGuardFingerprints(deps.db, ctx, {
           signal,
           onProgress: (done, total) => progress({ done, total }),
         });
       } finally {
-        state.running = false;
+        endGuardRebuild();
       }
     },
   });
+  state.currentJobId = handle.jobId;
+  return handle;
 }
 
 /**
@@ -95,8 +114,10 @@ export function dispatchGuardRpc(
   callerKind: ClientKind,
   depsFor: () => GuardRpcDeps | undefined,
   state: GuardRebuildState,
-): RpcMissOrHit<GuardStatus | { jobId: string }> {
-  if (method !== "guard.status" && method !== "guard.rebuild") return { kind: "miss" };
+): RpcMissOrHit<GuardStatus | { jobId: string } | { cancelled: boolean }> {
+  if (!["guard.status", "guard.rebuild", "guard.rebuildCancel"].includes(method)) {
+    return { kind: "miss" };
+  }
   const allowed =
     method === "guard.status" ? isOwnerReadKind(callerKind) : isOwnerWriteKind(callerKind);
   if (!allowed) throw refuse(method);
@@ -104,6 +125,7 @@ export function dispatchGuardRpc(
   if (deps === undefined) {
     throw new GuardRpcError(-32000, "ERR_GUARD_UNAVAILABLE: this gateway has no local index");
   }
+  if (method === "guard.rebuildCancel") return { kind: "hit", value: cancelRebuild(params, state) };
   if (!isEmptyParams(params)) throw new GuardRpcError(-32602, `${method} takes no params`);
   if (method === "guard.status") {
     return { kind: "hit", value: guardStatus(deps.db, getGuardContext()?.own) };

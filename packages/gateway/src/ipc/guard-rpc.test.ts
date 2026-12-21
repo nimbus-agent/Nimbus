@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-
 import { setGuardContext } from "../guard/guard-context.ts";
+import { isGuardRebuildRunning } from "../guard/guard-rebuild.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { dispatchGuardRpc, GuardRpcError, newGuardRebuildState } from "./guard-rpc.ts";
@@ -82,7 +82,9 @@ test("guard.rebuild runs as a job, notifies done, and a second one while running
   expect(done?.payload).toMatchObject({ jobId, items: 1, marked: 1 });
   expect(notes.some((n) => n.method === "guard.rebuildProgress")).toBe(true);
   // After it finished, another may start.
-  expect(dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state).kind).toBe("hit");
+  const again = dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state);
+  expect(again.kind).toBe("hit");
+  if (again.kind === "hit") await state.registry.awaitJob((again.value as { jobId: string }).jobId);
 });
 
 test("guard.rebuild with no context is ERR_GUARD_NOT_READY and the flag stays clear", () => {
@@ -91,7 +93,7 @@ test("guard.rebuild with no context is ERR_GUARD_NOT_READY and the flag stays cl
   expect(code(() => dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state))).toContain(
     "ERR_GUARD_NOT_READY",
   );
-  expect(state.running).toBe(false);
+  expect(isGuardRebuildRunning()).toBe(false);
 });
 
 test("params are refused, and an unavailable index is reported", () => {
@@ -102,4 +104,35 @@ test("params are refused, and an unavailable index is reported", () => {
   expect(code(() => dispatchGuardRpc("guard.status", {}, "cli", () => undefined, state))).toContain(
     "ERR_GUARD_UNAVAILABLE",
   );
+});
+
+test("guard.rebuildCancel aborts the running job and the rebuild can resume", async () => {
+  const state = newGuardRebuildState();
+  const out = dispatchGuardRpc("guard.rebuild", {}, "cli", deps, state);
+  if (out.kind !== "hit") throw new Error("expected a hit");
+  const { jobId } = out.value as { jobId: string };
+  const c = dispatchGuardRpc("guard.rebuildCancel", {}, "cli", deps, state);
+  expect(c).toEqual({ kind: "hit", value: { cancelled: true } });
+  await state.registry.awaitJob(jobId);
+  expect(notes.find((n) => n.method === "guard.rebuildDone")?.payload).toMatchObject({
+    jobId,
+    complete: false,
+  });
+  expect(isGuardRebuildRunning()).toBe(false);
+  expect(dispatchGuardRpc("guard.rebuildCancel", { jobId }, "ui", deps, state)).toEqual({
+    kind: "hit",
+    value: { cancelled: false },
+  });
+});
+
+test("guard.rebuildCancel is an owner-write method and takes a string jobId", () => {
+  const state = newGuardRebuildState();
+  for (const k of ["editor", "mcp", "unknown"] as const) {
+    expect(code(() => dispatchGuardRpc("guard.rebuildCancel", {}, k, deps, state))).toContain(
+      "ERR_GUARD_FORBIDDEN_CLIENT",
+    );
+  }
+  expect(
+    code(() => dispatchGuardRpc("guard.rebuildCancel", { jobId: 3 }, "cli", deps, state)),
+  ).toContain("jobId");
 });

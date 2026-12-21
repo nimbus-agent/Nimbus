@@ -3121,7 +3121,7 @@ nimbus guard status --json
 nimbus guard rebuild           # re-fingerprint every item and wait for it to finish
 ```
 
-`status` prints when the fingerprints were built, how many customer items have fingerprints, the fingerprints per kind (email, phone, name, text), your own domains and the active reveals. It says `out of date - run nimbus guard rebuild` when they were never built or were marked stale. The gateway rebuilds them at start, before it accepts a connection, when they were never built, are marked stale (a failed refresh) or were made under another salt. Fingerprints made before an own-address change or a person merge change only on `nimbus guard rebuild`.
+`status` prints when the fingerprints were built, how many customer items have fingerprints, the fingerprints per kind (email, phone, name, text), your own domains and the active reveals. It says `out of date - run nimbus guard rebuild` when they were never built or were marked stale. The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are marked stale (a failed refresh) or were made under another salt. Fingerprints made before an own-address change or a person merge change only on `nimbus guard rebuild`.
 
 Configure which domains count as yours in `nimbus.toml`:
 
