@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { IPC_MAX_LINE_BYTES, type JsonRpcOutbound } from "./jsonrpc.ts";
+import { IPC_MAX_LINE_BYTES, type JsonRpcOutbound, MAX_ID_BYTES } from "./jsonrpc.ts";
 import { ClientSession } from "./session.ts";
 
 function makeSession() {
@@ -88,5 +88,34 @@ describe("ClientSession keeps every frame within the wire limit", () => {
     session.writeNotification(note(padFor(note, 1)) as never);
     expect(written).toEqual([]);
     expect(dropped).toEqual(["agent.chunk"]);
+  });
+});
+
+describe("a request refused for its over-long id is answered by that id", () => {
+  const refusalFor = async (id: string) => {
+    const { session, written } = makeSession();
+    session.push(
+      new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", method: "m", id })}\n`),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    return {
+      reply: JSON.parse(written[0] ?? "{}") as Record<string, unknown>,
+      raw: written[0] ?? "",
+    };
+  };
+
+  test("an id over MAX_ID_BYTES gets -32600 (Invalid Request) carrying that same id", async () => {
+    const id = "a".repeat(MAX_ID_BYTES * 4);
+    const { reply } = await refusalFor(id);
+    expect(reply["id"]).toBe(id);
+    expect(reply["error"]).toMatchObject({ code: -32600 });
+  });
+
+  test("an id too long to echo within the frame limit is answered with a null id, never an oversized frame", async () => {
+    const id = "a".repeat(IPC_MAX_LINE_BYTES - 100);
+    const { reply, raw } = await refusalFor(id);
+    expect(Buffer.byteLength(raw.trimEnd(), "utf8")).toBeLessThanOrEqual(IPC_MAX_LINE_BYTES);
+    expect(reply["id"]).toBeNull();
+    expect(reply["error"]).toMatchObject({ code: -32600 });
   });
 });

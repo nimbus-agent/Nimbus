@@ -104,8 +104,11 @@ export class ClientSession {
       try {
         msg = parseJsonRpcLine(line);
       } catch (e) {
-        const m = e instanceof JsonRpcParseError ? e.message : "Parse error";
-        this.writeOutbound(errorResponse(null, -32700, m));
+        if (e instanceof JsonRpcParseError) {
+          this.writeOutbound(errorResponse(e.id, e.rpcCode, e.message));
+        } else {
+          this.writeOutbound(errorResponse(null, -32700, "Parse error"));
+        }
         continue;
       }
       try {

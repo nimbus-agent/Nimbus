@@ -75,9 +75,25 @@ export function encodeWithinLimit(
   );
 }
 
+/**
+ * A line refused before dispatch. `rpcCode` is `-32700` for a line that is not a JSON-RPC message,
+ * `-32600` for a well-formed one refused (an over-long id); `id` is the id to answer, `null` when the
+ * id could not be read or cannot be echoed within the frame limit.
+ */
 export class JsonRpcParseError extends Error {
   override readonly name = "JsonRpcParseError";
+
+  constructor(
+    message: string,
+    readonly rpcCode: -32700 | -32600 = -32700,
+    readonly id: JsonRpcId = null,
+  ) {
+    super(message);
+  }
 }
+
+/** Room for an error envelope and a short message around an echoed id, in bytes. */
+const ERROR_ENVELOPE_BYTES = 512;
 
 export class NdjsonLineReader {
   private readonly inner: SdkNdjsonLineReader;
@@ -118,8 +134,12 @@ export function parseJsonRpcLine(line: string): JsonRpcRequest | JsonRpcNotifica
     if (id !== null && typeof id !== "string" && typeof id !== "number") {
       throw new JsonRpcParseError("Invalid id");
     }
-    if (typeof id === "string" && Buffer.byteLength(JSON.stringify(id), "utf8") > MAX_ID_BYTES) {
-      throw new JsonRpcParseError(`Invalid id: over ${String(MAX_ID_BYTES)} bytes`);
+    const idBytes = typeof id === "string" ? Buffer.byteLength(JSON.stringify(id), "utf8") : 0;
+    if (idBytes > MAX_ID_BYTES) {
+      // Answered by its own id, so a client matching replies by id gets this answer; only an id
+      // too long to echo inside the frame limit is answered with `null`.
+      const echo = idBytes + ERROR_ENVELOPE_BYTES <= IPC_MAX_LINE_BYTES ? id : null;
+      throw new JsonRpcParseError(`Invalid id: over ${String(MAX_ID_BYTES)} bytes`, -32600, echo);
     }
     return {
       jsonrpc: "2.0",
