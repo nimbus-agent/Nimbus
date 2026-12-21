@@ -17,6 +17,7 @@ import {
   stringAt,
 } from "./before-select.ts";
 import { selectBudgetFields } from "./cost-budget-fields.ts";
+import { savingText } from "./cost-saving-text.ts";
 import type { BeforeStateField } from "./types.ts";
 
 /** `azure_budget_get` input: the write's scope and budget name, both required. */
@@ -67,22 +68,13 @@ export function selectAzureRecommendation(
   if (typeof want !== "string" || id.toLowerCase() !== want.toLowerCase()) {
     throw new Error("before reply: not the recommendation the write names");
   }
-  const amount = stringAt(j, ["saving", "amount"]);
-  const currency = stringAt(j, ["saving", "currency"]);
-  const period = stringAt(j, ["saving", "period"]);
-  const saving =
-    amount === undefined
-      ? undefined
-      : [amount, currency, period === undefined ? undefined : `per ${period}`]
-          .filter((x) => x !== undefined)
-          .join(" ");
   return [
     { label: "Recommendation", value: excerptHead(stringAt(j, ["description"]) ?? id) },
     ...presentFields([
       ["Status", shownHead(stringAt(j, ["status"]))],
       ["Service", shownHead(stringAt(j, ["service"]))],
       ["Resource", shownHead(stringAt(j, ["resource"]))],
-      ["Saving", shownHead(saving)],
+      ["Saving", shownHead(savingText(j))],
     ]),
   ];
 }

@@ -46,7 +46,7 @@ import {
 import { connectorSpawn, LAZY_MESH } from "./keys.ts";
 import { obsidianDailyNoteGrant } from "./obsidian-daily-note-grant.ts";
 import { buildPhase3Servers } from "./phase3-config.ts";
-import type { MeshSpawnContext, ServerSpec } from "./slot.ts";
+import { type MeshSpawnContext, type ServerSpec, unlessSlotMoved } from "./slot.ts";
 import { wrapServerSpec } from "./wrap-server-spec.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): ServerSpec {
@@ -79,10 +79,10 @@ export async function ensurePhase3BundleMcp(ctx: MeshSpawnContext): Promise<void
     ctx.scheduleLazyDisconnect(slotKey);
     return;
   }
-  const servers = await buildPhase3Servers(ctx.vault, ctx.sandboxCwd);
-  if (Object.keys(servers).length === 0) {
-    return;
-  }
+  const servers = await unlessSlotMoved(ctx, slotKey, () =>
+    buildPhase3Servers(ctx.vault, ctx.sandboxCwd),
+  );
+  if (servers === undefined || Object.keys(servers).length === 0) return;
   ctx.setLazyClient(
     slotKey,
     new MCPClient({

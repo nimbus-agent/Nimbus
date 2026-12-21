@@ -1514,6 +1514,8 @@ Credentials are never present in the Engine, in IPC messages, or in the local in
 3. The MCP server process holds the credential in memory for the duration of its session.
 4. The Engine calls the MCP server's tools over stdio — it sees only tool results, never credentials.
 
+Because a child reads its credentials at spawn only, a credential change has to retire the running child. `connector.auth` does it for Jira, GitHub and PagerDuty (`restartJira`, `restartGithub`, `restartPagerduty`), and since 2026-12-21 for the **phase 3 bundle**: one MCP client for some forty connectors (iac, the flag providers, the clouds' cost tools…), built from the Vault when it starts, whose idle timeout every use pushes back. `ipc/connector-rpc-handlers/auth-bundle-restart.ts` `authenticateConnector` calls `restartPhase3Bundle()` after a successful `connector.auth` (and `connector.adoptLocalAuth`) for a service `isPhase3BundleService` names, so `nimbus connector auth iac --enable` takes effect at the next use instead of the next gateway start. A refused call retires nothing. Stated bound: a bundle service set up with `nimbus vault set` (codemagic, bitrise…) is not retired by that write; it takes effect when the bundle next idles out or the gateway restarts.
+
 ### Connector Registry
 
 ```typescript
