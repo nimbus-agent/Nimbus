@@ -488,6 +488,7 @@ describe("assemblePlatformServices — in-process assembly", () => {
       }
       services = null;
     }
+    (await import("../guard/guard-context.ts")).setGuardContext(undefined);
     processEnvSet("NIMBUS_SKIP_EMBEDDING_RUNTIME", originalSkipEmbed);
     try {
       rmSync(tmpDir, { recursive: true, force: true });
@@ -498,9 +499,8 @@ describe("assemblePlatformServices — in-process assembly", () => {
 
   function makePaths(): PlatformPaths {
     const socketBaseName = `nimbus-assemble-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const winPipePrefix = "\\\\.\\pipe\\";
     const socketPath =
-      process.platform === "win32" ? winPipePrefix + socketBaseName : join(tmpDir, "g.sock");
+      process.platform === "win32" ? `\\\\.\\pipe\\${socketBaseName}` : join(tmpDir, "g.sock");
     return {
       configDir: join(tmpDir, "config"),
       dataDir: join(tmpDir, "data"),

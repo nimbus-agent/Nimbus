@@ -21,8 +21,9 @@ export interface CustomerMarkRow {
   metadata?: Record<string, unknown>;
 }
 
+/** The lower-cased address of a mail item's `From` header in its metadata, or null. */
 // lane-census: scope=email service=gmail
-function fromAddress(metadata: Record<string, unknown> | undefined): string | null {
+export function fromAddress(metadata: Record<string, unknown> | undefined): string | null {
   const from = metadata?.["from"];
   if (typeof from !== "string") return null;
   return parseFromHeaderForPerson(from).email ?? null;

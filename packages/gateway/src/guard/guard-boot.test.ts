@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import { getGuardContext, reloadGuardOwnDomains, setGuardContext } from "./guard
 import { guardHash } from "./guard-hash.ts";
 import { guardSaltId, isGuardRebuildRunning } from "./guard-rebuild.ts";
 
+beforeEach(() => setGuardContext(undefined));
 afterEach(() => setGuardContext(undefined));
 
 test("boot sets the context from the salt and the configured own domains", async () => {

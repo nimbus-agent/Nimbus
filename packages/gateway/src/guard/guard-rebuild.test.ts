@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { markGuardStale } from "./fingerprints.ts";
-import type { GuardContext } from "./guard-context.ts";
+import { type GuardContext, setGuardContext } from "./guard-context.ts";
 import { GUARD_ALGO_VERSION, guardHash } from "./guard-hash.ts";
 import {
   abortActiveGuardRebuild,
@@ -37,6 +37,9 @@ function count(table: string): number {
 }
 
 beforeEach(() => {
+  // These runs take their context as an argument: no live context may linger from another file (a
+  // gateway boot never clears it), or the per-batch salt check (M1) would stop them.
+  setGuardContext(undefined);
   db = new Database(":memory:");
   runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   addItem("zd:1", "zendesk", "ticket", `jane@cust.com ${TEN_WORDS}`);
@@ -44,7 +47,10 @@ beforeEach(() => {
   addItem("gh:2", "github", "issue", "another words here for the second issue of this repo today");
 });
 
-afterEach(() => db.close());
+afterEach(() => {
+  setGuardContext(undefined);
+  db.close();
+});
 
 test("a rebuild over three items marks the zendesk one and sets built_at and salt_id", async () => {
   const seen: Array<[number, number]> = [];

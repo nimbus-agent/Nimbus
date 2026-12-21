@@ -48,7 +48,8 @@ export function buildServiceContext(
       // (the first sync after the upgrade) does not stay marked as a customer's.
       if (added) {
         reloadGuardOwnDomains(ctx.db);
-        void scheduleOwnAddressRefresh(ctx.db, address);
+        // Not awaited: the sync never waits on it; a failure is logged and marks the guard stale.
+        void scheduleOwnAddressRefresh(ctx.db, address, (m) => ctx.logger.warn(m));
       }
       return added;
     },
