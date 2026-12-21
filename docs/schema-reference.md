@@ -1451,14 +1451,14 @@ Why the shape: there is NO foreign key to `item` (an upstream deletion must not 
 
 Authoritative source: `packages/gateway/src/index/guard-v119-sql.ts` (`simpleStep(118, 119, …)` in `index/migrations/steps-v114-plus.ts`). The per-install fingerprint salt is a Vault item, `guard.fingerprint.salt` (`guard/guard-salt.ts`, `ensureGuardSalt`, resolved with the boot Vault and held as `PlatformServices.guardSalt`).
 
-- `guard_fp(hash BLOB, kind TEXT CHECK (kind IN ('email','phone','name','text')), item_id TEXT, PRIMARY KEY (hash, kind, item_id))` plus `guard_fp_item(item_id)`: salted fingerprints of customer data found in an item, never the value.
+- `guard_fp(hash BLOB, kind TEXT CHECK (kind IN ('email','phone','name','text')), item_id TEXT, PRIMARY KEY (hash, kind, item_id)) WITHOUT ROWID` plus `guard_fp_item(item_id)`: salted fingerprints of customer data found in an item, never the value. Every email, phone and name; text runs only as their winnowed subset (window 4, `guard/winnow.ts`).
 - `guard_common(hash BLOB PRIMARY KEY)`: fingerprints too common to mean anything.
 - `guard_reveal(item_id TEXT PRIMARY KEY, expires_at INTEGER, revealed_at INTEGER)`: the owner's time-boxed reveal of one item. There is no `revealed_by`: the only approver is the local owner, and the `guard.reveal` audit row records the approval.
 - `guard_allow(repo_key TEXT PRIMARY KEY, expires_at INTEGER)`: the owner's time-boxed allowance for one repository key.
 - `guard_own_address(address TEXT PRIMARY KEY, source TEXT)`: the owner's own addresses.
-- `guard_meta(key TEXT PRIMARY KEY, value TEXT)`: bookkeeping.
+- `guard_meta(key TEXT PRIMARY KEY, value TEXT)`: bookkeeping. Keys: `built_at`, `salt_id`, `algo_version` and the counts `count_marked`, `count_email`, `count_phone`, `count_name`, `count_text` (written by a completed rebuild); `stale` (a failed refresh); and, while a rebuild runs or after it stopped, `rebuild_in_progress`, `rebuild_cursor`, `rebuild_salt_id`, `rebuild_algo_version` and `rebuild_count_*`.
 
-No table has a foreign key to `item`; the delete paths clean up. Nothing reads or writes these tables yet.
+No table has a foreign key to `item`; the delete paths clean up. Slice 1 writes `guard_fp` and `guard_common` (the item write path, the rebuild, the own-address refresh; the item delete paths and `nimbus data delete` remove `guard_fp` rows), `guard_own_address` (Gmail sync) and `guard_meta` (the rebuild and a failed refresh); it reads `guard_own_address` and `guard_meta` (boot, `guard.status`) and counts unexpired `guard_reveal` rows for `guard.status`. Nothing reads `guard_fp` or `guard_common` for a decision yet, and `guard_allow` and `guard_reveal` rows are written only by later slices (the delete paths already remove `guard_reveal` rows).
 
 ## V118 — the policy freeze flag (Phase 12 Wave 5, `nimbus panic`, 2026-12-21)
 

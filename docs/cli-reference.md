@@ -3113,7 +3113,7 @@ items yet.
 
 ### `nimbus guard`
 
-The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and runs of eight words from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat from someone who is not you), never the values. This slice only records; nothing yet blocks or hides anything. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
+The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about one in four, runs of eight words, so any copied passage of 11 or more words is always caught and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat from someone who is not you), never the values. This slice only records; nothing yet blocks or hides anything. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
 
 ```bash
 nimbus guard status            # counts only: never a value
@@ -3121,7 +3121,7 @@ nimbus guard status --json
 nimbus guard rebuild           # re-fingerprint every item and wait for it to finish
 ```
 
-`status` prints when the fingerprints were built, how many customer items have fingerprints, the fingerprints per kind (email, phone, name, text), your own domains and the active reveals. It says `out of date - run nimbus guard rebuild` when they were never built or were marked stale. The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are marked stale (a failed refresh) or were made under another salt. Fingerprints made before an own-address change or a person merge change only on `nimbus guard rebuild`.
+`status` prints when the fingerprints were built, how many customer items have fingerprints and the fingerprints per kind (email, phone, name, text), both as of the last completed rebuild, then your own domains and the active reveals. It says `out of date` when they were never built, were marked stale, or a rebuild is still running or was stopped before it finished (its cursor is kept); run `nimbus guard rebuild` unless one is running (a second one is refused while it is). The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are out of date, or were made under another salt or fingerprint version. `nimbus guard rebuild` walks every item again and rewrites each in place, so the old fingerprints stay until each item's new ones replace them; if it stops early (cancelled or the gateway stopped), run it again (it starts over) or restart the gateway (it resumes). When Gmail sync learns your address, the mail you sent from it is re-fingerprinted on its own; a later change to a person (a merge, an email learned) changes fingerprints only on `nimbus guard rebuild`.
 
 Configure which domains count as yours in `nimbus.toml`:
 
