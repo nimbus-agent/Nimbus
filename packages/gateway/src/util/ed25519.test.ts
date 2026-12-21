@@ -5,6 +5,7 @@ import { encodeBase64 } from "./base64.ts";
 import {
   ensureVaultEd25519Keypair,
   generateEd25519Keypair,
+  isMatchingKeypair,
   rotateVaultEd25519Keypair,
 } from "./ed25519.ts";
 
@@ -194,5 +195,81 @@ describe("rotateVaultEd25519Keypair", () => {
     const { m, vault } = mapVault();
     m.set("p.pub", encodeBase64(generateEd25519Keypair().pubkey));
     expect((await rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).hadPair).toBe(true);
+  });
+
+  it("returns the old public key, and hadPair false on an empty Vault", async () => {
+    const { m, vault } = mapVault();
+    const old = encodeBase64(generateEd25519Keypair().pubkey);
+    m.set("p.pub", old);
+    expect((await rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).oldPubkeyB64).toBe(old);
+    expect(m.get("p.pub")).not.toBe(old);
+    const empty = mapVault();
+    expect(await rotateVaultEd25519Keypair(empty.vault, "p.priv", "p.pub")).toEqual({
+      oldPubkeyB64: null,
+      hadPair: false,
+    });
+  });
+
+  it("a pair that does not read back as written deletes the public key and throws", async () => {
+    const { m, vault } = mapVault();
+    // The seed write "lands" as something else (a Vault that silently drops the value).
+    vault.set = async (k, v) => {
+      m.set(k, k === "p.priv" ? "dropped" : v);
+    };
+    await expect(rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).rejects.toThrow(
+      'the rotated keypair under "p.pub" did not read back as written',
+    );
+    expect(m.get("p.pub")).toBeUndefined();
+  });
+
+  it("a failed fail-closed delete is reported alongside the original failure", async () => {
+    const { vault } = mapVault("p.priv");
+    vault.delete = async () => {
+      throw new Error("delete denied");
+    };
+    const caught = await rotateVaultEd25519Keypair(vault, "p.priv", "p.pub").catch((e) => e);
+    expect(caught).toBeInstanceOf(Error);
+    const message = caught instanceof Error ? caught.message : "";
+    expect(message).toContain("keychain refused");
+    expect(message).toContain('deleting "p.pub" to fail closed also failed: delete denied');
+    expect(caught instanceof Error ? caught.cause : undefined).toBeInstanceOf(Error);
+  });
+
+  it("non-Error throws from the seed write and the delete are stringified", async () => {
+    const { vault } = mapVault();
+    vault.set = async (k) => {
+      if (k === "p.priv") throw "seed-write-refused";
+    };
+    vault.delete = async () => {
+      throw "delete-refused";
+    };
+    await expect(rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).rejects.toThrow(
+      'seed-write-refused; deleting "p.pub" to fail closed also failed: delete-refused',
+    );
+  });
+
+  it("a non-Error seed-write failure is rethrown as-is after the delete", async () => {
+    const { m, vault } = mapVault();
+    vault.set = async (k, v) => {
+      if (k === "p.priv") throw "seed-write-refused";
+      m.set(k, v);
+    };
+    await expect(rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).rejects.toBe(
+      "seed-write-refused",
+    );
+    expect(m.get("p.pub")).toBeUndefined();
+  });
+});
+
+describe("isMatchingKeypair", () => {
+  it("is true only for a seed and the public key it derives", () => {
+    const a = generateEd25519Keypair();
+    const b = generateEd25519Keypair();
+    expect(isMatchingKeypair(encodeBase64(a.privkey), encodeBase64(a.pubkey))).toBe(true);
+    expect(isMatchingKeypair(encodeBase64(a.privkey), encodeBase64(b.pubkey))).toBe(false);
+  });
+
+  it("is false (never throws) for a seed of the wrong length", () => {
+    expect(isMatchingKeypair("AAAA", encodeBase64(generateEd25519Keypair().pubkey))).toBe(false);
   });
 });

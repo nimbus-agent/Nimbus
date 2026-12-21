@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import type { PanicClient } from "./panic.ts";
 import { routeTeam } from "./team-entry.ts";
 import {
@@ -6,6 +6,7 @@ import {
   parseRevokePeerArgs,
   type RevokePeerIo,
   runRevokePeerWithIo,
+  runTeamRevokePeer,
 } from "./team-revoke-peer.ts";
 
 const SECRET = "s3cr3t-revoke-peer-sentinel";
@@ -189,5 +190,97 @@ describe("nimbus team revoke-peer", () => {
     expect(f.err()).toContain("nimbus start");
     expect(f.exitCode()).toBe(1);
     expect(f.calls).toEqual([]);
+  });
+});
+
+describe("nimbus team revoke-peer: the paths around the call", () => {
+  it("bad argv prints the usage, exits 2 and sends nothing", async () => {
+    const f = fakeIo();
+    await runRevokePeerWithIo(["a", "b"], f.io);
+    expect(f.err()).toContain("Usage: nimbus team revoke-peer");
+    expect(f.exitCode()).toBe(2);
+    expect(f.calls).toEqual([]);
+  });
+
+  it("a malformed reply renders with empty names, zero counts and no pairing removed", async () => {
+    const f = fakeIo({ reply: () => "not an object" });
+    await runRevokePeerWithIo(["laptop", "--yes"], f.io);
+    expect(f.out()).toBe(
+      "Revoked  (): 0 namespace grants, 0 team-vault grants and 0 delegations revoked; no LAN pairing was left.\n",
+    );
+    expect(f.exitCode()).toBe(0);
+  });
+
+  it("wrong-typed reply fields fall back one by one; one of each is singular", async () => {
+    const f = fakeIo({
+      reply: () => ({
+        peerId: 7,
+        name: "laptop",
+        grantsRevoked: 1,
+        teamVaultGrantsRevoked: Number.POSITIVE_INFINITY,
+        delegationsRevoked: 1,
+        pairingRemoved: "yes",
+        policyAnchorPinned: "yes",
+      }),
+    });
+    await runRevokePeerWithIo(["laptop", "--yes"], f.io);
+    expect(f.out()).toBe(
+      "Revoked laptop (): 1 namespace grant, 0 team-vault grants and 1 delegation revoked; no LAN pairing was left.\n",
+    );
+  });
+
+  it("a non-Error failure is stringified with the command prefix", async () => {
+    const f = fakeIo({
+      reply: () => {
+        throw "peer table locked";
+      },
+    });
+    await runRevokePeerWithIo(["laptop", "--yes"], f.io);
+    expect(f.err()).toBe("nimbus team revoke-peer: peer table locked\n");
+    expect(f.exitCode()).toBe(1);
+    expect(f.disconnected()).toBe(1);
+  });
+
+  it('a TTY answer of "yes" (any case) confirms', async () => {
+    const f = fakeIo({ tty: true, answers: ["YES"] });
+    await runRevokePeerWithIo(["laptop"], f.io);
+    expect(f.calls.map((c) => c.method)).toContain("team.revokePeer");
+  });
+});
+
+describe("runTeamRevokePeer (the real io)", () => {
+  const savedExitCode = process.exitCode;
+  afterEach(() => {
+    process.exitCode = savedExitCode ?? 0;
+  });
+
+  function capture(stream: NodeJS.WriteStream) {
+    const written: string[] = [];
+    const spy = spyOn(stream, "write").mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
+    return { text: () => written.join(""), restore: () => spy.mockRestore() };
+  }
+
+  it("--help prints to stdout and contacts nothing", async () => {
+    const out = capture(process.stdout);
+    try {
+      await runTeamRevokePeer(["--help"]);
+    } finally {
+      out.restore();
+    }
+    expect(out.text()).toContain("Usage: nimbus team revoke-peer");
+  });
+
+  it("bad argv prints the usage to stderr with exit code 2", async () => {
+    const err = capture(process.stderr);
+    try {
+      await runTeamRevokePeer([]);
+    } finally {
+      err.restore();
+    }
+    expect(err.text()).toContain("Usage: nimbus team revoke-peer");
+    expect(process.exitCode).toBe(2);
   });
 });

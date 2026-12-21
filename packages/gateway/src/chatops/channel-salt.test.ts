@@ -101,4 +101,28 @@ describe("rotateChannelSalt", () => {
     expect(await rotateChannelSalt(vault)).toBe(false);
     expect(Buffer.from((await vault.get(CHATOPS_CHANNEL_SALT)) ?? "", "base64")).toHaveLength(32);
   });
+  test("a write that does not read back throws, naming the key and never the salt", async () => {
+    const vault: NimbusVault = { ...fakeVault(), set: async () => {} };
+    let caught: unknown;
+    try {
+      await rotateChannelSalt(vault);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const message = caught instanceof Error ? caught.message : "";
+    expect(message).toBe(`the rotated "${CHATOPS_CHANNEL_SALT}" did not read back as written`);
+  });
+});
+
+describe("ensureChannelSalt: a non-Error Vault failure", () => {
+  test("is stringified into the cause line", async () => {
+    const vault: NimbusVault = {
+      ...fakeVault(),
+      set: async () => {
+        throw "libsecret: no session";
+      },
+    };
+    await expect(ensureChannelSalt(vault)).rejects.toThrow("Cause: libsecret: no session");
+  });
 });

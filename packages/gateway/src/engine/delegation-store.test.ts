@@ -131,4 +131,62 @@ describe("DelegationStore", () => {
   it("revokeAll on an empty table returns zero", () => {
     expect(store.revokeAll(1)).toBe(0);
   });
+
+  it("revokeAll without nowMs still revokes (the Date.now() default)", () => {
+    store.create({
+      delegatePeer: "peer:a",
+      scopeKind: "service",
+      scopeValue: "github",
+      expiresAt: 10_000,
+    });
+    expect(store.countUnrevoked()).toBe(1);
+    expect(store.revokeAll()).toBe(1);
+    expect(store.countUnrevoked()).toBe(0);
+  });
+
+  it("revokeAllForPeer revokes only that peer's delegations, expired ones included, and is idempotent", () => {
+    store.create({
+      delegatePeer: "peer:a",
+      scopeKind: "service",
+      scopeValue: "github",
+      expiresAt: 10_000,
+      nowMs: 1000,
+    });
+    store.create({
+      delegatePeer: "peer:a",
+      scopeKind: "action_type",
+      scopeValue: "x.y",
+      expiresAt: 1500,
+      nowMs: 1000,
+    });
+    store.create({
+      delegatePeer: "peer:b",
+      scopeKind: "service",
+      scopeValue: "github",
+      expiresAt: 10_000,
+      nowMs: 1000,
+    });
+    expect(store.revokeAllForPeer("peer:a", 2000)).toBe(2);
+    expect(store.listActive(3000).map((d) => d.delegatePeer)).toEqual(["peer:b"]);
+    expect(store.revokeAllForPeer("peer:a", 2500)).toBe(0);
+    expect(store.countUnrevoked()).toBe(1);
+  });
+
+  it("revokeAllForPeer without nowMs still revokes (the Date.now() default)", () => {
+    store.create({
+      delegatePeer: "peer:a",
+      scopeKind: "service",
+      scopeValue: "github",
+      expiresAt: 10_000,
+    });
+    expect(store.revokeAllForPeer("peer:a")).toBe(1);
+    expect(store.revokeAllForPeer("peer:unknown")).toBe(0);
+    expect(store.countUnrevoked()).toBe(0);
+  });
+
+  it("countUnrevoked reads zero when the count query yields no row", () => {
+    // A stand-in database whose COUNT query answers no row: the `?? 0` fallback, never undefined.
+    const noRow = { query: () => ({ get: () => null }) } as unknown as Database;
+    expect(new DelegationStore(noRow).countUnrevoked()).toBe(0);
+  });
 });
