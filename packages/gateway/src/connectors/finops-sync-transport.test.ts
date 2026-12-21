@@ -218,3 +218,55 @@ describe("strict pages and cursor scope", () => {
     ).toBeNull();
   });
 });
+
+describe("rows the connector skipped", () => {
+  test("the connector's per-page skipped counts are summed per tool and logged as a count", async () => {
+    const replies: Record<string, unknown[]> = {
+      vantage_cost_list: [
+        {
+          content: [
+            { type: "text", text: JSON.stringify({ items: [], nextCursor: "2", skipped: 2 }) },
+          ],
+        },
+        {
+          content: [
+            { type: "text", text: JSON.stringify({ items: [], nextCursor: null, skipped: 3 }) },
+          ],
+        },
+      ],
+      vantage_recommendation_list: [
+        {
+          content: [
+            { type: "text", text: JSON.stringify({ items: [], nextCursor: null, skipped: 0 }) },
+          ],
+        },
+      ],
+    };
+    __setFinopsSessionRunnerForTest(async (_req, body) =>
+      body({ call: async (toolId) => replies[toolId]?.shift() }),
+    );
+    const warnings: unknown[][] = [];
+    const ctx = {
+      credentialFor: () => ({ credential: "personal" }),
+      getSecret: async () => null,
+      countItems: () => 0,
+      replaceItemSet: () => 0,
+      scopedVaultView: () => ({}),
+      sandboxCwd: "x",
+      listIndexedMetadataValues: () => [],
+      writeBatch: <T>(fn: () => T) => fn(),
+      upsertItem: () => {},
+      logger: { warn: (...a: unknown[]) => warnings.push(a) },
+    } as unknown as SyncContext;
+    await createVantageSyncable().sync(ctx, null);
+    const skippedWarnings = warnings.filter((w) =>
+      String(w[1]).includes("rows the connector skipped"),
+    );
+    expect(skippedWarnings).toEqual([
+      [
+        { serviceId: "vantage", toolId: "vantage_cost_list", skipped: 5 },
+        "rows the connector skipped (unreadable vendor rows; a count only)",
+      ],
+    ]);
+  });
+});
