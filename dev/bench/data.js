@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797856198902,
+  "lastUpdate": 1797863054188,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "860cfd87df3ce98cfacedbd85ed43ce0dc1dee05",
-          "message": "feat(sandbox): ship the Linux network forwarder, so a child reaches only its declared hosts (#1841)\n\nThis PR turns on the Linux network forwarder from #1834 for users. Every\nLinux package now ships `nimbus-sandbox-helper`, so a sandboxed child\nreaches only its declared hosts, with no off switch. No package carries\na file capability any more: `setcap` and `libcap` are gone.\n\n## What a user has to do\n\n**Read this before upgrading.** Three kinds of setup stop working until\nthe owner acts. The owner chose a minor release, so the version number\ngives no warning of it:\n\n- **A user MCP server whose `--net` list is incomplete.** One started\nwith `npx -y pkg` needs `registry.npmjs.org` too. Remove the server and\nadd it again with the extra `--net`, since no command edits grants.\n- **An extension that declares a private or `localhost` name.** The name\nis refused, with a `net-forward:` line. A package may still declare a\nprivate address as a literal.\n- **A running gateway during a package upgrade.** Restart it. The `.deb`\npostinst now says so, and the `.rpm` has no install scripts, so only the\ndocs do.\n\nA refused host appears in `gateway-<date>.log` as `net-forward: <host>:\nundeclared name`. `nimbus doctor` points there.\n\n## Bugs in released versions this fixes\n\n- **Tarball, `curl | sh` and AppImage installs started no connector at\nall on Linux.** The gateway under `~/.local/bin` was not visible inside\nthe sandbox: `bwrap: execvp ... No such file or directory`. The `.deb`\nhid it because `/usr` is bound, and a test-only grant hid it in CI. The\none executable file is now bound read-only, never its directory, and\nthat grant is gone from the proof script.\n- **The AppImage's gateway died about a second after `nimbus start`\nreturned,** because the FUSE mount ended. `AppRun` now copies the\nbinaries once per build to `~/.cache/nimbus/appimage/<version>-<hash>/`\nand runs from there. That is about 223 MB per build, and old copies are\nnot pruned.\n- **`brew install` never worked on Linux,** with `Errno::ENOENT` on real\nLinuxbrew. The formula now installs all the binaries.\n- **The `.rpm` shipped without `vec0.so`,** so semantic search was\nprobably off there.\n- **Re-running `install.sh` with a gateway running left a mixed\ninstall:** `Text file busy`, with the CLI replaced and the rest not. It\nnow refuses first and changes nothing.\n\n## Who gets enforcement\n\n| Install | Helper | A connector that declares a network |\n|---|---|---|\n| `.deb`, `.rpm`, tarball, AppImage, Homebrew | Ships with it | Enforced\n|\n| Raw release binary, or a gateway replaced by hand | None | Whole\ninternet, with a log warning and doctor's `[warn]` |\n| Source build | None unless built | Same |\n| `NIMBUS_SANDBOX_HELPER_PATH` naming nothing | Refused | Refused, never\na fallback |\n| Helper present, but it cannot start | Refused | Refused, never a\nfallback |\n\n`nimbus doctor` says \"declared hosts are enforced\" only when a connected\ngateway reports it. With no gateway it says the forwarder can start\nhere.\n\n## Also in this PR\n\n- **Invariant I50,** with wiring, docs and tests, each test proved by\nbreaking the code once.\n- **Corrected docs.** `docs/sandbox.md` states the real limits: TCP\nonly, IPv4 loopback inside, a container needs a reaping init such as\n`docker run --init`, and the tools that still fail on Linux.\n\n## Known limits\n\n- **Still fails on Linux:** `gcp_gke_workload_restart`, Azure sovereign\nclouds, consumer OneDrive downloads, GCP workload identity, and AWS SSO\nportal hosts.\n- **Never run against a live account:** the `gcp` list.\n`serviceusage.googleapis.com`, `container.googleapis.com` and the STS\nregional default are from memory.\n- **macOS:** unchanged here. #1842 made a declared network start on\nmacOS, limited to its declared ports, and carries the real\n`sandbox-exec` tests. This PR ships the Linux side and states the same\nlimit in its docs.\n- **Windows `install.ps1` has no running-gateway refusal.**\n\n## Testing\n\n| Where | Result |\n|---|---|\n| Privileged Docker, sandbox directory | 713 pass, 3 skip, 0 fail, on\nBun 1.4.3 |\n| Real `.deb` on clean Ubuntu 24.04 | Helper is mode 755, static, no\ncapabilities, and doctor prints `[ok]` |\n| Real tarball on Ubuntu, Debian and Fedora images | The `github`\nconnector starts from `~/.local/bin` |\n| Real AppImage on a real FUSE mount | A sandboxed server, spawned after\nthe CLI exited, reached its declared host, and an undeclared one was\nrefused |\n| Real Linuxbrew | Installs, and `nimbus-sandbox-helper --check` passes\n|\n\nOnly this PR's restriction-on step on `ubuntu-24.04` proves this shape\non a stock kernel, because Docker hid three sandbox bugs in this area\nbefore. The published package is proved after release.\n\nSpec and plan are on `dev/asaf/linux-network-forwarder-spec`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Linux network-enabled sandboxed apps can route TCP connections through\na local forwarder that checks declared hosts and filters prohibited\naddresses.\n* Linux installers now include the sandbox helper, and `nimbus doctor`\nreports the network-enforcement status.\n* **Improvements**\n* If no helper is available, Linux network access may be unrestricted\nand `nimbus doctor` warns; if a configured helper cannot start, the app\nis refused.\n* Update commands provide installation-specific guidance. Install\nscripts avoid replacing files while Nimbus is running from the target\ndirectory.\n  * AppImages copy their binaries to a cache location before running.\n* **Documentation**\n* Updated installation, sandbox, and security guidance, including Linux\nnetworking limits and upgrade steps.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-01T07:12:08+02:00",
-          "tree_id": "b8561c6980cb3861c776971d4b817516dec71962",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/860cfd87df3ce98cfacedbd85ed43ce0dc1dee05"
-        },
-        "date": 1793510397175,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 226.5260284999993,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 226.43084019999952,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 269.541973950003,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4ba51895570ed3d7df824119c4ba68845c847c3c",
+          "message": "feat(panic): nimbus panic, the emergency revoke, and nimbus team revoke-peer (#2465)\n\n`nimbus panic` is the command the owner runs when they think someone\ncopied data off their laptop. It closes every live way in that the\ngateway controls, revokes every grant and token, and replaces every key\nthe gateway owns. It then prints which credentials still have to be\nrotated at each provider. `nimbus team revoke-peer` covers the case\nwhere the laptop is gone: it is run from another machine to cut the lost\none off.\n\n## What it does\n\n`nimbus panic` asks for the typed word `panic`; `--yes` skips the\nprompt, and a non-TTY run without `--yes` exits 2. It then runs one\ngateway operation, `panic.run`, of eight ordered steps. Each step writes\nan audit row, and the operation ends with a `panic.run` summary row:\n\n1. **lan_stop**: stops the LAN listener, closing live sessions, and\nstops mDNS. It also trips an in-memory panic latch, so neither the LAN\nlistener nor mDNS can come back up and no outbound LAN client connects\nfor the rest of the process.\n2. **chatops_stop**: stops the ChatOps transports, latches them, and\nrefuses every outbound ChatOps post. It also rotates the ChatOps channel\nsalt. Team-Vault bot credentials are listed for rotation, not deleted.\n3. **http_bearers**: deletes the HTTP write/admin token, the web-clipper\ntokens and the SCIM bearer, and closes any open clip pairing window.\n4. **delegations**: revokes every approval delegation.\n5. **federation_grants**: revokes every namespace grant and every\nteam-vault grant.\n6. **lan_pairings**: removes every paired peer.\n7. **identity_key**: rotates the LAN identity key.\n8. **signing_keys**: rotates the share, generated-tool and policy-anchor\nsigning pairs. Saved generated tools then need re-approval; already-sent\nshares still verify.\n\n`nimbus panic --plan` prints the panic card without changing anything.\nThe card shows this machine's own fingerprint, the peers and their\nfingerprints, the per-step counts (equal to what the run reports), and\nthe rotation list: each connector, OAuth, generated-tool and Team-Vault\ncredential with where to rotate it. Every link in the list was checked\nagainst the provider's own documentation; where none was certain, the\nline says \"the provider's token or app settings\". `--plan --out <file>`\nwrites the card as a new 0600 file to keep somewhere other than the\nlaptop.\n\n## Also in this PR\n\n- **`nimbus team revoke-peer <fingerprint|name>`** (`team.revokePeer`):\nin one transaction, revokes that peer's namespace grants, team-vault\ngrants and delegations and removes its pairing. It reminds the owner to\nrun `nimbus policy freeze` when this machine has a policy anchor pinned.\n- **`nimbus policy freeze`** (schema V118): stops trusting new policies\nfrom a possibly stolen anchor.\n- **LAN sessions re-checked per record:** every LAN record now re-checks\nthe peer's pairing, so removing a pairing cuts a live session at its\nnext record. Before, authorization was captured at the handshake, and a\nrevoked peer's open session still reached invoke, quorum votes and\napproval responses. A pairing-store failure now closes that socket\ninstead of exiting the gateway.\n- **`POST /v1/deployments` wired:** it never had its bearer wired and\nreturned 503 even with a token set.\n- **ChatOps fixes:** Slack no longer reconnects after `stop()`. A stop\nduring an in-flight start no longer leaves a transport connected. A\nfailed start can be retried. A reply refused by the latch no longer\ncrashes the gateway.\n- **GDPR purge-retry:** reads the anchor seed on each cycle instead of\nholding the boot-time one.\n- **LAN:** the whole `policy` namespace is now refused over LAN.\n- **Google revoke URL:** corrected to the page Google's help currently\ncites.\n\n## Security surface\n\n- **Who can call the new methods:** `panic.plan`, `panic.run`,\n`team.revokePeer` and `policy.freeze` are served to owner-write\nconnections only (`cli`, `ui`). Editor, MCP, HTTP, ChatOps and\nundeclared connections are refused. The renderer cannot reach them,\nbecause none is in `ALLOWED_METHODS`.\n- **Network and demo:** all four are refused over LAN (I5), and\n`panic.run` and `team.revokePeer` are refused in demo mode (I41).\n- **Secrets:** no Vault value appears in any IPC result, audit row, CLI\noutput, log line or card file. Tests seed a secret value and check that\nit is absent.\n- **Invariant:** I56 is extended with the per-record LAN pairing\nre-check (enforcement test `i56-lan-revoked-peer.test.ts`). No new\ninvariant.\n\n## Stated bounds\n\n- Panic cannot reach a Vault that was already copied to another disk. It\nonly makes what was copied useless wherever the gateway is the one\nchecking. Connector credentials must be rotated at each provider, using\nthe rotation list.\n- The latch ends with the process. On the next start, LAN and ChatOps\ncome up from `nimbus.toml`. LAN admits no one, because the pairings were\nremoved. ChatOps runs on the same bot credentials, so rotate them at the\nprovider or disable `[chatops]` before restarting.\n- A request a peer already had in flight when its pairing was removed\nstill finishes. An example is an invoke waiting for the owner's\napproval, which the owner can decline.\n- A key rotation racing a first-use key creation can leave a mismatched\npair. It fails closed until the next key check regenerates it. The same\nrace existed before this change.\n- Audit rows carry `hitlStatus: \"not_required\"`, because the typed\nconfirm happens in the CLI, not at the executor gate (I4).\n\n## Testing\n\n- `bun run preflight:fast` passes.\n- 10,467 tests pass, 0 fail, across the security-invariants, egress,\nchatops, panic, ipc, federation, policy, clips, engine and\nplatform/assemble suites, the CLI panic and revoke-peer tests, and the\nnew e2e test (`packages/gateway/test/e2e/panic.e2e.test.ts`).\n- The e2e test runs a real gateway subprocess and the real CLI against\nan in-memory Vault. It proves:\n  - the `--plan` counts equal the run's;\n- after panic, `POST /v1/deployments` and the admin route return 503,\nand the clip token, the SCIM bearer and a federated query are refused;\n  - the LAN listener is down;\n  - the audit log has nine rows under one run id;\n  - no seeded value appears in any output.\n- Each step was built test-first, reviewed against the spec, and\nre-reviewed after every fix round. A final whole-branch review followed,\nwith one fix wave.\n\nWho must act: nobody. Nothing changes until the owner runs `nimbus\npanic`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T14:06:30Z",
+          "tree_id": "b2ce9510f251491607f18f5b7fd3fdf9d9979286",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/4ba51895570ed3d7df824119c4ba68845c847c3c"
+        },
+        "date": 1797863047368,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 283.54955430000444,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 279.7182856999956,
             "unit": "ms"
           }
         ]
