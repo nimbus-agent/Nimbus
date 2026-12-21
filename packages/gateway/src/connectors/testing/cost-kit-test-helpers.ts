@@ -8,14 +8,14 @@
  * output (captured in `cost-shape-identity.fixtures.json`) and is what pins every series key and item.
  * Only tests import this file.
  */
-import type { CostPoint } from "../finops/cost-item-contract.ts";
-import { asRecord } from "./unknown-record.ts";
+import type { CostPoint } from "../../finops/cost-item-contract.ts";
+import { asRecord } from "../unknown-record.ts";
 import {
   mapVantageCostRow,
   mapVantageRecommendationToItem,
   type VantageMappedRow,
   type VantageMappingContext,
-} from "./vantage-cost-mapping.ts";
+} from "../vantage-cost-mapping.ts";
 
 const NUMERIC_CHARS = /^[-+.\deE]+$/;
 const TAG_PREFIX = "tag:";

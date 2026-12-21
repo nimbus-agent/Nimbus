@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mapRawVantageCostRow } from "../../connectors/cost-kit-test-helpers.ts";
+import { mapRawVantageCostRow } from "../../connectors/testing/cost-kit-test-helpers.ts";
 import { costAllocationItem } from "../../connectors/vantage-cost-mapping.ts";
 import { type CostPoint, DAY_MS } from "../../finops/cost-item-contract.ts";
 import { rollUpCostPoints } from "../../finops/cost-rollup.ts";

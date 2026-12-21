@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   mapRawVantageCostRow,
   mapRawVantageRecommendation,
-} from "../connectors/cost-kit-test-helpers.ts";
+} from "../connectors/testing/cost-kit-test-helpers.ts";
 import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import { replaceItemSetRows } from "../index/item-set-store.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";

@@ -10,7 +10,7 @@ import { initLayeredConfig, resetLayeredConfigsForTests } from "../config/layere
 import {
   mapRawVantageCostRow,
   mapRawVantageRecommendation,
-} from "../connectors/cost-kit-test-helpers.ts";
+} from "../connectors/testing/cost-kit-test-helpers.ts";
 import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import type { CostAnomalyResult } from "../finops/cost-anomaly-query.ts";
 import { type CostPoint, DAY_MS } from "../finops/cost-item-contract.ts";

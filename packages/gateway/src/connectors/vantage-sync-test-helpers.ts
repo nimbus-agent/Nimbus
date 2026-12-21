@@ -3,8 +3,11 @@
 
 import type { Database } from "bun:sqlite";
 import { DAY_MS, startOfUtcDay } from "../finops/cost-item-contract.ts";
-import { vantageCostKitRecommendations, vantageCostKitRows } from "./cost-kit-test-helpers.ts";
 import { __setFinopsSessionRunnerForTest } from "./finops-sync-transport.ts";
+import {
+  vantageCostKitRecommendations,
+  vantageCostKitRows,
+} from "./testing/cost-kit-test-helpers.ts";
 
 export interface Seen {
   toolId: string;

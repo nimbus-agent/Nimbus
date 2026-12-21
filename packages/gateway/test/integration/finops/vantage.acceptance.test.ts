@@ -7,11 +7,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import pino from "pino";
 import { runDataDelete } from "../../../src/commands/data-delete.ts";
 import { clearConnectorVaultSecretKeys } from "../../../src/connectors/connector-secrets-manifest.ts";
+import { __setFinopsSessionRunnerForTest } from "../../../src/connectors/finops-sync-transport.ts";
 import {
   vantageCostKitRecommendations,
   vantageCostKitRows,
-} from "../../../src/connectors/cost-kit-test-helpers.ts";
-import { __setFinopsSessionRunnerForTest } from "../../../src/connectors/finops-sync-transport.ts";
+} from "../../../src/connectors/testing/cost-kit-test-helpers.ts";
 import { createVantageSyncable } from "../../../src/connectors/vantage-sync.ts";
 import { SqliteEmbeddingPipeline } from "../../../src/embedding/pipeline.ts";
 import { DAY_MS, seriesKeyOf, startOfUtcDay } from "../../../src/finops/cost-item-contract.ts";

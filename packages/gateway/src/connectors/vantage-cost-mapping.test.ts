@@ -15,7 +15,10 @@ import {
   seriesHashOf,
   seriesKeyOf,
 } from "../finops/cost-item-contract.ts";
-import { mapRawVantageCostRow, mapRawVantageRecommendation } from "./cost-kit-test-helpers.ts";
+import {
+  mapRawVantageCostRow,
+  mapRawVantageRecommendation,
+} from "./testing/cost-kit-test-helpers.ts";
 import { costAllocationItem, mapVantageCostRow } from "./vantage-cost-mapping.ts";
 
 const DOC_ROW = {

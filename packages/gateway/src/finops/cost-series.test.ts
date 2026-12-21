@@ -4,7 +4,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { mapRawVantageCostRow } from "../connectors/cost-kit-test-helpers.ts";
+import { mapRawVantageCostRow } from "../connectors/testing/cost-kit-test-helpers.ts";
 import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";

@@ -10,8 +10,8 @@ import {
   createStubVault,
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
-import { vantageEffectiveGroupBy } from "./cost-kit-test-helpers.ts";
 import { __setFinopsSessionRunnerForTest, lastOkMsFromCursor } from "./finops-sync-transport.ts";
+import { vantageEffectiveGroupBy } from "./testing/cost-kit-test-helpers.ts";
 import { createVantageSyncable } from "./vantage-sync.ts";
 import {
   costRows,
