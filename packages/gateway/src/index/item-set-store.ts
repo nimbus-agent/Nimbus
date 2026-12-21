@@ -26,7 +26,8 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   // Phase 12 slice 3: a repository's findings, replaced per repository after its scan's report was read.
   trivy: ["finding"],
   // Phase 12 slice 6: code imports, replaced per root (`imp:<rootKey>:` prefix) only after a complete walk.
-  filesystem: ["code_import"],
+  // Code symbols: a read file's own rows, and per root (`sym:<rootKey>:`) only after a complete walk.
+  filesystem: ["code_import", "code_symbol"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */

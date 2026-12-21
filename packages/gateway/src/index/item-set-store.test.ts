@@ -332,7 +332,7 @@ describe("replaceItemSetRows — refusals", () => {
       flagsmith: ["environment", "segment"],
       statsig: ["feature_flag", "experiment"],
       trivy: ["finding"],
-      filesystem: ["code_import"],
+      filesystem: ["code_import", "code_symbol"],
     });
   });
 });
