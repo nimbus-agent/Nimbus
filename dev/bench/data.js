@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797870529846,
+  "lastUpdate": 1797873274758,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6376889b266af2269ca281b753a6daa9449fa207",
-          "message": "ci(release): let the apt and dnf repo deploy without committing packages to Git (#1851)\n\n`linux-repo` is 14.7 GiB against GitHub's recommended 1 GB for a Pages\nsource, and every release adds about 138 MiB, because each `.deb` and\n`.rpm` is committed to Git. Git also refuses any file over 100 MiB,\nwhich kept apt and dnf users on 9.2.1 for two weeks, and the `.deb` is\nat 89.4 MiB.\n\nThis adds a second deploy mode that keeps packages out of Git. **Merging\nchanges nothing about how packages publish:** the new mode is off until\nthe repo variable `NIMBUS_LINUX_REPO_DEPLOY` is set to `actions`.\nMerging does change one thing for every run, the concurrency change\nbelow.\n\n## What `actions` mode does\n\n1. Builds the tree from an empty directory, using the release's `.deb`\nand the newest RPMs from release assets, each verified against its own\nrelease's `SHA256SUMS`. A release abandoned with no assets takes no\nretention slot. `planYumRetention` still decides what stays, so the two\nmodes cannot disagree.\n2. Signs it as today, and attaches it as `site.tar` to a `site-*`\nprerelease on `linux-repo`.\n3. Sends a `repository_dispatch`. `linux-repo`'s new `deploy-site.yml`,\nbelow, serves it with a custom Actions deploy.\n4. Reads the served `site-id.txt` until it names this run's `site-*`\nrelease. `linux-repo`'s run is not this run, so its failure would\notherwise reach nobody. A version would not do, because the switch\nitself and any re-publish find it already served. A timeout fails this\njob, which opens the existing issue.\n5. Keeps the last three `site-*` releases, so an earlier tree is one\ndispatch away.\n\n## Why a release asset and not an Actions artifact\n\nFetching an artifact across repos needs the `actions` permission on the\nbot and the bot's private key in `linux-repo`. `credential-registry.ts`\ndeliberately keeps that key out of repos that do not mint tokens.\nRelease create, release delete and `dispatches` are all under the\n`Contents: write` the bot already has, and GitHub's permissions table\nsays so. `deploy-site.yml` uses only its own `GITHUB_TOKEN`. Who can\ndeploy does not change: anyone who can write to `linux-repo` can do it\ntoday by pushing.\n\n## The change that applies from merge\n\nConcurrency moves to the job and becomes one group across every tag. It\nwas per tag, so two releases close together could overlap: in Git mode\nthe loser fails at push, and in Actions mode an older one could replace\na newer one. GitHub keeps one run waiting and cancels an older waiting\none. In Git mode a cancelled tag's RPM is never added to the channel,\nwhich matters only for `dnf downgrade`. The job timeout goes from 20 to\n35 minutes to fit the wait.\n\n## Evidence\n\n| Claim | How it was checked |\n|---|---|\n| A switch to the Actions source keeps the old site up | Scratch repo:\nHTTP 200 on 20 samples over 5 minutes with no deploy |\n| A custom deploy serves a file over 100 MiB | Scratch repo: 125,829,120\nbytes, SHA-256 matches, range request answers 206 |\n| Going back needs an explicit build | Scratch repo: Actions content\nstayed live for 5+ minutes until `POST /pages/builds`. No failed sample.\n|\n| RPMs stage correctly from real releases | Ran against this repo's\npublic releases: 10.14.0 and 10.13.0 staged, retention kept 3 |\n| A tree built from nothing works for real clients | Docker, v10.14.1\nassets, throwaway GPG key: `apt` over HTTP on Ubuntu 24.04; `dnf` on\nRocky 9 and Fedora 44 with `repo_gpgcheck=1`, all installed. dnf read\nthe tree by `file://`, not HTTP. |\n| Both workflows lint | `actionlint`: one finding, SC2155 in the\nexisting GPG step, not touched here |\n\n**Not proved until the first real run:** the scratch repo was personal,\nnot in this org; `repository_dispatch` from the bot; a real site of\nabout 390 MiB, since the two previous RPMs are 123 MB each; and a deploy\nthat fails. `linux-repo`'s `github-pages` environment already allows\n`main`, the branch a `repository_dispatch` runs on.\n\n## Known limits\n\n- The job runs `linux-repo-config.ts` from the released tag's tree, so\n`actions` mode works only for a tag that contains this PR. An older tag\nfails loudly before handing anything off. **Switching has to wait for\nthe next release after this merges.** This PR's type makes no release of\nits own.\n- Re-publishing an old tag still downgrades apt, as it does today.\n- `README.md`, `LICENSE` and `.nojekyll` are served only in Git mode. No\nclient reads them.\n- The 14.7 GiB of history stays. It stops growing, and rewriting it\nremains a separate decision.\n\nThe runbook and rollback are in `docs/ci-secrets.md` § linux-repo\ndeploy.\n\n## Not in this PR: `linux-repo`'s `deploy-site.yml`\n\nIt goes in that repo, separately, once approved. Draft:\n\n```yaml\n# Serves a tree that nimbus-agent/Nimbus's publish-linux-repo.yml built and signed, attached as\n# site.tar to a site-* release here. Runbook: docs/ci-secrets.md § linux-repo deploy, in that repo.\nname: Deploy site\n\non:\n  repository_dispatch:\n    types: [deploy-site]\n  # By hand, to put an earlier tree back.\n  workflow_dispatch:\n    inputs:\n      site_tag:\n        description: \"site-* release to serve\"\n        required: true\n        type: string\n\n# In order, never in parallel: the newest dispatch must be the one left serving.\nconcurrency:\n  group: pages\n  cancel-in-progress: false\n\npermissions:\n  contents: read\n\njobs:\n  build:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    steps:\n      - name: Harden Runner\n        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1\n        with:\n          egress-policy: audit\n\n      - name: Fetch and unpack the tree\n        env:\n          GH_TOKEN: ${{ github.token }}\n          SITE_TAG: ${{ github.event.client_payload.site_tag || inputs.site_tag }}\n        run: |\n          set -euo pipefail\n          if ! [[ \"$SITE_TAG\" =~ ^site-[0-9A-Za-z.+-]+$ ]]; then\n            echo \"::error::not a site release tag: $SITE_TAG\"\n            exit 1\n          fi\n          gh release download \"$SITE_TAG\" --repo \"$GITHUB_REPOSITORY\" --pattern site.tar\n          mkdir site\n          tar -C site --no-same-owner -xf site.tar\n          # A Pages artifact may not hold a link, and this tree has no reason to.\n          if [ -n \"$(find site -type l -print -quit)\" ]; then\n            echo \"::error::$SITE_TAG contains a symbolic link\"\n            exit 1\n          fi\n          du -sh site\n\n      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0\n        with:\n          path: site\n\n  deploy:\n    needs: build\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    permissions:\n      pages: write\n      id-token: write\n    environment:\n      name: github-pages\n      url: ${{ steps.deployment.outputs.page_url }}\n    steps:\n      - name: Harden Runner\n        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1\n        with:\n          egress-policy: audit\n\n      - id: deployment\n        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1\n```\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Improvements**\n* Linux package repository publishing now supports an alternate\ndeployment mode while preserving the published URLs and signed metadata.\n* Recent RPMs are staged for the repository, and downloaded packages are\nchecked against their checksums.\n* **Documentation**\n* Added guidance for switching deployment modes and rolling back to an\nearlier published repository.\n* **Tests**\n* Added coverage for release selection, RPM retention and verification,\nand deployment behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-01T19:18:06+02:00",
-          "tree_id": "b2494b81b48bd5b0b1c27d1a4e6a3b664d3269fa",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6376889b266af2269ca281b753a6daa9449fa207"
-        },
-        "date": 1793554109747,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 284.5303035000019,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 286.10933849999964,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.77968075000246,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "64fcea99c0b9a8dc808b1f9e8b959990a1deb994",
+          "message": "fix(cli): nimbus start keeps the state file of a gateway another launcher started first (#2471)\n\n## What\n\nSeen 2026-12-15. Another launcher (the desktop app, or an editor's\nauto-start) bound the socket first. The gateway that `nimbus start`\nspawned could not bind and exited. Start then deleted `gateway.json`,\nwhich by then belonged to the winner, so every later CLI command said\n*Gateway is not running* while that gateway was serving.\n\n## Fix\n\n**CLI** (`commands/start.ts`): new `classifyNotReady`.\n- If a live gateway answers on the socket and owns `gateway.json`, start\nstops its own gateway and prints *Gateway already running (pid N):\nanother launcher started it first*. It exits 0.\n- Start clears `gateway.json` only when the file names the pid it\nspawned.\n\n**Gateway** (`platform/gateway-state-file.ts`):\n`removeGatewayStateFile(paths, ownerPid)` removes the file only when it\nnames that pid. So the losing gateway, which start stops with SIGTERM,\ncannot delete the winner's file either.\n\n## Tests\n\n- 4 `classifyNotReady` cases and 2 `removeGatewayStateFile` cases. All\nsix failed before the fix.\n- `bun run preflight:fast` passed.\n- `bun test`: 5,753 passed in `cli/src/commands/` and 1,791 in\n`gateway/src/platform/`.\n- The CLI run exits 2 with no failures. It does the same on `main`\nwithout this change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Starting Nimbus when another responsive gateway is already running no\nlonger disrupts that gateway or clears its state.\n* Gateway shutdown removes a state file only when it belongs to the\nshutting-down gateway.\n* Invalid, unreadable, or mismatched state files are preserved during\ncleanup.\n\n* **Documentation**\n* Updated the changelog to describe startup behavior when another\nlauncher starts a gateway first, state-file cleanup, and malformed state\nfiles.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T17:07:14Z",
+          "tree_id": "3dde16dd21b6390c60008bcb037e6dea7d330938",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/64fcea99c0b9a8dc808b1f9e8b959990a1deb994"
+        },
+        "date": 1797873269899,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.5631975500024,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 192.06253299999736,
             "unit": "ms"
           }
         ]
