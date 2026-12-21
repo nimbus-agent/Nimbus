@@ -100,13 +100,24 @@ export function resolveOwnDomains(
   return { domains, addresses };
 }
 
+const warnedEntries = new Set<string>();
+
+/** Clears the once-per-process warning memory. For tests only. */
+export function resetOwnDomainWarningsForTests(): void {
+  warnedEntries.clear();
+}
+
+function warnOnceToStderr(message: string): void {
+  if (warnedEntries.has(message)) return;
+  warnedEntries.add(message);
+  process.stderr.write(`nimbus: ${message}\n`);
+}
+
 export function loadOwnDomains(
   db: Database,
   configured: readonly string[],
   gitEmail: string | null,
-  warn: (message: string) => void = (m) => {
-    process.stderr.write(`nimbus: ${m}\n`);
-  },
+  warn: (message: string) => void = warnOnceToStderr,
 ): OwnDomains {
   const rows = db.query("SELECT address FROM guard_own_address").all() as { address: string }[];
   return resolveOwnDomains({ gitEmail, recorded: rows.map((r) => r.address), configured }, warn);

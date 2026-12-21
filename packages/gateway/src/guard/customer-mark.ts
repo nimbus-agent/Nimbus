@@ -34,7 +34,8 @@ function authorEmail(
 ): { email: string | null; threw: boolean } {
   if (typeof authorId !== "string" || authorId === "") return { email: null, threw: false };
   try {
-    return { email: personEmail(authorId), threw: false };
+    const email: unknown = personEmail(authorId);
+    return { email: typeof email === "string" ? email : null, threw: false };
   } catch {
     return { email: null, threw: true };
   }

@@ -6,6 +6,7 @@ import {
   isPublicWebmail,
   loadOwnDomains,
   recordOwnAddress,
+  resetOwnDomainWarningsForTests,
   resolveOwnDomains,
 } from "./own-domains.ts";
 
@@ -64,6 +65,25 @@ describe("resolveOwnDomains", () => {
     const w2: string[] = [];
     loadOwnDomains(db(), ["gmail.com"], null, (m) => w2.push(m));
     expect(w2[0]).toContain("gmail.com");
+  });
+  test("the default warner warns once per refused entry per process", () => {
+    resetOwnDomainWarningsForTests();
+    const orig = process.stderr.write.bind(process.stderr);
+    const out: string[] = [];
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      out.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      loadOwnDomains(db(), ["gmail.com"], null);
+      loadOwnDomains(db(), ["gmail.com"], null);
+      loadOwnDomains(db(), ["yahoo.com"], null);
+    } finally {
+      process.stderr.write = orig;
+      resetOwnDomainWarningsForTests();
+    }
+    expect(out.length).toBe(2);
+    expect(out[0]).toContain("gmail.com");
   });
   test("a configured webmail domain is refused, junk ignored", () => {
     const own = resolveOwnDomains({

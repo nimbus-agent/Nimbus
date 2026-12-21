@@ -69,6 +69,15 @@ describe("isCustomerItem", () => {
       false,
     );
   });
+  test("a lookup answering a non-string is an unknown author", () => {
+    const undef = (() => undefined) as unknown as (id: string) => string | null;
+    expect(isCustomerItem({ service: "outlook", type: "email", authorId: "p1" }, own, undef)).toBe(
+      true,
+    );
+    expect(isCustomerItem({ service: "slack", type: "message", authorId: "p1" }, own, undef)).toBe(
+      false,
+    );
+  });
   test("others are not", () => {
     expect(isCustomerItem({ service: "github", type: "pr" }, own, none)).toBe(false);
     expect(isCustomerItem({ service: "gmail", type: "draft", authorId: "p1" }, own, people)).toBe(
