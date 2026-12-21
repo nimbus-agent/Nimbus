@@ -49,12 +49,12 @@ export class ChatopsService {
   }
 
   async start(): Promise<void> {
-    // Latch first: a refusal mid-loop below leaves `started` true, which is harmless because every
-    // later start() is refused here before `started` is read.
+    // Latch first: refused before `started` is read, so a refusal never records a start.
     assertNotPanicLatched(this.deps.panicLatch);
     if (this.started) return;
     this.started = true;
     const generation = ++this.generation;
+    const up: ChatTransport[] = [];
     for (const t of this.deps.transports) {
       // A stop() since this start() began (panic's step 2 included) ends the loop: bring nothing
       // more up. The latch is re-checked too: a panic that lands during an earlier transport's start
@@ -65,21 +65,48 @@ export class ChatopsService {
         this.lastEventAt = this.now();
         await this.deps.handleMessage(m);
       });
-      await t.start(); // NOSONAR S9382: fail-fast — a transport that fails to start aborts start() before any later transport goes live
-      await this.afterTransportStart(t, generation);
+      try {
+        await t.start(); // NOSONAR S9382: fail-fast — a transport that fails to start aborts start() before any later transport goes live
+      } catch (e) {
+        await this.abandonStart(generation, up);
+        throw e;
+      }
+      up.push(t);
+      await this.afterTransportStart(up, generation);
       if (generation !== this.generation) return;
     }
   }
 
   /**
-   * A stop() that ran while `t.start()` was in flight called `t.stop()` concurrently, so `t` may have
-   * come up after it. Take `t` down again when the service is latched or stopped (not when a newer
-   * start() owns it), then refuse under the latch.
+   * A transport failed to start: take down the ones this attempt brought up and record the service
+   * as not started, so `nimbus chatops start` can retry. Skipped when a newer start() or a stop()
+   * already owns the state.
    */
-  private async afterTransportStart(t: ChatTransport, generation: number): Promise<void> {
-    const latched = this.deps.panicLatch?.tripped === true;
-    if (latched || (generation !== this.generation && !this.started)) await t.stop();
-    assertNotPanicLatched(this.deps.panicLatch);
+  private async abandonStart(generation: number, up: readonly ChatTransport[]): Promise<void> {
+    if (generation !== this.generation) return;
+    this.started = false;
+    this.generation++;
+    await Promise.allSettled(up.map((t) => t.stop()));
+  }
+
+  /**
+   * A stop() that ran while a transport's start was in flight called its stop() concurrently, so it
+   * may have come up after it. Under the latch, take down every transport this attempt brought up and
+   * record the service as not running, then refuse. After a plain stop() (not a newer start(), which
+   * owns the transports), take the last one down again.
+   */
+  private async afterTransportStart(
+    up: readonly ChatTransport[],
+    generation: number,
+  ): Promise<void> {
+    if (this.deps.panicLatch?.tripped === true) {
+      this.started = false;
+      this.generation++;
+      await Promise.all(up.map((t) => t.stop()));
+      assertNotPanicLatched(this.deps.panicLatch);
+    }
+    const last = up.at(-1);
+    if (generation !== this.generation && !this.started && last !== undefined) await last.stop();
   }
 
   /** True between a `start()` and the next `stop()` (`nimbus panic` step 2 counts it). */

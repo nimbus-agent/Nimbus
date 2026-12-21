@@ -99,6 +99,26 @@ describe("ChatopsService", () => {
     expect(teams.stops).toBe(1);
   });
 
+  test("a transport that fails to start leaves the service stopped and retryable", async () => {
+    const slack = new FakeTransport("slack");
+    const teams = new FakeTransport("teams");
+    let failTeams = true;
+    const original = teams.start.bind(teams);
+    teams.start = async () => {
+      if (failTeams) throw new Error("tokens not provisioned");
+      await original();
+    };
+    const svc = serviceWith([slack, teams]);
+    await expect(svc.start()).rejects.toThrow("tokens not provisioned");
+    expect(svc.isRunning()).toBe(false);
+    expect(slack.connected()).toBe(false); // the one this attempt brought up is down again
+    failTeams = false;
+    await svc.start();
+    expect(svc.isRunning()).toBe(true);
+    expect(slack.connected()).toBe(true);
+    expect(teams.connected()).toBe(true);
+  });
+
   test("isRunning() is true between start() and stop() (`nimbus panic` step 2 reads it)", async () => {
     const { svc } = makeService();
     expect(svc.isRunning()).toBe(false);
@@ -194,8 +214,25 @@ describe("ChatopsService under the panic latch", () => {
     const svc = latched([slack, teams], latch);
     await expect(svc.start()).rejects.toThrow("panic_latched");
     expect(teams.starts).toBe(0);
-    // The transport that came up under the latch is taken down again.
+    // The transport that came up under the latch is taken down again, and nothing reads as running.
     expect(slack.connected()).toBe(false);
+    expect(svc.isRunning()).toBe(false);
+  });
+
+  test("a latch tripped mid-start with no stop() leaves every transport down and isRunning() false", async () => {
+    const latch = new PanicLatch();
+    const slack = new FakeTransport("slack");
+    const teams = new FakeTransport("teams");
+    const original = teams.start.bind(teams);
+    teams.start = async () => {
+      await original();
+      latch.trip();
+    };
+    const svc = latched([slack, teams], latch);
+    await expect(svc.start()).rejects.toThrow("panic_latched");
+    expect(slack.connected()).toBe(false);
+    expect(teams.connected()).toBe(false);
+    expect(svc.isRunning()).toBe(false);
   });
 
   /** A slack transport whose start() resolves only when `release()` is called. */
