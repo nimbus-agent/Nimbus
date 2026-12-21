@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797812455284,
+  "lastUpdate": 1797817941051,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2b15bbca965aeddf32f81ef36fdc63f5f6805f4f",
-          "message": "chore: release main (#1828)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.11.1</summary>\n\n##\n[10.11.1](https://github.com/nimbus-agent/Nimbus/compare/v10.11.0...v10.11.1)\n(2026-10-30)\n\n\n### Bug Fixes\n\n* **sandbox:** let bubblewrap start on stock Ubuntu 24.04, and detect\nwhen it cannot\n([#1827](https://github.com/nimbus-agent/Nimbus/issues/1827))\n([17c7ce7](https://github.com/nimbus-agent/Nimbus/commit/17c7ce700f8dc65b7043af111959cc65b7b9feff))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-30T20:00:24+02:00",
-          "tree_id": "bccf0cba51d0b76e3aea6785a94c4d185e7d9731",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2b15bbca965aeddf32f81ef36fdc63f5f6805f4f"
-        },
-        "date": 1793384475621,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.5653163000021,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 275.26978599999745,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.88817554999915,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "34cb7f0616723afcd8c4f5466594987deaa9a043",
+          "message": "feat(excellence): a local-only security lane; nimbus security and deps update declare their CLI connection (#2453)\n\nPhase 12 slice 9: the excellence brief's security lane, and the\nclose-out of the application-security project (slices 1–9).\n\n## What changed\n\n**`nimbus excellence` gains `## Security`** (spec § 5.8). For each\ndeclared service in scope it shows:\n- the open critical and high findings from the findings store,\ndeduplicated across scanners by `listFindingGroups` (suppressed and\nresolved findings are not counted);\n- the oldest open critical, with the day it was first seen and its CVE,\nadvisory id, title, package or rule.\n\nA service that binds no forge repository says so. A service whose\nrepositories have no finding of any status shows \"no scanner data\",\nnever 0. A count names the repositories that have no data and the other\ndeclared services that share a repository. The lane is display-only.\n\n**Exposure (owner ruling 2026-12-21: local callers only).**\n- The lane is filled only for a `cli`/`ui` connection on the local\nsocket, and only when its synthesis runner is local-only\n(`excellenceSecurityAllowed`, `runnerLocalOnly`).\n- When it is filled, the socket dispatcher delivers the brief to the\ncalling session alone, failing closed, and builds the synthesis runner\nwith `localOnly`.\n- HTTP, MCP, ChatOps and any other connection get \"Security: withheld on\nthis surface — security counts are shown only to the owner's local CLI.\"\nNo finding is read for them.\n- A LAN peer cannot reach `agents.excellence`.\n- This is documented beside `agents.security` in\n`docs/SECURITY-INVARIANTS.md`.\n\n**Fixed: `nimbus security` and `nimbus deps update` were refused for the\nowner.**\n- The gateway serves `agents.security` and `agents.depsUpdate` only to a\nconnection that declared `cli` or `ui`. Both CLI commands connected\nwithout `session.declareKind`, so the gateway saw `unknown` and returned\n`ERR_AGENT_FORBIDDEN_CLIENT`. This affected `nimbus security` since\n2026-12-14 and `nimbus deps update` since 2026-12-20.\n- Their tests had set the caller kind directly, so none of them caught\nit.\n- Both commands, and `nimbus excellence`, now declare before the brief\nthrough an opt-in `declareCli` in the CLI brief helper.\n- A gateway socket test sends a real `session.declareKind` frame.\n\n**Close-out docs:**\n- `cli-reference.md`, `architecture.md`, the docs site, `CHANGELOG.md`,\n`CLAUDE.md` and `GEMINI.md`.\n- `nimbus-file-map.md` and `SECURITY-INVARIANTS.md`.\n- The Phase 12 roadmap:\n  - a progress note, the status table and the build position;\n  - \"HITL stays at the merge boundary\" ticked;\n- AC1 recorded as partly met: the no-egress half is tested, but indexing\n100+ vulnerabilities in under 60 s has not been measured.\n\nAlso: `forgeRepoUrns` moved to `security/findings/normalize.ts` and is\nshared with the security brief. `repoUrnsOf` now dedupes and sorts.\nEvery caller already did that, so the security brief's output is\nunchanged.\n\n## Follow-up\nIn `nimbus-client`, regenerate the agent-brief fixture: the excellence\nbrief gains `findings.security`. That will be its own PR in that repo.\n\n## Checks\n- `preflight:fast` passes; lint and typecheck are clean.\n- 74 touched and nearby tests pass, including the excellence and\nsecurity e2e tests and the brief-shape snapshot test.\n- A wider run (agents, ipc, catalog, agent-runs, chatops, mcp, e2e\nscenarios) on the lane commits, before the final declare fixes: 8,337\ntests, 0 failures.\n- Reviews: Antigravity reviewed the plan twice; a task review with a fix\nround; a whole-branch review, which found the missing declare; a scoped\nre-review.\n\nNo schema change, no new invariant, no new IPC method, no HITL type, no\nTauri allowlist change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a Security section to `nimbus excellence`, showing deduplicated\nopen critical and high findings by service, the oldest open critical\nfinding, and when repository or scanner data is unavailable.\n* Security findings are available only to eligible local CLI and UI\nsessions; other surfaces receive a brief with security details withheld.\n* Security-enabled briefs are delivered only to the requesting session\nand use local-only synthesis.\n* **Documentation**\n* Updated the CLI reference, user guide, changelog, architecture guide,\nand project status documentation to reflect the Security section and its\naccess limits.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T03:43:51+02:00",
+          "tree_id": "bba302cf68d0e5c781da6f0340e60ab509443479",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/34cb7f0616723afcd8c4f5466594987deaa9a043"
+        },
+        "date": 1797817934613,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 219.42751164999572,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 220.30448740000247,
             "unit": "ms"
           }
         ]
