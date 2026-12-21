@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import os from "node:os";
 import pino from "pino";
+import { refreshStoredItemFingerprints } from "../guard/fingerprints.ts";
 import { getGuardContext, setGuardContext } from "../guard/guard-context.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import { ProviderRateLimiter } from "./rate-limiter.ts";
@@ -48,6 +49,31 @@ describe("the per-run sync context", () => {
       expect(ctx.recordOwnAddress?.("me@gmail.com", "gmail")).toBe(true);
       expect(getGuardContext()?.own.addresses.has("me@gmail.com")).toBe(true);
       expect(getGuardContext()?.salt).toEqual(new Uint8Array(32).fill(1));
+    } finally {
+      setGuardContext(undefined);
+    }
+  });
+
+  test("I3: a new own address re-fingerprints the owner's mail indexed before it", async () => {
+    const root = await jiraContext();
+    setGuardContext({
+      salt: new Uint8Array(32).fill(1),
+      own: { domains: new Set(), addresses: new Set() },
+    });
+    try {
+      root.db
+        .query(
+          "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('gm:1', 'gmail', 'email', 'gm1', 'Hi', 'jane@cust.com', ?, 1, 1)",
+        )
+        .run(JSON.stringify({ from: "Me <me@gmail.com>" }));
+      refreshStoredItemFingerprints(root.db, ["gm:1"]);
+      const rows = (): number =>
+        (root.db.query("SELECT COUNT(*) AS n FROM guard_fp").get() as { n: number }).n;
+      expect(rows()).toBeGreaterThan(0);
+      const ctx = buildServiceContext(root, "gmail", "full");
+      expect(ctx.recordOwnAddress?.("me@gmail.com", "gmail")).toBe(true);
+      for (let i = 0; i < 200 && rows() > 0; i++) await new Promise((r) => setTimeout(r, 5));
+      expect(rows()).toBe(0);
     } finally {
       setGuardContext(undefined);
     }

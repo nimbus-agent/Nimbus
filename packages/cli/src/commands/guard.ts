@@ -31,12 +31,15 @@ export function renderGuardStatus(s: GuardStatusResult): string {
   const lines: string[] = [];
   if (s.builtAt === null || s.stale) {
     // The ASCII hyphen is deliberate: Windows consoles garble an em dash.
-    lines.push("Fingerprints: out of date - run `nimbus guard rebuild`");
+    lines.push(
+      "Fingerprints: out of date (never built, marked stale, or a rebuild is running or was stopped) - run `nimbus guard rebuild` unless one is running",
+    );
   } else {
     lines.push(`Fingerprints built: ${new Date(s.builtAt).toISOString()}`);
   }
-  lines.push(`Customer items with fingerprints: ${String(s.markedItems)}`);
-  lines.push("Fingerprints per kind:");
+  // The gateway counts these during a rebuild, so they are as of the last completed one.
+  lines.push(`Customer items with fingerprints (at the last rebuild): ${String(s.markedItems)}`);
+  lines.push("Fingerprints per kind (at the last rebuild):");
   for (const k of KINDS) lines.push(`  ${k}: ${String(s.fingerprints[k] ?? 0)}`);
   lines.push(
     s.ownDomains.length === 0 ? "Own domains: none" : `Own domains: ${s.ownDomains.join(", ")}`,
@@ -90,7 +93,7 @@ export async function runGuardWithClient(
   if (done.complete === false) {
     if (json) io.out(`${JSON.stringify(done)}\n`);
     io.err(
-      "Rebuild stopped early; fingerprints are out of date. Run `nimbus guard rebuild` again to resume.\n",
+      "Rebuild stopped early; fingerprints are out of date. Run `nimbus guard rebuild` again (it starts over), or restart the gateway (it resumes).\n",
     );
     return 1;
   }

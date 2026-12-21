@@ -195,6 +195,8 @@ export function annotateDeployment(
     // source — kept in this shape anyway so the two derivations read as one rule.
     const resolveSource = input.workflow_url ?? null;
     const resolveKey = resolveSource === null ? null : canonicalizeUrl(resolveSource);
+    // No guard fingerprint refresh (`refreshItemFingerprints`) here, unlike `upsertIndexedItem`: a deployment
+    // item comes from a CI provider, never a customer service, mail or chat, so it is never customer data.
     dbRun(
       db,
       `INSERT INTO item (id, service, type, external_id, title, body_preview, url, canonical_url, resolve_key, modified_at, author_id, metadata, synced_at, pinned)

@@ -37,15 +37,17 @@ export interface GuardRpcDeps {
   notify: (method: string, params: Record<string, unknown>) => void;
 }
 
-/** One per gateway. The single-flight flag is process-wide (`tryBeginGuardRebuild`), shared with the boot's background run. */
+/**
+ * One per gateway: the job registry `guard.rebuildCancel { jobId }` looks in. The single-flight flag is
+ * process-wide (`tryBeginGuardRebuild`), shared with the boot's background run; a cancel without a job id
+ * aborts whichever run holds it.
+ */
 export interface GuardRebuildState {
   readonly registry: LongRunningJobRegistry;
-  /** The job `guard.rebuildCancel` aborts when it names none. */
-  currentJobId: string | undefined;
 }
 
 export function newGuardRebuildState(): GuardRebuildState {
-  return { registry: new LongRunningJobRegistry(), currentJobId: undefined };
+  return { registry: new LongRunningJobRegistry() };
 }
 
 function isEmptyParams(params: unknown): boolean {
@@ -102,20 +104,21 @@ function startRebuild(deps: GuardRpcDeps, state: GuardRebuildState): { jobId: st
     errorMethod: "guard.rebuildError",
     emit: deps.notify,
     run: async (progress, signal) => {
+      const both = heldOrJob(signal, held.signal);
       try {
         // Let the response carrying the job id go out before the rebuild starts.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         return await rebuildGuardFingerprints(deps.db, ctx, {
-          signal: heldOrJob(signal, held.signal),
+          signal: both.signal,
           fresh: true, // the owner asked: re-mark every item under the current context
           onProgress: (done, total) => progress({ done, total }),
         });
       } finally {
+        both.dispose();
         endGuardRebuild();
       }
     },
   });
-  state.currentJobId = handle.jobId;
   return handle;
 }
 
@@ -148,12 +151,27 @@ export function dispatchGuardRpc(
   return { kind: "hit", value: startRebuild(deps, state) };
 }
 
-/** One signal that fires when either the job's own or the single-flight holder's does. */
-function heldOrJob(job: AbortSignal, held: AbortSignal): AbortSignal {
+/**
+ * One signal that fires when either the job's own or the single-flight holder's does; `dispose` removes
+ * both listeners once the run ends, so a finished run leaves nothing attached to either signal.
+ * `AbortSignal.any` would do the combining, but `audit:any` counts the bare word in code against its
+ * no-grow baseline, and it gives no way to detach early.
+ */
+export function heldOrJob(
+  job: AbortSignal,
+  held: AbortSignal,
+): { signal: AbortSignal; dispose: () => void } {
   const both = new AbortController();
-  for (const s of [job, held]) {
+  const onAbort = (): void => both.abort();
+  const sources = [job, held];
+  for (const s of sources) {
     if (s.aborted) both.abort();
-    else s.addEventListener("abort", () => both.abort(), { once: true });
+    else s.addEventListener("abort", onAbort, { once: true });
   }
-  return both.signal;
+  return {
+    signal: both.signal,
+    dispose: () => {
+      for (const s of sources) s.removeEventListener("abort", onAbort);
+    },
+  };
 }

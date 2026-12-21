@@ -10,7 +10,7 @@ import {
 } from "../guard/guard-rebuild.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
-import { dispatchGuardRpc, GuardRpcError, newGuardRebuildState } from "./guard-rpc.ts";
+import { dispatchGuardRpc, GuardRpcError, heldOrJob, newGuardRebuildState } from "./guard-rpc.ts";
 
 let db: Database;
 const notes: Array<{ method: string; payload: Record<string, unknown> }> = [];
@@ -190,4 +190,29 @@ test("guard.rebuild starts fresh: a stopped run's cursor is discarded", async ()
     items: 1,
     complete: true,
   });
+});
+
+test("M6: the rebuild state is only the registry", () => {
+  expect(Object.keys(newGuardRebuildState())).toEqual(["registry"]);
+});
+
+test("M7: heldOrJob fires on either signal and dispose detaches both listeners", () => {
+  const job = new AbortController();
+  const held = new AbortController();
+  const a = heldOrJob(job.signal, held.signal);
+  held.abort();
+  expect(a.signal.aborted).toBe(true);
+  a.dispose();
+
+  const job2 = new AbortController();
+  const held2 = new AbortController();
+  const b = heldOrJob(job2.signal, held2.signal);
+  b.dispose();
+  job2.abort();
+  held2.abort();
+  expect(b.signal.aborted).toBe(false); // detached: a finished run is not reached by later aborts
+
+  const pre = new AbortController();
+  pre.abort();
+  expect(heldOrJob(pre.signal, new AbortController().signal).signal.aborted).toBe(true);
 });

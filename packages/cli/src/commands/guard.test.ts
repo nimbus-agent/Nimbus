@@ -40,7 +40,7 @@ test("status text lists marked items, fingerprints per kind and own domains", as
   expect(await runGuardWithClient(["status"], f.client, o.io)).toBe(0);
   expect(f.calls[0]).toBe("session.declareKind");
   const text = o.out.join("");
-  expect(text).toContain("Customer items with fingerprints: 4");
+  expect(text).toContain("Customer items with fingerprints (at the last rebuild): 4");
   expect(text).toContain("email: 3");
   expect(text).toContain("text: 9");
   expect(text).toContain("Own domains: acme.io, acme.dev");
@@ -49,7 +49,7 @@ test("status text lists marked items, fingerprints per kind and own domains", as
 
 test("status says out of date when stale or never built", () => {
   expect(renderGuardStatus({ ...STATUS, stale: true })).toContain(
-    "out of date - run `nimbus guard rebuild`",
+    "out of date (never built, marked stale, or a rebuild is running or was stopped) - run `nimbus guard rebuild` unless one is running",
   );
   expect(renderGuardStatus({ ...STATUS, builtAt: null })).toContain("out of date");
 });
