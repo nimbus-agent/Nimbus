@@ -86,11 +86,11 @@ export async function seedJiraViaSync(
   globalThis.fetch = ((input2: unknown): Promise<Response> =>
     Promise.try(() => {
       const url = typeof input2 === "string" ? input2 : String((input2 as { url?: string }).url);
-      if (url.includes("/rest/api/3/search")) {
-        return new Response(
-          JSON.stringify({ issues, startAt: 0, maxResults: 50, total: issues.length }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
+      if (url.includes("/rest/api/3/search/jql")) {
+        return new Response(JSON.stringify({ issues, isLast: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       }
       return new Response("{}", { status: 200 });
     })) as unknown as typeof fetch;

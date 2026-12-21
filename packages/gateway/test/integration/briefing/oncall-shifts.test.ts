@@ -205,7 +205,7 @@ describe("JSM Operations on-call shifts, end to end", () => {
   let schedulesStatus = 200;
 
   function jiraRouter(url: string): Response {
-    if (url.endsWith("/rest/api/3/search")) return json({ issues: [], startAt: 0, total: 0 });
+    if (url.endsWith("/rest/api/3/search/jql")) return json({ issues: [], isLast: true });
     if (url === `${SITE}/_edge/tenant_info`) return json({ cloudId: CID });
     if (url === `${SITE}/rest/api/3/myself`) return json({ accountId: "acc-1" });
     if (url === `${OPS}/schedules`) {

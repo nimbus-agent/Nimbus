@@ -37,8 +37,8 @@ function stub(opsStatus = 200): { urls: string[] } {
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
     const url = urlFromFetchInput(input);
     urls.push(url);
-    if (url.endsWith("/rest/api/3/search")) {
-      return new Response(JSON.stringify({ issues: [], startAt: 0, total: 0 }));
+    if (url.endsWith("/rest/api/3/search/jql")) {
+      return new Response(JSON.stringify({ issues: [], isLast: true }));
     }
     if (url === `${SITE}/rest/api/3/myself`) return new Response('{"accountId":"a"}');
     if (url === `${OPS}/schedules`) {
