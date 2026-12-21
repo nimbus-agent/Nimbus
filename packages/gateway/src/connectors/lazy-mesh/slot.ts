@@ -78,3 +78,19 @@ export interface MeshSpawnContext {
    */
   slotGeneration?(key: string): number;
 }
+
+/**
+ * What `read` resolves to, or undefined when the slot's generation moved while it ran: the slot was
+ * retired (a `connector.auth` may have changed the Vault after the read) or another spawn filled it.
+ * The generation is taken before the read starts, so a spawn never installs a client built from a Vault read that predates
+ * the retirement. Without `ctx.slotGeneration`, the read's value.
+ */
+export async function unlessSlotMoved<T>(
+  ctx: MeshSpawnContext,
+  key: string,
+  read: () => Promise<T>,
+): Promise<T | undefined> {
+  const before = ctx.slotGeneration?.(key);
+  const value = await read();
+  return ctx.slotGeneration === undefined || ctx.slotGeneration(key) === before ? value : undefined;
+}
