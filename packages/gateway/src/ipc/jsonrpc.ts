@@ -41,6 +41,13 @@ export function encodeLine(message: JsonRpcOutbound): string {
   return `${JSON.stringify(message)}\n`;
 }
 
+/**
+ * The largest string id accepted, in bytes as encoded (quotes and escapes included). The error that
+ * replaces an oversized reply echoes the id, so an unbounded id could push that error over the frame
+ * limit too; refused before dispatch, an over-long id never gets that far.
+ */
+export const MAX_ID_BYTES = 1024;
+
 /** The `data.code` of the error that replaces a reply too large for one frame. */
 export const REPLY_TOO_LARGE = "ERR_REPLY_TOO_LARGE";
 
@@ -110,6 +117,9 @@ export function parseJsonRpcLine(line: string): JsonRpcRequest | JsonRpcNotifica
     const id = o["id"];
     if (id !== null && typeof id !== "string" && typeof id !== "number") {
       throw new JsonRpcParseError("Invalid id");
+    }
+    if (typeof id === "string" && Buffer.byteLength(JSON.stringify(id), "utf8") > MAX_ID_BYTES) {
+      throw new JsonRpcParseError(`Invalid id: over ${String(MAX_ID_BYTES)} bytes`);
     }
     return {
       jsonrpc: "2.0",
