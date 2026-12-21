@@ -44,7 +44,12 @@ export function selectAzureBudget(
   picked: BeforePicked,
 ): readonly BeforeStateField[] {
   const scope = shownHead(stringAt(picked, ["scope"]));
-  return selectBudgetFields(reply, picked, { periodKey: "timeGrain", endKey: "endDate", scope });
+  return selectBudgetFields(reply, picked, {
+    periodKey: "timeGrain",
+    endKey: "endDate",
+    scope,
+    caseInsensitiveName: true,
+  });
 }
 
 /**

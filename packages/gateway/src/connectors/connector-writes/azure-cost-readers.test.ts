@@ -51,6 +51,22 @@ describe("Azure cost writes: the before-state readers", () => {
     ).toThrow(/not the budget the write names/);
   });
 
+  test("a reply naming the budget in another letter case is this budget: Azure names ignore case", () => {
+    const fields = shown(
+      BUDGET_DELETE,
+      { scope: SCOPE, name: "team-monthly" },
+      { ...BUDGET_REPLY, name: "Team-Monthly" },
+    );
+    expect(fields).toContainEqual({ label: "Budget", value: "Team-Monthly" });
+    expect(() =>
+      shown(
+        BUDGET_DELETE,
+        { scope: SCOPE, name: "team-monthly" },
+        { ...BUDGET_REPLY, name: "Team-Monthly2" },
+      ),
+    ).toThrow(/not the budget the write names/);
+  });
+
   test("a recommendation is read by its ARM id and shown with its status and saving", () => {
     for (const id of [DISMISS, POSTPONE, REACTIVATE]) {
       expect(readArgs(id, { id: RECOMMENDATION, days: 7 }), id).toEqual({ id: RECOMMENDATION });

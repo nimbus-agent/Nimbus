@@ -26,6 +26,11 @@ export interface BudgetFieldOptions {
   readonly endKey?: string;
   /** Where the budget lives, already cut for display; absent when the cloud has no scope. */
   readonly scope?: string | undefined;
+  /**
+   * Whether the cloud's budget names ignore letter case: Azure resource names do, and Azure may
+   * return a name in another case than the call gave; AWS budget names do not.
+   */
+  readonly caseInsensitiveName?: boolean;
 }
 
 /**
@@ -39,7 +44,12 @@ export function selectBudgetFields(
 ): readonly BeforeStateField[] {
   const j = beforeReplyJson(reply);
   const name = requiredStringAt(j, ["name"]);
-  if (name !== picked["name"]) throw new Error("before reply: not the budget the write names");
+  const wanted = picked["name"];
+  const same =
+    opts.caseInsensitiveName === true && typeof wanted === "string"
+      ? name.toLowerCase() === wanted.toLowerCase()
+      : name === wanted;
+  if (!same) throw new Error("before reply: not the budget the write names");
   const unit = stringAt(j, ["unit"]) ?? "";
   const limit = stringAt(j, ["limit"]);
   const spend = (key: string) => {
