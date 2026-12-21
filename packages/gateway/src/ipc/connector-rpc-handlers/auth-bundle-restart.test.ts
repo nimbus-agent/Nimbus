@@ -70,6 +70,22 @@ describe("connector.auth retires the phase 3 bundle for its own services", () =>
     expect(restarts()).toBe(0);
   });
 
+  test("a bundle service missing from the listing table (grafana) retires it too", async () => {
+    const { ctx, restarts } = ctxFor({
+      service: "grafana",
+      url: "https://grafana.example",
+      token: "t",
+    });
+    await authenticateConnector(ctx);
+    expect(restarts()).toBe(1);
+  });
+
+  test("a call naming the service as serviceId retires it as service does", async () => {
+    const { ctx, restarts } = ctxFor({ serviceId: "iac", iacOptIn: true });
+    await authenticateConnector(ctx);
+    expect(restarts()).toBe(1);
+  });
+
   test("another bundle service retires it too", async () => {
     const { ctx, restarts } = ctxFor({ service: "aws", awsProfile: "default" });
     await authenticateConnector(ctx);

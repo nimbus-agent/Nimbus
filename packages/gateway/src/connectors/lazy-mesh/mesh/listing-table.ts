@@ -129,9 +129,26 @@ export interface FirstPartyListingEntry {
   ensure(): Promise<void>;
 }
 
-/** Whether `service` runs inside the phase 3 bundle rather than on a slot of its own. */
+/** The services whose server runs on a mesh slot of its own, outside the per-service table above. */
+const OWN_SLOT_SERVICES: ReadonlySet<string> = new Set([
+  "mendeley",
+  "workday",
+  "zoom",
+  "hubspot",
+  "miro",
+  "canva",
+  "figma",
+  "salesforce",
+]);
+
+/**
+ * Whether `service` may run inside the phase 3 bundle: every service that has no slot of its own.
+ * The bundle (`buildPhase3Servers`) holds more services than {@link PHASE3_LISTING_ADDERS} lists, so
+ * the listing table cannot answer this; a service outside the bundle that is matched here only costs
+ * a needless respawn.
+ */
 export function isPhase3BundleService(service: string): boolean {
-  return Object.hasOwn(PHASE3_LISTING_ADDERS, service);
+  return !Object.hasOwn(WAVE2_LISTING, service) && !OWN_SLOT_SERVICES.has(service);
 }
 
 /**

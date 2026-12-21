@@ -1,4 +1,5 @@
 import { isPhase3BundleService } from "../../connectors/lazy-mesh/mesh.ts";
+import { parseServiceArg } from "../connector-rpc-shared.ts";
 import { handleConnectorAuth } from "./auth.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 
@@ -13,8 +14,8 @@ export async function authenticateConnector(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
   const hit = await handleConnectorAuth(ctx);
-  const service = ctx.rec?.["service"];
-  if (typeof service === "string" && isPhase3BundleService(service)) {
+  // The service as `connector.auth` itself resolved it (`service`, else `serviceId`).
+  if (isPhase3BundleService(parseServiceArg(ctx.rec))) {
     ctx.connectorMesh?.restartPhase3Bundle();
   }
   return hit;
