@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
@@ -18,7 +18,11 @@ import { PolicyStore } from "../policy/policy-store.ts";
 import { ensureShareKeypair, SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
 import { artifactDigest, canonicalArtifactBytes } from "../toolgen/toolgen-artifact.ts";
 import { reconcileSavedTools } from "../toolgen/toolgen-boot-reconcile.ts";
-import { signArtifact, TOOLGEN_SIGNING_PUBKEY } from "../toolgen/toolgen-keypair.ts";
+import {
+  signArtifact,
+  TOOLGEN_SIGNING_PRIVKEY,
+  TOOLGEN_SIGNING_PUBKEY,
+} from "../toolgen/toolgen-keypair.ts";
 import {
   getSavedTool,
   insertSavedTool,
@@ -37,6 +41,17 @@ const BASELINE: LocalBaseline = {
   quorum: new Map(),
   capabilitiesDisabled: new Set(),
 };
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const d of tempDirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function tempConfigDir(): string {
+  const d = mkdtempSync(join(tmpdir(), "nimbus-panic-keys-"));
+  tempDirs.push(d);
+  return d;
+}
 
 function migratedDb(): Database {
   const db = new Database(":memory:");
@@ -179,7 +194,7 @@ describe("rotateSigningKeys", () => {
   test("a saved generated tool signed before rotation is refused (pubkey_rotated) until re-signed", async () => {
     const vault = memVault();
     const db = migratedDb();
-    const configDir = mkdtempSync(join(tmpdir(), "nimbus-panic-keys-"));
+    const configDir = tempConfigDir();
     await saveTool(db, configDir, vault);
     expect((await reconcile(db, configDir, vault)).verified).toBe(1);
     const oldToolgenPub = await vault.get(TOOLGEN_SIGNING_PUBKEY);
@@ -195,6 +210,24 @@ describe("rotateSigningKeys", () => {
     await saveTool(db, configDir, vault);
     expect((await reconcile(db, configDir, vault)).verified).toBe(1);
     expect(getSavedTool(db, ART.toolId)?.disabledReason).toBeNull();
+  });
+
+  test("a failed toolgen seed write leaves no key that verifies a tool signed with the old seed", async () => {
+    const vault = memVault();
+    const db = migratedDb();
+    const configDir = tempConfigDir();
+    await saveTool(db, configDir, vault);
+    const set = vault.set;
+    vault.set = (k, v) =>
+      k === TOOLGEN_SIGNING_PRIVKEY ? Promise.reject(new Error("keychain refused")) : set(k, v);
+
+    const r = await rotateSigningKeys(vault, policyDeps(db));
+    expect(r.outcome).toBe("failed");
+    expect(r.error).toContain("keychain refused");
+
+    vault.set = set;
+    expect((await reconcile(db, configDir, vault)).verified).toBe(0);
+    expect(getSavedTool(db, ART.toolId)?.disabledReason).not.toBeNull();
   });
 
   test("counts all three pairs when this machine is an anchor", async () => {

@@ -2,7 +2,11 @@ import { describe, expect, it } from "bun:test";
 import nacl from "tweetnacl";
 import type { VaultReader, VaultWriter } from "../vault/nimbus-vault.ts";
 import { encodeBase64 } from "./base64.ts";
-import { ensureVaultEd25519Keypair, generateEd25519Keypair } from "./ed25519.ts";
+import {
+  ensureVaultEd25519Keypair,
+  generateEd25519Keypair,
+  rotateVaultEd25519Keypair,
+} from "./ed25519.ts";
 
 describe("generateEd25519Keypair", () => {
   it("returns a 32-byte seed and a 32-byte public key", () => {
@@ -143,5 +147,52 @@ describe("ensureVaultEd25519Keypair", () => {
     };
     await expect(ensureVaultEd25519Keypair(broken, PRIV, PUB)).rejects.toThrow("keychain locked");
     expect(wrote).toBe(false);
+  });
+});
+
+describe("rotateVaultEd25519Keypair", () => {
+  function mapVault(failSetOf?: string) {
+    const m = new Map<string, string>();
+    const vault: VaultReader & VaultWriter & { delete(k: string): Promise<void> } = {
+      get: async (k: string) => m.get(k) ?? null,
+      set: async (k: string, v: string) => {
+        if (k === failSetOf) throw new Error("keychain refused");
+        m.set(k, v);
+      },
+      delete: async (k: string) => {
+        m.delete(k);
+      },
+    };
+    return { m, vault };
+  }
+
+  it("writes the public key before the seed", async () => {
+    const order: string[] = [];
+    const { m, vault } = mapVault();
+    const set = vault.set;
+    vault.set = async (k, v) => {
+      order.push(k);
+      await set(k, v);
+    };
+    await rotateVaultEd25519Keypair(vault, "p.priv", "p.pub");
+    expect(order).toEqual(["p.pub", "p.priv"]);
+    expect(m.size).toBe(2);
+  });
+
+  it("a failed seed write deletes the new public key, so nothing verifies, and throws", async () => {
+    const { m, vault } = mapVault("p.priv");
+    const old = generateEd25519Keypair();
+    m.set("p.priv", encodeBase64(old.privkey));
+    m.set("p.pub", encodeBase64(old.pubkey));
+    await expect(rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).rejects.toThrow(
+      "keychain refused",
+    );
+    expect(m.get("p.pub")).toBeUndefined();
+  });
+
+  it("counts a lone leftover public key as a pair", async () => {
+    const { m, vault } = mapVault();
+    m.set("p.pub", encodeBase64(generateEd25519Keypair().pubkey));
+    expect((await rotateVaultEd25519Keypair(vault, "p.priv", "p.pub")).hadPair).toBe(true);
   });
 });

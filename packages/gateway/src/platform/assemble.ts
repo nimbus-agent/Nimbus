@@ -630,15 +630,13 @@ export async function assemblePlatformServices(
   });
   sidecarStops.push(() => incidentPredict.stop());
 
-  // GDPR purge-retry (Task 25): each cycle, retry the pending `federation.purge`
-  // requests durable in the gdpr_purge ledger; when all of a job's requests are
-  // done, close it with an aggregate signed completion record + a
-  // `team.purge.completed` audit entry. The anchor seed stays inside this closure
-  // (never persisted/returned/logged). The concrete over-the-wire `requestPurge`
-  // lands in Task 26; until then this is a no-op retry that keeps the loop,
-  // attempt-counting, and job-completion machinery live.
-  const { privkeyB64: anchorPrivkeyB64 } = await ensureAnchorKeypair(vault); // gitleaks:allow — Vault-resolved seed, not a literal
-  const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64 });
+  // GDPR purge-retry (Task 25): each cycle retries the pending `federation.purge` requests in the
+  // gdpr_purge ledger and closes a finished job with a signed completion record + audit entry. The
+  // anchor seed is re-read from the Vault each cycle (never cached, persisted, returned or logged),
+  // so a rotation by `nimbus panic` takes effect without a restart. `requestPurge` is a no-op until
+  // Task 26 lands the over-the-wire request.
+  const anchorSeed = async () => (await ensureAnchorKeypair(vault)).privkeyB64; // gitleaks:allow — Vault-resolved seed, not a literal
+  const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64: anchorSeed });
   sidecarStops.push(() => gdprPurgeRetry.stop());
 
   // Started after the policy gate so it reads the enforced policy (see `maybeStartAuditShipper`).

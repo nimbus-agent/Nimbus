@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { isMatchingKeypair } from "../util/ed25519.ts";
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   ensureToolgenKeypair,
   rotateToolgenKeypair,

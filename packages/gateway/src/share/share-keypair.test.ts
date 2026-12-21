@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import nacl from "tweetnacl";
-import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
+import nacl from "tweetnacl";
 import { isMatchingKeypair } from "../util/ed25519.ts";
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   ensureShareKeypair,
   rotateShareKeypair,
