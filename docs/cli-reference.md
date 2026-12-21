@@ -3105,6 +3105,41 @@ unreadable directory skips that root-wide removal (files it re-read are still re
 or a root removed from config, prunes nothing. Nothing reads the `code_import`
 items yet.
 
+### `nimbus panic`
+
+The emergency revoke, for when you think someone copied data off this machine. One gateway operation closes every door Nimbus controls, in a fixed order, and audits each step. It assumes the worst; it does not try to work out what was taken.
+
+```bash
+nimbus panic --plan                     # the panic card: what a run would close, changes nothing
+nimbus panic --plan --out card.txt      # write the card to a file (refuses an existing file)
+nimbus panic                            # asks you to type `panic`, then runs
+nimbus panic --yes --json               # scripts: no question, the result as JSON
+```
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `--plan` | Print the panic card (`panic.plan`) and change nothing. Writes no audit row. |
+| `--out <file>` | With `--plan` only: write the card to `<file>`. An existing file is refused (exit 2) unless `--force`. |
+| `--force` | With `--out` only: replace an existing file. |
+| `--json` | Print the card or the run result as JSON. Questions then go to stderr. |
+| `--yes`, `-y` | Do not ask for the typed confirmation. Required without a terminal. |
+
+**The steps, in order:** (1) `lan_stop`: stop the LAN listener (live sessions are closed) and mDNS discovery, and latch them so nothing in this gateway process starts them again; (2) `chatops_stop`: stop ChatOps, latch it, and rotate `chatops.channel.salt`; (3) `http_bearers`: delete `http_api.deployment_token` (the HTTP write surface, the admin console, metrics and `PUT /v1/admin/policy` share it), every web-clipper and agent token, and the SCIM bearer `identity.scim.bearer`; (4) `delegations`: revoke every approval delegation; (5) `federation_grants`: revoke every namespace grant and every team-vault grant, read from the grant tables, so a grant of a peer that is no longer paired is revoked too; (6) `lan_pairings`: remove every LAN pairing; (7) `identity_key`: rotate `federation.identity_secret` (the new key is used from the next gateway start); (8) `signing_keys`: rotate the share, generated-tool and (on an anchor) org-policy signing keys. A failing step does not stop the later ones.
+
+**Output.** A table of each step's outcome (`done`, `nothing_to_do` or `failed`) and count, then the **rotation list**: every connector, OAuth, generated-tool and Team-Vault credential this machine holds, as service, credential kind and where to rotate it (a provider page where a verified one is known, else "the provider's token or app settings"). Panic cannot rotate those at the provider; you do. Then the restore steps (re-pair the clipper with `nimbus clip pair`, set a new token with `nimbus vault set http_api.deployment_token`, `nimbus scim set-token`, re-pair peers, re-approve saved generated tools, and so on) and notes: the old share-key fingerprint to tell recipients about, and the peers to run [`nimbus team revoke-peer`](#nimbus-team-revoke-peer-fingerprintname---yes) on from another machine.
+
+**The panic card** (`--plan`) lists the same per-step counts, the peers that hold a grant or a pairing (name and key fingerprint), this machine's own identity fingerprint (keep it: on another machine, `nimbus team revoke-peer <fingerprint>` revokes this one if it is lost) and the rotation list. It holds no secret, so it is safe to keep in a password manager or on paper.
+
+**Confirmation and the gateway.** Without `--yes` the run asks you to type `panic`. Without a terminal and without `--yes` it refuses (exit 2) and reads nothing. Panic is a gateway operation (only the gateway writes the Vault): if the gateway is not running, a terminal is asked "Start the gateway now? [y/N]"; without a terminal it prints how to start it and exits 1.
+
+**Exit codes:** `0` every step done or had nothing to do; `1` a step failed (or the summary audit row could not be written), the confirmation word was wrong, the gateway is not running, or the gateway refused the call; `2` a usage error, an existing `--out` file without `--force`, or no terminal without `--yes`.
+
+**Who can run it.** The local owner only: `panic.plan` and `panic.run` are served to a `cli` or `ui` connection (the desktop renderer cannot reach them: they are not on its allowlist), refused to an `editor` or undeclared connection, refused over LAN, not on HTTP, and not a model or agent tool. A demo-rooted gateway refuses `panic.run`.
+
+**Stated bounds.** Panic cannot reach a copy of the Vault on another disk: it makes what was copied useless where the gateway controls it, and the rotation list is how the rest becomes useless. Peers keep trusting this machine's old identity until you run `nimbus team revoke-peer` on each. Rotating the share key does not stop already-sent shares from verifying (a share carries its own public key). A request a peer already had in flight when its pairing was removed still finishes (an invoke waiting for your approval, say; you can decline it). The audit rows carry `hitl_status = not_required`: the typed confirmation is the CLI's, not an executor gate.
+
 ---
 
 ## Sandboxed Code Execution
@@ -5261,6 +5296,17 @@ GDPR-purge all data for a user across the team. Irreversible; prompts for confir
 nimbus team purge --user alice@acme.com --yes
 ```
 
+### `nimbus team revoke-peer <fingerprint|name> [--yes]`
+
+Stop trusting a peer on THIS machine. Run it on your other machines when a laptop is lost or stolen (rotating the identity key on the laptop does not change what its peers pinned). One audited `team.revokePeer` call revokes every namespace grant, team-vault grant and approval delegation the peer holds and removes its LAN pairing; a session the peer has open is cut at its next message.
+
+```bash
+nimbus team revoke-peer 3f9c0a1b2c3d4e5f60718293a4b5c6d7
+nimbus team revoke-peer "Asaf's laptop" --yes
+```
+
+The peer is named by its key fingerprint (32 hex characters, case-insensitive; the lost machine's panic card prints its own) or by its name, matched exactly and case-sensitively. A name must match exactly one peer: otherwise nothing changes and the fingerprints to choose from are listed. It asks y/n; `--yes` skips that, and without a terminal it is required (else exit 2, nothing sent). Exit `1` on an unknown or ambiguous peer, a gateway that is not running, or any refusal. When this machine has an org-policy anchor pinned, it also reminds you to run [`nimbus policy freeze`](#nimbus-policy-freeze---yes) if the revoked machine is that anchor (the pin holds the anchor's signing key, not a LAN peer, so the link cannot be derived). Owner-only (`cli` or `ui` connections), refused over LAN, and refused by a demo-rooted gateway.
+
 ---
 
 ## Identity & Access
@@ -5413,6 +5459,19 @@ nimbus policy refetch
 
 ---
 
+### `nimbus policy freeze [--yes]`
+
+On a peer that pinned an anchor you suspect is compromised (a stolen anchor laptop), freeze the pin: the gateway keeps enforcing the last valid policy, across restarts too, and refuses every policy update whatever key signed it. Audited (`policy.freeze`). Pinning the anchor's NEW key with `nimbus policy trust <newPubkey>` clears the freeze; pinning the same frozen key again is refused.
+
+```bash
+nimbus policy freeze
+nimbus policy freeze --yes
+```
+
+It asks y/n (a "no" changes nothing and exits 1); `--yes` skips that, and without a terminal it is required (else exit 2, nothing sent). Exit 1 when no anchor is pinned. Owner-only and refused over LAN.
+
+---
+
 ## ChatOps
 
 A bidirectional Slack/Teams `@nimbus` bot (Phase 6 Slice 5). Read queries are answered from the shared index; structured write commands (`@nimbus run <action> service=<svc> …`) route to the resolved resource owner's HITL approval before executing — the bot never bypasses the consent gate (invariant `I23` bounds the operational reply surface). Disabled by default; enable via the `[chatops]` section in `nimbus.toml`. Channel↔namespace bindings and resource→owner ownership live in the signed org policy (`[policy.chatops.*]`). The subcommands are local/CLI-only (forbidden over the LAN wire); only `chatops.status` is exposed to the desktop UI.
@@ -5435,6 +5494,8 @@ Start or stop the bot transports (Slack Socket Mode connection / Teams webhook d
 nimbus chatops start
 nimbus chatops stop
 ```
+
+`stop` also cancels a pending Slack reconnect, so a socket that dropped just before cannot come back. A transport that fails to start leaves ChatOps stopped, so `nimbus chatops start` can be retried. After [`nimbus panic`](#nimbus-panic) ChatOps is latched off for the rest of that gateway process: `start` is refused (`panic_latched`) until the gateway restarts.
 
 ### `nimbus chatops test "<message>"`
 

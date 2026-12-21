@@ -230,6 +230,19 @@ The agent door guards writes that pass through Nimbus. An agent that holds its o
 
 ---
 
+## If your machine may be compromised: `nimbus panic`
+
+If you think someone copied data off your laptop, `nimbus panic` closes every door Nimbus controls in one audited operation: it stops LAN federation and ChatOps, deletes every HTTP API, web-clipper, agent and SCIM token, revokes every delegation, federated grant and LAN pairing, and rotates the identity and signing keys. It then lists every connector credential it holds and where to rotate it at the provider, which panic cannot do for you.
+
+```bash
+nimbus panic --plan --out panic-card.txt   # prepare: a card with no secrets in it, to keep elsewhere
+nimbus panic                               # type `panic` to confirm
+```
+
+If the laptop itself is gone, run `nimbus team revoke-peer <fingerprint>` on each of your other machines (the fingerprint is on the panic card), and `nimbus policy freeze` on any machine that pinned it as its policy anchor. Every flag, exit code and stated limit is in the [CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-panic).
+
+---
+
 ## Where to next
 
 <CardGrid>

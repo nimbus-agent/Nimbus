@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { checkLanMethodAllowed, LanError } from "../ipc/lan-rpc.ts";
 import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
 import { refreshPolicy } from "../policy/policy-runtime.ts";
 import { signPolicy } from "../policy/policy-signing.ts";
@@ -46,5 +47,11 @@ describe("I22 — a frozen anchor pin applies no policy, even a validly signed o
     expect(store.load()).toBeUndefined();
     expect(new PolicyGate(store, baseline).enforced().retentionDays).toBe(7);
     db.close();
+  });
+
+  test("a LAN peer cannot freeze this machine's pin, even with a write grant", () => {
+    const peer = { peerId: "p", writeAllowed: true };
+    expect(() => checkLanMethodAllowed("policy.freeze", peer)).toThrow(LanError);
+    expect(() => checkLanMethodAllowed("federation.query", peer)).not.toThrow(); // negative control
   });
 });

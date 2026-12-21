@@ -71,10 +71,10 @@ the whole sequence appears in the audit log."
 - The gateway is the only Vault writer (non-negotiable 3); panic is a gateway operation. If the
   gateway is not running, the CLI says so and offers to start it (it does not touch the Vault
   itself).
-- Owner-only: the IPC method declares the local owner kinds (`cli`; the builder decides whether
-  `ui` gets it — my call: CLI only for the first slice, no renderer exposure, so I7's list does
-  not change). Refused on LAN (add to the LAN refusal set), refused to `editor` (I63 tables), not on
-  HTTP, not a model or agent tool.
+- Owner-only: the IPC methods admit the local owner-write kinds `cli` and `ui` (`isOwnerWriteKind`;
+  built: `ui` is admitted by kind, but there is no renderer exposure, the methods are not in
+  `ALLOWED_METHODS`, so I7's list does not change). Refused on LAN (add to the LAN refusal set),
+  refused to `editor` (I63 tables), not on HTTP, not a model or agent tool.
 - Audit rows go through the existing audit chain (`appendAuditEntry` / `recordAudit`) so they are
   BLAKE3-chained like every other row.
 - Typed confirmation: the CLI asks the owner to type `panic`; `--yes` skips it for scripts. In a
@@ -223,6 +223,19 @@ names the peers and tells the owner to run this on each.
 - Live LAN sessions: the listener stops; an already-open session is closed by stopping the
   listener's sessions (the builder confirms the LAN server can close live sessions; if not, panic
   reports it as a bound and the restart rule covers it).
+  Built: `LanServer.stop()` closes live sockets, and every record re-checks the peer's pairing
+  (`handleV2Record`), so a peer whose pairing is removed (panic, `team revoke-peer`, `lan remove`)
+  is cut at its next record.
+- A request already in flight when a peer's pairing is removed still finishes (for example an
+  invoke awaiting the owner's approval; the owner can decline it).
+- A rotation racing `ensureAnchorKeypair` (or a crash between the two Vault writes) can leave a
+  mismatched ed25519 pair. It fails closed until the next ensure regenerates it; the same race
+  existed before.
+- Panic cannot reach a copy of the Vault on another disk. It only makes what was copied useless
+  where the gateway controls it; connector credentials must be rotated at each provider (the
+  rotation list).
+- The audit rows use `hitlStatus: "not_required"`: the typed confirmation is the CLI's, not an
+  executor gate (I4 keeps approval statuses for the gate).
 
 ## Settled after the builder check (my calls unless marked)
 
@@ -237,8 +250,9 @@ names the peers and tells the owner to run this on each.
   reported as that step's failure (exit code non-zero). A step with `nothing_to_do` still writes its
   row, so the log shows every step was checked. A Vault delete that fails (for instance the macOS I64
   precondition) is `failed`.
-- **Two IPC methods.** `panic.plan` is an owner read (`OWNER_READ_BY_KIND`, refused to `editor`
-  because it names peers and services); `panic.run` is an owner write. Both refused on LAN, absent
+- **Two IPC methods.** Both are owner WRITES (`isOwnerWriteKind`: `cli`, `ui`). `panic.plan` changes
+  nothing, but it is gated as an owner write, not an owner read, because `OWNER_READ_BY_KIND` admits
+  `editor` and the card names every peer and credential; so `editor` is refused it. Both refused on LAN, absent
   from the renderer allowlist, HTTP and every model or agent door. The CLI never starts the gateway
   in a non-TTY; it prints how to start it and exits non-zero.
 - **Rotation table.** Verified provider links for the most-used providers (GitHub, GitLab, Slack,

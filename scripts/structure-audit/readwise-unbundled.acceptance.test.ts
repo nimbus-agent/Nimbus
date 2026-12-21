@@ -18,6 +18,9 @@ const EXPECTED = [
   "packages/gateway/src/connectors/connector-oauth-unsupported.ts",
   "packages/gateway/src/connectors/connector-secrets-manifest.ts",
   "packages/gateway/src/extensions/continuity/continuity-table.ts",
+  // `nimbus panic`'s rotation list: every service in the secrets manifest has a row (a test holds
+  // it), and the Readwise extension's token is still a Vault credential the owner must rotate.
+  "packages/gateway/src/panic/panic-rotation-table.ts",
 ];
 
 function mentioning(): string[] {
