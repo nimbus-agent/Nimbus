@@ -824,7 +824,7 @@ describe("runPrepareStep: the settle step (D2, I54)", () => {
     expect(cleaned).toBe(1);
   });
 
-  test("a settler reads JSON: an MCP result envelope is unwrapped, a malformed one is unshowable", async () => {
+  test("a settler reads JSON: an envelope is unwrapped, a malformed one unshowable, an error one failed", async () => {
     const seen: unknown[] = [];
     const wrapped = {
       content: [{ type: "text", text: JSON.stringify({ changeSetId: "arn-from-text" }) }],
@@ -840,15 +840,15 @@ describe("runPrepareStep: the settle step (D2, I54)", () => {
     );
     await runPrepareStep(ok.ops, ROW, cfnBound(), ACTION, { prepareToolIds: IDS });
     expect(seen).toEqual([{ changeSetId: "arn-from-text" }]);
-    for (const bad of [
-      "just text",
-      { content: [{ type: "text", text: "not json" }] },
-      { content: [{ type: "text", text: "x" }], isError: true },
-    ]) {
+    for (const [bad, refusal] of [
+      ["just text", PREPARE_REFUSALS.unshowable],
+      [{ content: [{ type: "text", text: "not json" }] }, PREPARE_REFUSALS.unshowable],
+      [{ content: [{ type: "text", text: "x" }], isError: true }, PREPARE_REFUSALS.failed],
+    ] as const) {
       const { ops } = opsOf({ settle: async () => settled() }, bad);
       expect(
         await refusalOf(runPrepareStep(ops, ROW, cfnBound(), ACTION, { prepareToolIds: IDS })),
-      ).toBe(PREPARE_REFUSALS.unshowable);
+      ).toBe(refusal);
     }
   });
 
