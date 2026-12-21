@@ -18,6 +18,7 @@ import { userMcpWriteGrantsReader } from "./connectors/user-mcp-write-reader.ts"
 import { makeEgressSink } from "./egress/egress-ledger.ts";
 import type { EmbeddingReadiness } from "./embedding/embedding-readiness.ts";
 import { createNimbusEngineAgent } from "./engine/agent.ts";
+import { agentChoiceReport, resolveAgentChoice } from "./engine/agent-choice.ts";
 import { agentRequestContext } from "./engine/agent-request-context.ts";
 import { buildDepsReadHandle } from "./engine/deps-read-executor.ts";
 import { personalizationDeps } from "./engine/personalization.ts";
@@ -198,22 +199,15 @@ export async function main(): Promise<void> {
         });
 
   function resolveEngineAgent(name: string | undefined): Agent | undefined {
-    if (engine === undefined) {
-      return undefined;
-    }
-    const key = name?.toLowerCase().trim();
-    if (key === "devops") {
-      return engine.agentsByName.devops;
-    }
-    if (key === "research") {
-      return engine.agentsByName.research;
-    }
-    return engine.agentsByName.nimbus;
+    return engine?.agentsByName[resolveAgentChoice(name).name];
   }
 
-  platform.ipc.setAgentInvokeHandler((ctx) =>
-    runAsk({
+  // An unknown agent name answers as the default, and the reply's `agentChoice` says so (engine/agent-choice.ts).
+  platform.ipc.setAgentInvokeHandler(async (ctx) => {
+    const choice = resolveAgentChoice(ctx.agent);
+    const result = await runAsk({
       ...ctx,
+      agentName: choice.name,
       paths: platform.paths,
       consentCoordinator: platform.ipc.consent,
       localIndex: platform.localIndex,
@@ -224,10 +218,7 @@ export async function main(): Promise<void> {
       // Spread-conditional: `conversationalAgent` is OPTIONAL and `run-ask` already handles its
       // absence, but under `exactOptionalPropertyTypes` an explicit `undefined` is a different
       // type from an absent key.
-      ...(() => {
-        const a = resolveEngineAgent(ctx.agent);
-        return a === undefined ? {} : { conversationalAgent: a };
-      })(),
+      ...(engine === undefined ? {} : { conversationalAgent: engine.agentsByName[choice.name] }),
       llmRouter: platform.llmRegistry.llmRouter,
       ...(platform.sessionMemoryStore === undefined
         ? {}
@@ -256,8 +247,10 @@ export async function main(): Promise<void> {
       computerUseFor: platform.computerUseFor,
       // B3 (R11): the door's KB-child guards read the same live accessor as the model-write source.
       getTribalKbConfig: () => platform.tribalKbConfig(),
-    }),
-  );
+    });
+    const report = agentChoiceReport(choice);
+    return report === undefined ? result : { ...result, agentChoice: report };
+  });
 
   // ChatOps read path (Slice 5): `@nimbus <question>` runs through the same runAsk pipeline as engine.ask
   // (I11 envelope, HITL gate). It is the only runAsk caller not already inside `agentRequestContext.run`
