@@ -105,7 +105,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
     async settle(rowToolId, ctx) {
       if (ctx.settle === "iac-cfn") {
         return withAwsCredentialField(
-          await settleCfnChangeSet({ input: ctx.input, reply: ctx.reply }),
+          settleCfnChangeSet({ input: ctx.input, reply: ctx.reply }),
           host.awsCredentialNote?.(),
         );
       }
@@ -150,7 +150,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
           ...(ctx.driftCheck === true ? { allowNoChanges: true } : {}),
         },
       );
-      const settled = withAwsCredentialField(plan, host.awsCredentialNote?.());
+      const settled = withAwsCredentialField(plan, host.awsCredentialNote?.(ctx.workingDirectory));
       // Phase 8 S5b: the owner's cost history as one Prepared field; the plan text is untouched.
       const costed = withCostField(settled, host.costContext?.bind(host));
       // Phase 8 S5c: the opted-in Infracost estimate of the verified JSON, after it.

@@ -15,7 +15,7 @@ const RUNNER_TREE = `${SRC}connectors/lazy-mesh/iac-runner`;
 // looks for the stored secret in every child's environment.
 const APPENDER = /\brecordCredentialEgress\b/g;
 const STORED =
-  /\bloadAwsCreds\b|\bawsCredentialsExtra\b|readConnectorSecret\([^)]*["'`]aws["'`]|["'`]aws\.(?:access_key_id|secret_access_key|profile)["'`]/g;
+  /\bloadAwsCreds\b|\bawsCredentialsExtra\b|readConnectorSecret\s*\([^)]*["'`]aws["'`]|["'`]aws\.(?:access_key_id|secret_access_key|profile)["'`]/g;
 
 function hits(f: FileEntry, re: RegExp, rule: string): Violation[] {
   const stripped = stripComments(f.contents);

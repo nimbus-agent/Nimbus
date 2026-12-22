@@ -24,6 +24,8 @@ describe("[iac] aws_role_arn", () => {
       ARN,
       "arn:aws-cn:iam::123456789012:role/x",
       "arn:aws-us-gov:iam::123456789012:role/team/infra/deploy+1",
+      "arn:aws:iam::123456789012:role/team!ops/Deploy",
+      `arn:aws:iam::123456789012:role/${"p".repeat(510)}/${"n".repeat(64)}`,
     ]) {
       expect(parseIacAwsRole(`[iac]\naws_role_arn = "${arn}" # deploys\n`)).toEqual(role(arn));
     }
@@ -40,6 +42,12 @@ describe("[iac] aws_role_arn", () => {
       `[ iac ]\n${line}\n`,
       `[iac.drift]\n${line}\n`,
       `[iac]\n"aws_role_arn" = "${ARN}"\n`,
+      `[iac]\n"aws_\\u0072ole_arn" = "${ARN}"\n`,
+      `[iac]\n"aws_\\U00000072ole_arn" = "${ARN}"\n`,
+      `[iac]\n"aws_\\x72ole_arn" = "${ARN}"\n`,
+      `["\\u0069ac"]\n${line}\n`,
+      `[iac]\naws_role_arn = "arn:aws:iam::123456789012:role/${"p".repeat(511)}/x"\n`,
+      `[iac]\naws_role_arn = "arn:aws:iam::123456789012:role/${"n".repeat(65)}"\n`,
       '[iac]\naws_role_arn = ""\n',
       "[iac]\naws_role_arn = true\n",
       "[iac]\naws_role_arn =\n",
