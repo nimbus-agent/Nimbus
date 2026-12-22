@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797904253692,
+  "lastUpdate": 1797905397340,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "caf8a0a51ded491d651b1637b1ed4e95524f6598",
-          "message": "feat(registry): publish a signed liveness.json from a scheduled, keyless check (#1862)\n\nPhase 9.5 project 6, PR 5a-2 of the quality layer. A registry made with\n`nimbus registry maintain init --github`, or one that opts in, can now\npublish a signed, dated `liveness.json` every week. The format and the\nclient that shows it shipped in 5a-1, #1858.\n\n## Two new registry-action modes\n\n**`liveness-check` holds no secret.** It reads the verified index from\n`gh-pages` and takes the newest stable version of each extension. For\neach one it:\n- checks the package's size, gzip magic and its hash against the index;\n- checks each declared host;\n- re-runs its suites and baseline through the `__nimbus-eval` role,\nunder the same isolation as scoring;\n- writes an untrusted results file.\n\nIt refuses `root-key`, `github-token` and `liveness-key`. When the index\nnames no liveness key, it runs no extension code at all.\n\n**`liveness-sign` holds only the liveness key.** It re-validates every\nresult. Anything that is not the index's newest stable version, or that\nis stale or dated in the future, is dropped. It then:\n- signs `liveness.json` and re-verifies the exact bytes it will commit;\n- commits only that file beside `index.json`, with up to 3 non-forced\nattempts.\n\nIt refuses a key that differs from the one the index names, and a key\nequal to the root key. Both are compared as canonical bytes. When\nnothing survives, it publishes nothing and raises a warning.\n\n## The host check\n\nIt is credential-free and only asks whether something answers. No\nrequest is sent and no status code is read:\n- **DNS:** if any answer is private, loopback, link-local or reserved,\nthe host fails and nothing is contacted. IPv4-mapped, IPv4-compatible,\nNAT64, 6to4 and IPv4-translated forms are judged by their embedded IPv4\naddress.\n- **Connect:** a TCP connect by IP, so a second lookup cannot rebind.\n- **TLS:** on ports that speak TLS from the start, a handshake that\nverifies the certificate for the declared name.\n- **Bounds:** 5 s for the lookup and 5 s for the connect, 8 in flight,\nand one allowance of 500 hosts for the whole run. A list that does not\nfit gets no `hosts` line, so a cut-short list is never signed.\n\n## Fairness rules\n\n- **Version:** the run uses the latest Nimbus release,\nchecksum-verified. The signing job checks that the results name the same\nversion as its own input.\n- **Budget:** a timeout under a deadline the run budget shortened is\nnever recorded. Only a role that ran to its full cap is signed as\n`run-timeout`.\n\n## For registry owners\n\n- `maintain init --github` creates a liveness key (`--liveness-key`,\ndefault `~/.nimbus/registry-liveness-key`) and writes its public half\ninto the first signed index. It adds\n`.github/workflows/registry-liveness.yml`: weekly plus manual dispatch,\na check job and a sign job. Its owner steps add the `registry-liveness`\nenvironment and the `NIMBUS_REGISTRY_LIVENESS_KEY` secret.\n- That environment has no required reviewers. A leaked liveness key can\nonly publish false dated check lines, and I51 keeps those inert.\n- An existing registry opts in with `maintain set-liveness-key <dir>\n(<public key> | --generate)`. The index's other fields are carried over\nunchanged.\n- `nimbus-registry.json` is unchanged, so older action pins keep\nworking.\n\n## Client change\n\nA non-canonical `livenessKey` in an index now reads as malformed, so the\nclient shows `no checks available`.\n\n## Verification\n\n- **Tests:** action, registry-format, maintain and gateway registry\ntests: 1629 pass, 0 fail.\n- **End-to-end:** a new test, `liveness-producer-e2e.test.ts`, runs root\nsign, then `liveness-check`, then `liveness-sign`, then the 5a-1 client.\nThe signed entry renders on the Checked line, and `index.json` stays\nbyte-identical.\n- **Gates:** `typecheck`, `typecheck:tests`, `audit:boundaries`,\n`audit:doc-refs`, status-drift and `preflight:fast` all pass. The action\ndist matches a Bun 1.4.3 build byte for byte. `lintWorkflow` passes the\nnew workflow, and the existing check and sign templates are\nbyte-identical to before.\n- **Complexity:** no new or changed function exceeds cognitive\ncomplexity 15.\n- **Red-proofs:** each guard below made its test fail when reverted.\n  - the any-private-answer rule;\n  - the stalled handshake;\n  - the package hash;\n  - the secret refusals;\n  - the budget re-check;\n  - the key mismatch;\n  - the version cross-check;\n  - index untouched;\n  - non-fast-forward-only retry;\n  - canonical key bytes;\n  - the run-wide host allowance;\n  - the early exit.\n\n## Not done here\n\n- **No real run yet:** the workflow has not run on a real registry. The\nofficial registry is wired in 5b, a `nimbus-mcp-servers` PR after a\nrelease with this one.\n- **Known risk:** the check job runs the latest gateway under a pinned\naction. If a later release changed the eval role's reply, every package\nwould read `run failed` until the action pin moves. This is stated in\n`docs/registry-hosting.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* GitHub-hosted registries can now opt into scheduled liveness checks,\nwhich assess published packages and their declared network hosts.\n* Liveness results can be validated, signed with a separate key, and\npublished as a standalone registry file.\n* Registry setup can generate a liveness key and workflow; existing\nregistries can configure a liveness key with a new CLI command.\n* **Documentation**\n* Added setup and hosting guidance for liveness workflows, key\nmanagement, and CLI commands. Clarified that the official registry does\nnot currently publish liveness data.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-02T18:24:59Z",
-          "tree_id": "1d9febd41544595337dd816a787fed17f745b90a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/caf8a0a51ded491d651b1637b1ed4e95524f6598"
-        },
-        "date": 1793644592983,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 314.66810504999955,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 320.83119220000447,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 216.19612425000378,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "26736c37fb95d1b997c848d89b75d721a73844a2",
+          "message": "feat(guard): record salted fingerprints of customer data (customer-data guard, slice 1) (#2477)\n\n## Summary\n\nSlice 1 of 4 of the **customer-data guard** (Phase 12 Wave 5). The goal\nis to stop an agent from copying customer data into a test file or an\nemail. This slice only **records**: nothing is hidden or blocked yet.\nSlices 2–4 add masking for agents, the pre-commit hook, and the mail\ncheck.\n\n- **Schema V119:** the guard tables `guard_fp` (`WITHOUT ROWID`),\n`guard_common`, `guard_reveal`, `guard_allow`, `guard_own_address` and\n`guard_meta`, plus a 32-byte Vault salt, `guard.fingerprint.salt`,\ncreated at boot before IPC listens.\n- **What counts as customer data:**\n- Support and CRM items count whole: Zendesk, Intercom, Salesforce,\nHubSpot, Pipedrive and Stripe.\n- Mail and chat (Gmail, Outlook, Slack, Teams, Discord) count only when\nthe sender is outside the owner's own domains.\n- Own domains come from the git email (unless it is on a webmail domain)\nand `[guard] own_domains`. Addresses come from mailbox profiles, and\nGmail records its own.\n- **Fingerprints:** salted BLAKE3 hashes, never the values, of:\n  - emails;\n  - phone numbers, in full and as the last 10 digits;\n  - 2–3 word capitalised names;\n- 8-word text runs, **winnowed with a window of 4** (owner decision\n2026-12-21). Any copied passage of 11 words or more always shares a\nstored hash; 8–10 words only sometimes.\n- **Kept in step with the index:**\n- every `upsertIndexedItem`, item delete, service delete, `nimbus data\ndelete`, and metadata-only reindex;\n- a fingerprint failure never fails indexing: it marks the guard stale.\n- **Rebuild:**\n- it is batched, time-sliced (250 ms), resumable from a cursor, and\nyields to the event loop;\n- boot waits for it up to 20 s before listen, then finishes in the\nbackground;\n  - it is versioned by salt and `GUARD_ALGO_VERSION`;\n- a stale mark rewrites items in place, so there is never a window with\nno fingerprints.\n- **IPC:**\n  - `guard.status` (owner read);\n  - `guard.rebuild` and `guard.rebuildCancel` (owner write);\n- the `guard` namespace is LAN-forbidden and not on the renderer\nallowlist.\n- **CLI:** `nimbus guard status [--json]` and `nimbus guard rebuild`.\n- **Docs:**\n- `architecture.md` has a \"Customer-data guard\" section with the stated\nbounds;\n- also updated: cli-reference, schema-reference, CHANGELOG, roadmap and\nthe file map.\n\n## Stated bounds (in architecture.md)\n- Fingerprints made before an own-address reload, or before a later\nchange to a person, change only on `nimbus guard rebuild`. The one\nexception is the owner's own mail, which is re-fingerprinted when a new\nown address is learned.\n- An unlisted personal webmail domain used as the git email is trusted\nas own.\n- Chat authors without a known email are never customer. Mail with no\ndeterminable sender is customer.\n- Slices 2–3 must treat \"out of date\" (stale, rebuild in progress, or a\ncursor present) as fail-closed.\n\n## Test plan\n- [x] `bun test` for guard, index, ipc, sync, commands, reindex,\nplatform and cli guard: 7490 pass, 0 fail.\n- [x] Probes:\n  - 2,547 copied 11-word spans across 20 items all matched;\n  - rows written at index time and by a rebuild are byte-identical;\n  - a resumed, time-sliced rebuild equals an uninterrupted one.\n- [x] `--no-isolate` order checks pass in both orders:\n`assemble.test.ts` before and after `guard-rebuild.test.ts`.\n- [x] `bun run preflight:fast` passes.\n\nEach task was reviewed per task, then the whole branch, then the fix\nwave.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added customer-data fingerprinting with automatic startup rebuilding\nand resumable progress.\n* Added `nimbus guard status` and `nimbus guard rebuild` commands,\nincluding text and JSON status output.\n* Added `[guard] own_domains` configuration for identifying your own\ndomains.\n  * Updated the index schema to support guard data storage.\n\n* **Bug Fixes**\n* Guard records are refreshed when indexed items change and removed when\nitems are deleted.\n* Own email addresses discovered through Gmail are recorded to improve\nfingerprint classification.\n\n* **Documentation**\n* Added guidance on guard commands, configuration, status, and current\nlimitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T02:02:36Z",
+          "tree_id": "f1395e099cc9b475d405de5c954f29dd769f1377",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/26736c37fb95d1b997c848d89b75d721a73844a2"
+        },
+        "date": 1797905393169,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.1038290499986,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.4730054500007,
             "unit": "ms"
           }
         ]
