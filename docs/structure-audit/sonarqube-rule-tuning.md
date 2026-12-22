@@ -447,7 +447,7 @@ concurrency cap of its own. Then delete the marker and its row together.
 | Site | Rule | Why it stays sequential |
 |---|---|---|
 | `cli/src/commands/connector-detect.ts` `runConnectorDetect` | `typescript:S9382` | each finding prompts the owner (the pick, then the gateway's HITL consent) — prompts on one terminal must not interleave |
-| `cli/src/commands/init.ts` `awaitGatewayState` | `typescript:S9382` | bounded poll — each sleep paces the next state read, and the loop ends on the first read that finds the state |
+| `cli/src/commands/init/real-deps.ts` `awaitGatewayState` | `typescript:S9382` | bounded poll — each sleep paces the next state read, and the loop ends on the first read that finds the state |
 | `cli/src/commands/repl-core.ts` `runRepl` | `typescript:S9382` | interactive REPL — the next line is read only after this turn's reply has printed |
 | `cli/src/commands/start.ts` `waitForGatewayReady` | `typescript:S9382` | readiness poll — each probe must wait out the interval after the previous one, and the early returns end it |
 | `cli/src/lib/run-tour.ts` `runTour` | `typescript:S9382` | steps print to stdout in order, and each one's process.exitCode save/restore needs it finished before the next starts |

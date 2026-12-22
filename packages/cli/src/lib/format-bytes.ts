@@ -6,7 +6,7 @@
  * than it saves.
  *
  * Lives here (rather than in `commands/media-cmd.ts`, which re-exports it for back-compat) so
- * `commands/media-grants-cmd.ts` can reuse it without creating an import cycle between the two
+ * `commands/media-grants/render.ts` can reuse it without creating an import cycle between the two
  * command files (`no-circular`, `.dependency-cruiser.cjs`).
  */
 export function formatBytes(bytes: number): string {
