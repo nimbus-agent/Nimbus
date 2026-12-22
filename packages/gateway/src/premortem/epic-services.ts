@@ -122,7 +122,7 @@ function queryAffectedServices(
 ): Array<{ epicItemId: string; service: string }> {
   const placeholders = epicItemIds.map(() => "?").join(", ");
   // Same `$.repo`-on-the-GRAPH-ENTITY rule as the module doc: already
-  // `repo ?? project` via `graph-populator.ts`'s `repoPathFromMetadata`, so no COALESCE belongs
+  // `repo ?? project` via `graph-populator/entities.ts`'s `repoPathFromMetadata`, so no COALESCE belongs
   // here, and one against ITEM metadata would be a different (and necessary) expression.
   return db
     .query(
