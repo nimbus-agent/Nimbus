@@ -2,7 +2,6 @@
   "$comment": "Files at or over 500 lines when the file-size gate landed. Counts only go down: run `bun run audit:file-size --update` after a split. See scripts/structure-audit/check-file-size.ts.",
   "limit": 500,
   "files": {
-    "packages/cli/src/commands/computer.ts": 924,
     "packages/cli/src/commands/connector-writes-cli.ts": 636,
     "packages/cli/src/commands/eval.ts": 700,
     "packages/cli/src/commands/explain-format.ts": 763,
