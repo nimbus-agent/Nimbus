@@ -2904,6 +2904,11 @@ makes the command exit `1` when any non-muted finding remains (for CI gates).
 (`[security].extended_patterns`) — combine it with `--fail-on-finding` only with a
 well-maintained `[[security.allowlist]]`, or CI will flag false positives.
 
+**Cancelled scans.** A scan cancelled from the connection that started it (the VS Code
+extension can) reports only the items it reached, says so, and exits `2` — never `0`,
+with or without `--fail-on-finding`. Only one scan runs at a time; a second is refused
+with `ERR_SECURITY_SCAN_RUNNING`.
+
 **Muting false positives.** Each finding prints a `fingerprint`; add it under
 `[[security.allowlist]]` in `nimbus.toml` to mute it on future scans.
 
