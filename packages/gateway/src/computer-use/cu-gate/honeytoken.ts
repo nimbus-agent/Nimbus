@@ -1,5 +1,5 @@
 import { redactHoneytokens } from "../../honeytoken/match.ts";
-import { caughtHoneytoken } from "../../honeytoken/report.ts";
+import { CONTENT_REFUSED, caughtHoneytoken } from "../../honeytoken/report.ts";
 import type { ActionArmContext } from "./action-audit.ts";
 import {
   CuGateError,
@@ -12,7 +12,7 @@ import {
 
 export function assertNoHoneytoken(req: OpenSessionRequest): void {
   if (caughtHoneytoken(req, "computer", "computer.sessionOpen")) {
-    throw new CuGateError("ERR_HONEYTOKEN_BLOCKED", "refused: run `nimbus honeytoken alerts`");
+    throw new CuGateError("ERR_CONTENT_REFUSED", CONTENT_REFUSED);
   }
 }
 

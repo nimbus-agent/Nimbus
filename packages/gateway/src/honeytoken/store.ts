@@ -127,11 +127,19 @@ export function openHoneytokenAlertCount(db: Database): number {
   );
 }
 
-export function acknowledgeAlert(db: Database, id: number, now: number): void {
-  dbRun(db, "UPDATE honeytoken_alert SET acked_at = ? WHERE id = ? AND acked_at IS NULL", [
-    now,
-    id,
-  ]);
+/** Ends an alert that still stands at the `count` the owner was shown; false when it does not. */
+export function acknowledgeAlert(
+  db: Database,
+  alert: Pick<HoneytokenAlertRow, "id" | "count">,
+  now: number,
+): boolean {
+  return (
+    dbRun(
+      db,
+      "UPDATE honeytoken_alert SET acked_at = ? WHERE id = ? AND count = ? AND acked_at IS NULL",
+      [now, alert.id, alert.count],
+    ).changes === 1
+  );
 }
 
 /** One audit row and one alert change per sighting, all or none. */

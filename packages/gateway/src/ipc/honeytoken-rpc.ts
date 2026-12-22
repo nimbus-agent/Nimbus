@@ -102,7 +102,12 @@ async function ack(params: unknown, deps: HoneytokenRpcDeps): Promise<Honeytoken
     last_seen: new Date(alert.lastSeenAt).toISOString(),
   });
   if (outcome !== "approved") return { acknowledged: false, reason: outcome };
-  deps.service.acknowledge(alertId);
+  if (!deps.service.acknowledge(alert)) {
+    throw new HoneytokenRpcError(
+      -32000,
+      "ERR_HONEYTOKEN_SEEN_AGAIN: it was used again while you were asked, so the alert stays; run nimbus honeytoken alerts",
+    );
+  }
   return { acknowledged: true };
 }
 

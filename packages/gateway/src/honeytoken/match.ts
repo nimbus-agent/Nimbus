@@ -10,7 +10,8 @@ import type { HoneytokenPart } from "./decoy.ts";
  * decoded. A decoy that was split, encoded another way or encrypted is not found (a stated bound).
  */
 
-export const HONEYTOKEN_PLACEHOLDER = "<honeytoken>";
+/** Neutral on purpose: an agent that is shown it must not learn which line of a file is the fake one. */
+export const HONEYTOKEN_PLACEHOLDER = "[REDACTED]";
 
 /** One registered value: what the store holds. `hash` is lower-case hex. */
 export interface RegisteredValue {
@@ -29,7 +30,7 @@ interface ActiveSet {
 const SHAPES: Readonly<Record<HoneytokenPart, RegExp>> = Object.freeze({
   github_token: /(?=(ghp_[A-Za-z0-9]{36}))/g,
   aws_key_id: /(?=(AKIA[A-Z2-7]{16}))/g,
-  aws_secret: /(?<![A-Za-z0-9+/])(?=([A-Za-z0-9+/]{40})(?![A-Za-z0-9+/]))/g,
+  aws_secret: /(?<![A-Za-z0-9])(?=([A-Za-z0-9]{40})(?![A-Za-z0-9]))/g,
 });
 const ALL_HEX = /^[0-9a-f]+$/i;
 

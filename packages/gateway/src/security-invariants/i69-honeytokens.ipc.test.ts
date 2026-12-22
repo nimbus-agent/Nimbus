@@ -2,6 +2,7 @@
  * I69 at the gateway's socket: a request that holds a planted decoy is refused with nothing said, and only the
  * owner's own proven client is ever sent one. `honeytoken.*` needs that proof too, and LAN and agents have no way in.
  */
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,14 +10,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HITL_REQUIRED, isOwnerOnlyActionType } from "../engine/executor.ts";
+import { HoneytokenService } from "../honeytoken/service.ts";
 import {
   type PlantedForTest,
   plantForTest,
   unplantForTest,
 } from "../honeytoken/testing/planted.test-helpers.ts";
+import { LocalIndex } from "../index/local-index.ts";
 import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 import { proofKeyFileName } from "../ipc/proof/ipc-proof-crypto.ts";
-import { needsProvenConnection } from "../ipc/proof/secret-ipc-methods.ts";
 import { createIpcServer } from "../ipc/server/server.ts";
 import { declared, rpc } from "../ipc/testing/guard-masking.test-helpers.ts";
 import { proveConnection } from "../ipc/testing/prove-connection.test-helpers.ts";
@@ -32,9 +34,12 @@ let root: string;
 let path: string;
 let server: IPCServer;
 let decoy: PlantedForTest;
+let db: Database;
 
 beforeEach(async () => {
   decoy = plantForTest();
+  db = new Database(":memory:");
+  LocalIndex.ensureSchema(db);
   root = mkdtempSync(join(tmpdir(), "nimbus-i69-"));
   path =
     process.platform === "win32"
@@ -48,6 +53,7 @@ beforeEach(async () => {
     proofLog: () => {},
     // `gateway.ping` answers with this: what an agent could be shown.
     getEmbeddingStatus: () => ({ seen: decoy.github }),
+    honeytokens: new HoneytokenService({ db, vault: createMockVault() }),
   });
   await server.start();
 });
@@ -55,6 +61,7 @@ afterEach(async () => {
   for (const s of openSockets.splice(0)) s.destroy();
   await server.stop();
   unplantForTest();
+  db.close();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -84,7 +91,7 @@ describe("an answer that would hold a decoy", () => {
     for (const kind of ["mcp", "editor", "cli", undefined]) {
       const reply = JSON.stringify(await rpc(await declared(path, kind), "gateway.ping", {}));
       expect(reply).not.toContain(decoy.github);
-      expect(reply).toContain("<honeytoken>");
+      expect(reply).toContain("[REDACTED]");
     }
   });
 
@@ -99,10 +106,13 @@ describe("I69 - at the socket", () => {
   test("honeytoken.* needs the proof, is refused over LAN, and ending an alert is the owner's alone", async () => {
     const client = await declared(path, "cli");
     for (const method of METHODS) {
-      expect(needsProvenConnection(method)).toBe(true);
-      expect((await rpc(client, method, {}))["error"]).toBeDefined();
+      expect(JSON.stringify((await rpc(client, method, {}))["error"])).toContain(
+        "ERR_CHANNEL_UNPROVEN",
+      );
       expect(() => checkLanMethodAllowed(method, { peerId: "p", writeAllowed: true })).toThrow();
     }
+    await prove(client);
+    expect((await rpc(client, "honeytoken.status", {}))["result"]).toMatchObject({ openAlerts: 0 });
     expect(HITL_REQUIRED.has("honeytoken.acknowledge")).toBe(true);
     expect(isOwnerOnlyActionType("honeytoken.acknowledge")).toBe(true);
   });

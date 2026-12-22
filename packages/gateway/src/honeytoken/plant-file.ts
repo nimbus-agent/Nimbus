@@ -3,13 +3,15 @@ import {
   constants,
   existsSync,
   fstatSync,
+  fsyncSync,
+  ftruncateSync,
   lstatSync,
   openSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   type Stats,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
@@ -19,7 +21,8 @@ import type { DecoyValue } from "./decoy.ts";
 
 /**
  * The file a decoy is planted in (Phase 12 Wave 4). It must be one git will not commit: the decoy would reach the
- * remote and set off secret scanners. It is appended to, never rewritten, and a symlink is refused.
+ * remote and set off secret scanners. It is read and written byte for byte (`latin1`), whatever its encoding, and a
+ * symlink is refused.
  */
 
 /** A refusal whose message is safe to show: it names a path, never a content. */
@@ -104,7 +107,7 @@ function openSame(path: string, seen: Stats, flags: number): number {
 function readSame(path: string, seen: Stats): string {
   const fd = openSame(path, seen, constants.O_RDONLY);
   try {
-    return readFileSync(fd, "utf8");
+    return readFileSync(fd, "latin1");
   } finally {
     closeSync(fd);
   }
@@ -118,7 +121,13 @@ export function writeDecoyLines(path: string, values: readonly DecoyValue[]): vo
     ownerOnlyFiles(process.platform).create(path, lines);
     return;
   }
+  if (seen.size + lines.length + 1 > MAX_FILE_BYTES) {
+    throw new HoneytokenFileError(`${path} is too large to add to`);
+  }
   const text = readSame(path, seen);
+  if (text.includes("\0") || /^(?:\xff\xfe|\xfe\xff)/.test(text)) {
+    throw new HoneytokenFileError(`${path} is not a plain text file (it may be UTF-16)`);
+  }
   const taken = values.find((v) =>
     new RegExp(`^\\s*(?:export\\s+)?${v.name}\\s*=`, "m").test(text),
   );
@@ -138,8 +147,7 @@ export interface RemovedLines {
 }
 
 /**
- * Deletes the lines `NAME=value` for which `isDecoy(value)`, through a new file renamed over the old one. The new
- * file has the old one's mode, and is for the owner alone when the old one was.
+ * Deletes the lines `NAME=value` for which `isDecoy(value)`. The file is rewritten in place, so its permissions stay.
  */
 export function removeDecoyLines(
   path: string,
@@ -162,27 +170,25 @@ export function removeDecoyLines(
     kept.push(name);
     return true;
   });
-  if (removed > 0) replaceFile(path, seen, rest.join(""));
+  if (removed > 0) rewriteInPlace(path, seen, rest.join(""));
   return { removed, kept };
 }
 
-function replaceFile(path: string, seen: Stats, text: string): void {
-  const temp = `${path}.nimbus-${crypto.randomUUID()}`;
+/** Until the rewrite is done the new content is also in a file beside it, which an error names. */
+function rewriteInPlace(path: string, seen: Stats, text: string): void {
+  const bytes = Buffer.from(text, "latin1");
+  const copy = `${path}.nimbus-${crypto.randomUUID()}`;
+  ownerOnlyFiles(process.platform).create(copy, "");
+  const fd = openSame(path, seen, constants.O_WRONLY);
   try {
-    const files = ownerOnlyFiles(process.platform);
-    if (files.verify(path)) {
-      files.create(temp, text);
-    } else {
-      const fd = openSync(temp, "wx", seen.mode & 0o777);
-      try {
-        writeSync(fd, text);
-      } finally {
-        closeSync(fd);
-      }
-    }
-    renameSync(temp, path);
-  } catch (e) {
-    rmSync(temp, { force: true });
-    throw e;
+    writeFileSync(copy, bytes);
+    writeSync(fd, bytes, 0, bytes.length, 0);
+    ftruncateSync(fd, bytes.length);
+    fsyncSync(fd);
+  } catch {
+    throw new HoneytokenFileError(`${path} could not be rewritten; its new content is in ${copy}`);
+  } finally {
+    closeSync(fd);
   }
+  rmSync(copy, { force: true });
 }

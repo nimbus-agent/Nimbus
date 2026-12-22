@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -76,6 +77,25 @@ describe("plant", () => {
     await service.plant(file, ["github"]);
     if (process.platform !== "win32") expect(statSync(file).mode & 0o077).toBe(0);
     expect(planted()).toHaveLength(1);
+  });
+
+  test("refuses a UTF-16 file, and one that would grow past the limit", async () => {
+    writeFileSync(file, Buffer.from("\ufeffPORT=1\r\n", "utf16le"));
+    expect(service.plant(file, ["github"])).rejects.toThrow("not a plain text file");
+    writeFileSync(file, "x".repeat(1024 * 1024 - 10));
+    expect(service.plant(file, ["github"])).rejects.toThrow("too large to add to");
+    expect(service.list()).toEqual([]);
+  });
+
+  test("two first plants at once share one key", async () => {
+    await Promise.all([
+      service.plant(file, ["github"]),
+      service.plant(join(dir, "other"), ["github"]),
+    ]);
+    expect(findHoneytokensIn(read())).toHaveLength(1);
+    expect(findHoneytokensIn(readFileSync(join(dir, "other"), "utf8"))).toHaveLength(1);
+    service.stop();
+    expect(await make().start()).toBe("on");
   });
 
   test("the database holds no value", async () => {
@@ -176,6 +196,17 @@ describe("remove", () => {
     expect(service.remove(second?.id ?? "")).toMatchObject({ removedLines: 0, keptNames: [] });
   });
 
+  test("the rest of the file comes back byte for byte, with the permissions it had", async () => {
+    const own = Buffer.from("NAME=caf\xe9\r\nX=\x80\n", "latin1");
+    writeFileSync(file, own);
+    if (process.platform !== "win32") chmodSync(file, 0o664);
+    const mode = statSync(file).mode;
+    const [t] = (await service.plant(file, ["github"])).planted;
+    expect(service.remove(t?.id ?? "")).toMatchObject({ removedLines: 1 });
+    expect(readFileSync(file).equals(own)).toBe(true);
+    expect(statSync(file).mode).toBe(mode);
+  });
+
   test("a file that cannot be changed is said, and the decoy is forgotten all the same", async () => {
     const [t] = (await service.plant(file, ["github"])).planted;
     rmSync(file);
@@ -210,7 +241,9 @@ describe("start", () => {
     expect(await make().start()).toBe("off");
     vault.get = get;
     // Removing the decoy that cannot be looked for ends the state, and planting works again.
-    expect(off.remove(t?.id ?? "")).toMatchObject({ keptNames: ["GITHUB_TOKEN_BACKUP"] });
+    const removed = off.remove(t?.id ?? "");
+    expect(removed).toMatchObject({ removedLines: 0, keptNames: [] });
+    expect(removed?.fileProblem).toContain("delete GITHUB_TOKEN_BACKUP by hand");
     expect(off.detection()).toBe("none_planted");
     await off.plant(join(dir, "other"), ["github"]);
     expect(off.detection()).toBe("on");
@@ -256,7 +289,7 @@ describe("a sighting", () => {
 
     const first = alerts[0];
     if (first === undefined) throw new Error("no alert");
-    service.acknowledge(first.id);
+    expect(service.acknowledge(first)).toBe(true);
     expect(service.openAlertCount()).toBe(1);
     expect(service.alerts(true)).toHaveLength(2);
     // After an acknowledgement the same place raises a new alert.
@@ -350,5 +383,18 @@ describe("honeytoken.*", () => {
     expect(service.openAlertCount()).toBe(0);
     expect(asked[0]).toMatchObject({ seen: "http: POST /v1/clips", times: 1 });
     expect(answer("approved")).rejects.toThrow("no open alert");
+  });
+
+  test("a decoy that was used again while the owner was asked keeps its alert", async () => {
+    await service.plant(file, ["github"]);
+    caughtHoneytoken(read(), "http", "POST /v1/clips");
+    const alertId = service.alerts(false)[0]?.id;
+    const approve = async () => {
+      caughtHoneytoken(read(), "http", "POST /v1/clips");
+      return "approved" as const;
+    };
+    expect(call("honeytoken.ack", { alertId }, { approve })).rejects.toThrow("SEEN_AGAIN");
+    await Bun.sleep(0);
+    expect(service.alerts(false)).toMatchObject([{ id: alertId, count: 2 }]);
   });
 });

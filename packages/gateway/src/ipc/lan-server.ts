@@ -1,4 +1,6 @@
 import type { Socket, TCPSocketListener } from "bun";
+import { redactHoneytokensIn } from "../honeytoken/match.ts";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import { isLoopbackHost } from "../llm/base-url-locality.ts";
 import { registerListener } from "../locality/listener-registry.ts";
 import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
@@ -414,7 +416,11 @@ export class LanServer {
   }> {
     try {
       checkLanMethodAllowed(method, peer);
-      return { id, result: await this.opts.onMessage(method, params, peer) };
+      // I69: a peer's request that holds a decoy is refused unexplained, and no answer carries one.
+      if (caughtHoneytoken(params, "peer", method)) {
+        return { id, error: { code: "ERR_INTERNAL", message: "Internal error" } };
+      }
+      return { id, result: redactHoneytokensIn(await this.opts.onMessage(method, params, peer)) };
     } catch (err) {
       if (err instanceof LanError) {
         return { id, error: { code: `ERR_${String(err.rpcCode)}`, message: err.message } };

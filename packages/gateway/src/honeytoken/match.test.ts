@@ -44,6 +44,15 @@ describe("findHoneytokens", () => {
     }
   });
 
+  test("in a URL, a path or a sum, where / and + stand beside it", () => {
+    for (const value of Object.values(planted("github", "aws"))) {
+      const around = [`/${value}`, `${value}/`, `a+${value}`, `s3://b/${value}/k`, `${value}+b`];
+      for (const text of [...around, `https://x.example/c/${value}`, `/c%2F${value}%2Fd`]) {
+        expect(findHoneytokens(text)).toHaveLength(1);
+      }
+    }
+  });
+
   test("a credential of the same shape that was not planted is not one", () => {
     planted("github", "aws");
     for (const kind of ["github", "aws"] as const) {
@@ -88,12 +97,10 @@ describe("redaction", () => {
       "github",
       "aws",
     );
-    expect(redactHoneytokens(`a=${secret} 50% b=${gh}!`)).toBe(
-      "a=<honeytoken> 50% b=<honeytoken>!",
-    );
+    expect(redactHoneytokens(`a=${secret} 50% b=${gh}!`)).toBe("a=[REDACTED] 50% b=[REDACTED]!");
     const encoded = [...secret].map((c) => `%${c.charCodeAt(0).toString(16)}`).join("");
-    expect(redactHoneytokens(`q=${encoded}&x=%20`)).toBe("q=<honeytoken>&x=%20");
-    expect(redactHoneytokens(`"${gh.replace("g", "\\u0067")}"`)).toBe('"<honeytoken>"');
+    expect(redactHoneytokens(`q=${encoded}&x=%20`)).toBe("q=[REDACTED]&x=%20");
+    expect(redactHoneytokens(`"${gh.replace("g", "\\u0067")}"`)).toBe('"[REDACTED]"');
   });
 
   test("a value with none comes back as the same object", () => {
@@ -101,8 +108,8 @@ describe("redaction", () => {
     const clean = { a: ["x"], n: 1 };
     expect(redactHoneytokensIn(clean)).toBe(clean);
     expect(redactHoneytokensIn({ a: [gh, 2], [gh]: null })).toEqual({
-      a: ["<honeytoken>", 2],
-      "<honeytoken>": null,
+      a: ["[REDACTED]", 2],
+      "[REDACTED]": null,
     });
   });
 
@@ -112,7 +119,7 @@ describe("redaction", () => {
     loop["self"] = loop;
     expect(findHoneytokensIn(loop)).toEqual(["github-1"]);
     const copy = redactHoneytokensIn(loop) as { e: { message: string }; self: unknown };
-    expect(copy.e.message).toBe("bad <honeytoken>");
+    expect(copy.e.message).toBe("bad [REDACTED]");
     expect(copy.self).toBe(copy);
   });
 });

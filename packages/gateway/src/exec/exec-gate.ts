@@ -3,7 +3,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { NimbusCodeExecutionToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
-import { caughtHoneytoken } from "../honeytoken/report.ts";
+import { CONTENT_REFUSED, caughtHoneytoken } from "../honeytoken/report.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { type ApprovalVerdict, NO_ANSWER_REASON } from "../util/owner-prompt-timeout.ts";
@@ -114,7 +114,7 @@ function audit(
 
 function refuseHoneytoken(value: unknown): void {
   if (caughtHoneytoken(value, "code", "code.execute")) {
-    throw new ExecGateError("ERR_HONEYTOKEN_BLOCKED", "refused: run `nimbus honeytoken alerts`");
+    throw new ExecGateError("ERR_CONTENT_REFUSED", CONTENT_REFUSED);
   }
 }
 

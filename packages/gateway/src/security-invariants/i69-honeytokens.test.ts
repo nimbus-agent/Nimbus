@@ -13,7 +13,7 @@ import {
   type Spy,
   terminalLaneStub,
 } from "../computer-use/cu-gate.test-helpers.ts";
-import { openSession, runAction } from "../computer-use/cu-gate.ts";
+import { closeSession, openSession, runAction } from "../computer-use/cu-gate.ts";
 import {
   DEFAULT_NIMBUS_CODE_EXECUTION_TOML,
   DEFAULT_NIMBUS_COMPUTER_USE_TOML,
@@ -26,7 +26,7 @@ import { ToolExecutor } from "../engine/executor.ts";
 import { runExecution } from "../exec/exec-gate.ts";
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
 import { newDecoy } from "../honeytoken/decoy.ts";
-import { HoneytokenBlockedError } from "../honeytoken/report.ts";
+import { CONTENT_REFUSED, HoneytokenBlockedError } from "../honeytoken/report.ts";
 import {
   type PlantedForTest,
   plantForTest,
@@ -140,9 +140,9 @@ describe("the executor", () => {
       type: "jira.issue.update",
       payload: { input: { text: decoy.github } },
     });
-    expect(before).toMatchObject({ status: "refused", reason: expect.stringContaining("planted") });
+    expect(before).toMatchObject({ status: "refused", reason: CONTENT_REFUSED });
     const drift = await make({ driftCheck: true }).checkTerraformDrift(`/work/${decoy.github}`);
-    expect(drift).toMatchObject({ ok: false, reason: expect.stringContaining("planted") });
+    expect(drift).toMatchObject({ ok: false, reason: CONTENT_REFUSED });
   });
 });
 
@@ -177,7 +177,7 @@ describe("running code", () => {
   };
 
   test("a decoy in the code, or in the script file, is refused before consent", async () => {
-    const refused = { out: { status: "refused", code: "ERR_HONEYTOKEN_BLOCKED" }, asked: 0 };
+    const refused = { out: { status: "refused", code: "ERR_CONTENT_REFUSED" }, asked: 0 };
     expect(await run({ code: `print("${decoy.awsSecret}")` })).toMatchObject(refused);
     expect(await run({ filePath: "/w/a.ts" }, `const k = "${decoy.awsSecret}";`)).toMatchObject(
       refused,
@@ -208,7 +208,6 @@ describe("computer use", () => {
           sessionId: opened.sessionId,
           kind: "terminal_write",
           text,
-          modelDescription: `run ${decoy.github}`,
         },
         deps,
       );
@@ -228,6 +227,8 @@ describe("computer use", () => {
     expect(lane.writes).toEqual([]);
     expect(databaseText()).not.toContain(decoy.github);
     expect(decoy.sightings().map((s) => s.place)).toContain("computer");
+    // One session per process: an open one would refuse the next test file's.
+    await closeSession(opened.sessionId, deps);
   });
 });
 
@@ -261,7 +262,7 @@ describe("a generated tool's request", () => {
     ];
     for (const [credential, params] of cases) {
       const { b, fetched } = broker(credential);
-      expect(b.handleFetch("tg", params)).rejects.toMatchObject({ code: "ERR_HONEYTOKEN_BLOCKED" });
+      expect(b.handleFetch("tg", params)).rejects.toMatchObject({ code: "ERR_CONTENT_REFUSED" });
       await Bun.sleep(0);
       expect(fetched()).toBe(0);
     }
@@ -339,7 +340,7 @@ test("a log line is written without the decoy: in the message, a field and an er
   log.warn(`second ${decoy.awsSecret}`);
   log.warn(new Error(`third ${decoy.awsSecret}`));
   expect(written).not.toContain(decoy.awsSecret);
-  expect(written.split("<honeytoken>").length - 1).toBeGreaterThanOrEqual(4);
+  expect(written.split("[REDACTED]").length - 1).toBeGreaterThanOrEqual(4);
   for (const word of ["first", "second", "third"]) expect(written).toContain(word);
   expect(decoy.sightings()).toHaveLength(3);
 });
@@ -362,8 +363,8 @@ describe("an indexed item", () => {
     upsert("slack", decoy.github);
     expect(databaseText()).not.toContain(decoy.github);
     expect(db.query("SELECT title, body FROM item").get()).toEqual({
-      title: "t <honeytoken>",
-      body: "b <honeytoken>",
+      title: "t [REDACTED]",
+      body: "b [REDACTED]",
     });
     expect(decoy.sightings()).toMatchObject([{ place: "index", detail: "slack:1" }]);
   });

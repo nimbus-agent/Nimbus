@@ -14,8 +14,6 @@ export interface DecoyValue {
 
 const ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-/** Base64 without `=`: the matcher takes `=` as the edge between a name and its value. */
-const SECRET = `${ALNUM}+/`;
 
 export const HONEYTOKEN_NAMES: Readonly<Record<HoneytokenPart, string>> = Object.freeze({
   github_token: "GITHUB_TOKEN_BACKUP",
@@ -35,10 +33,13 @@ function randomText(alphabet: string, length: number): string {
   return out;
 }
 
-/** 40 characters that are not all hexadecimal: the matcher skips all-hex runs, which are git commit ids. */
+/**
+ * 40 letters and digits, as one real key in four has. No `+` or `/`, so in a URL or a path those are edges and the
+ * value is still found. Not all hexadecimal: the matcher skips all-hex runs, which are git commit ids.
+ */
 function awsSecret(): string {
-  let value = randomText(SECRET, 40);
-  while (/^[0-9a-f]{40}$/i.test(value)) value = randomText(SECRET, 40);
+  let value = randomText(ALNUM, 40);
+  while (/^[0-9a-f]{40}$/i.test(value)) value = randomText(ALNUM, 40);
   return value;
 }
 

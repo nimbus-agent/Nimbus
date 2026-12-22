@@ -69,7 +69,7 @@ test("an answer: a text body is redacted, another type and an empty one are pass
   expect([out.status, out.headers.get("x-a"), await out.json()]).toEqual([
     201,
     "b",
-    { a: "<honeytoken>" },
+    { a: "[REDACTED]" },
   ]);
   const image = new Response(decoy.github, { headers: { "content-type": "image/png" } });
   expect(await redactHttpResponse(image)).toBe(image);

@@ -18,7 +18,10 @@ export type HoneytokenPlace =
   | "child_env"
   | "log"
   | "index"
-  | "commit";
+  | "commit"
+  | "chat"
+  | "share"
+  | "peer";
 
 export interface HoneytokenSighting {
   readonly honeytokenId: string;
@@ -75,10 +78,13 @@ export function caughtHoneytoken(value: unknown, place: HoneytokenPlace, detail:
   return ids.length > 0;
 }
 
+/** What whoever sent it is told, an agent included: not that the value is a decoy. `nimbus status` tells the owner. */
+export const CONTENT_REFUSED = "refused by the gateway; the owner can run `nimbus status`";
+
 /** Thrown where a refusal is an error. The text names no decoy and quotes nothing. */
 export class HoneytokenBlockedError extends Error {
   constructor() {
-    super("ERR_HONEYTOKEN_BLOCKED: refused; run `nimbus honeytoken alerts`");
+    super(`ERR_CONTENT_REFUSED: ${CONTENT_REFUSED}`);
     this.name = "HoneytokenBlockedError";
   }
 }

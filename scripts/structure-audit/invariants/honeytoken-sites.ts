@@ -34,6 +34,12 @@ export const HONEYTOKEN_SITES: readonly HoneytokenSite[] = [
   { file: "egress/embedding-egress.ts", call: "refuseHoneytokenEgress(", times: 1 },
   { file: "extensions/spawn-env.ts", call: "caughtHoneytoken(", times: 1 },
   { file: "platform/gateway-log-file.ts", call: ".map(redactForLog)", times: 1 },
+  { file: "platform/gateway-log-file.ts", call: "redactHoneytokens(err", times: 1 },
+  { file: "egress/chatops-egress.ts", call: "caughtHoneytoken(", times: 2 },
+  { file: "share/share-gate.ts", call: "caughtHoneytoken(", times: 1 },
+  { file: "share/share-forward.ts", call: "caughtHoneytoken(", times: 1 },
+  { file: "ipc/lan-server.ts", call: "caughtHoneytoken(", times: 1 },
+  { file: "ipc/lan-server.ts", call: "redactHoneytokensIn(", times: 1 },
   { file: "index/item-store.ts", call: "withoutHoneytokens(", times: 1 },
   { file: "ipc/guard-commit-rpc.ts", call: "honeytokenLines(", times: 1 },
 ];

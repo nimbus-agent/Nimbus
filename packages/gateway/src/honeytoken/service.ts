@@ -7,6 +7,7 @@ import { HONEYTOKEN_NAMES, type HoneytokenKind, newDecoy } from "./decoy.ts";
 import { honeytokenHash, setActiveHoneytokens } from "./match.ts";
 import {
   type GitExitCode,
+  HoneytokenFileError,
   removeDecoyLines,
   resolvePlantFile,
   runGitExitCode,
@@ -67,6 +68,7 @@ export interface HoneytokenServiceDeps {
 /** Plants, forgets and looks for decoys. One per gateway, started before anything listens or syncs. */
 export class HoneytokenService {
   private salt: Uint8Array | undefined;
+  private saltReady: Promise<Uint8Array> | undefined;
   private state: HoneytokenDetection = "none_planted";
   private readonly notifiedAt = new Map<string, number>();
   private readonly now: () => number;
@@ -129,8 +131,10 @@ export class HoneytokenService {
     return openHoneytokenAlertCount(this.deps.db);
   }
 
-  acknowledge(id: number): void {
-    acknowledgeAlert(this.deps.db, id, this.now());
+  /** False when the decoy was seen again since `alert` was read: the owner has not been told of that one. */
+  acknowledge(alert: Pick<HoneytokenAlertRow, "id" | "count">): boolean {
+    flushHoneytokenSightings();
+    return acknowledgeAlert(this.deps.db, alert, this.now());
   }
 
   async plant(file: string, kinds: readonly HoneytokenKind[]): Promise<PlantResult> {
@@ -183,11 +187,15 @@ export class HoneytokenService {
     const salt = this.salt;
     let lines = { removed: 0, kept: [] as readonly string[] };
     let fileProblem: string | undefined;
+    const names = values.map((v) => HONEYTOKEN_NAMES[v.part]);
     try {
-      lines = removeDecoyLines(
-        token.file,
-        values.map((v) => HONEYTOKEN_NAMES[v.part]),
-        (value) => salt !== undefined && hashes.has(bytesToHex(honeytokenHash(salt, value))),
+      if (salt === undefined) {
+        throw new HoneytokenFileError(
+          `the Vault no longer holds the key that tells a decoy from your own value; delete ${names.join(" and ")} by hand`,
+        );
+      }
+      lines = removeDecoyLines(token.file, names, (value) =>
+        hashes.has(bytesToHex(honeytokenHash(salt, value))),
       );
     } catch (e) {
       fileProblem = e instanceof Error ? e.message : "the file could not be changed";
@@ -204,8 +212,14 @@ export class HoneytokenService {
   }
 
   private async plantSalt(): Promise<Uint8Array> {
-    this.salt ??=
-      (await readHoneytokenSalt(this.deps.vault)) ?? (await createHoneytokenSalt(this.deps.vault));
+    if (this.salt !== undefined) return this.salt;
+    // One read or creation for every plant that waits: two salts would leave one plant's decoys unfound.
+    this.saltReady ??= readHoneytokenSalt(this.deps.vault)
+      .then((salt) => salt ?? createHoneytokenSalt(this.deps.vault))
+      .finally(() => {
+        this.saltReady = undefined;
+      });
+    this.salt = await this.saltReady;
     return this.salt;
   }
 

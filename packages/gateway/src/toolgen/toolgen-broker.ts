@@ -241,7 +241,7 @@ export class ToolgenBroker {
       requestMethod: "redacted",
       requestBytes: 0,
     });
-    throw new ToolgenError("ERR_HONEYTOKEN_BLOCKED", "the request was refused");
+    throw new ToolgenError("ERR_CONTENT_REFUSED", "the request was refused");
   }
 
   async handleFetch(toolId: string, params: unknown): Promise<BrokeredFetchResponse> {

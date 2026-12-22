@@ -1,4 +1,5 @@
 // packages/gateway/src/share/share-forward.ts
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import type { ShareFile } from "./share-format.ts";
 import { verifyShareBytes } from "./share-format.ts";
 import { appendForwardingHop } from "./share-forwarding.ts";
@@ -48,6 +49,7 @@ export async function forwardShare(
 ): Promise<ForwardOutcome> {
   const share = deps.loadShare(req.contentHash);
   if (share === undefined) return { status: "rejected" };
+  if (caughtHoneytoken(share, "share", "share.forward")) return { status: "rejected" }; // I69
 
   const preview = {
     contentHash: share.contentHash,

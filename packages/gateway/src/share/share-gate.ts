@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   buildShareFile,
@@ -87,7 +88,10 @@ export async function createShare(
     bodyExtras = { turns: r.turns ?? [], toolCalls: r.toolCalls ?? [] };
   }
 
-  const approved = await deps.requestApproval(previewPayload, applied);
+  // I69: refused before the owner is shown it; the audit row below keeps no content.
+  const approved =
+    !caughtHoneytoken(previewPayload, "share", "share.publish") &&
+    (await deps.requestApproval(previewPayload, applied));
   if (!approved) {
     deps.recordAudit({
       actionType: "share.publish",
