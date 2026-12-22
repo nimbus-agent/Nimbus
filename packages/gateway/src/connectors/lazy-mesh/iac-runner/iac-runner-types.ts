@@ -80,8 +80,8 @@ export interface IacHost {
   ): { readonly stagingDir: string; readonly approvedRoot: string } | undefined;
   /** The API server `host:port` the owner approved for exactly this (context, namespace), or `undefined`. */
   k8sServerFor?(context: string, namespace: string): string | undefined;
-  /** What the approval says about the run's AWS credential (I68), or nothing. */
-  awsCredentialNote?(): string | undefined;
+  /** What the approval says about the AWS credential its Terraform plan, or change set (no directory), was given (I68). */
+  awsCredentialNote?(workdir?: string): string | undefined;
   /** Phase 8 S5b: the owner's cost history for a plan's resources (`withCostReaders`), or none. */
   costContext?(resources: readonly PlanResource[]): string | undefined;
   /** Phase 8 S5c: a sandboxed Infracost estimate of the verified plan JSON (`withCostReaders`). */
@@ -96,6 +96,8 @@ export interface Run {
   readonly workdir: string;
   readonly stagingDir: string;
   readonly approvedRunDirs: Set<string>;
+  /** Whether its plan child was given an AWS credential. */
+  planGotAws?: boolean;
   released: boolean;
   live: number;
 }

@@ -14,6 +14,7 @@ import {
   type IacRunnerDeps,
 } from "../connectors/lazy-mesh/iac-runner.ts";
 import { setupIacRunnerTests } from "../connectors/lazy-mesh/testing/iac-runner.test-helpers.ts";
+import { dbExec } from "../db/write.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import type { SpawnCaptureOptions, SpawnCaptureResult } from "../platform/spawn-capture.ts";
 import { createMockVault } from "../vault/mock.ts";
@@ -236,7 +237,7 @@ describe("I68 - an infrastructure child gets a temporary AWS credential, never t
 
   test("a request that cannot be ledgered is not made", async () => {
     const { r, children } = make();
-    db.run("DROP TABLE egress_ledger");
+    dbExec(db, "DROP TABLE egress_ledger");
     asked = [];
     await expect(r.execute("iac_cloudformation_stack_get", cfnRead)).rejects.toThrow();
     expect(asked).toEqual([]);
@@ -310,6 +311,26 @@ describe("I68 - an infrastructure child gets a temporary AWS credential, never t
     expect(asked).toEqual([]);
     expect(r.awsCredentialNote()).toBeUndefined();
     expect(make().r.awsCredentialNote()).toBe(`temporary, from role ${ROLE}`);
+  });
+
+  test("the approval describes the credential the plan was given, though the grant is gone by then", async () => {
+    let grants = GRANTED;
+    const { r } = make({ over: { grants: () => grants } });
+    const run = await T.openRun(r);
+    const { workingDirectory } = T.PLAN_INPUT;
+    expect(r.awsCredentialNote(workingDirectory)).toBeUndefined();
+    await r.execute("iac_terraform_plan", T.PLAN_INPUT).catch(() => undefined);
+    grants = { ...GRANTED, clouds: [] };
+    expect(r.awsCredentialNote(workingDirectory)).toBe(`temporary, from role ${ROLE}`);
+    run.release();
+  });
+
+  test("a plan that was given no AWS credential claims none", async () => {
+    const { r } = make({ over: { grants: () => ({ ...GRANTED, clouds: [] }) } });
+    const run = await T.openRun(r);
+    await r.execute("iac_terraform_plan", T.PLAN_INPUT).catch(() => undefined);
+    expect(r.awsCredentialNote(T.PLAN_INPUT.workingDirectory)).toBeUndefined();
+    run.release();
   });
 
   test("every AWS tool's session outlives its run and fits AWS's one-hour limit", () => {

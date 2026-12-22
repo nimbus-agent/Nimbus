@@ -599,8 +599,7 @@ export class IacRunner implements IacHost {
     args: Record<string, unknown>,
     budget: number,
   ): Promise<unknown> {
-    // Defence in depth: the workdir is re-checked against a FRESH read of the owner's grants for
-    // every child, and must belong to a run the preflight opened.
+    // Defence in depth: every child's workdir is re-checked against a FRESH read of the grants, and is in an open run.
     const gated = gateWorkdirChecked(
       args["workingDirectory"],
       this.deps.grants(),
@@ -633,6 +632,7 @@ export class IacRunner implements IacHost {
         const call = { toolId, budgetMs: budget };
         cloudEnv = await loadIacCloudEnv(this.deps.vault, this.aws, this.deps.grants(), call);
       }
+      if (kind === "plan") run.planGotAws = cloudEnv.env["AWS_ACCESS_KEY_ID"] !== undefined;
       profile = this.terraformProfile(
         kind,
         run,
@@ -650,8 +650,7 @@ export class IacRunner implements IacHost {
       kind === "apply"
         ? `timed out after ${String(Math.round(budget / 60_000))} minutes; the infrastructure may be partly changed; check the Terraform state`
         : "iac: the call exceeded its time limit";
-    // The run stays alive until the child has actually exited (onExited), whatever the call did.
-    // A plan writes the file the gateway will move, hash and show: its process must be gone first.
+    // The run lives until the child has exited (onExited); a plan's must be gone before its file is moved and hashed.
     return this.spawnAndCall(profile, cloudEnv, { toolId, args, budget, timeoutText }, onExited, {
       awaitExit: kind === "plan" || kind === "init",
       workdir,
@@ -859,8 +858,9 @@ export class IacRunner implements IacHost {
       : findIacBinary(name);
   }
 
-  awsCredentialNote(): string | undefined {
-    return this.aws.note();
+  awsCredentialNote(workdir?: string): string | undefined {
+    const gotAws = workdir === undefined || this.runs.get(workdir)?.planGotAws === true;
+    return gotAws ? this.aws.note() : undefined;
   }
 }
 

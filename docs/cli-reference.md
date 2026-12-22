@@ -3187,6 +3187,14 @@ own_domains = ["acme.io", "acme.dev"]
 
 `own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner on their own domain (a work or custom domain) should set `own_domains`. An owner whose only mailbox is a personal Outlook address (outlook.com, hotmail.com, live.com) cannot name that domain, and slice 1 has no way to name a single own address: their own Outlook mail stays marked as a customer's (over-marking, not a leak). `own_domains = []` names none. An edit applies at the next gateway start; the start does not re-fingerprint the mail already indexed, so run `nimbus guard rebuild` after it.
 
+#### Mail that sends customer data to someone else
+
+A mail send or draft that goes through Nimbus (Gmail, Outlook, Fastmail, IMAP, Proton Mail, iCloud Mail and the generic `email.send`) is checked before you are asked to approve it: every text in it. If it holds customer data the guard knows, and any recipient (Cc and Bcc included) is not in the record that data came from, the approval lists the records it came from (service and title, never the matched value), and you approve by typing `send customer data`. A standing rule or a delegate cannot approve it, so an unattended workflow stops there, and a chat channel that cannot take typed text refuses it.
+
+A reply to a customer that quotes only their own records is an ordinary approval, and a plain recipient address alone never asks. A recipient Nimbus cannot read as an address is treated as not in any record, and a customer's address inside such a field, such as in a quoted name, asks too. While the fingerprints are out of date, or if the check fails, every such mail asks for the typed text and says it was not checked. The audit row records `guard_matches`: the count, or `unchecked`. Other mail is approved as before.
+
+Not checked: sending an existing Gmail draft (Nimbus sees only its id; the draft was checked if Nimbus created it), attachments, paraphrased text, and mail sent outside Nimbus. A record that holds two customers' addresses may go to either without the typed text.
+
 ### `nimbus panic`
 
 The emergency revoke, for when you think someone copied data off this machine. One gateway operation closes every door Nimbus controls, in a fixed order, and audits each step. It assumes the worst; it does not try to work out what was taken.
@@ -4762,7 +4770,7 @@ aws_role_arn = "arn:aws:iam::123456789012:role/NimbusDeploy"
 - **Set it up in AWS.** Give the role the permissions your infrastructure code needs, and a trust policy that lets the stored user call `sts:AssumeRole`. Then cut the stored user down to `sts:AssumeRole` on that one role: until you do, the stored key can still do everything it could before. The `aws` connector and the cost syncs keep using the stored credential, so give them a separate profile or leave the user the read access they need.
 - **You also need** the `aws` command line tool and a region of the role's own partition (`nimbus vault set aws.default_region`).
 - **There is no fallback.** If the setting is not one valid role ARN, or AWS refuses, does not answer or returns something unusable, the run is refused. The stored key is never used in its place. AWS's own error text is not shown; the message says what to check.
-- **Limits.** AWS cannot take a session back early, so one that leaked would work until it expires (at most an hour). A named `profile` inside a Terraform `provider "aws"` block does not work, because the run cannot read your AWS config files; use the provider's `assume_role` block for a second role. Azure and Google Cloud runs still get the stored credential.
+- **Limits.** Nimbus does not end a session early, so one that leaked would work until it expires (at most an hour). To cut it off sooner, use "Revoke active sessions" on the role in the AWS console; that ends every session of the role issued until then. A named `profile` inside a Terraform `provider "aws"` block does not work, because the run cannot read your AWS config files; use the provider's `assume_role` block for a second role. Azure and Google Cloud runs still get the stored credential.
 
 **From HashiCorp Vault instead.** If you already run HashiCorp Vault with its AWS secrets engine, the gateway can ask it for each run's credential, and you need no AWS key in Nimbus at all. Set this in place of `aws_role_arn`, and restart the gateway:
 

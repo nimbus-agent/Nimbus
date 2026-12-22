@@ -26,9 +26,18 @@ const OFF: IacAwsSource = Object.freeze({ kind: "off" });
 const INVALID: IacAwsSource = Object.freeze({ kind: "invalid" });
 const KEYS = ["aws_role_arn", "aws_vault_path", "vault_addr", "vault_namespace"] as const;
 const MENTIONS_KEY = /\b(?:aws_role_arn|aws_vault_path|vault_addr|vault_namespace)\b/;
-/** IAM's own rules: a path of printable segments (512 at most) and a name of up to 64 characters. */
+/** IAM's own rules: a path of printable ASCII, 512 characters with both slashes, and a name of up to 64. */
 const ROLE_ARN =
-  /^arn:(?:aws|aws-cn|aws-us-gov):iam::\d{12}:role\/(?:[\w+=,.@-]+\/)*[\w+=,.@-]{1,64}$/;
+  /^arn:(?:aws|aws-cn|aws-us-gov):iam::\d{12}:role\/(?:[\x21-\x7e]{1,510}\/)?[\w+=,.@-]{1,64}$/;
+const UNICODE_ESCAPE = /\\(?:u([\dA-Fa-f]{4})|U([\dA-Fa-f]{8})|x([\dA-Fa-f]{2}))/g;
+
+/** The line as TOML reads it: a quoted key may spell any letter as an escape. */
+function unescaped(text: string): string {
+  return text.replace(UNICODE_ESCAPE, (all, a?: string, b?: string, c?: string) => {
+    const code = Number.parseInt(a ?? b ?? c ?? "", 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
 /** Segments that start with a letter, digit or underscore: no `..`, no empty one, nothing a command reads as a flag. */
 const SEGMENTS = /^\w[\w.-]*(?:\/\w[\w.-]*)*$/;
 const AWS_ENGINE_PATH = /\/(?:creds|sts)\/[^/]+$/;
@@ -54,7 +63,7 @@ function sourceOf(values: ReadonlyMap<string, string>): IacAwsSource {
   if (values.size === 0) return OFF;
   const arn = values.get("aws_role_arn");
   if (arn !== undefined) {
-    const ok = values.size === 1 && arn.length <= 600 && ROLE_ARN.test(arn);
+    const ok = values.size === 1 && ROLE_ARN.test(arn);
     return ok ? Object.freeze({ kind: "role", arn }) : INVALID;
   }
   const path = values.get("aws_vault_path") ?? "";
@@ -67,7 +76,7 @@ function sourceOf(values: ReadonlyMap<string, string>): IacAwsSource {
 
 /**
  * One file's setting. A key anywhere but in one well-formed entry of an exact `[iac]` table (the dotted form, an
- * inline table, a header this line parser does not know, a repeat) is `invalid`, so no spelling is read as "not set".
+ * inline table, an escaped letter, a header this line parser does not know, a repeat) is `invalid`, so no spelling is read as "not set".
  */
 export function parseIacAwsSource(source: string): IacAwsSource {
   const values = new Map<string, string>();
@@ -75,7 +84,7 @@ export function parseIacAwsSource(source: string): IacAwsSource {
   for (const line of source.split(/\r?\n/)) {
     const text = stripComment(line).trim();
     if (isTableHeader(text)) inIac = text === "[iac]";
-    if (!MENTIONS_KEY.test(text)) continue;
+    if (!MENTIONS_KEY.test(unescaped(text))) continue;
     const kv = splitKeyValue(text);
     const key = KEYS.find((k) => k === kv?.key);
     const value = kv === undefined || !inIac ? undefined : parseString(kv.valRaw);

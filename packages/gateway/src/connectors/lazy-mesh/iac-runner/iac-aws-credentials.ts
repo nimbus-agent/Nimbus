@@ -110,10 +110,12 @@ export class IacAwsCredentials {
     return { env, release: nothingToRelease };
   }
 
-  /** What an approval says about the credential of the run it approves; `undefined` when it carries no temporary one. */
+  /**
+   * What an approval says about the AWS credential its prepared child was given; `undefined` when that is the stored
+   * one. The caller knows whether one was given: the grants of this moment do not say, the owner can change them.
+   */
   note(): string | undefined {
     const { source } = this;
-    if (!this.deps.grants().clouds.includes("aws")) return undefined;
     if (source.kind === "role") return `temporary, from role ${source.arn}`;
     if (source.kind !== "vault") return undefined;
     const note = `temporary, from HashiCorp Vault ${source.path} at ${new URL(source.addr).host}`;
