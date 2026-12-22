@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797930987884,
+  "lastUpdate": 1797931651495,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0ff2f1ad6347ef924d87d58b08e4d441ba3b8e1c",
-          "message": "docs: an Authors section, and Phase 9.5 and S3 complete (#1882)\n\nPhase 9.5 project 7, author onboarding, PR 4 of 4, and the last PR of\nPhase 9.5. It adds an **Authors** section to the docs site, and it marks\nproject 7, Phase 9.5 and Spine S3 complete.\n\n## The Authors section (owner ruling R4)\n\nSeven Starlight pages under `packages/docs/src/content/docs/authors/`,\nin a new sidebar group between User Guide and Reference:\n- Overview\n- Start: `scaffold extension`, `--from-openapi`, `extension clone`\n- Build and test\n- Evals\n- Sign and publish\n- Funding and license\n- Verified publishers\n\nEach page is a short guide that ends with absolute links into\n`docs/cli-reference.md`, which stays the reference. Each page also\nstates its bounds:\n- clone copies built `dist/`, not source;\n- the OpenAPI fetch happens in the CLI, outside the egress ledger;\n- no live registry publishes scores yet.\n\nThe verified-publishers page describes the trust-feed mechanism as\ndocumented: a `publishers/<id>.json` file, written with `nimbus trust\nmaintain verify-publisher`, signed by the `trust-sign` workflow. It\ninvents no criteria, fees or promises. The grant program, a registry web\npage and a desktop tile are not claimed.\n\nThe author walkthrough links the section and corrects a stale line:\nmodel access shipped on 2026-10-17 as `nimbus extension approve <id>\n--model`.\n\n## The close-out\n\n- **Project 7:** ✅ 2026-11-04 in 4 PRs:\n  - #1878: funding, license and `extension sponsor`;\n  - #1880: `extension clone`;\n  - #1881: the OpenAPI scaffold;\n  - this PR.\n- **Phase 9.5:** ✅, all seven projects.\n- **Spine S3 (Open Surface):** ✅, 2026-10-11 to 2026-11-04. Its record\nis moved to Shipped with what it delivered, invariants I28 and I43 to\nI52, and what stays open.\n- **Next:** **S4 — Autonomous Agent** is named next and is not started.\nOpening it is the owner's call.\n- **Unticked Phase 9.5 rows, every one reconciled:**\n- **Ticked, with what shipped:** Bring your own registry, rewritten to\n`nimbus registry add`; Starter packs; `extension search`/`info`;\nprovenance at its stated scope; and the Extension Author Hub, now the\n`/authors/` section.\n- **Re-homed to Carried into S4, with deferral reasons kept:** the\nMarketplace page and desktop tile, ratings, install counts, and offline\nprovenance checking.\n  - **Moved to a new Owner's open items list:**\n- the owner's non-buildable items: `registry.nimbus-agent.dev` hosting,\nVerified Publisher pricing and KYC, the grant program, the 30-extension\n/ 5-publisher bar, and the liveness setup;\n    - the acceptance criteria that are still open.\n- **Score-drop acceptance criterion:** marked met 2026-11-01.\n`registry-acceptance.e2e.test.ts` asserts its exact text.\n- **Other files updated:** the status in `docs/roadmap.md` (Contents,\nStatus Overview, the spine table, Current build slot, `## Active`), the\nCHANGELOG, the CLAUDE.md and GEMINI.md status paragraph (identical in\nboth), the `nimbus-architecture` skill, `docs/README.md` and\n`docs/architecture.md`.\n\n## Verification\n\n- **Docs site:** the build passes, its links validator reports \"All\ninternal links are valid\", and 62 pages are built.\n- **Gates:** `audit:status-drift`, `audit:doc-refs` (1870 refs),\n`lint:markdown` (0 issues), `preflight:fast` and `typecheck:tests` (0\nnew) all pass. The CLAUDE.md and GEMINI.md status paragraphs are\nidentical.\n- **Reviews:**\n- Antigravity reviewed the plan and applied 5 of 6 findings. The sixth,\nthat I50 was not part of S3, was rejected: I50 shipped on 2026-10-31.\n- The Authors pages had a review and one fix round. It corrected the\nreinstall advice, the service-id rule, the verified-publisher mechanism\nand an example registry shown without a label.\n- The final review checked every tick against the code and the\nCHANGELOG, plus every anchor. Its one Important finding, a line still\ncalling S3 active, is fixed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Added a new extension-authoring guide collection covering how to\nstart, build, test, evaluate, sign, publish, and maintain extensions.\n* Added guidance on funding and licensing details, verified publishers,\napproval, and sandboxing.\n* Updated the author walkthrough with current approval and local testing\ninstructions.\n* Updated roadmap and delivery records to reflect completion of Spine S3\nand identify the next stage as not yet started.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T14:42:45Z",
-          "tree_id": "56dc2e6daaffb77fa867dc4ba0260cca0dfb6163",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0ff2f1ad6347ef924d87d58b08e4d441ba3b8e1c"
-        },
-        "date": 1793803742046,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.3358768000002,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 184.22094364999938,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 219.9395583999998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "71668b6ee5ab4397f3b49b8876680fe7b615ecb5",
+          "message": "feat(gateway): pre-review a local branch before its pull request is indexed (#2494)\n\n## Why\n\nThe editor's *Pre-review* works only once the branch's pull request is\nopen and synced. That is late: the brief is most useful before the PR is\nopened. This was an extension roadmap ask (\"Pre-review before the pull\nrequest is indexed\").\n\n## What\n\n`prreview.run` now takes exactly one of `{ url }` (unchanged) or `{\ndraft }`. A `draft` (`prreview/prreview-draft.ts`) is a local branch:\n\n| Field | Rule |\n|---|---|\n| `service` | `github`, `gitlab` or `bitbucket` |\n| `repo` | the forge's `owner/name`, as the index stores it |\n| `files` | 1 to 300 repo-relative, `/`-separated paths; no `.`, `..` or\nempty segment; no backslash; no control, format or line-separator\ncharacter; 131,072 characters in all. Deduplicated and sorted by code\nunit |\n| `additions`, `deletions` | optional; both or neither; their sum must\nbe a safe integer |\n| `title` | optional; one line of at most 300 characters; trimmed;\ndefaults to *Your branch* |\n\nUnknown keys are refused, and `url` with `draft` is refused.\n\n**The brief.**\n- It is built by the same lanes, `briefFrom`, which is split out of\n`buildPrereviewBrief`.\n- The target has `itemId: \"\"`, no number, URL or state, `apiFileCount:\nnull` and `draft: true`.\n- The file list counts as complete.\n- A gap says the brief is about the local branch, and the render says\n*Your branch* where it would say *this pull request*.\n- A repository with no pull request indexed at all is refused with\n`-32602` and `data.code` `ERR_PREREVIEW_REPO_NOT_INDEXED`.\n`PrereviewRpcError` and the dispatcher now forward `rpcData`.\n- A repository with no merged history gets the empty brief that an\nindexed PR would get.\n\n**The repository's spellings (both forms).** A targeted fetch stores\n`metadata.repo` as the URL was written, and a sync stores it as the\nforge spells it, so one repository could be split across spellings.\n`repoSpellings` reads every stored spelling, ASCII case-insensitively,\nguarded by `json_valid`. History and the review lane match them with `IN\n(...)`, which keeps the column bare for `idx_item_ref_*`.\n\n**Security.**\n- The gate is unchanged: owner read kinds are checked first (I63), the\nnamespace is LAN-forbidden (I5) and off the Tauri allowlist (I7).\n- A draft can learn nothing that an owner surface cannot already read\nthrough `items.reviews` and `index.queryItems`.\n- `POST /v1/prereview` stays URL-only.\n- The review lane still quotes only the owner's reviews, and nothing\nwhen the owner is unresolved; this is pinned for drafts too.\n\n**Docs:** `architecture.md`, both forms, and a corrected owner-kinds\nlist (`editor` was missing).\n\n## Design review\n\nThe design was reviewed by Antigravity before implementation. Findings\nit raised that were adopted:\n- a 300-file cap instead of 3,000, since the inbound frame is 1 MiB and\nthe reply echoes the files;\n- forwarding `rpcData`;\n- case-split history;\n- refusing only when the repo has no PR at all;\n- draft wording in the co-change line and the size gap;\n- tighter validation.\n\nLeft to the editor:\n- renamed files, sending both paths with `--no-renames`;\n- binary numstat;\n- an empty branch;\n- not sending a draft for an already-merged branch.\n\n## Tests\n\n- **`prreview/prreview-draft.test.ts`:**\n  - 34 refused shapes;\n  - the same co-change as the indexed PR with the same files;\n- case-insensitive repos, and split spellings as one history (also in\nthe URL form);\n  - the owner-only review lane;\n  - the refusal code;\n  - open-only history;\n  - the service boundary;\n  - size;\n  - the gap and render wording.\n- **`ipc/prreview-rpc.test.ts`:** the draft brief, exactly one of the\ntwo, `data.code`, and the gate before any query.\n- **`ops-rpcs.test.ts`:** `data` reaches `RpcMethodError`. Verified\nfailing without the forwarding.\n\nLocal runs:\n- `src/ipc`, `src/security-invariants`, `src/prreview` and `src/agents`:\n8,560 pass.\n- Typecheck, lint, file-size and status-drift: clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T09:08:04Z",
+          "tree_id": "204b47f6d102058811ad321635779ba005e77631",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/71668b6ee5ab4397f3b49b8876680fe7b615ecb5"
+        },
+        "date": 1797931645040,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 289.06867949999724,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 288.9612695499982,
             "unit": "ms"
           }
         ]
