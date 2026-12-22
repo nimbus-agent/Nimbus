@@ -4462,6 +4462,7 @@ nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 | `vantage` | `vantage.api_token` (required; a Read-scope token is enough for the sync and the reads, and the budget writes need the Write scope), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
 | `opencost` | `opencost.url` (required), `opencost.token`, `opencost.cluster`, `opencost.aggregate` (optional; see `[finops]`) |
 | `kubecost` | `kubecost.url` (required), `kubecost.token`, `kubecost.cluster`, `kubecost.aggregate` (optional; see `[finops]`) |
+| `cloudzero` | `cloudzero.api_key` (required; give the key only the scopes of the tools you use), `cloudzero.test_key` (optional: runs the view, budget and insight requests in CloudZero's test mode) |
 | `vercel` | `vercel.token`, `vercel.team_id` |
 | `netlify` | `netlify.token` |
 | `stripe` | `stripe.api_key` |
