@@ -216,7 +216,7 @@ function regraphSlice(
  * that reviewer touched. A regraph pass is still safe for `reviewed`: each
  * review row re-emits its own edge idempotently via `upsertGraphRelation`'s
  * `ON CONFLICT`, it just never subtracts one that a deleted-upstream review
- * left behind. See `graph-populator.ts`'s `CROSS_ITEM_RELATION_TYPES` comment.
+ * left behind. See `graph-populator/relations.ts`'s `CROSS_ITEM_RELATION_TYPES` comment.
  *
  * A row whose sync throws is skipped (not fatal to the pass) and counted in
  * `skipped`; `graphed` counts only items that actually produced graph writes.

@@ -1,9 +1,11 @@
+import type { Database } from "bun:sqlite";
 import type { PeerFanoutDeps } from "../../federation/peer-fanout.ts";
 import type { KnownNamespaceStore } from "../../index/known-namespace-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { sendFederatedOverWire } from "../../ipc/lan-client.ts";
 import type { BoxKeypair } from "../../ipc/lan-crypto.ts";
 import type { GapNote } from "./findings.ts";
+import type { SynthesisRunner } from "./synthesis-llm.ts";
 
 /** Common federation context shared by the cross-colleague agents (ghost / conflicts / huddle). */
 export type FanoutCtx = {
@@ -11,7 +13,16 @@ export type FanoutCtx = {
   selfIdentity: BoxKeypair;
   store: KnownNamespaceStore;
   sendOverWire?: typeof sendFederatedOverWire;
+  /** Injectable clock for deterministic window tests; production omits it (defaults Date.now). */
   now?: () => number;
+};
+
+/** What a federated agent is handed: the fan-out dependencies and the brief's own seams. */
+export type FederatedAgentContext = FanoutCtx & {
+  db: Database;
+  runner?: SynthesisRunner;
+  notify: (method: string, params: unknown) => void;
+  sessionId: string;
 };
 
 /**

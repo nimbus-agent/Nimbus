@@ -1,9 +1,6 @@
-import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 import {
   DRY_RUN_LABEL,
-  type DryRunKind,
-  type DryRunPrediction,
   dryRunKindOf,
   predictOutcome,
 } from "../connectors/connector-writes/dry-run-predict.ts";
@@ -23,21 +20,17 @@ import type { CaptureVet } from "../engine/before-state-vet.ts";
 import type { BeforeOnlyOutcome } from "../engine/executor.ts";
 import { ENGINE_PROPOSAL_ID_RE } from "../engine/incident-link.ts";
 import { serviceOf } from "../engine/service-of.ts";
-import type { ActionResult, EngineProposalBlast, PlannedAction } from "../engine/types.ts";
-import { resolveIncidentRef } from "./incident-id.ts";
+import type { EngineProposalBlast, PlannedAction } from "../engine/types.ts";
+import { failText } from "./failure-text.ts";
 import { mintIncidentLink } from "./incident-link-mint.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
-import { getById } from "./incident-store.ts";
 import { blastForPrompt } from "./proposal-blast.ts";
 import {
   claimProposal,
   claimUndo,
-  finishProposal,
   finishUndo,
   getProposal,
-  getProposalByAction,
   isAdvisory,
-  listProposals,
   type ProposalDraft,
   type ProposalRow,
   setAdvisory,
@@ -49,16 +42,19 @@ import {
   deriveProposals,
   type ProposalEvidence,
   proposalIdFor,
-  type ServiceBindings,
 } from "./proposals.ts";
+import type { RemediateOutcome, TopProposal, UndoOutcome } from "./proposals-preview.ts";
+import { createProposalListing, requireRecord } from "./remediation/listing.ts";
 import {
-  type ProposalsPreviewOf,
-  type ProposalsResultOf,
-  type RemediateOutcome,
-  splitPreview,
-  type TopProposal,
-  type UndoOutcome,
-} from "./proposals-preview.ts";
+  notReversibleText,
+  parseEvidence,
+  recordRun,
+  recordRunFailure,
+  requireStoredAction,
+  settleUndo,
+  undoRefusal,
+} from "./remediation/outcomes.ts";
+import type { DryRunOutcome, ProposalView, RemediationDeps } from "./remediation/types.ts";
 import {
   assertDryRunnable,
   claimRefusal,
@@ -83,119 +79,25 @@ import {
  * is handed is built by `engine/run-ask.ts` `buildRemediationExecutor`.
  */
 
-export { RemediationError } from "./remediation-guards.ts";
-
-/** What the engine needs of an executor: one call. Production: the remediation `ToolExecutor`. */
-export type ExecutorLike = {
-  execute(action: PlannedAction): Promise<ActionResult>;
-  /** The row's before-state reads only, never the write (Phase 17 dry run); absent: no dry run. */
-  readBeforeOnly?(action: PlannedAction): Promise<BeforeOnlyOutcome>;
-};
-
-export type MakeExecutor = (opts: {
-  readonly clientId: string;
-  /** Told what a reversible row's reader captured, with the action it ran for. */
-  readonly onCaptured: (action: PlannedAction, captured: Readonly<Record<string, string>>) => void;
-  /** Told when an approval was refused because it did not come from a person. */
-  readonly onNonHuman: () => void;
-  /** An undo of a conditionally reversible row: may refuse the write from its FRESH capture, before any prompt. */
-  readonly vetCapture?: CaptureVet;
-  /** Phase 17: build it for a dry run (it may then run `readBeforeOnly`); absent for every real run. */
-  readonly dryRun?: boolean;
-}) => ExecutorLike;
-
-export type RemediationDeps = {
-  readonly db: Database;
-  readonly makeExecutor: MakeExecutor;
-  /** The record's service configuration, read fresh per call. */
-  readonly bindingsFor: (service: string | null) => ServiceBindings | undefined;
-  /** Every configured service's declared `depends_on`, read fresh per call. */
-  readonly dependsOn: () => ReadonlyMap<string, readonly string[]>;
-  readonly now?: () => number;
-  /**
-   * Whether an executor can be built now (a demo gateway, or one not yet wired, cannot). Checked right after
-   * the advisory switch and before any claim; absent means ready. Listing and the advisory switch need none.
-   */
-  readonly ready?: () => boolean;
-  /** Test seam: the row table (production: the connector write table). */
-  readonly rows?: readonly ConnectorWriteRow[];
-  /** Test seam: the action id mint. */
-  readonly newActionId?: () => string;
-};
-
-export type ProposalView = {
-  readonly id: string;
-  readonly kind: string;
-  readonly toolId: string;
-  readonly input: unknown;
-  readonly evidence: ProposalEvidence | null;
-  readonly confidence: number | null;
-  readonly reversibility: string;
-  /** The condition a conditionally reversible row's undo rests on (listings never show plain "reversible" for it). */
-  readonly reversibleIf?: string;
-  /** The declared reason when irreversible (shown before anything else). */
-  readonly irreversibleReason: string | null;
-  readonly status: string;
-  readonly createdAtMs: number;
-  readonly expiresAtMs: number;
-  readonly actionId: string | null;
-  readonly undoStatus: string | null;
-  readonly undoable: boolean;
-  /** What `--dry-run` can do for this proposal's tool (Phase 17). */
-  readonly dryRun: DryRunKind;
-};
-
-/** A dry run's result (Phase 17): the live read and the outcome predicted from it. Nothing was run. */
-export type DryRunOutcome = {
-  readonly proposalId: string;
-  readonly toolId: string;
-  readonly before: BeforeOnlyOutcome;
-  readonly prediction: DryRunPrediction;
-  readonly label: string;
-};
-
-export type ProposalsResult = ProposalsResultOf<ProposalView>;
-export type ProposalsPreviewResult = ProposalsPreviewOf<ProposalView>;
+export { blastForPrompt } from "./proposal-blast.ts";
+/** The advisory switch, exported for IC6's runbook action steps (refused while on). */
+export { isAdvisory } from "./proposal-store.ts";
 export type {
   DerivedProposalView,
   RemediateOutcome,
   TopProposal,
   UndoOutcome,
 } from "./proposals-preview.ts";
-
-const ACTION_ID_RE = /^act_[0-9a-f]{16}$/;
-
-function undoRefusal(message: string): RemediationError {
-  return new RemediationError("ERR_UNDO_REFUSED", message);
-}
-
-function notReversibleText(
-  decl: { readonly class: string; readonly reason?: string } | undefined,
-): string {
-  return decl?.class === "irreversible"
-    ? `irreversible: ${decl.reason}`
-    : "unknown: Nimbus does not know whether this can be undone";
-}
-
-function parseEvidence(json: string): unknown {
-  try {
-    return JSON.parse(json) as unknown;
-  } catch {
-    return null;
-  }
-}
-const FAIL_TEXT_MAX = 200;
-
-function failText(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  // Control characters (C0 and DEL) become spaces, then the text is cut.
-  const flat = Array.from(raw, (c) => (c < " " || c === "\u007f" ? " " : c)).join("");
-  return flat.slice(0, FAIL_TEXT_MAX);
-}
-
-export { blastForPrompt } from "./proposal-blast.ts";
-/** The advisory switch, exported for IC6's runbook action steps (refused while on). */
-export { isAdvisory } from "./proposal-store.ts";
+export type {
+  DryRunOutcome,
+  ExecutorLike,
+  MakeExecutor,
+  ProposalsPreviewResult,
+  ProposalsResult,
+  ProposalView,
+  RemediationDeps,
+} from "./remediation/types.ts";
+export { RemediationError } from "./remediation-guards.ts";
 
 export function createRemediation(deps: RemediationDeps) {
   const { db } = deps;
@@ -214,29 +116,6 @@ export function createRemediation(deps: RemediationDeps) {
         "this gateway cannot run a remediation (a demo gateway, or one still starting)",
       );
     }
-  }
-
-  function requireRecord(ref: string): {
-    recordId: string;
-    version: number;
-    record: IncidentRecordV1;
-  } {
-    const found = resolveIncidentRef(db, ref);
-    if (found.kind !== "record") {
-      throw new RemediationError(
-        "ERR_INCIDENT_NOT_FOUND",
-        "no assembled incident record has that id; run nimbus incident show first",
-      );
-    }
-    const row = getById(db, found.recordId);
-    if (row === null) {
-      throw new RemediationError("ERR_INCIDENT_NOT_FOUND", "the incident record is gone");
-    }
-    return {
-      recordId: row.id,
-      version: row.version,
-      record: JSON.parse(row.record_json) as IncidentRecordV1,
-    };
   }
 
   function deriveFor(rec: { recordId: string; record: IncidentRecordV1 }) {
@@ -280,52 +159,7 @@ export function createRemediation(deps: RemediationDeps) {
     };
   }
 
-  /**
-   * Derive, store and return every stored proposal of the record. The owner's terminal listing revives
-   * (`revive` true, the default); the desktop's read (IC10b) passes false, so a renderer read never returns a
-   * denied, expired, superseded or failed proposal to `proposed` and never renews a TTL.
-   */
-  function proposals(ref: string, opts: { readonly revive?: boolean } = {}): ProposalsResult {
-    return listAndStore(ref, opts.revive !== false);
-  }
-
-  /**
-   * `incident.proposals { store: false }`: derive and list, storing nothing. The stored proposals as they
-   * are (a lapsed `proposed` one reads `expired`) and the derived ones not stored, with the ids storing
-   * them would use; none of those can be remediated until a listing stores it.
-   */
-  function preview(ref: string): ProposalsPreviewResult {
-    const rec = requireRecord(ref);
-    const derived = deriveFor(rec);
-    const split = splitPreview(listProposals(db, rec.recordId).map(view), derived.drafts, now());
-    const head = { recordId: rec.recordId, version: rec.version, advisory: isAdvisory(db) };
-    return { ...head, ...split, unavailable: derived.unavailable };
-  }
-
-  /**
-   * Derive and store. `revive` is true ONLY for the owner's explicit listing (`proposals`): it returns a derived
-   * `expired`, `superseded`, `denied` or `failed` proposal to `proposed` with a fresh TTL. Every other caller
-   * (the push, IC5b) stores new and open proposals and leaves the owner's earlier outcome as it is.
-   */
-  function listAndStore(ref: string, revive: boolean): ProposalsResult {
-    const rec = requireRecord(ref);
-    const derived = deriveFor(rec);
-    syncProposals(db, {
-      recordId: rec.recordId,
-      version: rec.version,
-      drafts: derived.drafts,
-      nowMs: now(),
-      revive,
-      live: [...inFlight],
-    });
-    return {
-      recordId: rec.recordId,
-      version: rec.version,
-      advisory: isAdvisory(db),
-      proposals: listProposals(db, rec.recordId).map(view),
-      unavailable: derived.unavailable,
-    };
-  }
+  const listing = createProposalListing({ db, now, deriveFor, view, inFlight });
 
   /**
    * The proposal a push carries (IC5b, approve-from-push): derive and store WITHOUT reviving (a push is not the
@@ -334,7 +168,7 @@ export function createRemediation(deps: RemediationDeps) {
    * runs nothing: the push stores the id, and only `remediate` can act on it.
    */
   function topProposal(ref: string): TopProposal | null {
-    const listed = listAndStore(ref, false);
+    const listed = listing.listAndStore(ref, false);
     let best: ProposalView | undefined;
     for (const p of listed.proposals) {
       if (p.status !== "proposed") continue;
@@ -410,47 +244,17 @@ export function createRemediation(deps: RemediationDeps) {
         },
       });
       const result = await executor.execute(action);
-      if (result.status === "ok") {
-        const recorded = finishProposal(db, stored.id, "executed", now(), captured);
-        if (!recorded) {
-          // Dispatched, so reported as executed (never failed: that invites a rerun), but unrecorded: no undo here.
-          return {
-            proposalId: stored.id,
-            actionId,
-            status: "executed",
-            reason:
-              "the action ran, but its proposal record had changed meanwhile, so it was not recorded and cannot be undone with nimbus incident undo",
-            nonHuman,
-            undoable: false,
-          };
-        }
-        return {
-          proposalId: stored.id,
-          actionId,
-          status: "executed",
-          nonHuman,
-          undoable: callIsReversible(row, JSON.parse(stored.input_json), captured),
-        };
-      }
-      finishProposal(db, stored.id, "denied", now());
-      return {
-        proposalId: stored.id,
+      return recordRun(db, {
+        stored,
         actionId,
-        status: "denied",
-        reason: failText(result.reason),
+        isReversible: () => callIsReversible(row, JSON.parse(stored.input_json), captured),
+        result,
+        captured,
         nonHuman,
-        undoable: false,
-      };
+        nowMs: now(),
+      });
     } catch (err) {
-      finishProposal(db, stored.id, "failed", now());
-      return {
-        proposalId: stored.id,
-        actionId,
-        status: "failed",
-        reason: failText(err),
-        nonHuman,
-        undoable: false,
-      };
+      return recordRunFailure(db, { stored, actionId, err, nonHuman, nowMs: now() });
     } finally {
       inFlight.delete(stored.id);
     }
@@ -469,7 +273,7 @@ export function createRemediation(deps: RemediationDeps) {
     if (!ENGINE_PROPOSAL_ID_RE.test(p.proposalId)) {
       throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not a proposal id");
     }
-    const rec = requireRecord(p.ref);
+    const rec = requireRecord(db, p.ref);
     const stored0 = getProposal(db, p.proposalId);
     if (stored0?.record_id !== rec.recordId) {
       throw new RemediationError(
@@ -526,7 +330,7 @@ export function createRemediation(deps: RemediationDeps) {
     if (!ENGINE_PROPOSAL_ID_RE.test(p.proposalId)) {
       throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not a proposal id");
     }
-    const rec = requireRecord(p.ref);
+    const rec = requireRecord(db, p.ref);
     const stored = getProposal(db, p.proposalId);
     if (stored?.record_id !== rec.recordId) {
       throw new RemediationError(
@@ -615,27 +419,6 @@ export function createRemediation(deps: RemediationDeps) {
     return { inverseRow, inverseInput };
   }
 
-  /** Records how the inverse ran: an approved success is `undone`, a refusal leaves it retryable. */
-  function settleUndo(actionId: string, result: ActionResult, nonHuman: boolean): UndoOutcome {
-    if (result.status === "ok") {
-      finishUndo(db, actionId, "undone", now());
-      return { actionId, status: "undone", nonHuman };
-    }
-    finishUndo(db, actionId, "retry", now());
-    return { actionId, status: "denied", reason: failText(result.reason), nonHuman };
-  }
-
-  function requireStoredAction(actionId: string): ProposalRow {
-    if (!ACTION_ID_RE.test(actionId)) {
-      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not an action id");
-    }
-    const stored = getProposalByAction(db, actionId);
-    if (stored === null) {
-      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "no action has that id");
-    }
-    return stored;
-  }
-
   async function undo(p: {
     readonly actionId: string;
     readonly clientId: string;
@@ -643,7 +426,7 @@ export function createRemediation(deps: RemediationDeps) {
     // Advisory mode refuses first, before any lookup or claim.
     refuseIfAdvisory("advisory mode is on: nothing is run (nimbus incident advisory off)");
     requireReady();
-    const stored = requireStoredAction(p.actionId);
+    const stored = requireStoredAction(db, p.actionId);
     const { inverseRow, inverseInput } = planUndo(stored);
     if (!claimUndo(db, p.actionId, now())) {
       throw new RemediationError("ERR_PROPOSAL_BUSY", "an undo of that action is already running");
@@ -679,7 +462,7 @@ export function createRemediation(deps: RemediationDeps) {
         finishUndo(db, p.actionId, "retry", now());
         throw undoRefusal(vetoed);
       }
-      return settleUndo(p.actionId, result, nonHuman);
+      return settleUndo(db, p.actionId, result, nonHuman, now());
     } catch (err) {
       if (err instanceof RemediationError) throw err;
       finishUndo(db, p.actionId, "retry", now());
@@ -690,8 +473,8 @@ export function createRemediation(deps: RemediationDeps) {
   }
 
   return {
-    proposals,
-    preview,
+    proposals: listing.proposals,
+    preview: listing.preview,
     topProposal,
     remediate,
     dryRun,

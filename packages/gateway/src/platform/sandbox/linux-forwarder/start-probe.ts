@@ -25,7 +25,7 @@ const START_PROBE_REPLY = new Uint8Array([0x4b]); // "K", which `--connect-probe
 const START_PROBE_ANSWER = "1.1.1.1";
 
 /** Answers the probe's one request with the reply it waits for, with no network at all. */
-function startProbeConnect(): Promise<NetSocketLike> {
+export function startProbeConnect(): Promise<NetSocketLike> {
   let handlers: NetSocketHandlers | null = null;
   return Promise.resolve<NetSocketLike>({
     write(data) {

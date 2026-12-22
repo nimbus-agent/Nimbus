@@ -46,6 +46,14 @@ export function resolveMatchToken(db: Database, fileArg: string): ResolvedToken 
   return { entityId: null, token: base };
 }
 
+/** Whether a peer's item names the token, in its title or its snippet. */
+export function mentionsToken(
+  item: { readonly title: string; readonly snippet: string },
+  token: string,
+): boolean {
+  return item.title.includes(token) || item.snippet.includes(token);
+}
+
 /** Local check: does a symbol whose label contains `token` still exist in the graph? */
 export function symbolExistsLocally(db: Database, token: string): boolean {
   const escaped = escapeLikeWildcards(token);

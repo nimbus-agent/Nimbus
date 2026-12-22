@@ -1,0 +1,61 @@
+import type { Database } from "bun:sqlite";
+import { afterEach, describe, expect, test } from "bun:test";
+import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
+import { resolvePersonForSync } from "./linker.ts";
+import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "./person-id.ts";
+import { getPersonById } from "./person-store.ts";
+import type { PersonSyncHints } from "./person-types.ts";
+
+/** Each account handle, the namespace its person id is derived under, in precedence order. */
+const HANDLES = [
+  ["githubLogin", "github"],
+  ["gitlabLogin", "gitlab"],
+  ["slackHandle", "slack"],
+  ["linearMemberId", "linear"],
+  ["jiraAccountId", "jira"],
+  ["notionUserId", "notion"],
+  ["bitbucketUuid", "bitbucket"],
+  ["microsoftUserId", "microsoft"],
+  ["discordUserId", "discord"],
+] as const;
+
+const dbs: Database[] = [];
+afterEach(() => {
+  for (const d of dbs.splice(0)) d.close();
+});
+function db(): Database {
+  const d = openMigratedMemoryDb();
+  dbs.push(d);
+  return d;
+}
+
+function resolved(d: Database, hints: PersonSyncHints) {
+  const id = resolvePersonForSync(d, hints);
+  return id === null ? null : getPersonById(d, id);
+}
+
+describe("a person known only by an account handle", () => {
+  test.each(HANDLES)("%s alone creates an unlinked row holding only it", (field, source) => {
+    const person = resolved(db(), { [field]: "  ada  " });
+    expect(person?.id).toBe(uuidV5(`${source}:ada`, NIMBUS_PERSON_NAMESPACE_UUID));
+    expect(person?.displayName).toBe("ada");
+    expect(person?.canonicalEmail).toBeNull();
+    expect(person?.linked).toBe(false);
+    expect(person?.metadata).toEqual({});
+    for (const [other] of HANDLES) {
+      expect(person?.[other], other).toBe(other === field ? "ada" : null);
+    }
+  });
+
+  test("the handle listed first wins when two are given, and the other is not stored", () => {
+    for (const [i, [second]] of HANDLES.entries()) {
+      const earlier = HANDLES[i - 1];
+      if (earlier === undefined) continue;
+      const [first, firstSource] = earlier;
+      const person = resolved(db(), { [first]: "a", [second]: "b", displayName: "Ada" });
+      expect(person?.id, first).toBe(uuidV5(`${firstSource}:a`, NIMBUS_PERSON_NAMESPACE_UUID));
+      expect(person?.displayName).toBe("Ada");
+      expect(person?.[second], second).toBeNull();
+    }
+  });
+});
