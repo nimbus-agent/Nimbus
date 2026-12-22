@@ -302,6 +302,12 @@ interface ScanProgressSink {
   readonly report: ((payload: Record<string, unknown>) => void) | undefined;
 }
 
+/** Reports progress each time another `PROGRESS_EVERY` items have been scanned. */
+function reportStep(progress: ScanProgressSink, scanned: number): void {
+  if (scanned % PROGRESS_EVERY !== 0) return;
+  progress.report?.({ scanned, total: progress.total });
+}
+
 /** Runs the patterns over every planned row, starting from `cancelled` and stopping when told to. */
 async function scanRows(
   db: Database,
@@ -328,9 +334,7 @@ async function scanRows(
       out.findings.push(...r.findings);
       out.muted_count += r.muted_count;
       out.items_scanned += r.items_scanned;
-      if (progress.report !== undefined && out.items_scanned % PROGRESS_EVERY === 0) {
-        progress.report({ scanned: out.items_scanned, total: progress.total });
-      }
+      reportStep(progress, out.items_scanned);
       out.cancelled = await pacer.pause();
       if (out.cancelled) break;
     }

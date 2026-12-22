@@ -96,32 +96,38 @@ export async function mergedTeamAudit(
   const namespace = requireString(rec, "namespace");
   const purpose = typeof rec["purpose"] === "string" ? rec["purpose"] : "team-audit";
 
-  const streams: PeerAuditStream[] = [
-    { peerId: "local", entries: exportFederationAudit(ctx.db, { sinceMs }) },
-  ];
+  const local = { peerId: "local", entries: exportFederationAudit(ctx.db, { sinceMs }) };
+  const peers = await peerAuditStreams(ctx, { namespace, purpose, sinceMs });
 
-  // Fan out to paired peers only when the asker-side transport is wired (index + identity).
-  if (ctx.index !== undefined && ctx.selfIdentity !== undefined) {
-    const selfIdentity = ctx.selfIdentity;
-    const exportParams = { namespace, purpose, sinceMs };
-    const index = ctx.index;
-    const fetchSlice = (row: LanPeerRow): Promise<unknown> =>
-      sendToPeer({ row, selfIdentity, index }, "federation.auditExport", exportParams);
-    for (const row of ctx.index.listLanPeers()) {
-      if (row.host_ip === null || row.host_port === null) continue;
-      try {
-        const result = await fetchSlice(row); // NOSONAR S9382: one peer at a time on purpose - the paired-peer count is unbounded, and federation fan-out is otherwise capped (FANOUT_CONCURRENCY, federation/peer-fanout.ts)
-        const entries = extractAuditEntries(result);
-        if (entries !== undefined) {
-          streams.push({ peerId: row.peer_id, entries });
-        }
-      } catch {
-        // Best-effort: unreachable peer / wire error / consent denial → skip this peer.
+  return { entries: mergeTeamAudit([local, ...peers]) };
+}
+
+/**
+ * Each paired peer's audit slice, one peer at a time; a peer that cannot be reached or refuses is
+ * left out. Empty when the asker-side transport is not wired (index + identity).
+ */
+async function peerAuditStreams(
+  ctx: FederationRpcContext,
+  exportParams: Record<string, unknown>,
+): Promise<PeerAuditStream[]> {
+  const { index, selfIdentity } = ctx;
+  if (index === undefined || selfIdentity === undefined) return [];
+  const streams: PeerAuditStream[] = [];
+  const fetchSlice = (row: LanPeerRow): Promise<unknown> =>
+    sendToPeer({ row, selfIdentity, index }, "federation.auditExport", exportParams);
+  for (const row of index.listLanPeers()) {
+    if (row.host_ip === null || row.host_port === null) continue;
+    try {
+      const result = await fetchSlice(row); // NOSONAR S9382: one peer at a time on purpose - the paired-peer count is unbounded, and federation fan-out is otherwise capped (FANOUT_CONCURRENCY, federation/peer-fanout.ts)
+      const entries = extractAuditEntries(result);
+      if (entries !== undefined) {
+        streams.push({ peerId: row.peer_id, entries });
       }
+    } catch {
+      // Best-effort: unreachable peer / wire error / consent denial → skip this peer.
     }
   }
-
-  return { entries: mergeTeamAudit(streams) };
+  return streams;
 }
 
 /**
