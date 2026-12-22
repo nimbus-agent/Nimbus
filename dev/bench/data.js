@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797946409162,
+  "lastUpdate": 1797949920837,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3d9647263e50fe671bd0d99b769b33bee7e6e2e4",
-          "message": "feat(gateway): Wave-2 framework for model connector writes (#1890)\n\nThis is Phase 9.7 Project B, B0a: the framework for model connector\nwrites in Wave 2. No row is turned on. The model is still offered no\nwrite, because no wave-2 row has a preview template yet; B1–B4 add them.\n\n## What it adds\n\n- **Per-service listing and generation.**\n- Each of 14 wave-2 services is listable on its own mesh slot, alongside\nthe 9 phase-3 services.\n- Each service is checked with its own credential predicate,\n`connectors/lazy-mesh/service-credential.ts`. The predicate reads Vault\nkeys and context only, never a token refresh.\n- A configured sibling never stands in for an unconfigured service in a\nshared Google or Microsoft bundle: its generation is `-1` and its\nlisting is `undefined`.\n- The order is unchanged: write rows, then policy, then the service's\nown credential, then that slot only, then the filtered listing.\n- **Re-consent, from the owner's ruling, with schema V84.**\n- The opt-in records exactly the tool ids the enable prompt listed\n(`approved_tool_ids`).\n- The door offers only approved writes, and both the listing and the\nper-call recheck check this.\n  - A pre-V84 opt-in offers nothing until it is re-enabled.\n- `status` shows `offerable` as approved and offerable, plus\n`awaitingApproval`. The CLI line gains `, <n> awaiting approval`. The\nprompt marks each write `(offered to the model)`, `(new: offered after\nyou approve)` or `(not offered yet)`.\n- **The door refuses ChatOps destinations, from the owner's ruling.** It\nrefuses Slack and Teams posts to channels ChatOps binds or notifies,\nusing the live policy.\n- Values are normalised before comparison (`#`, case, percent-encoding,\n`;messageid=`).\n- It fails closed for any destination it cannot prove is a different\nchannel, including Slack names and an unreadable policy.\n- It refuses every model Slack DM while Slack ChatOps is configured,\nbecause the bot's user id is not knowable offline.\n- **The door refuses the knowledge base (I25), from the owner's ruling,\nby exact id.**\n- It refuses Notion writes to the KB database: the ids are\ncanonicalised, and a URL that contains the id is also refused.\n- It refuses Confluence page create, update and comment on the KB\nparent. Ids are compared as strings, and a non-canonical numeric id is\nrefused.\n- **The MCP act door shows the typed preview.**\n- A proposed action for a templated row shows the provenance header,\nthen the gateway-built preview.\n- The proposer's details sit only under `details.proposedBy`, sanitised.\nIts `unverifiedSummary` never overwrites the template summary. The\ndesktop shows it as a distinct \"Unverified agent proposal\" block.\n- With no template, the prompt and details are byte-identical to before.\n- The A2 tripwire is replaced by a positive test on a synthetic\ntemplated row.\n\n## Tests\n\nRed-proofs, each a temporary mutation that was reverted:\n- skipping the per-service credential check fails the sibling-bundle\ntests;\n- dropping the approved filter from the listing fails one test, and\ndropping it from the recheck fails another;\n- removing normalisation fails the Teams spelling tests;\n- dropping the `parentBlockId` check fails three tests;\n- removing the DM branch fails two tests;\n- copying the proposer's summary into `summary` fails the summary test;\n- removing the non-canonical Confluence id check fails its test.\n\nLocal results:\n- `preflight:fast` and `typecheck:tests` (0 new) pass.\n- The scoped gateway suites give 11,645 pass and 0 fail, before the\nfinal round. After it, connectors, engine, ipc and security-invariants\ngive 8,986 pass.\n- The desktop HITL tests give 95 of 95.\n- `bun test packages/cli --parallel` shows only the 11 TUI Yoga failures\nthat were already there.\n\n## Docs\n\n`CLAUDE.md` and `GEMINI.md` (V84, the I53 bullet), the roadmap,\n`architecture.md`, `docs/README.md`, `cli-reference.md`,\n`SECURITY-INVARIANTS.md` (the I53 statement and bounds, and an I28\nact-door note covering what the act door does not refuse), the schema\nreference (V84) and `CHANGELOG.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Connector-write approvals now apply to individually named writes.\nExisting approvals must be renewed, and status displays writes awaiting\napproval.\n* Action approval prompts can show a typed preview and separate proposal\ndetails.\n* **Safeguards**\n* Model writes to configured ChatOps destinations and the tribal\nknowledge base are refused. Services are checked individually for\ncredentials before their tools are listed.\n* No Wave 2 or Wave 3 writes are currently available to the model\nbecause they lack preview templates.\n* **Documentation**\n* Updated product status, setup guidance, architecture, security, and\nschema documentation.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T06:52:26Z",
-          "tree_id": "5de7ce83a4426256127186a57682f26c1859d7ad",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3d9647263e50fe671bd0d99b769b33bee7e6e2e4"
-        },
-        "date": 1793862053098,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 239.9012611999977,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 236.6401775999988,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.17864860000154,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d923c98f112ee3cf4909defefe848c3f1fa120dc",
+          "message": "refactor(gateway): split the large agent, graph, glossary and incident modules by what each part does (#2506)\n\nSplits the 14 gateway files over 500 lines in the agents, graph, glossary, decisions, ownership and incident folders, and merges the copies that had to change together. The briefs, their gaps and the stored rows stay the same.\n\nEach `X.ts` stays where it is and exports what it did before; its parts live in `X/`, so no import outside the folder moves.\n\n| File | Lines before | after |\n| --- | --- | --- |\n| `graph/graph-populator.ts` | 1248 | 119 |\n| `agents/premortem.ts` | 1088 | 297 |\n| `glossary/glossary-store.ts` | 978 | 229 |\n| `agents/why.ts` | 926 | 113 |\n| `index/oncall-handoff-query.ts` | 882 | 184 |\n| `ownership/ownership-pass.ts` | 872 | 252 |\n| `glossary/glossary-extract.ts` | 762 | 95 |\n| `incident/remediation.ts` | 707 | 490 |\n| `agents/_lib/brief-disclosures.ts` | 671 | 40 |\n| `decisions/decision-extract.ts` | 614 | 112 |\n| `agents/expert.ts` | 613 | 182 |\n| `agents/_lib/briefing-queries.ts` | 563 | 19 |\n| `decisions/decision-store.ts` | 535 | 105 |\n| `agents/_lib/oncall-queries.ts` | 525 | 17 |\n\nIn `incident/remediation.ts` the ordered checks of I57 stay whole and in place; only the listing, the outcomes and the types moved out.\n\n**Copies merged**\n\n- Reading a stored JSON object: eleven readers now share `util/json-object.ts`.\n- The account handles of a person: one table drives the identity check, the lookup and the person row, with the ids pinned by a test.\n- The commit and pull request lookups of `why`, the two-sided mapping of a changed file, the federated agent context, the local-only summarise call, and the text of an outward failure.\n- The incident change lane looks a deployment's pull request and CI run up once instead of twice.\n- The set-up of the two HTTP test harnesses.\n\n**Guards that follow the moved code.** The read-only scans of `why`, `expert` and `premortem`, the I57 engine scan, the I29 scan and the `agents/_lib` re-export scan read one file by path, so after the split they would have passed on an empty subject. Each now reads the new folder too, and each was broken once in a moved file to see it fail.\n\n**Checks:** the 39 fast gates of the preflight pass. The whole gateway suite ran on Windows with 45,809 passed, 450 skipped and 13 failed. All 13 pass when run on their own: ten had timed out while other test runs shared the machine, and three (AD5b) had picked up an outdated sandbox helper that an interrupted run left beside `bun.exe`. Every changed source file is at or above the 85% line and 80% branch floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFdKujTc7UCYiHdTZT",
+          "timestamp": "2026-12-22T14:24:54Z",
+          "tree_id": "6d93166724294aca6dd0ff4127439cf5e9f01bd4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d923c98f112ee3cf4909defefe848c3f1fa120dc"
+        },
+        "date": 1797949916321,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.3841760499974,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.4201573000013,
             "unit": "ms"
           }
         ]
