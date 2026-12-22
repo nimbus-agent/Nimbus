@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797949920837,
+  "lastUpdate": 1797952386888,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "23b0fca7e4c9a6e0596b10080727cffb579e262c",
-          "message": "chore: release main (#1885)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.20.0</summary>\n\n##\n[10.20.0](https://github.com/nimbus-agent/Nimbus/compare/v10.19.0...v10.20.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** a typed preview in the approval prompt for connector\nwrites ([#1884](https://github.com/nimbus-agent/Nimbus/issues/1884))\n([535dc80](https://github.com/nimbus-agent/Nimbus/commit/535dc80202a8b3705477fd61cf06c9e276f59404))\n* **gateway:** owner opt-in for model connector writes (nimbus connector\nwrites) ([#1887](https://github.com/nimbus-agent/Nimbus/issues/1887))\n([6b6479f](https://github.com/nimbus-agent/Nimbus/commit/6b6479f5f019b791e38d7871778f48253f658d00))\n* **gateway:** plumbing for the model's connector-write door\n([#1888](https://github.com/nimbus-agent/Nimbus/issues/1888))\n([c2b356f](https://github.com/nimbus-agent/Nimbus/commit/c2b356f7c2753e2b61c6c6428dcf80ebd2005c5f))\n* **gateway:** the model's connector-write door (I53)\n([#1889](https://github.com/nimbus-agent/Nimbus/issues/1889))\n([6afc99a](https://github.com/nimbus-agent/Nimbus/commit/6afc99a3314b6e905bbac6ee2c916a8f97471159))\n* **gateway:** Wave-2 framework for model connector writes\n([#1890](https://github.com/nimbus-agent/Nimbus/issues/1890))\n([3d96472](https://github.com/nimbus-agent/Nimbus/commit/3d9647263e50fe671bd0d99b769b33bee7e6e2e4))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T09:38:43+02:00",
-          "tree_id": "378397b29833467911a100a5147360ea03f9f4fd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/23b0fca7e4c9a6e0596b10080727cffb579e262c"
-        },
-        "date": 1793864702171,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 189.520055150002,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 191.0087971499983,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.4201573000013,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dee728d90c2e56c78baaa8ea7f50cd0698039fc3",
+          "message": "feat(connectors): CloudZero, with its cost, budgets, insights and recommendations and five writes behind your approval (connectors 0.33.0) (#2510)\n\n## Summary\n\nMoves `@nimbus-dev/connectors` to `^0.33.0` and registers its new\n`cloudzero` connector: ten reads (cost, dimensions, views, budgets,\ninsights, Optimize recommendations) and five writes behind your\napproval.\n\n- **Registration:** catalog, secrets (`cloudzero.api_key`, optional\n`cloudzero.test_key`), panic rotation, bundled registry, lazy-mesh spawn\nwith a sandbox limited to `api.cloudzero.com`.\n- **Tools only:** nothing indexes CloudZero (owner ruling). The catalog\nentry keeps the 6-hour interval every FinOps entry needs, with a comment\nthat nothing syncs it.\n- **Budget rows** (`cloudzero_budget_create` / `_update` / `_delete`),\nset up like Vantage and Kubecost: Wave 4 with a typed confirm. Update\nand delete confirm on the whole `budgetId` and are read first by\n`cloudzero_budget_get`. The create confirms on `name`, has no reader and\nis never offered to the model. Delete is irreversible.\n- **Status rows** (`cloudzero_insight_update`,\n`cloudzero_recommendation_update`): Wave 3, offered to the model, read\nfirst by `cloudzero_insight_get` / `cloudzero_recommendation_get`,\nreversible by the same tool with the earlier status.\n- **Executor:** five HITL types (245 in all). Three comments were folded\nso `executor.ts` stays within its size baseline (now 1887).\n- **Docs:** a CloudZero connector page, the CHANGELOG entry and the\nwrite-row counts.\n\nStated bounds: a budget update has no undo when it added a month or\nalert percent the budget did not have, when an old monthly amount is not\na whole number, or when the old values are too many. A recommendation's\n`reason` is not sent again by the undo.\n\n## Test plan\n\n- [x] `bun run preflight:fast` passes\n- [x] `gen:connector-write-manifest` leaves no diff\n- [x] connector-writes 4915 / 0, security-invariants 907 / 0, engine\n2026 / 0, lazy-mesh 1221 / 0\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEq3b6DNBYoVh6twjz\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T15:01:50Z",
+          "tree_id": "d6affc8bb2a4d0e0bb6bb0cb91109c6e7d1fd6e1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dee728d90c2e56c78baaa8ea7f50cd0698039fc3"
+        },
+        "date": 1797952379957,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 285.7021017000014,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 284.1313002499952,
             "unit": "ms"
           }
         ]
