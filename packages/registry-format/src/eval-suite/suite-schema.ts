@@ -199,15 +199,30 @@ export function parseInput(file: string, where: string, raw: unknown): Record<st
   return raw;
 }
 
-function parseCase(file: string, index: number, raw: unknown, seen: Set<string>): EvalCase {
+/**
+ * What a case of a suite and of an inputs file have in common: an object with exactly `keys`, a
+ * name not seen before in this file, a tool and an input.
+ */
+export function parseCaseHead(
+  file: string,
+  index: number,
+  raw: unknown,
+  seen: Set<string>,
+  keys: readonly string[],
+) {
   const where = `cases[${index}]`;
   if (!isPlainObject(raw)) refuse(file, `${where}: case must be an object`);
-  assertKeys(file, where, raw, ["name", "tool", "input", "expect"]);
+  assertKeys(file, where, raw, keys);
   const name = checkString(file, `${where}.name`, raw.name, NAME_MAX);
   if (seen.has(name)) refuse(file, `${where}: duplicate case name "${name}"`);
   seen.add(name);
   const tool = checkString(file, `${where}.tool`, raw.tool, TOOL_MAX);
-  const input = parseInput(file, where, raw.input);
+  return { where, raw, name, tool, input: parseInput(file, where, raw.input) };
+}
+
+function parseCase(file: string, index: number, value: unknown, seen: Set<string>): EvalCase {
+  const keys = ["name", "tool", "input", "expect"];
+  const { where, raw, name, tool, input } = parseCaseHead(file, index, value, seen, keys);
   return { name, tool, input, expect: parseExpect(file, `${where}.expect`, raw.expect) };
 }
 

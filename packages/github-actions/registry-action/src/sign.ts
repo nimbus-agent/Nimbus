@@ -36,13 +36,16 @@ import {
 import * as gitTree from "./git-tree.ts";
 import { PAGES_BRANCH } from "./registry-state.ts";
 import { GHA_IO } from "./report.ts";
+import { parseSeedInput } from "./seed-input.ts";
 import { attemptSign } from "./sign/attempt.ts";
 import { report, warnSkipped } from "./sign/report.ts";
-import { parseRootKey } from "./sign/root-key.ts";
 import type { Attempt, SignDeps, SignOptions, SignRun } from "./sign/types.ts";
 import { pushCommit } from "./site-commit.ts";
 
 export type { SignDeps, SignOptions } from "./sign/types.ts";
+
+const ROOT_KEY_REFUSAL =
+  'input "root-key" is not a registry root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus registry maintain init` writes it';
 
 const SHARED: SignDeps = {
   validate: validatePublish,
@@ -92,7 +95,7 @@ async function signLoop(
 
 /** Run the `sign` mode. Throws (failing the run, nothing pushed) on any refusal. */
 export async function runSign(opts: SignOptions, deps: SignDeps = SHARED): Promise<void> {
-  const seed = parseRootKey(opts.rootKey);
+  const seed = parseSeedInput(opts.rootKey, ROOT_KEY_REFUSAL);
   try {
     // Read once, before anything is fetched: every attempt of this run signs the same scores.
     const scores = opts.scores === undefined ? undefined : readScores(opts.scores);

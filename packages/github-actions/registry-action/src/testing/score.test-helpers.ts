@@ -1,45 +1,21 @@
-import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
+import { beforeEach } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { validatePublish } from "../../../../registry-format/src/index.ts";
 import * as gitTree from "../git-tree.ts";
-import type { ActionIo } from "../report.ts";
 import { runScore, type ScoreDeps, type ScoresFile } from "../score.ts";
 import type { RoleRun } from "../score-role.ts";
-import {
-  copyRegistryRepo,
-  makeExtension,
-  makeRegistryRepo,
-  type RegistryRepo,
-  writePublish,
-} from "./registry-repo.ts";
+import { recordingIo, setupRegistryCopies } from "./registry-fixture.test-helpers.ts";
+import { makeExtension, writePublish } from "./registry-repo.ts";
+import { BASELINE, REPORT, SUITE } from "./role-reports.ts";
 
-export const SUITE = JSON.stringify({ format: 1, name: "basic", cases: [] });
-
-export const REPORT = {
-  scorer: 1 as const,
-  score: 50,
-  cases: 2,
-  passed: 1,
-  rubrics: {
-    exact: { cases: 2, passed: 1 },
-    "json-match": { cases: 0, passed: 0 },
-    "one-of": { cases: 0, passed: 0 },
-  },
-  results: [
-    { suite: "basic", case: "a", rubric: "exact", pass: true, reason: null },
-    { suite: "basic", case: "b", rubric: "exact", pass: false, reason: "mismatch" },
-  ],
-};
+export { BASELINE, REPORT, SUITE };
 export const { results: _results, ...QUALITY } = REPORT;
 
 export function okDoc(id: string, version: string, report: unknown = REPORT): string {
   return `${JSON.stringify({ ok: true, extensionId: id, version, report })}\n`;
 }
-
-export const BASELINE = { scorer: 1 as const, passed: true as const, tools: 3 };
 
 export function baselineDoc(id: string, version: string, baseline: unknown = BASELINE): string {
   return `${JSON.stringify({ ok: true, extensionId: id, version, baseline })}\n`;
@@ -65,34 +41,12 @@ export function listFiles(dir: string, prefix = ""): string[] {
 
 /** One test file's own state and hooks. Call it once, at the top of the file. */
 export function setupScoreTests() {
-  let templateDir: string;
-
-  let template: RegistryRepo;
-
-  beforeAll(async () => {
-    templateDir = mkdtempSync(join(tmpdir(), "nimbus-registry-score-template-"));
-    template = await makeRegistryRepo(join(templateDir, "reg"));
-  });
-
-  afterAll(() => {
-    rmSync(templateDir, { recursive: true, force: true });
-  });
-
-  let tmp: string;
-
-  let scratch: string;
-
-  let repo: RegistryRepo;
+  const copies = setupRegistryCopies("nimbus-registry-score-");
+  const { seen, io } = recordingIo();
 
   let gateway: string;
 
   let out: string;
-
-  let summaries: string[];
-
-  let warnings: string[];
-
-  let logs: string[];
 
   /** Every role run in order, suite or baseline: the order is part of what is tested. */
   let order: string[];
@@ -105,34 +59,16 @@ export function setupScoreTests() {
   let clock: number;
 
   beforeEach(() => {
-    tmp = mkdtempSync(join(tmpdir(), "nimbus-registry-score-"));
-    scratch = join(tmp, "scratch");
-    mkdirSync(scratch);
-    repo = copyRegistryRepo(template, join(tmp, "reg"));
-    gateway = join(tmp, "nimbus-gateway");
+    gateway = join(copies.tmp, "nimbus-gateway");
     writeFileSync(gateway, "not run: the role is faked");
-    out = join(tmp, "out", "scores.json");
+    out = join(copies.tmp, "out", "scores.json");
     mkdirSync(dirname(out));
-    summaries = [];
-    warnings = [];
-    logs = [];
+    seen.reset();
     roleCalls = [];
     baselineCalls = [];
     order = [];
     clock = 1_000_000;
   });
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
-  const io: ActionIo = {
-    annotate: (level, msg) => {
-      if (level === "warning") warnings.push(msg);
-    },
-    summary: (md) => void summaries.push(md),
-    log: (line) => void logs.push(line),
-  };
 
   /** A fake role answering per `<id>@<version>` (read from the extracted manifest). */
   function fakeRole(answer: (ref: string) => RoleRun | Promise<RoleRun>): ScoreDeps["runRole"] {
@@ -174,7 +110,7 @@ export function setupScoreTests() {
     return {
       git: gitTree,
       io,
-      tmpdir: () => scratch,
+      tmpdir: () => copies.scratch,
       validate: validatePublish,
       runRole,
       runBaseline,
@@ -187,15 +123,15 @@ export function setupScoreTests() {
     gw = gateway,
     runBaseline: ScoreDeps["runBaseline"] = baselineOk,
   ): Promise<ScoresFile> =>
-    runScore({ workspace: repo.workspace, gateway: gw, out }, deps(runRole, runBaseline));
+    runScore({ workspace: copies.repo.workspace, gateway: gw, out }, deps(runRole, runBaseline));
 
   const readScores = (): unknown => JSON.parse(readFileSync(out, "utf8"));
 
   async function publish(
     o: Parameters<typeof makeExtension>[1],
   ): Promise<{ id: string; version: string; pkgSha: string }> {
-    const ext = await makeExtension(scratch, o);
-    writePublish(repo.maintainer, ext);
+    const ext = await makeExtension(copies.scratch, o);
+    writePublish(copies.repo.maintainer, ext);
     return { id: ext.id, version: ext.version, pkgSha: sha256(ext.pkg) };
   }
 
@@ -206,13 +142,13 @@ export function setupScoreTests() {
 
   return {
     get tmp() {
-      return tmp;
+      return copies.tmp;
     },
     get scratch() {
-      return scratch;
+      return copies.scratch;
     },
     get repo() {
-      return repo;
+      return copies.repo;
     },
     get gateway() {
       return gateway;
@@ -221,13 +157,13 @@ export function setupScoreTests() {
       return out;
     },
     get summaries() {
-      return summaries;
+      return seen.summaries;
     },
-    set summaries(value: typeof summaries) {
-      summaries = value;
+    set summaries(value: string[]) {
+      seen.summaries = value;
     },
     get warnings() {
-      return warnings;
+      return seen.warnings;
     },
     get order() {
       return order;

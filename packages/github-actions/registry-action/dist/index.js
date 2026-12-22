@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:f71859eb1cc8e9f0b600feec13520061d6331aaf05f608c903c983cc811030d4
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:d30f16356dcb9294571efa75b4225767add661689d370c0b96b500b1cc18331e
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -8773,6 +8773,27 @@ function admitPublisherStatements(index, candidates, opts = {}) {
     skipped: skippedAll
   };
 }
+// ../../registry-format/src/read-at-most.ts
+import { closeSync as closeSync3, openSync as openSync3, readSync as readSync2 } from "node:fs";
+var READ_CHUNK_BYTES = 64 * 1024;
+function readAtMost(path, max) {
+  const fd = openSync3(path, "r");
+  try {
+    const chunks = [];
+    let total = 0;
+    while (total < max) {
+      const chunk = Buffer.alloc(Math.min(READ_CHUNK_BYTES, max - total));
+      const got = readSync2(fd, chunk, 0, chunk.length, null);
+      if (got === 0)
+        break;
+      chunks.push(chunk.subarray(0, got));
+      total += got;
+    }
+    return new Uint8Array(Buffer.concat(chunks, total));
+  } finally {
+    closeSync3(fd);
+  }
+}
 // ../../registry-format/src/sign.ts
 import { createPublicKey, sign as sign4, verify } from "node:crypto";
 function publicKeyFromSeed(seed) {
@@ -8926,30 +8947,10 @@ function assertFeedRequestSignable(req, feedRootKey) {
   }
 }
 // ../../registry-format/src/scores-file.ts
-import { closeSync as closeSync3, openSync as openSync3, readSync as readSync2 } from "node:fs";
 var MAX_SCORES_BYTES = 4 * 1024 * 1024;
 var errorText = (e) => e instanceof Error ? e.message : String(e);
 function refuseScores(path, why) {
   return new Error(`refusing to sign: the scores input (${path}) ${why}`);
-}
-var READ_CHUNK_BYTES = 64 * 1024;
-function readAtMost(path, max) {
-  const fd = openSync3(path, "r");
-  try {
-    const chunks = [];
-    let total = 0;
-    while (total < max) {
-      const chunk = Buffer.alloc(Math.min(READ_CHUNK_BYTES, max - total));
-      const got = readSync2(fd, chunk, 0, chunk.length, null);
-      if (got === 0)
-        break;
-      chunks.push(chunk.subarray(0, got));
-      total += got;
-    }
-    return Buffer.concat(chunks, total);
-  } finally {
-    closeSync3(fd);
-  }
 }
 function isPlainObject3(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -11133,15 +11134,7 @@ async function probeHosts(entries, deps = REAL_HOST_PROBE) {
 
 // src/score-package.ts
 import { createHash as createHash8 } from "node:crypto";
-import {
-  closeSync as closeSync4,
-  mkdirSync as mkdirSync2,
-  mkdtempSync as mkdtempSync7,
-  openSync as openSync4,
-  readSync as readSync3,
-  rmSync as rmSync6,
-  writeFileSync as writeFileSync6
-} from "node:fs";
+import { mkdirSync as mkdirSync2, mkdtempSync as mkdtempSync7, rmSync as rmSync6, writeFileSync as writeFileSync6 } from "node:fs";
 import { tmpdir as osTmpdir4 } from "node:os";
 import { join as join9 } from "node:path";
 var SHARED3 = {
@@ -11155,24 +11148,6 @@ var sha256Hex3 = (b) => createHash8("sha256").update(b).digest("hex");
 function notATgz(path, why) {
   return new Error(`input "package" must be a .tgz file: ${JSON.stringify(path)} ${why}. Pack a directory once with \`nimbus extension pack <dir> --out <file>\` and give that file to this mode and to \`maintain add\`: two runtimes gzip a directory differently, so it would never hash alike on both sides`);
 }
-function readAtMost2(path, max) {
-  const fd = openSync4(path, "r");
-  try {
-    const chunks = [];
-    let total = 0;
-    while (total < max) {
-      const chunk = Buffer.alloc(Math.min(64 * 1024, max - total));
-      const got = readSync3(fd, chunk, 0, chunk.length, null);
-      if (got === 0)
-        break;
-      chunks.push(chunk.subarray(0, got));
-      total += got;
-    }
-    return new Uint8Array(Buffer.concat(chunks, total));
-  } finally {
-    closeSync4(fd);
-  }
-}
 function packageBytesProblem(bytes) {
   if (bytes.byteLength > MAX_PACKAGE_BYTES)
     return `is larger than ${String(MAX_PACKAGE_BYTES)} bytes`;
@@ -11185,7 +11160,7 @@ function readPackageBytes(path) {
     throw notATgz(path, "does not end in .tgz");
   let bytes;
   try {
-    bytes = readAtMost2(path, MAX_PACKAGE_BYTES + 1);
+    bytes = readAtMost(path, MAX_PACKAGE_BYTES + 1);
   } catch (e) {
     const why = e.code ?? "an error";
     throw notATgz(path, `cannot be read as a file (${why})`);
@@ -11430,7 +11405,16 @@ function writeResults(opts, deps, extensions) {
 }
 
 // src/liveness-sign.ts
-import { closeSync as closeSync5, fstatSync as fstatSync3, openSync as openSync5, readFileSync as readFileSync2 } from "node:fs";
+import { closeSync as closeSync4, fstatSync as fstatSync3, openSync as openSync4, readFileSync as readFileSync2 } from "node:fs";
+
+// src/seed-input.ts
+var SEED_RE = /^[A-Za-z0-9+/]{43}=$/;
+function parseSeedInput(raw, refusal) {
+  const s = raw.trim();
+  if (!SEED_RE.test(s))
+    throw new Error(refusal);
+  return new Uint8Array(Buffer.from(s, "base64"));
+}
 
 // src/site-commit.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
@@ -11516,16 +11500,9 @@ var MAX_LIVENESS_RESULTS_BYTES = 4 * 1024 * 1024;
 var RESULTS_MAX_AGE_MS = 24 * 3600000;
 var RESULTS_MAX_SKEW_MS = 5 * 60000;
 var SHARED5 = { git: exports_git_tree, io: GHA_IO, now: Date.now };
-var KEY_INPUT_RE = /^[A-Za-z0-9+/]{43}=$/;
 var ENTRY_KEY_RE = /^(.+)@([^@]+)$/;
 var ENVELOPE_KEYS = new Set(["format", "nimbusVersion", "extensions"]);
-function parseLivenessKey(raw) {
-  const s = raw.trim();
-  if (!KEY_INPUT_RE.test(s)) {
-    throw new Error('input "liveness-key" is not a liveness signing key: expected the base64 of a 32-byte Ed25519 seed');
-  }
-  return new Uint8Array(Buffer.from(s, "base64"));
-}
+var LIVENESS_KEY_REFUSAL = 'input "liveness-key" is not a liveness signing key: expected the base64 of a 32-byte Ed25519 seed';
 function isPlainObject4(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -11546,7 +11523,7 @@ function entryProblem(key, raw, now) {
   return entry;
 }
 function readCappedFile(path, max) {
-  const fd = openSync5(path, "r");
+  const fd = openSync4(path, "r");
   try {
     const size = fstatSync3(fd).size;
     if (size > max) {
@@ -11558,7 +11535,7 @@ function readCappedFile(path, max) {
     }
     return bytes;
   } finally {
-    closeSync5(fd);
+    closeSync4(fd);
   }
 }
 function readEnvelope2(path, expectedVersion) {
@@ -11704,7 +11681,7 @@ async function signLoop(opts, seed, deps) {
   });
 }
 async function runLivenessSign(opts, deps = SHARED5) {
-  const seed = parseLivenessKey(opts.livenessKey);
+  const seed = parseSeedInput(opts.livenessKey, LIVENESS_KEY_REFUSAL);
   try {
     await signLoop(opts, seed, deps);
   } finally {
@@ -11941,17 +11918,8 @@ function warnSkipped(io, a) {
     io.annotate("warning", `skipped ${s.dir}: ${s.reason}`);
 }
 
-// src/sign/root-key.ts
-var ROOT_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
-function parseRootKey(raw) {
-  const s = raw.trim();
-  if (!ROOT_KEY_RE.test(s)) {
-    throw new Error('input "root-key" is not a registry root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus registry maintain init` writes it');
-  }
-  return new Uint8Array(Buffer.from(s, "base64"));
-}
-
 // src/sign.ts
+var ROOT_KEY_REFUSAL = 'input "root-key" is not a registry root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus registry maintain init` writes it';
 var SHARED6 = {
   validate: validatePublish,
   sign: signIndex,
@@ -11988,7 +11956,7 @@ async function signLoop2(opts, seed, scores, deps) {
   throw new Error(`refusing to continue: the push to ${PAGES_BRANCH} lost to a concurrent update ${String(MAX_ATTEMPTS)} times`);
 }
 async function runSign(opts, deps = SHARED6) {
-  const seed = parseRootKey(opts.rootKey);
+  const seed = parseSeedInput(opts.rootKey, ROOT_KEY_REFUSAL);
   try {
     const scores = opts.scores === undefined ? undefined : readScores(opts.scores);
     await signLoop2(opts, seed, scores, deps);
@@ -12001,18 +11969,15 @@ async function runSign(opts, deps = SHARED6) {
 var MAX_SOURCE_FILE_BYTES = 16 * 1024;
 var FEED_SOURCE_DIRS = [FEED_PUBLISHERS_DIR, FEED_REQUESTS_DIR, FEED_STATEMENTS_DIR];
 var FEED_NOT_INITIALISED = "gh-pages has no trust.json: initialise the feed with `nimbus trust maintain init --github` and push its site first";
-function hasFile2(git, ref, path, cwd) {
-  return git.listTreeEntries(ref, path, { cwd }).some((e) => e.path === path);
-}
 async function readVerifiedFeed(git, cwd) {
-  if (!hasFile2(git, PAGES_REF, TRUST_FEED_FILE, cwd))
+  if (!hasFile(git, PAGES_REF, TRUST_FEED_FILE, cwd))
     throw new Error(FEED_NOT_INITIALISED);
   const feed = parseTrustFeed(git.readBlob(PAGES_REF, TRUST_FEED_FILE, { cwd }));
   await verifyTrustFeedPinned(feed, feed.rootKey);
   return feed;
 }
 function assertFeedConfig(git, ref, cwd) {
-  if (!hasFile2(git, ref, FEED_CONFIG_FILE, cwd)) {
+  if (!hasFile(git, ref, FEED_CONFIG_FILE, cwd)) {
     throw new Error(`${ref} has no ${FEED_CONFIG_FILE}: this is not a trust feed repository`);
   }
   let raw;
@@ -12147,14 +12112,7 @@ async function runTrustCheck(opts, deps = SHARED7) {
 
 // src/trust-sign.ts
 var SHARED8 = { git: exports_git_tree, io: GHA_IO };
-var ROOT_KEY_RE2 = /^[A-Za-z0-9+/]{43}=$/;
-function parseRootKey2(raw) {
-  const s = raw.trim();
-  if (!ROOT_KEY_RE2.test(s)) {
-    throw new Error('input "root-key" is not a trust root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus trust maintain init` writes it');
-  }
-  return new Uint8Array(Buffer.from(s, "base64"));
-}
+var ROOT_KEY_REFUSAL2 = 'input "root-key" is not a trust root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus trust maintain init` writes it';
 async function attemptSign3(opts, seed, rootKey, git) {
   const cwd = opts.workspace;
   const mainRef = `origin/${opts.defaultBranch}`;
@@ -12197,7 +12155,7 @@ async function signLoop3(opts, seed, deps) {
   });
 }
 async function runTrustSign(opts, deps = SHARED8) {
-  const seed = parseRootKey2(opts.rootKey);
+  const seed = parseSeedInput(opts.rootKey, ROOT_KEY_REFUSAL2);
   try {
     await signLoop3(opts, seed, deps);
   } finally {

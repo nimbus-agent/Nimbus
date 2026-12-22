@@ -10,7 +10,6 @@ import {
   MAX_EVAL_REPLY_BYTES,
   MAX_EVAL_SUITE_FILE_BYTES,
 } from "./caps.ts";
-import { RegistryError } from "./errors.ts";
 import { type EvalReply, jsonDeepEqual, judgeCase } from "./eval-score.ts";
 import {
   assertKeys,
@@ -21,9 +20,9 @@ import {
   isPlainObject,
   jsonDepth,
   NAME_MAX,
+  parseCaseHead,
   parseEvalSuite,
-  parseInput,
-  TOOL_MAX,
+  refuse,
 } from "./eval-suite.ts";
 
 export const EVAL_RECORD_INPUTS_FORMAT = 1;
@@ -39,19 +38,10 @@ export type EvalRecordInputs = {
   readonly cases: readonly EvalRecordInput[];
 };
 
-function refuse(file: string, why: string): never {
-  throw new RegistryError("ERR_REGISTRY_EVAL_SUITE_INVALID", `${file}: ${why}`);
-}
-
-function parseInputCase(file: string, index: number, raw: unknown, seen: Set<string>) {
-  const where = `cases[${index}]`;
-  if (!isPlainObject(raw)) refuse(file, `${where}: case must be an object`);
-  assertKeys(file, where, raw, ["name", "tool", "input"]);
-  const name = checkString(file, `${where}.name`, raw.name, NAME_MAX);
-  if (seen.has(name)) refuse(file, `${where}: duplicate case name "${name}"`);
-  seen.add(name);
-  const tool = checkString(file, `${where}.tool`, raw.tool, TOOL_MAX);
-  return { name, tool, input: parseInput(file, where, raw.input) };
+function parseInputCase(file: string, index: number, value: unknown, seen: Set<string>) {
+  const keys = ["name", "tool", "input"];
+  const { name, tool, input } = parseCaseHead(file, index, value, seen, keys);
+  return { name, tool, input };
 }
 
 /** Parse the inputs file: a suite with no `expect`, under the same rules and caps. */

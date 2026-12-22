@@ -26,9 +26,11 @@ export {
   isPlainObject,
   jsonDepth,
   NAME_MAX,
+  parseCaseHead,
   parseEvalSuite,
   parseEvalSuites,
   parseInput,
+  refuse,
   TOOL_MAX,
 } from "./eval-suite/suite-schema.ts";
 export { EVALS_DIR };
