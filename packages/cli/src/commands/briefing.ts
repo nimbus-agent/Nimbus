@@ -1,4 +1,5 @@
 import { CliExit } from "../lib/cli-exit.ts";
+import { reportCommandError } from "../lib/report-command-error.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
@@ -107,10 +108,7 @@ export async function runBriefingWith(
         return await showStatus(c, a, sink);
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (a.json) sink.out(`${JSON.stringify({ error: msg })}\n`);
-    else sink.err(`${clean(msg)}\n`);
-    return 1;
+    return reportCommandError(e, a.json, sink, clean);
   }
 }
 
