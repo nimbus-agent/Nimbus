@@ -1,18 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import {
-  createMemoryIndexDb,
-  EMPTY_NIMBUS_VAULT,
-  syncTestContext,
-} from "../connectors/connector-sync-test-helpers.ts";
+import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connectors/connector-sync-test-helpers.ts";
 import { upsertOncallShift } from "../connectors/oncall-shift-items.ts";
-import {
-  DEFAULT_DEPLOY_WORKFLOW_PATTERN,
-  DEFAULT_EXCLUDE_PR_LABELS,
-  DEFAULT_INCIDENT_WINDOW_MINUTES,
-  NO_INCIDENT_BINDINGS,
-  type ServiceConfig,
-} from "../metrics/dora-config.ts";
+import type { ServiceConfig } from "../metrics/dora-config.ts";
 import type { OncallIncident } from "./_lib/oncall-types.ts";
 import {
   buildOncallBrief,
@@ -22,46 +12,17 @@ import {
   OncallIncidentNotFoundError,
   OncallNoActiveIncidentError,
 } from "./oncall.ts";
-
-const NOW = 1_800_000_000_000;
-const HOUR = 3_600_000;
-const DAY = 86_400_000;
-const ME = "person-me";
-const PD_SVC = "PSERVICE1";
-
-function db(): Database {
-  return createMemoryIndexDb();
-}
-
-function cfg(over: Partial<ServiceConfig> = {}): ServiceConfig {
-  return {
-    serviceId: "checkout",
-    repos: [],
-    pagerdutyServices: [PD_SVC],
-    deployWorkflowPattern: new RegExp(DEFAULT_DEPLOY_WORKFLOW_PATTERN),
-    incidentWindowMinutes: DEFAULT_INCIDENT_WINDOW_MINUTES,
-    excludePrLabels: [...DEFAULT_EXCLUDE_PR_LABELS],
-    deployEnvironments: ["prod"],
-    severityP1Aliases: [],
-    ...NO_INCIDENT_BINDINGS,
-    ...over,
-  };
-}
-
-function incident(over: Partial<OncallIncident> = {}): OncallIncident {
-  return {
-    id: "pagerduty:inc-1",
-    title: "Checkout 500s",
-    url: null,
-    status: "triggered",
-    severity: "P1",
-    urgency: "high",
-    openedAtMs: NOW - 2 * HOUR,
-    pagerdutyServiceId: PD_SVC,
-    assigneeEmails: ["me@example.com"],
-    ...over,
-  };
-}
+import {
+  cfg,
+  DAY,
+  db,
+  HOUR,
+  incident,
+  ME,
+  NOW,
+  PD_SVC,
+  seedActiveIncident,
+} from "./testing/oncall.test-helpers.ts";
 
 function build(opts: {
   db?: Database;
@@ -341,27 +302,6 @@ describe("the selection MODE travels from the selector to the brief (CodeRabbit 
    * "assigned to you" about incidents selected by service alone. Two passing per-side tests would
    * not have caught that.
    */
-  function seedActiveIncident(d: Database, id: string, openedAtMs: number): void {
-    d.run(
-      `INSERT INTO item (id, service, type, external_id, title, url, modified_at, author_id, metadata, synced_at)
-       VALUES (?, 'pagerduty', 'incident', ?, ?, NULL, ?, NULL, ?, ?)`,
-      [
-        id,
-        id,
-        id,
-        openedAtMs,
-        JSON.stringify({
-          status: "triggered",
-          incidentId: id,
-          assignee_emails: [],
-          opened_at_ms: openedAtMs,
-          pagerduty_service_id: PD_SVC,
-        }),
-        NOW,
-      ],
-    );
-  }
-
   test("--service yields auto_service, and names runner-ups it did NOT filter by assignee", async () => {
     const d = db();
     seedActiveIncident(d, "inc-newest", NOW - HOUR);

@@ -313,13 +313,13 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/cli/src/commands/expert.ts` | `nimbus expert` — calls `agents.expert`, streams Markdown |
 | `packages/cli/src/commands/impact.ts` | `nimbus impact` — calls `agents.impact`; `--json` / `--service` filter |
 | `packages/cli/src/commands/bench.ts` | `nimbus bench` — `Bun.spawn` wrapper around `bench-runner.ts` |
-| `packages/cli/src/commands/index-cmd.ts` | `nimbus index reembed` — IPC-driven with progress streaming |
-| `packages/cli/src/commands/team.ts` | `nimbus team` — discover/pair/namespace/query/who-knows/consent/listen (federation) |
+| `packages/cli/src/commands/index-cmd.ts` + `index-cmd/{reembed,rebody,regraph}.ts` | `nimbus index <subcommand>` — each IPC-driven, `reembed` and `rebody` with progress streaming |
+| `packages/cli/src/commands/team.ts` + `team/{args,consent,vault-rpc,federation-rpc}.ts` | `nimbus team` — discover/pair/namespace/query/who-knows/consent/listen (federation) |
 | `packages/cli/src/commands/identity.ts` | `nimbus identity` — OIDC login/status/logout/bind/unbind (`I18`) |
 | `packages/cli/src/commands/scim.ts` | `nimbus scim` — status/set-token (SCIM v2 provisioning) |
 | `packages/cli/src/commands/share.ts` | `nimbus share` — create/list/prune/pubkey/approve/reject (`I27`); `--as-recipe` |
 | `packages/cli/src/commands/tui.tsx` | `nimbus tui` entry — gateway check, fallback detection, Ink |
-| `packages/cli/src/tui/App.tsx` | TUI root — state machine + Option-1 layout |
+| `packages/cli/src/tui/App.tsx` + `Panes.tsx`, `use-gateway-events.ts`, `use-reconnect.ts` | TUI root — state machine; the Option-1 layout, the gateway subscriptions and the reconnect |
 | `packages/cli/src/tui/state.ts` | Reducer: `idle` / `streaming` / `awaiting-hitl` / `disconnected` |
 
 ## SDK / Client / Standalone client repos
@@ -500,7 +500,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/fleet/fleet-synthesis-router.ts` | `wrapFleetSynthesisRouter` — invariant `I38`; guards BOTH `resolveForSynthesis` and `generateMarkdown`, locality DERIVED from `provider.isLocal` (`I34`) |
 | `packages/gateway/src/fleet/fleet-store.ts` | The V60 tables' sole accessor; `expires_at` is filtered on the READ path, not only by the prune |
 | `packages/gateway/src/index/fleet-v60-sql.ts` | V60 `fleet_job_state` / `fleet_run` / `fleet_brief` migration SQL |
-| `packages/cli/src/commands/fleet.ts` | `nimbus fleet status\|list\|briefs\|show\|run\|digest` + its own exit-code vocabulary (`FLEET_EXIT_CODES`) |
+| `packages/cli/src/commands/fleet.ts` | `nimbus fleet status\|list\|briefs\|show\|run\|digest` + its own exit-code vocabulary (`FLEET_EXIT_CODES`, `fleet/exit-codes.ts`) |
 | `packages/gateway/src/fleet/fleet-digest.ts` | The change digest: pair selection, `compareSummaries`, and the Markdown renderer (`mdSafe` neutralises pipes/newlines from indexed titles) |
 | `packages/gateway/src/fleet/fleet-digest-extractors.ts` | The per-agent extractors (fourteen as of 2026-10-03: eleven at ship, then `changelog`, `standup` and `oncall`) + `FLEET_DIGEST_EXTRACTORS`, total over `EligibleAgentMethod` — one more eligible agent is a compile error until its extractor exists |
 | `packages/gateway/src/ipc/agents-rpc.ts` `FLEET_ELIGIBILITY` | TOTAL over the served `agents.*` methods — 14 eligible as of 2026-10-03 (count the `"eligible"` values, don't trust this number); `negotiate` is `deferred`, NOT eligible; `preflight`/`premortem` are excluded for side effects and `whyPeek` for its synchronous shape |

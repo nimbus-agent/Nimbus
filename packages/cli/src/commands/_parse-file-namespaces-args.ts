@@ -1,5 +1,14 @@
 export type FileNamespacesArgs = { file: string; json: boolean; namespaces: string[] };
 
+/** The value after `--namespace` at `args[i]`, trimmed; refused when blank or itself a flag. */
+export function namespaceValue(args: readonly string[], i: number): string {
+  const v = args[i + 1];
+  if (typeof v !== "string" || v.trim().length === 0 || v.startsWith("--")) {
+    throw new Error("--namespace requires a value");
+  }
+  return v.trim();
+}
+
 /**
  * Parse the shared positional-file + --json + repeatable --namespace flags
  * used by the conflicts and ghost CLI commands.
@@ -16,11 +25,7 @@ export function parseFileNamespacesArgs(args: string[], cmdName: string): FileNa
     if (a === "--json") {
       json = true;
     } else if (a === "--namespace") {
-      const v = args[i + 1];
-      if (typeof v !== "string" || v.trim().length === 0 || v.startsWith("--")) {
-        throw new Error("--namespace requires a value");
-      }
-      namespaces.push(v.trim());
+      namespaces.push(namespaceValue(args, i));
       i += 1;
     } else if (a !== undefined && !a.startsWith("--")) {
       positional.push(a);

@@ -36,6 +36,7 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
     for (const rel of CATALOGUE_CALLERS) {
       const src = await read(rel);
       expect(src, rel).not.toContain("remediation.ts");
+      expect(src, rel).not.toContain("remediation/");
       expect(src, rel).not.toContain("engineProposal");
       expect(src, rel).not.toContain("buildRemediationExecutor");
       expect(src, rel).not.toContain("REMEDIATION_CATALOG");
@@ -174,7 +175,12 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
     // Its executor is built for a dry run, through the one action builder; real runs never pass the flag.
     expect(body).toContain("dryRun: true,");
     expect(body).toContain("buildRemediationAction(");
-    expect(rem.match(/dryRun: true,/g)).toHaveLength(1);
+    // Once in the whole module: `remediation.ts` and the modules under `remediation/`.
+    const remModules = stripComments(
+      await readDirConcat("packages/gateway/src/incident/remediation"),
+    );
+    expect(remModules).not.toBe("");
+    expect(`${rem}\n${remModules}`.match(/dryRun: true,/g)).toHaveLength(1);
     const runAsk = await read("packages/gateway/src/engine/run-ask.ts");
     expect(runAsk).toContain("dryRun: p.dryRun === true,");
     // Static D46(c) clause 5 runs over the real tree in test 1 (a missing readBeforeOnly body is itself a violation).
@@ -202,6 +208,7 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
       "incident.remediate",
       "requestConsent",
       "remediation.ts",
+      "remediation/",
     ]) {
       expect(push, forbidden).not.toContain(forbidden);
     }
