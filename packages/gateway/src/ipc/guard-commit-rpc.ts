@@ -10,6 +10,7 @@ import type { GuardApprovalOutcome } from "../guard/guard-confirm.ts";
 import type { GuardContext } from "../guard/guard-context.ts";
 import { guardIsOutOfDate } from "../guard/guard-freshness.ts";
 import { matchText } from "../guard/match.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import { blocksOf, type GuardStagedLine, lineAt } from "./guard-commit-lines.ts";
@@ -227,7 +228,7 @@ function addedOf(p: Record<string, unknown>): GuardStagedLine[] {
       `params.added takes at most ${String(GUARD_STAGED_MAX_LINES)} lines per call; send the rest in further calls`,
     );
   }
-  const lines = added.map(stagedLineOf);
+  const lines = added.map((l, i) => stagedLineOf(l, i));
   let bytes = 0;
   for (const l of lines) bytes += Buffer.byteLength(l.text, "utf8");
   if (bytes > GUARD_STAGED_MAX_BYTES) {
@@ -262,7 +263,7 @@ function checkIdOf(
 /** The check `checkId` names, unexpired and of this repository, or a fail-closed `ERR_GUARD_UNKNOWN_CHECK`. */
 function pendingFor(deps: GuardCommitDeps, checkId: string, repoKey: string): GuardPendingCheck {
   const check = deps.state.pending.get(checkId);
-  if (check === undefined || check.repoKey !== repoKey) throw unknownCheck();
+  if (check?.repoKey !== repoKey) throw unknownCheck();
   if (deps.now() - check.startedAt >= GUARD_CHECK_TTL_MS) {
     deps.state.pending.delete(checkId);
     throw unknownCheck();
@@ -417,7 +418,7 @@ async function allowCommit(
     });
     return { approved: false, reason: GUARD_ALLOW_TOO_MANY };
   }
-  const records = [...set.records].map(([itemId, service]) => `${itemId} (${service})`).sort();
+  const records = [...set.records].map(([itemId, service]) => `${itemId} (${service})`).sort(codeUnitCompare);
   const outcome = await deps.approve({
     repository: repo.dir,
     allows: recordCountText(set.records.size),
