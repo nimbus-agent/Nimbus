@@ -5,6 +5,8 @@ import {
   patChecks,
   workflowRows,
 } from "./check-secret-health/inputs.ts";
+import { runSecretHealth } from "./check-secret-health/run.ts";
+import type { GitHubApi } from "./gh-api.ts";
 
 describe("patChecks", () => {
   test("reads each token from its own variable and asks WINGET_PAT for both scopes", () => {
@@ -67,5 +69,39 @@ describe("inventoryRows", () => {
     });
     // Nothing was listed, so every registered credential shows up after it.
     expect(rows.length).toBeGreaterThan(1);
+  });
+});
+
+describe("runSecretHealth when a check cannot answer", () => {
+  test("files a warning, not a failure, for a probe or a decoder that throws", async () => {
+    const bodies: string[] = [];
+    const api = {
+      probeToken: async () => {
+        throw new Error("offline");
+      },
+      ensureLabel: async () => {},
+      listOpenIssues: async () => [],
+      createIssue: async (_title: string, body: string) => bodies.push(body),
+    } as unknown as GitHubApi;
+    const result = await runSecretHealth({
+      api,
+      now: new Date("2026-01-01T00:00:00Z"),
+      thresholdDays: 30,
+      pats: [{ env: "A_PAT", token: "t", strategy: { kind: "alive" } }],
+      certs: [
+        {
+          name: "A_CERT",
+          secretEnv: "S",
+          passwordEnv: "P",
+          present: true,
+          decode: async () => {
+            throw new Error("bad");
+          },
+        },
+      ],
+    });
+    expect(result).toEqual({ hardFailure: false });
+    expect(bodies[0]).toContain("probe error");
+    expect(bodies[0]).toContain("undecodable");
   });
 });
