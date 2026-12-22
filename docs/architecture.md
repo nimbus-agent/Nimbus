@@ -1004,7 +1004,7 @@ if (opts.noTtv && !opts.dryRun) {
 }
 ```
 
-The `hitlActions` flags come from `previewHitlActionsForStepText`, defined in `packages/gateway/src/automation/workflow-hitl-preview.ts` and imported by `workflow-runner.ts`. Run with `--no-ttv` for automation, CI pipelines, and scheduled tasks: a workflow whose preview flags nothing proceeds, one that flags a step aborts instead of blocking on consent.
+The `hitlActions` flags come from `previewHitlActionsForStepText`, defined in `packages/gateway/src/automation/workflow-hitl-preview.ts` and imported by `workflow-dry-run.ts`. Run with `--no-ttv` for automation, CI pipelines, and scheduled tasks: a workflow whose preview flags nothing proceeds, one that flags a step aborts instead of blocking on consent.
 
 **Relationship to workflow pipelines:**
 
@@ -2619,7 +2619,7 @@ boundary that gets its own consent-UX pass. The model's computer-use door is des
 A sequential scheduler that runs configured read-only agents on idle local hardware and stores their
 briefs durably, laid out like `sync/`: `fleet-scheduler.ts` (the loop), `fleet-invoker.ts` (dispatch
 of one job), `fleet-store.ts` (sole writer of the V60 tables), `fleet-synthesis-router.ts` (the
-`I38` decorator), `config/fleet-toml.ts` (parsing).
+`I38` decorator), `config/fleet-toml.ts` and its folder (parsing).
 
 **Three things it deliberately does not reuse**, each for a stated reason:
 
@@ -2671,7 +2671,7 @@ once per boot, and `fleet.*` IPC handlers read the supervisor's current schedule
 `fleet.runNow` waits for a reload in progress before it runs.
 
 **Jobs resolve one by one, across layers.** Each `[[fleet.job]]` is checked on its own through
-`FleetJobChecker` (`config/fleet-toml.ts`), the seam the layered reader calls for every job that would be scheduled (enabled, syntactically valid, not a duplicate),
+`FleetJobChecker` (`config/fleet-toml/resolve-jobs.ts`), the seam the layered reader calls for every job that would be scheduled (enabled, syntactically valid, not a duplicate),
 so one bad job is dropped and reported (`dropped`: name, layer, reason) while the rest run. A job
 with the same name in a higher layer replaces the lower one whole; a stub (`name` plus
 `enabled = false`) is a valid job that disables that name and records which lower layers it
@@ -2696,7 +2696,7 @@ window per run, with the digest (above) reporting what moved. `sweep`, `max_subj
 when `sweep` is set, integer `1..500`, refused rather than clamped — the same posture as
 `media allow-remote --limit`) and `path_prefix` (optional, case-sensitive plain prefix on the
 repo-relative POSIX path, accepted only for `paths`/`symbols`, refused when empty) join
-`JOB_RESERVED` in `config/fleet-toml.ts`, so they never reach an agent as a parameter. The
+`JOB_RESERVED` in `config/fleet-toml/job-blocks.ts`, so they never reach an agent as a parameter. The
 syntactic refusals (unknown `sweep` kind, `max_subjects`/`path_prefix` set without `sweep`, an
 out-of-range or non-integer `max_subjects`, `path_prefix` on a kind that does not accept it or set
 empty) live in the parser; refusals that need the agent map (an agent's own enumerator-map entry
@@ -2786,7 +2786,7 @@ state is written only by two `FleetStore` methods — `recordSweepEnumeration`/`
 `ON CONFLICT … DO UPDATE SET` and so cannot clobber the cursor.
 
 **Scheduler.** `execute`'s job loop and `isJobDue` are unchanged; the branch is at the call site —
-a sweep job goes through `fleet-scheduler.ts`'s `runSweepJob` instead of `runOneJob`. It enumerates
+a sweep job goes through `fleet-scheduler/job-walk.ts`'s `runSweepJob` instead of `runOneJob`. It enumerates
 (a throw counts as zero subjects and backs off the job normally), records an accurately-empty
 enumeration as a success rather than a failure, selects the window from the cursor, and re-checks
 host admission before EVERY subject except the run's first unit of work — the exemption keys on
@@ -5058,7 +5058,7 @@ The `AbortSignal` from `engine.cancelStream` is deliberately **not** plumbed int
 
 ### Cancellation boundary in `workflow.cancel`
 
-**Source:** `packages/gateway/src/automation/workflow-runner.ts:262`, `packages/gateway/src/ipc/workflow-cancel.ts:50` — added 2026-08-12
+**Source:** `packages/gateway/src/automation/workflow-runner.ts:283`, `packages/gateway/src/ipc/workflow-cancel.ts:50` — added 2026-08-12
 
 **Cancellation takes effect at the NEXT STEP BOUNDARY.** `workflow.cancel` aborts the `AbortSignal` registered for the run's `streamId`, but that signal is checked only at the top of the step loop, before starting the next step — it is deliberately **not** threaded into step execution or the LLM call inside it. The step already running always completes; only then is the run finalized with `status: "cancelled"`. A workflow whose current step is a long model call will **not** stop early. This mirrors the `engine.cancelStream` limitation above: both cancel promptly between units of work, neither interrupts a unit already in flight.
 

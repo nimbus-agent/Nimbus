@@ -1,5 +1,5 @@
 // The `workflow.run.completed` audit row every finished, blocked or skipped run writes. Split out of
-// `workflow-runner.ts` (a file on the size baseline) unchanged.
+// `workflow-runner.ts` unchanged.
 import type { Database } from "bun:sqlite";
 import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
