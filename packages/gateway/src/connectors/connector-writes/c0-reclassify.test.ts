@@ -73,7 +73,7 @@ const SCHEMA_KEYS: Readonly<Record<(typeof DOWN_TO_WAVE_3)[number], readonly str
 };
 
 describe("C0: the sends are never offered to the model (OR-W34-1)", () => {
-  test("the set is the seven sends (each a real row whose action type ends in .send), the Bitbucket merge (D1) and the D2 rows that stay owner-only (destroy, Pulumi, the change-set discard), the 0.21.0 init, the five rows the Phase 9.7 close kept owner-only, the three 0.28.0 AWS cost creates, the 0.29.0 Azure budget create and the 0.30.0 GCP budget create, each with a reason", () => {
+  test("the set is the seven sends (each a real row whose action type ends in .send), the Bitbucket merge (D1) and the D2 rows that stay owner-only (destroy, Pulumi, the change-set discard), the 0.21.0 init, the five rows the Phase 9.7 close kept owner-only, the three 0.28.0 AWS cost creates, the 0.29.0 Azure budget create, the 0.30.0 GCP budget create and the 0.31.0 Vantage budget create, each with a reason", () => {
     expect([...MODEL_NEVER_OFFERED_TOOL_IDS].sort((a, b) => a.localeCompare(b))).toEqual(
       [
         ...SENDS,
@@ -97,6 +97,8 @@ describe("C0: the sends are never offered to the model (OR-W34-1)", () => {
         "azure_budget_create",
         // Connectors 0.30.0: the GCP budget create has no before-state.
         "gcp_budget_create",
+        // Connectors 0.31.0: the Vantage budget create has no before-state.
+        "vantage_budget_create",
       ].sort((a, b) => a.localeCompare(b)),
     );
     for (const id of SENDS) expect(rowOf(id).actionType.endsWith(".send"), id).toBe(true);

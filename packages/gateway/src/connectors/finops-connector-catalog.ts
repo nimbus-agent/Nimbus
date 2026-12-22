@@ -16,7 +16,7 @@ export const FINOPS_SYNC_INTERVAL_MS = {
 } as const;
 
 export const FINOPS_CREDENTIAL_HINTS = {
-  vantage: "uses a Vantage API token (Read scope is enough)",
+  vantage: "uses a Vantage API token (Read scope; the budget writes need Write scope)",
   opencost: "uses the URL of your OpenCost service (an optional bearer token for an ingress)",
   kubecost: "uses the URL of your Kubecost service (an optional bearer token for an ingress)",
 } as const;

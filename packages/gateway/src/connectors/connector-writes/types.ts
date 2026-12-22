@@ -1,7 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/types.ts
 import {
   confirmTemplateKeys,
-  isSensitiveFieldName,
+  isCredentialLikePlaceholder,
   parseConfirmTemplate,
 } from "./confirm-template.ts";
 import type { DiffInputFile } from "./diff.ts";
@@ -494,8 +494,8 @@ function checkDerive(
  * A frozen copy of `r` carrying `confirm`. Throws at declaration when the template is malformed or
  * names no placeholder, when a placeholder is a field the row's preview marks secret, or when a
  * placeholder's name looks like a credential (key, token, secret, password, credential, bearer,
- * auth: by word, with or without a preview template). That a placeholder is a REQUIRED field of
- * the tool's input schema is checked against the installed connector source by a test.
+ * auth: by word, with or without a preview template; `IDENTIFIER_PLACEHOLDERS` exempts a few vendor
+ * ids, by row and field). A test checks each placeholder is a REQUIRED key of the installed schema.
  */
 export function withConfirm(r: ConnectorWriteRow, confirm: ConfirmTemplate): ConnectorWriteRow {
   const parsed = parseConfirmTemplate(confirm.template);
@@ -521,7 +521,7 @@ export function withConfirm(r: ConnectorWriteRow, confirm: ConfirmTemplate): Con
   const derivedTarget = checkDerive(r, confirm, names);
   for (const name of names) {
     if (name === derivedTarget) continue; // gateway-derived, not an input key
-    if (secrets.has(name) || isSensitiveFieldName(name)) {
+    if (secrets.has(name) || isCredentialLikePlaceholder(r.toolId, name)) {
       throw new Error(
         `connector write confirm: placeholder {${name}} names a secret-looking field (row ${r.toolId})`,
       );

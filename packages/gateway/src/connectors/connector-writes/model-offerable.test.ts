@@ -46,7 +46,7 @@ describe("isModelOfferableRow (M1)", () => {
   test("a wave 2 or 3 row needs no confirm target", () => {
     expect(isModelOfferableRow(row({ wave: 3, preview: template }))).toBe(true);
   });
-  test("exactly the 148 rows are offerable: the 38 B1-B4b rows, the Bitbucket pull request comment (connectors PR 106), the ten 0.19.0 issue, label and review writes, the three 0.20.0 Google Calendar writes, the ten wave-3 refreshes and data-quality rows (C0) the eight wave-3 file, PR and incident rows (C1) the six wave-3 branch, pull request and merge request rows (C2), the five wave-3 flag and alert rows (C3) the three wave-3 Unleash and Split flag rows (0.22.0) the 27 Wave 4 rows with a before-state (D1) the two bound multi-file commits (D1c) and the Terraform apply and CloudFormation deploy (D2) the seven deploy-trigger and mobile-release rows (D3b) the Kubernetes apply (D3a) the Kubernetes restart and scale (D3c) the Gmail thread archive (SA2) the four wave-3 security triage rows (0.25.0) the seven AWS cost updates, deletes and tag update (0.28.0) the five Azure budget updates, deletes and Advisor rows (0.29.0) the six GCP budget updates, deletes and recommendation marks (0.30.0)", () => {
+  test("exactly the 150 rows are offerable: the 38 B1-B4b rows, the Bitbucket pull request comment (connectors PR 106), the ten 0.19.0 issue, label and review writes, the three 0.20.0 Google Calendar writes, the ten wave-3 refreshes and data-quality rows (C0) the eight wave-3 file, PR and incident rows (C1) the six wave-3 branch, pull request and merge request rows (C2), the five wave-3 flag and alert rows (C3) the three wave-3 Unleash and Split flag rows (0.22.0) the 27 Wave 4 rows with a before-state (D1) the two bound multi-file commits (D1c) and the Terraform apply and CloudFormation deploy (D2) the seven deploy-trigger and mobile-release rows (D3b) the Kubernetes apply (D3a) the Kubernetes restart and scale (D3c) the Gmail thread archive (SA2) the four wave-3 security triage rows (0.25.0) the seven AWS cost updates, deletes and tag update (0.28.0) the five Azure budget updates, deletes and Advisor rows (0.29.0) the six GCP budget updates, deletes and recommendation marks (0.30.0) the Vantage budget update and delete (0.31.0)", () => {
     expect(
       CONNECTOR_WRITE_ROWS.filter(isModelOfferableRow)
         .map((r) => r.toolId)
@@ -177,6 +177,9 @@ describe("isModelOfferableRow (M1)", () => {
         "gcp_recommendation_mark_dismissed",
         "gcp_recommendation_mark_failed",
         "gcp_recommendation_mark_succeeded",
+        // Connectors 0.31.0: the Vantage budget update and delete (Wave 4).
+        "vantage_budget_update",
+        "vantage_budget_delete",
         "aws_lambda_invoke",
         "circleci_job_cancel",
         "circleci_pipeline_trigger",
@@ -212,7 +215,7 @@ describe("isModelOfferableRow (M1)", () => {
         "gitguardian_incident_set_status",
       ].sort((a, b) => a.localeCompare(b)),
     );
-    expect(CONNECTOR_WRITE_ROWS.filter(isModelOfferableRow)).toHaveLength(148);
+    expect(CONNECTOR_WRITE_ROWS.filter(isModelOfferableRow)).toHaveLength(150);
     // Wave 4 needs a before reader: argocd's two rows are offered at wave 4 and not before.
     expect(offerableWritesEnabledBy("argocd", 4)).toHaveLength(2);
     expect(offerableWritesEnabledBy("argocd", 3)).toEqual([]);

@@ -1,5 +1,5 @@
-// Phase 9.7 D1 through the real door: the 38 Wave 4 rows (the 27 of D1, since connectors 0.20.0
-// the Google Calendar delete, and since 0.28.0 the six AWS cost updates and deletes, and since 0.29.0 and 0.30.0 the two Azure and two GCP budget ones) are offered only at `--wave 4` with each
+// Phase 9.7 D1 through the real door: the 40 Wave 4 rows (the 27 of D1, since connectors 0.20.0
+// the Google Calendar delete, and since 0.28.0 the six AWS cost updates and deletes, and since 0.29.0, 0.30.0 and 0.31.0 the two Azure, two GCP and two Vantage budget ones) are offered only at `--wave 4` with each
 // write approved by name, read before they prompt, refused when their current state cannot be
 // read, typed to confirm, and run as `origin: "model"` actions through the door's executor. The
 // rows, the listing check, the before-state runner and the executor are the production ones; the
@@ -181,8 +181,8 @@ describe("D1 through the real door", () => {
   const writesOnly = (d: { dispatched: PlannedAction[] }) =>
     d.dispatched.filter((a) => !isBeforeReadActionType(a.type));
 
-  test("the 38 rows are on 16 services, and 38 names are expected", () => {
-    expect(D1_OFFERED).toHaveLength(38);
+  test("the 40 rows are on 17 services, and 40 names are expected", () => {
+    expect(D1_OFFERED).toHaveLength(40);
     expect(D1_SERVICES).toEqual([
       "apple",
       "argocd",
@@ -200,10 +200,11 @@ describe("D1 through the real door", () => {
       "onedrive",
       "outlook",
       "snowflake",
+      "vantage",
     ]);
   });
 
-  test("at max_wave 3 (the default) none of the 38 is offered, whatever was approved", async () => {
+  test("at max_wave 3 (the default) none of the 40 is offered, whatever was approved", async () => {
     enableAll(3, () => true);
     const d = await door({});
     expect(d.offered.filter((n) => OFFERED_NAMES.includes(n))).toEqual([]);
@@ -212,7 +213,7 @@ describe("D1 through the real door", () => {
     }
   });
 
-  test("at max_wave 4, with each write approved by name, exactly the 38 are offered, under names that fit", async () => {
+  test("at max_wave 4, with each write approved by name, exactly the 40 are offered, under names that fit", async () => {
     enableAll(4, () => true);
     const d = await door({});
     expect(d.offered.filter((n) => OFFERED_NAMES.includes(n))).toEqual(OFFERED_NAMES);
@@ -237,7 +238,7 @@ describe("D1 through the real door", () => {
             .length,
         0,
       ),
-    ).toBe(38);
+    ).toBe(40);
   });
 
   test("an opt-in from before D1 (wave 4, nothing approved by name) offers none; a write not approved is not offered", async () => {

@@ -11,8 +11,9 @@ import type { ServerSpec } from "./slot.ts";
 import { wrapServerSpec } from "./wrap-server-spec.ts";
 
 /**
- * Vantage (Phase 10 FinOps FO2): the read-only cost and recommendation connector. A blank
- * `vantage.api_token` registers nothing. The three optional keys (cost report, workspace, grouping)
+ * Vantage (Phase 10 FinOps FO2): the cost, recommendation, budget and anomaly alert connector, with
+ * three budget writes since connectors 0.31.0 (HITL rows in `connector-writes/vantage-cost-rows.ts`;
+ * the token needs the Write scope for them). A blank `vantage.api_token` registers nothing. The three optional keys (cost report, workspace, grouping)
  * reach the child only when stored, through `extensionProcessEnv` (I1), and the child is sandboxed
  * to the fixed host `api.vantage.sh` by `wrapServerSpec` (I15, static D10). The host is a vendor
  * constant: no wildcard and no owner-configured entry.

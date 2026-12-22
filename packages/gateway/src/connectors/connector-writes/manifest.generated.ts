@@ -180,6 +180,9 @@ export const CONNECTOR_WRITE_MANIFEST: readonly ConnectorWriteRegistration[] = [
   { toolId: "teams_message_post_chat", connector: "teams" },
   { toolId: "testflight_build_distribute", connector: "testflight" },
   { toolId: "unleash_feature_toggle", connector: "unleash" },
+  { toolId: "vantage_budget_create", connector: "vantage" },
+  { toolId: "vantage_budget_delete", connector: "vantage" },
+  { toolId: "vantage_budget_update", connector: "vantage" },
   { toolId: "vercel_deployment_promote", connector: "vercel" },
   { toolId: "vercel_deployment_redeploy", connector: "vercel" },
 ];
