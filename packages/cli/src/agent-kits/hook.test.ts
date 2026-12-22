@@ -142,6 +142,8 @@ describe("decideCommand", () => {
       'nimbus search "refund"',
       "nimbus ask what changed",
       "nimbus query --service zendesk --type ticket --json",
+      "nimbus people search jane",
+      "nimbus people merge p1 p2",
     ]) {
       expect(decideCommand(c), c).toEqual({ decision: "deny", reason: OWNER_COMMAND_REASON });
     }

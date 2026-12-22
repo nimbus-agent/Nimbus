@@ -41,6 +41,13 @@ describe("containsStandIn", () => {
     expect(containsStandIn(cyclic)).toBe(true);
   });
 
+  test("a very large clean array is walked, not refused (a spread of 1M arguments throws in Bun)", () => {
+    const big = Array.from({ length: 1_000_000 }, (_, i) => `row ${i}`);
+    expect(containsStandIn({ rows: big })).toBe(false);
+    big.push("<customer-email-1>");
+    expect(containsStandIn({ rows: big })).toBe(true);
+  });
+
   test("a value that cannot be walked reads as containing one (fail closed)", () => {
     const input: Record<string, unknown> = { a: "x" };
     Object.defineProperty(input, "b", {

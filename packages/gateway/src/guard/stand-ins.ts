@@ -35,7 +35,8 @@ function walkFindsStandIn(value: unknown): boolean {
     } else if (typeof next === "object" && next !== null && !seen.has(next)) {
       seen.add(next);
       if (Array.isArray(next)) {
-        pending.push(...next);
+        // One push per element: a spread of a very large array would overflow the call stack.
+        for (const inner of next) pending.push(inner);
       } else {
         for (const [key, inner] of Object.entries(next)) {
           if (STAND_IN_RE.test(key)) return true;

@@ -44,6 +44,7 @@ describe("the agent kits' steer table against the connector write table", () => 
       "nimbus search",
       "nimbus ask",
       "nimbus query",
+      "nimbus people",
     ]);
   });
 });
