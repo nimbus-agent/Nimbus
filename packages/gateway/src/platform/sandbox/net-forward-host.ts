@@ -27,6 +27,7 @@ import {
 } from "./net-forward-host/connection.ts";
 import { type DnsHooks, startDns } from "./net-forward-host/dns-connection.ts";
 import type { ForwardEntry } from "./net-forward-host/entry-plan.ts";
+import { byteSocketOf } from "./net-forward-host/host-io.ts";
 import { createNameTable, type NameTable } from "./net-forward-host/name-table.ts";
 import { createRefusalLog, sanitiseName } from "./net-forward-host/refusal-log.ts";
 import { startRelay } from "./net-forward-host/relay.ts";
@@ -304,15 +305,7 @@ export function startForwardHost(opts: ForwardHostOptions): { close(): void } {
     data: null,
     socket: {
       open(socket) {
-        const conn = host.accept({
-          write: (data) => socket.write(data),
-          // With no argument this is shutdown(SHUT_WR). `shutdown(true)` is SHUT_RD on Bun 1.4,
-          // the reverse of its doc comment, and `end()` closes both ways.
-          shutdownWrite: () => socket.shutdown(),
-          close: () => socket.end(),
-          pause: () => socket.pause(),
-          resume: () => socket.resume(),
-        });
+        const conn = host.accept(byteSocketOf(socket));
         socket.data = conn;
         if (conn === null) socket.end();
       },

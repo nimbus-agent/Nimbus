@@ -1,10 +1,6 @@
 import type { Database } from "bun:sqlite";
-import os from "node:os";
-import pino from "pino";
-import { createMemoryVault } from "../../testing/bun-test-support.ts";
-import { ProviderRateLimiter } from "../rate-limiter.ts";
-import { unboundSyncCapabilities } from "../sync-capabilities.ts";
 import type { Syncable, SyncResult, SyncRuntimeContext } from "../types.ts";
+import { ctxFor } from "./scheduler.coverage.test-helpers.ts";
 
 /** A trivial always-succeeding syncable used as a fixture. */
 export function okSyncable(serviceId: string, intervalMs = 60_000): Syncable {
@@ -35,15 +31,5 @@ export function sleep(ms: number): Promise<void> {
 }
 
 export function testContext(db: Database): SyncRuntimeContext {
-  return {
-    ...unboundSyncCapabilities(),
-    db,
-    vault: createMemoryVault(),
-    logger: pino({ level: "silent" }),
-    rateLimiter: new ProviderRateLimiter(),
-    sandboxCwd: os.tmpdir(),
-    credentialFor: () => ({ credential: "personal" }),
-    runTeamList: async () => [],
-    depth: "full",
-  };
+  return ctxFor(db);
 }

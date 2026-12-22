@@ -28,7 +28,6 @@ import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
 import { appendPreflightAudit, defaultRunCommand } from "../../federation/preflight-gate.ts";
 import { scheduleConsent } from "../../federation/schedule-consent-broker.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
-import { isOperatorValid } from "../../identity/verifier.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
 import { sendFederatedOverWire } from "../../ipc/lan-client.ts";
@@ -54,6 +53,7 @@ import { GATEWAY_VERSION } from "../../version.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
 import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
+import { isBootedOperatorValid } from "./operator-validity.ts";
 import { forwardShareApproval } from "./share-consent-wiring.ts";
 
 export function asBroadcastParams(params: unknown): Record<string, unknown> {
@@ -297,13 +297,7 @@ export async function bootFederationIntoIpcOpts(
       ? {
           identityGuard: {
             enabled: true,
-            isOperatorValid: (): boolean => {
-              const ref = identityBootRefHolder.current;
-              const store = ref?.store;
-              const issuer = ref?.issuer;
-              if (store === undefined || issuer === undefined) return false; // unbooted → invalid
-              return isOperatorValid(store, issuer, Date.now(), ref?.graceSeconds ?? 0);
-            },
+            isOperatorValid: (): boolean => isBootedOperatorValid(identityBootRefHolder.current),
           },
         }
       : {}),

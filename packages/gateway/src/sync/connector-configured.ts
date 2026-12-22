@@ -4,7 +4,7 @@ import { resolveGoogleOAuthVaultKey } from "../auth/google-access-token.ts";
 import { TEAM_CREDENTIAL_SYNC_CONNECTORS } from "../config/nimbus-toml-connectors.ts";
 import { hasUsableAwsCredentials } from "../connectors/_lib/aws-cli.ts";
 import { hasAzureCredentials } from "../connectors/_lib/azure-token.ts";
-import { loadGcpAuthFromVault } from "../connectors/_lib/gcp-auth.ts";
+import { hasUsableGcpCredentials } from "../connectors/_lib/gcp-auth.ts";
 import { readBitbucketVaultCredential } from "../connectors/bitbucket-credential.ts";
 import {
   CONNECTOR_VAULT_SECRET_KEYS,
@@ -37,18 +37,9 @@ async function hasMicrosoftOAuthVaultKey(vault: NimbusVault): Promise<boolean> {
  * gate exactly: configured = (a key path OR `auth_source = "gcloud"`) AND `gcp.project_id` present.
  * `gcp.region` is an OPTIONAL non-secret config key (Vertex AI defaults to `us-central1` when
  * unset) and is deliberately NOT part of this check — a vault carrying only a region would not let
- * any of the three connectors' `loadCreds` produce usable credentials either. Reads via
- * `loadGcpAuthFromVault`/`readConnectorSecret` (the same helpers each connector's own `loadCreds`
- * uses) rather than a raw `vault.get` template, so the allow-listed key constructor stays the sole
- * place `service.key` strings are assembled.
+ * any of the three connectors' `loadCreds` produce usable credentials either.
  */
-async function isGcpCredentialConfigured(vault: NimbusVault): Promise<boolean> {
-  const [auth, project] = await Promise.all([
-    loadGcpAuthFromVault(vault),
-    readConnectorSecret(vault, "gcp", "project_id"),
-  ]);
-  return auth !== null && (project?.trim() ?? "") !== "";
-}
+const isGcpCredentialConfigured = hasUsableGcpCredentials;
 
 const nonBlank = (v: string | null | undefined): boolean => v != null && v.trim() !== "";
 
