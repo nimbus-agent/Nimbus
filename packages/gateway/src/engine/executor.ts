@@ -664,10 +664,7 @@ export const USER_MCP_WRITE_UNKNOWN_REASON =
 export interface ExecuteOptions {
   /** The door found the row's `before` reader unlisted: `unavailable (failed)`, no read runs. */
   readonly beforeReaderUnlisted?: boolean;
-  /**
-   * The door found a bound row's prepare tool unlisted: the write is refused at the gate
-   * (`prepare: tool unavailable`) and no read runs.
-   */
+  /** A bound row's prepare tool was unlisted: refused (`prepare: tool unavailable`); no read. */
   readonly prepareToolUnlisted?: boolean;
 }
 
@@ -867,10 +864,7 @@ export class ToolExecutor {
     private readonly policy: ExecutorPolicyDep = NO_POLICY_OVERLAY,
     /** Names the credential kind in a connector write's preview; absent = not shown (M2). */
     private readonly previewCredentialFor?: PreviewCredentialResolver,
-    /**
-     * The executor's optional capabilities, one options object (Phase 10 SA3): production never adds
-     * a ninth positional argument (D42(c)).
-     */
+    /** Optional capabilities, one options object, never a ninth positional arg (SA3, D42(c)). */
     extras: ToolExecutorExtras = {},
     /**
      * A test seam, D42(c): production passes nothing, so the gate reads `CONNECTOR_WRITE_ROWS` and
