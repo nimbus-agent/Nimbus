@@ -6,8 +6,8 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 719,
-    "writes": 159,
+    "reads": 723,
+    "writes": 156,
     "unmatchedItemReads": 99,
     "totalAbsence": 44,
     "partialCoverage": 55,
@@ -128,133 +128,161 @@
       "kind": "metadata-key",
       "value": "excerptStartLine",
       "file": "packages/gateway/src/security/scan.ts",
-      "line": 79
+      "line": 84
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 173
+      "line": 176
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 168
+      "line": 171
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 169
+      "line": 172
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 174
+      "line": 177
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 175
+      "line": 178
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 176
+      "line": 179
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "additions",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 194
+      "line": 197
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "deletions",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 195
+      "line": 198
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 198
+      "line": 201
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 388
+      "line": 391
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 395
+      "line": 398
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 398
+      "line": 401
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/prreview/prreview-notes.ts",
+      "line": 60
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/prreview/prreview-notes.ts",
+      "line": 58
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/prreview/prreview-notes.ts",
+      "line": 61
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/prreview/prreview-notes.ts",
+      "line": 62
     },
     {
       "table": "item",
       "kind": "type",
       "value": "review",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 67
+      "line": 92
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 68
+      "line": 93
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 69
+      "line": 94
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 70
+      "line": 95
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 79
+      "line": 104
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 80
+      "line": 105
     },
     {
       "table": "item",
@@ -1178,14 +1206,14 @@
       "kind": "metadata-key",
       "value": "repoRoot",
       "file": "packages/gateway/src/ipc/security-rpc.ts",
-      "line": 125
+      "line": 155
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "file",
       "file": "packages/gateway/src/ipc/security-rpc.ts",
-      "line": 127
+      "line": 157
     },
     {
       "table": "item",
@@ -1941,14 +1969,14 @@
       "kind": "metadata-key",
       "value": "from",
       "file": "packages/gateway/src/guard/fingerprints.ts",
-      "line": 50
+      "line": 52
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "from",
       "file": "packages/gateway/src/guard/fingerprints.ts",
-      "line": 51
+      "line": 53
     },
     {
       "table": "item",
@@ -7044,13 +7072,6 @@
       "line": 209
     },
     {
-      "service": "Amazon EC2",
-      "itemType": "aws:ec2:co-rightsizing",
-      "metadataKeys": [],
-      "file": "packages/gateway/src/connectors/vantage-sync-test-helpers.ts",
-      "line": 36
-    },
-    {
       "service": "vercel",
       "itemType": "deployment",
       "metadataKeys": [
@@ -7380,20 +7401,6 @@
       "line": 107
     },
     {
-      "service": "gmail",
-      "itemType": "email",
-      "metadataKeys": [],
-      "file": "packages/gateway/src/connectors/connector-writes/standing-fixtures.test-helpers.ts",
-      "line": 27
-    },
-    {
-      "service": "gmail",
-      "itemType": "email",
-      "metadataKeys": [],
-      "file": "packages/gateway/src/connectors/connector-writes/workflow-bundle.test-helpers.ts",
-      "line": 17
-    },
-    {
       "service": "nimbus",
       "itemType": "web_clip",
       "metadataKeys": [
@@ -7541,7 +7548,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 168,
+      "line": 171,
       "matchState": "partial",
       "partialCoverage": [
         "github",
@@ -7553,7 +7560,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 169,
+      "line": 172,
       "matchState": "partial",
       "partialCoverage": [
         "github",
@@ -7565,7 +7572,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 176,
+      "line": 179,
       "matchState": "partial",
       "partialCoverage": [
         "github",
@@ -7577,7 +7584,7 @@
       "kind": "metadata-key",
       "value": "additions",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 194,
+      "line": 197,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -7588,7 +7595,7 @@
       "kind": "metadata-key",
       "value": "deletions",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 195,
+      "line": 198,
       "matchState": "partial",
       "partialCoverage": [
         "github"

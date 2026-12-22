@@ -77,8 +77,8 @@ export const V<N>_SCHEMA_SQL = `
   CREATE INDEX ...;
 `;
 
-// In packages/gateway/src/index/migrations/hand-written-steps.ts — add the step:
-function migrateIndexedVNToVN(db: Database, now: number): void {
+// In packages/gateway/src/index/migrations/hand-written-steps.ts — add and export the step:
+export function migrateIndexedVNToVN(db: Database, now: number): void {
   db.transaction(() => {
     dbExec(db, V<N>_SCHEMA_SQL);
     dbExec(db, "PRAGMA user_version = <N>");
@@ -86,7 +86,9 @@ function migrateIndexedVNToVN(db: Database, now: number): void {
   })();
 }
 
-// Then append it to STEPS_V114_PLUS in steps-v114-plus.ts, which ends INDEXED_SCHEMA_STEPS:
+// Then import it in steps-v114-plus.ts and append it to STEPS_V114_PLUS, which ends INDEXED_SCHEMA_STEPS:
+import { migrateIndexedVNToVN } from "./hand-written-steps.ts";
+
 export const STEPS_V114_PLUS: IndexedSchemaStep[] = [
   // ... existing steps ...
   { version: <N>, apply: migrateIndexedVNToVN },

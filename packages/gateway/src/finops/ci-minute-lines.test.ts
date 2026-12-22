@@ -37,6 +37,14 @@ function line(chargeDay: string, rateKey?: string): CostLine {
 
 const rates: CostRates = { currency: "USD", ratePerMinute: 2, keyedRates: [] };
 
+const money = (l: CostLine) => [
+  l.chargeDay,
+  l.consumedQuantity,
+  l.billedCost,
+  l.effectiveCost,
+  l.priced,
+];
+
 describe("zonedDay", () => {
   test("reads the UTC day, crossing midnight by the zone", () => {
     expect(zonedDay("2026-03-01T00:30:00+02:00")).toBe("2026-02-28");
@@ -58,9 +66,34 @@ describe("priceTimedLines", () => {
       { line: line("2026-03-02"), duration: 60 },
     ];
     const out = priceTimedLines(jobs, 60, rates);
-    expect(out.map((l) => [l.chargeDay, l.consumedQuantity])).toEqual([
-      ["2026-03-01", 1.5],
-      ["2026-03-02", 1],
+    expect(out.map(money)).toEqual([
+      ["2026-03-01", 1.5, 3, 3, true],
+      ["2026-03-02", 1, 2, 2, true],
+    ]);
+  });
+
+  test("prices each rate key at its own rate, an unlisted one at the default", () => {
+    const keyed: CostRates = { ...rates, keyedRates: [["runner:big", 10]] };
+    const jobs: TimedLine[] = [
+      { line: line("2026-03-01", "runner:big"), duration: 60 },
+      { line: line("2026-03-01", "runner:small"), duration: 60 },
+      { line: line("2026-03-01", "runner:big"), duration: 60 },
+    ];
+    expect(priceTimedLines(jobs, 60, keyed).map(money)).toEqual([
+      ["2026-03-01", 2, 20, 20, true],
+      ["2026-03-01", 1, 2, 2, true],
+    ]);
+  });
+
+  test("leaves a cloud agent's minutes, and every line with no rate, unpriced", () => {
+    const cloud = [{ line: line("2026-03-01", "cloud:agent-1"), duration: 120 }];
+    expect(priceTimedLines(cloud, 60, rates).map(money)).toEqual([
+      ["2026-03-01", 2, 0, null, false],
+    ]);
+    const noRate: CostRates = { ...rates, ratePerMinute: null };
+    const plain = [{ line: line("2026-03-01"), duration: 60 }];
+    expect(priceTimedLines(plain, 60, noRate).map(money)).toEqual([
+      ["2026-03-01", 1, 0, null, false],
     ]);
   });
 

@@ -12,31 +12,33 @@ import { webOriginUrlLikePattern } from "./like-pattern.ts";
  */
 const VALID_EXTRACT = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, ?) END";
 
-/** Both readers below: `urlPattern` narrows to rows whose `url` matches it. */
+/**
+ * What both readers below share. Each passes its own row condition in full (`rows`, its values in
+ * `binds`), so the origin filter is written where it is required and is never an option here.
+ */
 function selectDistinct(
   db: Database,
-  service: string,
   metadataKey: string,
-  urlPattern?: string,
+  rows: string,
+  binds: readonly string[],
 ): string[] {
   // `\w` is ASCII-only in JavaScript — it never becomes Unicode-aware, not even under `/u` — so
   // it is exactly `[A-Za-z0-9_]` here and the guard is no wider than it reads.
   if (!/^[A-Za-z_]\w*$/.test(metadataKey)) {
     throw new Error(`unsafe metadata key ${JSON.stringify(metadataKey)}`);
   }
-  const urlClause = urlPattern === undefined ? "" : String.raw` AND url LIKE ? ESCAPE '\'`;
-  const rows = db
+  const found = db
     .query<{ v: string | null }, string[]>(
       `SELECT DISTINCT v FROM (
          SELECT ${VALID_EXTRACT} AS v
          FROM item
-         WHERE service = ?${urlClause}
+         WHERE ${rows}
        )
        WHERE v IS NOT NULL AND length(trim(v)) > 0`,
     )
-    .all(`$.${metadataKey}`, service, ...(urlPattern === undefined ? [] : [urlPattern]));
+    .all(`$.${metadataKey}`, ...binds);
   const out: string[] = [];
-  for (const r of rows) {
+  for (const r of found) {
     const v = r.v?.trim() ?? "";
     if (v !== "") {
       out.push(v);
@@ -62,7 +64,7 @@ export function listDistinctMetadataValues(
   service: string,
   metadataKey: string,
 ): string[] {
-  return selectDistinct(db, service, metadataKey);
+  return selectDistinct(db, metadataKey, "service = ?", [service]);
 }
 
 /**
@@ -76,5 +78,8 @@ export function listDistinctMetadataValuesForOrigin(
   metadataKey: string,
   webOrigin: string,
 ): string[] {
-  return selectDistinct(db, service, metadataKey, webOriginUrlLikePattern(webOrigin));
+  return selectDistinct(db, metadataKey, String.raw`service = ? AND url LIKE ? ESCAPE '\'`, [
+    service,
+    webOriginUrlLikePattern(webOrigin),
+  ]);
 }
