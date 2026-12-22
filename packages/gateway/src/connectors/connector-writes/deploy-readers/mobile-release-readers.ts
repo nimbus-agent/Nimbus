@@ -13,9 +13,9 @@ import {
   presentFields,
   shownHead,
   stringAt,
+  timeAt,
 } from "../before-select.ts";
 import type { BeforeStateField, BeforeStateGuard } from "../types.ts";
-import { timeAt } from "./vercel-readers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Bitrise and Codemagic
