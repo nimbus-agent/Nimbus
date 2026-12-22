@@ -10,6 +10,7 @@
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
+import { penaliseForRetryAfter } from "../retry-after.ts";
 
 export const SNOWFLAKE_MAX_POLLS = 12;
 export const SNOWFLAKE_POLL_DELAY_MS = 5_000;
@@ -111,8 +112,7 @@ function failureOf(
     return { kind: "gap", reason: call.gaps.refused(code) };
   }
   if (status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    ctx.rateLimiter.penalise(call.limiter, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+    penaliseForRetryAfter(ctx, call.limiter, res);
   }
   return { kind: "retry" };
 }

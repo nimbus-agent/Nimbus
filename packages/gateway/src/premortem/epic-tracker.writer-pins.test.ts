@@ -82,8 +82,8 @@ describe("epic tracker descriptors against the REAL writers", () => {
   test("the metadata keys named in epic-tracker.ts appear in each writer's source", () => {
     const here = import.meta.dirname;
     const read = (rel: string): string => readFileSync(path.join(here, rel), "utf8");
-    const jira = read("../connectors/jira-sync.ts");
-    const linearSync = read("../connectors/linear-sync.ts");
+    const jira = read("../connectors/jira-sync/issue-row.ts");
+    const linearSync = read("../connectors/linear-sync/issue-row.ts");
     const linearProjects = read("../connectors/linear-projects.ts");
     expect(jira).toContain('"issue_type"');
     expect(jira).toContain('"parent_key"');

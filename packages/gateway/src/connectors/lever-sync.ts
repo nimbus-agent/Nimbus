@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { basicAuthHeader } from "./basic-auth.ts";
 import { mapLeverPostingToItem } from "./lever-posting-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -33,11 +34,6 @@ async function loadCreds(ctx: SyncContext): Promise<LeverCreds | null> {
   return { apiKey };
 }
 
-function basicAuthHeader(apiKey: string): string {
-  const b64 = Buffer.from(`${apiKey}:`, "utf8").toString("base64");
-  return `Basic ${b64}`;
-}
-
 function postingsPath(offset: string | null): string {
   const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
   if (offset !== null) {
@@ -48,7 +44,7 @@ function postingsPath(offset: string | null): string {
 
 function leverGet(ctx: SyncContext, creds: LeverCreds, path: string) {
   return connectorFetch(ctx, SERVICE_ID, `${BASE}${path}`, {
-    headers: { Authorization: basicAuthHeader(creds.apiKey), Accept: "application/json" },
+    headers: { Authorization: basicAuthHeader(creds.apiKey, ""), Accept: "application/json" },
   });
 }
 

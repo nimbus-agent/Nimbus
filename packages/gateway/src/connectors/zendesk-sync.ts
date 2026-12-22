@@ -2,6 +2,7 @@ import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { basicAuthHeader } from "./basic-auth.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 import { mapZendeskTicketToItem } from "./zendesk-ticket-mapping.ts";
@@ -28,9 +29,7 @@ interface ZendeskCreds {
 }
 
 function zendeskBasicAuthHeader(email: string, apiToken: string): string {
-  const cred = `${email}/token:${apiToken}`;
-  const b64 = Buffer.from(cred, "utf8").toString("base64");
-  return `Basic ${b64}`;
+  return basicAuthHeader(`${email}/token`, apiToken);
 }
 
 async function loadCreds(ctx: SyncContext): Promise<ZendeskCreds | null> {

@@ -14,3 +14,22 @@ export function numberField(r: Record<string, unknown>, key: string): number | u
   const v = r[key];
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
+
+/** `parsed[key]` as an array; empty when `parsed` is not an object or the field is not an array. */
+export function extractArray(parsed: unknown, key: string): unknown[] {
+  const v = asRecord(parsed)?.[key];
+  return Array.isArray(v) ? v : [];
+}
+
+/** The object entries of `parsed[key]`. */
+export function extractRecords(parsed: unknown, key: string): Record<string, unknown>[] {
+  return extractArray(parsed, key).flatMap<Record<string, unknown>>(
+    (entry) => asRecord(entry) ?? [],
+  );
+}
+
+/** A string field with something in it: an empty string counts as absent. */
+export function nonEmptyStringField(r: Record<string, unknown>, key: string): string | undefined {
+  const v = stringField(r, key);
+  return v === "" ? undefined : v;
+}

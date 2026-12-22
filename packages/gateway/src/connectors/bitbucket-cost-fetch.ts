@@ -14,7 +14,8 @@
 // not a report must never clear a stored month).
 import type { SyncContext } from "../sync/types.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
-import { type fetchSameOriginOnly, RedirectRefusedError } from "./same-origin-fetch.ts";
+import { costVendorRequest } from "./cost-vendor-request.ts";
+import type { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export type BitbucketFetch = typeof fetchSameOriginOnly;
 
@@ -70,30 +71,16 @@ async function request(
   url: string,
   workspace: string,
 ): Promise<BitbucketReply | { kind: "not_found" } | { kind: "denied" }> {
-  await c.ctx.rateLimiter.acquire("bitbucket");
-  let res: Response;
-  try {
-    res = await c.fetchFn(url, { headers: { Authorization: c.auth, Accept: "application/json" } });
-  } catch (e) {
-    // A redirect off the configured host is refused before the credential is sent there: a stated gap.
-    if (e instanceof RedirectRefusedError)
-      return { kind: "gap", reason: BITBUCKET_COST_GAPS.redirect(workspace) };
-    throw e;
+  const reply = await costVendorRequest(c.ctx, "bitbucket", () =>
+    c.fetchFn(url, { headers: { Authorization: c.auth, Accept: "application/json" } }),
+  );
+  if (reply.kind === "body") return reply;
+  if (reply.kind === "redirected") {
+    return { kind: "gap", reason: BITBUCKET_COST_GAPS.redirect(workspace) };
   }
-  const text = await res.text();
-  if (res.status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    c.ctx.rateLimiter.penalise("bitbucket", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
-    return { kind: "retry" };
-  }
-  if (res.status === 401 || res.status === 403) return { kind: "denied" };
-  if (res.status === 404) return { kind: "not_found" };
-  if (!res.ok) return { kind: "retry" };
-  try {
-    return { kind: "body", body: JSON.parse(text) as unknown };
-  } catch {
-    return { kind: "retry" };
-  }
+  if (reply.kind !== "status") return { kind: "retry" };
+  if (reply.status === 401 || reply.status === 403) return { kind: "denied" };
+  return reply.status === 404 ? { kind: "not_found" } : { kind: "retry" };
 }
 
 /**
