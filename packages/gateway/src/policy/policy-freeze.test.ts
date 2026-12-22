@@ -310,8 +310,8 @@ describe("V118 migration", () => {
     db.close();
   });
 
-  test("STEPS_V114_PLUS ends at CURRENT_SCHEMA_VERSION (V119)", () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(119);
-    expect(STEPS_V114_PLUS.at(-1)?.toVersion).toBe(119);
+  test("STEPS_V114_PLUS ends at CURRENT_SCHEMA_VERSION (V120)", () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(120);
+    expect(STEPS_V114_PLUS.at(-1)?.toVersion).toBe(120);
   });
 });
