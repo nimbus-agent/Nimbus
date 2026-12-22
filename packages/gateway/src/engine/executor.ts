@@ -202,6 +202,8 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "gcp.recommendation.mark_succeeded",
   "gcp.recommendation.mark_failed",
   "gcp.recommendation.mark_dismissed",
+  "cloudzero.insight.update",
+  "cloudzero.recommendation.update",
   // Wave 7 — files + cloud.
   "google_drive.file.create",
   "google_drive.file.move",
@@ -285,6 +287,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "kubecost.budget.create",
   "kubecost.budget.update",
   "kubecost.budget.delete",
+  "cloudzero.budget.create",
+  "cloudzero.budget.update",
+  "cloudzero.budget.delete",
   "iac.terraform.apply",
   "iac.terraform.destroy",
   "iac.terraform.apply_refresh_only",
@@ -452,10 +457,7 @@ export function isOwnerOnlyActionType(type: string): boolean {
 /** What a type-to-confirm approval came to, for the audit row (never the typed text itself). */
 export type ConfirmOutcome = "matched" | "mismatched" | "unsupported_channel";
 
-/**
- * Written by the gate's phases and read once, by the audit row. ONE mutable record passed to the
- * phases, not a closure per arm: the gate writes the row exactly once, whichever phase ended it.
- */
+/** ONE mutable record the gate's phases write and the audit row reads once, whichever phase ended it. */
 interface GateRecord {
   /** Where the prompted decision came from; absent when no prompt decided (SA1). */
   answerSource?: AnswerSource;
