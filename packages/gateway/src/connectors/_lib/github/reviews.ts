@@ -7,8 +7,9 @@ import { githubCommentExternalId, githubPrExternalId, githubReviewExternalId } f
 /**
  * GitHub's `review` and `review_comment` rows (Phase 8.5 slice 3, "Reviews you receive"). Two writers
  * share them: the events feed (the owner's own reviews, `processPullRequestReviewPayload`) and the
- * review pass over the owner's open pull requests (`review-pass.ts`). Every row carries its pull request as `parentItemId`, so it is written with no
- * `resolve_key` and never competes with its pull request in `items.resolve`.
+ * review pass over the owner's open pull requests (`review-pass.ts`). Every row carries its pull
+ * request as `parentItemId`, so it is written with no `resolve_key` and never competes with its pull
+ * request in `items.resolve`.
  */
 
 const SERVICE_ID = "github";
