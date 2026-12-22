@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797943021603,
+  "lastUpdate": 1797945946147,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c2b356f7c2753e2b61c6c6428dcf80ebd2005c5f",
-          "message": "feat(gateway): plumbing for the model's connector-write door (#1888)\n\nThis is Phase 9.7 Wave 1, A5a: the plumbing for the model's\nconnector-write door. The model is offered no write in this PR; A5b is\nthe door. Even after A5b, no row is offerable today, as § 13 of the spec\nexplains.\n\n## What it adds\n\n- **`PlannedAction.origin?: \"model\"`.** A delegate never approves such\nan action.\n- `ToolExecutor.tryDelegatedApproval` returns `\"fallback\"` when the\ntop-level `origin` is `\"model\"`, so the local owner is always prompted,\neven on an executor that carries the turn's delegation.\n- HITL is still decided by `action.type` alone (I3), and a\n`payload.origin` has no effect.\n- The consent prompt text gets a fixed line, `Requested by: the model`,\nright after `Type:`.\n- No production code sets `origin` yet. The desktop's typed\nconnector-write popup does not show that line yet; A5b adds it to the\ndetails.\n- **The typed preview names the credential.** A new `Credential:\npersonal|team` line comes from an injected resolver, `(s) =>\nconnectorWriteDeps.credentialFor(s).credential`, which is wired into\nboth `runAsk` sites.\n- The resolver runs inside its own `try/catch`, and only the exact\nstrings `personal` and `team` are accepted.\n- So it can never throw out of `gate()` before the audit and egress rows\nare written. A test proves both rows are still written with a throwing\nresolver.\n- **`LazyConnectorMesh.listFirstPartyServerTools(service)`** lists one\nfirst-party server's tools with their description and input schema.\n  - Every check runs before any slot is touched, in this order:\n    1. the service has write rows;\n    2. the I22 allowlist permits it;\n3. the service's own credential is configured, checked with the\nspawner's own check;\n    4. the slot is ensured, through an explicit map that fails closed;\n    5. the listing is filtered to the keys that server owns.\n- Each entry keeps only `description` and `inputSchema`. The listed\n`execute` closure is never handed out, so it cannot become a dispatch\npath around I2, I26 or I29.\n- Stated bound: ensuring the Phase-3 bundle starts its configured\nsibling servers. That is today's behaviour; only the requested service's\ntools are returned.\n- **Share replay refuses connector write ids,** bare or\n`<server>_<tool>`. This is defence in depth, because no write ends in a\nread verb today. The rows come from\n`connectors/connector-writes/index.ts`, with no gate imports.\n- **Covered vs. offerable now.** `isModelOfferableRow` means the row has\na template, and it is either below wave 4 or has a `before` reader.\n`nimbus connector writes status` now prints `<k> writes, <m> offerable\nnow`, and each line of the enable prompt says `(offered to the model)`\nor `(not offered yet)`. The offerable set is empty today: the 18\ntemplated rows are wave 4, and none has a `before` reader.\n\n## Red-proofs\n\nEach was a temporary mutation, reverted afterwards.\n- Removing the origin condition fails the I20 tests.\n- Removing the resolver's `try/catch` fails the throwing-resolver tests.\n- Moving the policy check after the ensure call fails the\n\"policy-blocked spawns nothing\" test.\n- Removing the write-id check fails the synthetic `fx_report_export`\ntest.\n\n## Checks\n\n- `preflight:fast` and `typecheck:tests` (0 new) pass.\n- The scoped gateway suites give 11,598 pass and 0 fail.\n- The desktop HITL tests give 87 of 87.\n- `bun test packages/cli --parallel` shows only the 11 TUI Yoga failures\nthat were already there.\n\n## Docs\n\n`CLAUDE.md` and `GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`, `docs/cli-reference.md`, `docs/SECURITY-INVARIANTS.md`\n(I20, I22, the share replay note, the preview) and `docs/CHANGELOG.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T23:20:26Z",
-          "tree_id": "c21ccf8325134d7fa6027f1337b73b669ce01211",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c2b356f7c2753e2b61c6c6428dcf80ebd2005c5f"
-        },
-        "date": 1793834805397,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 222.89953629999962,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 224.67011835000085,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 156.4844828499954,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b0402db60577b4e182f02063ea024fe89ff1f163",
+          "message": "refactor(gateway): split the large engine, index and metrics modules by what each part does (#2502)\n\nSplits the 14 gateway files over 500 lines in the engine, index, metrics, audit, computer-use, multimodal, preflight, statuspage and toolgen folders, and merges the duplicate code found on the way. Behaviour does not change.\n\nEach `X.ts` stays where it is and exports what it did before; its parts live in `X/`, so no import outside the folder moves.\n\n| File | Lines before | after |\n| --- | --- | --- |\n| `audit/agent-door-proof.ts` | 1128 | 116 |\n| `index/local-index.ts` | 1035 | 417 |\n| `index/migrations/runner.ts` | 912 | 254 |\n| `engine/agent.ts` | 687 | 432 |\n| `metrics/dora.ts` | 598 | 76 |\n| `computer-use/cu-lanes/browser.ts` | 582 | 126 |\n| `engine/connector-write-agent-tools.ts` | 582 | 475 |\n| `engine/prepare-step.ts` | 573 | 490 |\n| `multimodal/media-pass.ts` | 562 | 269 |\n| `statuspage/statuspage-model.ts` | 544 | 141 |\n| `toolgen/toolgen-gate.ts` | 543 | 444 |\n| `metrics/service-identity.ts` | 522 | 272 |\n| `engine/before-state.ts` | 519 | 479 |\n| `preflight/deploy-risk.ts` | 501 | 93 |\n\nThe big ordered gates (`executor.ts`, `cu-gate.ts`, `run-ask.ts`) are not touched: their length is the order of their checks.\n\n**Duplicates merged:** the pricing of CI minutes (Bitbucket, GitLab, Jenkins), the three negation queries, two item-metadata readers, draining the latency ring buffer, the provisional day of a cost figure, and the sort order of cost spend rows.\n\n**Guards that follow the moved code.** Three checks read a file whose code moved out, so they would have passed on an empty subject. Each now covers the new folder and has a test that fails when the rule is broken there:\n\n- D26(c), the browser lane's constructor: also confines `createBrowserLane`.\n- D39(c), no transport named at the model write door: also reads `engine/connector-write-agent-tools/`.\n- I35's \"a screenshot is never written to disk\" scan: also reads `cu-lanes/browser/`.\n- The I57 and I61 lists of model-facing modules name the new files.\n\nThe index lane census also read `*-test-helpers.ts` files under `connectors/` as connector writes, so a fixture row could have satisfied a read that no connector satisfies. It no longer does; the regenerated census has the same 99 unmatched reads.\n\nNew tests cover the parts that had none, among them the CI-minute pricing, the cost gap codec, the statuspage incident model, the standing-rule sources and the DORA group counts. The docs and skills that named a moved function now name its new file.\n\n**Checks:** the 39 fast gates of the preflight pass. The whole gateway suite ran on Windows with 45,674 passed, 630 skipped and 13 failed, and those 13 pass on their own: four had timed out while other test runs shared the machine, and nine needed the sandbox helper, which that worktree had not built. Every changed source file is at or above the 85% line and 80% branch floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFdKujTc7UCYiHdTZT",
+          "timestamp": "2026-12-22T13:15:13Z",
+          "tree_id": "314878ee053f10dca9cbe12fb36cdcf30a99cd04",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b0402db60577b4e182f02063ea024fe89ff1f163"
+        },
+        "date": 1797945939613,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 276.6536723500027,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 278.3969596499963,
             "unit": "ms"
           }
         ]
