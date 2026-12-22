@@ -10,6 +10,7 @@ import {
   GUARD_REVEAL_MAX_MS,
   type GuardRevealDeps,
   GuardRpcError,
+  revealDurationText,
 } from "./guard-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 import type { ServerCtx } from "./server/context.ts";
@@ -82,7 +83,9 @@ describe("guard.reveal", () => {
       itemId: "zendesk:1",
       expiresAt: NOW + 1_800_000,
     });
-    expect(asked).toEqual([{ itemId: "zendesk:1", forMs: 1_800_000 }]);
+    expect(asked).toEqual([
+      { itemId: "zendesk:1", for: "30 min", until: new Date(NOW + 1_800_000).toLocaleString() },
+    ]);
     expect(reveals()).toEqual([
       { item_id: "zendesk:1", expires_at: NOW + 1_800_000, revealed_at: NOW },
     ]);
@@ -175,6 +178,30 @@ describe("guard.revealList and guard.revealRevoke", () => {
   });
 });
 
+describe("revoking what already ended", () => {
+  test("an expired or missing reveal is nothing to revoke: revoked false, no audit row", async () => {
+    db.run("INSERT INTO guard_reveal (item_id, expires_at, revealed_at) VALUES ('old', ?, 1)", [
+      NOW,
+    ]);
+    for (const itemId of ["old", "never"]) {
+      expect(await call("guard.revealRevoke", { itemId }, deps("declined"))).toEqual({
+        revoked: false,
+      });
+    }
+    expect(db.query("SELECT COUNT(*) AS n FROM audit_log").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("the prompt says how long, readably", () => {
+  test("durations read as s, min and h, never milliseconds", () => {
+    expect(revealDurationText(45_000)).toBe("45 s");
+    expect(revealDurationText(1_800_000)).toBe("30 min");
+    expect(revealDurationText(3_600_000)).toBe("1 h");
+    expect(revealDurationText(5_400_000)).toBe("1 h 30 min");
+    expect(revealDurationText(86_400_000)).toBe("24 h");
+  });
+});
+
 describe("who may call", () => {
   test("only the owner's write kinds: mcp, editor, unknown and the rest are refused before anything runs", async () => {
     for (const kind of ["mcp", "editor", "unknown", "http", "chatops", "fleet", "push"] as const) {
@@ -202,13 +229,17 @@ describe("who may call", () => {
 });
 
 describe("through the server's dispatcher (the real gate)", () => {
+  const prompts: string[] = [];
   function ctxOf(
     kind: ClientKind,
     answer: { approved: boolean; typed: string; answerSource: "human" | "auto" },
   ) {
     const impl: ConsentCoordinator = {
       requestConsent: async () => ({ approved: true, answerSource: "human" }),
-      requestConfirmedConsent: async () => answer,
+      requestConfirmedConsent: async (_c, p) => {
+        prompts.push(p.prompt);
+        return answer;
+      },
       rejectAllPending: () => {},
       pendingCount: () => 0,
     };
@@ -218,6 +249,26 @@ describe("through the server's dispatcher (the real gate)", () => {
       getClientKind: () => kind,
     } as unknown as ServerCtx;
   }
+
+  test("the owner's prompt shows the duration and the end time, not milliseconds", async () => {
+    prompts.length = 0;
+    const ctx = ctxOf("cli", { approved: false, typed: "", answerSource: "human" });
+    const before = Date.now();
+    await tryDispatchGuardRpc(ctx, "guard.reveal", { itemId: "zendesk:1" }, "c");
+    const after = Date.now();
+    const prompt = prompts[0] ?? "";
+    expect(prompt).toContain("itemId: zendesk:1");
+    expect(prompt).toContain("for: 1 h");
+    expect(prompt).not.toContain("3600000");
+    expect(prompt).not.toContain("forMs");
+    const until = /until: (.+)/.exec(prompt)?.[1]?.replace(/^"|"$/g, "") ?? "";
+    const allowed = new Set<string>();
+    for (let t = before; t <= after + 1000; t += 250) {
+      allowed.add(new Date(t + 3_600_000).toLocaleString());
+    }
+    expect([...allowed]).toContain(until);
+    expect(prompt).toContain("reveal to agents");
+  });
 
   test("a person's exact typed answer reveals, and the gate's audit row records it", async () => {
     const ctx = ctxOf("cli", { approved: true, typed: "reveal to agents", answerSource: "human" });

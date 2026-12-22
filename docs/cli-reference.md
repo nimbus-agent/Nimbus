@@ -3132,7 +3132,7 @@ nimbus guard reveal --list [--json]            # active reveals and when each en
 nimbus guard reveal --revoke zendesk:12345     # end one now; no approval needed
 ```
 
-`reveal` asks you, at this terminal, to type `reveal to agents`; only a person's answer counts (there is no `--yes`, a script or delegate cannot approve it, and with no interactive terminal it says so, exits 2 and sends nothing). An unknown item id is refused before you are asked. The approval is audited (`guard.reveal`); a revoke is audited too (`guard.revealRevoke`). A bad `--for` prints usage and exits 2; a decline or an unanswered prompt exits 1. While the fingerprints are out of date, a reveal exempts nothing.
+`reveal` asks you, at this terminal, to type `reveal to agents` (the prompt shows how long and until when); only a person's answer counts (there is no `--yes`, a script or delegate cannot approve it, and with no interactive terminal it says so, exits 2 and sends nothing). An unknown item id is refused before you are asked. The approval is audited (`guard.reveal`); revoking an active reveal is audited too (`guard.revealRevoke`); a reveal that already ended is reported as `No active reveal`. A bad `--for` prints usage and exits 2; a decline or an unanswered prompt exits 1. While the fingerprints are out of date, a reveal exempts nothing.
 
 Configure which domains count as yours in `nimbus.toml`:
 

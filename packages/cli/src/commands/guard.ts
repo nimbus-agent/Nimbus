@@ -1,6 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
-import { registerConsentPromptHandler } from "../lib/interactive-ipc-handlers.ts";
 import {
   OWNER_NOT_APPROVED_EXIT,
   OWNER_REFUSED_EXIT,
@@ -8,8 +7,10 @@ import {
   requireOwnerTerminal,
   type TtyState,
 } from "../lib/owner-terminal.ts";
+import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { streamJob } from "../lib/stream-job.ts";
-import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { type WithGatewayIpcOptions, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { getCliPlatformPaths } from "../paths.ts";
 
 /**
  * `nimbus guard status [--json]` and `nimbus guard rebuild [--json]`: the customer-data guard's
@@ -143,8 +144,7 @@ async function runReveal(
   c: GuardClient,
   io: GuardIo,
 ): Promise<number> {
-  // The prompt handler DIRECTLY (as `extension approve`): a scripted consent source must never answer it.
-  registerConsentPromptHandler(c);
+  // The connection's ONE consent handler is the person-only prompt (`connectionOptions`): no script answers it.
   const out = await c.call<RevealResult>("guard.reveal", {
     itemId: args.itemId,
     ...(args.forMs === undefined ? {} : { forMs: args.forMs }),
@@ -236,8 +236,22 @@ export async function runGuardWithClient(
   return 0;
 }
 
+/**
+ * The connection a subcommand needs. `reveal` blocks on the owner's typed prompt (the gateway waits up to
+ * 120 s), so it gets the interactive budget, and its ONE consent handler is the person-only prompt
+ * (`kind: "human"`: `NIMBUS_SCRIPT_CONSENT_SOURCE` is ignored). Everything else keeps the defaults.
+ */
+export function connectionOptions(parsed: { readonly sub: string }): WithGatewayIpcOptions {
+  return parsed.sub === "reveal"
+    ? { consent: { kind: "human" }, requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS }
+    : {};
+}
+
 export interface GuardDeps {
-  readonly withIpc?: <T>(fn: (c: GuardClient) => Promise<T>) => Promise<T>;
+  readonly withIpc?: <T>(
+    fn: (c: GuardClient) => Promise<T>,
+    opts: WithGatewayIpcOptions,
+  ) => Promise<T>;
   readonly io?: GuardIo;
   /** Test seam: this process's terminal state by default. */
   readonly tty?: TtyState;
@@ -271,9 +285,12 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
   ) {
     return;
   }
-  const withIpc = deps.withIpc ?? withGatewayIpc;
+  const withIpc =
+    deps.withIpc ??
+    (<T>(fn: (c: GuardClient) => Promise<T>, opts: WithGatewayIpcOptions) =>
+      withGatewayIpc(fn, getCliPlatformPaths(), opts));
   try {
-    const code = await withIpc((c) => runGuardWithClient(argv, c, io));
+    const code = await withIpc((c) => runGuardWithClient(argv, c, io), connectionOptions(parsed));
     if (code !== 0) process.exitCode = code;
   } catch (e) {
     io.err(`nimbus guard: ${e instanceof Error ? e.message : String(e)}\n`);

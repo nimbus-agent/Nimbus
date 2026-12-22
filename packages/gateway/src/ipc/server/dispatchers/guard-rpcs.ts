@@ -41,7 +41,7 @@ async function dispatchReveal(
         : {
             db: index.getDatabase(),
             approve: (payload) =>
-              runGuardApproval(ctx, clientId, { type: "guard.reveal", payload }),
+              runGuardApproval(ctx, clientId, { type: "guard.reveal", payload: { ...payload } }),
             now: () => Date.now(),
           };
     });

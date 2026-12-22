@@ -312,7 +312,8 @@ describe("reveal", () => {
     );
     expect(f.calls).toEqual(["session.declareKind", "guard.reveal"]);
     expect(f.params[1]).toEqual({ itemId: "zendesk:1", forMs: 1_800_000 });
-    expect(f.subscribed("consent.request")).toBe(true);
+    // The consent handler is the connection's (`connectionOptions`), never a second one added here.
+    expect(f.subscribed("consent.request")).toBe(false);
     expect(o.out.join("")).toBe(
       `Revealed zendesk:1 to agents until ${new Date(EXPIRES).toLocaleString()}. \`nimbus guard reveal --revoke zendesk:1\` ends it sooner.\n`,
     );

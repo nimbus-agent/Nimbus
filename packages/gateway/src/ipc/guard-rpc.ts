@@ -193,9 +193,32 @@ const REVEAL_METHODS = ["guard.reveal", "guard.revealList", "guard.revealRevoke"
 export interface GuardRevealDeps {
   db: Database;
   /** The owner's typed, human-only approval of the reveal, asked on the calling connection. */
-  approve: (payload: { itemId: string; forMs: number }) => Promise<GuardApprovalOutcome>;
+  approve: (payload: GuardRevealPrompt) => Promise<GuardApprovalOutcome>;
   now: () => number;
 }
+
+/**
+ * What the owner is shown (and the gate's audit row keeps): the item, how long, and when it ends, both
+ * readable (`for: 1 h`, `until: <local date and time>`), never raw milliseconds.
+ */
+export interface GuardRevealPrompt {
+  itemId: string;
+  for: string;
+  until: string;
+}
+
+/** `45 s`, `30 min`, `1 h`, `1 h 30 min`, `24 h`. */
+export function revealDurationText(ms: number): string {
+  if (ms < 60_000) return `${String(Math.ceil(ms / 1000))} s`;
+  const minutes = Math.round(ms / 60_000);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${String(m)} min`;
+  return m === 0 ? `${String(h)} h` : `${String(h)} h ${String(m)} min`;
+}
+
+/** A reveal's end in the gateway's local zone (the owner's machine). */
+export const revealUntilText = (ms: number): string => new Date(ms).toLocaleString();
 
 export type GuardRevealResult =
   | { revealed: true; itemId: string; expiresAt: number }
@@ -253,11 +276,16 @@ async function reveal(params: unknown, deps: GuardRevealDeps): Promise<GuardReve
   if (deps.db.query("SELECT 1 FROM item WHERE id = ?").get(itemId) === null) {
     throw new GuardRpcError(-32000, "ERR_GUARD_UNKNOWN_ITEM: no item with that id in the index");
   }
+  // The end is fixed when the owner is asked, so the prompt shows the exact time the reveal stops.
+  const expiresAt = deps.now() + forMs;
   // The gate writes the audit row (`guard.reveal`, the answer and where it came from) either way.
-  const outcome = await deps.approve({ itemId, forMs });
+  const outcome = await deps.approve({
+    itemId,
+    for: revealDurationText(forMs),
+    until: revealUntilText(expiresAt),
+  });
   if (outcome !== "approved") return { revealed: false, itemId, reason: outcome };
   const now = deps.now();
-  const expiresAt = now + forMs;
   dbRun(
     deps.db,
     `INSERT INTO guard_reveal (item_id, expires_at, revealed_at) VALUES (?, ?, ?)
@@ -283,17 +311,23 @@ function revealList(params: unknown, deps: GuardRevealDeps): { reveals: GuardRev
   };
 }
 
-/** Ends a reveal now. No approval: it only narrows what agents see. Audited when it removed one. */
+/**
+ * Ends an ACTIVE reveal now. No approval: it only narrows what agents see. Only an unexpired row counts and
+ * is audited; an expired or missing one is "nothing to revoke" (`revoked: false`, no audit row), and an
+ * expired row is left for the masker to ignore.
+ */
 function revealRevoke(params: unknown, deps: GuardRevealDeps): { revoked: boolean } {
   const itemId = itemIdOf("guard.revealRevoke", paramsOf("guard.revealRevoke", params, ["itemId"]));
+  const now = deps.now();
   const removed =
-    dbRun(deps.db, "DELETE FROM guard_reveal WHERE item_id = ?", [itemId]).changes > 0;
+    dbRun(deps.db, "DELETE FROM guard_reveal WHERE item_id = ? AND expires_at > ?", [itemId, now])
+      .changes > 0;
   if (removed) {
     appendAuditEntry(deps.db, {
       actionType: "guard.revealRevoke",
       hitlStatus: "not_required",
       actionJson: JSON.stringify({ itemId }),
-      timestamp: deps.now(),
+      timestamp: now,
     });
   }
   return { revoked: removed };
