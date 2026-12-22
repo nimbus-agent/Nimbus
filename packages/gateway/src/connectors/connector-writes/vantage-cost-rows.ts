@@ -7,31 +7,9 @@
 // read) and is never offered to the model (`model-offerable.ts`). Kept out of `cloud-infra.ts`;
 // spread into the one row table by `index.ts`.
 
-import {
-  type BeforeStateReader,
-  type ConnectorWritePreviewTemplate,
-  type ConnectorWriteRow,
-  row,
-  textField,
-  withBefore,
-  withConfirm,
-  withPreview,
-} from "./types.ts";
+import { confirmedCostRow } from "./confirmed-cost-row.ts";
+import { type BeforeStateReader, type ConnectorWriteRow, textField } from "./types.ts";
 import { selectVantageBudget, vantageBudgetReadArgs } from "./vantage-cost-readers.ts";
-
-/** A Wave 4 Vantage budget row: a preview, a reader when the budget already exists, and a typed confirm. */
-function budgetRow(
-  toolId: string,
-  actionType: string,
-  preview: ConnectorWritePreviewTemplate,
-  confirm: string,
-  before?: BeforeStateReader,
-): ConnectorWriteRow {
-  const previewed = withPreview(row(toolId, actionType, "mesh", 4), preview);
-  return withConfirm(before === undefined ? previewed : withBefore(previewed, before), {
-    template: confirm,
-  });
-}
 
 const BUDGET_READER: Omit<BeforeStateReader, "argKeys"> = {
   tool: "vantage_budget_get",
@@ -42,7 +20,7 @@ const BUDGET_READER: Omit<BeforeStateReader, "argKeys"> = {
 const UNCHANGED = "(not set: unchanged)";
 
 export const VANTAGE_COST_ROWS: readonly ConnectorWriteRow[] = [
-  budgetRow(
+  confirmedCostRow(
     "vantage_budget_create",
     "vantage.budget.create",
     {
@@ -59,7 +37,7 @@ export const VANTAGE_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create budget {name}",
   ),
-  budgetRow(
+  confirmedCostRow(
     "vantage_budget_update",
     "vantage.budget.update",
     {
@@ -78,7 +56,7 @@ export const VANTAGE_COST_ROWS: readonly ConnectorWriteRow[] = [
     "update budget {budgetToken}",
     { ...BUDGET_READER, argKeys: ["budgetToken", "name", "costReportToken", "periods"] },
   ),
-  budgetRow(
+  confirmedCostRow(
     "vantage_budget_delete",
     "vantage.budget.delete",
     {

@@ -1,4 +1,4 @@
-// The shape checks of an apply's input that both the input refusal and the confirm target make.
+// The context-name check that the input refusal, the confirm target and the kubeconfig reader make.
 
 import { isConfirmChar } from "../confirm-template.ts";
 import { K8S_LIMITS } from "../k8s-limits.ts";
@@ -12,10 +12,4 @@ export function isPlainContext(s: unknown): s is string {
     if (cp === 0x20 || !isConfirmChar(cp)) return false;
   }
   return true;
-}
-
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
 }

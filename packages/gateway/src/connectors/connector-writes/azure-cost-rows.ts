@@ -7,12 +7,14 @@
 // model (`model-offerable.ts`). The preview target of a budget is `{scope}/{name}`, so the owner sees
 // WHERE it lives; only the name is typed. Kept out of `cloud-infra.ts`; spread into the one row table
 // by `index.ts`.
+
 import {
   azureBudgetReadArgs,
   azureRecommendationReadArgs,
   selectAzureBudget,
   selectAzureRecommendation,
 } from "./azure-cost-readers.ts";
+import { confirmedCostRow } from "./confirmed-cost-row.ts";
 import {
   type BeforeStateReader,
   type ConnectorWritePreviewTemplate,
@@ -20,23 +22,8 @@ import {
   row,
   textField,
   withBefore,
-  withConfirm,
   withPreview,
 } from "./types.ts";
-
-/** A Wave 4 Azure budget row: a preview, a reader when the budget already exists, and a typed confirm. */
-function budgetRow(
-  toolId: string,
-  actionType: string,
-  preview: ConnectorWritePreviewTemplate,
-  confirm: string,
-  before?: BeforeStateReader,
-): ConnectorWriteRow {
-  const previewed = withPreview(row(toolId, actionType, "mesh", 4), preview);
-  return withConfirm(before === undefined ? previewed : withBefore(previewed, before), {
-    template: confirm,
-  });
-}
 
 /** A Wave 3 Advisor row: a preview and the recommendation's reader; no confirm text can add to its id. */
 function advisorRow(
@@ -61,7 +48,7 @@ const BUDGET_READER: Omit<BeforeStateReader, "argKeys"> = {
 const UNCHANGED = "(not set: unchanged)";
 
 export const AZURE_COST_ROWS: readonly ConnectorWriteRow[] = [
-  budgetRow(
+  confirmedCostRow(
     "azure_budget_create",
     "azure.budget.create",
     {
@@ -77,7 +64,7 @@ export const AZURE_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create budget {name}",
   ),
-  budgetRow(
+  confirmedCostRow(
     "azure_budget_update",
     "azure.budget.update",
     {
@@ -97,7 +84,7 @@ export const AZURE_COST_ROWS: readonly ConnectorWriteRow[] = [
     "update budget {name}",
     { ...BUDGET_READER, argKeys: ["scope", "name", "amount", "timeGrain", "endDate"] },
   ),
-  budgetRow(
+  confirmedCostRow(
     "azure_budget_delete",
     "azure.budget.delete",
     {

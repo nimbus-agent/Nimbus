@@ -23,8 +23,9 @@ import {
   K8S_INPUT_KEYS,
   K8S_INPUT_REFUSALS,
 } from "./k8s-limits.ts";
-import { isPlainContext, isRecord } from "./k8s-manifest/input-shape.ts";
+import { isPlainContext } from "./k8s-manifest/input-shape.ts";
 import { own, parseK8sManifest } from "./k8s-manifest/manifest-parse.ts";
+import { isPlainObject } from "./plain-object.ts";
 
 export {
   expectedObjectNames,
@@ -50,7 +51,7 @@ export { manifestTextRefusal } from "./k8s-manifest/text-prescan.ts";
  * and fixed-text.
  */
 export function k8sInputRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  if (!isRecord(input)) return K8S_INPUT_REFUSALS.inputInvalid;
+  if (!isPlainObject(input)) return K8S_INPUT_REFUSALS.inputInvalid;
   if (!Object.keys(input).every((k) => K8S_INPUT_KEYS.includes(k))) {
     return K8S_INPUT_REFUSALS.fieldNotTaken;
   }

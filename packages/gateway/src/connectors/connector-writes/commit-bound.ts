@@ -22,14 +22,8 @@ import {
   GITLAB_COMMIT_KEYS,
 } from "./commit-limits.ts";
 import type { DiffInputFile } from "./diff.ts";
+import { isPlainObject } from "./plain-object.ts";
 import type { BeforeStateField, BoundField, BoundWrite, PrepareRead } from "./types.ts";
-
-/** A plain object. Local: `preview.ts` imports the row table, which imports this module. */
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 
