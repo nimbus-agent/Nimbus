@@ -418,7 +418,9 @@ async function allowCommit(
     });
     return { approved: false, reason: GUARD_ALLOW_TOO_MANY };
   }
-  const records = [...set.records].map(([itemId, service]) => `${itemId} (${service})`).sort(codeUnitCompare);
+  const records = [...set.records]
+    .map(([itemId, service]) => `${itemId} (${service})`)
+    .sort(codeUnitCompare);
   const outcome = await deps.approve({
     repository: repo.dir,
     allows: recordCountText(set.records.size),
