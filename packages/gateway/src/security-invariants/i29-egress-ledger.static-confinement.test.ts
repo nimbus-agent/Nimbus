@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { checkAgentEmitterImportConfinement } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
-import { REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
+import { agentsLibReExports, REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
 import { COVERAGE_CLASSES, THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
 import { EGRESS_SOURCE_TYPES, MARKER_SOURCE_TYPES } from "../egress/egress-source-type.ts";
 
