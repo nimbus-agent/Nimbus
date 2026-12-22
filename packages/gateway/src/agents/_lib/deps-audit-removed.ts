@@ -88,8 +88,8 @@ export function removedDependencies(db: Database, pkg: string): DepsCapped<DepsL
   const pattern = `${ID_PREFIX}%:${escapeLike(pkg.trim())}:%`;
   const ids = db
     .query(
-      `SELECT DISTINCT h.item_id AS id FROM item_history h
-        WHERE h.service = 'filesystem' AND h.type = 'dependency' AND h.item_id LIKE ? ESCAPE '\\'
+      String.raw`SELECT DISTINCT h.item_id AS id FROM item_history h
+        WHERE h.service = 'filesystem' AND h.type = 'dependency' AND h.item_id LIKE ? ESCAPE '\'
           AND NOT EXISTS (SELECT 1 FROM item i WHERE i.id = h.item_id)
         ORDER BY h.item_id LIMIT ?`,
     )

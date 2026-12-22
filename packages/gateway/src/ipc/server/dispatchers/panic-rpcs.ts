@@ -56,7 +56,7 @@ async function tryDispatchTeamRevokePeer(
   clientId: string,
 ): Promise<unknown> {
   try {
-    const out = await dispatchTeamRevokePeerRpc(
+    const out = dispatchTeamRevokePeerRpc(
       "team.revokePeer",
       params,
       ctx.getClientKind(clientId),

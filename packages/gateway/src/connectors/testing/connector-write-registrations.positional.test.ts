@@ -34,11 +34,21 @@ describe("a registrar passed positionally", () => {
     expect(s.registrations.map((r) => r.id)).toEqual(["fx_cost_frobnicate"]);
   });
 
-  test("to a function whose parameter at that position is NOT typed as a registrar, it is a violation", () => {
-    const s = scan(
+  test.each([
+    [
+      "to a function whose parameter at that position is NOT typed as a registrar, it is a violation",
       "registerCost(registerWriteTool, reg);",
-      "reg: unknown, registerWriteTool: WriteToolRegistrar",
-    );
+    ],
+    [
+      "as a non-argument position of a nested call, it is a violation",
+      "registerCost(reg, wrap(registerWriteTool));",
+    ],
+    [
+      "inside an assignment in the argument, it is a violation: the alias is not followed",
+      'let leaked;\nregisterCost(reg, leaked = registerWriteTool);\nleaked("fx_cost_other", {}, "d", schema, h);',
+    ],
+  ])("%s", (_name, call) => {
+    const s = scan(call, "reg: unknown, registerWriteTool: WriteToolRegistrar");
     expect(s.violations.map((v) => v.reason).join("\n")).toMatch(/used as a value/);
   });
 
@@ -49,21 +59,6 @@ describe("a registrar passed positionally", () => {
         text: `${SERVER}stranger(reg, registerWriteTool);\n`,
       },
     ]);
-    expect(s.violations.map((v) => v.reason).join("\n")).toMatch(/used as a value/);
-  });
-
-  test("as a non-argument position of a nested call, it is a violation", () => {
-    const s = scan(
-      "registerCost(reg, wrap(registerWriteTool));",
-      "reg: unknown, registerWriteTool: WriteToolRegistrar",
-    );
-    expect(s.violations.map((v) => v.reason).join("\n")).toMatch(/used as a value/);
-  });
-  test("inside an assignment in the argument, it is a violation: the alias is not followed", () => {
-    const s = scan(
-      'let leaked;\nregisterCost(reg, leaked = registerWriteTool);\nleaked("fx_cost_other", {}, "d", schema, h);',
-      "reg: unknown, registerWriteTool: WriteToolRegistrar",
-    );
     expect(s.violations.map((v) => v.reason).join("\n")).toMatch(/used as a value/);
   });
 
