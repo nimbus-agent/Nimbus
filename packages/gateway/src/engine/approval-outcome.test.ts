@@ -36,7 +36,7 @@ function srcFiles(dir: string): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) out.push(...srcFiles(p));
-    else if (/\.tsx?$/.test(e.name) && !/\.(test|d)\.tsx?$/.test(e.name)) out.push(p);
+    else if (/\.tsx?$/.test(e.name) && !/\.(test|test-helpers|d)\.tsx?$/.test(e.name)) out.push(p);
   }
   return out;
 }

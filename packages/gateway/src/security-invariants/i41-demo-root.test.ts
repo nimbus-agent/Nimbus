@@ -189,8 +189,8 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
   // Clause (5): `demo.*` is claimed only by a demo-rooted gateway; everywhere else the namespace
   // is unclaimed and the request falls through to JSON-RPC `-32601 Method not found`. The live
   // socket-level proof (a real `createIpcServer` answering `demo.seed` one way with `demo: true`
-  // and the other way without it) lives in `ipc/server/server.test.ts` — this is the lighter unit
-  // pin over the sub-dispatcher itself, plus the LAN denylist entry.
+  // and the other way without it) lives in `ipc/server/server.demo-and-disconnect.test.ts` — this
+  // is the lighter unit pin over the sub-dispatcher itself, plus the LAN denylist entry.
 
   function demoDispatchCtx(demo: boolean | undefined): ServerCtx {
     const db = new Database(":memory:");

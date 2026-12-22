@@ -39,6 +39,7 @@ import type {
 } from "./corpus/types.ts";
 import { MINUTE } from "./corpus/types.ts";
 import { DEMO_COST_TOML, seedDemoCost } from "./seed-cost.ts";
+import { seedDemoDebt } from "./seed-debt.ts";
 
 /**
  * The demo seeder.
@@ -435,6 +436,7 @@ export async function seedDemoCorpus(
     mapping: BUILTIN_SOURCE_MAPPING,
   });
 
+  const debt = await seedDemoDebt(db, corpus, repoRoot, opts);
   writeMarker(opts.dataDir, opts.nowMs);
 
   const itemsWritten =
@@ -452,9 +454,9 @@ export async function seedDemoCorpus(
     corpus: "acme",
     counts: {
       people: corpus.people.length,
-      items: itemsWritten,
-      blameLines,
-      deployments: corpus.deployments.length,
+      items: itemsWritten + debt.items,
+      blameLines: blameLines + debt.blameLines,
+      deployments: corpus.deployments.length + debt.deployments,
     },
     // `demo: true` unconditionally — this is the demo seeder, and every command it prints is one
     // the user would run with `--demo`.
