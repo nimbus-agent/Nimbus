@@ -319,6 +319,22 @@ test("class instances, Object.create objects and toJSON results are masked as JS
   });
 });
 
+test("a function or bigint with toJSON is masked as JSON sends it; a plain function is sent as JSON sends it", () => {
+  const fn = Object.assign(() => "unused", { toJSON: () => "jane@cust.com" });
+  const big = Object.assign(Object(10n) as object, { toJSON: () => "Jane Doe" });
+  const value = { fn, big, plain: () => "jane@cust.com", list: [fn, () => 1, Symbol("s")] };
+  const out = maskForAgent(db, CTX, value, NOW);
+  // The copy holds no function, so serializing it calls no `toJSON` the masker did not see.
+  expect(JSON.stringify(out)).toBe(
+    JSON.stringify({
+      fn: "<customer-email-1>",
+      big: "<customer-name-1>",
+      list: ["<customer-email-1>", null, null],
+    }),
+  );
+  expect(JSON.stringify(value)).toContain("jane@cust.com"); // what the unmasked line would have carried
+});
+
 test("a __proto__ key survives, and keys that mask to one stand-in are both kept", () => {
   const value = JSON.parse(
     '{"__proto__": "jane@cust.com", "jane@cust.com": 1, "JANE@cust.com": 2, "<customer-email-1>": 3}',
@@ -356,7 +372,7 @@ test("phones that share their last 10 digits but differ get different stand-ins"
 test("a sparse array keeps its holes as null, and later items keep their indices", () => {
   // biome-ignore lint/suspicious/noSparseArray: the hole is the case under test.
   const out = maskForAgent(db, CTX, ["Jane Doe", , "x"], NOW);
-  expect(out).toEqual(["<customer-name-1>", undefined, "x"]);
+  expect(out).toEqual(["<customer-name-1>", null, "x"]);
   expect(JSON.stringify(out)).toBe('["<customer-name-1>",null,"x"]');
 });
 

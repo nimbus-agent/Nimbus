@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
+import { dbRun } from "../../db/write.ts";
 import { type GuardContext, setGuardContext } from "../../guard/guard-context.ts";
 import { rebuildGuardFingerprints } from "../../guard/guard-rebuild.ts";
 import { LocalIndex } from "../../index/local-index.ts";
@@ -53,9 +54,11 @@ export async function bootMaskingServer(): Promise<{ path: string; server: IPCSe
   const db = new Database(":memory:");
   dbs.push(db);
   LocalIndex.ensureSchema(db);
-  db.query(
+  dbRun(
+    db,
     "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('zendesk:1', 'zendesk', 'ticket', '1', 'Help', 'refund please', ?, 1, 1)",
-  ).run(JSON.stringify({ requester_email: CUSTOMER_EMAIL, phone: CUSTOMER_PHONE }));
+    [JSON.stringify({ requester_email: CUSTOMER_EMAIL, phone: CUSTOMER_PHONE })],
+  );
   await rebuildGuardFingerprints(db, GUARD_TEST_CTX, { liveContext: () => GUARD_TEST_CTX });
   setGuardContext(GUARD_TEST_CTX);
   const path = listenPath();

@@ -100,6 +100,12 @@ function isMachineNumber(s: string, c: Candidate): boolean {
  */
 export interface MaskOptions {
   readonly strings?: "field" | "prose";
+  /**
+   * True: while out of date nothing is replaced for being a candidate alone; only fingerprint matches are, as
+   * when up to date (no reveal exempts them then). For a body whose numbers are a machine's samples (the HTTP
+   * `/metrics` scrape), where a counter forced to a phone stand-in would break the format.
+   */
+  readonly fingerprintsOnly?: boolean;
 }
 
 /** While out of date: a phone not in an id or a machine number, every email, and a whole-string name field. */
@@ -209,8 +215,8 @@ export function maskForAgent(
  * (owner decision 2026-12-22 (b)). While the guard is out of date (`guardIsOutOfDate`, owner decision
  * 2026-12-22), every email, every phone that is neither joined to an identifier token (ruling T6-1) nor a
  * machine number (ruling F-4), and every string that is wholly a 2–3 capitalized-word name is replaced (not
- * when `opts.strings` is `prose`); names inside prose still only by fingerprint, and no reveal exempts anything
- * (ruling F-3). The owner's own
+ * when `opts.strings` is `prose`; nothing at all when `opts.fingerprintsOnly`); names inside prose still only by
+ * fingerprint, and no reveal exempts anything (ruling F-3). The owner's own
  * addresses are never replaced, nor are text runs. Stand-ins are numbered in the order of `strings`.
  * Read-only: one meta read (cached), one lookup per 500 distinct hashes, and at most one reveal read.
  */
@@ -235,8 +241,9 @@ export function maskStringsForAgent(
   if (perString.size === 0) return masked;
 
   const outOfDate = guardIsOutOfDate(db, ctx.salt);
+  const forceOutOfDate = outOfDate && opts.fingerprintsOnly !== true;
   const forced = (c: Candidate, s: string): boolean =>
-    outOfDate && isForcedWhileOutOfDate(c, s, prose);
+    forceOutOfDate && isForcedWhileOutOfDate(c, s, prose);
   const toLookUp: HashedCandidate[] = [];
   for (const [s, cands] of perString) {
     for (const c of cands) if (!forced(c, s)) toLookUp.push(c);

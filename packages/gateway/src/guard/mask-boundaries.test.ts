@@ -210,6 +210,23 @@ describe("maskHttpResponse", () => {
     expect(await field.json()).toEqual({ name: "<customer-name-1>" });
   });
 
+  test("out of date, /metrics is masked by fingerprint only: a 10-digit counter stays a number", async () => {
+    markGuardStale(db);
+    const prom = { "content-type": "text/plain; version=0.0.4; charset=utf-8" };
+    const body = `nimbus_sync_freshness_ms{connector="zendesk"} 4155550100\nnimbus_note{who="${EMAIL}"} 1\n`;
+    const metrics = await maskHttpResponse(
+      db,
+      req("/metrics"),
+      new Response(body, { headers: prom }),
+    );
+    expect(await metrics.text()).toBe(
+      `nimbus_sync_freshness_ms{connector="zendesk"} 4155550100\nnimbus_note{who="${STAND_IN}"} 1\n`,
+    );
+    // The same body on any other text route gets the out-of-date rule: the counter becomes a stand-in.
+    const other = await maskHttpResponse(db, req("/v1/x"), new Response(body, { headers: prom }));
+    expect(await other.text()).toContain("<customer-phone-1>");
+  });
+
   test("an image/png body passes through untouched", async () => {
     const res = new Response(EMAIL, { headers: { "content-type": "image/png" } });
     expect(await maskHttpResponse(db, req("/admin/logo.png"), res)).toBe(res);

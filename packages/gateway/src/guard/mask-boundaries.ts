@@ -94,11 +94,26 @@ function isMaskedContentType(header: string | null): "json" | "text" | undefined
 const PROSE: MaskOptions = { strings: "prose" };
 
 /**
+ * The Prometheus scrape (`/metrics`, spec G4: masked like every other body) is prose masked by fingerprint
+ * only, also while the guard is out of date: its sample values are a machine's numbers, and a 10-digit counter
+ * forced to a phone stand-in would make the scrape unparsable.
+ */
+const METRICS_PATH = "/metrics";
+const METRICS: MaskOptions = { strings: "prose", fingerprintsOnly: true };
+
+/**
  * The body masked as JSON when it parses (its string values are field values), else as one prose string; the
  * original text when nothing is masked. A `text/*` body is prose: a short one such as "Not Found" is no name.
  */
-function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | "text"): string {
+function maskBody(
+  db: Database,
+  ctx: GuardContext,
+  body: string,
+  kind: "json" | "text",
+  path: string,
+): string {
   const now = Date.now();
+  if (path === METRICS_PATH) return maskForAgent(db, ctx, body, now, METRICS) as string;
   if (kind === "json") {
     let parsed: unknown;
     try {
@@ -119,7 +134,7 @@ function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | 
  * and headers are kept, minus `content-length` (the masked body has its own). Passed through unchanged: a
  * `HEAD` request, a response with no body, a 204 or 304, `/v1/health`, `/v1/openapi.json`, a GET of the admin console's
  * static files (`/admin`, `/admin/*`), and any other content type (an image, a
- * script, a download). Fails closed: a body that cannot be masked becomes a 500 with `HTTP_MASK_FAILED_BODY`.
+ * script, a download). `/metrics` is masked by fingerprint only, also while out of date (`METRICS`). Fails closed: a body that cannot be masked becomes a 500 with `HTTP_MASK_FAILED_BODY`.
  */
 export async function maskHttpResponse(
   db: Database,
@@ -134,7 +149,7 @@ export async function maskHttpResponse(
   const kind = isMaskedContentType(res.headers.get("content-type"));
   if (kind === undefined) return res;
   try {
-    const body = maskBody(db, ctx, await res.text(), kind);
+    const body = maskBody(db, ctx, await res.text(), kind, path);
     const headers = new Headers(res.headers);
     headers.delete("content-length");
     return new Response(body, { status: res.status, statusText: res.statusText, headers });

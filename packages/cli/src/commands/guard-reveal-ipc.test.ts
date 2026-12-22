@@ -20,11 +20,20 @@ const { runGuard } = await import("./guard.ts");
 describe("guard reveal's connection", () => {
   let savedExit: typeof process.exitCode;
   let savedScript: string | undefined;
+  let savedTty: { stdin: boolean | undefined; stdout: boolean | undefined };
   const writeErr = process.stderr.write.bind(process.stderr);
+  /** The consent handler reads the real streams' `isTTY` when it registers, not `runGuard`'s `tty` option. */
+  const setTty = (stdin: boolean | undefined, stdout: boolean | undefined): void => {
+    (process.stdin as { isTTY?: boolean | undefined }).isTTY = stdin;
+    (process.stdout as { isTTY?: boolean | undefined }).isTTY = stdout;
+  };
 
   beforeEach(() => {
     savedExit = process.exitCode;
     process.exitCode = 0;
+    savedTty = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY };
+    // No terminal, whatever runs the suite: the person-only handler then declines as `auto`.
+    setTty(false, false);
     savedScript = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
     // A scripted source that does not exist: the default (`prompt`) choice would throw on it at connect,
     // and a script handler would answer the prompt. The person-only choice ignores it.
@@ -36,6 +45,7 @@ describe("guard reveal's connection", () => {
   });
   afterEach(() => {
     process.stderr.write = writeErr;
+    setTty(savedTty.stdin, savedTty.stdout);
     if (savedScript === undefined) delete process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
     else process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = savedScript;
     process.exitCode = savedExit;
@@ -87,7 +97,7 @@ describe("guard reveal's connection", () => {
       INTERACTIVE_RPC_TIMEOUT_MS,
     ]);
     expect(w.handlers).toHaveLength(1);
-    // The test process has no terminal, so the person-only handler declines (`auto`) and the script
+    // The streams report no terminal (`beforeEach`), so the person-only handler declines (`auto`) and the script
     // source is never read: exactly one answer.
     expect(w.responses).toEqual([{ requestId: "r1", approved: false, answerSource: "auto" }]);
     expect(out.join("")).toContain("reveal declined; nothing was revealed");

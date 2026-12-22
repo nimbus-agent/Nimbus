@@ -155,7 +155,10 @@ function builtUnder(get: MetaGet, saltId: string): boolean {
 /**
  * Starts a rebuild, or resumes the one a stop or a crash left. Either way `rebuild_in_progress` is set
  * first, so an interrupted run is never read as current. A cursor made under another salt or algorithm
- * version is dropped. The tables are wiped first only when the stored rows were made under another salt
+ * version is dropped, and so is any cursor while `stale` is set: a resumed walk never rewrites the items
+ * behind its cursor, so it may not clear the mark, and a walk that cannot clear it would leave the guard
+ * out of date after it completes (the runtime repair, or a boot, over an interrupted run). A full walk
+ * clears it instead. The tables are wiped first only when the stored rows were made under another salt
  * or version (or never completed): rows that can never match again. Otherwise every item is rewritten in
  * place (each write replaces that item's rows), so there is never a window with no fingerprints.
  * `guard_common` is a sample the walk takes again, so a new run clears it.
@@ -172,7 +175,8 @@ function beginOrResume(
     const cursorOurs =
       readGuardMeta(db, "rebuild_salt_id") === saltId &&
       readGuardMeta(db, "rebuild_algo_version") === algo;
-    if (cursor !== null && cursorOurs && !fresh) {
+    const stale = readGuardMeta(db, "stale") === "1";
+    if (cursor !== null && cursorOurs && !fresh && !stale) {
       return { cursor, counts: readCounts(db, "rebuild_count_") };
     }
     const wipe = !builtUnder(metaFrom(db), saltId) || (cursor !== null && !cursorOurs);
