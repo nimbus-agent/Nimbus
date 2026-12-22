@@ -5,7 +5,7 @@
  * through `oneLine` first: a control, line-break, invisible or bidi character is shown as an escape,
  * never rendered, and cannot forge a line of the prompt.
  */
-import { FORMAT_INVISIBLE_RANGES } from "../util/invisible-text.ts";
+import { escapeCodePoint, FORMAT_INVISIBLE_RANGES } from "../util/invisible-text.ts";
 import type { ConnectorRequirementStatus } from "./connector-requirements.ts";
 import type { ExtensionManifest } from "./manifest.ts";
 
@@ -40,11 +40,6 @@ type Permissions = ExtensionManifest["permissions"];
 function isHidden(cp: number): boolean {
   if (cp < 0x20) return true;
   return FORMAT_INVISIBLE_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
-}
-
-function escapeCodePoint(cp: number): string {
-  const hex = cp.toString(16).toUpperCase();
-  return cp > 0xffff ? String.raw`\u{${hex}}` : String.raw`\u${hex.padStart(4, "0")}`;
 }
 
 /** Every C0 control (line breaks and tabs included), DEL, C1 and format-invisible character, escaped. */
