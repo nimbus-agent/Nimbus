@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797963777157,
+  "lastUpdate": 1797966717023,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f718759b2d9f8a896102cf4bab3dd30298e3893b",
-          "message": "feat(engine): a before-state can read twice and refuse a write before the prompt (#1899)\n\nPhase 9.7 Project B, PR B2a. B2 (issue writes) depends on two additions\nto the model door's before-state framework. This PR adds them; no\nproduction row uses either one yet, and B2 is the first to.\n\n**A second read.** A `BeforeStateReader` can carry `also: { tool,\nargKeys, args }`, which gives at most two reads (the type allows no\nmore). B2 uses it so a Jira transition prompt can show \"from <current\nstatus> to <target>\". The owner ruled this on 2026-11-05.\n- Each read is its own `<service>.before.read` action, gated in turn by\nthe same executor's `gate()`, with its own audit and I29 egress rows.\n- Both reads share one 5 s timer. `also` is never gated if the first\nread failed or the budget is spent, and a read whose gate resolves after\nthe budget has run out is never dispatched.\n- The before-state is all or nothing: if the second read fails, none of\nthe first read's fields are shown.\n- `select(reply, picked, alsoReply)` gets the frozen pick of both reads'\n`argKeys`. The `beforeReaderProblems` probes check, per read, that the\ntool is a read and not a write, and that `args`, `select` and the guard\ntouch only declared keys.\n- The listing check now covers `also.tool` as well.\n- The seven B1 readers are byte-identical.\n\n**A guard that refuses before the prompt.** A reader can carry `guard: {\nreason, appliesTo, allows }`. B2 uses it for the owner's ruling that a\nLinear assignee may be set only while the issue is unassigned.\n- `appliesTo` is decided first, from the write's input alone. A throw, a\nnon-object input, or anything other than exactly `false` counts as\napplying, so it fails closed.\n- When the guard applies, every path that is not a successful read\nrefuses: an unlisted reader, `args` failing, a timeout, a failed or\npolicy-refused read, a failing `select`, and `allows` returning anything\nbut exactly `true`.\n- A refusal means no consent prompt and no dispatch. The audit row is\n`rejected` with the fixed reason, and the egress row is `blocked`. The\nmodel gets `{ refused: <that row's own fixed reason> }`; every other\nrejection is still `{ declined }`.\n- A delegated approval cannot skip the guard, because an `origin:\n\"model\"` action always falls back to the owner before the preview is\nbuilt. The MCP act door's executor has no runner.\n\n**Stated bound (I29, I53).** A before-read whose gate resolves after the\nbudget has run out still has its gate's audit and egress rows\n(`authorized`) but is never dispatched. The ledger can therefore\nover-report one read, but it never under-reports an outbound request.\n\n**Coverage.**\n- `engine/before-state.ts`: 83/83 branches.\n- `engine/executor.ts`: 139/141 with the instrumented `src/engine` and\nsecurity-invariants run. Both uncovered branches predate this PR: the\n`connector.writes.enable` prompt lines and the delegation `||`. Tests\noutside `src/engine` cover them in the full run, and CI's\n`audit:coverage-floor` is the authoritative 100% check. Every new branch\nis covered.\n\n**Not breaking.** No production row uses `also` or `guard`.\n\n**Docs.**\n- Updated: SECURITY-INVARIANTS (the I53 mechanism (7) and (8), the I53\nbounds, the I29 bound, and the `{refused}` exception in (4) and in the\nanti-patterns), architecture, CLAUDE.md and GEMINI.md, the roadmap, and\nthe CHANGELOG.\n- Unchanged: README and cli-reference, because there is no user-visible\nsurface.\n\n**Verification.**\n- `preflight:fast` passes. `typecheck:tests` passes with 0 new errors.\n`audit:doc-refs` and `audit:status-drift` pass.\n- The engine, connector-writes, mcp-sink, security-invariants and\nstructure-audit suites pass.\n- Every new security test was red-proved by reverting its change.\n- An independent review passed, and its four findings are fixed: the\nlate-gate dispatch, a misnamed test, the `{declined}` restatements, and\nthe coverage note above.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Before-state checks can now use up to two sequential reads from the\nsame connector under one shared five-second limit. If either read fails\nor times out, no partial results are returned.\n* Optional fail-closed guards can block a write before the consent\nprompt when checks fail or do not allow it. Guard refusals show a fixed\nreason; other denials remain declines.\n* **Documentation**\n* Updated security, architecture, roadmap, and changelog notes to\ndescribe the new read and guard behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T12:51:37Z",
-          "tree_id": "9251b9c7789e93a1f445c21c807b1ef2341e4fe3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f718759b2d9f8a896102cf4bab3dd30298e3893b"
-        },
-        "date": 1793883511375,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 194.5942393499983,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 191.71669114999858,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.53053179999915,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d596aea6893d60c076a688106ee6805a0f63f8ed",
+          "message": "refactor(gateway): split the workflow, fleet, ChatOps, OAuth and model-routing modules by what each part does (#2512)\n\nSplits the ten gateway files over 500 lines in `automation/`, `fleet/`,\n`chatops/`, `auth/`, `llm/`, `config/` and `demo/` by what each part\ndoes, and merges the copies that have to change together. No message,\norder or stored row changes.\n\nEach file keeps its path and exports; the new modules sit in a folder of\nthe same name.\n\n| File | Lines before | after | What moved out |\n| --- | --- | --- | --- |\n| `chatops/chatops-boot.ts` | 820 | 462 | the transports, the message\nhandler, the router, the approval-card actions |\n| `fleet/fleet-digest.ts` | 764 | 184 | the comparison with the last\nrun, the rendering, the sweep digest |\n| `demo/corpus/acme.ts` | 753 | 92 | the seeded data, one module per\nkind |\n| `automation/workflow-runner.ts` | 747 | 362 | the step executors, a\nrun's start and end, the messages |\n| `auth/oauth-registry.ts` | 675 | 128 | the provider table, the token\nexchange, the reply parsers |\n| `fleet/fleet-scheduler.ts` | 639 | 273 | the walk over the jobs |\n| `fleet/fleet-digest-extractors.ts` | 579 | 87 | the extractors, by the\nkind of brief they read |\n| `automation/workflow-steps.ts` | 566 | 162 | the parsers of guards,\nquery steps and write steps |\n| `llm/router.ts` | 564 | 386 | the route order, the context-size check,\nthe reason given for a route |\n| `config/fleet-toml.ts` | 557 | 111 | the schema, the `[fleet]`\nsection, the job blocks |\n\n**Copies merged:** the config readers for integers, lists and positive\nnumbers, the workflow step-row update, the federation peer call and its\ncontext type, the local-operator audit row, the team-secret guard\ninputs, the Ollama generate request and the ChatOps test fakes.\n\n**Guards**\n\nSeven tests and rules read one of these files by path. After the split\nthey would have passed without seeing the code that moved. They read the\nfile with its folder now, and each fails on a violation planted in a\nmoved module:\n\n- the demo corpus checks for absolute timestamps and `.example`\naddresses\n- the I34 locality scan of the model router\n- the incident-link census of the ChatOps door, and the I23 (h) reply\npins\n- the config checks for environment overrides and `nimbus config\nexplain`\n- the D11 allow-list entry for the OAuth Vault keys, which moved with\nthe keys\n\nThe seeded demo corpus is the same, row for row.\n\n**Checks:** the 39 fast gates of the preflight pass. The whole gateway\nsuite ran on Windows with 45,931 passed, 450 skipped and none failed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFdKujTc7UCYiHdTZT\n\n---------\n\nCo-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:03:18Z",
+          "tree_id": "44696041f63760044f65079669096d1c5abbb863",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d596aea6893d60c076a688106ee6805a0f63f8ed"
+        },
+        "date": 1797966710029,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 235.73145444999463,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 235.4661967000073,
             "unit": "ms"
           }
         ]
