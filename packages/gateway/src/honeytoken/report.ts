@@ -1,0 +1,83 @@
+import { findHoneytokensIn } from "./match.ts";
+
+/**
+ * A sighting of a planted decoy, reported from places that must stay synchronous or are inside someone's
+ * transaction (I69). `reportHoneytokenHit` only queues; the sink bound at boot writes the audit row and the alert on
+ * a later macrotask. Before boot binds one there are no decoys to find.
+ */
+
+/** Where a decoy can be seen. `detail` beside it is a name the gateway knows, never text from the payload. */
+export type HoneytokenPlace =
+  | "action"
+  | "code"
+  | "computer"
+  | "tool_request"
+  | "ipc"
+  | "http"
+  | "model"
+  | "child_env"
+  | "log"
+  | "index"
+  | "commit";
+
+export interface HoneytokenSighting {
+  readonly honeytokenId: string;
+  readonly place: HoneytokenPlace;
+  readonly detail: string;
+  readonly at: number;
+}
+
+export type HoneytokenSink = (sightings: readonly HoneytokenSighting[]) => void;
+
+const DETAIL_MAX = 200;
+let sink: HoneytokenSink | undefined;
+let queue: HoneytokenSighting[] = [];
+
+/** Called by the boot; tests bind and unbind their own. */
+export function bindHoneytokenSink(next: HoneytokenSink | undefined): void {
+  sink = next;
+  queue = [];
+}
+
+/** Writes what is queued now. A sink that fails keeps its sightings for the next flush. */
+export function flushHoneytokenSightings(): void {
+  if (sink === undefined || queue.length === 0) return;
+  const batch = queue;
+  queue = [];
+  try {
+    sink(batch);
+  } catch {
+    queue = [...batch, ...queue];
+    process.stderr.write(
+      "nimbus: [honeytoken] a sighting could not be recorded; it is kept for the next one\n",
+    );
+  }
+}
+
+export function reportHoneytokenHit(
+  honeytokenIds: readonly string[],
+  place: HoneytokenPlace,
+  detail: string,
+): void {
+  if (sink === undefined || honeytokenIds.length === 0) return;
+  const at = Date.now();
+  for (const honeytokenId of honeytokenIds) {
+    queue.push({ honeytokenId, place, detail: detail.slice(0, DETAIL_MAX), at });
+  }
+  setTimeout(flushHoneytokenSightings, 0);
+}
+
+/** Looks for a decoy in `value` and reports it. True when there is one: the caller refuses. */
+export function caughtHoneytoken(value: unknown, place: HoneytokenPlace, detail: string): boolean {
+  const ids = findHoneytokensIn(value);
+  reportHoneytokenHit(ids, place, detail);
+  return ids.length > 0;
+}
+
+/** Thrown where a refusal is an error. The text names no decoy and quotes nothing. */
+export class HoneytokenBlockedError extends Error {
+  constructor() {
+    super("ERR_HONEYTOKEN_BLOCKED: refused; run `nimbus honeytoken alerts`");
+    this.name = "HoneytokenBlockedError";
+  }
+}
