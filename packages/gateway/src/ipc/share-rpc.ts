@@ -162,6 +162,16 @@ function requireString(params: unknown, key: string): string {
   return requireNonEmptyStringParam(params, key, ShareRpcError);
 }
 
+/**
+ * Whether `p` is an absolute path on `platform`, with nothing left to resolve against a working
+ * directory: on Windows a drive letter and a separator, or a UNC path (a rooted `\x` or a
+ * drive-relative `C:x` still depends on the process's current drive or directory).
+ */
+export function isAbsoluteSharePath(p: string, platform: NodeJS.Platform): boolean {
+  if (platform === "win32") return /^[A-Za-z]:[\\/]/.test(p) || /^[\\/]{2}[^\\/]/.test(p);
+  return p.startsWith("/");
+}
+
 /** Parse the caller's `sink` selector into a {@link ShareSink} + (for the file sink) a target path. */
 function parseSink(params: unknown): { sink: ShareSink; filePath?: string } {
   const rec = asRecord(params) ?? {};
@@ -174,6 +184,10 @@ function parseSink(params: unknown): { sink: ShareSink; filePath?: string } {
   }
   if (type === undefined || type === "file") {
     const path = typeof s["path"] === "string" ? s["path"] : undefined;
+    // Never resolved against the Gateway's own directory: the caller sends an absolute path.
+    if (path !== undefined && !isAbsoluteSharePath(path, process.platform)) {
+      throw new ShareRpcError(-32602, "ERR_INVALID_PARAMS: sink.path must be an absolute path");
+    }
     return { sink: { type: "file" }, ...(path === undefined ? {} : { filePath: path }) };
   }
   // Reject an unrecognized sink rather than silently coercing it to a file write.

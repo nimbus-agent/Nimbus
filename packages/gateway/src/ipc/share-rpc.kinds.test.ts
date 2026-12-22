@@ -227,3 +227,20 @@ describe("share.approvalRespond", () => {
     expect(may?.(undefined)).toBe(false);
   });
 });
+
+describe("share.create's file path", () => {
+  test("a relative or empty path is refused before the owner is asked", async () => {
+    for (const path of ["out.json", "./out.json", ""]) {
+      const seen = fresh();
+      const why = await refusal(
+        dispatchShareRpc(
+          "share.create",
+          { sessionId: "s1", sink: { type: "file", path } },
+          ctxFor("cli", seen),
+        ),
+      );
+      expect(why, path).toBe("-32602 ERR_INVALID_PARAMS: sink.path must be an absolute path");
+      expect(seen.approvals).toEqual([]);
+    }
+  });
+});
