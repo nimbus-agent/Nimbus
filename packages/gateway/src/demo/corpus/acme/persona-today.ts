@@ -1,10 +1,9 @@
-/** The demo persona's last day, and the messages the glossary and decisions are read from. */
+/** The demo persona's last day: what `standup` lists for "me". */
 
 import { buildPrMetadata } from "../../../connectors/pr-meta.ts";
-import { DAY, type DemoItem, HOUR } from "../types.ts";
-import { message, PR_URL } from "./items.ts";
+import { type DemoItem, HOUR } from "../types.ts";
+import { PR_URL } from "./items.ts";
 
-/** "Me" in the last 24h: an open PR, a review, a ticket and chat — standup's lanes. */
 export const SAM_TODAY_PRS: readonly DemoItem[] = [
   {
     service: "github",
@@ -51,57 +50,4 @@ export const SAM_TODAY_ISSUES: readonly DemoItem[] = [
     authorKey: "sam",
     metadata: (at) => ({ key: "PAY-240", state: "todo", created_at_ms: at(-2 * HOUR) }),
   },
-];
-
-/** Glossary (>= 3 source docs per term) and decisions ("Decision:" cue scores over the 0.3 default floor). */
-export const KNOWLEDGE_MESSAGES: readonly DemoItem[] = [
-  message(
-    "k1",
-    "payments-eng",
-    "priya",
-    -12 * DAY,
-    "Reminder: the PSP (payment service provider) timeout budget is 8s end to end.",
-  ),
-  message(
-    "k2",
-    "payments-eng",
-    "dana",
-    -11 * DAY,
-    "The PSP brown-out last month is why PAY-231 exists.",
-  ),
-  message(
-    "k3",
-    "payments-eng",
-    "lee",
-    -10 * DAY,
-    "Every PSP call needs an idempotency key, including retries.",
-  ),
-  message(
-    "k4",
-    "ledger",
-    "omar",
-    -9 * DAY,
-    "An idempotency key on the ledger write lets us retry settlement safely.",
-  ),
-  message(
-    "k5",
-    "checkout",
-    "ines",
-    -8 * DAY,
-    "Checkout now sends the idempotency key it received from the cart service.",
-  ),
-  message(
-    "k6",
-    "payments-eng",
-    "dana",
-    -7 * DAY,
-    "Decision: keep the 8s retry ceiling and add a circuit breaker instead of raising it.",
-  ),
-  message(
-    "k7",
-    "ledger",
-    "omar",
-    -6 * DAY,
-    "Decision: move ledger-worker to at-least-once delivery and dedupe on the idempotency key.",
-  ),
 ];

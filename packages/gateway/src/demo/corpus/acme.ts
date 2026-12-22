@@ -1,13 +1,9 @@
 import type { TourStepKind } from "../../agents/_lib/tour-types.ts";
 import { background } from "./acme/background.ts";
+import { KNOWLEDGE_MESSAGES } from "./acme/knowledge-messages.ts";
 import { ONCALL_SHIFTS } from "./acme/oncall-shifts.ts";
 import { PEOPLE, SERVICES } from "./acme/org.ts";
-import {
-  KNOWLEDGE_MESSAGES,
-  SAM_TODAY_ISSUES,
-  SAM_TODAY_PRS,
-  SAM_TODAY_REVIEWS,
-} from "./acme/recent-and-knowledge.ts";
+import { SAM_TODAY_ISSUES, SAM_TODAY_PRS, SAM_TODAY_REVIEWS } from "./acme/persona-today.ts";
 import { COMMITS, FILES } from "./acme/repository.ts";
 import {
   STORY_DEPLOY,
