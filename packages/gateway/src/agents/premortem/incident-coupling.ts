@@ -7,7 +7,7 @@ import type { ResolveConfigServiceId } from "../../premortem/watcher-proposals.t
 
 /**
  * A cohort service (a PR repo, e.g. `acme/billing-api` — `affectedServicesForEpic`'s
- * vocabulary) is NOT the vocabulary `graph-populator.ts`'s `correlates_with`
+ * vocabulary) is NOT the vocabulary `graph-populator/timeline-correlation.ts`'s `correlates_with`
  * edge is keyed on: a deployment's `metadata.affectedService` is a DORA
  * `[ci.service.<id>]` CONFIG id (`buildServiceIdentityResolver`), an
  * independently-chosen label, not necessarily the repo's own name. Translates

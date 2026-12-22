@@ -59,7 +59,7 @@ export async function runDecisionPass(
     // backlog leaves slots idle instead of falling back to pending, and a
     // reserve computed before the pending backlog is known can starve
     // pending even when upgrades have nothing to do. Mirrors
-    // `glossary-extract.ts`'s `selectConsolidationWork`.
+    // `glossary-extract/consolidation-phase.ts`'s `selectConsolidationWork`.
     const budget = passBudget(opts.maxLlmCalls);
     const pendingAll = selectPendingByPriority(db, budget, cooldownBefore, opts.mapping);
     const upgradeAll = selectSnippetUpgrades(db, budget, opts.mapping);

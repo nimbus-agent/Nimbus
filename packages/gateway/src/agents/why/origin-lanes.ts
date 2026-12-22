@@ -58,10 +58,10 @@ export function subAuthorship(db: Database, lane: LaneInput): SubAgentResult {
 
 /**
  * Resolution-aware probe for the `reviewed` lane — mirrors the shape of
- * `expert.ts`'s `detectUnresolvedReviewedRelation`, but scoped to a single
- * PR: unlike `expert.ts`'s `subPrReviewed` (a free-text topic search across
+ * `expert/involvement-lanes.ts`'s `detectUnresolvedReviewedRelation`, but scoped to a single
+ * PR: unlike its `subPrReviewed` (a free-text topic search across
  * *all* PRs, where "does anything resolve anywhere" is the right question),
- * `why.ts`'s `subPullRequest` lane is already scoped to one resolved
+ * the `subPullRequest` lane here is already scoped to one resolved
  * `pr.entityId` — its `reviewerRows` query filters `WHERE r.to_id = ?` bound
  * to that PR. A probe that asks "does ANY `reviewed` edge ANYWHERE resolve"
  * would report "all clear" as soon as a *different* PR's edge resolves,
