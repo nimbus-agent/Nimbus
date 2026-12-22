@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { applyWritablePragmas } from "../db/writable-pragmas.ts";
 import { dbRun } from "../db/write.ts";
-import { maskHttpResponse } from "../guard/mask-boundaries.ts";
+import { httpHandlerFailedResponse, maskedHttpFetch } from "../guard/mask-boundaries.ts";
 import { IdentityStore } from "../identity/identity-store.ts";
 import { dispatchScimRead, isScimPath } from "../identity/scim-http-routes.ts";
 import { registerListener } from "../locality/listener-registry.ts";
@@ -308,10 +308,14 @@ export function startReadOnlyHttpServer(
     port,
     // I45 first: the DNS-rebinding guard runs before ANY routing, since the unauthenticated data GETs would
     // otherwise answer a rebound page (see loopback-host-guard.ts); its 403 is fixed text. I67: every routed
-    // response leaves through the customer-data mask (which passes health, OpenAPI and non-text through).
+    // response leaves through the customer-data mask (which passes health, OpenAPI and non-text through), and
+    // a handler that throws becomes a fixed 500 that is masked too (ruling F-2).
     async fetch(req: Request): Promise<Response> {
-      return rejectNonLoopbackHost(req) ?? maskHttpResponse(db, req, await fetchUnmasked(req));
+      return rejectNonLoopbackHost(req) ?? maskedHttpFetch(db, req, fetchUnmasked);
     },
+    // Never Bun's own error page (its development mode shows the message and stack): a fixed body.
+    development: false,
+    error: httpHandlerFailedResponse,
   });
 
   const actualPort = server.port;

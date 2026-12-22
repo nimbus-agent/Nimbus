@@ -16,7 +16,8 @@ import {
 // boundaries, never per method: the IPC server sets a transform on every session it creates, which
 // `ClientSession.writeOutbound` (the only way a frame leaves a session) applies before encoding, reading the
 // kind at write time through `isOwnerReadKind`; the HTTP server's `fetch` returns only through
-// `maskHttpResponse`. Behaviour is pinned in `guard/mask-boundaries.test.ts` and
+// `maskedHttpFetch` (a throwing handler becomes a fixed 500, masked too). Streamed tokens to such a connection
+// are held and sent in masked chunks (`guard/masked-chunks.ts`, ruling F-1). Behaviour is pinned in `guard/mask-boundaries.test.ts` and
 // `ipc/server/guard-masking.test.ts`; this file pins the wiring and the two-connection case.
 
 /** The body of the first `name(...) {` method or function in `src`, braces balanced. */
@@ -83,15 +84,52 @@ describe("I67 - customer identifiers leave only to the owner's connections", () 
     expect(hits).toEqual(["packages/gateway/src/ipc/server/server.ts"]);
   });
 
-  test("http-server.ts: fetch returns only through maskHttpResponse", async () => {
+  test("http-server.ts: fetch returns only through maskedHttpFetch; a throw is a fixed, masked 500", async () => {
     const src = stripComments(await read("packages/gateway/src/ipc/http-server.ts"));
     expect(src.match(/Bun\.serve\(/g)).toHaveLength(1);
     const fetch = bodyOf(src, /\n {4}async fetch\(req: Request\): Promise<Response> \{/);
     expect(fetch.replace(/\s+/g, " ").trim()).toBe(
-      "{ return rejectNonLoopbackHost(req) ?? maskHttpResponse(db, req, await fetchUnmasked(req)); }",
+      "{ return rejectNonLoopbackHost(req) ?? maskedHttpFetch(db, req, fetchUnmasked); }",
     );
-    // The unmasked handler is called from nowhere else.
-    expect(src.match(/fetchUnmasked\(/g)).toHaveLength(2);
+    // The unmasked handler is defined once and handed only to maskedHttpFetch.
+    expect(src.match(/\bfetchUnmasked\b/g)).toHaveLength(2);
+    // Ruling F-2: Bun's own error page (message and stack) never answers.
+    expect(src).toContain("development: false,");
+    expect(src).toContain("error: httpHandlerFailedResponse,");
+    const boundaries = stripComments(await read("packages/gateway/src/guard/mask-boundaries.ts"));
+    const masked = bodyOf(boundaries, /export async function maskedHttpFetch\([^{]*\{/);
+    expect(masked).toMatch(
+      /try \{\s*res = await handle\(req\);\s*\} catch \{\s*res = httpHandlerFailedResponse\(\);/,
+    );
+    expect(masked).toContain("return maskHttpResponse(db, req, res);");
+  });
+
+  test("streams (ruling F-1): every token writer goes through MaskedChunkStream", async () => {
+    // engine.streamToken: one writer, inside the stream's MaskedChunkStream; ended before done or error.
+    const ask = stripComments(await read("packages/gateway/src/ipc/engine-ask-stream.ts"));
+    expect(ask.match(/"engine\.streamToken"/g)).toHaveLength(1);
+    expect(ask).toMatch(
+      /new MaskedChunkStream\(\(text\) => \{\s*deps\.sessionWriteNotification\(\{\s*jsonrpc: "2\.0",\s*method: "engine\.streamToken"/,
+    );
+    expect(ask.match(/chunks\.end\(\);/g)).toHaveLength(2);
+    expect(ask).toContain("deps.isOwnerConnection");
+    // agent.chunk: sent only by sendAgentChunkIfStreaming, called only as agentChunkStream's sink.
+    const params = stripComments(
+      await read("packages/gateway/src/ipc/server/agent-invoke-params.ts"),
+    );
+    expect(params.match(/sendAgentChunkIfStreaming\(/g)).toHaveLength(2);
+    expect(params).toContain(
+      "(text) => sendAgentChunkIfStreaming(session, stream, text, streamId),",
+    );
+    const inline = stripComments(await read("packages/gateway/src/ipc/server/inline-handlers.ts"));
+    expect(inline).not.toContain("sendAgentChunkIfStreaming");
+    expect(inline.match(/chunks\.end\(\);/g)).toHaveLength(3);
+    expect(inline).toContain("isOwnerConnection: ownerOf(ctx, clientId),");
+    const hits = await grepRepo(/"(engine\.streamToken|agent\.chunk)"/);
+    expect(hits.sort()).toEqual([
+      "packages/gateway/src/ipc/engine-ask-stream.ts",
+      "packages/gateway/src/ipc/server/agent-invoke-params.ts",
+    ]);
   });
 
   test("the masker's pass-throughs are exactly health, OpenAPI and the admin console's static files (T7-1)", async () => {

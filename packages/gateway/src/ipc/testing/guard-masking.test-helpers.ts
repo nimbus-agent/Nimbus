@@ -22,6 +22,8 @@ export const GUARD_TEST_CTX: GuardContext = {
 };
 export const CUSTOMER_EMAIL = "jane@cust.com";
 export const EMAIL_STAND_IN = "<customer-email-1>";
+/** The same customer's phone, also fingerprinted. */
+export const CUSTOMER_PHONE = "+1 415 555 0100";
 
 const servers: IPCServer[] = [];
 const dbs: Database[] = [];
@@ -44,7 +46,7 @@ function listenPath(): string {
 }
 
 /**
- * A server over an index whose fingerprints hold a customer's email, built and current, with the guard context
+ * A server over an index whose fingerprints hold a customer's email and phone, built and current, with the guard context
  * set as boot sets it. `gateway.ping` answers with `contact: jane@cust.com` (its embedding-status extension).
  */
 export async function bootMaskingServer(): Promise<{ path: string; server: IPCServer }> {
@@ -53,7 +55,7 @@ export async function bootMaskingServer(): Promise<{ path: string; server: IPCSe
   LocalIndex.ensureSchema(db);
   db.query(
     "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('zendesk:1', 'zendesk', 'ticket', '1', 'Help', 'refund please', ?, 1, 1)",
-  ).run(JSON.stringify({ requester_email: CUSTOMER_EMAIL }));
+  ).run(JSON.stringify({ requester_email: CUSTOMER_EMAIL, phone: CUSTOMER_PHONE }));
   await rebuildGuardFingerprints(db, GUARD_TEST_CTX, { liveContext: () => GUARD_TEST_CTX });
   setGuardContext(GUARD_TEST_CTX);
   const path = listenPath();

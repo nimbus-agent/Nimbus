@@ -8,7 +8,14 @@ import { ClientSession, OUTBOUND_TRANSFORM_FAILED_MESSAGE } from "../ipc/session
 import { markGuardStale } from "./fingerprints.ts";
 import { type GuardContext, setGuardContext } from "./guard-context.ts";
 import { rebuildGuardFingerprints } from "./guard-rebuild.ts";
-import { HTTP_MASK_FAILED_BODY, maskHttpResponse, maskOutbound } from "./mask-boundaries.ts";
+import {
+  HTTP_HANDLER_FAILED_BODY,
+  HTTP_MASK_FAILED_BODY,
+  httpHandlerFailedResponse,
+  maskedHttpFetch,
+  maskHttpResponse,
+  maskOutbound,
+} from "./mask-boundaries.ts";
 
 const CTX: GuardContext = {
   salt: new Uint8Array(32).fill(7),
@@ -205,5 +212,31 @@ describe("maskHttpResponse", () => {
     setGuardContext(undefined);
     const res = Response.json({ to: EMAIL });
     expect(await maskHttpResponse(db, req("/v1/x"), res)).toBe(res);
+  });
+});
+
+describe("maskedHttpFetch (ruling F-2)", () => {
+  test("a handler that throws a message quoting a customer value answers a fixed 500, never the message", async () => {
+    const out = await maskedHttpFetch(db, req("/v1/items/x"), async () => {
+      throw new Error(`row for ${EMAIL} is broken`);
+    });
+    expect(out.status).toBe(500);
+    const text = await out.text();
+    expect(JSON.parse(text)).toEqual(HTTP_HANDLER_FAILED_BODY);
+    expect(text).not.toContain(EMAIL);
+    expect(await httpHandlerFailedResponse().json()).toEqual(HTTP_HANDLER_FAILED_BODY);
+  });
+
+  test("a handler's response is masked as before", async () => {
+    const out = await maskedHttpFetch(db, req("/v1/items/x"), async () =>
+      Response.json({ to: EMAIL }),
+    );
+    expect(await out.json()).toEqual({ to: STAND_IN });
+  });
+
+  test("a JSON body with nothing to mask leaves byte for byte as it came", async () => {
+    const body = '{ "a" : [1, 2],\n "b": "plain" }';
+    const res = new Response(body, { headers: { "content-type": "application/json" } });
+    expect(await (await maskHttpResponse(db, req("/v1/items/x"), res)).text()).toBe(body);
   });
 });

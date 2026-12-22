@@ -8,7 +8,8 @@
 import type { Database } from "bun:sqlite";
 import type { JsonRpcErrorBody, JsonRpcOutbound } from "../ipc/jsonrpc.ts";
 import { type GuardContext, getGuardContext } from "./guard-context.ts";
-import { maskForAgent } from "./mask.ts";
+import { maskForAgent, maskStringsForAgent } from "./mask.ts";
+import { replaceStrings, toJsonTree } from "./mask-json.ts";
 
 /** The two HTTP documents that never carry index data: the health check and the OpenAPI document. */
 const UNMASKED_HTTP_PATHS: ReadonlySet<string> = new Set(["/v1/health", "/v1/openapi.json"]);
@@ -28,6 +29,32 @@ const BODYLESS_STATUSES: ReadonlySet<number> = new Set([204, 304]);
 
 /** The body sent when a response could not be masked: never the unmasked body. */
 export const HTTP_MASK_FAILED_BODY = { error: "guard_mask_failed" } as const;
+
+/** The body sent when a route handler threw: never its message or stack, which may quote a row or a request. */
+export const HTTP_HANDLER_FAILED_BODY = { error: "internal_error" } as const;
+
+/** The fixed 500 for a handler that threw (also `Bun.serve`'s `error` handler in `ipc/http-server.ts`). */
+export function httpHandlerFailedResponse(): Response {
+  return Response.json(HTTP_HANDLER_FAILED_BODY, { status: 500 });
+}
+
+/**
+ * The HTTP API's one way out (I67, ruling F-2): `handle(req)` masked by `maskHttpResponse`. A handler that
+ * throws becomes `httpHandlerFailedResponse()`, which is masked like any other response.
+ */
+export async function maskedHttpFetch(
+  db: Database,
+  req: Request,
+  handle: (req: Request) => Promise<Response>,
+): Promise<Response> {
+  let res: Response;
+  try {
+    res = await handle(req);
+  } catch {
+    res = httpHandlerFailedResponse();
+  }
+  return maskHttpResponse(db, req, res);
+}
 
 /**
  * `msg` as a connection that is not the owner's may see it: `result`, `params` and the whole `error` body
@@ -63,7 +90,7 @@ function isMaskedContentType(header: string | null): "json" | "text" | undefined
   return undefined;
 }
 
-/** The body masked as JSON when it parses, else as one string. */
+/** The body masked as JSON when it parses, else as one string; the original text when nothing is masked. */
 function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | "text"): string {
   const now = Date.now();
   if (kind === "json") {
@@ -73,7 +100,10 @@ function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | 
     } catch {
       return maskForAgent(db, ctx, body, now) as string;
     }
-    return JSON.stringify(maskForAgent(db, ctx, parsed, now));
+    const strings = new Set<string>();
+    const tree = toJsonTree(parsed, strings);
+    const masked = maskStringsForAgent(db, ctx, strings, now);
+    return masked.size === 0 ? body : JSON.stringify(replaceStrings(tree, masked));
   }
   return maskForAgent(db, ctx, body, now) as string;
 }
