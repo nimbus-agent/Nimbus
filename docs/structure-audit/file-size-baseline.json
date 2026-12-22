@@ -2,7 +2,6 @@
   "$comment": "Files at or over 500 lines when the file-size gate landed. Counts only go down: run `bun run audit:file-size --update` after a split. See scripts/structure-audit/check-file-size.ts.",
   "limit": 500,
   "files": {
-    "packages/cli/src/commands/extension-clone.ts": 575,
     "packages/cli/src/commands/fleet.ts": 557,
     "packages/cli/src/commands/index-cmd.ts": 557,
     "packages/cli/src/commands/init.ts": 873,
