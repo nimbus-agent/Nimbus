@@ -8550,16 +8550,16 @@
       "line": 456
     },
     {
-      "file": "packages/gateway/src/index/local-index.ts",
-      "line": 816
-    },
-    {
       "file": "packages/gateway/src/index/oncall-handoff-query.ts",
       "line": 259
     },
     {
       "file": "packages/gateway/src/index/oncall-now-query.ts",
       "line": 135
+    },
+    {
+      "file": "packages/gateway/src/index/local-index/search.ts",
+      "line": 310
     },
     {
       "file": "packages/gateway/src/incident/incident-selection.ts",

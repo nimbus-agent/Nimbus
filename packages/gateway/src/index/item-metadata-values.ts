@@ -12,6 +12,39 @@ import { webOriginUrlLikePattern } from "./like-pattern.ts";
  */
 const VALID_EXTRACT = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, ?) END";
 
+/** Both readers below: `urlPattern` narrows to rows whose `url` matches it. */
+function selectDistinct(
+  db: Database,
+  service: string,
+  metadataKey: string,
+  urlPattern?: string,
+): string[] {
+  // `\w` is ASCII-only in JavaScript — it never becomes Unicode-aware, not even under `/u` — so
+  // it is exactly `[A-Za-z0-9_]` here and the guard is no wider than it reads.
+  if (!/^[A-Za-z_]\w*$/.test(metadataKey)) {
+    throw new Error(`unsafe metadata key ${JSON.stringify(metadataKey)}`);
+  }
+  const urlClause = urlPattern === undefined ? "" : String.raw` AND url LIKE ? ESCAPE '\'`;
+  const rows = db
+    .query<{ v: string | null }, string[]>(
+      `SELECT DISTINCT v FROM (
+         SELECT ${VALID_EXTRACT} AS v
+         FROM item
+         WHERE service = ?${urlClause}
+       )
+       WHERE v IS NOT NULL AND length(trim(v)) > 0`,
+    )
+    .all(`$.${metadataKey}`, service, ...(urlPattern === undefined ? [] : [urlPattern]));
+  const out: string[] = [];
+  for (const r of rows) {
+    const v = r.v?.trim() ?? "";
+    if (v !== "") {
+      out.push(v);
+    }
+  }
+  return out;
+}
+
 /**
  * Distinct non-empty values of one `metadata` key across a service's indexed items.
  *
@@ -29,30 +62,7 @@ export function listDistinctMetadataValues(
   service: string,
   metadataKey: string,
 ): string[] {
-  // `\w` is ASCII-only in JavaScript — it never becomes Unicode-aware, not even under `/u` — so
-  // it is exactly `[A-Za-z0-9_]` here and the guard is no wider than it reads.
-  if (!/^[A-Za-z_]\w*$/.test(metadataKey)) {
-    throw new Error(`unsafe metadata key ${JSON.stringify(metadataKey)}`);
-  }
-  const path = `$.${metadataKey}`;
-  const rows = db
-    .query<{ v: string | null }, [string, string]>(
-      `SELECT DISTINCT v FROM (
-         SELECT ${VALID_EXTRACT} AS v
-         FROM item
-         WHERE service = ?
-       )
-       WHERE v IS NOT NULL AND length(trim(v)) > 0`,
-    )
-    .all(path, service);
-  const out: string[] = [];
-  for (const r of rows) {
-    const v = r.v?.trim() ?? "";
-    if (v !== "") {
-      out.push(v);
-    }
-  }
-  return out;
+  return selectDistinct(db, service, metadataKey);
 }
 
 /**
@@ -66,27 +76,5 @@ export function listDistinctMetadataValuesForOrigin(
   metadataKey: string,
   webOrigin: string,
 ): string[] {
-  if (!/^[A-Za-z_]\w*$/.test(metadataKey)) {
-    throw new Error(`unsafe metadata key ${JSON.stringify(metadataKey)}`);
-  }
-  const path = `$.${metadataKey}`;
-  const rows = db
-    .query<{ v: string | null }, [string, string, string]>(
-      String.raw`SELECT DISTINCT v FROM (
-         SELECT ${VALID_EXTRACT} AS v
-         FROM item
-         WHERE service = ?
-           AND url LIKE ? ESCAPE '\'
-       )
-       WHERE v IS NOT NULL AND length(trim(v)) > 0`,
-    )
-    .all(path, service, webOriginUrlLikePattern(webOrigin));
-  const out: string[] = [];
-  for (const r of rows) {
-    const v = r.v?.trim() ?? "";
-    if (v !== "") {
-      out.push(v);
-    }
-  }
-  return out;
+  return selectDistinct(db, service, metadataKey, webOriginUrlLikePattern(webOrigin));
 }
