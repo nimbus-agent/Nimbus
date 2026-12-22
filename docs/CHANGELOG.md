@@ -18,8 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
-- **2026-12-22: `domutils` moves to 4.1.2 and `es-toolkit` to 1.54.0 (root `overrides`; no change to any command).**
+- **2026-12-22: `domutils` moves to 4.1.2, `es-toolkit` to 1.54.0, `hono` to 4.13.28 and `postcss-selector-parser` to 7.1.8 (root `overrides`; no change to any command).**
   What changed: two high advisories published this evening (GHSA-42h4-gpjh-8xhf, CPU use in `domutils` `removeSubsets()`; GHSA-mc5p-3gj7-h877, code built from options in the `es-toolkit` `compat` `template`) failed `bun audit` on every pull request. `domutils` reaches us only through the docs site's build (`astro` → `svgo` → `css-select`), `es-toolkit` through the CLI's terminal UI (`ink`).
+  Two smaller ones failed `audit:advisories`: GHSA-fchq-xxfc-3c5m (low, `hono`'s AWS Lambda adapters, which Nimbus does not use) and GHSA-67xj-gfww-g738 (moderate, `postcss-selector-parser`, docs build only). Both fixes are inside the ranges their parents ask for.
   `domutils` crosses a major version that `css-select` 6 does not ask for: the docs build and an `svgo` style-inlining run pass with it. Remove each override once its parent asks for a fixed version.
 
 - **2026-12-22: the customer-data guard blocks commits that add customer data (Phase 12 Wave 5, slice 3; no schema change, no new invariant (I67 gains the `guard.allow` clause), IPC methods `guard.checkStaged`, `guard.consumeAllow`, `guard.allowCommit` and `guard.show`, one new HITL type `guard.allow`, no Tauri allowlist change).**
