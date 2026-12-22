@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797941767265,
+  "lastUpdate": 1797942378477,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "14b29bd94177e8d5911e39de5ed97dd416114150",
-          "message": "test(security): every connector write is gated, ledgered and refused over federation (#1886)\n\nThis is Phase 9.7 Wave 1, A3: a per-write egress and federation coverage\nproof. It adds tests and docs only, and changes no production code.\n\n## What is now proven for every connector write\n\nThe table drives the tests: all 88 rows in `CONNECTOR_WRITE_ROWS`, plus\nthe four gate-confined writes. A write added later is covered as soon as\nits row lands. The tests are in the I29 and I26 blocks of\n`security-invariants.test.ts`, as the triple rule asks. Before this PR,\nthe I29 ordering test exercised only `search.run` and `email.send`.\n\n- **Executor chokepoint, I2 and I29:**\n  - The owner is asked exactly once.\n- Exactly one `authorized` egress row is in the ledger when dispatch\nruns. It has `hitl_status` set to `approved` and destination\n`serviceOf(type)`.\n  - A denial gives one `blocked` row and no dispatch.\n  - A failed append dispatches nothing.\n\nEach action is built the way its door builds it: `mesh` rows carry\n`mcpToolId` and `input`, and `write` rows use an empty payload.\n- **Federation, I26:** every id is tested in three forms: the bare id,\nthe `<server>_<tool>` form a federated session executes, and the two\ngate-confined sets.\n- The peer holds a grant for the tool, so the write refusal is the only\nbarrier.\n- Each id is refused with `no_grant`, gets exactly one\n`teamvault.invoke.write_forbidden` audit row, and `runTool` is never\ncalled.\n- **No egress row for a federated refusal:** the federated invoke gate\nhas no egress seam. A source assertion pins this structurally, instead\nof a check against a table that would always be empty.\n\n## Acceptance criterion reworded\n\nThe Phase 9.7 criterion said a federated write refusal leaves \"a\n`blocked` ledger row\". It now says \"no dispatch, and a `write_forbidden`\naudit row\". Nothing leaves the machine, and I29 records only real\negress. This is the spec's § 5.5 decision, which was listed for the\nowner.\n\n## Red-proofs\n\nEach was a temporary mutation, reverted afterwards.\n\n- Removing `google_drive.file.trash` from the frozen set makes the test\nreport that `gdrive_file_trash` was prompted 0 times.\n- Dispatching before the gate makes it report 0 rows at dispatch.\n- Making the write predicate return false for one id makes that id reach\n`runTool` and fail the test.\n\n## Checks\n\n- `security-invariants.test.ts`: 421 pass, 0 fail.\n- `typecheck`, `typecheck:tests` (0 new), `audit:invariants`,\n`audit:doc-refs`, `audit:status-drift`, `preflight:fast` and biome all\npass.\n\n## Docs\n\nUpdated:\n- `CLAUDE.md` and `GEMINI.md` (the S4 progress line);\n- the roadmap: the Wave 1 row ticked, the criterion reworded, and A3\nmarked done;\n- `SECURITY-INVARIANTS.md` (I29 and I26);\n- `architecture.md`;\n- `CHANGELOG.md`.\n\n`docs/README.md` and `cli-reference.md` need no change: README carries\nno A-level progress, and there is no CLI change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T21:23:02Z",
-          "tree_id": "d0ac1e2cb0884999db87884ff6aef92e339d135f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/14b29bd94177e8d5911e39de5ed97dd416114150"
-        },
-        "date": 1793827775759,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 221.58261794999956,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 230.24718155000008,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 283.00239495000096,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a8f9f502fbf6aef37f7ef1f222a57ba3554b9b53",
+          "message": "chore: release main (#2489)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.14.0</summary>\n\n##\n[12.14.0](https://github.com/nimbus-agent/Nimbus/compare/v12.13.0...v12.14.0)\n(2026-12-22)\n\n\n### Features\n\n* **connectors:** the Kubecost budgets, with three writes behind your\napproval (connectors 0.32.0)\n([#2498](https://github.com/nimbus-agent/Nimbus/issues/2498))\n([56a006d](https://github.com/nimbus-agent/Nimbus/commit/56a006dcd35a42004783ddd245814b276c4075ac))\n* **connectors:** the Vantage budgets, with three writes behind your\napproval (connectors 0.31.0)\n([#2486](https://github.com/nimbus-agent/Nimbus/issues/2486))\n([765dc4d](https://github.com/nimbus-agent/Nimbus/commit/765dc4d1d5ef7aa83ecb4495a1f5475f3d5872a5))\n* **demo:** give incident debt something to list on the demo\n([#2500](https://github.com/nimbus-agent/Nimbus/issues/2500))\n([5ef97b4](https://github.com/nimbus-agent/Nimbus/commit/5ef97b41cc3344c16785564c59b5cbcf14a8bbad))\n* **gateway:** a secret scan that acknowledges, can be cancelled and\nscoped ([#2495](https://github.com/nimbus-agent/Nimbus/issues/2495))\n([5358f3d](https://github.com/nimbus-agent/Nimbus/commit/5358f3da1a1e25f651f83908d8f152eece41a6c0))\n* **gateway:** approvals.changed, so a reader need not poll the queue\n([#2490](https://github.com/nimbus-agent/Nimbus/issues/2490))\n([12f95c0](https://github.com/nimbus-agent/Nimbus/commit/12f95c0e6d724e88f229bc12eaf0917a4736ff37))\n* **gateway:** pre-review a local branch before its pull request is\nindexed ([#2494](https://github.com/nimbus-agent/Nimbus/issues/2494))\n([71668b6](https://github.com/nimbus-agent/Nimbus/commit/71668b6ee5ab4397f3b49b8876680fe7b615ecb5))\n* **gateway:** tour.plan takes a root, and quotes plain Windows paths\n([#2485](https://github.com/nimbus-agent/Nimbus/issues/2485))\n([ae4c366](https://github.com/nimbus-agent/Nimbus/commit/ae4c36629f4987c12088d590d84206f23d633723))\n\n\n### Bug Fixes\n\n* **gateway:** name the [user] key as it is read, and let negotiate use\nit ([#2484](https://github.com/nimbus-agent/Nimbus/issues/2484))\n([81b66e0](https://github.com/nimbus-agent/Nimbus/commit/81b66e045de1aa7ccf0affe7aa09088cada91632))\n* **gateway:** the secret scan's results reach only the connection that\nasked ([#2491](https://github.com/nimbus-agent/Nimbus/issues/2491))\n([c7581cb](https://github.com/nimbus-agent/Nimbus/commit/c7581cb71c1ebc00d4f3e4087114be984f8d5d1d))\n\n\n### Performance Improvements\n\n* **gateway:** index item(author_id) (schema V120)\n([#2488](https://github.com/nimbus-agent/Nimbus/issues/2488))\n([89bcb9a](https://github.com/nimbus-agent/Nimbus/commit/89bcb9a41516eb57245976068758b51f12b2cabf))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-22T14:15:39+02:00",
+          "tree_id": "0d5d35f781c9a24db46428e36c404d22f120a20b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a8f9f502fbf6aef37f7ef1f222a57ba3554b9b53"
+        },
+        "date": 1797942370640,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 268.08579925000305,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.04446569999965,
             "unit": "ms"
           }
         ]
