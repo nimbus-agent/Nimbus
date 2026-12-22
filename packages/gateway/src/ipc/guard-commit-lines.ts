@@ -8,7 +8,8 @@ export interface GuardStagedLine {
 /** Consecutive added lines of one file, joined with `\n`, so a passage wrapped over lines still matches. */
 export interface Block {
   file: string;
-  lines: number[];
+  firstLine: number;
+  /** The offset each line starts at in `text`, in order; one entry per line. */
   starts: number[];
   text: string;
 }
@@ -17,32 +18,18 @@ export function blocksOf(added: readonly GuardStagedLine[]): Block[] {
   const blocks: Block[] = [];
   let cur: Block | undefined;
   for (const a of added) {
-    const prevLine = cur?.lines.at(-1);
-    if (
-      cur === undefined ||
-      cur.file !== a.file ||
-      prevLine === undefined ||
-      a.line !== prevLine + 1
-    ) {
-      cur = { file: a.file, lines: [a.line], starts: [0], text: a.text };
+    if (cur?.file === a.file && a.line === cur.firstLine + cur.starts.length) {
+      cur.starts.push(cur.text.length + 1);
+      cur.text = `${cur.text}\n${a.text}`;
+    } else {
+      cur = { file: a.file, firstLine: a.line, starts: [0], text: a.text };
       blocks.push(cur);
-      continue;
     }
-    cur.starts.push(cur.text.length + 1);
-    cur.lines.push(a.line);
-    cur.text = `${cur.text}\n${a.text}`;
   }
   return blocks;
 }
 
-/** The line a match starting at `offset` begins on. */
+/** The line a match starting at `offset` begins on: the last one that starts at or before it. */
 export function lineAt(block: Block, offset: number): number {
-  let i = 0;
-  while (
-    i + 1 < block.starts.length &&
-    (block.starts[i + 1] ?? Number.POSITIVE_INFINITY) <= offset
-  ) {
-    i += 1;
-  }
-  return block.lines[i] ?? block.lines[0] ?? 1;
+  return block.firstLine + block.starts.findLastIndex((start) => start <= offset);
 }
