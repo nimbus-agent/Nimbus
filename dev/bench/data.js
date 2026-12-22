@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797963282329,
+  "lastUpdate": 1797963777157,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fcf89ea08cabd64b842ff64f0b13c36ebab1cd83",
-          "message": "chore: release main (#1898)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.23.0</summary>\n\n##\n[10.23.0](https://github.com/nimbus-agent/Nimbus/compare/v10.22.0...v10.23.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** the model can propose messages and comments, each behind\nyour approval\n([#1897](https://github.com/nimbus-agent/Nimbus/issues/1897))\n([2e9bf37](https://github.com/nimbus-agent/Nimbus/commit/2e9bf379e2ed85bd3dce74f7d87917df76751d20))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T14:14:07+02:00",
-          "tree_id": "ab9063baae2537e196cb31d5dbd6fb937d08c44a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fcf89ea08cabd64b842ff64f0b13c36ebab1cd83"
-        },
-        "date": 1793881523170,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 309.2182832000017,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 302.1161698500011,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.9812440000027,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3298de950d648ab9038e268a19c445aa66be51df",
+          "message": "feat(guard): block commits that add customer data, with an owner-approved override (customer-data guard, slice 3) (#2511)\n\nSlice 3 of 4 of the customer-data guard (Phase 12, Wave 5): a git\npre-commit hook that blocks a commit adding customer data, and `nimbus\nguard allow`, an owner-approved override for one commit.\n\n## What it does\n\n- **Gateway (`guard.checkStaged`, `guard.consumeAllow`,\n`guard.allowCommit`, `guard.show`):**\n- The CLI sends a commit's added lines in chunks (≤ 5000 lines, ≤ 256\nKiB as sent) under a gateway-minted `checkId`.\n- The gateway matches them with the slice-1 fingerprints: emails,\nphones, names, and every 8-word text run.\n- A reply names only file, line, kind, service and record id, never the\nvalue. It holds at most 200 matches, plus `total`/`truncated`.\n- While the guard is out of date, the reply is `blocked: \"rebuilding\"`\n(fail-closed).\n- **`nimbus guard allow`:**\n- It runs `guard.allow`, a human-only typed HITL action (`allow this\ncommit`).\n- The approval covers exactly the records of the repo's last blocked\ncheck. The prompt lists each record by service and id, with the count\ntaken from the gateway.\n  - It refuses more than 200 records.\n- It lasts 10 minutes and is spent only by a commit whose matches the\napproved set covers. A clean commit never spends it. A commit with any\nother record is blocked again and leaves the approval unspent.\n- **`nimbus guard install|uninstall|check-staged|show`:**\n- `install` keeps an existing hook and runs it before the check, so what\nit stages is checked too; `uninstall` restores it. It refuses a\n`core.hooksPath` outside the git dir and prints the one line to add.\n- The hook runs `nimbus guard check-staged --commit`. It blocks when\n`nimbus` is missing from PATH, the gateway is down, the guard is\nrebuilding, or any RPC fails.\n- Only added lines are checked. Merges are checked against both parents.\nThe diff uses `--text`, so a `-diff` attribute cannot hide content, and\na file is skipped only when its staged blob has a NUL byte in its first\n8000 bytes.\n- **Agent kits:**\n  - `STEER_TABLE_VERSION` 3.\n  - `nimbus guard show` and `nimbus guard uninstall` are now owner-only.\n  - Kit users rerun `nimbus agent install <kit>`.\n\n## Invariants and docs\n\n- **I67** gains the `guard.allow` clause and the slice-3 stated bounds.\n- **HITL frozen set:** 246 entries.\n- **No `SECRET_IPC_METHODS` change:** precedent P2, since none of these\ncalls carries a secret.\n- **Docs updated:** CHANGELOG, roadmap (Wave 5 row 1 ✅, reshaped),\ncli-reference, architecture, agent-kits, file map, SECURITY-INVARIANTS.\n\n## Stated bounds\n\nThe hook guards against accidents; it is not a wall. These are not\nchecked:\n- `git commit --no-verify`;\n- a deleted hook;\n- cherry-pick, revert, rebase and conflict-free merges (git runs no\n`pre-commit` hook for them);\n- a file made to look binary.\n\nCheck state lives in gateway memory: after a restart, commit again\nbefore `allow`. Each worktree gets its own key.\n\n## Testing\n\n- **Suites:** gateway guard 203, ipc guard 81, security-invariants 912,\nexecutor-confirm 38, CLI guard 93, agent-kits 160, all passing on the\nmerged tree. `preflight:fast` passes.\n- **Real-git end-to-end tests:** odd file names, `.gitattributes -diff`,\na value across a long-line cut, merges, an initial commit, and a linked\nworktree.\n- **Mutations:** every new test was shown to fail under a one-change\nmutation.\n- **Platforms:** verified on Windows only locally (Docker was down); the\nCI matrix covers Linux and macOS.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added pre-commit checks for staged changes that can block commits\ncontaining detected customer data.\n* Added commands to install or remove the guard hook, review detected\nrecords, and request owner-approved, time-limited approval for a\nspecific blocked commit.\n* Added safeguards so approvals apply only to the approved matches and\none commit.\n* **Documentation**\n* Updated the CLI reference, user guide, security notes, architecture\ndocumentation, changelog, and roadmap with guard behavior, setup steps,\napproval limits, and known limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T20:14:33+02:00",
+          "tree_id": "9ac721acf18d7201384e4acbfd0e0a40f4f21d97",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3298de950d648ab9038e268a19c445aa66be51df"
+        },
+        "date": 1797963771223,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 199.29122870000356,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.53053179999915,
             "unit": "ms"
           }
         ]
