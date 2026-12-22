@@ -5,9 +5,9 @@ import {
   sectionFallbackSink,
 } from "./layered-config.ts";
 import {
+  intInRange,
   isTableHeader,
   parseBool,
-  parseIntDec,
   parseString,
   parseStringArray,
   splitKeyValue,
@@ -91,23 +91,6 @@ type Report = (msg: string) => void;
 
 function isSection(v: string): v is BriefingSection {
   return (BRIEFING_SECTIONS as readonly string[]).includes(v);
-}
-
-/** An integer key in `min..max`, else the default (reported). */
-function intInRange(
-  raw: string,
-  min: number,
-  max: number,
-  label: string,
-  fallback: number,
-  report: Report,
-): number {
-  const n = parseIntDec(raw);
-  if (n !== undefined && n >= min && n <= max) return n;
-  report(
-    `${label} must be an integer ${String(min)}..${String(max)} (got: ${raw}); using ${String(fallback)}`,
-  );
-  return fallback;
 }
 
 function boolKey(raw: string, label: string, fallback: boolean, report: Report): boolean {
