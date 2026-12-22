@@ -1,8 +1,8 @@
 /** The indexed items a grant request names, found through the general query surface. */
 
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { asRecord } from "../as-record.ts";
 import { type AllowRemoteArgs, MAX_GRANT_LIMIT } from "./args.ts";
-import { asRecord } from "./as-record.ts";
 import { MEDIA_LOOKUP_SERVICES, MEDIA_LOOKUP_TYPES } from "./services.ts";
 
 const DAY_MS = 86_400_000;

@@ -1,7 +1,7 @@
 /** The gateway's `media.*` replies, checked before anything is printed from them. */
 
 import type { IPCClient } from "../../ipc-client/index.ts";
-import { asRecord } from "./as-record.ts";
+import { asRecord } from "../as-record.ts";
 import type { GrantListEntry } from "./render.ts";
 
 function toGrantListEntry(raw: unknown): GrantListEntry | undefined {

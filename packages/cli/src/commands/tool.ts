@@ -1,5 +1,6 @@
 import { interactiveCommandDeps } from "../lib/approval-broadcast.ts";
 import { hasOwnerTerminal, requireOwnerTerminal } from "../lib/owner-terminal.ts";
+import { asRecord } from "./as-record.ts";
 import { handleToolApprovalBroadcast, handleToolSaveApprovalBroadcast } from "./tool/approval.ts";
 import { type ParsedToolArgs, parseToolArgs } from "./tool/args.ts";
 import {
@@ -15,7 +16,6 @@ import {
   type ToolOutcomeShape,
   type ToolSaveOutcomeShape,
 } from "./tool/outcomes.ts";
-import { asRecord } from "./tool/record.ts";
 import { renderToolList, type ToolListEntry, toToolListEntry } from "./tool-list.ts";
 
 export {

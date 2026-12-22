@@ -6,7 +6,7 @@ import {
   type RespondToApproval,
   stringArrayOrEmpty,
 } from "../../lib/approval-broadcast.ts";
-import { asRecord } from "./record.ts";
+import { asRecord } from "../as-record.ts";
 
 /** Mirrors the gateway's `ToolInputScalar` (packages/gateway/src/toolgen/toolgen-types.ts). */
 type ToolInputScalar = "string" | "number" | "boolean";
