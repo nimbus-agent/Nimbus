@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797917310499,
+  "lastUpdate": 1797920574223,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8ed853bf6f295d72b7de2cb5ce4fb46200768437",
-          "message": "fix(deps): clear the postcss-selector-parser advisory and recheck katex (#1871)\n\nTwo accepted advisories in\n`scripts/structure-audit/accepted-advisories.ts` reached their\n`recheckBy` date of 2026-11-02. Since then `audit:advisories` has failed\nDependency audit on every PR, nimbus-agent/Nimbus#1870 among them. Both\nwere re-judged against the npm registry today.\n\n**`postcss-selector-parser` GHSA-rj75-hqrm-r3gf, moderate: fixed.**\n- `@expressive-code/core` 0.44.3 moved to `postcss-nested` ^7.0.2, which\ntakes `postcss-selector-parser` ^7.\n- This PR adds a root override `\"@expressive-code/core\": \"0.44.3\"`. That\nversion is inside every dependent's declared ^0.44.2 range, so\n`audit:override-drift` passes.\n- The lockfile changes only those three packages, and\n`postcss-selector-parser` 7.1.7 is now installed.\n- The row is deleted, and a comment records why.\n- The docs site, its only consumer, still builds: `astro check && astro\nbuild` gives 55 pages.\n\n**`katex` GHSA-238p-pmpm-9mq7, low: still blocked; `recheckBy` moves to\n2026-12-01.**\n- `micromark-extension-math` 3.1.0 is still the latest release and still\nrequires `katex` ^0.16.0.\n- The newer `markdownlint` 0.42.0 and `markdownlint-cli2` 0.24.0 still\npin `micromark-extension-math` 3.1.0 exactly.\n- Reachability is unchanged: dev tooling only, linting the repository's\nown Markdown.\n- The row's reason now records today's check. The new date is within\n`MAX_ACCEPTANCE_DAYS` of `acceptedOn`.\n\nPassing locally: `audit:advisories` (4 live advisories, 4 rows), `bun\naudit --audit-level high`, `audit:override-drift`, `audit:js-licenses`\nand `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-03T07:42:51Z",
-          "tree_id": "4562fa820a3ed465aba624acd18178a770a09b86",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8ed853bf6f295d72b7de2cb5ce4fb46200768437"
-        },
-        "date": 1793692419893,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 308.63745190000225,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 309.4148118999994,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 222.12076854999432,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "787f621956ba6997cc083d57c7988b0c38ea5129",
+          "message": "chore(nix): nimbus 12.13.0 (#2487)\n\nThe Nix flake now fetches v12.13.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-22T06:12:01Z",
+          "tree_id": "b1db14a068c76c7586a2b23124efe6cde8cbdfe9",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/787f621956ba6997cc083d57c7988b0c38ea5129"
+        },
+        "date": 1797920567742,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 267.8913424999984,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 266.2030040999962,
             "unit": "ms"
           }
         ]
