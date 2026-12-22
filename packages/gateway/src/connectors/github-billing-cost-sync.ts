@@ -22,6 +22,7 @@ import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export const GITHUB_BILLING_SERVICE_ID = "github_billing";
@@ -52,11 +53,6 @@ type OrgOutcome = CostMonthOutcome;
 const isRateLimited = (res: Response): boolean =>
   res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null;
 
-function penalise(ctx: SyncContext, res: Response): void {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  ctx.rateLimiter.penalise("github", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
-}
-
 async function syncOrgMonth(
   ctx: SyncContext,
   fetchFn: typeof fetchSameOriginOnly,
@@ -76,7 +72,7 @@ async function syncOrgMonth(
   const res = await fetchFn(u.toString(), { headers });
   const text = await res.text();
   if (res.status === 429 || (res.status === 403 && isRateLimited(res))) {
-    penalise(ctx, res);
+    penaliseForRetryAfter(ctx, "github", res);
     return { kind: "retry" };
   }
   if (res.status === 403 || res.status === 404) {

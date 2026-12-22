@@ -1,12 +1,11 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
-import { PR_FILES_PAGE_SIZE, runPrFilePass } from "../prfiles/pr-file-fetch.ts";
+import { PR_FILES_PAGE_SIZE } from "../prfiles/pr-file-fetch.ts";
 import { mapGitlabMrFiles } from "../prfiles/pr-file-mapping.ts";
 import { runRepoFilePass } from "../servicecatalog/repo-file-fetch.ts";
 import {
   FETCH_ONE_TIMEOUT_MS,
   type FetchOneResult,
   RateLimitError,
-  retryAfterDateFromHeader,
   type Syncable,
   type SyncContext,
   type SyncResult,
@@ -23,7 +22,8 @@ import {
 import { syncGitlabPipelinesForIndexedProjects } from "./_lib/gitlab/pipelines.ts";
 import { runGitlabReviewPass } from "./_lib/gitlab/review-pass.ts";
 import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
-import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
+import { fetchOneRecord } from "./fetch-one-record.ts";
+import { runForgePrFilePassBestEffort } from "./pr-file-pass.ts";
 import { gitlabRepoFileFetcher, gitlabRepoProbe } from "./repo-file-fetchers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -105,35 +105,20 @@ async function fetchOneMergeRequest(ctx: SyncContext, url: string): Promise<Fetc
   }
   const apiBase = normalisedApiBase(await ctx.getSecret("api_base"));
   const detailUrl = `${apiBase}/projects/${encodeURIComponent(pathWithNamespace)}/merge_requests/${requestedIid}`;
-  let res: Response;
-  try {
+  const fetched = await fetchOneRecord(() =>
     // Bounds this single-item fetch so `POST /v1/items/fetch` can never hang on a stalled upstream
-    // response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`). Covers the body read
-    // below too — an abort mid-stream rejects `res.text()`, caught by the same handler. This call
-    // is NOT shared with the periodic sync — `_lib/gitlab/events.ts` and `_lib/gitlab/pipelines.ts`
-    // each make their own separate `fetch` calls — so the periodic sync is unaffected.
-    res = await fetch(detailUrl, {
+    // response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`). This call is NOT
+    // shared with the periodic sync — `_lib/gitlab/events.ts` and `_lib/gitlab/pipelines.ts` each
+    // make their own separate `fetch` calls — so the periodic sync is unaffected.
+    fetch(detailUrl, {
       headers: { "PRIVATE-TOKEN": pat },
       signal: AbortSignal.timeout(FETCH_ONE_TIMEOUT_MS),
-    });
-  } catch {
-    // A DNS/TLS/connect failure can carry the request URL — which embeds the Vault-stored
-    // `api_base` — in its message. Swallow it entirely rather than let it propagate.
-    return { status: "not_found", reason: "unreachable" };
+    }),
+  );
+  if (!fetched.ok) {
+    return fetched.miss;
   }
-  if (!res.ok) {
-    return fetchOneMissForResponse(res.status);
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await res.text()) as unknown;
-  } catch {
-    return { status: "not_found", reason: "upstream_error" };
-  }
-  const mr = asRecord(parsed);
-  if (mr === undefined) {
-    return { status: "not_found", reason: "upstream_error" };
-  }
+  const mr = fetched.record;
   // The returned itemId MUST reflect the row `upsertFromMergeRequestEvent` actually wrote, which
   // keys off the API response's own `iid` field — never the raw regex capture from the caller's
   // URL, which can differ from it (leading zeros, etc.).
@@ -238,16 +223,11 @@ async function runGitlabRepoFilePassBestEffort(
 }
 
 /**
- * Mirrors `github-sync.ts`'s `runPrFilePassBestEffort` — same try/catch, same rethrow of
- * `RateLimitError`, same warn. GitLab MRs key as `<pathWithNamespace>!<iid>`, and a group path may
- * itself contain slashes, so the iid is parsed from AFTER the LAST `!`, not the first.
- *
- * It does NOT carry GitHub's `UnauthenticatedError` rethrow, and deliberately: no GitLab codepath
- * raises that error at all — this connector maps no status to a credential failure, so the closure
- * below returns `null` for a 401 like any other non-ok response. Adding the rethrow here would be
- * an unreachable branch, not a defence. Surfacing a GitLab 401 is a separate change: it would make
- * this best-effort side pass the connector's ONLY health signal for a revoked PAT, which is a
- * connector-health decision, not a changed-file one.
+ * GitLab MRs key as `<pathWithNamespace>!<iid>`. It does NOT carry GitHub's
+ * `UnauthenticatedError` rethrow, and deliberately: no GitLab codepath raises that error at all —
+ * this connector maps no status to a credential failure. Surfacing a GitLab 401 is a separate
+ * change: it would make this best-effort side pass the connector's ONLY health signal for a
+ * revoked PAT, which is a connector-health decision, not a changed-file one.
  */
 async function runGitlabPrFilePassBestEffort(
   ctx: SyncContext,
@@ -255,59 +235,33 @@ async function runGitlabPrFilePassBestEffort(
   apiBase: string,
   now: number,
 ): Promise<void> {
-  try {
-    await runPrFilePass(ctx, {
-      service: SERVICE_ID,
-      nowMs: now,
-      // GitLab/Bitbucket rows carry no GitHub-instance concept; the selector refuses this for github.
-      scope: { anyOrigin: true },
-      fetchPage: async (c, page) => {
-        const cut = c.externalId.lastIndexOf("!");
-        if (cut < 0) return null;
-        const iid = Number(c.externalId.slice(cut + 1));
-        if (!Number.isFinite(iid)) return null;
-        let res: Response;
-        try {
-          res = await fetch(mrDiffsUrl(apiBase, c.repoFull, iid, page), {
-            headers: { "PRIVATE-TOKEN": pat },
-          });
-        } catch {
-          // Same rule `fetchOneMergeRequest` states about itself at lines 116-120 of this file: a
-          // DNS/TLS/connect rejection can carry the request URL — which embeds the Vault-stored
-          // `api_base` — in its message, and `runPrFilePass`'s per-candidate catch logs
-          // `err: String(err)`. Swallow it entirely rather than let it propagate.
-          //
-          // `null`, not a rethrow: it is the driver's existing "this page could not be read"
-          // signal, so the MR is left with NO coverage row and `selectPrFileCandidates` re-queues
-          // it next tick. The driver logs its own URL-free warn on this path.
-          return null;
-        }
-        if (res.status === 429) {
-          const retryAt = retryAfterDateFromHeader(res.headers.get("retry-after"), 60);
-          ctx.rateLimiter.penalise("gitlab", Math.max(1000, retryAt.getTime() - Date.now()));
-          throw new RateLimitError(retryAt, "GitLab MR diffs: rate limited (429)");
-        }
-        if (!res.ok) {
-          return null;
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(await res.text()) as unknown;
-        } catch {
-          return null;
-        }
-        const rows = mapGitlabMrFiles(parsed);
-        // A full page means there may be another; a short page is the last one.
-        return { rows, hasMore: Array.isArray(parsed) && parsed.length === PR_FILES_PAGE_SIZE };
-      },
-    });
-  } catch (err) {
-    if (err instanceof RateLimitError) throw err; // honor backoff
-    ctx.logger.warn(
-      { service: SERVICE_ID, err: String(err) },
-      "PR changed-file pass failed (non-fatal)",
-    );
-  }
+  await runForgePrFilePassBestEffort(ctx, {
+    service: SERVICE_ID,
+    separator: "!",
+    nowMs: now,
+    rateLimitedMessage: "GitLab MR diffs: rate limited (429)",
+    request: async (repoFull, iid, page) => {
+      try {
+        return await fetch(mrDiffsUrl(apiBase, repoFull, iid, page), {
+          headers: { "PRIVATE-TOKEN": pat },
+        });
+      } catch {
+        // Same rule as targeted fetch: a DNS/TLS/connect rejection can carry the request URL —
+        // which embeds the Vault-stored `api_base` — in its message, and `runPrFilePass`'s
+        // per-candidate catch logs `err: String(err)`. Swallow it entirely.
+        //
+        // `null`, not a rethrow: it is the driver's existing "this page could not be read"
+        // signal, so the MR is left with NO coverage row and `selectPrFileCandidates` re-queues
+        // it next tick. The driver logs its own URL-free warn on this path.
+        return null;
+      }
+    },
+    // A full page means there may be another; a short page is the last one.
+    map: (parsed) => ({
+      rows: mapGitlabMrFiles(parsed),
+      hasMore: Array.isArray(parsed) && parsed.length === PR_FILES_PAGE_SIZE,
+    }),
+  });
 }
 
 export type GitlabSyncableOptions = {

@@ -31,6 +31,7 @@ import {
   monthGap,
 } from "./aws-billing-export.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { RedirectRefusedError } from "./same-origin-fetch.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -104,11 +105,6 @@ const encodeBlobPath = (name: string): string => name.split("/").map(encodeURICo
 
 type BlobSend = { res: Response } | Exclude<AzureTokenResult, { kind: "token" }>;
 
-function penaliseRetryAfter(ctx: SyncContext, res: Response): void {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  ctx.rateLimiter.penalise("azure", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
-}
-
 const dropBody = async (res: Response): Promise<void> => {
   await res.body?.cancel().catch(() => undefined);
 };
@@ -144,7 +140,7 @@ async function listReplyOf(
   account: string,
   container: string,
 ): Promise<BlobListReply> {
-  if (res.status === 429) penaliseRetryAfter(ctx, res);
+  if (res.status === 429) penaliseForRetryAfter(ctx, "azure", res);
   if (res.status === 401 || res.status === 403) {
     await dropBody(res);
     return { kind: "gap", reason: AZURE_COST_GAPS.access };
@@ -209,7 +205,7 @@ export function azureBlobClient(
         const sent = await send(`${base}/${encodeBlobPath(name)}`);
         if (!("res" in sent)) return { ok: false, transient: sent.kind === "retry" };
         const { res } = sent;
-        if (res.status === 429) penaliseRetryAfter(ctx, res);
+        if (res.status === 429) penaliseForRetryAfter(ctx, "azure", res);
         if (!res.ok) {
           await dropBody(res);
           return { ok: false, transient: res.status === 429 || res.status >= 500 };
