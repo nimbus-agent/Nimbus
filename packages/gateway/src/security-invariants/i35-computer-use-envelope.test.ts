@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { stripComments, stripStringLiterals } from "../../../../scripts/structure-audit/lib.ts";
-import { REPO_ROOT, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { classifyTerminalAction } from "../computer-use/cu-classify.ts";
 import { buildTerminalLaunchPolicy } from "../computer-use/cu-lanes/terminal-launch.ts";
 import { DEFAULT_SHELL_ID, resolveShellById } from "../computer-use/cu-lanes/terminal-shells.ts";
@@ -393,13 +393,10 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     // returning their digest as before — the old test stayed green because the write sat past the
     // 400-byte window and the returned bytes were never the thing being scanned.
     //
-    // This version scans the WHOLE file for every persisting API this repo uses to write bytes to
-    // disk — `Bun.write`, `writeFile`/`writeFileSync`, `createWriteStream`, and any `fs.`-prefixed
-    // write call — rather than a slice following one call site. `cu-lanes/browser.ts` (the
-    // deferred driver, see plan Task 9) does not exist yet, so today's honest scan target is
-    // `cu-actuate.ts`, the only file in the shipped surface that touches screenshot bytes at all.
-    // Once the real driver lands at `cu-lanes/browser.ts`, this picks it up automatically and must
-    // be re-verified there.
+    // This version scans every WHOLE driver file for every persisting API this repo uses to write
+    // bytes to disk — `Bun.write`, `writeFile`/`writeFileSync`, `createWriteStream`, and any
+    // `fs.`-prefixed write call — rather than a slice following one call site. The driver is
+    // `cu-lanes/browser.ts` plus the modules under `cu-lanes/browser/`.
     //
     // `stripStringLiterals(stripComments(src))` is applied before scanning: `cu-actuate.ts`'s own
     // doc comment quotes `lane.screenshot(); return null;` as an example of a fixed defect, and a
@@ -407,16 +404,14 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     // (or by one hiding inside a string literal) — this repo has been bitten by that exact class of
     // false-negative three times over in the sibling classifier-field test below, which is why both
     // strippers are composed here too rather than a bespoke one-off check.
-    // Absolute (REPO_ROOT-anchored), not a bare relative string: CI's coverage job `cd`s into
-    // `packages/gateway` before running `bun test`, so a relative `Bun.file("packages/...")` call
-    // resolves against the WRONG cwd there (ENOENT) even though it resolves fine from repo root —
-    // exactly the failure this file's own `read()` helper exists to avoid everywhere else.
-    const laneFile = resolve(REPO_ROOT, "packages/gateway/src/computer-use/cu-lanes/browser.ts");
-    const target = (await Bun.file(laneFile).exists())
-      ? laneFile
-      : resolve(REPO_ROOT, "packages/gateway/src/computer-use/cu-actuate.ts");
-    const rawSrc = await Bun.file(target).text();
-    const src = stripStringLiterals(stripComments(rawSrc));
+    const driver = (await readDirFiles("packages/gateway/src/computer-use/cu-lanes")).filter(
+      (f) => {
+        const rel = f.rel.split("\\").join("/");
+        return !rel.endsWith(".test.ts") && (rel === "browser.ts" || rel.startsWith("browser/"));
+      },
+    );
+    expect(driver.length).toBeGreaterThan(1);
+    const src = driver.map((f) => stripStringLiterals(stripComments(f.contents))).join("\n");
     // Sanity guard: the scan target must actually HANDLE screenshot bytes, or this test would
     // vacuously pass against a file that no longer captures any. Widened from `screenshot(` when
     // the real driver became the target: it declares `screenshot: async () => {` (a method on the

@@ -4,31 +4,6 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import type { CdpSocket } from "../cdp-session.ts";
 
-/**
- * The browser lane driver — raw CDP over a WebSocket.
- *
- * **This directory is the only place in the repo permitted to open a browser-automation channel**
- * (static rule D26(b)). Confining `performActuation` alone (D26(a)) does not carry invariant I35: a
- * new file could open its own CDP socket and dispatch `Input.dispatchMouseEvent` directly, reaching
- * the host without passing the gate's envelope check, structural classification, consent round-trip
- * or audit append. Same gap D22(d) closes for the agent emitters.
- *
- * What confines the browser this file launches, since it is NOT spawned through `SandboxRunner`
- * (see `CuBrowserLaunchPolicy` in `cu-types.ts` for the three PAL reasons it cannot be):
- *
- *  1. **Chromium's own multi-process sandbox**, intact. `browser-launch.ts`'s
- *     `assertBrowserLaunchPolicy` refuses, BEFORE consent, any argv carrying `--no-sandbox` or its
- *     siblings, so the renderers that parse attacker-controlled markup keep the strongest boundary
- *     available on each platform.
- *  2. **A Nimbus-owned profile directory**, asserted absolute and matched against the single
- *     `--user-data-dir` in the argv. No shared cookies, no shared history, no access to the owner's
- *     real browser profile (spec § 3.5).
- *  3. **The § 3.5.1 CDP request policy**, applied to EVERY request before it is allowed to proceed,
- *     through the ledgering decorator below.
- *  4. **Headless, with downloads denied at the browser level** — nothing this lane does can put a
- *     file on disk or a window on the owner's desktop.
- */
-
 /** Injected process/transport seams, so the lane is drivable in tests without a real browser. */
 export interface BrowserLaneRuntime {
   readonly spawnBrowser: (cmd: string, argv: readonly string[]) => ChildProcess;
