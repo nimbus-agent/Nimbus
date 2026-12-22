@@ -231,6 +231,8 @@ const D43_CONSTANT_RE = /\bIAC_DISCARD\b/g;
 const D43_SPAWN_BASE = "packages/gateway/src/";
 const D43_RUNNER = `${D43_BASE}lazy-mesh/iac-runner.ts`;
 const D43_WRAP = `${D43_BASE}lazy-mesh/wrap-server-spec.ts`;
+/** The runner's pure profile builder, which mints each run's profile id and spawns nothing. */
+const D43_PROFILE = `${D43_BASE}lazy-mesh/iac-runner/iac-profile.ts`;
 const D43_SPAWN_RULES: ReadonlyArray<{
   readonly re: RegExp;
   readonly allowed: readonly string[];
@@ -259,7 +261,7 @@ const D43_SPAWN_RULES: ReadonlyArray<{
   // Phase 8 S5c: the one-shot Infracost child's per-run id (`com.nimbus.iac-cost.<runId>`).
   {
     re: /com\.nimbus\.iac-/g,
-    allowed: [D43_RUNNER, `${D43_BASE}lazy-mesh/iac-cost-runner.ts`],
+    allowed: [D43_RUNNER, D43_PROFILE, `${D43_BASE}lazy-mesh/iac-cost-runner.ts`],
     keepStrings: true,
   },
   { re: /\bKUBE_TOOL_PROFILE\b/g, allowed: [D43_RUNNER], keepStrings: false },

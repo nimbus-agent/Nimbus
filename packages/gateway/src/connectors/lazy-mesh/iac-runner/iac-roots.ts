@@ -1,9 +1,10 @@
 // packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-roots.ts
 // Where the IaC runner keeps its run directories, the folders no approved Terraform directory may
-// overlap, and which change sets a discard may name. Moved out of `iac-runner.ts` unchanged
-// (file-size baseline); the two roots are re-exported from there.
+// overlap, which plan files are its own and which change sets a discard may name. The two roots are
+// re-exported from `iac-runner.ts`.
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import type { PlatformPaths } from "../../../platform/paths.ts";
 import { effectiveUid, fallbackDirPath } from "../../../platform/socket-dir.ts";
 import { isPlainStackName } from "../../connector-writes/iac-limits.ts";
@@ -54,4 +55,31 @@ export function isOurChangeSet(args: Record<string, unknown>, region: string): b
   const id = args["changeSetId"];
   if (region === "" || !isPlainStackName(args["stackName"]) || typeof id !== "string") return false;
   return OUR_CHANGE_SET_ARN.exec(id)?.[1] === region;
+}
+
+const HEX32 = /^[0-9a-f]{32}$/;
+const PLAN_NAMES = new Set(["plan.tfplan", "destroy.tfplan", "refresh.tfplan"]);
+
+/**
+ * The approved run directory a plan file lives in, or `undefined` when it is not under ours.
+ * `approvedRoot` is read only once the plan file itself resolved.
+ */
+export function approvedRunDirOf(
+  planFile: unknown,
+  approvedRoot: () => string,
+): string | undefined {
+  if (typeof planFile !== "string") return undefined;
+  let real: string;
+  try {
+    real = realpathSync.native(planFile);
+  } catch {
+    return undefined;
+  }
+  const root = approvedRoot();
+  const rel = relative(root, real).split(sep);
+  // <runId>/<planId>/<plan|destroy|refresh>.tfplan, and nothing else.
+  if (rel.length !== 3 || rel.some((s) => s === "" || s === "..")) return undefined;
+  const [runId, planId, name] = rel as [string, string, string];
+  if (!HEX32.test(planId) || !HEX32.test(runId) || !PLAN_NAMES.has(name)) return undefined;
+  return join(root, runId);
 }

@@ -178,7 +178,7 @@
     "packages/gateway/src/connectors/lazy-mesh/first-party-manifests.test.ts": 684,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.kube.test.ts": 575,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.test.ts": 1339,
-    "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 1072,
+    "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 894,
     "packages/gateway/src/connectors/lazy-mesh/mesh-extension-slot.test.ts": 932,
     "packages/gateway/src/connectors/lazy-mesh/mesh-first-party-listing.test.ts": 690,
     "packages/gateway/src/connectors/lazy-mesh/mesh-obsidian-grant.test.ts": 509,

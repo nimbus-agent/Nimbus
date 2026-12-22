@@ -201,7 +201,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
       let literals = 0;
       for (const f of files) {
         const code = stripComments(await readFile(resolve(dir, f), "utf8"));
-        if (f === "iac-runner.ts") {
+        if (f.replaceAll("\\", "/") === "iac-runner/iac-profile.ts") {
           // D2: the iac profiles' write list is built in ONE function from three inputs only: the
           // approved canonical workdir, this run's staging directory and this call's scratch
           // directory. The init (0.21.0) and apply write the workdir alone; D3a's `kube` profile
