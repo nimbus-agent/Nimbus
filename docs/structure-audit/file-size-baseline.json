@@ -4,7 +4,6 @@
   "files": {
     "packages/cli/src/commands/computer.ts": 924,
     "packages/cli/src/commands/connector-writes-cli.ts": 636,
-    "packages/cli/src/commands/doctor-core.ts": 1289,
     "packages/cli/src/commands/eval.ts": 700,
     "packages/cli/src/commands/explain-format.ts": 763,
     "packages/cli/src/commands/extension-clone.ts": 575,
