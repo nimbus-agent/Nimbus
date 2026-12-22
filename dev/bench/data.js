@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797920574223,
+  "lastUpdate": 1797920938418,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7fafe15031ac37588f73a980dcc1344acbe21d65",
-          "message": "docs(registry): record the official registry's liveness workflow (#1870)\n\nPhase 9.5 project 6, PR 5b follow-up. The official registry gained its\nweekly liveness workflow in nimbus-agent/nimbus-mcp-servers#63. Four\ndocs still said it was not wired.\n\n- `registry-hosting.md` § Liveness checks and the `Checked:` paragraph\nin `cli-reference.md` now say the official registry has the workflow.\nThey also say it publishes nothing until its owner's one-time setup is\ndone, so every owner still sees `no checks published`.\n- `roadmap.md`: the Connector liveness checks row is ticked, with a 5b\nentry and the same limit, and project 6's status row lists 5b.\n- `CHANGELOG.md`: a 2026-11-03 entry.\n- `architecture.md`: the liveness client paragraph now says the same,\nand `registry-hosting.md` names both repository variables that gate the\njobs.\n- `roadmap.md`: three stale Phase 9.5 summaries still said projects 5 to\n7 were not started. They now say project 5 is complete and project 6 is\nin progress through PR 5b.\n\nDocs only. `audit:doc-refs` and `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated registry hosting, CLI, and architecture guidance to reflect\nthat the official registry has a workflow for planned weekly liveness\nchecks and generating `liveness.json`.\n* Clarified that the workflow’s check and signing jobs remain skipped,\nand no live registry publishes `liveness.json`, until the registry owner\ncompletes the required one-time setup.\n* Updated the changelog and roadmap to reflect the workflow’s status,\nsetup requirements, and project progress.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-03T08:23:40Z",
-          "tree_id": "ba0db11172fef14ea0d2e2f2de5246a42e290fb1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7fafe15031ac37588f73a980dcc1344acbe21d65"
-        },
-        "date": 1793694883846,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 296.2652237999966,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 300.4355241000056,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 266.2030040999962,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "89bcb9a41516eb57245976068758b51f12b2cabf",
+          "message": "perf(gateway): index item(author_id) (schema V120) (#2488)\n\n## What\n\nSchema V120 adds a partial index on `item(author_id)` (`WHERE author_id\nIS NOT NULL`, named `idx_item_author_id` to match the table's other\nindexes). This is the VS Code extension's roadmap ask.\n\nThree statements scanned all of `item` before this:\n- `people.get`'s item count, in `people/person-store.ts`;\n- the person linker's re-point, in `people/linker.ts`;\n- prune's referenced-author list, in `people/prune.ts`.\n\nMost items (symbols, files) have no author, hence the partial index.\nSQLite uses it for `author_id = ?`. It is not a duplicate of any\nexisting `item` index.\n\n## Design review\n\nAntigravity reviewed the design. Its findings added:\n- the `CLAUDE.md` / `GEMINI.md` schema line, which `audit:status-drift`\nchecks;\n- the `idx_` name;\n- testing prune's whole `DELETE … NOT IN`.\n\nIt also noted a possible plan shift in `laneReviewedPrs`. The result\nthere is unchanged either way, and the comment that said \"no index\" is\nreworded.\n\n## Docs\n\n- `docs/schema-reference.md` gains a V120 section.\n- `docs/architecture.md` gets the latest-migration line. One historical\n\"Schema V119:\" phrase was reworded, because the drift audit read it as a\nstatus claim.\n\n## Tests\n\n- `index/migrations/item-author-v120.test.ts`: a DB at 119 upgrades to\n120, and `EXPLAIN QUERY PLAN` names the index for all three statements.\n- The three tests that pinned the schema at 119 move to 120.\n- A fresh install gets the index, since `ensureSchema` runs every step.\n- Local runs: gateway `src/index src/people src/policy\nsrc/agents/_lib/negotiate` gave 1,555 pass. Typecheck, lint,\n`audit:file-size` and `audit:status-drift` are clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T06:21:28Z",
+          "tree_id": "a76b108324a8dc44c30d0d04211e999a56b71a51",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/89bcb9a41516eb57245976068758b51f12b2cabf"
+        },
+        "date": 1797920933327,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 171.83626449999718,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 168.44881280000118,
             "unit": "ms"
           }
         ]
