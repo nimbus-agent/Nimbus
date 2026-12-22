@@ -458,7 +458,7 @@ export async function tryDispatchPrereviewRpc(
     );
     if (out.kind === "hit") return out.value;
   } catch (e) {
-    if (e instanceof PrereviewRpcError) throw new RpcMethodError(e.rpcCode, e.message);
+    if (e instanceof PrereviewRpcError) throw new RpcMethodError(e.rpcCode, e.message, e.rpcData);
     throw e;
   }
   return phase4RpcSkipped;

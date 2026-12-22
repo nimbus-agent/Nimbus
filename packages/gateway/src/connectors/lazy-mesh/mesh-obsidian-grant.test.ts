@@ -5,112 +5,31 @@
  * tools in the dispatcher listing. The revoker is injected (no helper process); the spawned
  * `MCPClient` is real but never connected, so nothing is started.
  */
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { MCPClient } from "@mastra/mcp";
-
-import type { PlatformPaths } from "../../platform/paths.ts";
-import type { AppContainerGrantRevoker } from "../../platform/sandbox/win32-grant-revoke.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { LazyDrainTracker } from "./drain.ts";
 import { LAZY_MESH } from "./keys.ts";
 import { LazyConnectorMesh } from "./mesh.ts";
+import { fileObsidianGrantLedger, obsidianGrantLedgerFile } from "./obsidian-grant-ledger.ts";
 import {
-  fileObsidianGrantLedger,
-  type ObsidianGrantLedgerStore,
-  obsidianGrantLedgerFile,
-} from "./obsidian-grant-ledger.ts";
-import type { LazyMcpSlot, MeshLogger } from "./slot.ts";
+  fakeRevoker,
+  internals,
+  makePaths,
+  memoryLedger,
+  NOW,
+  note,
+  obsidianClient,
+  type Revokes,
+  setupMeshObsidianGrantTests,
+  warnings,
+} from "./testing/mesh-obsidian-grant.test-helpers.ts";
 
-const temps: string[] = [];
-let mesh: LazyConnectorMesh | undefined;
-
-/** The fixed clock every mesh here runs on, and the daily note it names in a default vault. */
-const NOW = new Date(Date.UTC(2026, 10, 5, 12));
-const note = (vault: string): string => join(vault, "2026-11-05.md");
-
-function tempBase(): string {
-  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "nimbus-mesh-obs-")));
-  temps.push(d);
-  return d;
-}
-
-function makePaths(base: string): PlatformPaths {
-  return {
-    configDir: join(base, "nimbus", "config"),
-    dataDir: join(base, "nimbus", "data"),
-    logDir: join(base, "nimbus", "log"),
-    socketPath: join(base, "nimbus", "sock"),
-    extensionsDir: join(base, "nimbus", "ext"),
-    tempDir: join(base, "nimbus", "tmp"),
-    sandboxDir: join(base, "nimbus", "sandbox"),
-  };
-}
-
-afterEach(async () => {
-  if (mesh !== undefined) await mesh.disconnect();
-  mesh = undefined;
-  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
-});
-
-/** A tree with one root holding one vault, plus a plain folder. */
-function tree(): { base: string; root: string; vault: string } {
-  const base = tempBase();
-  const root = join(base, "notes");
-  const vault = join(root, "vaultA");
-  mkdirSync(join(vault, ".obsidian"), { recursive: true });
-  mkdirSync(join(root, "plain"));
-  return { base, root, vault };
-}
-
-type Revokes = string[][];
-
-function fakeRevoker(
-  active: boolean,
-  revokes: Revokes,
-  outcome: () => Promise<void> = () => Promise.resolve(),
-): AppContainerGrantRevoker {
-  return {
-    active,
-    revoke: (paths) => {
-      revokes.push([...paths]);
-      return outcome();
-    },
-  };
-}
-
-/** An in-memory ledger that counts its saves. */
-function memoryLedger(initial: readonly string[]): ObsidianGrantLedgerStore & { saves: number } {
-  let paths = [...initial];
-  const store = {
-    saves: 0,
-    load: () => [...paths],
-    save: (next: readonly string[]) => {
-      store.saves += 1;
-      paths = [...next];
-    },
-  };
-  return store;
-}
-
-function warnings(): { logger: MeshLogger; msgs: string[] } {
-  const msgs: string[] = [];
-  return { msgs, logger: { warn: (_b, msg) => msgs.push(msg ?? "") } };
-}
-
-function internals(m: LazyConnectorMesh): {
-  lazySlots: Map<string, LazyMcpSlot>;
-  filesystem: unknown;
-} {
-  return m as unknown as { lazySlots: Map<string, LazyMcpSlot>; filesystem: unknown };
-}
-
-function obsidianClient(m: LazyConnectorMesh): MCPClient | undefined {
-  return internals(m).lazySlots.get(LAZY_MESH.obsidian)?.client;
-}
+const fixture = setupMeshObsidianGrantTests();
+const { tempBase, tree } = fixture;
 
 describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
   test("grant off and an empty ledger: no revoke, no helper run, the spawn proceeds", async () => {
@@ -122,7 +41,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianWriteGrantEnabled: () => false,
       obsidianGrantRevoker: fakeRevoker(true, revokes),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     expect(revokes).toEqual([]);
     expect(obsidianClient(m)).toBeDefined();
@@ -149,7 +68,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
         },
       },
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     // Only today's daily-note FILE: never the vault, never the root.
     expect(revokes).toEqual([[note(t.vault)]]);
@@ -179,7 +98,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianWriteGrantEnabled: () => false,
       obsidianGrantRevoker: fakeRevoker(true, revokes),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     expect(revokes).toEqual([[note(t.vault)]]);
     const ledger = fileObsidianGrantLedger(obsidianGrantLedgerFile(paths.configDir));
@@ -201,7 +120,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
         fail ? Promise.reject(new Error("helper exit 1")) : Promise.resolve(),
       ),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     await m.ensureObsidianRunning();
     expect(obsidianClient(m)).toBeUndefined();
@@ -226,7 +145,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianVaultPaths: [t.root],
       obsidianGrantRevoker: fakeRevoker(true, revokes),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     expect(obsidianClient(m)).toBeUndefined();
     expect(revokes).toEqual([]);
@@ -244,7 +163,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianGrantRevoker: fakeRevoker(true, revokes),
       obsidianGrantLedger: memoryLedger([join(t.base, "old-note.md")]),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     expect(revokes).toEqual([[join(t.base, "old-note.md"), note(t.vault)]]);
   });
@@ -259,7 +178,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianWriteGrantEnabled: () => true,
       obsidianGrantRevoker: fakeRevoker(true, revokes),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     const first = obsidianClient(m);
     await m.ensureObsidianRunning();
@@ -280,7 +199,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianWriteGrantEnabled: () => false,
       obsidianGrantRevoker: fakeRevoker(true, []),
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     const first = obsidianClient(m);
     now = new Date(Date.UTC(2026, 10, 6, 0, 1));
@@ -299,7 +218,7 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianGrantRevoker: fakeRevoker(false, revokes),
       obsidianGrantLedger: store,
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     await m.restartObsidian();
     expect(revokes).toEqual([]);
@@ -313,118 +232,9 @@ describe("the Obsidian pre-spawn revoke (Windows) and its ledger", () => {
       obsidianVaultPaths: [t.root],
       platform: "linux",
     });
-    mesh = m;
+    fixture.mesh = m;
     await m.ensureObsidianRunning();
     expect(obsidianClient(m)).toBeDefined();
-  });
-});
-
-describe("restartObsidian", () => {
-  test("detaches the slot at once and revokes what the ledger names", async () => {
-    const t = tree();
-    const revokes: Revokes = [];
-    let approved = true;
-    const m = new LazyConnectorMesh(makePaths(t.base), createMockVault(), {
-      now: () => NOW,
-      obsidianVaultPaths: [t.root],
-      obsidianWriteGrantEnabled: () => approved,
-      obsidianGrantRevoker: fakeRevoker(true, revokes),
-    });
-    mesh = m;
-    await m.ensureObsidianRunning();
-    const first = obsidianClient(m);
-    expect(first).toBeDefined();
-    approved = false;
-    await m.restartObsidian();
-    expect(obsidianClient(m)).toBeUndefined();
-    expect(revokes).toEqual([[note(t.vault)], [note(t.vault)]]);
-    await m.ensureObsidianRunning();
-    expect(obsidianClient(m)).not.toBe(first);
-    // The ledger is empty and the grant off: the respawn ran no helper.
-    expect(revokes).toHaveLength(2);
-  });
-
-  test("an in-flight call does not hold the restart, a listing, or the next spawn; the old client disconnects after it", async () => {
-    const t = tree();
-    const m = new LazyConnectorMesh(makePaths(t.base), createMockVault(), {
-      now: () => NOW,
-      obsidianVaultPaths: [t.root],
-      obsidianGrantRevoker: fakeRevoker(true, []),
-    });
-    mesh = m;
-    let disconnected = false;
-    const drain = new LazyDrainTracker();
-    internals(m).lazySlots.set(LAZY_MESH.obsidian, {
-      client: {
-        listTools: () => Promise.resolve({}),
-        disconnect: () => {
-          disconnected = true;
-          return Promise.resolve();
-        },
-      } as unknown as MCPClient,
-      idleTimer: undefined,
-      drain,
-    });
-    drain.bump(); // a call in flight on the old child
-    const epoch = m.getToolsEpoch();
-    const t0 = Date.now();
-    await m.restartObsidian();
-    expect(Date.now() - t0).toBeLessThan(5_000);
-    expect(obsidianClient(m)).toBeUndefined();
-    expect(m.getToolsEpoch()).toBeGreaterThan(epoch);
-    // A new spawn is not blocked by the old drain, and gets a fresh drain tracker.
-    await m.ensureObsidianRunning();
-    expect(obsidianClient(m)).toBeDefined();
-    expect(internals(m).lazySlots.get(LAZY_MESH.obsidian)?.drain).not.toBe(drain);
-    expect(disconnected).toBe(false);
-    drain.drop();
-    for (let i = 0; i < 10 && !disconnected; i++) await Promise.resolve();
-    expect(disconnected).toBe(true);
-  });
-
-  test("never rejects: a failed revoke is logged", async () => {
-    const t = tree();
-    const w = warnings();
-    const m = new LazyConnectorMesh(makePaths(t.base), createMockVault(), {
-      now: () => NOW,
-      obsidianVaultPaths: [t.root],
-      logger: w.logger,
-      obsidianGrantLedger: memoryLedger([t.vault]),
-      obsidianGrantRevoker: fakeRevoker(true, [], () => Promise.reject(new Error("exit 1"))),
-    });
-    mesh = m;
-    await m.restartObsidian();
-    expect(w.msgs).toEqual(["obsidian sandbox grants not revoked after the opt-in changed"]);
-  });
-
-  test("a spawn decision begun before a restart cannot leave a client after it (serial queue)", async () => {
-    const t = tree();
-    const gate = Promise.withResolvers<void>();
-    let calls = 0;
-    const m = new LazyConnectorMesh(makePaths(t.base), createMockVault(), {
-      now: () => NOW,
-      obsidianVaultPaths: [t.root],
-      obsidianWriteGrantEnabled: () => true,
-      obsidianGrantRevoker: {
-        active: true,
-        revoke: () => {
-          calls += 1;
-          // The first revoke (the spawn's) is held until the restart has been requested.
-          return calls === 1 ? gate.promise : Promise.resolve();
-        },
-      },
-    });
-    mesh = m;
-    const spawning = m.ensureObsidianRunning();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-    const restarting = m.restartObsidian();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-    // The restart waits for the spawn decision; it has not revoked yet.
-    expect(calls).toBe(1);
-    gate.resolve();
-    await Promise.all([spawning, restarting]);
-    expect(calls).toBe(2);
-    expect(obsidianClient(m)).toBeUndefined();
   });
 });
 
@@ -437,7 +247,7 @@ describe("obsidianWriteScope (the enable prompt's preview)", () => {
       now: () => NOW,
       obsidianVaultPaths: [t.root],
     });
-    mesh = m;
+    fixture.mesh = m;
     expect(m.obsidianWriteScope()).toEqual({
       roots: [t.root],
       notes: [join(t.vault, "YYYY-MM-DD.md")],
@@ -454,7 +264,7 @@ describe("obsidianWriteScope (the enable prompt's preview)", () => {
       now: () => NOW,
       obsidianVaultPaths: [join(base, "nimbus")],
     });
-    mesh = m;
+    fixture.mesh = m;
     expect(m.obsidianWriteScope()).toEqual({
       roots: [join(base, "nimbus")],
       notes: [],
@@ -464,7 +274,7 @@ describe("obsidianWriteScope (the enable prompt's preview)", () => {
 
   test("no roots: nothing", () => {
     const m = new LazyConnectorMesh(makePaths(tempBase()), createMockVault());
-    mesh = m;
+    fixture.mesh = m;
     expect(m.obsidianWriteScope()).toEqual({ roots: [], notes: [], skipped: [] });
   });
 });
@@ -483,7 +293,7 @@ describe("the dispatcher listing includes Obsidian (review fix 4)", () => {
       now: () => NOW,
       filesystemSpawnGate: gate.promise,
     });
-    mesh = m;
+    fixture.mesh = m;
     let obsidianListings = 0;
     internals(m).filesystem = fakeClient({});
     internals(m).lazySlots.set(LAZY_MESH.obsidian, {

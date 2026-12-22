@@ -1,5 +1,4 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseAddMcpArgs } from "./connector-add-mcp-args.ts";
@@ -11,8 +10,8 @@ export type UserMcpCallOutcome =
 
 export interface UserMcpDeps {
   /**
-   * `asPerson`: declare this connection as the owner's CLI first and answer consent only as a
-   * person (a registration with a write directory; `--yes` and scripted consent become a decline).
+   * `asPerson`: answer consent only as a person (a registration with a write directory; `--yes` and
+   * scripted consent become a decline). Every CLI connection already declares `cli` on connect.
    */
   call(method: string, params: unknown, opts?: { readonly asPerson?: boolean }): Promise<unknown>;
   log(line: string): void;
@@ -35,17 +34,10 @@ function defaultDeps(): UserMcpDeps {
   return {
     // Default consent is the interactive prompt; `call` raises an I42 approval on this terminal.
     call: (method, params, opts) =>
-      withGatewayIpc(
-        async (c: IPCClient) => {
-          if (opts?.asPerson === true) await declareCliClientKind(c);
-          return c.call<unknown>(method, params);
-        },
-        undefined,
-        {
-          requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS,
-          ...(opts?.asPerson === true ? { consent: { kind: "human" as const } } : {}),
-        },
-      ),
+      withGatewayIpc(async (c: IPCClient) => c.call<unknown>(method, params), undefined, {
+        requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS,
+        ...(opts?.asPerson === true ? { consent: { kind: "human" as const } } : {}),
+      }),
     log: (l) => console.log(l),
     error: (l) => console.error(l),
   };

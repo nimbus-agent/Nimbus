@@ -92,6 +92,10 @@ export interface SecurityScanResult {
   readonly muted_count?: number;
   readonly findings: readonly SecurityFinding[];
   readonly skipped_connectors: readonly SkippedConnector[];
+  /** True when the scan was cancelled: the counts and findings cover only what it reached. */
+  readonly cancelled?: boolean;
+  /** The folder the scan was scoped to, when it was. */
+  readonly root?: string;
 }
 
 function isSecurityScanResult(value: unknown): value is SecurityScanResult {
@@ -116,8 +120,16 @@ function formatIso(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Exit 1 when --fail-on-finding is set and at least one (non-muted) finding remains. */
-export function decideExitCode(findingsCount: number, failOnFinding: boolean): number {
+/**
+ * Exit 1 when --fail-on-finding is set and at least one (non-muted) finding remains; exit 2 when the
+ * scan was cancelled, since it covered only part of the index and must never pass a CI gate as clean.
+ */
+export function decideExitCode(
+  findingsCount: number,
+  failOnFinding: boolean,
+  cancelled = false,
+): number {
+  if (cancelled) return 2;
   return failOnFinding && findingsCount > 0 ? 1 : 0;
 }
 
@@ -132,6 +144,12 @@ export function formatScanPretty(result: SecurityScanResult, options: RenderOpti
     "Nimbus security scan",
     `Scanned ${String(result.items_scanned)} items, ${String(result.findings_count)} findings.`,
   );
+  if (result.root !== undefined) lines.push(`Scoped to ${result.root}.`);
+  if (result.cancelled === true) {
+    lines.push(
+      yellow("The scan was cancelled: these counts and findings cover only the items it reached."),
+    );
+  }
   const muted = result.muted_count ?? 0;
   if (muted > 0) {
     lines.push(dim(`${String(muted)} finding(s) muted by [security.allowlist].`));
@@ -147,7 +165,11 @@ export function formatScanPretty(result: SecurityScanResult, options: RenderOpti
   lines.push("");
 
   if (result.findings_count === 0) {
-    lines.push("0 findings. Index appears clean for the v1 pattern set.");
+    lines.push(
+      result.cancelled === true
+        ? "0 findings in the items scanned before the cancel."
+        : "0 findings. Index appears clean for the v1 pattern set.",
+    );
     return lines.join("\n");
   }
 
@@ -225,9 +247,9 @@ function streamScan(
 ): Promise<SecurityScanResult> {
   return new Promise<SecurityScanResult>((resolve, reject) => {
     let jobId: string | undefined;
-    // The gateway runs the scan synchronously inside `security.scan`, so its progress and its
-    // `scanDone` reach the wire BEFORE the response that names the job. An event seen before
-    // `jobId` is known is held and replayed once it is: dropping it would leave this promise
+    // A gateway before 2026-12-22 ran the scan synchronously inside `security.scan`, so its progress
+    // and its `scanDone` reached the wire BEFORE the response that names the job. An event seen
+    // before `jobId` is known is held and replayed once it is: dropping it would leave this promise
     // unresolved forever (the race `lib/stream-job.ts`'s `streamJob` documents for its own jobs).
     const early: Array<() => void> = [];
     const whenJobKnown = (handle: () => void): void => {
@@ -314,7 +336,11 @@ async function runSecurityScan(parsed: SecurityArgs): Promise<void> {
   }
   // Outside the try so the CI exit code is never swallowed by the catch.
   if (result === undefined) return;
-  const code = decideExitCode(result.findings_count, parsed.failOnFinding);
+  const code = decideExitCode(
+    result.findings_count,
+    parsed.failOnFinding,
+    result.cancelled === true,
+  );
   if (code !== 0) process.exit(code);
 }
 

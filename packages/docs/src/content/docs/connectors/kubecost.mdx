@@ -1,0 +1,55 @@
+---
+title: Kubecost
+description: Index Kubecost cost allocation, read budgets and alerts, and create, change or delete budgets behind HITL.
+---
+
+The Kubecost connector reads cost allocation, budgets and alerts from your own Kubecost service in your cluster, and indexes the daily allocation into the local SQLite index for `nimbus cost`. Since connectors 0.32.0 it also creates, changes and deletes budgets, behind the Gateway HITL gate. The reply shapes were written from Kubecost's published API pages, not from a running instance.
+
+---
+
+## What's indexed
+
+- **Service id:** `kubecost`
+- **Item type:** `kubecost:cost_allocation`
+
+Every 6 hours the sync reads the Allocation API (`GET /model/allocation`) for 45 days on its first run, then from three days before the last success, one row per namespace (or controller) per UTC day. Budgets and alerts are not indexed; read them live with the tools below.
+
+## Authenticate
+
+```bash
+nimbus vault set kubecost.url http://kubecost.kubecost.svc:9090
+nimbus vault set kubecost.token   # optional, for an ingress that wants a bearer token
+```
+
+Stored in the Vault as `kubecost.url` and `kubecost.token` and injected at spawn as `KUBECOST_URL` and `KUBECOST_TOKEN`; the optional `kubecost.cluster` and `kubecost.aggregate` label and group the synced series (see `[finops]` in the CLI reference). The one host and port of `kubecost.url` is the only network the connector is granted. Nimbus never starts a port-forward; reach the service with one of your own or an ingress.
+
+Kubecost's service is usually unauthenticated inside the cluster, so the budget writes need no other key: whoever can reach the URL can change its budgets, with or without Nimbus. The consent gate governs what the model may do through Nimbus, not who else can reach the service.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `kubecost_allocation_list` | Cost allocation per namespace, controller or other aggregate, one UTC day per row. |
+| `kubecost_budget_list` | The budgets, paged (connectors 0.32.0). |
+| `kubecost_budget_get` | One budget, by its id, with its workloads, reset day and alert actions. |
+| `kubecost_alert_list` | The configured alerts (set in the Kubecost UI or Helm values; read only). |
+| `kubecost_alert_status_list` | Each scheduled alert's last and next run and its last error. |
+
+A budget's alert actions name their recipients: email addresses and Slack or Microsoft Teams webhook URLs. The connector only ever counts them, so no recipient reaches Nimbus, the model or the audit log.
+
+## Write tools (HITL-gated)
+
+Every tool below requires interactive consent through the Gateway HITL gate before it executes.
+
+| Tool | Purpose |
+|---|---|
+| `kubecost_budget_create` | Create a weekly or monthly budget on workloads (for example `{ namespace: ["payments"] }`), with a whole-number spend limit. |
+| `kubecost_budget_update` | Change a budget's name, workloads, interval, reset day or spend limit. The budget is written back whole, so its alert actions stay exactly as they are. |
+| `kubecost_budget_delete` | Delete a budget, with its alert actions. |
+
+All three are Wave 4 writes. An update or delete is approved by typing the budget's whole id (`kubecost/delete budget <id>`), since the id is the only thing that tells two budgets apart; a create, by typing its name, since Kubecost issues the id only once the budget exists. The create is never offered to the model: there is nothing to show you before it runs, so making a budget stays your own action. The update and delete are offered after `nimbus connector writes enable kubecost --wave 4` and your approval of each by name, and before either runs you see the budget as it stands: its name, workloads, type, spend limit, interval, reset day, actual spend, current window and alert actions (as counts). A budget update can be undone through Nimbus by another update that restores the old name, workloads, interval, reset day and spend limit, except when the old value of a field the update changed cannot be written back (no spend limit, no reset day, an interval other than weekly or monthly, or workloads too many to record). The budget's type and alert actions are never part of an undo. A delete cannot be undone: a budget made again gets a new id and none of its alert actions.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)

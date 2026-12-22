@@ -36,8 +36,11 @@
 //
 // This module names only model-offerable write rows; the gate-confined post and KB tools stay
 // named only inside their own gates (D17/D19).
+
+import { containsStandIn, STAND_IN_REFUSAL } from "../../guard/stand-ins.ts";
 import type { ChatopsPolicy } from "../../policy/types.ts";
 import { calendarRefusal } from "./calendar-refusals.ts";
+import { canonicalDestination, isSlackId, isTeamsThreadId } from "./chatops-destination.ts";
 import { commitModelRefusal } from "./commit-paths.ts";
 import { deployModelRefusal } from "./deploy-refusals.ts";
 import { iacModelRefusal } from "./iac-limits.ts";
@@ -50,7 +53,7 @@ import {
   remoteContentIn,
 } from "./remote-content.ts";
 import { tagStrippedForms } from "./tag-strip.ts";
-import { foldAndStrip, settle } from "./text-normalise.ts";
+import { settle } from "./text-normalise.ts";
 import type { TribalKbConfig } from "./types.ts";
 
 export const CHATOPS_CHANNEL_REFUSAL =
@@ -112,36 +115,6 @@ const CONFLUENCE_KB_KEYS: Readonly<Record<string, readonly string[]>> = {
 
 function ownLookup<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
   return Object.hasOwn(table, key) ? table[key] : undefined;
-}
-
-/**
- * A destination as ChatOps would key it: folded (NFKC, invisible and control characters
- * removed), trimmed, percent-decoded and folded again, one leading `#` removed, and (for a Teams
- * conversation) the `;messageid=…` suffix dropped. `undefined` when it does not decode. Case is
- * kept here so the id-shape tests below can tell an id from a name.
- */
-function canonicalDestination(raw: string): string | undefined {
-  let s = foldAndStrip(raw).trim();
-  try {
-    s = decodeURIComponent(s);
-  } catch {
-    return undefined;
-  }
-  s = foldAndStrip(s).trim();
-  if (s.startsWith("#")) s = s.slice(1).trim();
-  const semi = s.indexOf(";");
-  if (semi !== -1) s = s.slice(0, semi);
-  return s;
-}
-
-/** A Slack conversation id (`C…`, `G…`, `D…`, upper-case); a channel NAME is lower-case. */
-function isSlackId(s: string): boolean {
-  return /^[CGD][A-Z0-9]+$/.test(s);
-}
-
-/** A Teams thread id as the Graph API and the Bot Framework both spell it (`19:…`). */
-function isTeamsThreadId(s: string): boolean {
-  return /^19:\S+$/.test(s);
 }
 
 /** The platform a configured ChatOps entry belongs to, or `undefined` when its shape cannot say. */
@@ -806,8 +779,9 @@ function knowledgeBaseRefusal(
 
 /**
  * The fixed refusal for a MODEL write to `toolId` with `input`, or `undefined` to allow it: the
- * messaging check, then the knowledge-base target check. (A page update or append under the KB is
- * refused later, by its reader's KB-child guard, from the page's current parent.)
+ * messaging check, the knowledge-base target check, then a customer-data stand-in (I67). (A page
+ * update or append under the KB is refused later, by its reader's KB-child guard, from the page's
+ * current parent.)
  */
 export function modelWriteRefusal(
   toolId: string,
@@ -834,5 +808,7 @@ export function modelWriteRefusal(
   // Firebase distribute to tester emails. Outside origins only.
   const deploy = deployModelRefusal(toolId, input);
   if (deploy !== undefined) return deploy;
-  return knowledgeBaseRefusal(toolId, input, ctx.kb);
+  const kb = knowledgeBaseRefusal(toolId, input, ctx.kb);
+  // I67, last so a rule that refuses where it reads keeps its own refusal: a stand-in never goes out.
+  return kb ?? (containsStandIn(input) ? STAND_IN_REFUSAL : undefined);
 }

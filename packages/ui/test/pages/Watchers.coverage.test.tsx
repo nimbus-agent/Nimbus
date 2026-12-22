@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,11 +16,15 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Watchers } from "../../src/pages/Watchers";
 import { useNimbusStore } from "../../src/store";
-
-const CANDIDATES = [
-  { relation: "owned_by", description: "Owned by the target", underlyingRelationTypes: [] },
-  { relation: "upstream_of", description: "Feeds into the target", underlyingRelationTypes: [] },
-];
+import {
+  CANDIDATES,
+  enableGraph,
+  fillTargets,
+  listCalls,
+  openDialog,
+  renderPage,
+  submit,
+} from "./Watchers.coverage.test-helpers";
 
 const WATCHER = {
   id: "w1",
@@ -35,51 +39,6 @@ const WATCHER = {
   last_fired_at: null,
   graph_predicate_json: null,
 };
-
-function stubList(rows: unknown[]): void {
-  callMock.mockImplementation(async (method: string) => {
-    if (method === "watcher.list") return { watchers: rows };
-    throw new Error(`unexpected method: ${method}`);
-  });
-}
-
-function listCalls(): number {
-  return callMock.mock.calls.filter(([m]) => m === "watcher.list").length;
-}
-
-async function renderPage(rows: unknown[] = []): Promise<void> {
-  stubList(rows);
-  render(
-    <MemoryRouter>
-      <Watchers />
-    </MemoryRouter>,
-  );
-  await waitFor(() => expect(listCalls()).toBe(1));
-  await act(async () => {});
-}
-
-async function openDialog(): Promise<HTMLElement> {
-  await renderPage();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "New watcher" }));
-  });
-  return screen.getByRole("dialog", { name: "Create watcher" });
-}
-
-function enableGraph(): void {
-  fireEvent.click(screen.getByLabelText("Narrow with a graph predicate"));
-}
-
-function fillTargets(type: string, id: string): void {
-  fireEvent.change(screen.getByLabelText("Target entity type"), { target: { value: type } });
-  fireEvent.change(screen.getByLabelText("Target entity ID"), { target: { value: id } });
-}
-
-async function submit(): Promise<void> {
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-  });
-}
 
 beforeEach(() => {
   callMock.mockReset();
@@ -175,146 +134,6 @@ describe("Watchers — relation candidates", () => {
     expect(JSON.parse(String(params["graphPredicateJson"]))).toMatchObject({
       relation: "owned_by",
     });
-  });
-});
-
-describe("Watchers — create dialog fields", () => {
-  it("sends the edited condition JSON, action type and action JSON verbatim", async () => {
-    watcherCreateMock.mockResolvedValue({ id: "w-new" });
-    await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "  Hook  " } });
-    fireEvent.change(screen.getByLabelText("Condition JSON"), {
-      target: { value: '{ "filter": { "service": "pagerduty" } }' },
-    });
-    fireEvent.change(screen.getByLabelText("Action type"), { target: { value: "webhook" } });
-    fireEvent.change(screen.getByLabelText("Action JSON"), {
-      target: { value: '{"url":"https://hooks.example.test"}' },
-    });
-    await submit();
-
-    expect(watcherCreateMock).toHaveBeenCalledWith({
-      name: "Hook",
-      conditionType: "incident_opened",
-      conditionJson: '{ "filter": { "service": "pagerduty" } }',
-      actionType: "webhook",
-      actionJson: '{"url":"https://hooks.example.test"}',
-    });
-  });
-
-  it("creates a watcher from the defaults when only a name is given", async () => {
-    watcherCreateMock.mockResolvedValue({ id: "w-new" });
-    await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "Plain" } });
-    await submit();
-    expect(watcherCreateMock).toHaveBeenCalledWith({
-      name: "Plain",
-      conditionType: "incident_opened",
-      conditionJson: '{ "filter": {} }',
-      actionType: "notify",
-      actionJson: "{}",
-    });
-  });
-
-  it("keeps Create disabled for an empty or whitespace-only name", async () => {
-    await openDialog();
-    const create = screen.getByRole("button", { name: "Create" });
-    expect(create).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "   " } });
-    expect(create).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "x" } });
-    expect(create).not.toBeDisabled();
-  });
-
-  it("keeps Create disabled while the graph target ID is whitespace-only", async () => {
-    await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "G" } });
-    enableGraph();
-    fillTargets("person", "   ");
-    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
-  });
-
-  it("handles the create form in place instead of letting the webview submit it", async () => {
-    watcherCreateMock.mockResolvedValue({ id: "w-new" });
-    const dialog = await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "N" } });
-    const form = dialog.querySelector("form");
-    if (form === null) throw new Error("the create dialog has no form");
-    let notPrevented = true;
-    await act(async () => {
-      notPrevented = fireEvent.submit(form);
-    });
-    expect(notPrevented).toBe(false);
-    expect(watcherCreateMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows Creating… and clears a stale error while a retry is in flight", async () => {
-    let finish: (v: unknown) => void = () => {};
-    watcherCreateMock
-      .mockRejectedValueOnce(new Error("-32602 invalid condition"))
-      .mockReturnValueOnce(
-        new Promise((r) => {
-          finish = r;
-        }),
-      );
-    const dialog = await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "Retry" } });
-    await submit();
-    expect(within(dialog).getByText("-32602 invalid condition")).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
-    });
-    expect(within(dialog).getByRole("button", { name: "Creating…" })).toBeDisabled();
-    expect(within(dialog).queryByText("-32602 invalid condition")).toBeNull();
-    await act(async () => {
-      finish({ id: "w-new" });
-    });
-    expect(screen.queryByRole("dialog", { name: "Create watcher" })).toBeNull();
-  });
-
-  it("closes the dialog and refetches after a successful create", async () => {
-    watcherCreateMock.mockResolvedValue({ id: "w-new" });
-    await openDialog();
-    const before = listCalls();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "Ok" } });
-    await submit();
-    expect(screen.queryByRole("dialog", { name: "Create watcher" })).toBeNull();
-    await waitFor(() => expect(listCalls()).toBe(before + 1));
-  });
-
-  it("keeps the dialog open with the error when create fails", async () => {
-    watcherCreateMock.mockRejectedValueOnce(new Error("-32602 invalid condition"));
-    const dialog = await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "Bad" } });
-    await submit();
-    expect(within(dialog).getByText("-32602 invalid condition")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Create" })).not.toBeDisabled();
-  });
-
-  it("stringifies a non-Error create failure", async () => {
-    watcherCreateMock.mockRejectedValueOnce("E_WATCHER");
-    const dialog = await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "Bad" } });
-    await submit();
-    expect(within(dialog).getByText("E_WATCHER")).toBeInTheDocument();
-  });
-
-  it("Cancel closes the dialog without creating", async () => {
-    await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "Draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: "Create watcher" })).toBeNull();
-    expect(watcherCreateMock).not.toHaveBeenCalled();
-  });
-
-  it("re-enables Create once whitespace-only graph targets are filled in", async () => {
-    await openDialog();
-    fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "G" } });
-    enableGraph();
-    fillTargets("   ", "u-1");
-    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
-    fillTargets("person", "u-1");
-    expect(screen.getByRole("button", { name: "Create" })).not.toBeDisabled();
   });
 });
 

@@ -7,7 +7,11 @@
 import { describe, expect, test } from "bun:test";
 import type { ClientKind } from "../client-kind.ts";
 import { RpcMethodError } from "../rpc-error.ts";
-import { requireSecurityScanCaller, SecurityScanOwners } from "./security-scan-owner.ts";
+import {
+  cancelSecurityScansOf,
+  requireSecurityScanCaller,
+  SecurityScanOwners,
+} from "./security-scan-owner.ts";
 
 const ALL_KINDS: ClientKind[] = [
   "cli",
@@ -86,5 +90,20 @@ describe("SecurityScanOwners", () => {
 
   test("an unknown job cannot be cancelled by anyone", () => {
     expect(new SecurityScanOwners().mayCancel("nope", "c1")).toBe(false);
+  });
+
+  test("jobsOf lists a connection's running scans, and the hook cancels exactly those", () => {
+    const owners = new SecurityScanOwners();
+    owners.record("j1", "c1");
+    owners.record("j2", "c2");
+    owners.record("j3", "c1");
+    expect(owners.jobsOf("c1").sort()).toEqual(["j1", "j3"]);
+    const cancelled: string[] = [];
+    const n = cancelSecurityScansOf("c1", owners, (id) => {
+      cancelled.push(id);
+      return true;
+    });
+    expect([n, cancelled.sort()]).toEqual([2, ["j1", "j3"]]);
+    expect(cancelSecurityScansOf("c9", owners, () => true)).toBe(0);
   });
 });

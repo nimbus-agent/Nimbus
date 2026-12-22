@@ -19,6 +19,17 @@ describe("filterMutableFiles", () => {
     ).toEqual(["packages/gateway/src/engine/executor.ts"]);
   });
 
+  test("drops test support: a testing/ folder and a *.test-helpers.ts file", () => {
+    expect(
+      filterMutableFiles([
+        "packages/gateway/src/engine/executor.ts",
+        "packages/gateway/src/engine/testing/executor.test-helpers.ts",
+        "packages/gateway/src/engine/executor.test-helpers.ts",
+        "packages/gateway/src/testing/sandbox-probe.ts",
+      ]),
+    ).toEqual(["packages/gateway/src/engine/executor.ts"]);
+  });
+
   test("drops non-gateway-src and non-ts paths", () => {
     expect(
       filterMutableFiles([

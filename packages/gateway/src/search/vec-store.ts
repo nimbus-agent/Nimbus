@@ -60,8 +60,9 @@ export function buildVectorChunkQuery(options: VectorSearchChunkOptions): {
   const lim = Math.min(500, Math.max(1, Math.floor(options.limit)));
   const q = new Float32Array(options.queryEmbedding);
   // CROSS JOIN, not INNER JOIN, and the difference is four orders of magnitude — see the
-  // "join order is pinned" cases in vec-store-join-order.test.ts, which fail if either keyword
-  // is relaxed, alongside the equivalence cases proving the row set and its order are unchanged.
+  // "join order is pinned" cases in vec-store-join-order.query-plan.test.ts, which fail if either
+  // keyword is relaxed, alongside the equivalence cases proving the row set and its order are
+  // unchanged.
   //
   // The two are semantically identical in SQLite; CROSS only removes the planner's freedom to
   // reorder, forcing the left relation (`knn`) to be the OUTER loop. Left to itself the planner

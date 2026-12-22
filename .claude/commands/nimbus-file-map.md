@@ -214,6 +214,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/connectors/connector-writes/azure-cost-{rows,readers,reversibility}.ts`, `connectors/testing/azure-cost-fixtures.ts`, `connectors/testing/connector-write-registrations/analysis-checks.ts` `isPassedToTypedParam` | Azure cost writes (connectors 0.29.0): six write rows (the three budget rows Wave 4, the three Advisor rows Wave 3), their before-state readers and inverses; the write scan follows a registrar passed positionally to a function whose parameter is typed `WriteToolRegistrar` |
 | `packages/gateway/src/connectors/connector-writes/gcp-cost-{rows,readers,reversibility}.ts`, `connector-writes/cost-{captures,saving-text}.ts`, `connectors/testing/gcp-cost-fixtures.ts`, `lazy-mesh/phase3-cloud.ts` `GCP_COST_HOSTS` | GCP cost writes (connectors 0.30.1): seven write rows (the three budget rows Wave 4, the four recommendation marks Wave 3), their before-state readers and inverses, the capture and saving helpers shared with Azure, and the gcp spawn's cost hosts |
 | `packages/gateway/src/connectors/connector-writes/vantage-cost-{rows,readers,reversibility}.ts`, `connectors/testing/vantage-cost-fixtures.ts`, `connector-writes/confirm-template.ts` `IDENTIFIER_PLACEHOLDERS` | Vantage budget writes (connectors 0.31.0): three Wave 4 write rows, their before-state reader and inverse, and the per-row exemption that lets a confirm text name a Vantage `budgetToken` (an object id, not a credential) |
+| `packages/gateway/src/connectors/connector-writes/kubecost-cost-{rows,readers,reversibility}.ts`, `connectors/testing/kubecost-cost-fixtures.ts` | Kubecost budget writes (connectors 0.32.0): three Wave 4 write rows, their before-state reader (`kubecost_budget_get`) and the update's inverse |
 | `packages/gateway/src/connectors/gitguardian-incident-mapping.ts` (`mapGitguardianIncidentToItem`, `shapeOccurrence`), `connectors/gitguardian-{api,sync}.ts` (`createGitguardianSyncable`; registered in `platform/assemble-sync-registrations-security.ts`), `security/findings/projections.ts` (`gitguardian:secret_incident`), `connectors/lazy-mesh/{phase3-security-quality,security-manifests}.ts` | GitGuardian secret incidents (Phase 12 slice 4): the index guard, built field by field so no secret hash, match or share link is stored; the projector to a `secret` finding; the MCP spawn (fails closed on an unsafe `gitguardian.api_url`) and its manifest; acceptance criterion 3 end to end in `packages/gateway/test/integration/security/gitguardian-secret-drop.test.ts` |
 | `packages/gateway/src/agents/excellence.ts`, `agents/_lib/excellence-{types,queries,disclosures,security}.ts`, `agents/_lib/render/excellence.ts`, `ipc/agents-rpc/handlers-excellence.ts`, `ipc/_lib/excellence-security-caller.ts`, `packages/cli/src/commands/excellence.ts` | `nimbus excellence` (Phase 8 S6): the scope, the change / flags / incidents / security lanes in parallel, then DORA for the top 3 (the security lane, Phase 12 slice 9, is filled only for a local `cli`/`ui` caller: `excellenceSecurityAllowed`); `requireExcellenceParams` in `ipc/agents-rpc/params-people.ts`; MCP `getServiceExcellence` in `packages/cli/src/mcp/agent-tools.ts` |
 | `packages/gateway/src/connectors/split-env-state.ts` | Phase 8 S2d: one Split environment definition reduced to `{ killed, single }`; `envKey`. The sync (`split-sync.ts` `readChanges`) builds `metadata.env_rollout` / `env_rollout_complete`, and `flags/stale-flags.ts` `judgeSplit` reads them |
@@ -418,7 +419,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
-## Customer-data guard (Phase 12 Wave 5, slice 1)
+## Customer-data guard (Phase 12 Wave 5, slices 1–2)
 
 | File | Purpose |
 |---|---|
@@ -428,8 +429,13 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/guard-boot.ts` | `bootGuardContext` (context + boot rebuild), `guard-context.ts` holds it |
 | `packages/gateway/src/guard/guard-rebuild.ts` | `rebuildGuardFingerprints`, `guardNeedsRebuild`, `guardStatus`, `guardSaltId` |
 | `packages/gateway/src/index/guard-v119-sql.ts` | V119 tables |
-| `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` + `guard.rebuildCancel` (owner write kinds, single-flight job) |
-| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild [--json]` |
+| `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` + `guard.rebuildCancel` (owner write kinds, single-flight job) / `guard.reveal` (human-only typed HITL), `guard.revealList`, `guard.revealRevoke` (owner write kinds) |
+| `packages/gateway/src/guard/{match,mask,mask-json}.ts` | `matchText` / `lookupFingerprints`; `maskForAgent` (I67: stand-ins for customer emails, phones, names) and the JSON tree it walks |
+| `packages/gateway/src/guard/{guard-freshness,guard-meta-generation}.ts` | `guardIsOutOfDate` (cached; out of date masks every email, phone and whole-value name) |
+| `packages/gateway/src/guard/mask-boundaries.ts` | `maskOutbound` (IPC, set per session in `ipc/server/server.ts` `attachSession`, applied in `ipc/session.ts` `writeOutbound`), `maskHttpResponse` (`ipc/http-server.ts` `fetch`) |
+| `packages/gateway/src/guard/{stand-in-format,stand-ins}.ts` | `STAND_IN_RE` + `formatStandIn` (leaf); `containsStandIn` + `STAND_IN_REFUSAL` (executor `runGateChecks`, `modelWriteRefusal`) |
+| `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
+| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]` |
 
 ## `nimbus panic` (Phase 12 Wave 5)
 
@@ -513,7 +519,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I66 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I67 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extractIdentifiers, extractNameFields, extractTextRuns } from "./extract.ts";
+import { extractIdentifiers, extractNameFields, extractTextRuns, overlaps } from "./extract.ts";
 
 const ofKind = (text: string, kind: string) =>
   extractIdentifiers(text).filter((c) => c.kind === kind);
@@ -155,6 +155,43 @@ describe("extractIdentifiers: second review fixes", () => {
     const plain = "call (415) 555-0100 now";
     const q = ofKind(plain, "phone");
     expect(plain.slice(q[0]?.start, q[0]?.end)).toBe("(415) 555-0100");
+  });
+});
+
+describe("extractIdentifiers: overlap with emails (binary search, M-10)", () => {
+  test("phones and names inside any of many emails are dropped; those between them are kept", () => {
+    const parts: string[] = [];
+    for (let i = 0; i < 500; i++) parts.push(`u${i}@x.com`);
+    parts.splice(250, 0, "5551234567@Jane.Doe.com Mary Ann 4155550100");
+    const text = parts.join(" ");
+    expect(ofKind(text, "email")).toHaveLength(501);
+    expect(ofKind(text, "phone").map((c) => c.norm)).toEqual(["4155550100"]);
+    expect(ofKind(text, "name").map((c) => c.norm)).toEqual(["mary ann"]);
+  });
+
+  test("each overlap check reads O(log n) email spans, never all of them", () => {
+    const n = 100_000;
+    const spans = Array.from({ length: n }, (_, i) => ({ start: i * 10, end: i * 10 + 5 }));
+    let reads = 0;
+    const counted = new Proxy(spans, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const probes: Array<[number, number, boolean]> = [
+      [0, 1, true],
+      [6, 9, false],
+      [n * 10 - 7, n * 10 - 4, true],
+      [n * 10, n * 10 + 3, false],
+      [500_003, 500_007, true],
+    ];
+    for (const [start, end, hit] of probes) {
+      reads = 0;
+      expect(overlaps({ start, end }, counted)).toBe(hit);
+      // A binary search over 100,000 spans: at most ceil(log2(n)) + 2 element reads.
+      expect(reads).toBeLessThanOrEqual(Math.ceil(Math.log2(n)) + 2);
+    }
   });
 });
 
