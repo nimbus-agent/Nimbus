@@ -35,6 +35,7 @@
 **Files:** Modify `packages/gateway/src/util/consent-broker.ts`. Test `packages/gateway/src/util/consent-broker.origin.test.ts`.
 
 **Interfaces — Produces:**
+
 - `export interface ConsentOrigin { readonly clientId: string; readonly kind: ClientKind }`
 - `ConsentBroadcast` stays `(method, params) => void`. A new optional `setTargetedSend(fn: (method: string, params: unknown, origin: ConsentOrigin | undefined) => void)`; when set, `requestVerdictFrom` uses it instead of the broadcast.
 - `requestVerdictFrom(input: TInput, ttlMs: number, origin: ConsentOrigin | undefined): Promise<ApprovalVerdict>`
@@ -53,6 +54,7 @@
 **Files:** Modify `packages/gateway/src/ipc/_lib/owner-kinds.ts`, `packages/gateway/src/ipc/share-rpc.ts`, `packages/gateway/src/ipc/server/dispatchers/share-rpcs.ts` (and its caller passing `clientId`). Test `packages/gateway/src/ipc/share-rpc.kinds.test.ts`.
 
 **Interfaces — Produces:**
+
 - `SHARE_CREATE_BY_KIND: Readonly<Record<ClientKind, boolean>>`
 - `SHARE_ANSWER_BY_KIND: Readonly<Record<ClientKind, "any" | "own" | "none">>`
 - `export interface ShareCaller { readonly clientId: string; readonly kind: ClientKind }`
@@ -79,7 +81,7 @@
 
 ### Task 4: Targeted send, disconnect, assemble wiring
 
-**Files:** Modify `packages/gateway/src/ipc/types.ts` (optional `notifyKind`), `packages/gateway/src/ipc/server/server.ts`, `packages/gateway/src/share/share-consent-broker.ts` (`ShareApprovalInput` gains `destination` and optional `contentHash`), `packages/gateway/src/platform/assemble.ts` (share wiring and `onClientDisconnected`), `packages/gateway/src/platform/assemble/federation-boot.ts` (forward: `destination` is the peer, `contentHash` included). If `assemble.ts` may not grow, put the share wiring in a new `platform/assemble/share-consent-wiring.ts`. Test `packages/gateway/src/share/share-consent-wiring.test.ts`.
+**Files:** Modify `packages/gateway/src/ipc/types.ts` (optional `notifyKind`), `packages/gateway/src/ipc/server/server.ts`, `packages/gateway/src/share/share-consent-broker.ts` (`ShareApprovalInput` gains `destination` and optional `contentHash`), `packages/gateway/src/platform/assemble.ts` (share wiring and `onClientDisconnected`), `packages/gateway/src/platform/assemble/federation-boot.ts` (forward: `destination` is the peer, `contentHash` included). If `assemble.ts` may not grow, put the share wiring in a new `platform/assemble/share-consent-wiring.ts`. Test `packages/gateway/src/platform/assemble/share-consent-wiring.test.ts`.
 
 - [ ] Tests first, against the wiring function with a fake `IPCServer`: with an origin, only `notify(origin.clientId, …)` is called; without one, only `notifyKind("cli", …)`; `onClientDisconnected(id)` denies that client's pending share. Over a real `createIpcServer` with three connections (`cli` A, `cli` B, `mcp` C): a `share.create` from A reaches A only.
 - [ ] Run, expect FAIL; implement; run, expect PASS.
@@ -90,6 +92,7 @@
 **Files:** Modify `packages/cli/src/commands/share.ts`. Create `packages/cli/src/commands/share-approval.ts` (validation, rendering, the matching handler) if `share.ts` would pass 500 lines. Test `packages/cli/src/commands/share-approval.test.ts`.
 
 **Interfaces — Produces:**
+
 - `export function renderShareApproval(params: unknown): { readonly ok: true; readonly text: string; readonly requestId: string; readonly sessionId: string; readonly kind: string; readonly contentHash: string | null } | { readonly ok: false }`. It strips control characters and cuts the preview to 2,000 characters with `… (preview cut at 2,000 characters)`.
 - `export interface ShareInteractiveDeps extends InteractiveCommandDeps { readonly isTty: () => boolean }`
 - `runShareCreateInteractive(deps, args)` and `runShareForwardInteractive(deps, contentHash, peerId)`.
@@ -103,6 +106,7 @@
 **Files:** Modify `packages/gateway/src/incident/remediation.ts` (or a new `incident/proposals-preview.ts` if it would grow past the limit) and `packages/gateway/src/ipc/incident-rpc.ts`. Test `packages/gateway/src/incident/proposals-preview.test.ts`.
 
 **Interfaces — Produces:**
+
 - `export interface DerivedProposalView { readonly id: string; readonly kind: string; readonly toolId: string; readonly input: Readonly<Record<string, unknown>>; readonly confidence: number | null; readonly evidence: unknown }`. Use the draft's own field names and types where they differ.
 - `export interface ProposalsPreviewResult extends Omit<ProposalsResult, never> { readonly derived: readonly DerivedProposalView[] }`
 - `remediation.preview(ref: string): ProposalsPreviewResult`

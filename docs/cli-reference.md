@@ -5601,11 +5601,11 @@ Publish a redacted, signed, verifiable copy of an agent session — Phase 6 Slic
 
 ### `nimbus share create <session-id>`
 
-Publish a redacted, signed copy of a session. By default the share is written to a local file; choose a sink with the flags below. The command blocks on the `share.publish` HITL approval of the redacted preview and prints the resulting content hash on success.
+Publish a redacted, signed copy of a session. By default the share is written to a local file; choose a sink with the flags below. The command asks for the `share.publish` approval in its own terminal: it shows where the share goes, what was redacted and the redacted preview (cut at 2,000 characters), and only an explicit yes approves. It prints the resulting content hash on success. Run without a terminal, it prints `approve it with: nimbus share approve <id>` and waits, so you can answer from another terminal within the 120 s window.
 
 | Flag | Effect |
 | --- | --- |
-| `--out <file>` | Write the signed share bundle to `<file>` (default sink is a file). |
+| `--out <file>` | Write the signed share bundle to `<file>`, relative to the directory you run the command in (default sink is a file). |
 | `--http` | POST the bundle to the config-pinned `[share.http_sink]` (SSRF-safe; the only host `--http` may target). |
 | `--to-peer <id>` | Send the bundle to a paired federation peer. |
 | `--as-recipe` | Share a declarative recipe (DAG of params) instead of the raw transcript. |
@@ -5637,7 +5637,7 @@ nimbus share prune
 
 ### `nimbus share pubkey` · `nimbus share approve|reject <request-id>` · `nimbus verify-share <file|url>`
 
-`pubkey` prints this gateway's share-signing public key (so recipients can verify). `approve`/`reject` answer a pending `share.publish` approval prompt by request id (the LOCAL-owner action — never answerable over LAN). `nimbus verify-share` checks a received share file or URL: it reports whether the signature is valid, whether the content hash matches, and whether the share has expired.
+`pubkey` prints this gateway's share-signing public key (so recipients can verify). `approve`/`reject` answer a pending `share.publish` approval prompt by request id (the LOCAL-owner action — never answerable over LAN); `share create` and `share forward` answer their own, so these are for a share raised without a terminal. Every `nimbus share` command declares its connection as the CLI, since only the owner's surfaces may start or answer a share. `nimbus verify-share` checks a received share file or URL: it reports whether the signature is valid, whether the content hash matches, and whether the share has expired.
 
 ```bash
 nimbus share pubkey
