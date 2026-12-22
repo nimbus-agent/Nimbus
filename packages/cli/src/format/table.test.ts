@@ -21,4 +21,8 @@ describe("tableLines", () => {
   it("keeps a row shorter than the header", () => {
     expect(tableLines(["a", "b"], [["only"]])).toEqual(["a     b", "only"]);
   });
+
+  it("leaves a cell beyond the header unpadded", () => {
+    expect(tableLines(["a"], [["x", "extra"]])).toEqual(["a", "x  extra"]);
+  });
 });

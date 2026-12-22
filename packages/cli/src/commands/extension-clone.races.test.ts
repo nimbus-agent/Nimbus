@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
-import { errnoCode } from "./extension-clone/context.ts";
+import { errnoCode, errorMessage } from "./extension-clone/context.ts";
 import { runExtensionClone } from "./extension-clone.ts";
 import {
   baseManifest,
@@ -47,5 +47,12 @@ describe("errnoCode", () => {
   test("is the code of a filesystem error, and nothing for a throw of nothing", () => {
     expect(errnoCode(Object.assign(new Error("x"), { code: "EEXIST" }))).toBe("EEXIST");
     expect(errnoCode(undefined)).toBeUndefined();
+  });
+});
+
+describe("errorMessage", () => {
+  test("is an Error's message, and the text of anything else thrown", () => {
+    expect(errorMessage(new Error("boom"))).toBe("boom");
+    expect(errorMessage("socket closed")).toBe("socket closed");
   });
 });
