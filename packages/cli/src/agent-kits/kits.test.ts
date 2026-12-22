@@ -170,6 +170,7 @@ describe("claude-code", () => {
           "Bash(nimbus ask *)",
           "Bash(nimbus query *)",
           "Bash(nimbus people *)",
+          "Bash(nimbus data export *)",
         ],
       },
     });

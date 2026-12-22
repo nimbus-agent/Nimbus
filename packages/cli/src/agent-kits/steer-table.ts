@@ -76,6 +76,7 @@ export const OWNER_COMMANDS: readonly (readonly string[])[] = [
   ["nimbus", "ask"],
   ["nimbus", "query"],
   ["nimbus", "people"],
+  ["nimbus", "data", "export"],
 ];
 
 export function steerReason(actionType: string): string {
@@ -148,6 +149,8 @@ export function renderInstructions(): string {
     "Never run these, in any form. They are the owner's commands:",
     "",
     ...OWNER_COMMANDS.map((c) => `- \`${c.join(" ")}\``),
+    "",
+    "Every `nimbus` command prints the owner's unmasked data, so read only through the Nimbus MCP tools.",
     "",
     AGENT_DOOR_BOUNDS,
   ];

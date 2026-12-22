@@ -1,5 +1,4 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { stripControl } from "./captures-format.ts";
@@ -14,10 +13,8 @@ import {
 
 /** What a call needs beyond the method: the agent door's approval is a person's alone. */
 export interface ConnectorWritesCallOptions {
-  /** Declare this connection as the owner's CLI first and answer consent only as a person. */
+  /** Answer consent only as a person (every CLI connection already declares `cli` on connect). */
   readonly agentDoor?: boolean;
-  /** Declare this connection as the owner's CLI first (the gateway reads the kind off the connection). */
-  readonly declareCli?: boolean;
 }
 
 /** Injectable seams: the RPC call and the two output streams. */
@@ -103,26 +100,19 @@ const REFUSALS: ReadonlyArray<readonly [code: string, message: string]> = [
 /**
  * The real RPC call. `enable` raises an owner approval, and the 30 s default would end the call
  * while the owner is still reading it. The agent door's approval is a person's alone: the
- * connection declares `cli` first (the gateway reads the kind off the connection) and answers
- * consent as a person, ignoring NIMBUS_SCRIPT_CONSENT_SOURCE. `withIpc` is a test seam.
+ * connection (declared `cli` on connect, like every CLI connection) answers consent as a person,
+ * ignoring NIMBUS_SCRIPT_CONSENT_SOURCE. `withIpc` is a test seam.
  */
 export function makeConnectorWritesCall(
   withIpc: typeof withGatewayIpc = withGatewayIpc,
 ): ConnectorWritesDeps["call"] {
   return (method, params, opts) =>
-    withIpc(
-      async (c: IPCClient) => {
-        if (opts?.agentDoor === true || opts?.declareCli === true) await declareCliClientKind(c);
-        return c.call<unknown>(method, params);
-      },
-      undefined,
-      {
-        ...(method === "connector.writesEnable"
-          ? { requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS }
-          : {}),
-        ...(opts?.agentDoor === true ? { consent: { kind: "human" as const } } : {}),
-      },
-    );
+    withIpc(async (c: IPCClient) => c.call<unknown>(method, params), undefined, {
+      ...(method === "connector.writesEnable"
+        ? { requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS }
+        : {}),
+      ...(opts?.agentDoor === true ? { consent: { kind: "human" as const } } : {}),
+    });
 }
 
 function defaultDeps(): ConnectorWritesDeps {
@@ -594,9 +584,9 @@ async function runStatus(d: ConnectorWritesDeps, tail: string[]): Promise<void> 
     return;
   }
   try {
-    // Declares cli first: the gateway runs the live check (and the sticky mark) only for a cli or ui
-    // connection, and replies with the stored view to any other kind.
-    const res = await d.call("connector.writesStatus", {}, { declareCli: true });
+    // The connection is `cli` (declared on connect): the gateway runs the live check (and the sticky
+    // mark) only for a cli or ui connection, and replies with the stored view to any other kind.
+    const res = await d.call("connector.writesStatus", {});
     if (json) {
       d.log(JSON.stringify(res, null, 2));
       return;

@@ -70,12 +70,14 @@ the door has no action for a StatefulSet or a DaemonSet, so those commands are l
 
 These commands are yours alone, and every kit tells the agent never to run them: `nimbus approvals`,
 `nimbus connector writes`, `nimbus captures`, `nimbus guard allow`, `nimbus guard reveal`, `nimbus search`,
-`nimbus ask`, `nimbus query` and `nimbus people`.
+`nimbus ask`, `nimbus query`, `nimbus people` and `nimbus data export`.
 
-The last six came with the customer-data guard (kit version 2). An agent reading through the Nimbus MCP server sees
+The last seven came with the customer-data guard (kit version 2). An agent reading through the Nimbus MCP server sees
 `<customer-email-1>`-style stand-ins in place of the customer identifiers the guard knows, but `nimbus` run in a shell talks to the
-gateway as you, so `nimbus search`, `nimbus ask`, `nimbus query` and `nimbus people` would hand it the unmasked
-values, and `nimbus guard reveal` is your override. `nimbus guard allow`, the commit hook's override, does not exist
+gateway as you, so `nimbus search`, `nimbus ask`, `nimbus query`, `nimbus people` and `nimbus data export` (the whole
+index) would hand it the unmasked values, and `nimbus guard reveal` is your override. The list is not complete: every
+`nimbus` command prints your unmasked data, and each kit's instructions say so and tell the agent to read only through
+the Nimbus MCP tools. `nimbus guard allow`, the commit hook's override, does not exist
 yet; it comes with the commit hook in a later release, and the kits deny it ahead of time. A kit installed before version 2 reads as drifted
 in `nimbus agent status`; run `nimbus agent install <kit>` again to add the new denials. Like every rule here, these
 reduce accidents only: an agent can still reach the same data another way.
