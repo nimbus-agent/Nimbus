@@ -54,15 +54,13 @@ export function checkModelWriteDoor(files: readonly FileEntry[]): Violation[] {
         push("connector-write-door-names-transport", code, m.index);
       }
     }
-    if (isDoor) {
-      if (!D39_ORIGIN_RE.test(commentFree)) {
-        out.push({
-          rule: "connector-write-door-origin-model",
-          file: f.relPath,
-          line: 1,
-          snippet: 'no origin: "model" in the door',
-        });
-      }
+    if (isDoor && !D39_ORIGIN_RE.test(commentFree)) {
+      out.push({
+        rule: "connector-write-door-origin-model",
+        file: f.relPath,
+        line: 1,
+        snippet: 'no origin: "model" in the door',
+      });
     }
   }
   return out;

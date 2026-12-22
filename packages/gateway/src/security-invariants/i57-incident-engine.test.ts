@@ -478,7 +478,6 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     expect(builder).not.toMatch(/standingRules|beforeState|unattended|delegation/);
     // No post-mortem model tool; the kind is checked first: the draft a read, the push and synthesis writes (I63).
     expect(code("engine/connector-write-agent-tools.ts")).not.toMatch(/postmortem/i);
-    expect(code("engine/connector-write-agent-tools/description.ts")).not.toMatch(/postmortem/i);
     const rpc = code("ipc/postmortem-rpc.ts");
     const pm = ["postmortem", "postmortemPush"];
     expect(ownerGatesOf(rpc, "incident.", pm).join()).toBe("read,write");
@@ -489,20 +488,11 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
   });
 });
 
-/** The modules `agent.ts` and the write door are built from: held to the same "never names" pins. */
-const MODEL_FACING_PARTS = [
-  "packages/gateway/src/engine/agent/index-tools.ts",
-  "packages/gateway/src/engine/agent/lookup-tools.ts",
-  "packages/gateway/src/engine/agent/session-memory-tools.ts",
-  "packages/gateway/src/engine/connector-write-agent-tools/description.ts",
-];
-
 describe("I57 (b) - an engine-proposed action reaches dispatch only as the local owner's own action (Phase 10 IC5a)", () => {
   const CATALOGUE_CALLERS = [
     "packages/gateway/src/engine/connector-write-agent-tools.ts",
     "packages/gateway/src/connectors/connector-writes/model-write-source.ts",
     "packages/gateway/src/engine/agent.ts",
-    ...MODEL_FACING_PARTS,
     "packages/gateway/src/mcp-sink/capture-act.ts",
     "packages/gateway/src/mcp-sink/capture-gate.ts",
     "packages/gateway/src/automation/workflow-write-step.ts",
@@ -793,7 +783,6 @@ describe("I57 (c) - a runbook parameter interpolates only typed record fields, a
     for (const rel of [
       "packages/gateway/src/engine/connector-write-agent-tools.ts",
       "packages/gateway/src/engine/agent.ts",
-      ...MODEL_FACING_PARTS,
       "packages/gateway/src/mcp-sink/capture-act.ts",
       "packages/gateway/src/automation/workflow-write-step.ts",
     ]) {

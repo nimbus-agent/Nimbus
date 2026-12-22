@@ -391,7 +391,7 @@
     "packages/gateway/src/security-invariants/i15-sandbox-runner.test.ts": 610,
     "packages/gateway/src/security-invariants/i22-org-policy.test.ts": 674,
     "packages/gateway/src/security-invariants/i29-egress-ledger.test.ts": 1106,
-    "packages/gateway/src/security-invariants/i35-computer-use-envelope.test.ts": 530,
+    "packages/gateway/src/security-invariants/i35-computer-use-envelope.test.ts": 525,
     "packages/gateway/src/security-invariants/i42-user-mcp-approval.test.ts": 575,
     "packages/gateway/src/security-invariants/i43-extension-spawn.test.ts": 772,
     "packages/gateway/src/security-invariants/i44-registry-verified-chain.test.ts": 1312,
