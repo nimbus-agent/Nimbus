@@ -1,7 +1,10 @@
 /** One record: `incident.get`, `timeline`, `investigate` and `assemble`. */
 
+import { renderCascadeSection } from "../../agents/_lib/incident-render.ts";
 import { renderInvestigation } from "../../agents/_lib/investigation-render.ts";
 import { IncidentError } from "../../incident/assemble.ts";
+import { groupOf } from "../../incident/cascade.ts";
+import { readCascade } from "../../incident/cascade-read.ts";
 import { resolveIncidentRef } from "../../incident/incident-id.ts";
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import {
@@ -13,7 +16,7 @@ import {
 import { investigateRecord } from "../../incident/investigate.ts";
 import { readTimeline } from "../../incident/timeline-read.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
-import { cascadeOf } from "./cascade.ts";
+import { groupOut } from "./cascade.ts";
 import {
   ambiguous,
   type IncidentRpcCtx,
@@ -29,6 +32,26 @@ function parseRecord(row: RecordRow): IncidentRecordV1 | null {
     return JSON.parse(row.record_json) as IncidentRecordV1;
   } catch {
     return null;
+  }
+}
+
+/** Where one record stands in the live cascade, with the block as `incident show` prints it. */
+function cascadeOf(ctx: IncidentRpcCtx, recordId: string): unknown {
+  try {
+    const view = readCascade(ctx.db, ctx.dependsOn());
+    const group = groupOf(view.groups, recordId);
+    if (group === null) return null;
+    const me = group.members.find((m) => m.recordId === recordId);
+    return {
+      status: "ok",
+      role: me?.role ?? "downstream",
+      rootRecordId: group.root,
+      group: groupOut(group, view.info),
+      truncated: view.truncated,
+      markdown: renderCascadeSection(group, recordId, view.info, view.truncated),
+    };
+  } catch {
+    return { status: "unavailable" };
   }
 }
 
