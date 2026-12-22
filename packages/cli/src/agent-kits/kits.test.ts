@@ -165,6 +165,7 @@ describe("claude-code", () => {
           "Bash(nimbus captures *)",
           "Bash(nimbus guard allow *)",
           "Bash(nimbus guard reveal *)",
+          "Bash(nimbus guard show *)",
           "Bash(nimbus search *)",
           "Bash(nimbus ask *)",
           "Bash(nimbus query *)",
@@ -290,7 +291,6 @@ describe("claude-code", () => {
 
 describe("codex", () => {
   const CONFIG = join(HOME, ".codex", "config.toml");
-
   test("the server table, the rules file and the instructions are three owned blocks", () => {
     const plan = planKit("codex", fakeMachine().env, "user");
     expect(plan.enforcement).toBe("rules");

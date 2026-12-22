@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
 import {
   OWNER_NOT_APPROVED_EXIT,
   OWNER_REFUSED_EXIT,
@@ -8,9 +9,17 @@ import {
   type TtyState,
 } from "../lib/owner-terminal.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { type RunTool, runTool } from "../lib/run-git.ts";
 import { streamJob } from "../lib/stream-job.ts";
 import { type WithGatewayIpcOptions, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import { installGuardHook, uninstallGuardHook } from "./guard-hook.ts";
+import {
+  runAllow,
+  runCheckStaged,
+  type StagedCommandDeps,
+  showWithClient,
+} from "./guard-staged.ts";
 
 /**
  * `nimbus guard status [--json]` and `nimbus guard rebuild [--json]`: the customer-data guard's
@@ -22,6 +31,10 @@ import { getCliPlatformPaths } from "../paths.ts";
  * `reveal to agents`; there is no `--yes`, and with no terminal nothing is sent. `reveal --list` and
  * `reveal --revoke <item-id>` need no approval (a revoke only narrows).
  *
+ * The commit hook (slice 3): `install` / `uninstall` the git pre-commit hook (`guard-hook.ts`);
+ * `check-staged` is what it runs, `allow` lets the next commit through for the records the owner approves at
+ * THIS terminal (typed `allow this commit`), and `show <item-id>` names a record (`guard-staged.ts`).
+ *
  * Owner-only: the connection declares kind `cli` before the call, or the gateway refuses it.
  */
 
@@ -31,6 +44,11 @@ export const GUARD_USAGE = [
   "       nimbus guard reveal <item-id> [--for <30m|1h|24h|minutes>]",
   "       nimbus guard reveal --list [--json]",
   "       nimbus guard reveal --revoke <item-id>",
+  "       nimbus guard install [--repo <path>]",
+  "       nimbus guard uninstall [--repo <path>]",
+  "       nimbus guard check-staged [--repo <path>]",
+  "       nimbus guard allow [--repo <path>]",
+  "       nimbus guard show <item-id>",
 ].join("\n");
 
 /**
@@ -86,7 +104,25 @@ type GuardArgs =
   | { sub: "status" | "rebuild"; json: boolean }
   | { sub: "reveal"; itemId: string; forMs: number | undefined }
   | { sub: "revealList"; json: boolean }
-  | { sub: "revealRevoke"; itemId: string };
+  | { sub: "revealRevoke"; itemId: string }
+  | { sub: "install" | "uninstall" | "check-staged" | "allow"; repo: string | undefined }
+  | { sub: "show"; itemId: string };
+
+const REPO_SUBS = ["install", "uninstall", "check-staged", "allow"] as const;
+const isRepoSub = (s: string | undefined): s is (typeof REPO_SUBS)[number] =>
+  (REPO_SUBS as readonly (string | undefined)[]).includes(s);
+
+/** `<sub> [--repo <path>]`, or `undefined` (usage). */
+function parseRepoSub(
+  sub: (typeof REPO_SUBS)[number],
+  rest: readonly string[],
+): GuardArgs | undefined {
+  if (rest.length === 0) return { sub, repo: undefined };
+  const [flag, repo, ...more] = rest;
+  return flag === "--repo" && repo !== undefined && repo !== "" && more.length === 0
+    ? { sub, repo }
+    : undefined;
+}
 
 /**
  * `--for`: `30m`, `1h`, `24h` or a bare number of minutes; more than zero and at most 24 hours. Anything
@@ -126,6 +162,10 @@ function parseReveal(rest: readonly string[]): GuardArgs | undefined {
 function parseGuardArgv(argv: readonly string[]): GuardArgs | undefined {
   const [sub, ...flags] = argv;
   if (sub === "reveal") return parseReveal(flags);
+  if (isRepoSub(sub)) return parseRepoSub(sub, flags);
+  if (sub === "show") {
+    return isItemId(flags[0]) && flags.length === 1 ? { sub, itemId: flags[0] } : undefined;
+  }
   if ((sub !== "status" && sub !== "rebuild") || flags.some((f) => f !== "--json")) {
     return undefined;
   }
@@ -208,6 +248,12 @@ export async function runGuardWithClient(
   if (parsed.sub === "reveal") return runReveal(parsed, c, io);
   if (parsed.sub === "revealList") return runRevealList(parsed.json, c, io);
   if (parsed.sub === "revealRevoke") return runRevealRevoke(parsed.itemId, c, io);
+  if (parsed.sub === "show") return showWithClient(c, parsed.itemId, io);
+  if ("repo" in parsed) {
+    // Run through `runGuard`: they read the repository before (or without) connecting.
+    io.err(`nimbus guard ${parsed.sub} runs only as a command\n`);
+    return 2;
+  }
   const { sub, json } = parsed;
   if (sub === "status") {
     const s = await c.call<GuardStatusResult>("guard.status", {});
@@ -254,7 +300,7 @@ export async function runGuardWithClient(
  * (`kind: "human"`: `NIMBUS_SCRIPT_CONSENT_SOURCE` is ignored). Everything else keeps the defaults.
  */
 export function connectionOptions(parsed: { readonly sub: string }): WithGatewayIpcOptions {
-  return parsed.sub === "reveal"
+  return parsed.sub === "reveal" || parsed.sub === "allow"
     ? { consent: { kind: "human" }, requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS }
     : {};
 }
@@ -267,6 +313,23 @@ export interface GuardDeps {
   readonly io?: GuardIo;
   /** Test seam: this process's terminal state by default. */
   readonly tty?: TtyState;
+  /** Test seam: how `git` runs (the hook and the commit check). */
+  readonly runGit?: RunTool;
+  /** Test seam: the repository when `--repo` is not given (the current directory by default). */
+  readonly cwd?: string;
+}
+
+/** `install`, `uninstall`, `check-staged` and `allow`: they read the repository first; returns the exit code. */
+function runRepoSub(
+  parsed: Extract<GuardArgs, { repo: string | undefined }>,
+  deps: StagedCommandDeps,
+  cwd: string,
+): Promise<number> {
+  const repo = parsed.repo ?? cwd;
+  if (parsed.sub === "install") return installGuardHook(repo, deps);
+  if (parsed.sub === "uninstall") return uninstallGuardHook(repo, deps);
+  if (parsed.sub === "check-staged") return runCheckStaged(repo, deps);
+  return runAllow(repo, deps, connectionOptions(parsed));
 }
 
 export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<void> {
@@ -283,9 +346,9 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
   }
   // Person-only (OR-P2-NOTTY): with no terminal, say so and send nothing, before connecting.
   if (
-    parsed.sub === "reveal" &&
+    (parsed.sub === "reveal" || parsed.sub === "allow") &&
     !requireOwnerTerminal(
-      "nimbus guard reveal",
+      `nimbus guard ${parsed.sub}`,
       {
         err: io.err,
         setExitCode: (code) => {
@@ -302,6 +365,20 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
     (<T>(fn: (c: GuardClient) => Promise<T>, opts: WithGatewayIpcOptions) =>
       withGatewayIpc(fn, getCliPlatformPaths(), opts));
   try {
+    if ("repo" in parsed) {
+      const code = await runRepoSub(
+        parsed,
+        {
+          run: deps.runGit ?? runTool,
+          withIpc,
+          io,
+          startCommand: gatewayStartCommand(getCliPlatformPaths().demo === true),
+        },
+        deps.cwd ?? process.cwd(),
+      );
+      if (code !== 0) process.exitCode = code;
+      return;
+    }
     const code = await withIpc((c) => runGuardWithClient(argv, c, io), connectionOptions(parsed));
     if (code !== 0) process.exitCode = code;
   } catch (e) {
