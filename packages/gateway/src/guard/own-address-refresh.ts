@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { fromAddress } from "./customer-mark.ts";
-import { markGuardStale, refreshStoredItemFingerprints } from "./fingerprints.ts";
+import { markGuardStaleAndRepair, refreshStoredItemFingerprints } from "./fingerprints.ts";
 
 /** Candidate rows read per page. */
 const PAGE = 200;
@@ -96,7 +96,7 @@ export function scheduleOwnAddressRefresh(
       onError(
         `guard: re-fingerprinting mail from a new own address failed: ${e instanceof Error ? e.message : String(e)}`,
       );
-      markGuardStale(db);
+      markGuardStaleAndRepair(db);
     },
   );
 }

@@ -23,7 +23,9 @@ afterEach(async () => {
 async function setup(opts: Parameters<typeof startFakeProofGateway>[0]) {
   const fake = await startFakeProofGateway(opts);
   fakes.push(fake);
-  const client = new ProvingIpcClient(fake.socketPath, { keyPath: fake.keyPath });
+  // The connect-time `cli` declaration has its own tests (`proving-ipc-client-kind.test.ts`); here every
+  // frame the fake sees belongs to the proof.
+  const client = new ProvingIpcClient(fake.socketPath, { keyPath: fake.keyPath, clientKind: null });
   clients.push(client);
   await client.connect();
   return { fake, client };

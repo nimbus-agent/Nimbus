@@ -1,6 +1,7 @@
 import { asRecord } from "../../connectors/unknown-record.ts";
 import type { AgentRequestContext } from "../../engine/agent-request-context.ts";
 import { GAS_LIMIT_REACHED_NOTIFICATION, type GasLimitEvent } from "../../engine/step-budget.ts";
+import { MaskedChunkStream } from "../../guard/masked-chunks.ts";
 import { type AtTimeError, parseAtParam } from "../../util/point-in-time-parse.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
 import { AUDIT_LOG_TOOL_OFFER_BY_KIND } from "../_lib/owner-kinds.ts";
@@ -52,6 +53,50 @@ export function sendAgentChunkIfStreaming(
     // what every shipped client already parses.
     params: streamId === undefined ? { text } : { streamId, text },
   });
+}
+
+/**
+ * One call's `agent.chunk` sink (I67, ruling F-1): each token as it comes to the owner's connection, held and
+ * sent in masked chunks to any other. Nothing is held or sent when the call does not stream. `end()` it
+ * before the call's reply.
+ */
+export function agentChunkStream(
+  session: ClientSession,
+  stream: boolean,
+  streamId: string | undefined,
+  isOwner: () => boolean,
+): MaskedChunkStream {
+  return new MaskedChunkStream(
+    (text) => sendAgentChunkIfStreaming(session, stream, text, streamId),
+    () => !stream || isOwner(),
+  );
+}
+
+export function parseWorkflowRunParamsOverride(
+  rec: Record<string, unknown> | undefined,
+): Readonly<Record<string, Record<string, unknown>>> | undefined {
+  const raw = rec?.["paramsOverride"];
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new RpcMethodError(
+      -32602,
+      "workflow.run: paramsOverride must be an object keyed by step label",
+    );
+  }
+  return raw as Readonly<Record<string, Record<string, unknown>>>;
+}
+
+/** A `trigger` or `provenance` key in the params would be a caller naming its own origin. */
+export function refuseSuppliedOrigin(rec: Record<string, unknown> | undefined): void {
+  if (rec === undefined) return;
+  for (const key of ["trigger", "provenance"]) {
+    if (Object.hasOwn(rec, key)) {
+      throw new RpcMethodError(
+        -32602,
+        `workflow.run: ${key} is derived by the gateway and may not be sent`,
+      );
+    }
+  }
 }
 
 /**
@@ -134,13 +179,14 @@ export function buildAgentInvokePayload(
   clientId: string,
   session: ClientSession,
   offers: AgentInvokeOffers,
+  chunks: MaskedChunkStream,
 ): AgentInvokeContext {
   const payload: AgentInvokeContext = {
     clientId,
     input: req.input,
     stream: req.stream,
     sendChunk: (text: string) => {
-      sendAgentChunkIfStreaming(session, req.stream, text, req.streamId);
+      chunks.push(text);
     },
     ...offers,
     ...(req.computerSessionId === undefined ? {} : { computerSessionId: req.computerSessionId }),

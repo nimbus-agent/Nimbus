@@ -18,7 +18,7 @@ import {
   captureToolsFor,
   kitLabel,
 } from "./capture-tools.ts";
-import type { IpcCallable } from "./client-surface.ts";
+import type { IpcCallable, McpIpcClientCtor } from "./client-surface.ts";
 import { createDeps } from "./connection.ts";
 import {
   type AdapterDeps,
@@ -170,7 +170,7 @@ export interface ProductionIo {
   readonly readGatewayState: (
     paths: CliPlatformPaths,
   ) => Promise<{ readonly socketPath: string } | undefined>;
-  readonly IpcClient: new (socketPath: string) => IpcCallable & { connect(): Promise<void> };
+  readonly IpcClient: McpIpcClientCtor;
 }
 
 /**
@@ -192,7 +192,7 @@ export function createProductionDeps(io: ProductionIo = productionIo()): Adapter
       return s === undefined ? undefined : { socketPath: s.socketPath };
     },
     connect: async (socketPath: string) => {
-      const client = new io.IpcClient(socketPath);
+      const client = new io.IpcClient(socketPath, { clientKind: null });
       await client.connect();
       return client;
     },

@@ -285,7 +285,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     );
     expect(first).toBeGreaterThan(0);
     expect(model.slice(0, model.indexOf("\n}\n"))).toContain(
-      "return knowledgeBaseRefusal(toolId, input, ctx.kb);",
+      "const kb = knowledgeBaseRefusal(toolId, input, ctx.kb);",
     );
   });
 
@@ -402,8 +402,10 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     // buildActDeps, so the flag and the wrapper it vouches for have ONE producer.
     // Phase 10 IC5a: the incident remediation executor (gateway-main.ts) is the third user: its consent takes
     // a human answer only, so `--yes`, a script and an old client cannot approve an engine-proposed action.
+    // Customer-data guard slice 2 (I67): `guard.reveal`'s approval (guard/guard-actions.ts) is the fourth.
     expect(users.sort()).toEqual([
       "packages/gateway/src/gateway-main.ts",
+      "packages/gateway/src/guard/guard-actions.ts",
       "packages/gateway/src/ipc/capture-rpc.ts",
       "packages/gateway/src/ipc/server/dispatchers/platform-rpcs.ts",
     ]);

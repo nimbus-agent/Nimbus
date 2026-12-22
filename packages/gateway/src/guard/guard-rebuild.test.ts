@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
+import { dbRun } from "../db/write.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { markGuardStale } from "./fingerprints.ts";
@@ -193,6 +194,21 @@ test("a stale mark written during the run survives it, and a second rebuild clea
   await rebuildGuardFingerprints(db, CTX);
   expect(readGuardMeta(db, "stale")).toBeNull();
   expect(guardStatus(db).stale).toBe(false);
+});
+
+test("a stale mark over a stopped run's cursor: the next run walks every item and clears it", async () => {
+  await rebuildGuardFingerprints(db, CTX);
+  dbRun(db, "DELETE FROM guard_meta");
+  const first = await rebuildGuardFingerprints(db, CTX, { batchSize: 1, budgetMs: 0 });
+  expect(first.complete).toBe(false);
+  expect(readGuardMeta(db, "rebuild_cursor")).toBe("gh:1");
+  markGuardStale(db); // a failed write after the stop: the item may lie behind the cursor
+  // No `fresh`: the runtime repair and a boot call it this way.
+  const res = await rebuildGuardFingerprints(db, CTX, { batchSize: 1 });
+  expect(res).toEqual({ items: 3, marked: 1, complete: true }); // every item, not the 2 past the cursor
+  expect(readGuardMeta(db, "stale")).toBeNull();
+  expect(guardStatus(db).stale).toBe(false);
+  expect(guardNeedsRebuild(db, SALT)).toBe(false);
 });
 
 test("a fresh run discards the cursor of a stopped one", async () => {
