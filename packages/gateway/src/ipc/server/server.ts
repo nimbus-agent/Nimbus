@@ -42,8 +42,8 @@ import {
   trustRpcSkipped,
 } from "./context.ts";
 import { demoRefusal } from "./demo-gate.ts";
-import { cancelSecurityScansOf } from "./dispatchers/security-scan-owner.ts";
 import {
+  cancelSecurityScansOf,
   tryDispatchAutomationRpc,
   tryDispatchConnectorRpc,
   tryDispatchDiagnosticsRpc,

@@ -7,9 +7,9 @@ describe("parseScanRoot", () => {
     expect(parseScanRoot("/repo/a/../b/", posix)).toBe("/repo/b");
   });
   test("a Windows drive or UNC path is accepted; the \\\\?\\ prefix is stripped", () => {
-    expect(parseScanRoot("C:\\repo\\a", win32)).toBe("C:\\repo\\a");
-    expect(parseScanRoot("\\\\server\\share\\repo", win32)).toBe("\\\\server\\share\\repo");
-    expect(parseScanRoot("\\\\?\\C:\\repo", win32)).toBe("C:\\repo");
+    expect(parseScanRoot("C:\\repo\\a", win32)).toBe("C:\\repo\\a"); // cross-platform-ok
+    expect(parseScanRoot("\\\\server\\share\\repo", win32)).toBe("\\\\server\\share\\repo"); // cross-platform-ok
+    expect(parseScanRoot("\\\\?\\C:\\repo", win32)).toBe("C:\\repo"); // cross-platform-ok
   });
   test("refuses a relative, empty, too long or control-character path, and a Windows device or rooted-relative one", () => {
     const bad: Array<[string, typeof posix]> = [
