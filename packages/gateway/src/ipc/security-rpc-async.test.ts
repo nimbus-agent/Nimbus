@@ -119,6 +119,12 @@ describe("one scan at a time", () => {
     const again = await dispatchSecurityRpc("security.scan", {}, ctx);
     await awaitSecurityScanJob((again as { value: { jobId: string } }).value.jobId);
   });
+  test("the limit is per index: a scan of another index is not refused", async () => {
+    const a = await dispatchSecurityRpc("security.scan", {}, { db: openSeededInMemoryDb(32) });
+    const b = await dispatchSecurityRpc("security.scan", {}, { db: openSeededInMemoryDb(32) });
+    await awaitSecurityScanJob((a as { value: { jobId: string } }).value.jobId);
+    await awaitSecurityScanJob((b as { value: { jobId: string } }).value.jobId);
+  });
 });
 
 describe("a scan scoped to a folder", () => {

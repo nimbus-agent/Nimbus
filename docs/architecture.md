@@ -4340,8 +4340,8 @@ const streamReq: JSONRPCRequest = {
 // deployment.annotate — internal post-deploy annotation; NOT in the renderer allowlist (ipc/deployment-rpc.ts)
 // security.scan { service?, extended?, root? } / security.scanCancel { jobId } — long-running credential-hygiene
 //   scan job: replies {jobId} before scanning anything, then scans in ~25 ms slices (keyset pages of 500
-//   rows), so other requests and a cancel are served meanwhile; one scan at a time (-32000
-//   ERR_SECURITY_SCAN_RUNNING); `root` (absolute folder or file; -32602 otherwise) keeps only filesystem
+//   rows), so other requests and a cancel are served meanwhile; one scan at a time per index (-32000
+//   ERR_SECURITY_SCAN_RUNNING); a connection that goes away has its scans cancelled; `root` (absolute folder or file; -32602 otherwise) keeps only filesystem
 //   items whose repoRoot + file lie inside it, and the result echoes it; a cancelled scan's result says
 //   `cancelled: true` and is audited as security.scan_cancelled; each finding carries `line` (its
 //   absolute file line, or null). The full result rides in security.scanDone; a result past the 1 MiB

@@ -2,6 +2,7 @@
 // each finding's context snippet, so — like `agents.security` — they are sent to the connection that
 // asked and to no other, and only that connection may cancel its scan.
 import { isOwnerReadKind } from "../../_lib/owner-kinds.ts";
+import { cancelSecurityScanJob } from "../../security-rpc.ts";
 import type { ClientKind } from "../client-kind.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
@@ -47,6 +48,11 @@ export class SecurityScanOwners {
     this.owners.set(jobId, clientId);
   }
 
+  /** The running scans `clientId` started. */
+  jobsOf(clientId: string): string[] {
+    return [...this.owners].flatMap(([job, owner]) => (owner === clientId ? [job] : []));
+  }
+
   mayCancel(jobId: string, clientId: string): boolean {
     return this.owners.get(jobId) === clientId;
   }
@@ -54,4 +60,19 @@ export class SecurityScanOwners {
   get size(): number {
     return this.owners.size + this.ended.size;
   }
+}
+
+/** Which connection started each running secret scan (job ids are unique across servers). */
+export const securityScanOwners = new SecurityScanOwners();
+
+/**
+ * A connection went away: cancel every scan it started, since no one is left to receive the result and
+ * each scan holds the index until it ends. Returns how many were cancelled.
+ */
+export function cancelSecurityScansOf(
+  clientId: string,
+  owners: SecurityScanOwners = securityScanOwners,
+  cancel: (jobId: string) => boolean = cancelSecurityScanJob,
+): number {
+  return owners.jobsOf(clientId).filter((jobId) => cancel(jobId)).length;
 }

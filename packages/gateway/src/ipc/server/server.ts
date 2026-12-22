@@ -42,6 +42,7 @@ import {
   trustRpcSkipped,
 } from "./context.ts";
 import { demoRefusal } from "./demo-gate.ts";
+import { cancelSecurityScansOf } from "./dispatchers/security-scan-owner.ts";
 import {
   tryDispatchAutomationRpc,
   tryDispatchConnectorRpc,
@@ -189,6 +190,7 @@ export function createIpcServer(
         clientKinds.forget(cid);
         proof.forget(cid);
         consentImpl.onClientDisconnect(cid);
+        cancelSecurityScansOf(cid);
         options.onClientDisconnected?.(cid);
       },
       // The method name is the gateway's own; the notification's content is never logged.

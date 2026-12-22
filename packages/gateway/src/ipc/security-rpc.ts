@@ -340,6 +340,11 @@ export async function runSecurityScan(
 
 const securityScanRegistry = new LongRunningJobRegistry();
 
+/** Cancels a running scan job; `false` when there is none by that id. The scan stops at its next slice. */
+export function cancelSecurityScanJob(jobId: string): boolean {
+  return securityScanRegistry.cancel(jobId);
+}
+
 /** Test seam: await a running scan job's completion. */
 export function awaitSecurityScanJob(jobId: string): Promise<void> {
   return securityScanRegistry.awaitJob(jobId);
@@ -363,8 +368,8 @@ function parseScanParams(params: unknown): SecurityScanParams {
   return out;
 }
 
-/** The running scan's job id: one scan at a time, since each holds the index for its whole pass. */
-let runningScan: string | undefined;
+/** Each index's running scan: one at a time per index, since a scan holds it for its whole pass. */
+const runningScans = new WeakMap<SecurityRpcContext["db"], string>();
 
 type SecurityRpcOutcome = { kind: "miss" } | { kind: "hit"; value: unknown };
 
@@ -390,12 +395,12 @@ function routeSecurityRpc(
     if (typeof jobId !== "string") {
       throw new SecurityRpcError(-32602, "params.jobId is required");
     }
-    return { kind: "hit", value: { cancelled: securityScanRegistry.cancel(jobId) } };
+    return { kind: "hit", value: { cancelled: cancelSecurityScanJob(jobId) } };
   }
   if (method !== "security.scan") return { kind: "miss" };
 
   const p = parseScanParams(params);
-  if (runningScan !== undefined) {
+  if (runningScans.has(ctx.db)) {
     throw new SecurityRpcError(
       -32000,
       "ERR_SECURITY_SCAN_RUNNING: a secret scan is already running; wait for it, or cancel it from the connection that started it",
@@ -417,9 +422,9 @@ function routeSecurityRpc(
     emit: (m, payload) => ctx.notify?.(m, payload),
     run: (progress, signal) =>
       runSecurityScan(ctx.db, opts, progress, signal).finally(() => {
-        runningScan = undefined;
+        runningScans.delete(ctx.db);
       }),
   });
-  runningScan = handle.jobId;
+  runningScans.set(ctx.db, handle.jobId);
   return { kind: "hit", value: { jobId: handle.jobId } };
 }
