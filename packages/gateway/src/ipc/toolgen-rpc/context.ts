@@ -8,9 +8,9 @@ import type { ToolgenGateDeps } from "../../toolgen/toolgen-gate.ts";
 import type { ToolgenInvokeDeps } from "../../toolgen/toolgen-invoke-gate.ts";
 import type { ToolgenSaveDeps } from "../../toolgen/toolgen-save-gate.ts";
 
-/** A `ToolgenRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
 import { requireNonEmptyStringParam } from "../rpc-params.ts";
 
+/** A `ToolgenRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
 export class ToolgenRpcError extends Error {
   constructor(
     readonly rpcCode: number,
