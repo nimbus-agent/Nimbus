@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797952386888,
+  "lastUpdate": 1797953932496,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "137e77c70f2c30bb705d5d06423fbf5ef4e45673",
-          "message": "feat(gateway): the model door shows a write's current state before you approve it (#1891)\n\nThis is Phase 9.7 Project B, B0b: a before-state reader for the model's\nconnector-write door (spec § 5.4). A write row may declare a `before`\nreader, which is one of its connector's read tools. When the model door\nis about to ask the owner to approve that write, it first reads the\ncurrent state and shows it next to the new values in the typed preview.\nNo row has a reader yet, so production behaviour does not change. B1–B4\nadd readers.\n\n## How it works\n\n- **Only the model door runs it.** `ToolExecutor` gains an optional\nrunner as constructor argument 8, and only `buildModelWriteExecutor`\npasses it. On every other executor the prompt is byte-identical to\nbefore: the ask executor, the plan path, ChatOps, the MCP sink and\nworkflows.\n- **When it runs.** The read happens after delegation falls back to the\nowner and before the preview is built. It is a `<service>.before.read`\naction through the same executor's `gate()` and then dispatch, so it\ngets its own audit row and its own egress row (I29).\n- **A read never raises a prompt.** This is enforced structurally: a\n`.before.read` type that would require HITL is refused inside `gate()`\nwithout calling consent, and the preview then shows `unavailable (policy\nrequires approval)`.\n- **The dispatcher guard.** A `.before.read` action may only resolve to\na tool on its own service that is read-only (`isReadOnlyToolId`) and is\nnot a write id. Otherwise it throws before the tool is called.\n- **Static rule D40.** It confines the `.before.read` spelling and the\nrunner's construction, and refuses an aliased import of the runner.\n- **The 5-second race.** The read races a 5 s timer. The timer is\ncleared in a `finally`, a late rejection is caught, and a late reply is\ndiscarded. The prompt never waits longer.\n- **Failures.** Any failure shows `unavailable (<fixed reason>)`: one of\ntimeout, failed, not configured, or policy requires approval. No error\ntext is shown.\n- **The reader's arguments.** `args` sees a frozen copy that holds only\nthe template's `argKeys`. A throw from `args` or `select` maps to\n`failed`.\n- **Where the reply goes.**\n- It is sanitised, capped at 20 fields with a `(N more fields not\nshown)` line, and its values are never cut.\n- It appears only in the owner's preview: a `Before:` block in the CLI\nand a text-only block on the desktop.\n- It never reaches the model, the write's audit row, the write's egress\nsummary or any log.\n- **Unlisted reader tool.** A Wave-4 row whose reader tool is missing\nfrom the server's listing is not offered. On a Wave < 4 row the read is\nskipped and shows `unavailable (failed)`.\n\n## Tests and red-proofs\n\nEach red-proof was a temporary mutation, reverted afterwards:\n- removing service containment fails the cross-service test;\n- removing the `gate()` refusal makes the HITL read raise a prompt;\n- dropping the timer clear fails its test;\n- giving the ask executor the runner fails the door-only test;\n- letting the reply reach the tool result fails its test;\n- each D40 clause, including the alias, fails its test.\n\nA security-invariants pin checks that no row has a reader and that the\n`beforeStateRows` test seam is named only in `run-ask.ts`.\n\nLocal results:\n- `preflight:fast` and `typecheck:tests` pass.\n- The gateway suites give 10,362 pass and 0 fail, and the focused re-run\nafter the last fixes gives 1,072 pass.\n- The desktop HITL tests give 99 of 99.\n\n## Docs\n\nThe five core docs: `CLAUDE.md` and `GEMINI.md` (D10–D40), the roadmap,\n`architecture.md`, `docs/README.md` and `cli-reference.md`. Also\n`SECURITY-INVARIANTS.md` (the I53 mechanism, bounds 17 and 18 including\nthe credential difference on `write`-transport rows, and an I29 note),\n`CHANGELOG.md` and two skills.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Connector-write approval previews can now include the target’s current\nstate for configured actions. Reads are limited to the same connector,\ncapped at 5 seconds, and shown as unavailable if they fail or require\nadditional approval. No shipped actions currently provide this preview.\n* **Documentation**\n* Updated product and security documentation to describe before-state\npreviews and the invariant checks covering them.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T08:40:24Z",
-          "tree_id": "54e2fbf9b57a53512c409474d398601d03401019",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/137e77c70f2c30bb705d5d06423fbf5ef4e45673"
-        },
-        "date": 1793868510118,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 228.17518769999606,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 228.2762197500022,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 284.1313002499952,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "351ee67f0611471d136689cebef5e4403136e002",
+          "message": "refactor(gateway): split the extension, registry and role-pack modules by phase (#2507)\n\nSplits the nine gateway files over 500 lines in `extensions/` and `packs/` by phase, and merges the copies that have to change together. No check, refusal text or order changes.\n\nEach file keeps its path and exports. The ordered sequence of refusals stays whole in the file that had it; only what surrounds it moved.\n\n| File | Lines before | after | What moved out |\n| --- | --- | --- | --- |\n| `extensions/migration/migration-engine.ts` | 1249 | 477 | evaluation, consent payload, continuity checks, paused reasons, install effects |\n| `extensions/registry/install-from-registry.ts` | 952 | 482 | the evidence that is only shown or recorded, update re-checks, types |\n| `extensions/auto-update-init.ts` | 788 | 428 | approval reads, dependency edges, row writes, installed-manifest rows |\n| `extensions/auto-update-rpc.ts` | 714 | 364 | what the owner is shown before an update |\n| `extensions/approve-run.ts` | 699 | 499 | the run consent payload |\n| `extensions/verify-extensions.ts` | 594 | 290 | crash recovery, the dependency-graph pass |\n| `packs/pack-install.ts` | 572 | 397 | pack listing |\n| `extensions/trust/trust-store.ts` | 559 | 474 | who may be admitted to the store |\n| `extensions/observation/observation-ingest.ts` | 536 | 380 | the parse of an observation file |\n\n**Copies merged:** the approval fields of a verified package, the prompt escape form, the refusals of a list field, the clean-up of a staged tree, the forwarded install options, the shape of a finding row, the SonarQube location fields that feed one dedupe key, and the DPAPI input blob.\n\n**Guards**\n\n- The I51 source pins ended at a helper that moved, so they had stopped reading the install half of the file. They cover the same range as before, and the importer pin also sees paths that do not start with `./`.\n- The I44 and I48 tests read `install-from-registry.ts` and `verify-extensions.ts` by path. They read each file with its folder now, and each fails on a violation planted in a moved module.\n- The approved-plan check in the update step could be deleted with every test still passing. A test now goes through the step itself.\n- New tests hold the order of the start-up verification (hash, then signature, then dependencies), the registry's location refusals and the refusals before a spawn.\n\nThe first commits also clear two nested ternaries that Sonar reports on `main` (`demo/seed-debt-git.ts`, `agents/_lib/prreview-render.ts`).\n\n**Checks:** the 39 fast gates of the preflight pass. The whole gateway suite ran on Windows with 45,802 passed, 450 skipped and 5 failed. Those 5 pass when run on their own: two had timed out while other test runs shared the machine, and three (AD5b) had picked up an outdated sandbox helper that an interrupted run left beside `bun.exe`. Every changed source file is at or above the 85% line and 80% branch floor, except `vault/win32.ts`, which only runs on Windows and is exempt.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFdKujTc7UCYiHdTZT",
+          "timestamp": "2026-12-22T17:32:27+02:00",
+          "tree_id": "5336769635edf8d211769578a57fb8749d69a5c2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/351ee67f0611471d136689cebef5e4403136e002"
+        },
+        "date": 1797953927308,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.98310709999896,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.27263044999964,
             "unit": "ms"
           }
         ]
