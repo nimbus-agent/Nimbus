@@ -2,6 +2,15 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.15.0](https://github.com/nimbus-agent/Nimbus/compare/v12.14.0...v12.15.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** CloudZero, with its cost, budgets, insights and recommendations and five writes behind your approval (connectors 0.33.0) ([#2510](https://github.com/nimbus-agent/Nimbus/issues/2510)) ([dee728d](https://github.com/nimbus-agent/Nimbus/commit/dee728d90c2e56c78baaa8ea7f50cd0698039fc3))
+* **guard:** block commits that add customer data, with an owner-approved override (customer-data guard, slice 3) ([#2511](https://github.com/nimbus-agent/Nimbus/issues/2511)) ([3298de9](https://github.com/nimbus-agent/Nimbus/commit/3298de950d648ab9038e268a19c445aa66be51df))
+* **guard:** hide customer identifiers from agents (I67) ([#2497](https://github.com/nimbus-agent/Nimbus/issues/2497)) ([d0baf78](https://github.com/nimbus-agent/Nimbus/commit/d0baf780b3b672d5e18cfe804f10e2e6119cf34f))
+
 ## [12.14.0](https://github.com/nimbus-agent/Nimbus/compare/v12.13.0...v12.14.0) (2026-12-22)
 
 
