@@ -42,7 +42,9 @@ describe("the [user] key's spelling", () => {
     for (const e of [new StandupIdentityUnresolvedError(), new OncallIdentityUnresolvedError()]) {
       expect(e.message).toContain("`[user] me_person_id`");
       expect(e.message).not.toContain("mePersonId");
-      expect(e.message).not.toMatch(/tried[^.]*OS username/);
+      // The one mention of the OS username is the refusal to guess from it.
+      expect(e.message).toContain("it does not guess from your OS username");
+      expect(e.message.split("OS username")).toHaveLength(2);
     }
   });
 });
