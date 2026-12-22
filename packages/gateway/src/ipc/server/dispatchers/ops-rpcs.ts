@@ -19,6 +19,30 @@ import { dispatchUpdateSynthesisRpc } from "../../update-synthesis-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
+/** The classes a `*-rpc.ts` module throws for a refusal the client must see with its own code. */
+type CodedRefusal = Error & {
+  readonly rpcCode: number;
+  readonly rpcData?: Record<string, unknown> | undefined;
+};
+
+/**
+ * One module's answer as this router returns it: a hit's value, a miss as skipped, and a refusal of
+ * the module's own error class as an `RpcMethodError`. Anything else is rethrown unchanged.
+ */
+async function answerOf(
+  refusal: abstract new (...args: never[]) => CodedRefusal,
+  run: () => Promise<{ kind: "hit"; value: unknown } | { kind: "miss" }>,
+): Promise<unknown> {
+  try {
+    const out = await run();
+    if (out.kind === "hit") return out.value;
+  } catch (e) {
+    if (e instanceof refusal) throw new RpcMethodError(e.rpcCode, e.message, e.rpcData);
+    throw e;
+  }
+  return phase4RpcSkipped;
+}
+
 /**
  * `oncall.now` (Phase 10 MB3) — who is on call, from the local index only, and `oncall.handoff` (Phase 17), the
  * shift handoff brief from the same index (read-only, no HITL). Separate from the push
@@ -38,23 +62,17 @@ export async function tryDispatchOncallNowRpc(
   ) {
     return phase4RpcSkipped;
   }
-  try {
-    const rpcCtx = {
-      db: ctx.options.localIndex.getDatabase(),
-      ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-      // IC9a: the incident-record sections of the handoff, an owner read: cli, ui or editor only (I63).
-      includeRecords: clientId !== undefined && isOwnerReadKind(ctx.getClientKind(clientId)),
-    };
-    const out =
-      method === "oncall.now"
-        ? await dispatchOncallNowRpc(method, params, rpcCtx)
-        : await dispatchOncallHandoffRpc(method, params, rpcCtx);
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof OncallNowRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+  const rpcCtx = {
+    db: ctx.options.localIndex.getDatabase(),
+    ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
+    // IC9a: the incident-record sections of the handoff, an owner read: cli, ui or editor only (I63).
+    includeRecords: clientId !== undefined && isOwnerReadKind(ctx.getClientKind(clientId)),
+  };
+  return answerOf(OncallNowRpcError, () =>
+    method === "oncall.now"
+      ? dispatchOncallNowRpc(method, params, rpcCtx)
+      : dispatchOncallHandoffRpc(method, params, rpcCtx),
+  );
 }
 
 /**
@@ -67,20 +85,16 @@ export async function tryDispatchStatuspageRpc(
   method: string,
   params: unknown,
 ): Promise<unknown> {
-  if (method !== "statuspage.model" || ctx.options.localIndex === undefined) {
+  const localIndex = ctx.options.localIndex;
+  if (method !== "statuspage.model" || localIndex === undefined) {
     return phase4RpcSkipped;
   }
-  try {
-    const out = await dispatchStatuspageRpc(method, params, {
-      db: ctx.options.localIndex.getDatabase(),
+  return answerOf(StatuspageRpcError, () =>
+    dispatchStatuspageRpc(method, params, {
+      db: localIndex.getDatabase(),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-    });
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof StatuspageRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    }),
+  );
 }
 
 /**
@@ -96,22 +110,18 @@ export async function tryDispatchCostRpc(
   params: unknown,
   clientId = "",
 ): Promise<unknown> {
-  if (!method.startsWith("cost.") || ctx.options.localIndex === undefined) return phase4RpcSkipped;
-  try {
-    const out = await dispatchCostRpc(method, params, {
-      db: ctx.options.localIndex.getDatabase(),
+  const localIndex = ctx.options.localIndex;
+  if (!method.startsWith("cost.") || localIndex === undefined) return phase4RpcSkipped;
+  return answerOf(CostRpcError, () =>
+    dispatchCostRpc(method, params, {
+      db: localIndex.getDatabase(),
       caller: { kind: ctx.getClientKind(clientId) },
       chatops: () => ctx.options.enforcedPolicy?.()?.chatops,
       ...(ctx.options.vault === undefined ? {} : { vault: ctx.options.vault }),
       ...(ctx.options.demo === true ? { demo: true } : {}),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-    });
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof CostRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    }),
+  );
 }
 
 /**
@@ -127,14 +137,7 @@ export async function tryDispatchBriefingRpc(
   if (!method.startsWith("briefing.")) return phase4RpcSkipped;
   const rpc = ctx.options.briefingRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
-  try {
-    const out = await dispatchBriefingRpc(method, params, rpc);
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof BriefingRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+  return answerOf(BriefingRpcError, () => dispatchBriefingRpc(method, params, rpc));
 }
 
 /**
@@ -154,17 +157,12 @@ export async function tryDispatchIncidentRpc(
   if (!method.startsWith("incident.")) return phase4RpcSkipped;
   const rpc = ctx.options.incidentRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
-  try {
-    const out = await dispatchIncidentRpc(method, params, rpc, {
+  return answerOf(IncidentRpcError, () =>
+    dispatchIncidentRpc(method, params, rpc, {
       kind: ctx.getClientKind(clientId),
       clientId,
-    });
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof IncidentRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    }),
+  );
 }
 
 /**
@@ -182,8 +180,8 @@ export async function tryDispatchUpdateSynthesisRpc(
   const localIndex = ctx.options.localIndex;
   if (localIndex === undefined) return phase4RpcSkipped;
   const db = localIndex.getDatabase();
-  try {
-    const out = await dispatchUpdateSynthesisRpc(
+  return answerOf(IncidentRpcError, () =>
+    dispatchUpdateSynthesisRpc(
       method,
       params,
       {
@@ -198,13 +196,8 @@ export async function tryDispatchUpdateSynthesisRpc(
           }),
       },
       { clientId, kind: ctx.getClientKind(clientId) },
-    );
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof IncidentRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    ),
+  );
 }
 
 /**
@@ -226,8 +219,8 @@ export async function tryDispatchInvestigationRpc(
   const localIndex = ctx.options.localIndex;
   if (incident === undefined || localIndex === undefined) return phase4RpcSkipped;
   const db = localIndex.getDatabase();
-  try {
-    const out = await dispatchInvestigationRpc(
+  return answerOf(IncidentRpcError, () =>
+    dispatchInvestigationRpc(
       method,
       params,
       {
@@ -243,13 +236,8 @@ export async function tryDispatchInvestigationRpc(
           }),
       },
       { clientId, kind: ctx.getClientKind(clientId) },
-    );
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof IncidentRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    ),
+  );
 }
 
 /**
@@ -271,8 +259,8 @@ export async function tryDispatchPostmortemRpc(
   if (localIndex === undefined) return phase4RpcSkipped;
   const db = localIndex.getDatabase();
   const act = ctx.options.captureRpcCtx?.act;
-  try {
-    const out = await dispatchPostmortemRpc(
+  return answerOf(IncidentRpcError, () =>
+    dispatchPostmortemRpc(
       method,
       params,
       {
@@ -302,13 +290,8 @@ export async function tryDispatchPostmortemRpc(
       },
       { clientId, kind: ctx.getClientKind(clientId) },
       ctx.consentImpl,
-    );
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof IncidentRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    ),
+  );
 }
 
 /**
@@ -335,8 +318,8 @@ export async function tryDispatchIncidentUpdateRpc(
   const db = localIndex.getDatabase();
   const act = ctx.options.captureRpcCtx?.act;
   const enforced = ctx.options.enforcedPolicy;
-  try {
-    const out = await dispatchIncidentUpdateRpc(
+  return answerOf(IncidentRpcError, () =>
+    dispatchIncidentUpdateRpc(
       method,
       params,
       {
@@ -360,13 +343,8 @@ export async function tryDispatchIncidentUpdateRpc(
       },
       { clientId, kind: ctx.getClientKind(clientId) },
       ctx.consentImpl,
-    );
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof IncidentRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    ),
+  );
 }
 
 export async function tryDispatchOncallPushRpc(
@@ -377,14 +355,7 @@ export async function tryDispatchOncallPushRpc(
   if (!method.startsWith("oncall.")) return phase4RpcSkipped;
   const rpc = ctx.options.oncallPushRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
-  try {
-    const out = await dispatchOncallPushRpc(method, params, rpc);
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof OncallPushRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+  return answerOf(OncallPushRpcError, () => dispatchOncallPushRpc(method, params, rpc));
 }
 
 /**
@@ -417,17 +388,12 @@ export async function tryDispatchIacDriftRpc(
   if (!method.startsWith("iac.")) return phase4RpcSkipped;
   const rpc = ctx.options.iacDriftRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
-  try {
-    const out = await dispatchIacDriftRpc(method, params, rpc, {
+  return answerOf(IacDriftRpcError, () =>
+    dispatchIacDriftRpc(method, params, rpc, {
       kind: ctx.getClientKind(clientId),
       clientId,
-    });
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof IacDriftRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    }),
+  );
 }
 
 /**
@@ -445,8 +411,8 @@ export async function tryDispatchPrereviewRpc(
   const localIndex = ctx.options.localIndex;
   if (localIndex === undefined) return phase4RpcSkipped;
   const db = localIndex.getDatabase();
-  try {
-    const out = await dispatchPrereviewRpc(
+  return answerOf(PrereviewRpcError, () =>
+    dispatchPrereviewRpc(
       method,
       params,
       {
@@ -455,13 +421,8 @@ export async function tryDispatchPrereviewRpc(
         resolveOwner: () => resolvePrereviewOwner(db, ctx.options.configDir),
       },
       { kind: ctx.getClientKind(clientId) },
-    );
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof PrereviewRpcError) throw new RpcMethodError(e.rpcCode, e.message, e.rpcData);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    ),
+  );
 }
 
 /**
@@ -474,18 +435,14 @@ export async function tryDispatchFlagsRpc(
   method: string,
   params: unknown,
 ): Promise<unknown> {
-  if (!method.startsWith("flags.") || ctx.options.localIndex === undefined) {
+  const localIndex = ctx.options.localIndex;
+  if (!method.startsWith("flags.") || localIndex === undefined) {
     return phase4RpcSkipped;
   }
-  try {
-    const out = await dispatchFlagsRpc(method, params, {
-      db: ctx.options.localIndex.getDatabase(),
+  return answerOf(FlagsRpcError, () =>
+    dispatchFlagsRpc(method, params, {
+      db: localIndex.getDatabase(),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-    });
-    if (out.kind === "hit") return out.value;
-  } catch (e) {
-    if (e instanceof FlagsRpcError) throw new RpcMethodError(e.rpcCode, e.message);
-    throw e;
-  }
-  return phase4RpcSkipped;
+    }),
+  );
 }
