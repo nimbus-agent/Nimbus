@@ -159,3 +159,11 @@ export interface Window {
 }
 
 export const inWindow = (w: Window, t: number): boolean => t >= w.since && t <= w.until;
+
+export const CAPTURE_ID_RE = /^cap_[0-9a-f]{32}$/;
+
+/** The capture id of an `agent:<id>` source id, or `undefined` when it is not exactly the prefix and a well-formed id. */
+export function captureIdOfSource(sourceId: string): string | undefined {
+  const id = sourceId.slice(AGENT_SOURCE_PREFIX.length);
+  return CAPTURE_ID_RE.test(id) ? id : undefined;
+}

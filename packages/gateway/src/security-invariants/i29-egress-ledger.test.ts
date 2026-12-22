@@ -1027,7 +1027,6 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
 
   test("AD4: the agent: source prefix is written only by egress-record.ts and read only by the proof reader", async () => {
     expect(await grepRepo(/\bAGENT_SOURCE_PREFIX\b/)).toEqual([
-      "packages/gateway/src/audit/agent-door-proof/capture-histories.ts",
       "packages/gateway/src/audit/agent-door-proof/ledger-scan.ts",
       "packages/gateway/src/egress/egress-record.ts",
     ]);

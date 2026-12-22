@@ -3,8 +3,15 @@
  */
 
 import type { Database } from "bun:sqlite";
-import { AGENT_SOURCE_PREFIX } from "../../egress/egress-record.ts";
-import { type EgressRow, inWindow, scanAudit, scanEgress, type Window } from "./ledger-scan.ts";
+import {
+  CAPTURE_ID_RE,
+  captureIdOfSource,
+  type EgressRow,
+  inWindow,
+  scanAudit,
+  scanEgress,
+  type Window,
+} from "./ledger-scan.ts";
 import {
   type AuditRow,
   classifyAuditRow,
@@ -60,8 +67,6 @@ function historyOf(m: Model, id: string): History {
   return h;
 }
 
-const CAPTURE_ID_RE = /^cap_[0-9a-f]{32}$/;
-
 /** The lifecycle rows of an action capture; every other `capture.*` row is none of this reader's business. */
 const LIFECYCLE_TYPES: ReadonlySet<string> = new Set([
   "capture.submit",
@@ -70,12 +75,6 @@ const LIFECYCLE_TYPES: ReadonlySet<string> = new Set([
   "capture.reject",
   "capture.action.expire",
 ]);
-
-/** The capture id of an `agent:<id>` source id, or `undefined` when it is not exactly the prefix and a well-formed id. */
-function captureIdOfSource(sourceId: string): string | undefined {
-  const id = sourceId.slice(AGENT_SOURCE_PREFIX.length);
-  return CAPTURE_ID_RE.test(id) ? id : undefined;
-}
 
 /** The capture a lifecycle row belongs to, when it is a row of an ACTION capture (a note's or a decision's rows are not). */
 function actionLifecycleOf(r: AuditRow): Lifecycle | undefined {
