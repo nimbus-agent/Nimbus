@@ -158,6 +158,25 @@ describe("extractIdentifiers: second review fixes", () => {
   });
 });
 
+describe("extractIdentifiers: overlap with emails (binary search, M-10)", () => {
+  test("phones and names inside any of many emails are dropped; those between them are kept", () => {
+    const parts: string[] = [];
+    for (let i = 0; i < 500; i++) parts.push(`u${i}@x.com`);
+    parts.splice(250, 0, "5551234567@Jane.Doe.com Mary Ann 4155550100");
+    const text = parts.join(" ");
+    expect(ofKind(text, "email")).toHaveLength(501);
+    expect(ofKind(text, "phone").map((c) => c.norm)).toEqual(["4155550100"]);
+    expect(ofKind(text, "name").map((c) => c.norm)).toEqual(["mary ann"]);
+  });
+
+  test("a large frame with many emails and capitalized words stays fast", () => {
+    const text = "Big Word jane@cust.com ".repeat(20_000);
+    const t0 = performance.now();
+    expect(ofKind(text, "email")).toHaveLength(20_000);
+    expect(performance.now() - t0).toBeLessThan(5000);
+  });
+});
+
 describe("extractNameFields", () => {
   test("any capitalization, whitespace collapsed", () => {
     expect(extractNameFields(["Jane  DOE"]).map((c) => c.norm)).toEqual(["jane doe"]);
