@@ -24,4 +24,11 @@ export const SECRET_IPC_METHODS: ReadonlySet<string> = new Set([
   "data.export",
   "data.import",
   "federation.pair",
+  // Which local files hold planted decoys: naming them would disarm the detector (I69).
+  "honeytoken.plant",
+  "honeytoken.list",
+  "honeytoken.status",
+  "honeytoken.alerts",
+  "honeytoken.ack",
+  "honeytoken.remove",
 ]);

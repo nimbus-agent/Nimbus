@@ -82,7 +82,7 @@ export function maskOutbound(db: Database, msg: JsonRpcOutbound): JsonRpcOutboun
  * `application/json`, any `+json` type (SCIM's `application/scim+json`) or any `text/*`. A body with no content
  * type counts as text: `Bun.serve` sends a string body that names none as `text/plain`.
  */
-function isMaskedContentType(header: string | null): "json" | "text" | undefined {
+export function isMaskedContentType(header: string | null): "json" | "text" | undefined {
   if (header === null) return "text";
   const type = (header.split(";")[0] ?? "").trim().toLowerCase();
   if (type === "application/json" || type.endsWith("+json")) return "json";

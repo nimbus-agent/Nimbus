@@ -8,6 +8,7 @@ import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkDepsReadConfinement } from "./deps-read.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
+import { checkHoneytokenSites } from "./honeytoken-sites.ts";
 import { checkIacCostAppenderConfinement } from "./iac-cost-egress.ts";
 import {
   checkBrokeredFetchLiteralConfinement,
@@ -178,6 +179,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D53 the deps-update upstream read built, spelled or wired outside engine/deps-read.ts, agents/_lib/deps-upstream.ts and its executor wiring, the reader reaching the network itself, or the deps-watch pass (agents/_lib/deps-watch*.ts) naming the reader or importing chatops/connectors/egress/federation/share or a network module (rule ${e.rule}); I66 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkHoneytokenSites(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D55 a place a planted decoy could leave through no longer looks for one, or a gateway logger built without scrubbedPino (rule ${e.rule}); I69 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

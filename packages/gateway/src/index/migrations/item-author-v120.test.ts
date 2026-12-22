@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
-import { maxRegisteredIndexedSchemaVersion, runIndexedSchemaMigrations } from "./runner.ts";
+import { runIndexedSchemaMigrations } from "./runner.ts";
 
 // `people.get` counted a person's items with a full scan of `item`; the person linker and prune
 // read the same column. V120 indexes it, partially, since most items carry no author.
@@ -13,11 +13,6 @@ const QUERIES: readonly string[] = [
   // prune's whole statement, so the index is checked inside the NOT IN materialisation.
   "DELETE FROM person WHERE id NOT IN (SELECT DISTINCT author_id FROM item WHERE author_id IS NOT NULL)",
 ];
-
-test("the schema constant and the registered chain reach 120", () => {
-  expect(CURRENT_SCHEMA_VERSION).toBe(120);
-  expect(maxRegisteredIndexedSchemaVersion()).toBe(120);
-});
 
 test("a DB at 119 upgrades to 120, and every author_id read uses the index", () => {
   const db = new Database(":memory:");

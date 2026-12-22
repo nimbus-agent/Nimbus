@@ -3,6 +3,7 @@ import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
+import { scrubbedPino } from "../gateway-log-file.ts";
 
 import {
   assertDeclaredWriteGrantsUnchanged,
@@ -59,7 +60,7 @@ const HELPER_OVERRIDE_REFUSAL = helperOverrideRefusal(process.env, existsSync);
 // MUST log to STDERR: this module also runs inside sandbox-wrapper.ts, whose stdout IS the
 // connector's MCP stdio channel — any stdout line corrupts the JSON-RPC stream and the client
 // drops the connection (found by the chatops e2e: the "degraded mode" warn killed every spawn).
-const log = pino(
+const log = scrubbedPino(
   {
     name: "sandbox-linux",
     level: process.env["NIMBUS_LOG_LEVEL"] ?? "warn",

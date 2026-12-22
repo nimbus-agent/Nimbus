@@ -15,10 +15,16 @@ import {
 import { bindHoneytokenSink, flushHoneytokenSightings, type HoneytokenSighting } from "./report.ts";
 import { createHoneytokenSalt, readHoneytokenSalt, saltCheckOf, saltMatches } from "./salt.ts";
 import {
+  acknowledgeAlert,
   activeValues,
   deleteHoneytoken,
+  getHoneytokenAlert,
+  type HoneytokenAlertRow,
+  type HoneytokenRow,
   insertHoneytoken,
+  listHoneytokenAlerts,
   listHoneytokens,
+  openHoneytokenAlertCount,
   recordSightings,
   retireHoneytoken,
   saltChecks,
@@ -54,7 +60,6 @@ export interface RemoveResult {
 export interface HoneytokenServiceDeps {
   readonly db: Database;
   readonly vault: NimbusVault;
-  readonly notifications?: NotificationService;
   readonly git?: GitExitCode;
   readonly now?: () => number;
 }
@@ -65,6 +70,7 @@ export class HoneytokenService {
   private state: HoneytokenDetection = "none_planted";
   private readonly notifiedAt = new Map<string, number>();
   private readonly now: () => number;
+  private notifications: NotificationService | undefined;
 
   constructor(private readonly deps: HoneytokenServiceDeps) {
     this.now = deps.now ?? Date.now;
@@ -89,6 +95,12 @@ export class HoneytokenService {
     return this.state;
   }
 
+  /** The notifier is built after the index is open; a sighting before then still raises its alert. */
+  bindNotifications(notifications: NotificationService): void {
+    this.notifications = notifications;
+  }
+
+  /** For tests. At shutdown the gateway only flushes: a sync that is still running must stay checked. */
   stop(): void {
     flushHoneytokenSightings();
     bindHoneytokenSink(undefined);
@@ -97,6 +109,28 @@ export class HoneytokenService {
 
   detection(): HoneytokenDetection {
     return this.state;
+  }
+
+  list(): HoneytokenRow[] {
+    return listHoneytokens(this.deps.db);
+  }
+
+  alerts(includeAcknowledged: boolean): HoneytokenAlertRow[] {
+    flushHoneytokenSightings();
+    return listHoneytokenAlerts(this.deps.db, includeAcknowledged);
+  }
+
+  alert(id: number): HoneytokenAlertRow | undefined {
+    return getHoneytokenAlert(this.deps.db, id);
+  }
+
+  openAlertCount(): number {
+    flushHoneytokenSightings();
+    return openHoneytokenAlertCount(this.deps.db);
+  }
+
+  acknowledge(id: number): void {
+    acknowledgeAlert(this.deps.db, id, this.now());
   }
 
   async plant(file: string, kinds: readonly HoneytokenKind[]): Promise<PlantResult> {
@@ -196,7 +230,7 @@ export class HoneytokenService {
     const last = this.notifiedAt.get(s.honeytokenId);
     if (last !== undefined && s.at - last < HONEYTOKEN_NOTIFY_EVERY_MS) return;
     this.notifiedAt.set(s.honeytokenId, s.at);
-    void this.deps.notifications
+    void this.notifications
       ?.show(
         "A planted credential was used",
         `Decoy ${s.honeytokenId} was seen (${s.place}). Run: nimbus honeytoken alerts. If this was not you: nimbus panic`,

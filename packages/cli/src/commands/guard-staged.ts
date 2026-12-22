@@ -33,6 +33,8 @@ export const REBUILDING_LINE =
   "Blocked: the customer-data guard is rebuilding; try again when `nimbus guard status` shows it built, or skip this check with git commit --no-verify";
 export const gatewayDownLine = (startCommand: string): string =>
   `Nimbus gateway is not running; start it with ${startCommand}, or skip this check with git commit --no-verify`;
+export const HONEYTOKEN_LINE =
+  "Blocked: the staged changes contain a credential that nimbus honeytoken planted. Take it out; nimbus guard allow does not cover it.";
 export const DRY_RUN_LINE =
   "Dry run: staged changes contain customer data; nothing was ended or spent. git commit runs the real check (nimbus guard check-staged --commit).";
 export const CHECK_FAILED_LINE =
@@ -46,15 +48,21 @@ interface Match {
   itemId: string;
 }
 
-interface CheckReply {
-  checkId: string;
-  matches: Match[];
-  total: number;
-  blocked?: "rebuilding";
+interface Place {
+  file: string;
+  line: number;
 }
+
+type CheckReply =
+  | { checkId: string; matches: Match[]; total: number; blocked?: undefined }
+  | { checkId: string; blocked: "rebuilding" }
+  | { checkId: string; blocked: "honeytoken"; honeytokens: Place[] };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+const isPlace = (v: unknown): v is Place =>
+  isRecord(v) && typeof v["file"] === "string" && typeof v["line"] === "number";
 
 function isMatch(v: unknown): v is Match {
   return (
@@ -70,8 +78,13 @@ function isMatch(v: unknown): v is Match {
 /** The reply's shape, or `undefined` for anything unexpected (which blocks). */
 function checkReplyOf(v: unknown): CheckReply | undefined {
   if (!isRecord(v) || typeof v["checkId"] !== "string" || v["checkId"] === "") return undefined;
-  const { matches, total, blocked } = v;
-  if (blocked === "rebuilding") return { checkId: v["checkId"], matches: [], total: 0, blocked };
+  const { matches, total, blocked, honeytokens } = v;
+  if (blocked === "rebuilding") return { checkId: v["checkId"], blocked };
+  if (blocked === "honeytoken") {
+    return Array.isArray(honeytokens) && honeytokens.every(isPlace)
+      ? { checkId: v["checkId"], blocked, honeytokens }
+      : undefined;
+  }
   if (blocked !== undefined || !Array.isArray(matches) || !matches.every(isMatch)) return undefined;
   if (typeof total !== "number" || !Number.isSafeInteger(total) || total < matches.length) {
     return undefined;
@@ -115,14 +128,14 @@ interface SentCheck {
 /**
  * Sends the added lines to `guard.checkStaged` in chunks, the first starting the check, the rest naming its
  * `checkId`. The gateway counts each location once per check (a resent run's lines included), so the
- * replies' `total`s add up exactly; `seen` only keeps a match from being printed twice. `"rebuilding"`: the
- * guard is out of date and the gateway has already ended the check.
+ * replies' `total`s add up exactly; `seen` only keeps a match from being printed twice. A `blocked` reply
+ * (the guard is out of date, or a planted decoy is staged) ends the sending: the commit cannot pass.
  */
 async function sendChunks(
   c: Pick<IPCClient, "call">,
   repoGitDir: string,
   added: readonly StagedLine[],
-): Promise<SentCheck | "rebuilding"> {
+): Promise<SentCheck | Exclude<CheckReply, { blocked?: undefined }>> {
   const sent: SentCheck = { checkId: undefined, shown: [], total: 0 };
   const seen = new Set<string>();
   const maxBytes = STAGED_MAX_BYTES - envelopeBytes(repoGitDir);
@@ -139,7 +152,7 @@ async function sendChunks(
     if (checkId !== undefined && reply.checkId !== checkId) {
       throw new GuardCheckError("the gateway answered for another check");
     }
-    if (reply.blocked === "rebuilding") return "rebuilding";
+    if (reply.blocked !== undefined) return reply;
     sent.checkId = reply.checkId;
     sent.total += reply.total;
     keepShown(sent, seen, reply.matches);
@@ -199,8 +212,10 @@ export async function checkStagedWithClient(
 ): Promise<number> {
   await declareCliClientKind(c);
   const sent = await sendChunks(c, repoGitDir, added);
-  if (sent === "rebuilding") {
-    io.err(`${REBUILDING_LINE}\n`);
+  if ("blocked" in sent) {
+    const places = sent.blocked === "honeytoken" ? sent.honeytokens : [];
+    for (const p of places) io.err(`${printable(p.file)}:${String(p.line)}\n`);
+    io.err(`${sent.blocked === "honeytoken" ? HONEYTOKEN_LINE : REBUILDING_LINE}\n`);
     return 1;
   }
   if (sent.checkId === undefined) return 0;

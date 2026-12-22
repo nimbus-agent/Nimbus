@@ -108,7 +108,7 @@ import { freshenTrustFeed } from "../extensions/trust/trust-freshen.ts";
 import { verifyExtensionsBestEffort } from "../extensions/verify-extensions.ts";
 import { checkFleetJob } from "../fleet/fleet-job-check.ts";
 import { createGlossaryLlm } from "../glossary/glossary-llm-adapter.ts";
-import { bootGuard } from "../guard/guard-boot.ts";
+import { bootOutboundChecks } from "../honeytoken/honeytoken-boot.ts";
 import type { IacDriftRunner } from "../iac-drift/drift-runner.ts";
 import type { buildIdentityBoot } from "../identity/identity-boot.ts";
 import { startIncidentRetention } from "../incident/incident-retention.ts";
@@ -323,16 +323,20 @@ export async function assemblePlatformServices(
   // A skipped pack is never fatal; it is reported here, in `diag.snapshot` and `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
   const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
-  // Load-bearing on Windows: this constructs the runner, which probes the helper via `--check-caps`
-  // (a throwaway AppContainer profile) BEFORE `reapAppContainersAtBoot` below; if the probe's delete
-  // fails, that reaper cleans the profile up on this same boot.
+  // Before `reapAppContainersAtBoot` below, on purpose: on Windows this probes the helper with a throwaway
+  // AppContainer profile, and that reaper cleans it up on this same boot if the probe could not.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
   // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
-  const guardSalt = await bootGuard(db, vault, paths.configDir, sidecarStops, syncLogger);
-  // I29: record what THIS binary observes before any egress (no covering marker: `proveWindow`
-  // says `indeterminate`, not a false zero). Non-fatal: a broken ledger degrades proofs, not boot.
+  const outboundChecks = await bootOutboundChecks(
+    db,
+    vault,
+    paths.configDir,
+    sidecarStops,
+    syncLogger,
+  );
+  // I29: record what THIS binary observes before any egress. Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
   // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
   await migrateToPerServiceOAuthKeys(vault);
@@ -372,10 +376,8 @@ export async function assemblePlatformServices(
     });
   }
   const rateLimiter = new ProviderRateLimiter();
-  // pre-S3 item E: real OS toasts. A demo-rooted gateway (I41), a platform with no backend, or an
-  // invalid `[notifications]` section (logged at ERROR; never crashes boot) keep the non-delivering
-  // service. The probe is kicked off here and never awaited — boot does not wait on a PowerShell
-  // spawn — and `ready()` never rejects.
+  // pre-S3 item E: real OS toasts. A demo-rooted gateway (I41), a platform with no backend, or an invalid
+  // `[notifications]` section keep the non-delivering service. The probe is never awaited; `ready()` never rejects.
   const notificationsRuntime = createNotificationsRuntime({
     allowed: bootPolicy.osNotifications,
     platform: process.platform,
@@ -385,8 +387,8 @@ export async function assemblePlatformServices(
   });
   const notifications = notificationsRuntime.service;
   void notificationsRuntime.ready();
-  // The consent hop (T3): a fixed-text toast while a HITL approval is pending. The hop itself
-  // swallows a throwing/rejecting notifier, so a toast failure can never break consent.
+  outboundChecks.honeytokens.bindNotifications(notifications);
+  // The consent hop (T3): a fixed-text toast while a HITL approval is pending; a failing one never breaks consent.
   setApprovalPendingNotifier((title, body) => notifications.show(title, body, { urgent: true }));
   sidecarStops.push(() => {
     setApprovalPendingNotifier(undefined);
@@ -1776,6 +1778,7 @@ export async function assemblePlatformServices(
     revokeCredentialsForTool: (toolId) => deleteCredentialsForTool(vault, toolId),
   };
 
+  ipcOpts.honeytokens = outboundChecks.honeytokens;
   ipcOpts.glossaryRefresher = glossaryRefresher;
   assignIfPresent(ipcOpts, "decisionsRefresher", decisionsRefresher);
   assignIfPresent(ipcOpts, "ownershipRefresher", ownershipRefresher);
@@ -1784,13 +1787,11 @@ export async function assemblePlatformServices(
   // `nimbus explain last` (spec §4). ONE recorder for the process's lifetime, shared by every
   // `runAsk` call site `gateway-main.ts` wires it to (via `PlatformServices.askExplainRecorder`
   // below) AND by `ask.explainLast` here, over the shared LAN-forbidden diagnostics IPC route.
-  // Constructed here — before `createIpcServer(ipcOpts)` — so the same instance reaches both
-  // consumers; constructing it after the IPC server exists would leave `ask.explainLast` reading
-  // an instance nothing else ever writes to.
+  // Constructed before `createIpcServer(ipcOpts)`, so the same instance reaches both consumers.
   const askExplainRecorder = new AskExplainRecorder();
   ipcOpts.askExplainRecorder = askExplainRecorder;
   // Fleet job drops and the semantic check reach `diag.snapshot`/`config.explain` as closures, so
-  // `ipc/` never imports `fleet/`. The getter reads the supervisor's CURRENT drops on each call.
+  // `ipc/` never imports `fleet/`; the getter reads the CURRENT drops on each call.
   ipcOpts.fleetDroppedJobs = () => fleetRuntime.dropped;
   ipcOpts.fleetJobCheck = checkFleetJob;
 
@@ -1897,7 +1898,7 @@ export async function assemblePlatformServices(
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
     disposeSidecars: () => runSidecarStops(sidecarStops),
-    guardSalt,
+    guardSalt: outboundChecks.guardSalt,
   };
   // The members only some installs have — OMITTED when absent, never set to `undefined`
   // (`exactOptionalPropertyTypes`).

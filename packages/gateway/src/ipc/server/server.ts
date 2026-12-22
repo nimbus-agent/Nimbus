@@ -3,6 +3,8 @@ import { existsSync, unlinkSync } from "node:fs";
 import type net from "node:net";
 import { platform } from "node:os";
 import { maskOutbound } from "../../guard/mask-boundaries.ts";
+import { redactHoneytokensIn } from "../../honeytoken/match.ts";
+import { caughtHoneytoken } from "../../honeytoken/report.ts";
 import type { Updater } from "../../updater/updater.ts";
 import { isOwnerReadKind } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
@@ -187,8 +189,12 @@ export function createIpcServer(
    * (`unknown`) is masked, and one that declares `cli`/`ui`/`editor` is served as is from then on. With no
    * local index there are no fingerprints, and boot sets the guard context only from the index.
    */
-  function outboundFor(clientId: string, msg: JsonRpcOutbound): JsonRpcOutbound {
-    if (isOwnerReadKind(clientKinds.get(clientId))) return msg;
+  function outboundFor(clientId: string, raw: JsonRpcOutbound): JsonRpcOutbound {
+    const kind = clientKinds.get(clientId);
+    // I69: only the owner's own proven client may be shown a planted decoy (a local file they indexed).
+    const isOwner = (kind === "cli" || kind === "ui") && proof.isProven(clientId);
+    const msg = isOwner ? raw : redactHoneytokensIn(raw);
+    if (isOwnerReadKind(kind)) return msg;
     const db = options.localIndex?.rawDb;
     return db === undefined ? msg : maskOutbound(db, msg);
   }
@@ -258,6 +264,11 @@ export function createIpcServer(
   ): Promise<unknown> {
     const { method } = req;
     const params = req.params;
+
+    // I69: refused with nothing said. The commit check looks at its own lines, so it can name them.
+    if (method !== "guard.checkStaged" && caughtHoneytoken({ method, params }, "ipc", method)) {
+      throw new RpcMethodError(-32603, "Internal error");
+    }
 
     // I41 clause (6): a demo-rooted gateway refuses writes that would bring real credentials or
     // real data into a root labelled "not your data". The one routing choke point: the refused

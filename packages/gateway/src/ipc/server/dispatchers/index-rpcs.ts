@@ -1,7 +1,7 @@
-import pino from "pino";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../../config/nimbus-toml.ts";
 import { loadNimbusPreflightRiskFromConfigDir } from "../../../config/preflight-risk-toml.ts";
 import { graphAnnotatedDeployment } from "../../../deployment/graph-annotated.ts";
+import { scrubbedPino } from "../../../platform/gateway-log-file.ts";
 import { DeploymentRpcError, dispatchDeploymentRpc } from "../../deployment-rpc.ts";
 import { dispatchIndexRebodyRpc, IndexRebodyRpcError } from "../../index-rebody-rpc.ts";
 import { dispatchIndexReembedRpc, IndexReembedRpcError } from "../../index-reembed-rpc.ts";
@@ -143,7 +143,7 @@ export async function tryDispatchIndexReembedRpc(
         ctx.options.demo === true
           ? { dataDir: ctx.options.dataDir, demo: true }
           : { dataDir: ctx.options.dataDir },
-      logger: pino({ level: "info" }),
+      logger: scrubbedPino({ level: "info" }),
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
     });
     if (out.kind === "hit") return out.value;
@@ -170,7 +170,7 @@ export async function tryDispatchIndexRebodyRpc(
   try {
     const out = await dispatchIndexRebodyRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
-      logger: pino({ level: "info" }),
+      logger: scrubbedPino({ level: "info" }),
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
       ...(ctx.options.syncScheduler === undefined
         ? {}

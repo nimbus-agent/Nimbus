@@ -12,6 +12,7 @@ import {
   markGuardStaleAndRepair,
   refreshItemFingerprints,
 } from "../guard/fingerprints.ts";
+import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
 import {
   deleteSecurityFindingsForItems,
   deleteSecurityFindingsForService,
@@ -91,7 +92,7 @@ export type IndexedItemBodyInput =
 
 export function upsertIndexedItem(
   db: Database,
-  row: {
+  input: {
     service: string;
     type: string;
     externalId: string;
@@ -108,6 +109,8 @@ export function upsertIndexedItem(
   } & IndexedItemBodyInput,
   resolveServiceId?: ResolveServiceId,
 ): void {
+  // I69 first: the preview, the resolve key, the graph, findings and fingerprints are all made from `row`.
+  const row = withoutHoneytokens(input);
   const id = itemPrimaryKey(row.service, row.externalId);
   const meta = JSON.stringify(row.metadata ?? {});
   if (Buffer.byteLength(meta, "utf8") > RAW_META_MAX_BYTES) {

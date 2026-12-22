@@ -1,4 +1,4 @@
-import { findHoneytokensIn } from "./match.ts";
+import { findHoneytokensIn, redactHoneytokens } from "./match.ts";
 
 /**
  * A sighting of a planted decoy, reported from places that must stay synchronous or are inside someone's
@@ -6,7 +6,7 @@ import { findHoneytokensIn } from "./match.ts";
  * a later macrotask. Before boot binds one there are no decoys to find.
  */
 
-/** Where a decoy can be seen. `detail` beside it is a name the gateway knows, never text from the payload. */
+/** Where a decoy can be seen. `detail` beside it names the site or the item, never what was sent. */
 export type HoneytokenPlace =
   | "action"
   | "code"
@@ -61,8 +61,9 @@ export function reportHoneytokenHit(
 ): void {
   if (sink === undefined || honeytokenIds.length === 0) return;
   const at = Date.now();
+  const where = redactHoneytokens(detail).slice(0, DETAIL_MAX);
   for (const honeytokenId of honeytokenIds) {
-    queue.push({ honeytokenId, place, detail: detail.slice(0, DETAIL_MAX), at });
+    queue.push({ honeytokenId, place, detail: where, at });
   }
   setTimeout(flushHoneytokenSightings, 0);
 }

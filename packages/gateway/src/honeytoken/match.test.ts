@@ -111,5 +111,8 @@ describe("redaction", () => {
     const loop: Record<string, unknown> = { e: new Error(`bad ${gh}`) };
     loop["self"] = loop;
     expect(findHoneytokensIn(loop)).toEqual(["github-1"]);
+    const copy = redactHoneytokensIn(loop) as { e: { message: string }; self: unknown };
+    expect(copy.e.message).toBe("bad <honeytoken>");
+    expect(copy.self).toBe(copy);
   });
 });

@@ -150,14 +150,22 @@ export function redactHoneytokens(text: string): string {
   return from === 0 ? text : out + text.slice(from);
 }
 
-/** Every string inside `value`, object keys included. A cycle is walked once. */
-function* stringsIn(value: unknown, seen: Set<object> = new Set()): Generator<string> {
+/** What is walked inside a value: an error's text is on no enumerable property. */
+function entriesOf(value: object): [string, unknown][] {
+  if (ArrayBuffer.isView(value)) return [];
+  const own = Object.entries(value);
+  return value instanceof Error
+    ? [["name", value.name], ["message", value.message], ["stack", value.stack], ...own]
+    : own;
+}
+
+/** Every string inside `value`, object keys included. A cycle is walked once; binary data is not read. */
+function* stringsIn(value: unknown, seen: Set<object>): Generator<string> {
   if (typeof value === "string") yield value;
   if (value === null || typeof value !== "object" || seen.has(value)) return;
   seen.add(value);
-  if (value instanceof Error) yield* [value.message, value.stack ?? ""];
-  for (const [k, v] of Object.entries(value)) {
-    yield k;
+  for (const [k, v] of entriesOf(value)) {
+    if (!Array.isArray(value)) yield k;
     yield* stringsIn(v, seen);
   }
 }
@@ -166,18 +174,28 @@ function* stringsIn(value: unknown, seen: Set<object> = new Set()): Generator<st
 export function findHoneytokensIn(value: unknown): readonly string[] {
   if (active === undefined) return [];
   const found = new Set<string>();
-  for (const s of stringsIn(value)) for (const id of findHoneytokens(s)) found.add(id);
+  for (const s of stringsIn(value, new Set())) for (const id of findHoneytokens(s)) found.add(id);
   return [...found];
 }
 
-/** A copy of a JSON-like value with every decoy replaced; the same value when there is none. */
+function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
+  if (typeof value === "string") return redactHoneytokens(value);
+  if (value === null || typeof value !== "object" || ArrayBuffer.isView(value)) return value;
+  const known = copies.get(value);
+  if (known !== undefined) return known;
+  if (Array.isArray(value)) {
+    const list: unknown[] = [];
+    copies.set(value, list);
+    for (const v of value) list.push(redactedCopy(v, copies));
+    return list;
+  }
+  const out: Record<string, unknown> = {};
+  copies.set(value, out);
+  for (const [k, v] of entriesOf(value)) out[redactHoneytokens(k)] = redactedCopy(v, copies);
+  return out;
+}
+
+/** A plain copy of a JSON-like value with every decoy replaced; the same value when there is none. */
 export function redactHoneytokensIn<T>(value: T): T {
-  if (findHoneytokensIn(value).length === 0) return value;
-  const copy = (v: unknown): unknown => {
-    if (typeof v === "string") return redactHoneytokens(v);
-    if (Array.isArray(v)) return v.map(copy);
-    if (v === null || typeof v !== "object") return v;
-    return Object.fromEntries(Object.entries(v).map(([k, e]) => [redactHoneytokens(k), copy(e)]));
-  };
-  return copy(value) as T;
+  return findHoneytokensIn(value).length === 0 ? value : (redactedCopy(value, new Map()) as T);
 }

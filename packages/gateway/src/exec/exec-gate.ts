@@ -3,6 +3,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { NimbusCodeExecutionToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { type ApprovalVerdict, NO_ANSWER_REASON } from "../util/owner-prompt-timeout.ts";
@@ -111,6 +112,12 @@ function audit(
   });
 }
 
+function refuseHoneytoken(value: unknown): void {
+  if (caughtHoneytoken(value, "code", "code.execute")) {
+    throw new ExecGateError("ERR_HONEYTOKEN_BLOCKED", "refused: run `nimbus honeytoken alerts`");
+  }
+}
+
 /**
  * Step 6 of {@link runExecution}: the owner's consent on the exact body and the resolved grants.
  * Returns the refusal (audited) when the owner said No or nobody answered, `null` when approved.
@@ -164,6 +171,10 @@ export async function runExecution(
       throw new ExecGateError("ERR_EXEC_POLICY_DISABLED", "disabled by org policy");
     }
 
+    // I69: a planted decoy in the request, or in the script read below, is refused unasked. The audit row of a
+    // refusal names the code only, never the body.
+    refuseHoneytoken(req);
+
     // 2. Resolve the runtime from the REGISTRY -- never a caller-supplied argv.
     const runtime = resolveRuntime(req);
     if (!deps.config.allowedRuntimes.includes(runtime.id)) {
@@ -183,6 +194,8 @@ export async function runExecution(
         : (() => {
             throw new ExecGateError("ERR_EXEC_NO_CODE", "neither code nor filePath supplied");
           })());
+
+    refuseHoneytoken(codeBody);
 
     // 5. Bound the body. It travels as a command-line argument (see `argvFor`), so an oversized one
     // would be truncated by the Windows helper's buffer -- and running a PREFIX of someone's script

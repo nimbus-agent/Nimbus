@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import pino from "pino";
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { BoundWriteCapabilities } from "../engine/bound-write-capabilities.ts";
 import { DEPS_READ_TOOL_ID, isDepsReadActionType } from "../engine/deps-read.ts";
@@ -14,6 +13,7 @@ import {
 import { serviceOf } from "../engine/service-of.ts";
 import { extractToolInput } from "../engine/tool-input.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import type { PlatformPaths } from "../platform/paths.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -37,7 +37,7 @@ import {
   ownerCodeServerToolKeyForActionType,
 } from "./owner-code-server.ts";
 
-const registryLog = pino({
+const registryLog = scrubbedPino({
   name: "connector-registry",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

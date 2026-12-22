@@ -1,9 +1,10 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { platform } from "node:os";
 import { dirname, join } from "node:path";
-import type { Logger } from "pino";
+import type { DestinationStream, Logger } from "pino";
 import pino from "pino";
 
+import { redactForLog } from "../honeytoken/log-redact.ts";
 import { processEnvGet } from "./env-access.ts";
 import {
   OWNER_ONLY_DIR_MODE,
@@ -214,7 +215,10 @@ function pinoLogMethodHook(
   args: unknown[],
   method: (...a: unknown[]) => void,
 ): void {
-  const scrubbed = args.map((a) => (typeof a === "string" ? scrubRedactedValuePatterns(a) : a));
+  // I69 before the patterns: they would replace a decoy unseen.
+  const scrubbed = args
+    .map(redactForLog)
+    .map((a) => (typeof a === "string" ? scrubRedactedValuePatterns(a) : a));
   method.apply(this, scrubbed);
 }
 
@@ -236,15 +240,27 @@ function resolveLogLevel(): string {
   return "warn";
 }
 
+/** The scrubbing every gateway logger has: redacted paths, credential patterns, planted decoys (I69). */
+const SCRUBBING = {
+  redact: [...PINO_REDACT_PATHS],
+  formatters: { log: pinoLogFormatter },
+  hooks: { logMethod: pinoLogMethodHook },
+};
+
+/** The one way to build a gateway logger outside this file: `pino(...)` alone scrubs nothing. */
+export function scrubbedPino(
+  opts: { name?: string; level?: string },
+  dest?: DestinationStream,
+): Logger {
+  return dest === undefined
+    ? pino({ ...opts, ...SCRUBBING })
+    : pino({ ...opts, ...SCRUBBING }, dest);
+}
+
 export function createGatewayPinoLogger(logDir: string): Logger {
   const level = resolveLogLevel();
   const logPath = gatewayDailyLogPath(logDir);
-  const baseOpts = {
-    level,
-    redact: [...PINO_REDACT_PATHS],
-    formatters: { log: pinoLogFormatter },
-    hooks: { logMethod: pinoLogMethodHook },
-  };
+  const baseOpts = { level, ...SCRUBBING };
 
   // Ensure the target directory exists before the async destination opens it. The daily log is
   // best-effort, so directory creation must never throw out of logger construction — mkdirSync can
@@ -285,15 +301,7 @@ export function createGatewayPinoLoggerForStream(
   stream: NodeJS.WritableStream,
   level = "warn",
 ): Logger {
-  return pino(
-    {
-      level,
-      redact: [...PINO_REDACT_PATHS],
-      formatters: { log: pinoLogFormatter },
-      hooks: { logMethod: pinoLogMethodHook },
-    },
-    stream,
-  );
+  return pino({ level, ...SCRUBBING }, stream);
 }
 
 /** Append a fatal line to the HOST's daily log. Best-effort: never throws. */

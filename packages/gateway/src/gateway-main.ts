@@ -1,5 +1,4 @@
 import type { Agent } from "@mastra/core/agent";
-import pino from "pino";
 import { runWorkflowExecution } from "./automation/workflow-runner.ts";
 import { WorkflowScheduler } from "./automation/workflow-scheduler.ts";
 import { loadNimbusIacDriftFromConfigDir } from "./config/iac-drift-toml.ts";
@@ -39,6 +38,7 @@ import { IacDriftScheduler } from "./iac-drift/drift-scheduler.ts";
 import { humanOnlyConsent, observeAsks } from "./ipc/consent.ts";
 import { ownershipRoots } from "./ownership/ownership-target.ts";
 import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
+import { scrubbedPino } from "./platform/gateway-log-file.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
 import { createPlatformServices } from "./platform/index.ts";
 import { showIgnoringFailure } from "./platform/notifications/notifications-runtime.ts";
@@ -82,9 +82,9 @@ export async function main(): Promise<void> {
   // — the most dispatch-capable path in the product. RunAskParams.egressSink is a REQUIRED dep, so
   // it is wired here once and handed to every runAsk call rather than left to an internal fallback.
   const askEgressSink = makeEgressSink(platform.localIndex.getDatabase());
-  const userMcpLogger = pino({ name: "user-mcp-agent-tools" });
-  const connectorWriteLogger = pino({ name: "connector-write-agent-tools" });
-  const oncallNowLogger = pino({ name: "oncall-now-tool" });
+  const userMcpLogger = scrubbedPino({ name: "user-mcp-agent-tools" });
+  const connectorWriteLogger = scrubbedPino({ name: "connector-write-agent-tools" });
+  const oncallNowLogger = scrubbedPino({ name: "oncall-now-tool" });
   // NO ENABLED VENDOR MEANS NO REMOTE INFERENCE ANYWHERE, including the default `nimbus ask`.
   // The agent is not merely refused, it is NOT CONSTRUCTED: `@mastra/core` resolves a vendor key
   // from the ENVIRONMENT on its own the moment an agent exists, so a constructed-but-refusing
@@ -253,7 +253,7 @@ export async function main(): Promise<void> {
   // inside `assemblePlatformServices` (`bootChatopsAgentInvoker`), where the federation identity is
   // readable, so nothing is left to do here.
 
-  const learningLogger = pino({ name: "standing-learning" });
+  const learningLogger = scrubbedPino({ name: "standing-learning" });
   platform.ipc.setWorkflowRunHandler(async (ctx) => {
     // A `run` step REQUIRES an agent (unlike `runAsk`, no deterministic fallback). With no `[llm.remote.*]`
     // vendor there is none: the runner refuses a `run` step, naming the fix (query/write steps need no model, SA2).

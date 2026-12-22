@@ -1,3 +1,20 @@
+import { findHoneytokens } from "../honeytoken/match.ts";
+import { reportHoneytokenHit } from "../honeytoken/report.ts";
+
+/** Where in the staged lines planted decoys stand (I69), reported; at most `max` places. */
+export function honeytokenLines(
+  added: readonly GuardStagedLine[],
+  max: number,
+): { file: string; line: number }[] {
+  const at: { file: string; line: number }[] = [];
+  for (const a of added) {
+    const ids = findHoneytokens(a.text);
+    reportHoneytokenHit(ids, "commit", "a staged change");
+    if (ids.length > 0 && at.length < max) at.push({ file: a.file, line: a.line });
+  }
+  return at;
+}
+
 /** One staged added line the CLI sends to `guard.checkStaged`. */
 export interface GuardStagedLine {
   file: string;

@@ -119,6 +119,14 @@ export function getHoneytokenAlert(db: Database, id: number): HoneytokenAlertRow
   );
 }
 
+export function openHoneytokenAlertCount(db: Database): number {
+  return (
+    db
+      .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM honeytoken_alert WHERE acked_at IS NULL")
+      .get()?.n ?? 0
+  );
+}
+
 export function acknowledgeAlert(db: Database, id: number, now: number): void {
   dbRun(db, "UPDATE honeytoken_alert SET acked_at = ? WHERE id = ? AND acked_at IS NULL", [
     now,
