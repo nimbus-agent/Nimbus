@@ -4712,7 +4712,7 @@ describe("D42 — a bound write is dispatched only with its own prepare step's v
   const STEP = "packages/gateway/src/engine/prepare-step.ts";
   const REGISTRY = "packages/gateway/src/connectors/registry.ts";
   const TOOLS = "packages/gateway/src/connectors/connector-writes/prepare-tools.ts";
-  const TYPES = "packages/gateway/src/connectors/connector-writes/types.ts";
+  const TYPES = "packages/gateway/src/connectors/connector-writes/types/bound-declaration.ts";
   const OTHER = "packages/gateway/src/ipc/other.ts";
   const DIFF = "packages/gateway/src/connectors/connector-writes/diff.ts";
   const WRITE_REGISTRY = "packages/gateway/src/connectors/connector-write-registry.ts";

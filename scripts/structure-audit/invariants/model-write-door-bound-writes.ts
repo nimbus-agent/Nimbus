@@ -342,7 +342,8 @@ function d41OrderPin(f: FileEntry, code: string): Violation[] {
 }
 const D42_STEP = "packages/gateway/src/engine/prepare-step.ts";
 const D42_TOOLS = "packages/gateway/src/connectors/connector-writes/prepare-tools.ts";
-const D42_TYPES = "packages/gateway/src/connectors/connector-writes/types.ts";
+/** `withBound`, the one row builder that reads the prepare-tool set. */
+const D42_TYPES = "packages/gateway/src/connectors/connector-writes/types/bound-declaration.ts";
 const D42_WRITE_REGISTRY = "packages/gateway/src/connectors/connector-write-registry.ts";
 const D42_DIFF = "packages/gateway/src/connectors/connector-writes/diff.ts";
 const D42_LITERAL_RE = /\.write\.prepare\b/g;

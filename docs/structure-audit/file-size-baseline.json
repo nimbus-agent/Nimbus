@@ -149,7 +149,6 @@
     "packages/gateway/src/connectors/connector-writes/preview.test.ts": 520,
     "packages/gateway/src/connectors/connector-writes/remote-content-doors.test.ts": 592,
     "packages/gateway/src/connectors/connector-writes/remote-content.test.ts": 2001,
-    "packages/gateway/src/connectors/connector-writes/types.ts": 777,
     "packages/gateway/src/connectors/connector-writes/vcs-ci-readers.ts": 515,
     "packages/gateway/src/connectors/connector-writes/vcs-ci.ts": 759,
     "packages/gateway/src/connectors/dagster-sync.test.ts": 776,
