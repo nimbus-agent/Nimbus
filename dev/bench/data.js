@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797979011382,
+  "lastUpdate": 1797980885812,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "936f3d8ce15419cf4eddd2859ec11d64066b59df",
-          "message": "feat(gateway): connectors 0.5.0 — the Confluence knowledge-base guard reads page ancestors (#1908)\n\nPhase 9.7 Project B, PR B4p. It moves the gateway to\n`@nimbus-dev/connectors` 0.5.0 (nimbus-mcp-servers #66, released by #67)\nand uses 0.5.0's Confluence `ancestors` to narrow the knowledge-base\nchild guard that B3 added.\n\n**The pin.** `packages/gateway` now depends on `^0.5.0`, with `bun.lock`\nupdated to match. While 0.5.0 is on npm and the gateway still pins\n0.4.0, `audit:connector-version-skew` fails on every gateway PR, so this\nPR closes that window.\n- 0.5.0 adds no write tool. The write manifest still has 102 entries and\nthe bundled registry still has 93 connectors.\n- Its new tool, `obsidian_daily_note_get`, is a read. `isReadOnlyToolId`\naccepts it bare and with its server prefix, and a test pins that.\n\n**The Confluence knowledge-base child guard, narrowed (owner ruling\nOR-B3-3).** With connectors 0.4.0, `confluence_page_get` returned no\nancestors, so B3's guard refused every model update or append to any\npage in the KB space. With 0.5.0, the guard reads the page's ancestors\nand checks in this order:\n1. **Refused in any space** when the page itself or any ancestor\ncanonically equals the configured KB parent. Ancestors never cross\nspaces, so a match also catches a KB whose space key is misconfigured.\n2. **Allowed** for a page in another space.\n3. **In the KB space, allowed only** when every ancestor has a canonical\nstring id and none of them is the KB parent. It fails closed when\n`ancestors` is absent or not an array, has a null-id or malformed entry,\nor when the configured parent id is not canonical.\n\n**A B3 gap this closes.** B3's guard compared `String(id).trim()`\nagainst the parent. A null-id or junk ancestor therefore read as \"not\nthe parent\" and was allowed, and a B3 test asserted exactly that. That\ntest is now flipped: in the KB space such an entry is refused.\n\n**Rule strength.** \"Any ancestor is the KB parent\" is stricter than the\nruling's \"direct child\". It does not depend on Atlassian's ancestor\norder.\n\n**The act door is unchanged.** It runs no read, so it still refuses\nConfluence page update and append while a Confluence KB is configured.\n\n**Tests:**\n- A real Confluence connector against a fake upstream that returns\n`ancestors` only when the request expands them. It covers page 777,\nunder the KB parent, which is refused, and page 778, in the KB space but\nnot under the parent, which is allowed and PUT once.\n- Against 0.4.0 the same tests are all red: 5 of 5 fail.\n- Every guard path is red-proved by reverting it.\n\n**Not breaking.** The narrowing only lets through writes that 0.4.0\nrefused for lack of data. Every write still prompts the owner.\n\n**Docs.** The five core docs (CLAUDE.md and GEMINI.md, roadmap,\narchitecture, README, cli-reference), SECURITY-INVARIANTS (I53 bound 27\nand every \"any page in the KB space\" restatement) and the CHANGELOG.\n\n**Verification:**\n- `preflight:fast` and `typecheck:tests` pass with 0 new errors, and\n`audit:connector-version-skew` passes (pinned 0.5.0, latest 0.5.0).\n- The scoped suites pass: 11488.\n- The three connector-write integration files pass 14 of 14 on 0.5.0.\n- `verify:docker --changed` in the CI Linux image: 168 pass, 0 fail.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T19:04:29Z",
-          "tree_id": "dfd7b905110ce44def21824786752031f46f9954",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/936f3d8ce15419cf4eddd2859ec11d64066b59df"
-        },
-        "date": 1793905942921,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 242.62483705000122,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 233.82226680000568,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 224.25022445000104,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aed337545c082320ad05d04f5ae6076c82741976",
+          "message": "feat(guard): ask for typed approval when a mail sends customer data to someone else (customer-data guard, slice 4) (#2526)\n\nThe last slice of the customer-data guard, Phase 12 Wave 5.\n\n**What changes.** Before a mail send or draft through Nimbus is\napproved, the gateway matches every text in it against the customer-data\nfingerprints. When a match comes from a record that does not hold every\nrecipient's address:\n\n- the prompt and the desktop dialog name the records by service and\ntitle, never the matched value;\n- the owner approves by typing `send customer data`;\n- neither a standing rule nor a delegate can answer;\n- the audit row records `guard_matches`.\n\nA reply that quotes only the customer's own records stays an ordinary\napproval, so typing the text does not become a habit.\n\n**Fails closed.** While the fingerprints are out of date, or if the\ncheck fails, every mail send or draft needs the typed text, and the\nprompt says it was not checked.\n\n**Where it lives.** `guard/mail-escalation.ts`, called once from the\nexecutor's `resolveHitlApproval`. The type decides by `action.type`\nalone (I3). The database is bound once at boot, so every `ToolExecutor`\nis covered. No schema change and no new invariant, IPC method or HITL\ntype. `engine/executor.ts` gets 12 lines shorter: the refusal reasons\nand the confirm plan move to `engine/executor/`.\n\n**Stated bounds.**\n\n- A record that holds two customers' addresses may go to either without\nthe typed text.\n- A customer who writes from an address their record does not hold is\ntreated as someone else.\n- Sending an existing Gmail draft carries only its id, so its text is\nnot seen.\n- Attachments and paraphrased text are not checked.\n\n**Tests.** `bun run preflight:fast` passes. The guard, engine, IPC and\nsecurity-invariant suites pass, except that two whole-tree scans hit the\n5 s timeout while preflight ran beside them; both pass when run alone.\nThe desktop approval-dialog tests pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Outgoing mail and drafts containing customer data not shared with\nevery recipient require the owner to type “send customer data” to\napprove. The prompt identifies matched records.\n* Mail is held for typed approval when the customer-data check cannot be\ncompleted. Standing rules and delegation cannot approve these actions.\n* **Documentation**\n* Updated product and security documentation with details of the mail\napproval process and audit records.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T00:59:32+02:00",
+          "tree_id": "ef248d510108abc87dfa59be1d0c7cb7f00ffe4f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/aed337545c082320ad05d04f5ae6076c82741976"
+        },
+        "date": 1797980878950,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 238.4841005000013,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 240.07569409999996,
             "unit": "ms"
           }
         ]
