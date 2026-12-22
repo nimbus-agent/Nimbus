@@ -31,6 +31,7 @@ import {
   renderNegotiate,
   renderOncall,
   renderOwnership,
+  renderPosture,
   renderPreflight,
   renderPremortem,
   renderSecurity,
@@ -170,6 +171,8 @@ function deterministicRender(brief: SynthInput, opts?: RenderOpts): string {
       return renderExcellence(brief, opts);
     case brief.kind === "security":
       return renderSecurity(brief, opts);
+    case brief.kind === "posture":
+      return renderPosture(brief, opts);
     case brief.kind === "deps_update":
       return renderDepsUpdate(brief, opts);
     case brief.kind === "briefing":

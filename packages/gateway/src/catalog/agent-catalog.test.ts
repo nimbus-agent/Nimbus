@@ -15,13 +15,13 @@ function agentByName(name: string) {
 }
 
 describe("agent catalog", () => {
-  test("covers exactly the 20 brief methods", () => {
+  test("covers exactly the 21 brief methods", () => {
     const expected = Object.keys(FLEET_ELIGIBILITY)
       .filter((m) => m !== "agents.whyPeek")
       .sort();
     expect(Object.keys(AGENT_CATALOG).sort()).toEqual(expected);
-    expect(Object.keys(AGENT_CATALOG)).toHaveLength(20);
-    expect(CATALOG_AGENT_NAMES).toHaveLength(20);
+    expect(Object.keys(AGENT_CATALOG)).toHaveLength(21);
+    expect(CATALOG_AGENT_NAMES).toHaveLength(21);
     expect(listCatalogAgents().map((a) => a.name)).toEqual([...CATALOG_AGENT_NAMES]);
     expect([...CATALOG_AGENT_NAMES]).toEqual([...CATALOG_AGENT_NAMES].sort());
   });

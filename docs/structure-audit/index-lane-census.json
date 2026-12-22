@@ -6,7 +6,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 717,
+    "reads": 723,
     "writes": 156,
     "unmatchedItemReads": 99,
     "totalAbsence": 44,
@@ -1262,7 +1262,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 74
+      "line": 76
     },
     {
       "table": "item",
@@ -3981,6 +3981,48 @@
       "line": 62
     },
     {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 52
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "account_id",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 51
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "account_name",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 51
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "k8s_workload",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 66
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "context",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 65
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "k8s_workload",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 154
+    },
+    {
       "table": "graph_entity",
       "kind": "type",
       "value": "pr",
@@ -5905,10 +5947,12 @@
       "metadataKeys": [
         "namespace",
         "name",
-        "kind"
+        "kind",
+        "context",
+        "service_label"
       ],
       "file": "packages/gateway/src/connectors/kubernetes-sync.ts",
-      "line": 73
+      "line": 40
     },
     {
       "service": "launchdarkly",
@@ -6915,6 +6959,15 @@
         "entity_id",
         "entity_name",
         "entity_type",
+        "rule_type",
+        "native_type",
+        "provider_id",
+        "cloud_platform",
+        "region",
+        "account_id",
+        "account_name",
+        "business_impact",
+        "resource_service",
         "project_ids",
         "project_names",
         "description",
@@ -6925,7 +6978,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/wiz-issue-mapping.ts",
-      "line": 125
+      "line": 156
     },
     {
       "service": "workday",
@@ -7818,7 +7871,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 74,
+      "line": 76,
       "matchState": "unmatched"
     },
     {
@@ -8504,11 +8557,11 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 179
+      "line": 181
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 183
+      "line": 185
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",

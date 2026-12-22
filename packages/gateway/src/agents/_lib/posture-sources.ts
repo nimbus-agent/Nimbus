@@ -1,0 +1,268 @@
+// What `nimbus posture` reads (Phase 12 Wave 2): open Wiz issues, the checks of indexed Kubernetes Deployments and open
+// Trivy misconfigurations, plus what is known about how completely each was read. Local index only.
+
+import type { Database } from "bun:sqlite";
+
+import { getConnectorHealth } from "../../connectors/health.ts";
+import { asRecord, stringField } from "../../connectors/unknown-record.ts";
+import { wizOpenIssuesTruncated } from "../../connectors/wiz-sync.ts";
+import { isConnectorConnected } from "../../db/connector-connected.ts";
+import type { FindingSeverity } from "../../security/findings/normalize.ts";
+import type {
+  PostureFinding,
+  PostureScope,
+  PostureSource,
+  PostureSourceState,
+} from "./posture-types.ts";
+
+type Meta = Record<string, unknown>;
+
+function metaOf(raw: string | null): Meta {
+  try {
+    return asRecord(JSON.parse(raw ?? "{}")) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+const text = (m: Meta, key: string): string | null => {
+  const v = stringField(m, key);
+  return v === undefined || v === "" ? null : v;
+};
+
+const list = (m: Meta, key: string): string[] => {
+  const v = m[key];
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "") : [];
+};
+
+type WizRow = {
+  item_id: string;
+  severity: FindingSeverity;
+  first_seen: number;
+  title: string;
+  metadata: string | null;
+};
+
+/** Every account id and name on an indexed Wiz issue, open or not: a name can be asked for after its last issue closed. */
+// lane-census: scope=issue service=wiz
+export function indexedAccounts(db: Database): { id: string | null; name: string | null }[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT json_extract(metadata, '$.account_id') AS id, json_extract(metadata, '$.account_name') AS name
+         FROM item WHERE service = 'wiz' AND type = 'issue' AND json_valid(metadata)`,
+    )
+    .all() as { id: unknown; name: unknown }[];
+  const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+  return rows
+    .map((r) => ({ id: str(r.id), name: str(r.name) }))
+    .filter((r) => r.id !== null || r.name !== null);
+}
+
+/** The context names stored on indexed workloads (one, unless the connector was just pointed elsewhere). */
+export function indexedClusters(db: Database): string[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT json_extract(metadata, '$.context') AS context
+         FROM item WHERE service = 'kubernetes' AND type = 'k8s_workload' AND json_valid(metadata)`,
+    )
+    .all() as { context: unknown }[];
+  return rows.flatMap((r) =>
+    typeof r.context === "string" && r.context !== "" ? [r.context] : [],
+  );
+}
+
+type CloudMatch = "in" | "out" | "unplaced";
+
+/** A matcher for the scope's cloud filter. `unplaced`: not matched, and without the field the filter needs. */
+function cloudMatcher(cloud: PostureScope["cloud"]): (m: Meta) => CloudMatch {
+  if (cloud === "all") return () => "in";
+  if (cloud === "none") return () => "out";
+  const fold = (s: string): string => (cloud.exact ? s : s.toLowerCase());
+  const accounts = new Set(cloud.accounts.map(fold));
+  const projects = new Set(cloud.projects.map(fold));
+  return (m) => {
+    const account = [text(m, "account_id"), text(m, "account_name")].filter((v) => v !== null);
+    const own = [...list(m, "project_ids"), ...list(m, "project_names")];
+    if (account.some((a) => accounts.has(fold(a)))) return "in";
+    if (own.some((p) => projects.has(fold(p)))) return "in";
+    const needed = accounts.size > 0 ? account : own;
+    return needed.length === 0 ? "unplaced" : "out";
+  };
+}
+
+function wizFinding(r: WizRow, m: Meta): PostureFinding {
+  const account = text(m, "account_name") ?? text(m, "account_id") ?? "account not known";
+  const region = text(m, "region");
+  return {
+    lane: text(m, "type") === "THREAT_DETECTION" ? "runtime" : "cloud",
+    source: "wiz",
+    id: r.item_id,
+    title: r.title,
+    severity: r.severity,
+    firstSeen: r.first_seen,
+    resource: text(m, "entity_name") ?? text(m, "entity_id") ?? "resource not named",
+    place: region === null ? account : `${account}, ${region}`,
+    wizType: text(m, "type"),
+    businessImpact: text(m, "business_impact"),
+    serviceTag: text(m, "resource_service"),
+    repo: null,
+  };
+}
+
+export function readWiz(
+  db: Database,
+  scope: PostureScope,
+): { findings: PostureFinding[]; unplaced: number } {
+  if (scope.cloud === "none") return { findings: [], unplaced: 0 };
+  const rows = db
+    .query(
+      `SELECT f.item_id, f.severity, f.first_seen, i.title, i.metadata
+         FROM security_finding f JOIN item i ON i.id = f.item_id
+        WHERE f.source = 'wiz' AND f.status = 'open'`,
+    )
+    .all() as WizRow[];
+  const match = cloudMatcher(scope.cloud);
+  const findings: PostureFinding[] = [];
+  let unplaced = 0;
+  for (const r of rows) {
+    const m = metaOf(r.metadata);
+    const where = match(m);
+    if (where === "in") findings.push(wizFinding(r, m));
+    else if (where === "unplaced") unplaced += 1;
+  }
+  return { findings, unplaced };
+}
+
+/** The checks `connectors/kubernetes-workload-checks.ts` stores, with what each is worth and how it reads. */
+const CHECKS: ReadonlyMap<string, readonly [FindingSeverity, string]> = new Map([
+  ["privileged-container", ["high", "Runs a privileged container"]],
+  ["host-pid", ["high", "Shares the host's process namespace"]],
+  ["sys-admin-capability", ["high", "Adds the SYS_ADMIN capability"]],
+  ["host-network", ["medium", "Uses the host's network"]],
+  ["host-path-volume", ["medium", "Mounts a path of the host"]],
+  ["runs-as-root", ["low", "Runs as root"]],
+]);
+
+export function readWorkloads(
+  db: Database,
+  scope: PostureScope,
+): { findings: PostureFinding[]; unchecked: number } {
+  if (!scope.cluster) return { findings: [], unchecked: 0 };
+  const rows = db
+    .query(
+      `SELECT id, title, modified_at, metadata FROM item
+        WHERE service = 'kubernetes' AND type = 'k8s_workload'`,
+    )
+    .all() as { id: string; title: string; modified_at: number; metadata: string | null }[];
+  const findings: PostureFinding[] = [];
+  let unchecked = 0;
+  for (const r of rows) {
+    const m = metaOf(r.metadata);
+    if (!Array.isArray(m["checks"])) unchecked += 1;
+    for (const check of list(m, "checks")) {
+      const known = CHECKS.get(check);
+      if (known === undefined) continue;
+      findings.push({
+        lane: "runtime",
+        source: "kubernetes",
+        id: `${r.id}#${check}`,
+        title: known[1],
+        severity: known[0],
+        firstSeen: r.modified_at,
+        resource: r.title,
+        place: text(m, "context") ?? "the connected cluster",
+        wizType: null,
+        businessImpact: null,
+        serviceTag: text(m, "service_label"),
+        repo: null,
+      });
+    }
+  }
+  return { findings, unchecked };
+}
+
+export function readTrivy(
+  db: Database,
+  scope: PostureScope,
+  projectRepos: Readonly<Record<string, string>>,
+): { findings: PostureFinding[]; reposWithoutFindings: string[] } {
+  if (scope.repos.length === 0) return { findings: [], reposWithoutFindings: [] };
+  const rows = db
+    .query(
+      `SELECT f.item_id, f.kind, f.severity, f.status, f.first_seen, f.repo_urn, f.project_ref, f.file_path, i.title
+         FROM security_finding f JOIN item i ON i.id = f.item_id WHERE f.source = 'trivy'`,
+    )
+    .all() as {
+    item_id: string;
+    kind: string;
+    severity: FindingSeverity;
+    status: string;
+    first_seen: number;
+    repo_urn: string | null;
+    project_ref: string | null;
+    file_path: string | null;
+    title: string;
+  }[];
+  const wanted = new Set(scope.repos);
+  const seen = new Set<string>();
+  const findings: PostureFinding[] = [];
+  for (const r of rows) {
+    const mapped =
+      r.project_ref !== null && Object.hasOwn(projectRepos, r.project_ref)
+        ? projectRepos[r.project_ref]
+        : undefined;
+    const repo = (r.repo_urn ?? mapped)?.toLowerCase();
+    if (repo === undefined || !wanted.has(repo)) continue;
+    seen.add(repo);
+    if (r.kind !== "misconfig" || r.status !== "open") continue;
+    findings.push({
+      lane: "iac",
+      source: "trivy",
+      id: r.item_id,
+      title: r.title,
+      severity: r.severity,
+      firstSeen: r.first_seen,
+      resource: r.file_path ?? "file not named",
+      place: repo,
+      wizType: null,
+      businessImpact: null,
+      serviceTag: null,
+      repo,
+    });
+  }
+  return { findings, reposWithoutFindings: scope.repos.filter((r) => !seen.has(r)) };
+}
+
+function pausedOrCursor(
+  db: Database,
+  source: PostureSource,
+): { paused: boolean; cursor: string | null } {
+  const row = db
+    .query("SELECT paused, cursor FROM scheduler_state WHERE service_id = ?")
+    .get(source) as { paused: number; cursor: string | null } | null;
+  return { paused: row?.paused === 1, cursor: row?.cursor ?? null };
+}
+
+/** From the source's health, not from its last sync time alone: a run that did nothing refreshes that too. */
+export function sourceState(
+  db: Database,
+  source: PostureSource,
+  trivyEnabled: boolean,
+): { state: PostureSourceState; lastSyncMs: number | null } {
+  const health = getConnectorHealth(db, source);
+  const lastSyncMs = health.lastSuccessfulSync?.getTime() ?? null;
+  const at = (state: PostureSourceState) => ({ state, lastSyncMs });
+  // Trivy registers only while it is switched on, and its health row outlives being switched off.
+  if (source === "trivy" && !trivyEnabled) return at("off");
+  if (!isConnectorConnected(db, source)) return at("not_connected");
+  if (health.state === "paused" || pausedOrCursor(db, source).paused) return at("paused");
+  if (health.state === "unauthenticated") return at("unauthenticated");
+  if (health.state !== "healthy") return at("failing");
+  return at(lastSyncMs === null ? "never_synced" : "ok");
+}
+
+export function wizOpenWalk(db: Database): "cut" | "whole" | "unknown" {
+  const cut = wizOpenIssuesTruncated(pausedOrCursor(db, "wiz").cursor);
+  if (cut === undefined) return "unknown";
+  return cut ? "cut" : "whole";
+}

@@ -5,6 +5,7 @@ import { buildRecordKindFixtures } from "../../../incident/__fixtures__/data-bri
 import type { ExcellenceBrief } from "../excellence-types.ts";
 import type { SecurityBrief, SecurityFindingLine } from "../security-types.ts";
 import { buildDepsUpdateFixture } from "./deps-brief-fixture.ts";
+import { buildPostureFixture } from "./posture-seed.ts";
 
 const EXCELLENCE: ExcellenceBrief = {
   kind: "excellence",
@@ -84,6 +85,7 @@ export function buildExtraKindFixtures() {
     ...buildRecordKindFixtures(),
     excellence: EXCELLENCE,
     security: buildSecurityFixture(),
+    posture: buildPostureFixture(),
     deps_update: buildDepsUpdateFixture(),
   };
 }
