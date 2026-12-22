@@ -13,8 +13,8 @@ import { OWNER_NOT_APPROVED_EXIT, OWNER_REFUSED_EXIT } from "../../lib/owner-ter
  *
  * `deniedByOwner` covers `OpenSessionResult.status === "denied"` — the owner declined the session
  * envelope itself — and `noAnswer` the same code for `status === "no_answer"`, a prompt nobody
- * answered in time. They are told apart by the stderr line and the audit row, never by the code. This command no longer drives individual actions (see `runComputerBrowser`'s doc
- * comment for why), so a per-action `denied_by_owner`/`refused_out_of_envelope` outcome is not
+ * answered in time. They are told apart by the stderr line and the audit row, never by the code. This command no longer drives individual actions (see
+ * `watchSessionUntilClosed` for why), so a per-action `denied_by_owner`/`refused_out_of_envelope` outcome is not
  * something this command can ever observe directly; only the envelope-level denial is reachable here.
  *
  * `terminatedBudget`/`terminatedWallClock` are reachable via `computer.sessionStatus.closeReason`

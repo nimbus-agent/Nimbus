@@ -203,6 +203,8 @@ export async function runDecisionsCommand(
     ...(runsPass
       ? {
           beforeCall: async (client: IPCClient) => {
+            // No progress to relay: unlike a glossary run, a decisions run has no progress hook in
+            // the gateway, so `decisions.passProgress` never fires.
             const summary = await awaitBackgroundPass<DecisionsPassSummaryLike>(
               client,
               "decisions",

@@ -55,7 +55,7 @@ export const SECRETS_NAME = "org.freedesktop.secrets";
 //     this state every time. The session wrapper is the only route.
 //   - no-secret-service: applicability genuinely DEPENDS on on-disk state
 //     this probe cannot see — the state is derived purely from a live D-Bus
-//     name-ownership query (stateFromDiagnostic() below), which says nothing
+//     name-ownership query (stateFromDiagnostic() in vault-probe.ts), which says nothing
 //     about what is on disk. If no Secret Service provider is installed at
 //     all, `--fix-keyring` cannot help either — its own precheck names
 //     gnome-keyring-daemon and reports it missing. If a provider is
