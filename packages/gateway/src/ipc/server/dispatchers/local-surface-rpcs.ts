@@ -53,8 +53,9 @@ export async function tryDispatchIndexDemoSymbolRpc(
 }
 
 /**
- * `tour.plan` — `nimbus wow`'s guided tour of the real local index. LAN-forbidden (I5) and absent
- * from the Tauri allowlist (I7): it is a CLI onboarding affordance, matching `index.demoSymbol`.
+ * `tour.plan` — `nimbus wow`'s guided tour of the real local index, also read by the VS Code
+ * extension's *Show a Tour…* (which may pass `root`). LAN-forbidden (I5) and absent from the Tauri
+ * allowlist (I7), matching `index.demoSymbol`.
  */
 export async function tryDispatchTourRpc(
   ctx: ServerCtx,
@@ -77,7 +78,7 @@ export async function tryDispatchTourRpc(
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof TourRpcError) {
-      throw new RpcMethodError(e.rpcCode, e.message);
+      throw new RpcMethodError(e.rpcCode, e.message, e.rpcData);
     }
     throw e;
   }
