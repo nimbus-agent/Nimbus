@@ -228,9 +228,6 @@
     "packages/gateway/test/integration/preflight/preflight-real-db.test.ts": {
       "TS2769": 1
     },
-    "packages/gateway/test/integration/share/share-create-denied.integration.test.ts": {
-      "TS2741": 1
-    },
     "packages/gateway/test/integration/teamvault/two-gateway-invoke.integration.test.ts": {
       "TS6133": 1
     },

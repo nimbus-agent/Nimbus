@@ -19,6 +19,7 @@ import {
   verifyShareFromBytes,
   verifyShareFromInput,
 } from "../share/verify-share.ts";
+import type { ConsentOrigin } from "../util/consent-broker.ts";
 import { safeFetch } from "../util/safe-fetch.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
@@ -26,7 +27,13 @@ import {
   type RpcMethodHandlerMap,
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
+import {
+  OWNER_WRITE_BY_KIND,
+  SHARE_ANSWER_BY_KIND,
+  SHARE_CREATE_BY_KIND,
+} from "./_lib/owner-kinds.ts";
 import { requireNonEmptyStringParam } from "./rpc-params.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
 /** A `ShareRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
 export class ShareRpcError extends Error {
@@ -82,6 +89,8 @@ export interface ShareRpcCtx {
     sink: string,
     preview: unknown,
     redactionSet: readonly string[],
+    /** Where the share goes (shown to the owner), and the connection whose call raised it. */
+    extra: { readonly destination: string | null; readonly origin: ConsentOrigin },
   ) => Promise<boolean>;
   readonly recordAudit: (e: {
     actionType: string;
@@ -90,8 +99,15 @@ export interface ShareRpcCtx {
     timestamp: number;
     sessionId?: string;
   }) => void;
-  /** Owner-side answer to a pending approval → `shareConsent.respond`. Returns true if it matched. */
-  readonly respondApproval: (requestId: string, approved: boolean) => boolean;
+  /**
+   * Owner-side answer to a pending approval → `shareConsent.respondIf`. True only if the request
+   * exists and `mayAnswer` accepts the connection that raised it; otherwise it stays pending.
+   */
+  readonly respondApproval: (
+    requestId: string,
+    approved: boolean,
+    mayAnswer: (origin: ConsentOrigin | undefined) => boolean,
+  ) => boolean;
   readonly httpSink: ShareHttpSinkConfig;
   /**
    * The live connector tool map for recipe replay (Slice 8c). Mesh-backed in production
@@ -107,9 +123,55 @@ export interface ShareRpcCtx {
   readonly deliverToPeer?: (share: ShareFile, peerId: string) => Promise<boolean>;
 }
 
+/** The connection calling a share method: its id and the kind it declared. */
+export interface ShareCaller {
+  readonly clientId: string;
+  readonly kind: ClientKind;
+}
+
+/** What a share handler sees: the assembled context plus the calling connection. */
+export type ShareCallCtx = ShareRpcCtx & { readonly caller: ShareCaller };
+
+/** Refuse a caller whose kind the table does not allow (I27/I63), before anything else runs. */
+function requireKind(allowed: boolean, what: string): void {
+  if (allowed) return;
+  throw new ShareRpcError(
+    -32000,
+    `ERR_SHARE_FORBIDDEN_CLIENT: ${what} is served only to the owner's own surfaces, on a connection that declared its kind`,
+  );
+}
+
+/** Where a share goes, as the owner is shown it: a file path, the http endpoint's host, a peer. */
+function destinationOf(
+  sink: ShareSink,
+  filePath: string | undefined,
+  ctx: ShareRpcCtx,
+): string | null {
+  if (sink.type === "file") return filePath ?? null;
+  if (sink.type === "peer") return sink.peerId;
+  if (ctx.httpSink.url === "") return null;
+  try {
+    return new URL(ctx.httpSink.url).host;
+  } catch {
+    return null;
+  }
+}
+
 /** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ShareRpcError`. */
 function requireString(params: unknown, key: string): string {
   return requireNonEmptyStringParam(params, key, ShareRpcError);
+}
+
+/**
+ * Whether `p` is an absolute path on `platform`, with nothing left to resolve against a working
+ * directory: on Windows a drive letter and a separator, or a UNC path (a rooted `\x` or a
+ * drive-relative `C:x` still depends on the process's current drive or directory).
+ */
+export function isAbsoluteSharePath(p: string, platform: NodeJS.Platform): boolean {
+  if (platform !== "win32") return p.startsWith("/");
+  // A device (`\\.\`) or verbatim (`\\?\`) path could name a pipe or device; only `\\?\X:\` is allowed.
+  if (/^[\\/]{2}[.?][\\/]/.test(p)) return /^\\\\\?\\[A-Za-z]:\\/.test(p);
+  return /^[A-Za-z]:[\\/]/.test(p) || /^[\\/]{2}[^\\/]/.test(p);
 }
 
 /** Parse the caller's `sink` selector into a {@link ShareSink} + (for the file sink) a target path. */
@@ -124,6 +186,10 @@ function parseSink(params: unknown): { sink: ShareSink; filePath?: string } {
   }
   if (type === undefined || type === "file") {
     const path = typeof s["path"] === "string" ? s["path"] : undefined;
+    // Never resolved against the Gateway's own directory: the caller sends an absolute path.
+    if (path !== undefined && !isAbsoluteSharePath(path, process.platform)) {
+      throw new ShareRpcError(-32602, "ERR_INVALID_PARAMS: sink.path must be an absolute path");
+    }
     return { sink: { type: "file" }, ...(path === undefined ? {} : { filePath: path }) };
   }
   // Reject an unrecognized sink rather than silently coercing it to a file write.
@@ -180,9 +246,10 @@ async function runReplayTool(
   }
 }
 
-const HANDLERS: RpcMethodHandlerMap<ShareRpcCtx> = {
+const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
   // CREATE — the I27 outbound-share chokepoint: collect → redact → owner HITL → sign+persist → emit.
   "share.create": async (params, ctx) => {
+    requireKind(SHARE_CREATE_BY_KIND[ctx.caller.kind], "share.create");
     const sessionId = requireString(params, "sessionId");
     const rec = asRecord(params) ?? {};
     const kind: "transcript" | "recipe" = rec["kind"] === "recipe" ? "recipe" : "transcript";
@@ -214,7 +281,10 @@ const HANDLERS: RpcMethodHandlerMap<ShareRpcCtx> = {
       collectSession: () => content,
       buildRecipe: (sid) => buildRecipeFromSession(ctx.db, sid, ctx.now),
       requestApproval: (preview, redactionSet) =>
-        ctx.requestApproval(sessionId, kind, sink.type, preview, redactionSet),
+        ctx.requestApproval(sessionId, kind, sink.type, preview, redactionSet, {
+          destination: destinationOf(sink, filePath, ctx),
+          origin: { clientId: ctx.caller.clientId, kind: ctx.caller.kind },
+        }),
       recordAudit: ctx.recordAudit,
     });
 
@@ -275,7 +345,10 @@ const HANDLERS: RpcMethodHandlerMap<ShareRpcCtx> = {
     throw new ShareRpcError(-32602, "ERR_INVALID_PARAMS: input (url/path) or bytesB64 required");
   },
 
-  "share.prune": (_params, ctx) => ({ removed: pruneExpiredShares(ctx.db, ctx.now()) }),
+  "share.prune": (_params, ctx) => {
+    requireKind(OWNER_WRITE_BY_KIND[ctx.caller.kind], "share.prune");
+    return { removed: pruneExpiredShares(ctx.db, ctx.now()) };
+  },
 
   // REPLAY (Slice 8c) — load + verify a share, then re-run its read-only tool calls locally and diff
   // each step against the shared original. Read-only + LLM-free: the runner executes a tool only when
@@ -321,11 +394,17 @@ const HANDLERS: RpcMethodHandlerMap<ShareRpcCtx> = {
   },
 
   // Owner answers a pending approval — mirrors federation.preflightRespond.
+  // An editor may answer only its own connection's request (owner ruling 2026-12-21); an answer it
+  // may not give reads as `matched: false`, the same as an unknown id.
   "share.approvalRespond": (params, ctx) => {
+    const may = SHARE_ANSWER_BY_KIND[ctx.caller.kind];
+    requireKind(may !== "none", "share.approvalRespond");
     const rec = asRecord(params) ?? {};
+    const self = ctx.caller.clientId;
     const matched = ctx.respondApproval(
       requireString(params, "requestId"),
       rec["approved"] === true,
+      may === "any" ? () => true : (origin) => origin?.clientId === self,
     );
     return { matched };
   },
@@ -334,7 +413,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareRpcCtx> = {
 export function dispatchShareRpc(
   method: string,
   params: unknown,
-  ctx: ShareRpcCtx,
+  ctx: ShareCallCtx,
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod(method, params, ctx, HANDLERS);
 }

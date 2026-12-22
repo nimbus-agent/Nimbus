@@ -50,8 +50,15 @@ import {
   type ProposalEvidence,
   proposalIdFor,
   type ServiceBindings,
-  type Unavailable,
 } from "./proposals.ts";
+import {
+  type ProposalsPreviewOf,
+  type ProposalsResultOf,
+  type RemediateOutcome,
+  splitPreview,
+  type TopProposal,
+  type UndoOutcome,
+} from "./proposals-preview.ts";
 import {
   assertDryRunnable,
   claimRefusal,
@@ -147,42 +154,14 @@ export type DryRunOutcome = {
   readonly label: string;
 };
 
-export type ProposalsResult = {
-  readonly recordId: string;
-  readonly version: number;
-  readonly advisory: boolean;
-  readonly proposals: readonly ProposalView[];
-  readonly unavailable: readonly Unavailable[];
-};
-
-/** What a push carries of its record's top proposal (IC5b): labels and ids only, never the input. */
-export type TopProposal = {
-  readonly recordId: string;
-  readonly id: string;
-  readonly kind: string;
-  readonly toolId: string;
-  readonly reversibility: string;
-  readonly reversibleIf?: string;
-  readonly confidence: number | null;
-  readonly expiresAtMs: number;
-};
-
-export type RemediateOutcome = {
-  readonly proposalId: string;
-  readonly actionId: string;
-  readonly status: "executed" | "denied" | "failed";
-  readonly reason?: string;
-  /** The owner's approval did not come from a person (`--yes`, a script, an old client). */
-  readonly nonHuman: boolean;
-  readonly undoable: boolean;
-};
-
-export type UndoOutcome = {
-  readonly actionId: string;
-  readonly status: "undone" | "denied" | "failed";
-  readonly reason?: string;
-  readonly nonHuman: boolean;
-};
+export type ProposalsResult = ProposalsResultOf<ProposalView>;
+export type ProposalsPreviewResult = ProposalsPreviewOf<ProposalView>;
+export type {
+  DerivedProposalView,
+  RemediateOutcome,
+  TopProposal,
+  UndoOutcome,
+} from "./proposals-preview.ts";
 
 const ACTION_ID_RE = /^act_[0-9a-f]{16}$/;
 
@@ -308,6 +287,19 @@ export function createRemediation(deps: RemediationDeps) {
    */
   function proposals(ref: string, opts: { readonly revive?: boolean } = {}): ProposalsResult {
     return listAndStore(ref, opts.revive !== false);
+  }
+
+  /**
+   * `incident.proposals { store: false }`: derive and list, storing nothing. The stored proposals as they
+   * are (a lapsed `proposed` one reads `expired`) and the derived ones not stored, with the ids storing
+   * them would use; none of those can be remediated until a listing stores it.
+   */
+  function preview(ref: string): ProposalsPreviewResult {
+    const rec = requireRecord(ref);
+    const derived = deriveFor(rec);
+    const split = splitPreview(listProposals(db, rec.recordId).map(view), derived.drafts, now());
+    const head = { recordId: rec.recordId, version: rec.version, advisory: isAdvisory(db) };
+    return { ...head, ...split, unavailable: derived.unavailable };
   }
 
   /**
@@ -699,6 +691,7 @@ export function createRemediation(deps: RemediationDeps) {
 
   return {
     proposals,
+    preview,
     topProposal,
     remediate,
     dryRun,

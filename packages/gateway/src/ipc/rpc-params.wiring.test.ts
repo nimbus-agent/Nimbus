@@ -16,7 +16,7 @@ import {
 import { dispatchIdentityRpc, type IdentityRpcContext, IdentityRpcError } from "./identity-rpc.ts";
 import { dispatchPeopleRpc, PeopleRpcError } from "./people-rpc.ts";
 import { dispatchSessionRpc, SessionRpcError } from "./session-rpc.ts";
-import { dispatchShareRpc, type ShareRpcCtx, ShareRpcError } from "./share-rpc.ts";
+import { dispatchShareRpc, type ShareCallCtx, ShareRpcError } from "./share-rpc.ts";
 import { dispatchToolgenRpc, type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc.ts";
 import { dispatchTribalRpc, type TribalRpcCtx } from "./tribal-rpc.ts";
 
@@ -75,7 +75,7 @@ const REFUSALS: readonly Refusal[] = [
   },
   {
     module: "share-rpc",
-    call: () => dispatchShareRpc("share.get", {}, {} as unknown as ShareRpcCtx),
+    call: () => dispatchShareRpc("share.get", {}, {} as unknown as ShareCallCtx),
     errorClass: ShareRpcError,
     rpcCode: -32602,
     message: "ERR_INVALID_PARAMS: contentHash (non-empty string) required",

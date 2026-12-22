@@ -28,6 +28,7 @@ import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { RunbookError, type Runbooks } from "../runbook/runbook-run.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
+import { proposalsMode } from "./incident-proposals-params.ts";
 import { undoOrLatest } from "./incident-undo.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
@@ -39,7 +40,7 @@ import type { ClientKind } from "./server/client-kind.ts";
  *   incident.assemble { id }                           -> { outcome, record }
  *   incident.timeline { id, version? }                 -> { recordId, version, currentVersion, events, notes }   (IC4)
  *   incident.investigate { id }                        -> { investigation, markdown }                            (IC9a)
- *   incident.proposals { id }                          -> { recordId, version, advisory, proposals, unavailable }  (IC5a)
+ *   incident.proposals { id, revive?, store? }         -> { recordId, version, advisory, proposals, unavailable, derived? }
  *   incident.remediate { id, proposalId }              -> { proposalId, actionId, status, reason?, nonHuman, undoable }  (IC5a)
  *   incident.dryRun { id, proposalId }                 -> { proposalId, toolId, before, prediction, label }  (Phase 17 dry run)
  *   incident.undo { actionId? }                        -> { actionId, status, reason?, nonHuman }  (IC5a; no actionId: the latest undoable one, V106)
@@ -66,8 +67,8 @@ import type { ClientKind } from "./server/client-kind.ts";
  * LAN-forbidden (I5). The renderer (I7) may call exactly five reads: `list`, `get`, `timeline` (IC10a),
  * `proposals` and `findings` (IC10b); `assemble` never. Of the five IC5a methods (`proposals`, `remediate`,
  * `undo`, `advisory`, `advisorySet`), four can START an action or flip the advisory switch and are never
- * renderer-callable (the renderer can already answer a consent prompt); `proposals` is the read, and from a `ui`
- * or `editor` connection it stores new proposals but revives none (only the owner's terminal listing does).
+ * renderer-callable (the renderer can already answer a consent prompt); `proposals` is the read: from `ui` it stores new
+ * proposals but revives none (only the owner's terminal listing does), and `editor` and `store: false` store nothing.
  * `remediate` and `undo` run the stored proposal through the LOCAL owner execute() on THIS connection
  * (`caller.clientId`), human answers only; advisory mode refuses them first.
  */
@@ -607,16 +608,6 @@ function parseStep(method: string, p: Record<string, unknown>): number {
   return raw;
 }
 
-/** `incident.proposals`'s optional `revive`: absent means "as the caller kind allows"; only `false` is accepted. */
-function parseReviveOptOut(p: Record<string, unknown>): boolean {
-  const raw = p["revive"];
-  if (raw === undefined) return true;
-  if (raw !== false) {
-    throw new IncidentRpcError(-32602, "incident.proposals: revive may only be false");
-  }
-  return false;
-}
-
 function parseProposalId(method: string, p: Record<string, unknown>): string {
   const raw = p["proposalId"];
   if (typeof raw !== "string" || raw === "" || raw.length > 64) {
@@ -659,13 +650,14 @@ export async function dispatchIncidentRpc(
     },
     "incident.proposals": async (raw) => {
       requireOwnerReadKind(caller.kind);
-      const p = requireKeys("incident.proposals", raw, ["id", "revive"]);
+      const p = requireKeys("incident.proposals", raw, ["id", "revive", "store"]);
       const id = parseId("incident.proposals", p);
-      // Only the owner's terminal listing revives a denied or expired proposal; the desktop's and the editor's
-      // reads do not, and a terminal caller can opt out with `revive: false` (the CLI's `--dry-run`).
-      const allowsRevive = parseReviveOptOut(p);
-      const revive = caller.kind === "cli" && allowsRevive;
-      return remediationCall(() => remediationOf(ctx).proposals(id, { revive }));
+      const mode = proposalsMode(p, caller.kind); // revive and store; an editor never stores
+      if (typeof mode === "string") throw new IncidentRpcError(-32602, mode);
+      const { revive, store } = mode;
+      return remediationCall(() =>
+        store ? remediationOf(ctx).proposals(id, { revive }) : remediationOf(ctx).preview(id),
+      );
     },
     "incident.remediate": async (raw) => {
       requireOwnerKind(caller.kind);

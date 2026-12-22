@@ -30,4 +30,41 @@ describe("I27 — outbound share gated by share.publish HITL action", () => {
       expect(isReadOnlyToolId(id)).toBe(false);
     }
   });
+
+  // 2026-12-22 (owner ruling 2026-12-21): only the owner's surfaces start and answer a share, and the
+  // editor answers only its own connection's request; the request reaches the connection that raised it.
+  test("share kinds: cli, ui and editor start a share; cli and ui answer any, editor its own", async () => {
+    const { SHARE_CREATE_BY_KIND, SHARE_ANSWER_BY_KIND } = await import(
+      "../ipc/_lib/owner-kinds.ts"
+    );
+    const starters = Object.entries(SHARE_CREATE_BY_KIND).filter(([, ok]) => ok);
+    expect(starters.map(([k]) => k).sort()).toEqual(["cli", "editor", "ui"]);
+    expect(SHARE_ANSWER_BY_KIND).toMatchObject({
+      cli: "any",
+      ui: "any",
+      editor: "own",
+      mcp: "none",
+    });
+  });
+
+  test("the wiring answers only what the answering connection may answer, and denies on disconnect", async () => {
+    const { ShareConsentBroker } = await import("../share/share-consent-broker.ts");
+    const { bindShareConsentSend, shareApprovalDeps } = await import(
+      "../platform/assemble/share-consent-wiring.ts"
+    );
+    const broker = new ShareConsentBroker();
+    const sent: string[] = [];
+    bindShareConsentSend(broker, {
+      notify: (id) => sent.push(`client:${id}`) > 0,
+      notifyKind: (kind) => sent.push(`kind:${kind}`),
+    });
+    const deps = shareApprovalDeps(broker, 60_000);
+    const extra = { destination: null, origin: { clientId: "A", kind: "cli" } };
+    const answer = deps.requestApproval("s", "transcript", "file", {}, [], extra);
+    expect(sent).toEqual(["client:A"]);
+    const id = broker.pendingIds()[0] ?? "";
+    expect(deps.respondApproval(id, true, (o) => o?.clientId === "B")).toBe(false);
+    deps.onClientDisconnected("A");
+    expect(await answer).toBe(false);
+  });
 });
