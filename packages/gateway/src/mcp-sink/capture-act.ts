@@ -3,6 +3,7 @@ import { appendAuditEntry } from "../db/audit-chain.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import { CAPTURE_ROLE_BY_KIND, requireCaptureDecider } from "./capture-client-policy.ts";
 import type { CaptureCaller, CaptureGateDeps } from "./capture-gate.ts";
+import { reportActionQueueChanged } from "./capture-queue-changed.ts";
 import {
   type ActDeps,
   type ActionBasis,
@@ -32,6 +33,7 @@ export type ActGateDeps = Pick<
   | "verifyActionDefinition"
   | "actionDestinationRefusal"
   | "now"
+  | "onActionQueueChanged"
 >;
 
 /** The fixed reason when the destination check itself throws: it cannot be ruled out. */
@@ -325,6 +327,8 @@ export async function acceptAction(
       "ERR_CAPTURE_STATE",
       `capture ${row.id} changed state or expired concurrently`,
     );
+  // The claim is when the proposal leaves the queue: report it now, not after the act.
+  reportActionQueueChanged(deps);
   // 6. Build from the row read in step 3.
   const provenance: ActionProvenance = {
     ...(basis === undefined ? {} : { basis }),
