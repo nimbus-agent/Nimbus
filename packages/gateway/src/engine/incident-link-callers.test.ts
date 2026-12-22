@@ -45,7 +45,14 @@ describe("4.3 the doors never build an action with an incident link", () => {
     "chatops/chatops-boot/router-factory.ts",
   ]) {
     test(`${rel} names no incident link`, () => {
-      expect(read(rel)).not.toMatch(/\bincident\s*:|\.incident\b|incidentLink|IncidentLink/);
+      const link = /\bincident\s*:|\.incident\b|incidentLink|IncidentLink/;
+      expect(read(rel)).not.toMatch(link);
+      // The ChatOps boot is a split module: every module of it is part of that door.
+      if (rel === "chatops/chatops-boot.ts") {
+        const parts = walk(join(SRC, "chatops", "chatops-boot"));
+        expect(parts.length).toBeGreaterThan(0);
+        for (const part of parts) expect(strip(readFileSync(part, "utf8")), part).not.toMatch(link);
+      }
     });
   }
 });
