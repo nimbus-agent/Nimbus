@@ -9,7 +9,6 @@
     "packages/cli/src/commands/explain-format.ts": 763,
     "packages/cli/src/commands/extension-clone.ts": 575,
     "packages/cli/src/commands/extension-publish.ts": 596,
-    "packages/cli/src/commands/security.test.ts": 578,
     "packages/cli/src/mcp/adapter.coverage.test.ts": 1145,
     "packages/cli/src/mcp/adapter.test.ts": 1294,
     "packages/cli/src/mcp/adapter.ts": 571,
