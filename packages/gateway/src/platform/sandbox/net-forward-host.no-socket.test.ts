@@ -214,7 +214,8 @@ describe("a T connection", () => {
     conn.onClose();
     const remote = new FakeRemote();
     release(remote);
-    await waitFor("the remote's close", () => remote.closeCount === 1);
+    await waitFor("the remote's close", () => remote.closeCount > 0);
+    expect(remote.closeCount).toBe(1);
   });
 });
 
@@ -389,6 +390,8 @@ describe("the production socket helpers", () => {
       server?.end();
       remote.close();
       await waitFor("the close", () => closed);
+      expect(seen.join("")).toBe("greeting");
+      expect(Buffer.concat(got).toString()).toBe("ping");
     } finally {
       listener.stop(true);
     }
