@@ -117,16 +117,17 @@ export async function bootGuardContext(
 
 /**
  * The runtime repair: the same single-flight background rebuild as the boot's, with the live context. Does
- * nothing when a rebuild already holds the flag (it repairs the same rows).
+ * nothing and returns false when a rebuild already holds the flag; the request is then made again when that
+ * rebuild releases it (`stale-repair.ts`).
  */
 function repairInBackground(
   db: Database,
   bootCtx: GuardContext,
   tuning: { batchSize?: number; sliceMs?: number },
   log: BootLog | undefined,
-): void {
+): boolean {
   const stop = tryBeginGuardRebuild();
-  if (stop === undefined) return;
+  if (stop === undefined) return false;
   log?.info("guard: fingerprints were marked stale; rebuilding in the background");
   void runRebuild(
     db,
@@ -136,6 +137,7 @@ function repairInBackground(
   )
     .catch((e: unknown) => logFailure(db, e, log))
     .finally(endGuardRebuild);
+  return true;
 }
 
 async function runRebuild(

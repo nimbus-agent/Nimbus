@@ -341,7 +341,7 @@ test("phones that share their last 10 digits but differ get different stand-ins"
     maskForAgent(
       db,
       CTX,
-      // Last 10 digits after 2100 as an epoch time, so the bare number is not read as one (ruling F-4).
+      // None of the four is a machine number (ruling F-4b: a bare 10-digit number is never one).
       ["+44 41 7946 0958", "+1 417 946 0958", "4179460958", "+444179460958"],
       NOW,
     ),
@@ -370,7 +370,7 @@ test("out of date: a phone in parentheses after a word is a phone, not an id", (
 });
 
 // Ruling F-4: numbers a machine wrote are not forced to phone stand-ins while out of date.
-test("out of date: IPv4 quads, decimals, Slack ts and epoch seconds or ms in 2001-2100 stay", () => {
+test("out of date: IPv4 quads, decimals, Slack ts and epoch ms in 2001-2100 stay", () => {
   markGuardStale(db);
   const kept = [
     "192.168.100.200",
@@ -378,16 +378,14 @@ test("out of date: IPv4 quads, decimals, Slack ts and epoch seconds or ms in 200
     "1734876543.123456",
     "thread_ts=1734876543.123456",
     "12345678.9012",
-    "1734876543",
     "at 1734876543210 ms",
-    "1000000000",
     "1000000000000",
-    "4133980799",
+    "4133980799999",
   ];
   expect(maskForAgent(db, CTX, kept, NOW)).toEqual(kept);
   // Outside 2001-2100, or not bare, they are still phones.
   expect(
-    maskForAgent(db, CTX, ["4155550100", "4133980800", "+1734876543", "415.555.0100"], NOW),
+    maskForAgent(db, CTX, ["4155550100", "4133980800000", "+1734876543", "415.555.0100"], NOW),
   ).toEqual([
     "<customer-phone-1>",
     "<customer-phone-2>",
@@ -396,12 +394,22 @@ test("out of date: IPv4 quads, decimals, Slack ts and epoch seconds or ms in 200
   ]);
 });
 
+// Ruling F-4b: a bare 10-digit number is a phone while out of date, even one that reads as epoch seconds.
+test("out of date: a bare 10-digit US number such as 2125550100 is masked", () => {
+  markGuardStale(db);
+  expect(maskForAgent(db, CTX, ["2125550100", "call 2125550100 now", "1734876543"], NOW)).toEqual([
+    "<customer-phone-1>",
+    "call <customer-phone-1> now",
+    "<customer-phone-2>",
+  ]);
+});
+
 test("up to date: a fingerprinted number is masked even when it looks like a machine number", async () => {
   db.query(
     "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('crm:2', 'hubspot', 'contact', '2', 'C', '', ?, 1, 1)",
-  ).run(JSON.stringify({ phone: "1734876543" }));
+  ).run(JSON.stringify({ phone: "1734876543210" }));
   await build();
-  expect(maskForAgent(db, CTX, "1734876543", NOW)).toBe("<customer-phone-1>");
+  expect(maskForAgent(db, CTX, "1734876543210", NOW)).toBe("<customer-phone-1>");
 });
 
 test("nothing to mask: the copy is returned without a second walk", () => {

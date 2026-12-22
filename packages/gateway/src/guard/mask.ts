@@ -57,9 +57,13 @@ function isJoinedBefore(s: string, start: number): boolean {
   return i > 0 && ID_JOINER.test(s.charAt(i - 1));
 }
 
-/** 2001-01-01 and 2101-01-01, UTC, in epoch seconds: the years a bare epoch number is read as a time. */
-const EPOCH_FIRST_S = 978_307_200;
-const EPOCH_END_S = 4_133_980_800;
+/**
+ * 2001-01-01 and 2101-01-01, UTC, in epoch milliseconds: the years a bare 13-digit number is read as a time.
+ * A bare 10-digit epoch-seconds number is not (ruling F-4b): that range holds real US numbers such as
+ * `2125550100`.
+ */
+const EPOCH_FIRST_MS = 978_307_200_000;
+const EPOCH_END_MS = 4_133_980_800_000;
 const NUMERIC_CHAR = /[\d.]/;
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const DECIMAL_RE = /^\d+\.\d+$/;
@@ -78,15 +82,15 @@ function numericToken(s: string, c: Candidate): string {
 
 /**
  * Ruling F-4: a number a machine wrote, never forced to a stand-in while out of date (a fingerprint match
- * still masks it): a dotted IPv4 quad, a `digits.digits` decimal or Slack `ts`, or a bare 10- or 13-digit
- * epoch time (seconds or milliseconds) in the years 2001 to 2100.
+ * still masks it): a dotted IPv4 quad, a `digits.digits` decimal or Slack `ts`, or a bare 13-digit epoch
+ * time in milliseconds in the years 2001 to 2100 (ruling F-4b: never a bare 10-digit one).
  */
 function isMachineNumber(s: string, c: Candidate): boolean {
   const token = numericToken(s, c);
   if (IPV4_RE.test(token) || DECIMAL_RE.test(token)) return true;
-  if (!BARE_DIGITS_RE.test(token) || (token.length !== 10 && token.length !== 13)) return false;
-  const seconds = Number(token) / (token.length === 13 ? 1000 : 1);
-  return seconds >= EPOCH_FIRST_S && seconds < EPOCH_END_S;
+  if (token.length !== 13 || !BARE_DIGITS_RE.test(token)) return false;
+  const ms = Number(token);
+  return ms >= EPOCH_FIRST_MS && ms < EPOCH_END_MS;
 }
 
 /** While out of date: a phone not in an id or a machine number, every email, and a whole-string name. */

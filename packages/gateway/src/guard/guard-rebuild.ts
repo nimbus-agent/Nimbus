@@ -13,6 +13,7 @@ import { type GuardContext, getGuardContext } from "./guard-context.ts";
 import { GUARD_ALGO_VERSION } from "./guard-hash.ts";
 import { noteGuardMetaWrite } from "./guard-meta-generation.ts";
 import type { OwnDomains } from "./own-domains.ts";
+import { noteGuardRebuildReleased } from "./stale-repair.ts";
 
 const DEFAULT_BATCH = 500;
 /** Longest one batch transaction runs before it commits through the last item and yields. */
@@ -56,8 +57,10 @@ export function tryBeginGuardRebuild(): AbortController | undefined {
   return active;
 }
 
+/** Releases the flag, and makes again a stale repair that found it held (N-2). */
 export function endGuardRebuild(): void {
   active = undefined;
+  noteGuardRebuildReleased();
 }
 
 export function isGuardRebuildRunning(): boolean {

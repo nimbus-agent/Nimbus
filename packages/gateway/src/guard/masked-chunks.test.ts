@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import { extractIdentifiers } from "./extract.ts";
+
 import {
   CHUNK_HOLD_HARD_LIMIT,
   CHUNK_HOLD_LIMIT,
   CHUNK_HOLD_TAIL,
+  CHUNK_RECHECK_STEP,
+  type CutSpan,
   flushPoint,
   MaskedChunkStream,
   safeCut,
@@ -82,5 +86,55 @@ describe("flushPoint and safeCut", () => {
     const run = "Aa ".repeat(Math.ceil(CHUNK_HOLD_HARD_LIMIT / 3) + 1);
     expect(flushPoint(run.slice(0, CHUNK_HOLD_LIMIT + 10))).toBe(0);
     expect(flushPoint(run)).toBe(run.length - CHUNK_HOLD_TAIL);
+  });
+});
+
+// N-1: on a long line of chained Title Case names, the cut search must not be quadratic or rerun per token.
+describe("safe-cut cost on chained candidates (N-1)", () => {
+  const run = "Aa ".repeat(Math.ceil(CHUNK_HOLD_HARD_LIMIT / 3) + 1);
+
+  test("safeCut reads each candidate's span O(log n) times, never once per backward move", () => {
+    const cands = extractIdentifiers(run);
+    const n = cands.length;
+    expect(n).toBeGreaterThan(1000);
+    let reads = 0;
+    const counted: CutSpan[] = cands.map(
+      (c) =>
+        new Proxy(c, {
+          get(target, key, receiver) {
+            if (key === "start" || key === "end") reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        }),
+    );
+    // The chained windows move the cut all the way back: the old fixed-point rescan read ~n^2 spans here.
+    expect(safeCut(run, run.length - CHUNK_HOLD_TAIL, counted)).toBe(0);
+    expect(reads).toBeLessThanOrEqual(n * (2 * Math.ceil(Math.log2(n)) + 4));
+  });
+
+  test("a stream searches again only after CHUNK_RECHECK_STEP more characters, not on every token", () => {
+    let searches = 0;
+    const counting: typeof safeCut = (text, at) => {
+      searches++;
+      return safeCut(text, at);
+    };
+    const sent: string[] = [];
+    const stream = new MaskedChunkStream(
+      (t) => sent.push(t),
+      () => false,
+      counting,
+    );
+    const text = run.repeat(3);
+    let tokens = 0;
+    for (let i = 0; i < text.length; i += 3) {
+      stream.push(text.slice(i, i + 3));
+      tokens++;
+    }
+    stream.end();
+    expect(sent.join("")).toBe(text);
+    // One search on reaching the limit, then one per step, per hard-limit cycle (3 cycles here).
+    const perCycle = Math.ceil((CHUNK_HOLD_HARD_LIMIT - CHUNK_HOLD_LIMIT) / CHUNK_RECHECK_STEP) + 2;
+    expect(searches).toBeLessThanOrEqual(4 * perCycle);
+    expect(tokens).toBeGreaterThan(40 * perCycle);
   });
 });
