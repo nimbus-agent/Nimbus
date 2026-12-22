@@ -9,6 +9,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
@@ -344,10 +345,7 @@ export async function runApproveWith(
     await runVerb(c, a, sink);
     return 0;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (json) sink.out(`${JSON.stringify({ error: msg })}\n`);
-    else sink.err(`${stripControl(msg)}\n`);
-    return 1;
+    return reportCallFailure(e, json, sink, stripControl);
   }
 }
 
