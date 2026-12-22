@@ -1686,9 +1686,8 @@ describe("extension.install", () => {
 
   test("an explicit install of the same package installed as a dependency promotes it", async () => {
     const { db, extensionsDir } = setupFreshExtensionDb();
-    const srcRoot = makeExtensionTestDir("nimbus-ext-promote-");
     try {
-      const src = join(srcRoot, "src");
+      const src = join(makeExtensionTestDir("nimbus-ext-promote-"), "src");
       mkdirSync(join(src, "dist"), { recursive: true });
       writeFileSync(
         join(src, "nimbus.extension.json"),
