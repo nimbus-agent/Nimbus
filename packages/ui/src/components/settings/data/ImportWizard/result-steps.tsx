@@ -1,0 +1,99 @@
+import { useNavigate } from "react-router";
+import { WIZARD_BUTTON, WizardActions } from "../wizard-chrome";
+
+export function DoneStep({
+  credentialsRestored,
+  oauthEntriesFlagged,
+  indexRestart,
+}: {
+  readonly credentialsRestored: number;
+  readonly oauthEntriesFlagged: number;
+  readonly indexRestart: "restarting" | "manual" | null;
+}) {
+  return (
+    <>
+      <h2 className="text-xl font-semibold">Restore complete</h2>
+      <p className="text-sm">
+        Restored {credentialsRestored} credential{credentialsRestored === 1 ? "" : "s"}.
+      </p>
+      {oauthEntriesFlagged > 0 && (
+        <p className="text-sm text-[var(--color-warn-fg)]">
+          {oauthEntriesFlagged} OAuth connector{oauthEntriesFlagged === 1 ? "" : "s"} need
+          re-authorization.
+        </p>
+      )}
+      {indexRestart === "restarting" && (
+        <p className="text-sm">The gateway is restarting to load the backup's index.</p>
+      )}
+      {indexRestart === "manual" && (
+        <p className="text-sm text-[var(--color-warn-fg)]">
+          The backup's index loads when the gateway next starts. Quit Nimbus from the tray and open
+          it again (or run <code>nimbus stop</code>, then <code>nimbus start</code>).
+        </p>
+      )}
+      <p className="text-sm text-[var(--color-text-muted)]">Reloading in 3 seconds…</p>
+    </>
+  );
+}
+
+export function RetryableErrorStep({
+  errorCopy,
+  onClose,
+  onRetry,
+}: {
+  readonly errorCopy: string | null;
+  readonly onClose: () => void;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <>
+      <h2 className="text-xl font-semibold">Restore failed</h2>
+      <p className="text-sm">{errorCopy}</p>
+      <WizardActions>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+        <button type="button" onClick={onRetry} className={WIZARD_BUTTON.primary}>
+          Retry
+        </button>
+      </WizardActions>
+    </>
+  );
+}
+
+export function TerminalErrorStep({
+  errorCopy,
+  errorDeepLink,
+  onClose,
+}: {
+  readonly errorCopy: string | null;
+  readonly errorDeepLink: string | null;
+  readonly onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  return (
+    <>
+      <h2 className="text-xl font-semibold">Restore failed</h2>
+      <p className="text-sm">{errorCopy}</p>
+      <WizardActions>
+        <button type="button" onClick={onClose} className={WIZARD_BUTTON.outline}>
+          Close
+        </button>
+        {errorDeepLink !== null && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              // `void`: `navigate` rejects only for an external target (this deep link is an
+              // internal route); route errors go to the router's error boundary instead.
+              void navigate(errorDeepLink);
+            }}
+            className={WIZARD_BUTTON.primary}
+          >
+            Go to Updates
+          </button>
+        )}
+      </WizardActions>
+    </>
+  );
+}
