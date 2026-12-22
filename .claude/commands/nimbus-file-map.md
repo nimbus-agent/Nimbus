@@ -143,6 +143,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/index/chat-read-marker-store.ts` | **The only writer of `chat_read_marker`** (V92, Phase 10 MB4): `setChatReadMarkerRows` behind the scoped `setChatReadMarkers` sync capability, `deleteChatReadMarkersForService` for the two removal paths; readers are `index/slack-unread.ts` (`countUnreadSlackThreads`) and the briefing seam `index/chat-unread-query.ts` (`readUnreadChatThreads`) |
 | `packages/gateway/src/finops/iac-cost-context.ts`, `finops/iac-cost-services.ts`, `connectors/iac-cost-field.ts`, `connectors/lazy-mesh/iac-host-cost.ts` | Phase 8 S5b: the `Cost context` field of a Terraform approval — owner cost history per cloud service, the Terraform-type-to-service table, the append-and-strip helper, the mesh host wrapper |
 | `packages/gateway/src/config/iac-toml.ts`, `connectors/iac-plan-scrub.ts`, `connectors/iac-infracost-parse.ts`, `connectors/iac-infracost-field.ts`, `connectors/lazy-mesh/iac-cost-runner.ts`, `egress/iac-cost-egress.ts`, `platform/assemble/iac-cost-boot.ts` | Phase 8 S5c: the Infracost opt-in — `[iac] cost_estimator`, the plan scrubber, the v0.10 output parser, the `Cost (Infracost)` field, the sandboxed one-shot runner, the `iac_cost` egress appender, the mesh wiring |
+| `packages/gateway/src/config/iac-aws-role.ts`, `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`, `egress/credential-egress.ts`, `scripts/structure-audit/invariants/iac-aws-credential.ts` | Phase 12 Wave 5: temporary AWS credentials for infrastructure runs — `[iac] aws_role_arn` (read once at boot), the STS request and its refusals (I68), the `credential` egress appender, static D54 |
 | `packages/gateway/src/finops/` (`cost-item-contract.ts`, `cost-rollup.ts`, `cost-series.ts`, `cost-retention.ts`), `connectors/{finops-sync-transport,finops-syncables,vantage-sync,vantage-cost-mapping,k8s-cost-sync,k8s-cost-mapping,finops-connector-catalog}.ts`, `connectors/lazy-mesh/{phase3-finops,finops-manifests}.ts`, `embedding/embedding-exclusions.ts`, `config/finops-toml.ts` | FinOps cost data (Phase 10 FO2): the `cost_allocation` row contract, the stable named-series rollup, the pure `readCostSeries` reader, the 400-day retention pass, the Vantage, OpenCost and Kubecost syncables and the types that are never embedded. `finops/` is confined by static D48. |
 | `packages/gateway/src/connectors/flexera-sync.ts`, `connectors/_lib/flexera-token.ts`, `connectors/flexera-credential-probe.ts`, `finops/flexera-lines.ts`, `ipc/connector-rpc-handlers/auth-flexera.ts` | Phase 8 S5a-4b: the Flexera One cost sync (token exchange, currency, top-level billing centres, `costs/aggregated` per month, per-provider writes, with providers the store holds but Flexera no longer reports cleared through `readOwnCostProvidersForMonth`, never the cursor), its probe and its three-key auth |
 | `packages/gateway/src/connectors/ccf-sync.ts`, `finops/carbon-lines.ts`, `finops/carbon-view.ts`, `ipc/cost-carbon-rpc.ts`, `ipc/connector-rpc-handlers/auth-ccf.ts`, `packages/cli/src/commands/cost-carbon.ts` | Phase 8 S5a-1: the Cloud Carbon Footprint connector (`cloud_carbon_footprint`, one Vault key: the API base), its daily sync into quantity-only kgCO2e lines kept out of every cost view by `CARBON_SOURCES`, and `cost.carbon` / `nimbus cost carbon` |
@@ -407,7 +408,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `scripts/structure-audit/lib.ts` | Shared B3 helpers — `REPO_ROOT`, `stripComments`, `countAnyInSource`, `iterateSourceFiles` |
 | `scripts/structure-audit/check-doc-references.ts` | Doc-ref drift audit (broken `[text](path)` and backtick path refs) over CLAUDE/GEMINI + all of `docs/` + the skills; `DOCS_EXCLUDED_PREFIXES` names the few docs that are out and why |
-| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D53 — derive the range from the file, it has read low three times) |
+| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D55 — derive the range from the file, it has read low three times) |
 | `scripts/structure-audit/check-openapi-drift.ts` | OpenAPI drift detector — `v1.yaml` vs `HTTP_ROUTES` |
 | `docs/structure-audit/baseline.md` | Phase 1 baseline reference; per-dimension state + Phase 2 thresholds |
 
@@ -425,6 +426,8 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 
 | File | Purpose |
 |---|---|
+| `packages/gateway/src/honeytoken/{decoy,match,report,service,store}.ts` | Honeytokens (I69): the fake values, the matcher every site calls, the sighting queue, plant/remove/ack, the V121 tables; `honeytoken-boot.ts` runs before the guard's boot, `http-check.ts` wraps the HTTP `fetch`, `plant-file.ts` holds the file rules |
+| `packages/gateway/src/ipc/honeytoken-rpc.ts`, `packages/cli/src/commands/honeytoken.ts` | `honeytoken.*` (proven `cli`/`ui` connections only) and `nimbus honeytoken` |
 | `packages/gateway/src/guard/{extract,guard-hash,guard-salt}.ts` | Candidate extraction, the salted BLAKE3 fingerprint, the Vault salt |
 | `packages/gateway/src/guard/{own-domains,customer-mark}.ts` | Who is the owner; which item is a customer's |
 | `packages/gateway/src/guard/fingerprints.ts` | `refreshItemFingerprints`, `writeItemFingerprints`, the delete helpers, `markGuardStale` |
@@ -526,7 +529,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I67 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I69 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |

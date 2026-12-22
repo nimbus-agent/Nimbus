@@ -40,6 +40,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/index/schema-history.ts", // D24 (schema-history-confined) - the only writer of the schema history
   "packages/gateway/src/finops/cost-line-store.ts", // D24 (cost-line-confined) - the only writer of the cost lines
   "packages/gateway/src/connectors/lazy-mesh/iac-cost-runner.ts", // D22 (iac-cost) - the one caller of the iac_cost appender
+  "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-jit-aws.ts", // D54 - the one source of an iac child's AWS credential (I68)
   "packages/gateway/src/connectors/lazy-mesh/trivy-runner.ts", // D22 (trivy) - the one caller of the Trivy download appender
   "packages/gateway/src/clips/pdf/pdf-fetch.ts", // D22 (clip-fetch) - the one caller of the clip_fetch appender
   "packages/gateway/src/clips/pdf/pdf-extract-runner.ts", // D33(e) - the one spawner of the PDF extraction role

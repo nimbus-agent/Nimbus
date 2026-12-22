@@ -285,10 +285,10 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // `recordToolEgress` its production caller — `toolgen/toolgen-broker.ts`'s brokered-fetch
     // handler, wired onto the spawned tool's stdio protocol by `toolgen-client.ts`'s
     // `spawnGeneratedTool`. Per this file's own rule, never ahead of that landing (I39).
-    // `registry` (NINTH, `per-call`), `iac_cost` (TENTH, `per-run`, Phase 8 S5c) and `clip_fetch`
-    // (ELEVENTH, `per-call`) were each RAISED in the commit that gave their appender its one
+    // `registry` (NINTH, `per-call`), `iac_cost` (TENTH, `per-run`, Phase 8 S5c), `clip_fetch`
+    // (ELEVENTH, `per-call`) and `credential` (TWELFTH, `per-call`) were each RAISED in the commit that gave their appender its one
     // production caller: `registry-fetch.ts` (D22(h)), `connectors/lazy-mesh/iac-cost-runner.ts`
-    // (D22 iac-cost), `clips/pdf/pdf-fetch.ts` (D22 clip-fetch).
+    // (D22 iac-cost), `clips/pdf/pdf-fetch.ts` (D22 clip-fetch), `iac-runner/iac-jit-aws.ts` (D54).
     // `peer`/`session` stay `none` until THEIR appenders land — raising an entry without a landed
     // appender behind it is a review moment, not a test to re-bank. (An earlier version of this
     // comment pointed to an `EgressCompleteness.tier` note removed in #1057.)
@@ -297,6 +297,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
       "browser",
       "chatops",
       "clip_fetch",
+      "credential",
       "http",
       "iac_cost",
       "mcp",

@@ -8,6 +8,7 @@ import {
   ALL_NONE_COVERAGE,
   type CoverageVector,
   parseCoverage,
+  serializeCoverage,
   THIS_BINARY_COVERAGE,
 } from "./egress-coverage.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
@@ -30,6 +31,7 @@ const RICH_COVERAGE: CoverageVector = {
   tool: "per-call",
   iac_cost: "per-call",
   clip_fetch: "per-call",
+  credential: "per-call",
 };
 
 let db: Database;
@@ -47,7 +49,7 @@ describe("boot marker", () => {
     expect(rows[0]?.sourceType).toBe("boot");
     expect(rows[0]?.method).toBe("egress.boot");
     expect(rows[0]?.sourceId).toBe(
-      "browser=per-run;chatops=per-call;clip_fetch=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call",
+      "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call",
     );
     // The marker participates in the chain like any other row.
     expect(verifyEgressChain(db).ok).toBe(true);
@@ -76,6 +78,7 @@ describe("boot marker", () => {
       tool: "per-call", // both non-none
       iac_cost: "per-run", // the covering marker's per-run is weaker than rich's per-call
       clip_fetch: "per-call", // both per-call
+      credential: "per-call",
     });
   });
 
@@ -165,7 +168,7 @@ describe("boot marker", () => {
       timestamp: 500,
       sourceType: "task",
       sourceId:
-        "browser=per-call;chatops=per-call;clip_fetch=none;http=per-call;iac_cost=per-call;mcp=per-call;model=per-call;peer=per-call;registry=per-call;session=per-call;sync=per-call;task=per-call;tool=per-call",
+        "browser=per-call;chatops=per-call;clip_fetch=none;credential=none;http=per-call;iac_cost=per-call;mcp=per-call;model=per-call;peer=per-call;registry=per-call;session=per-call;sync=per-call;task=per-call;tool=per-call",
       destination: "local",
       method: "egress.boot",
       payloadSummary: "{}",
@@ -201,5 +204,11 @@ describe("pre-clip_fetch marker", () => {
     const twelveClass =
       "browser=per-run;chatops=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
     expect(parseCoverage(twelveClass)).toBeNull();
+  });
+
+  test("nor does the 13-class form, written before the credential class", () => {
+    const now = serializeCoverage(THIS_BINARY_COVERAGE);
+    expect(parseCoverage(now)).not.toBeNull();
+    expect(parseCoverage(now.replace("credential=per-call;", ""))).toBeNull();
   });
 });

@@ -59,6 +59,7 @@ export {
 export { checkHandshakeRoleConfinement } from "./invariants/extension-handshake.ts";
 export { checkFreeBusyConfinement } from "./invariants/free-busy.ts";
 export { checkHoneytokenSites } from "./invariants/honeytoken-sites.ts";
+export { checkIacAwsCredentialConfinement } from "./invariants/iac-aws-credential.ts";
 export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {
   checkConnectorSpawnIsHidden,

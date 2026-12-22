@@ -429,7 +429,7 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
 | 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
 | 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind, smaller reads for the editor | ✅ Complete (2026-12-06) |
-| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; self-update, rollback and package-manager distribution) | ✅ Complete (2026-12-13) — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback, the apt/dnf repositories, Homebrew cask and winget package (a Nix flake covers the headless build); OS code signing moved to Phase 12 by owner ruling |
+| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; self-update, rollback and package-manager distribution) | ✅ Complete (2026-12-13) — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback, the apt/dnf repositories, Homebrew cask and winget package (a Nix flake covers the headless build); OS code signing is a separate owner item |
 | 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Deferred until users ask (owner ruling 2026-12-13) |
 | 12 | Security Engineering | In progress (Wave 1 slices 1–6 shipped: normalized findings store, `nimbus security`, sandboxed Trivy scans, GitGuardian secret incidents, scanner triage writes, dependency-bot PR and code-import indexing) |
 | 13 | AI Engineering Loop | Planned |
@@ -996,7 +996,7 @@ nimbus/
 │   ├── README.md             # this file — the repository landing page
 │   ├── architecture.md       # subsystem design, IPC catalogue, schema reference
 │   ├── SECURITY.md           # security model + vulnerability reporting
-│   ├── SECURITY-INVARIANTS.md# I1–I67 rationale + anti-patterns
+│   ├── SECURITY-INVARIANTS.md# I1–I69 rationale + anti-patterns
 │   ├── roadmap.md            # acceptance-criteria-driven roadmap
 │   ├── CHANGELOG.md          # dated delivery log (canonical)
 │   ├── cli-reference.md      # full CLI + nimbus.toml reference
