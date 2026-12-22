@@ -65,7 +65,7 @@ function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): ServerCtx {
     broadcastNotification: () => {},
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
-    getClientKind: () => "unknown",
+    getClientKind: () => "cli",
   };
 }
 
@@ -89,32 +89,35 @@ function makeShareRpcCtx(db: Database, overrides: Partial<ShareRpcCtx> = {}): Sh
 describe("tryDispatchShareRpc", () => {
   test("skips a non-share method", async () => {
     const ctx = makeCtx();
-    expect(await tryDispatchShareRpc(ctx, "engine.ask", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchShareRpc(ctx, "engine.ask", {}, "c1")).toBe(phase4RpcSkipped);
   });
 
   test("skips when shareRpcCtx is not wired", async () => {
     const ctx = makeCtx();
-    expect(await tryDispatchShareRpc(ctx, "share.list", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchShareRpc(ctx, "share.list", {}, "c1")).toBe(phase4RpcSkipped);
   });
 
   test("dispatches share.list (hit path) when the ctx is wired", async () => {
     const db = trackedDb();
     const ctx = makeCtx({ shareRpcCtx: makeShareRpcCtx(db) });
-    expect(await tryDispatchShareRpc(ctx, "share.list", {})).toEqual({ shares: [] });
+    expect(await tryDispatchShareRpc(ctx, "share.list", {}, "c1")).toEqual({ shares: [] });
   });
 
   test("dispatches share.prune (hit path) returning a removed count", async () => {
     const db = trackedDb();
     const ctx = makeCtx({ shareRpcCtx: makeShareRpcCtx(db) });
-    expect(await tryDispatchShareRpc(ctx, "share.prune", {})).toEqual({ removed: 0 });
+    expect(await tryDispatchShareRpc(ctx, "share.prune", {}, "c1")).toEqual({ removed: 0 });
   });
 
   test("share.create with a denied owner approval persists nothing and returns rejected", async () => {
     const db = trackedDb();
     const ctx = makeCtx({ shareRpcCtx: makeShareRpcCtx(db) });
-    const out = (await tryDispatchShareRpc(ctx, "share.create", {
-      sessionId: "s1",
-    })) as Record<string, unknown>;
+    const out = (await tryDispatchShareRpc(
+      ctx,
+      "share.create",
+      { sessionId: "s1" },
+      "c1",
+    )) as Record<string, unknown>;
     expect(out["status"]).toBe("rejected");
     // I27: a denied approval emits nothing — no share record was written.
     expect(db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM share_records").get()?.n).toBe(0);
@@ -126,7 +129,7 @@ describe("tryDispatchShareRpc", () => {
     // share.create without a (non-empty string) sessionId → ShareRpcError(-32602) inside the handler.
     let caught: unknown;
     try {
-      await tryDispatchShareRpc(ctx, "share.create", {});
+      await tryDispatchShareRpc(ctx, "share.create", {}, "c1");
     } catch (e) {
       caught = e;
     }
@@ -136,10 +139,29 @@ describe("tryDispatchShareRpc", () => {
     }
   });
 
+  test("the caller's declared kind gates share.create: an undeclared connection is refused", async () => {
+    const db = trackedDb();
+    const ctx = {
+      ...makeCtx({ shareRpcCtx: makeShareRpcCtx(db) }),
+      getClientKind: () => "unknown" as const,
+    };
+    let caught: unknown;
+    try {
+      await tryDispatchShareRpc(ctx, "share.create", { sessionId: "s1" }, "c1");
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(RpcMethodError);
+    if (caught instanceof RpcMethodError) {
+      expect(caught.rpcCode).toBe(-32000);
+      expect(caught.message).toStartWith("ERR_SHARE_FORBIDDEN_CLIENT");
+    }
+  });
+
   test("an unknown share.* method falls through to skipped", async () => {
     const db = trackedDb();
     const ctx = makeCtx({ shareRpcCtx: makeShareRpcCtx(db) });
-    expect(await tryDispatchShareRpc(ctx, "share.__nope__", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchShareRpc(ctx, "share.__nope__", {}, "c1")).toBe(phase4RpcSkipped);
   });
 });
 

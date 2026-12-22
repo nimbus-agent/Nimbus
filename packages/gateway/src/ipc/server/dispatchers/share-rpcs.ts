@@ -21,12 +21,15 @@ export async function tryDispatchShareRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("share.")) return phase4RpcSkipped;
   const rpc = ctx.options.shareRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
+  // The caller's declared kind decides which share methods it may call (I27/I63).
+  const caller = { clientId, kind: ctx.getClientKind(clientId) };
   try {
-    const out = await dispatchShareRpc(method, params, rpc);
+    const out = await dispatchShareRpc(method, params, { ...rpc, caller });
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof ShareRpcError) throw new RpcMethodError(e.rpcCode, e.message);

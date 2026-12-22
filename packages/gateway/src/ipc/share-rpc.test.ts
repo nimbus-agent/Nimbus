@@ -12,7 +12,7 @@ import { insertReceivedShare } from "../share/share-inbox-store.ts";
 import { ensureShareKeypair } from "../share/share-keypair.ts";
 import { getShareRecord, listShareRecords } from "../share/share-store.ts";
 import { encodeBase64 } from "../util/base64.ts";
-import { dispatchShareRpc, type ShareHttpSinkConfig, type ShareRpcCtx } from "./share-rpc.ts";
+import { dispatchShareRpc, type ShareCallCtx, type ShareHttpSinkConfig } from "./share-rpc.ts";
 
 function fakeVault() {
   const m = new Map<string, string>();
@@ -32,13 +32,12 @@ type CtxOverrides = {
   deliverToPeer?: (share: ShareFile, peerId: string) => Promise<boolean>;
 };
 
-function freshCtx(db: Database, over: CtxOverrides = {}): ShareRpcCtx {
+function freshCtx(db: Database, over: CtxOverrides = {}): ShareCallCtx {
   const audit: { actionType: string; hitlStatus: string }[] = [];
   const vault = fakeVault();
-  for (const [k, v] of Object.entries(over.vaultSeed ?? {})) {
-    void vault.set(k, v);
-  }
-  const ctx: ShareRpcCtx & { audit: typeof audit } = {
+  for (const [k, v] of Object.entries(over.vaultSeed ?? {})) void vault.set(k, v);
+  const ctx: ShareCallCtx & { audit: typeof audit } = {
+    caller: { clientId: "c1", kind: "cli" },
     db,
     vault,
     label: "test-host",
