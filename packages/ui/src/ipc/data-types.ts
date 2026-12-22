@@ -59,3 +59,26 @@ export interface DataDeleteResult {
   readonly preflight: DataDeletePreflight;
   readonly deleted: boolean;
 }
+
+export interface DataExportProgressPayload {
+  readonly stage: string;
+  readonly bytesWritten: number;
+  readonly totalBytes?: number;
+}
+
+export interface DataImportProgressPayload {
+  readonly stage: string;
+  readonly bytesRead: number;
+  readonly totalBytes?: number;
+}
+
+export interface DataImportCompletedPayload {
+  readonly credentialsRestored: number;
+}
+
+export interface DataImportVersionIncompatibleData {
+  readonly kind: "version_incompatible";
+  readonly archiveSchemaVersion: number;
+  readonly currentSchemaVersion: number;
+  readonly relation: "archive_newer" | "archive_older_unsupported";
+}
