@@ -27,6 +27,7 @@ import {
   tryDispatchVoiceRpc,
 } from "./core-rpcs.ts";
 import { tryDispatchDepsRpc } from "./deps-rpcs.ts";
+import { tryDispatchGuardRpc } from "./guard-rpcs.ts";
 import {
   tryDispatchDeploymentRpc,
   tryDispatchIndexRebodyRpc,
@@ -173,6 +174,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchFilesystemRpc,
   tryDispatchPolicyRpc,
   tryDispatchPanicRpc,
+  tryDispatchGuardRpc,
   tryDispatchChatopsRpc,
   tryDispatchTribalRpc,
   tryDispatchShareRpc,

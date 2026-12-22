@@ -17,6 +17,7 @@ export {
   tryDispatchUpdaterRpc,
   tryDispatchVoiceRpc,
 } from "./dispatchers/core-rpcs.ts";
+export { tryDispatchGuardRpc } from "./dispatchers/guard-rpcs.ts";
 export {
   tryDispatchDeploymentRpc,
   tryDispatchIndexRebodyRpc,

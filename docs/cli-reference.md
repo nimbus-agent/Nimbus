@@ -3111,6 +3111,27 @@ unreadable directory skips that root-wide removal (files it re-read are still re
 or a root removed from config, prunes nothing. Nothing reads the `code_import`
 items yet.
 
+### `nimbus guard`
+
+The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about two in five, runs of eight words, so any copied passage of 11 or more words is always caught and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat whose sender is outside your own domains, set by your git email's domain and `[guard] own_domains`, and is not one of your own addresses), never the values. This slice only records; nothing yet blocks or hides anything. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
+
+```bash
+nimbus guard status            # counts only: never a value
+nimbus guard status --json
+nimbus guard rebuild           # re-fingerprint every item and wait for it to finish
+```
+
+`status` prints when the fingerprints were built, how many customer items have fingerprints and the fingerprints per kind (email, phone, name, text), both as of the last completed rebuild, then your own domains and the active reveals. It says `out of date` when they were never built, were marked stale, or a rebuild is still running or was stopped before it finished (its cursor is kept); run `nimbus guard rebuild` unless one is running (a second one is refused while it is). The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are out of date, or were made under another salt or fingerprint version. `nimbus guard rebuild` walks every item again and rewrites each in place, so the old fingerprints stay until each item's new ones replace them; the fingerprints are wiped first only after a salt or fingerprint-version change, when no build ever completed, or when a stopped rebuild left a cursor from another salt or version; if it stops early (cancelled or the gateway stopped), run it again (it starts over) or restart the gateway (it resumes). When Gmail sync learns your address, the mail you sent from it is re-fingerprinted on its own; a later change to a person (a merge, an email learned) changes fingerprints only on `nimbus guard rebuild`.
+
+Configure which domains count as yours in `nimbus.toml`:
+
+```toml
+[guard]
+own_domains = ["acme.io", "acme.dev"]
+```
+
+`own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner on their own domain (a work or custom domain) should set `own_domains`. An owner whose only mailbox is a personal Outlook address (outlook.com, hotmail.com, live.com) cannot name that domain, and slice 1 has no way to name a single own address: their own Outlook mail stays marked as a customer's (over-marking, not a leak). `own_domains = []` names none. An edit applies at the next gateway start; the start does not re-fingerprint the mail already indexed, so run `nimbus guard rebuild` after it.
+
 ### `nimbus panic`
 
 The emergency revoke, for when you think someone copied data off this machine. One gateway operation closes every door Nimbus controls, in a fixed order, and audits each step. It assumes the worst; it does not try to work out what was taken.

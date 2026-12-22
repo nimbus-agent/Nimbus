@@ -35,6 +35,11 @@ export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>
   logger: Logger;
   rateLimiter: ProviderRateLimiter;
   scheduleItemEmbedding?: (itemId: string) => void;
+  /**
+   * Records an address as the owner's own (the customer-data guard's own-domain set). Bound by
+   * `buildServiceContext`; true when the address was new. Absent in contexts that do not index.
+   */
+  recordOwnAddress?: (address: string, source: string) => boolean;
   // Wave 7b:
   /** The sandbox ROOT (`PlatformPaths.sandboxDir`). Despite the name, not a cwd: `wrapServerSpec` derives each spawn's own leaf under it. */
   sandboxCwd: string;

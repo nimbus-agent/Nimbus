@@ -160,6 +160,7 @@ TEAM (multi-machine — optional)
   nimbus identity …         OIDC SSO device-code login and operator bindings
   nimbus scim …             SCIM v2 provisioning
   nimbus policy …           Signed org policy (tighten-only); freeze a possibly stolen anchor
+  nimbus guard status|rebuild   Customer-data guard: fingerprint counts; rebuild them from the index
   nimbus panic [--plan]     Emergency revoke: cut every door, rotate keys; --plan prints the card
   nimbus chatops …          Slack/Teams operator surface
   nimbus tribal …           Tribal-knowledge capture to Notion/Confluence

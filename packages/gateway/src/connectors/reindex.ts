@@ -1,5 +1,6 @@
 import { dbRun, escapeIdentifier } from "../db/write.ts";
 import { SUPPORTED_EMBEDDING_DIMS } from "../embedding/routing.ts";
+import { refreshStoredItemFingerprints } from "../guard/fingerprints.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 
 export type ReindexDepth = "metadata_only" | "summary" | "full";
@@ -69,6 +70,11 @@ export function reindexConnector(input: ReindexInput): ReindexResult {
         input.index.rawDb,
         `UPDATE item SET body = NULL, body_preview = NULL, body_complete = 0 WHERE service = ?`,
         [input.service],
+      );
+      // The body-derived fingerprints go with the bodies (title and metadata still count).
+      refreshStoredItemFingerprints(
+        input.index.rawDb,
+        items.map((i) => i.id),
       );
       for (const item of items) {
         // Read each chunk's OWN vec_rowid + dims before the chunk row is gone.

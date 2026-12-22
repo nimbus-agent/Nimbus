@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { streamJob } from "../lib/stream-job.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { runIndexHealth } from "./index-health-cmd.ts";
 import { runIndexAdd, runIndexRoots } from "./index-roots.ts";
@@ -64,66 +65,6 @@ function parseReembedOptions(args: string[]): ReembedOptions {
   if (limit !== undefined) opts.limit = limit;
   if (batchSize !== undefined) opts.batchSize = batchSize;
   return opts;
-}
-
-/**
- * `LongRunningJobRegistry.start()` (gateway side) can emit a progress/done/error
- * notification before the `index.reembed`/`index.rebody` RPC response even reaches this
- * client — trivially for a zero-`await` `dryRun` path, where the job's `run()` resolves
- * synchronously and the "done" emit can be written to the wire before the RPC response
- * frame is. A notification handler that only matches against an already-known `jobId`
- * silently drops anything that arrives first: progress vanishes, and a dropped `done`/`error`
- * leaves this promise unresolved forever. Buffer events until `jobId` is known, then replay
- * them in arrival order — used by both `streamReembed` and `streamRebody` below.
- */
-function streamJob<TDone extends { jobId: string }>(
-  c: IPCClient,
-  call: { method: string; params: Record<string, unknown> },
-  events: {
-    progressMethod: string;
-    doneMethod: string;
-    errorMethod: string;
-    onProgress: (p: unknown) => void;
-  },
-): Promise<TDone> {
-  return new Promise<TDone>((resolve, reject) => {
-    let jobId: string | undefined;
-    const buffered: Array<{ method: string; payload: unknown }> = [];
-
-    function dispatch(method: string, payload: unknown): void {
-      const p = payload as { jobId: string };
-      if (jobId === undefined || p.jobId !== jobId) return;
-      if (method === events.progressMethod) {
-        events.onProgress(payload);
-      } else if (method === events.doneMethod) {
-        resolve(payload as TDone);
-      } else if (method === events.errorMethod) {
-        reject(new Error(`ERROR: ${(payload as { message: string }).message}`));
-      }
-    }
-
-    function onEvent(method: string, payload: unknown): void {
-      if (jobId === undefined) {
-        buffered.push({ method, payload });
-        return;
-      }
-      dispatch(method, payload);
-    }
-
-    c.onNotification(events.progressMethod, (n: unknown) => onEvent(events.progressMethod, n));
-    c.onNotification(events.doneMethod, (n: unknown) => onEvent(events.doneMethod, n));
-    c.onNotification(events.errorMethod, (n: unknown) => onEvent(events.errorMethod, n));
-
-    c.call<{ jobId: string }>(call.method, call.params)
-      .then((r) => {
-        jobId = r.jobId;
-        const toFlush = buffered.splice(0, buffered.length);
-        for (const { method, payload } of toFlush) {
-          dispatch(method, payload);
-        }
-      })
-      .catch(reject);
-  });
 }
 
 function streamReembed(

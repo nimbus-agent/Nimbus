@@ -26,6 +26,7 @@ import { makeInMemoryVault } from "../../test/helpers/in-memory-vault.ts";
 import type { ChatopsAgentInvokerDeps } from "../agent-runs/agent-chatops-invoke.ts";
 import * as realAgentChatopsInvoke from "../agent-runs/agent-chatops-invoke.ts";
 import { loadOrCreateFederationIdentity } from "../federation/federation-identity.ts";
+import { setGuardContext } from "../guard/guard-context.ts";
 import type { PlatformPaths } from "./paths.ts";
 import type { PlatformServices } from "./types.ts";
 
@@ -142,6 +143,8 @@ describe("FIX 1 (boot-level): the ChatOps agent invoker carries the real federat
       expect(deps?.selfIdentity).toBeDefined();
       expect(deps?.selfIdentity).toEqual(identity);
     } finally {
+      // The boot sets the process-wide guard context and shutdown never clears it (I4).
+      setGuardContext(undefined);
       if (services !== null) {
         try {
           services.disposeSidecars?.();

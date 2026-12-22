@@ -1,5 +1,6 @@
 import { dbRun } from "../db/write.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
+import { deleteGuardRowsForItems } from "../guard/fingerprints.ts";
 import {
   eraseIncidentDataForService,
   previewIncidentErasure,
@@ -117,6 +118,12 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
     // Before the item delete: the findings are found through the service's item rows.
     deleteSecurityFindingsForService(input.index.rawDb, input.service);
     deleteDepsWatchMarkersForService(input.index.rawDb, input.service);
+    const itemIds = (
+      input.index.rawDb.query("SELECT id FROM item WHERE service = ?").all(input.service) as {
+        id: string;
+      }[]
+    ).map((r) => r.id);
+    deleteGuardRowsForItems(input.index.rawDb, itemIds);
     dbRun(input.index.rawDb, `DELETE FROM item WHERE service = ?`, [input.service]);
     // An owner erasure: the service's item-history change log goes with it (Phase 10 IC1).
     deleteItemHistoryForService(input.index.rawDb, input.service);

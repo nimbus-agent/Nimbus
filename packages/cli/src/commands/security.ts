@@ -227,7 +227,7 @@ function streamScan(
     // The gateway runs the scan synchronously inside `security.scan`, so its progress and its
     // `scanDone` reach the wire BEFORE the response that names the job. An event seen before
     // `jobId` is known is held and replayed once it is: dropping it would leave this promise
-    // unresolved forever (the race `index-cmd.ts`'s `streamJob` documents for its own jobs).
+    // unresolved forever (the race `lib/stream-job.ts`'s `streamJob` documents for its own jobs).
     const early: Array<() => void> = [];
     const whenJobKnown = (handle: () => void): void => {
       if (jobId === undefined) early.push(handle);
