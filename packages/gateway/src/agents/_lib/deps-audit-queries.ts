@@ -8,8 +8,8 @@
  */
 
 import type { Database } from "bun:sqlite";
-
 import { repoUrnForRoot } from "../../ownership/ownership-store.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
 import { removedDependencies } from "./deps-audit-removed.ts";
 import type { DepsCapped } from "./deps-queries.ts";
 import { DEPS_TEXT_CAPS } from "./deps-types.ts";
@@ -68,23 +68,12 @@ export interface DepsAuditLocalReaders {
 const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
-function parseObject(raw: string): Record<string, unknown> | null {
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function toDependency(row: {
   readonly id: string;
   readonly metadata: string;
   readonly synced_at: number;
 }): DepsLocalDependency | null {
-  const meta = parseObject(row.metadata);
+  const meta = parseJsonObject(row.metadata);
   if (meta === null) return null;
   // lane-census: scope=dependency service=filesystem
   const root = str(meta["repoRoot"]);
