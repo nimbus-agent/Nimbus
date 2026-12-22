@@ -259,13 +259,10 @@ describe("I51 — liveness and baseline evidence is inert", () => {
     const install = prod.find((f) => f.rel === "extensions/registry/install-from-registry.ts");
     const fetchBody = install?.code.slice(
       install.code.indexOf("export async function fetchVerifiedRegistryPackage("),
-      install.code.indexOf(
-        "\nexport ",
-        install.code.indexOf("export async function fetchVerifiedRegistryPackage(") + 1,
-      ),
+      install.code.indexOf("export async function installFromRegistry("),
     );
     expect(fetchBody).toBeDefined();
-    expect(fetchBody).not.toContain("readRegistryLiveness");
+    expect(fetchBody).not.toMatch(/\breadRegistryLiveness\b|\bwithLivenessEvidence\(/);
   });
 
   test("source pins: the offline provenance re-check is evidence only (OR-PROV-2), at the install door only", async () => {
@@ -297,7 +294,7 @@ describe("I51 — liveness and baseline evidence is inert", () => {
       "ipc/automation-rpc/extension-read.ts",
     ]);
     // The install door is the one caller of the module that reads and records that evidence.
-    only(/["']\.\/install-evidence\.ts["']/, ["extensions/registry/install-from-registry.ts"]);
+    only(/\/install-evidence\.ts["']/, ["extensions/registry/install-from-registry.ts"]);
     only(/\brecordInstalledProvenance\s*\(/, [
       "extensions/registry/installed-provenance.ts",
       "extensions/registry/install-evidence.ts",
@@ -320,12 +317,11 @@ describe("I51 — liveness and baseline evidence is inert", () => {
     const install = prod.find((f) => f.rel === "extensions/registry/install-from-registry.ts");
     const fetchBody = install?.code.slice(
       install.code.indexOf("export async function fetchVerifiedRegistryPackage("),
-      install.code.indexOf(
-        "\nexport ",
-        install.code.indexOf("export async function fetchVerifiedRegistryPackage(") + 1,
-      ),
+      install.code.indexOf("export async function installFromRegistry("),
     );
     expect(fetchBody).toBeDefined();
-    expect(fetchBody).not.toMatch(/readProvenanceRecheck|registry\.provenance/);
+    expect(fetchBody).not.toMatch(
+      /readProvenanceRecheck|\bwithProvenanceRecheck\(|registry\.provenance/,
+    );
   });
 });
