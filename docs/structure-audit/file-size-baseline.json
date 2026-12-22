@@ -115,7 +115,6 @@
     "packages/gateway/src/packs/pack-install.ts": 572,
     "packages/gateway/src/platform/assemble-sync-registrations.ts": 501,
     "packages/gateway/src/platform/assemble.ts": 1909,
-    "packages/gateway/src/platform/sandbox/seccomp-filter.ts": 740,
     "packages/gateway/src/preflight/deploy-risk.ts": 501,
     "packages/gateway/src/statuspage/statuspage-model.ts": 544,
     "packages/gateway/src/sync/scheduler.ts": 1023,
