@@ -148,8 +148,13 @@ export function createIpcServer(
     let sent = 0;
     for (const [clientId, session] of sessions) {
       if (clientKinds.get(clientId) !== kind) continue;
-      session.writeNotification({ jsonrpc: "2.0", method, params });
-      sent += 1;
+      // One dying socket must not stop the send to the rest of that kind.
+      try {
+        session.writeNotification({ jsonrpc: "2.0", method, params });
+        sent += 1;
+      } catch {
+        // that connection is going away; its close handler cleans up
+      }
     }
     return sent;
   }

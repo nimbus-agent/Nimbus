@@ -3723,6 +3723,7 @@ yields no capture tool rather than a guessed one.
 | `approvals.list` / `approvals.get` | `cli` or `ui` connection | the owner's queue of waiting action proposals (escaped, oldest first) and one proposal's verbatim input (Phase 28 AD2; not renderer-exposed) |
 | `approvals.approve` | `cli` or `ui` connection | approve one proposal in one step through `acceptCapture`: the executor's prompt reaches this connection, `human` answers only (Phase 28 AD2) |
 | `approvals.decline` | `cli` or `ui` connection | reject a waiting action proposal |
+| `approvals.changed` (notification) | sent to every `cli`, `ui` and `editor` connection (`APPROVAL_READ_BY_KIND`), never broadcast | `{ pending, nextExpiresAt }` — how many action proposals wait and when the earliest lapses (`null` when none), after an action is queued, declined, or claimed by an approval (before its act runs). A count and a timestamp only; `approvals.list` stays the source of truth, and nothing is sent when a proposal merely lapses, so a reader re-reads at `nextExpiresAt` (`platform/assemble/approvals-changed-wiring.ts`, `mcp-sink/capture-queue-changed.ts`; 2026-12-22) |
 
 **Config.** `[mcp_sink]`: `enabled` (false), `kinds`, `max_per_hour` (30, 1..1000),
 `max_pending` (100, 1..10000); PR 3 added `action_ttl_hours` and `action_max_pending` (see the act door). Out-of-range values and unknown kinds refuse at load, naming the key
