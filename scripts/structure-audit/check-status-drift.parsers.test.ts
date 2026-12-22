@@ -22,7 +22,7 @@ function repo(files: Record<string, string>): string {
 }
 
 describe("auditAllowlistSize", () => {
-  const RS = "packages/ui/src-tauri/src/gateway_bridge.rs";
+  const RS = "packages/ui/src-tauri/src/gateway_bridge_tests.rs";
   const SEC = "docs/SECURITY-INVARIANTS.md";
   const SKILL = ".claude/commands/nimbus-tauri-allowlist.md";
   const asserted = "assert_eq!(ALLOWED_METHODS.len(), 5);";

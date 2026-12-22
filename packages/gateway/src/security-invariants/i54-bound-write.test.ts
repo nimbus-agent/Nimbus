@@ -6,7 +6,12 @@ import {
   RULE_ANCHORS,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles, readSplitModule } from "../../test/helpers/security-invariants.ts";
+import {
+  read,
+  readDirFiles,
+  readSplitModule,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 import {
   SYNTH_PREPARE_IDS,
   SYNTH_REPLY,
@@ -135,7 +140,7 @@ describe("I54 — a bound connector write is dispatched only with the values its
     expect(() =>
       checkLanMethodAllowed("iac.driftCheck", { peerId: "p", writeAllowed: true }),
     ).toThrow(/not callable over LAN/);
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     const list = rust.slice(rust.indexOf("pub const ALLOWED_METHODS"), rust.indexOf("];"));
     expect([...list.matchAll(/"(iac\.[A-Za-z]+)"/g)].map((m) => m[1])).toEqual(["iac.driftLatest"]);
     expect(rust).toContain(

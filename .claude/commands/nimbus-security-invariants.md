@@ -57,7 +57,7 @@ When auditing, confirm the startup call site exists and that the per-extension h
 
 ## ALLOWED_METHODS Invariant
 
-The Rust bridge in `packages/ui/src-tauri/src/gateway_bridge.rs` maintains a **compile-time `ALLOWED_METHODS: &[&str]` array**. A `cargo test allowlist_exact_size` assertion verifies the count.
+The Rust bridge in `packages/ui/src-tauri/src/gateway_bridge.rs` maintains a **compile-time `ALLOWED_METHODS: &[&str]` array**. A `cargo test allowlist_exact_size` assertion (`gateway_bridge_tests.rs`) verifies the count.
 
 When adding new IPC methods accessible from the UI:
 

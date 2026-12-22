@@ -8,7 +8,7 @@ import { read, readAll } from "./repo-files.ts";
  */
 export function auditAllowlistSize(repoRoot: string): string[] {
   const sources = readAll(repoRoot, [
-    "packages/ui/src-tauri/src/gateway_bridge.rs",
+    "packages/ui/src-tauri/src/gateway_bridge_tests.rs",
     "docs/SECURITY-INVARIANTS.md",
   ]);
   if (sources === undefined) return [];
@@ -20,7 +20,7 @@ export function auditAllowlistSize(repoRoot: string): string[] {
   for (const m of sec.matchAll(/(\d+),?\s*the current `allowlist_exact_size`/gi)) {
     if (m[1] !== asserted) {
       errors.push(
-        `docs/SECURITY-INVARIANTS.md: "the current allowlist_exact_size" is ${m[1]} — gateway_bridge.rs asserts ${asserted}`,
+        `docs/SECURITY-INVARIANTS.md: "the current allowlist_exact_size" is ${m[1]} — gateway_bridge_tests.rs asserts ${asserted}`,
       );
     }
   }
@@ -61,7 +61,7 @@ function auditAllowlistSkill(repoRoot: string, asserted: string): string[] {
     for (const m of hits) {
       if (m[1] !== asserted) {
         errors.push(
-          `${TAURI_ALLOWLIST_SKILL}: ${label} says ${m[1]} — gateway_bridge.rs asserts ${asserted}`,
+          `${TAURI_ALLOWLIST_SKILL}: ${label} says ${m[1]} — gateway_bridge_tests.rs asserts ${asserted}`,
         );
       }
     }

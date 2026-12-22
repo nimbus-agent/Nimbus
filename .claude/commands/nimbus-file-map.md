@@ -351,15 +351,15 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/ui/src-tauri/src/lib.rs` | Tauri app entry — plugins, tray init, global shortcut, macOS accessory mode |
 | `packages/ui/src-tauri/capabilities/default.json` | Tauri capability set — windows, permissions |
 | `packages/ui/src-tauri/tauri.conf.json` | CSP + window config (invariant `I8`) |
-| `packages/ui/src/ipc/client.ts` | `NimbusIpcClient`, `createIpcClient()`, `parseError()`; credential redaction |
-| `packages/ui/src/ipc/types.ts` | Shared IPC types |
+| `packages/ui/src/ipc/client.ts` + `client/` | `createIpcClient()`; the type (`client-types.ts`), `parseError()` (`replies.ts`) and the methods by area (`*-methods.ts`). Credential redaction: `ipc/redact.ts` |
+| `packages/ui/src/ipc/types.ts` | Shared IPC types; it re-exports the per-area `ipc/*-types.ts` files and `ipc/errors.ts` |
 | `packages/ui/src/store/index.ts` | `useNimbusStore` — Zustand v5 + `persist`; 11 slices |
 | `packages/ui/src/store/partialize.ts` | `persistPartialize` — 5-key whitelist + 5-key forbidden deep-scrub |
 | `packages/ui/src/providers/GatewayConnectionProvider.tsx` | `onConnectionState` mirror + first-run routing |
 | `packages/ui/src/App.tsx` | `createBrowserRouter` — all UI routes |
 | `packages/ui/src/pages/` | Route-level pages: `QuickQuery`, `Onboarding`, `Dashboard`, `HitlPopup`, `Settings/*` |
 | `packages/ui/src/components/hitl/HitlPopupPage.tsx` | Head-of-queue consent dialog → `consent.respond` |
-| `packages/ui/src/components/hitl/StructuredPreview.tsx` | XSS-safe recursive preview of `consent.request` details |
+| `packages/ui/src/components/hitl/StructuredPreview.tsx`, `ConnectorWritePreview.tsx` (each with its folder) | XSS-safe preview of `consent.request` details; the preview of a connector write |
 | `packages/ui/src/hooks/useIpcQuery.ts` | Typed polling hook (pauses on hidden / disconnected) |
 | `packages/ui/src/hooks/useIpcSubscription.ts` | Typed Tauri event listener hook |
 | `packages/ui/src/hooks/useConfirm.tsx` | Inline confirm dialog hook with typed-name confirmation |

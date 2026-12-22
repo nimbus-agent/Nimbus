@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { ownerGatesOf, read, readDirConcat } from "../../test/helpers/security-invariants.ts";
+import {
+  ownerGatesOf,
+  read,
+  readDirConcat,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 
 describe("I57 (b) - an engine-proposed action reaches dispatch only as the local owner's own action (Phase 10 IC5a)", () => {
   const CATALOGUE_CALLERS = [
@@ -128,7 +133,7 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
   });
 
   test("6: remediate and undo, and the whole advisory surface, are not renderer-callable (I7) and the namespace is LAN-forbidden (I5)", async () => {
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     // `proposals` is the read the desktop gains at IC10b (pinned by the IC10a/IC10b I7 test); the four that
     // START an action or flip the switch stay off.
     for (const m of ["remediate", "dryRun", "undo", "advisory", "advisorySet"]) {
@@ -380,7 +385,7 @@ describe("I57 (c) - a runbook parameter interpolates only typed record fields, a
   });
 
   test("6: the three methods are not renderer-callable (I7), the namespace is LAN-forbidden (I5), and each handler checks the owner kind first", async () => {
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     for (const m of ["runbooks", "runbookRun", "runbookDone"]) {
       expect(rust, m).not.toContain(`"incident.${m}"`);
     }

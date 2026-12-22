@@ -140,13 +140,19 @@ describe("ConnectorWritePreview: the gateway's diff (D1c)", () => {
   });
 
   it("never uses dangerouslySetInnerHTML", async () => {
-    const { readFileSync } = await import("node:fs");
+    const { readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
-    const src = readFileSync(
-      join(__dirname, "../../../src/components/hitl/ConnectorWritePreview.tsx"),
-      "utf8",
-    );
-    expect(src).not.toContain("dangerouslySetInnerHTML");
+    const hitl = join(__dirname, "../../../src/components/hitl");
+    const parts = readdirSync(join(hitl, "ConnectorWritePreview"));
+    expect(parts).toContain("DiffView.tsx");
+    for (const file of [
+      "ConnectorWritePreview.tsx",
+      "payload-read.ts",
+      ...parts.map((f) => join("ConnectorWritePreview", f)),
+    ]) {
+      const src = readFileSync(join(hitl, file), "utf8");
+      expect(src, file).not.toContain("dangerouslySetInnerHTML");
+    }
   });
 });
 

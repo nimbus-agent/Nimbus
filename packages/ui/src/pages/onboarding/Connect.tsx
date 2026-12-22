@@ -9,7 +9,7 @@ import {
 } from "../../onboarding/connect-suggestions";
 import { useNimbusStore } from "../../store";
 import type { AuthStatus } from "../../store/slices/onboarding";
-import { buttonStyle, cardStyle, plainError, StepLabel } from "./onboarding-ui";
+import { buttonStyle, cardStyle, plainError, StepFooter, StepLabel } from "./onboarding-ui";
 
 const STATUS_COLOR: Record<AuthStatus, string> = {
   connected: "var(--color-ok)",
@@ -129,14 +129,9 @@ export function Connect(): ReactNode {
           {error}
         </p>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 32, gap: 8 }}>
-        <button
-          type="button"
-          onClick={() => navigate(chosenPackId === null ? "/onboarding/role" : "/onboarding/pack")}
-          style={buttonStyle("outline")}
-        >
-          ← Back
-        </button>
+      <StepFooter
+        onBack={() => navigate(chosenPackId === null ? "/onboarding/role" : "/onboarding/pack")}
+      >
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" onClick={next} style={buttonStyle("ghost")}>
             Skip for now
@@ -160,7 +155,7 @@ export function Connect(): ReactNode {
             Continue →
           </button>
         </div>
-      </div>
+      </StepFooter>
     </div>
   );
 }

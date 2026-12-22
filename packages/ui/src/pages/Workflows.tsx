@@ -1,4 +1,6 @@
 import { Fragment, useState } from "react";
+import { FormDialog } from "../components/chrome/FormDialog";
+import { ListTable } from "../components/chrome/ListTable";
 import { RunWithParamsDialog } from "../components/workflows/RunWithParamsDialog";
 import { WorkflowRunHistoryDrawer } from "../components/workflows/WorkflowRunHistoryDrawer";
 import { useIpcQuery } from "../hooks/useIpcQuery";
@@ -156,60 +158,43 @@ function SaveWorkflowDialog({ initial, onClose, onSaved }: Readonly<SaveDialogPr
   }
 
   return (
-    <dialog
-      open
-      aria-label="Save workflow"
-      className="fixed inset-0 z-50 m-0 max-w-none max-h-none w-full h-full p-0 border-0 flex items-center justify-center bg-black/50"
+    <FormDialog
+      label="Save workflow"
+      title={initial ? "Edit Workflow" : "New Workflow"}
+      widthClass="max-w-lg"
+      error={error}
+      submitDisabled={submitting || name.trim() === ""}
+      submitText={submitting ? "Saving…" : "Save"}
+      onSubmit={handleSubmit}
+      onClose={onClose}
     >
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white dark:bg-neutral-800 rounded-lg shadow-xl p-6 w-full max-w-lg flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
-      >
-        <h2 className="text-lg font-semibold">{initial ? "Edit Workflow" : "New Workflow"}</h2>
+      <label className="flex flex-col gap-1 text-sm">
+        <span>Name</span>
+        <input
+          aria-label="Workflow name"
+          className="border rounded px-2 py-1"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          readOnly={!!initial}
+        />
+      </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span>Name</span>
-          <input
-            aria-label="Workflow name"
-            className="border rounded px-2 py-1"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            readOnly={!!initial}
-          />
-        </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span>Description (optional)</span>
+        <input
+          aria-label="Workflow description"
+          className="border rounded px-2 py-1"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span>Description (optional)</span>
-          <input
-            aria-label="Workflow description"
-            className="border rounded px-2 py-1"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-
-        <div className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Steps</span>
-          <StepListEditor steps={steps} onChange={setSteps} />
-        </div>
-
-        {error && <p className="text-red-600 text-sm">{error}</p>}
-
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="px-3 py-1 rounded border">
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting || name.trim() === ""}
-            className="px-3 py-1 rounded bg-blue-600 text-white disabled:opacity-50"
-          >
-            {submitting ? "Saving…" : "Save"}
-          </button>
-        </div>
-      </form>
-    </dialog>
+      <div className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Steps</span>
+        <StepListEditor steps={steps} onChange={setSteps} />
+      </div>
+    </FormDialog>
   );
 }
 
@@ -350,45 +335,34 @@ export function Workflows() {
         </div>
       </div>
 
-      {isLoading && <p className="text-neutral-500 text-sm">Loading…</p>}
-      {error && <p className="text-red-600 text-sm">{error}</p>}
-
-      {data && (
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b text-sm text-neutral-500">
-              <th className="py-2 px-3">Name</th>
-              <th className="py-2 px-3">Description</th>
-              <th className="py-2 px-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.workflows.map((w) => (
-              <Fragment key={w.id}>
-                <WorkflowRow
-                  workflow={w}
-                  dryRun={dryRun}
-                  disabled={offline || actionInFlight !== null}
-                  onRun={handleRun}
-                  onEdit={(wf) => setShowSave(wf)}
-                  onDelete={handleDelete}
-                  onToggleHistory={(name) =>
-                    setOpenHistoryForName(openHistoryForName === name ? null : name)
-                  }
-                  onRunWithParams={(wf) => setParamsDialogFor(wf)}
-                />
-                {openHistoryForName === w.name && (
-                  <WorkflowRunHistoryDrawer
-                    workflowName={w.name}
-                    onClose={() => setOpenHistoryForName(null)}
-                    colSpan={3}
-                  />
-                )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <ListTable
+        isLoading={isLoading}
+        error={error}
+        headers={["Name", "Description", "Actions"]}
+        rows={data?.workflows.map((w) => (
+          <Fragment key={w.id}>
+            <WorkflowRow
+              workflow={w}
+              dryRun={dryRun}
+              disabled={offline || actionInFlight !== null}
+              onRun={handleRun}
+              onEdit={(wf) => setShowSave(wf)}
+              onDelete={handleDelete}
+              onToggleHistory={(name) =>
+                setOpenHistoryForName(openHistoryForName === name ? null : name)
+              }
+              onRunWithParams={(wf) => setParamsDialogFor(wf)}
+            />
+            {openHistoryForName === w.name && (
+              <WorkflowRunHistoryDrawer
+                workflowName={w.name}
+                onClose={() => setOpenHistoryForName(null)}
+                colSpan={3}
+              />
+            )}
+          </Fragment>
+        ))}
+      />
 
       {showSave !== null && (
         <SaveWorkflowDialog

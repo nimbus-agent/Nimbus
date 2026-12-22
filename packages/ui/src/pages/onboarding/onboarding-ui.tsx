@@ -69,3 +69,21 @@ export function plainError(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e);
   return raw.replace(/^ERR_[A-Z_]+:\s*/, "");
 }
+
+/** The foot of an onboarding step: back on the left, what moves on to the right. */
+export function StepFooter({
+  onBack,
+  children,
+}: {
+  readonly onBack: () => void;
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 32, gap: 8 }}>
+      <button type="button" onClick={onBack} style={buttonStyle("outline")}>
+        ← Back
+      </button>
+      {children}
+    </div>
+  );
+}

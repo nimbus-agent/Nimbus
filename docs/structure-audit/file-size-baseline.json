@@ -38,11 +38,6 @@
     "packages/gateway/test/integration/platform/sandbox/user-mcp-write-grant.integration.test.ts": 728,
     "packages/gateway/test/integration/standup-queries.test.ts": 764,
     "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": 2006,
-    "packages/gateway/test/unit/connectors/slack-sync.test.ts": 901,
-    "packages/ui/src-tauri/src/gateway_bridge.rs": 1112,
-    "packages/ui/src/components/hitl/ConnectorWritePreview.tsx": 588,
-    "packages/ui/src/components/hitl/StructuredPreview.tsx": 807,
-    "packages/ui/src/ipc/types.ts": 768,
-    "packages/ui/src/pages/Watchers.tsx": 518
+    "packages/gateway/test/unit/connectors/slack-sync.test.ts": 901
   }
 }
