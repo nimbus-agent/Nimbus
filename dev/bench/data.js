@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797920938418,
+  "lastUpdate": 1797921675786,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1e26967b4278ddd4f77ed5ee21e99b8f8d147aea",
-          "message": "feat(extensions): observe an extension's network on Linux, and nimbus extension audit (#1872)\n\nPhase 9.5 project 6, PR 6b-1 of the quality layer, spec § 10. An\ninstalled extension's sandboxed child is now observed while it runs, and\n`nimbus extension audit [<id>] [--json]` shows what was seen. In this\nPR, Linux records which declared hosts the child connected to and which\nnames it looked up and was refused. Windows and macOS record run\ncoverage only; their evidence is PR 6b-2, and warnings are 6b-3. Spike\n6a, draft #1869, chose the design and passed on both of those OSes.\n\n## How it works\n\n- **The observer is the `__nimbus-sandbox` wrapper.** That process\nalready sits outside the inner sandbox and owns the child, so a call\nthat can hang never runs in the gateway.\n- On Linux it consumes the forwarder's two seams, `onConnectionClosed`\nand `onRefusedName`, which were wired to nothing until now. Enforcement\nand the refusal log are unchanged.\n- It writes one JSON window file per minute into `<data\ndir>/extension-observations`, mode 0700 and in no grant. File 0 is\nwritten once the child has started, so a spawn that fails counts no run.\nEach file is published atomically: a unique temp file, then a rename.\n- `networkObserved` is set only when the child really ran behind the\nforwarder. The Linux no-helper fallback, which gives the child the whole\nnetwork, observes nothing and the report says so.\n- **The channel never reaches the child.** Two wrapper-only env keys\nname the file prefix and the extension and version label. They enter\nonly the outer spec, through a new fourth argument of\n`wrapServerSpecInCwd` that accepts exactly those two keys. The child's\nenv stays exactly `extensionProcessEnv(deps.credentialEnv)`, and the\nwrapper strips both keys on every OS. The I43 source pin and the I43 row\nchanged in the same commit.\n- **The gateway ingests at boot and every 60 s.**\n- Each file is parsed strictly: exact keys and ranges, the label, the\nname's seq and service id against the body, and a read through one\n`O_NOFOLLOW` descriptor.\n- Each `(run, seq)` is applied once, in the same IMMEDIATE transaction\nas the rows, and the file is deleted only after the commit.\n- A bad file is rejected and deleted; a read error leaves the file for\nthe next pass.\n- Removing an extension deletes its rows in all three tables and its\npending files.\n- **Schema V81** adds `extension_network_observation`,\n`extension_observation_coverage` and `extension_observation_applied`.\n\n## Bounds\n\n- 256 entries per window file, and at most 64 KiB. Entries that do not\nfit count in `dropped`, and a full window evicts refused entries before\nused ones.\n- 1440 files per run. The report then says observation stopped after one\nday in at least one run.\n- 512 rows per extension and version.\n- Rows age out 90 days after they were last seen.\n- Names come from the child. They are sanitised before keying and again\nat every display, in text and in `--json`.\n\n## The report\n\n- `extension.audit` is read-only, refused over LAN, and not in the\ndesktop allowlist; the Rust bridge has a negative assert for it.\n- The text gives:\n  - the runs and days observed on this machine;\n  - the declared hosts, normalised the forwarder's way;\n- for each host: `used` with a connection count, `not seen`, or\n`refused` with a lookup count.\n- A `refused` line can be a declared host, for example when the wildcard\npool is full, so it never says \"undeclared\".\n- Every report ends with \"At least these. Short connections can be\nmissed, and \"not seen\" does not mean not used.\" and \"File access is not\nobserved.\"\n- When nothing was observed, the line depends on the OS:\n\n| OS and situation | Line |\n|---|---|\n| Windows or macOS | `Network   not observed on this OS yet` |\n| Linux, nothing declared | `Network   declared nothing` |\n| Linux, hosts declared but the run had no forwarder | `Network not\nobserved: this run had no network filter (no sandbox helper)` |\n\n## Verification\n\n- **Linux e2e,\n`packages/gateway/test/e2e/extension-observation.e2e.test.ts`:**\n- It runs a real gateway, the built helper and bwrap. A fixture\nextension declares `api.github.com:443`, fetches it once and looks up\n`undeclared.invalid`.\n  - Through `extension.audit` it asserts:\n    - `used api.github.com:443`;\n    - `refused undeclared.invalid`;\n    - one observed Linux run;\n    - a 0700 directory;\n    - that the real child saw neither observation key.\n- In CI, an unreachable host fails the test instead of skipping it. The\nCI E2E leg now builds the helper and sets\n`NIMBUS_REQUIRE_SANDBOX_HELPER=1`. That leg lifts AppArmor's\nunprivileged-userns restriction, as the existing sandbox jobs do.\n- **Unit tests for every new module.** Red-proofs, each made by\nreverting its fix:\n  - the exit order: open relays are reported before the final file;\n  - `markObserved`;\n  - the 256-entry cap;\n  - `(run, seq)` idempotency;\n  - the label and seq checks;\n  - the hostile-name paths;\n  - the child-env strip;\n  - the I43 pins.\n- **Runs, on Windows and in Docker `oven/bun:1.4` with the helper\nbuilt:**\n- Docker: 12323 pass. The one failure is the `linux-forwarder-network`\nunix-socket test, which has failed before and passes on a rerun.\n- Windows: the extension, IPC, platform, index, security-invariant and\nCLI tests give 11403 pass. Two failed: the known `tui` Yoga error, and a\ntrust-store test that timed out under load. It passes alone, and this\nbranch does not touch it.\n- `typecheck`, `typecheck:tests` (0 new), biome, `audit:invariants`,\n`audit:doc-refs`, `audit:status-drift` and `preflight:fast` all pass.\n  - No changed function is newly over cognitive complexity 15.\n- **Reviews:** Antigravity reviewed the plan and all 9 findings were\napplied. Each of the five tasks had a task review, and a final\nwhole-branch review found three honesty defects in the report, all fixed\nhere: a port-less declared host read as not seen, a Linux run with\nnothing observed said \"not observed on this OS yet\", and a failed spawn\ncounted as a run.\n\n## Not covered here\n\n- Windows and macOS network evidence, PR 6b-2.\n- Warnings in doctor, the extension list and OS notifications, PR 6b-3.\n- Narrower grants and I52, PR 7.\n- The report's declared list comes from the current run grant. During an\nupdate that is still waiting for approval, that can be the previous\nversion's grant.\n- Nothing here feeds the Quality Score or changes enforcement.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus extension audit [<id>] [--json]` to compare installed\nextensions’ declared network destinations with locally observed activity\nand report run coverage.\n* Linux can report used and refused destinations when network forwarding\nwas active. Windows and macOS report run coverage without network\ndetails.\n* Audit data is local, retained for a limited time, and does not affect\nextension permissions or network rules. Audit access is unavailable over\nLAN.\n* **Documentation**\n* Added guidance on audit reports, platform coverage, output options,\nand observation limits.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-03T11:02:14Z",
-          "tree_id": "9486380996b6575fa7068b40b36aef31fb49da10",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1e26967b4278ddd4f77ed5ee21e99b8f8d147aea"
-        },
-        "date": 1793704217605,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 227.85716330000014,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 228.8978244000031,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 168.44881280000118,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12f95c0e6d724e88f229bc12eaf0917a4736ff37",
+          "message": "feat(gateway): approvals.changed, so a reader need not poll the queue (#2490)\n\n## What\n\nThis adds an `approvals.changed` notification, from the VS Code\nextension's roadmap ask \"an event when a proposal enters or leaves the\napprovals queue, so the editor need not read it every minute\".\n\n- **Payload:** `{ pending, nextExpiresAt }`, which is how many action\nproposals wait and when the earliest lapses (`null` when none). Nothing\nrequest-derived, the same rule as the existing `onActionProposed` toast.\n- **Who gets it:** every `cli`, `ui` and `editor` connection, the kinds\n`APPROVAL_READ_BY_KIND` lets read the queue, read from that table. It\ngoes out per kind through `notifyKind` and is never broadcast, so `mcp`\nand undeclared connections learn nothing.\n- **When:**\n  - an action is queued;\n  - an action is declined;\n- an approval **claims** an action (`claimAction`). That happens before\nthe consent prompt and the act, because the claim is when the proposal\nleaves the queue.\n- Revoke and purge never touch a proposed action, so they send nothing.\n- **Lapses:** nothing is sent when a proposal merely lapses. There is no\ntimer sweep, which is why `nextExpiresAt` is in the payload: a reader\nre-reads then.\n- **One snapshot:** `CaptureStore.pendingActionsSnapshot` returns the\ncount and `MIN(expires_at)` from one query, read at a fresh `now()`, so\na submit's own awaits cannot report a proposal that has already lapsed.\n- **Wiring:** `platform/assemble/approvals-changed-wiring.ts` now holds\nboth queue hooks, the existing toast and this event, and binds the IPC\nserver once it exists. `assemble.ts` got shorter.\n- **`notifyClientsOfKind`:** each session is isolated, so one dying\nsocket no longer stops the send to the rest of its kind.\n- **Desktop:** the bridge ignores an unknown notification\n(`bridge_notifications.rs`, `_ => {}`).\n\n## Design review\n\nAntigravity reviewed the design. Its findings changed:\n- where the accept hook fires (in `acceptAction` at the claim);\n- the two dropped hooks (revoke and purge);\n- the single-query snapshot and the fresh `now`;\n- the per-session isolation;\n- the D32(c)-safe imports;\n- the late-bound IPC;\n- the invariant text, now backed by a real-socket test.\n\n## Tests\n\n- `mcp-sink/capture-queue-changed.test.ts`:\n  - the snapshot;\n- submit, decline and approval, including that the event is seen inside\n`execute`, i.e. before the act;\n  - that a proposal lapsing during a submit's await is not counted;\n- that a throwing hook never fails the submit, the decline or the\napproval.\n- `platform/assemble/approvals-changed-wiring.ipc.test.ts`:\n- over the real IPC server, `cli`, `ui` and `editor` receive it and\n`mcp` and an undeclared socket do not;\n  - a throwing kind does not stop the others;\n  - the toast keeps its fixed text;\n  - the event waits for `bindIpc`.\n- Local runs: gateway `src/mcp-sink src/platform src/security-invariants\nsrc/ipc` gave 8,679 pass. Typecheck, lint, `audit:file-size` (baseline\nlowered for `assemble.ts`) and `audit:status-drift` are clean.\n\n## Docs\n\nThe architecture IPC table gets a row, and `SECURITY-INVARIANTS.md` §\nI63 gets the approving rule's notification sentence.\n\n## Follow-ups\n\n- `@nimbus-dev/client` `subscribeApprovalsChanged`.\n- The extension then re-reads on the event and at `nextExpiresAt`, and\nslows its poll.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T06:33:01Z",
+          "tree_id": "41b4365339f129715a672237a1b50db0c4ec84c1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/12f95c0e6d724e88f229bc12eaf0917a4736ff37"
+        },
+        "date": 1797921669073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 222.53593040000268,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 224.15327425000103,
             "unit": "ms"
           }
         ]
