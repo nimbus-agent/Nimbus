@@ -85,14 +85,14 @@
       "host": "imap.mail.me.com",
       "kind": "declared at spawn",
       "reason": "On a non-443 port, so ensureAppleMcp adds it as imap.mail.me.com:993.",
-      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts"
+      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns/spawn-time-hosts.ts"
     },
     {
       "connector": "apple",
       "host": "smtp.mail.me.com",
       "kind": "declared at spawn",
       "reason": "On a non-443 port, so ensureAppleMcp adds it as smtp.mail.me.com:587.",
-      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts"
+      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns/spawn-time-hosts.ts"
     },
     {
       "connector": "datadog",

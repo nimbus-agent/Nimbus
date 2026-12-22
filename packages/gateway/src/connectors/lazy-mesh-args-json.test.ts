@@ -105,7 +105,11 @@ describe("LazyConnectorMesh — args_json failure (S8-F9)", () => {
 describe("LazyConnectorMesh — UUID ids (S8-F8)", () => {
   test("source has no Date.now() in MCPClient id literals", () => {
     const dir = join(import.meta.dir, "lazy-mesh");
-    const files = readdirSync(dir).filter((f) => f.endsWith(".ts"));
+    // Recursive: the spawners, which write these ids, live in folders under lazy-mesh.
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) =>
+      f.endsWith(".ts"),
+    );
+    expect(files.filter((f) => /^connector-spawns[\\/]/.test(f)).length).toBeGreaterThan(0);
     const src = files.map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
     expect(/id:\s*`[^`]*\$\{Date\.now\(\)\}/.test(src)).toBe(false);
     expect(/id:\s*['"][^'"]*Date\.now\(\)/.test(src)).toBe(false);

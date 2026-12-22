@@ -7,6 +7,7 @@
 // a resource, and Recommender has no way back to ACTIVE (`gcp-cost-reversibility.ts`). The budget
 // create has no reader (nothing exists yet to read) and is never offered to the model
 // (`model-offerable.ts`). Kept out of `cloud-infra.ts`; spread into the one row table by `index.ts`.
+import { confirmedCostRow } from "./confirmed-cost-row.ts";
 import {
   gcpBudgetReadArgs,
   gcpRecommendationReadArgs,
@@ -20,23 +21,8 @@ import {
   row,
   textField,
   withBefore,
-  withConfirm,
   withPreview,
 } from "./types.ts";
-
-/** A Wave 4 GCP budget row: a preview, a reader when the budget already exists, and a typed confirm. */
-function budgetRow(
-  toolId: string,
-  actionType: string,
-  preview: ConnectorWritePreviewTemplate,
-  confirm: string,
-  before?: BeforeStateReader,
-): ConnectorWriteRow {
-  const previewed = withPreview(row(toolId, actionType, "mesh", 4), preview);
-  return withConfirm(before === undefined ? previewed : withBefore(previewed, before), {
-    template: confirm,
-  });
-}
 
 /** A Wave 3 mark row: a preview and the recommendation's reader, showing the state it moves to. */
 function markRow(
@@ -71,7 +57,7 @@ const UNCHANGED = "(not set: unchanged)";
 const METADATA = textField("stateMetadata", "Stored with the state", "(not set)");
 
 export const GCP_COST_ROWS: readonly ConnectorWriteRow[] = [
-  budgetRow(
+  confirmedCostRow(
     "gcp_budget_create",
     "gcp.budget.create",
     {
@@ -90,7 +76,7 @@ export const GCP_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create budget {displayName}",
   ),
-  budgetRow(
+  confirmedCostRow(
     "gcp_budget_update",
     "gcp.budget.update",
     {
@@ -115,7 +101,7 @@ export const GCP_COST_ROWS: readonly ConnectorWriteRow[] = [
     "update budget {budget}",
     { ...BUDGET_READER, argKeys: ["budget", "displayName", "amount"] },
   ),
-  budgetRow(
+  confirmedCostRow(
     "gcp_budget_delete",
     "gcp.budget.delete",
     {

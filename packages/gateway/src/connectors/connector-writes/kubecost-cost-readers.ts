@@ -60,11 +60,13 @@ export function actionsText(actions: readonly unknown[] | undefined): string | u
   return actions
     .map((a) => {
       const at = stringAt(a, ["percentage"]);
-      return `at ${at === undefined ? "(unknown)" : `${at}%`}: ${[
+      const threshold = at === undefined ? "(unknown)" : `${at}%`;
+      const recipients = [
         counted(stringAt(a, ["emailCount"]), "email"),
         counted(stringAt(a, ["slackWebhookCount"]), "Slack webhook"),
         counted(stringAt(a, ["msTeamsWebhookCount"]), "Teams webhook"),
-      ].join(", ")}`;
+      ].join(", ");
+      return `at ${threshold}: ${recipients}`;
     })
     .join("; ");
 }

@@ -90,7 +90,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
     // This used to be a four-file loop asserting `expect(src).toMatch(/wrapServerSpec\s*\(/)` —
     // one TOKEN, anywhere in the file. Two things were wrong with it.
     //
-    // Granularity: `connector-spawns.ts` funnels 26 MCPClient spawns through a single `wrap`
+    // Granularity: a spawner file funnels several MCPClient spawns through a single `wrap`
     // helper, so its `wrapServerSpec(` token survives ANY per-site removal. Dropping the wrapper
     // from one connector left the file matching, the static D10 rule matching (it short-circuited
     // per file too), and that connector's spawner test green — none of the 15 affected spawner

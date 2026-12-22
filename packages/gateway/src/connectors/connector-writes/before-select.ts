@@ -171,3 +171,14 @@ export function codePointLength(s: string): number {
   for (const _ of s) n++;
   return n;
 }
+
+/** An epoch in milliseconds as an ISO time; a string as is; anything else `undefined`. */
+export function timeAt(v: unknown, path: readonly string[]): string | undefined {
+  const s = stringAt(v, path);
+  if (s === undefined) return undefined;
+  if (/^\d{12,14}$/.test(s)) {
+    // At most 14 digits is far below the Date range limit, so the time is always valid.
+    return new Date(Number(s)).toISOString();
+  }
+  return s;
+}

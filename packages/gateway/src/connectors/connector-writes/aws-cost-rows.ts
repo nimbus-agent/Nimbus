@@ -6,6 +6,7 @@
 // nothing and reaches cost data only from AWS's next refresh). The three creates have no reader
 // (nothing exists yet to read) and are never offered to the model (`model-offerable.ts`). Kept out
 // of `cloud-infra.ts`; spread into the one row table by `index.ts`.
+
 import {
   AWS_TAG_GUARD,
   awsBudgetReadArgs,
@@ -16,30 +17,15 @@ import {
   selectAwsBudget,
   selectAwsTagStatuses,
 } from "./aws-cost-readers.ts";
+import { confirmedCostRow } from "./confirmed-cost-row.ts";
 import {
   type BeforeStateReader,
-  type ConnectorWritePreviewTemplate,
   type ConnectorWriteRow,
   row,
   textField,
   withBefore,
-  withConfirm,
   withPreview,
 } from "./types.ts";
-
-/** A Wave 4 AWS cost row: a preview, a reader when the target already exists, and a typed confirm. */
-function costRow(
-  toolId: string,
-  actionType: string,
-  preview: ConnectorWritePreviewTemplate,
-  confirm: string,
-  before?: BeforeStateReader,
-): ConnectorWriteRow {
-  const previewed = withPreview(row(toolId, actionType, "mesh", 4), preview);
-  return withConfirm(before === undefined ? previewed : withBefore(previewed, before), {
-    template: confirm,
-  });
-}
 
 const BUDGET_READER: Omit<BeforeStateReader, "argKeys"> = {
   tool: "aws_budget_get",
@@ -66,7 +52,7 @@ const THRESHOLD_UNSET =
   "(not set: unchanged if neither threshold part is given, else removed: a new threshold replaces the old one whole)";
 
 export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
-  costRow(
+  confirmedCostRow(
     "aws_budget_create",
     "aws.budget.create",
     {
@@ -81,7 +67,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create budget {name}",
   ),
-  costRow(
+  confirmedCostRow(
     "aws_budget_update",
     "aws.budget.update",
     {
@@ -95,7 +81,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     "update budget {name}",
     { ...BUDGET_READER, argKeys: ["name", "amount", "timeUnit"] },
   ),
-  costRow(
+  confirmedCostRow(
     "aws_budget_delete",
     "aws.budget.delete",
     {
@@ -106,7 +92,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     "delete budget {name}",
     { ...BUDGET_READER, argKeys: ["name"] },
   ),
-  costRow(
+  confirmedCostRow(
     "aws_cost_anomaly_monitor_create",
     "aws.cost.anomaly_monitor.create",
     {
@@ -120,7 +106,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create monitor {name}",
   ),
-  costRow(
+  confirmedCostRow(
     "aws_cost_anomaly_monitor_update",
     "aws.cost.anomaly_monitor.update",
     {
@@ -131,7 +117,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     "rename monitor {monitorArn}",
     { ...MONITOR_READER, argKeys: ["monitorArn", "name"] },
   ),
-  costRow(
+  confirmedCostRow(
     "aws_cost_anomaly_monitor_delete",
     "aws.cost.anomaly_monitor.delete",
     {
@@ -142,7 +128,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     "delete monitor {monitorArn}",
     { ...MONITOR_READER, argKeys: ["monitorArn"] },
   ),
-  costRow(
+  confirmedCostRow(
     "aws_cost_anomaly_subscription_create",
     "aws.cost.anomaly_subscription.create",
     {
@@ -162,7 +148,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "subscribe {name}",
   ),
-  costRow(
+  confirmedCostRow(
     "aws_cost_anomaly_subscription_update",
     "aws.cost.anomaly_subscription.update",
     {
@@ -181,7 +167,7 @@ export const AWS_COST_ROWS: readonly ConnectorWriteRow[] = [
     "update subscription {subscriptionArn}",
     { ...SUBSCRIPTION_READER, argKeys: ["subscriptionArn", "name", "frequency"] },
   ),
-  costRow(
+  confirmedCostRow(
     "aws_cost_anomaly_subscription_delete",
     "aws.cost.anomaly_subscription.delete",
     {
