@@ -33,7 +33,7 @@ export const AGENTS_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "disclosed",
     reads: 1,
     reason:
-      "Only the GitHub connector writes merge_commit_sha, so selectChangeForDeployment is empty on GitLab/Bitbucket; agents/oncall.ts runtimeGaps discloses it as a missing_connector gap ('A deployment is matched to its change by merge commit, which only the GitHub connector records').",
+      "Only the GitHub connector writes merge_commit_sha, so selectChangeForDeployment is empty on GitLab/Bitbucket; agents/oncall/gaps.ts runtimeGaps discloses it as a missing_connector gap ('A deployment is matched to its change by merge commit, which only the GitHub connector records').",
   },
   {
     file: "packages/gateway/src/agents/changelog-queries.ts",
