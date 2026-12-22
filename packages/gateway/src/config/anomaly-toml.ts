@@ -3,7 +3,7 @@ import {
   type SectionFallbackSink,
   sectionFallbackSink,
 } from "./layered-config.ts";
-import { forEachKeyValueInSection, parseBool, parseIntDec } from "./toml-primitives.ts";
+import { forEachKeyValueInSection, intInRange, parseBool } from "./toml-primitives.ts";
 
 /**
  * `[watcher.anomaly]` - the owner's notice of an unusual sync (Phase 10 carried item). DEFAULT OFF:
@@ -32,23 +32,6 @@ export const DEFAULT_ANOMALY_CONFIG: NimbusAnomalyToml = Object.freeze({
 
 type Draft = { -readonly [K in keyof NimbusAnomalyToml]: NimbusAnomalyToml[K] };
 
-/** An integer key in `min..max`, else `fallback` (reported). */
-function intInRange(
-  raw: string,
-  min: number,
-  max: number,
-  label: string,
-  fallback: number,
-  report: (msg: string) => void,
-): number {
-  const n = parseIntDec(raw);
-  if (n !== undefined && n >= min && n <= max) return n;
-  report(
-    `[watcher.anomaly].${label} must be an integer ${String(min)}..${String(max)} (got: ${raw}); using ${String(fallback)}`,
-  );
-  return fallback;
-}
-
 function applyKey(out: Draft, key: string, valRaw: string, report: (msg: string) => void): void {
   switch (key) {
     case "notify": {
@@ -64,7 +47,7 @@ function applyKey(out: Draft, key: string, valRaw: string, report: (msg: string)
         valRaw,
         ANOMALY_INTERVAL_MIN,
         ANOMALY_INTERVAL_MAX,
-        key,
+        `[watcher.anomaly].${key}`,
         DEFAULT_ANOMALY_CONFIG.minIntervalMinutes,
         report,
       );
@@ -74,7 +57,7 @@ function applyKey(out: Draft, key: string, valRaw: string, report: (msg: string)
         valRaw,
         ANOMALY_SCORE_MIN,
         ANOMALY_SCORE_MAX,
-        key,
+        `[watcher.anomaly].${key}`,
         DEFAULT_ANOMALY_CONFIG.minScore,
         report,
       );

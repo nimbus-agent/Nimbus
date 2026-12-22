@@ -22,8 +22,8 @@ saw. The security core is one function, `standingRuleStep`, called from one plac
 
 ## Workflow steps (SA2) — `automation/`
 
-A saved workflow (`workflow-store.ts`, V9) holds `run` (model prompt), `query` and `write` steps (`workflow-steps.ts`, types
-`RunWorkflowStep | QueryWorkflowStep | WriteWorkflowStep`). A `query` is a closed declared form (`declared-query.ts`: service, type, bound
+A saved workflow (`workflow-store.ts`, V9) holds `run` (model prompt), `query` and `write` steps (parsed by `workflow-steps.ts`; types
+`RunWorkflowStep | QueryWorkflowStep | WriteWorkflowStep` in `workflow-steps/types.ts`). A `query` is a closed declared form (`declared-query.ts`: service, type, bound
 predicates, plain select column, required limit <= `QUERY_LIMIT_MAX` 500) run as one bound SELECT over the local index. A `write` names ONE
 wave 2 or 3 connector write and takes each input as a constant or an id an earlier query selected, never a `run` step's output. Validated at
 `workflow.save` and again at every run. A workflow with no `run` step needs no model. Every write goes through

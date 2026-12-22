@@ -7,6 +7,7 @@ import {
   grepRepo,
   read,
   readAssembleFamily,
+  readDirFiles,
   SRC_ROOT,
 } from "../../test/helpers/security-invariants.ts";
 
@@ -208,7 +209,15 @@ describe("I23 (d)-(g) — the ChatOps watcher notice has a construction-bound de
   });
 
   test("(h) only the watcher-notice dispatcher is built with the pinned resolver", async () => {
-    const src = stripComments(await read("packages/gateway/src/chatops/chatops-boot.ts"));
+    // The boot is a split module: the count and the "no other dispatcher" check read it whole.
+    const parts = await readDirFiles("packages/gateway/src/chatops/chatops-boot");
+    expect(parts.length).toBeGreaterThan(0);
+    const src = stripComments(
+      [
+        await read("packages/gateway/src/chatops/chatops-boot.ts"),
+        ...parts.map((f) => f.contents),
+      ].join("\n"),
+    );
     expect(src.match(/pinnedChannelFor/g)?.length).toBe(2);
     const at = src.indexOf("const watcherNoticeDispatcher = new ReplyDispatcher({");
     expect(at).toBeGreaterThan(0);

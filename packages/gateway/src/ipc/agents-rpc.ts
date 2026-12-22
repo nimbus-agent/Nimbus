@@ -209,11 +209,11 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // builds a dossier on every indexed person, nightly, unattended", which no current consent surface
   // covers. No sweep enumerator returns person-shaped subjects, and this stays deferred for that reason.
   "agents.negotiate": "deferred",
-  // Phase 8 S6: a pure read, but a fleet digest needs an extractor and `fleet-digest-extractors.ts`
-  // is at its file-size cap; deferred until that file is split.
+  // Phase 8 S6: a pure read, but a fleet digest needs an extractor in `fleet-digest-extractors/` and
+  // none is written; deferred until one is.
   "agents.excellence": "deferred",
-  // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor and
-  // `fleet-digest-extractors.ts` is at its file-size cap; deferred until that file is split.
+  // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor in
+  // `fleet-digest-extractors/` and none is written; deferred until one is.
   "agents.security": "deferred",
   // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
   // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.
