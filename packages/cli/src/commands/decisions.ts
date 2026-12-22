@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { awaitBackgroundPass } from "../lib/await-background-pass.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { parseDurationToMs } from "../lib/parse-duration.ts";
 import { flagValue, runAgentBriefCli } from "./_agent-brief-cli.ts";
@@ -160,50 +161,6 @@ export function renderPassOutcome(s: DecisionsPassSummaryLike): string {
 }
 
 /**
- * Mirrors `glossary.ts`'s `awaitPass`. Unlike glossary's `runNow`, decisions'
- * `DecisionRunOptions` carries no `onProgress` hook (see `ipc/decisions-rpc.ts`),
- * so `decisions.passProgress` never fires — there is nothing to relay, and this
- * helper does not listen for it.
- */
-function awaitPass(client: IPCClient, method: string): Promise<DecisionsPassSummaryLike> {
-  return new Promise((resolve, reject) => {
-    const onDone = (n: unknown): void => {
-      settleResolve(n as DecisionsPassSummaryLike);
-    };
-    const onError = (n: unknown): void => {
-      settleReject(new Error((n as { message: string }).message));
-    };
-    // Same rationale as glossary's `awaitPass`: a pass legitimately runs
-    // minutes with no timeout, so a gateway that dies mid-pass must be
-    // detected explicitly rather than hanging forever.
-    const onClose = (err: Error): void => {
-      settleReject(new Error(`gateway connection closed during the pass: ${err.message}`));
-    };
-
-    const teardown = (): void => {
-      client.offNotification("decisions.passDone", onDone);
-      client.offNotification("decisions.passError", onError);
-      client.offClose(onClose);
-    };
-    function settleResolve(v: DecisionsPassSummaryLike): void {
-      teardown();
-      resolve(v);
-    }
-    function settleReject(e: Error): void {
-      teardown();
-      reject(e);
-    }
-
-    client.onNotification("decisions.passDone", onDone);
-    client.onNotification("decisions.passError", onError);
-    client.onClose(onClose);
-    client.call<{ jobId: string }>(method, {}).catch((err: unknown) => {
-      settleReject(err instanceof Error ? err : new Error(String(err)));
-    });
-  });
-}
-
-/**
  * Testability seam mirroring `GlossaryCommandDeps`: every real caller
  * (`registry.ts`) is unaffected, and tests can drive `runDecisionsCommand`
  * end-to-end with a fake `runAgentBriefCli` and no `mock.module`.
@@ -246,7 +203,11 @@ export async function runDecisionsCommand(
     ...(runsPass
       ? {
           beforeCall: async (client: IPCClient) => {
-            const summary = await awaitPass(client, passMethod);
+            const summary = await awaitBackgroundPass<DecisionsPassSummaryLike>(
+              client,
+              "decisions",
+              passMethod,
+            );
             // stderr, not stdout: `--json` promises stdout carries JSON only,
             // and this human-readable summary must not land on the same
             // stream as the machine-readable findings that follow it.
