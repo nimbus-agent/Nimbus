@@ -26,7 +26,7 @@ export type WatcherConditionKind = {
    * the service the event is ABOUT: every PagerDuty incident in the index has
    * `item.service = 'pagerduty'`, so `filter.service` can only ever scope a
    * watcher to a whole connector. The affected service lives one hop away, on
-   * the graph entity `graph/graph-populator.ts`'s `syncTimelineEventGraph`
+   * the graph entity `syncTimelineEventGraph` (`graph/graph-populator/incident-sync.ts`)
    * writes for `incident` and `deployment` items: `metadata.affectedService`,
    * resolved through `[metrics.dora.<id>]` / `[ci.service.<id>]` to a config
    * service id (falling back to the item's own `metadata.service`). That is

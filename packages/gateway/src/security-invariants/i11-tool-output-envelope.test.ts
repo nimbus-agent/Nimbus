@@ -6,9 +6,16 @@ import {
 } from "@mastra/core/schema";
 import { createTool } from "@mastra/core/tools";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { read, readDirConcat } from "../../test/helpers/security-invariants.ts";
 import type { LazyMeshToolMap } from "../connectors/lazy-mesh/tool-map.ts";
 import { buildUserMcpAgentTools } from "../engine/user-mcp-agent-tools.ts";
+
+/** `engine/agent.ts` with the modules under `engine/agent/`, comments stripped. */
+async function agentWithModules(): Promise<string> {
+  const modules = await readDirConcat("packages/gateway/src/engine/agent");
+  expect(modules).not.toBe("");
+  return stripComments(`${await read("packages/gateway/src/engine/agent.ts")}\n${modules}`);
+}
 
 describe("I11 — Tool-result envelope on the LLM-facing path", () => {
   test("wrapToolOutput is exported from tool-output-envelope.ts", async () => {
@@ -60,7 +67,7 @@ describe("I11 — Tool-result envelope on the LLM-facing path", () => {
   test("oncall_now (MB3) reaches the model only through wrapToolForLlm: registered wrapped in agent.ts, never wrapped bare, and the tool file does not wrap itself", async () => {
     const agent = stripComments(await read("packages/gateway/src/engine/agent.ts"));
     expect(agent).toMatch(/oncall_now:\s*wrapToolForLlm\(\s*"index",\s*"oncall_now"/);
-    expect(agent).not.toMatch(/oncall_now:\s*oncallNowTool\b/);
+    expect(await agentWithModules()).not.toMatch(/oncall_now:\s*oncallNowTool\b/);
     const tool = stripComments(await read("packages/gateway/src/engine/oncall-now-tool.ts"));
     expect(tool).not.toContain("wrapToolOutput(");
   });
@@ -68,7 +75,7 @@ describe("I11 — Tool-result envelope on the LLM-facing path", () => {
   test("who_owns (Phase 8 S1d-2) reaches the model only through wrapToolForLlm, and the tool file does not wrap itself", async () => {
     const agent = stripComments(await read("packages/gateway/src/engine/agent.ts"));
     expect(agent).toMatch(/who_owns:\s*wrapToolForLlm\(\s*"index",\s*"who_owns"/);
-    expect(agent).not.toMatch(/who_owns:\s*whoOwnsTool\b/);
+    expect(await agentWithModules()).not.toMatch(/who_owns:\s*whoOwnsTool\b/);
     const tool = stripComments(await read("packages/gateway/src/engine/who-owns-tool.ts"));
     expect(tool).not.toContain("wrapToolOutput(");
   });

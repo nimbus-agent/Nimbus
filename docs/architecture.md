@@ -992,9 +992,9 @@ steps:
 **Unattended behaviour (`--no-ttv`):** there is no TTY auto-detection. Unattended safety is opt-in via the `--no-ttv` flag, which runs the preview first and aborts if any step is flagged as HITL-requiring:
 
 ```typescript
-// packages/cli/src/commands/run-workflow.ts
-if (opts.noTtv && !opts.dryRun) {
-  const preview = await client.call("workflow.run", { name, stream: false, dryRun: true });
+// packages/cli/src/commands/workflow-run-request.ts, used by `nimbus run` and `nimbus workflow run`
+export async function refuseStepsNeedingApproval(client, name, agent) {
+  const preview = await client.call("workflow.run", workflowRunPayload(name, true, agent));
   const flagged = (preview.stepResults ?? []).filter((s) => (s.hitlActions?.length ?? 0) > 0);
   if (flagged.length > 0) {
     throw new Error(
