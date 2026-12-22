@@ -221,6 +221,7 @@ function scanPacer(opts: RunSecurityScanOptions, signal: AbortSignal | undefined
   const sliceMs = opts.sliceMs ?? DEFAULT_SLICE_MS;
   let sliceStart = Date.now();
   const aborted = (): boolean => signal?.aborted === true;
+  /** Yields when the slice is spent; true when the scan should stop. */
   const pause = async (): Promise<boolean> => {
     if (Date.now() - sliceStart >= sliceMs) {
       await yieldToEventLoop();
@@ -305,12 +306,12 @@ interface ScanProgressSink {
 async function scanRows(
   db: Database,
   plan: ScanPlan,
-  opts: RunSecurityScanOptions,
+  rules: ReturnType<typeof scanRules>,
+  nowMs: number,
   pacer: ScanPacer,
   progress: ScanProgressSink,
   cancelled: boolean,
 ) {
-  const rules = scanRules(db, opts);
   const out = {
     findings: [] as SecurityFinding[],
     items_scanned: 0,
@@ -323,7 +324,7 @@ async function scanRows(
     for (const row of page) {
       after = row.rid;
       if (plan.scope !== undefined && !plan.scope.contains(row.service, row.metadata)) continue;
-      const r = scanItemsForSecrets([toScanItem(row)], rules.patterns, opts.nowMs, rules.options);
+      const r = scanItemsForSecrets([toScanItem(row)], rules.patterns, nowMs, rules.options);
       out.findings.push(...r.findings);
       out.muted_count += r.muted_count;
       out.items_scanned += r.items_scanned;
@@ -370,6 +371,7 @@ export async function runSecurityScan(
 ): Promise<SecurityScanResult> {
   await yieldToEventLoop();
   const pacer = scanPacer(opts, signal);
+  const rules = scanRules(db, opts);
   const plan = scanPlan(opts);
   const { skipped_connectors, items_skipped_depth } = loadSkippedDepth(db, plan.only);
 
@@ -381,7 +383,8 @@ export async function runSecurityScan(
   const scanned = await scanRows(
     db,
     plan,
-    opts,
+    rules,
+    opts.nowMs,
     pacer,
     { total, report: progress },
     counted.cancelled,
