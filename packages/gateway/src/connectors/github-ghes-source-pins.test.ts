@@ -36,12 +36,16 @@ function codeOnly(text: string): string {
     .join("\n");
 }
 
+/** The modules above that are split: their folder must hold sources, or a rename would hide them. */
+const SPLIT_MODULES = new Set(["connectors/github-sync.ts"]);
+
 /** One source file's code. A module split into a folder of its own name is read whole. */
 function read(rel: string): string {
   const hit = SOURCES.find((s) => s.rel === rel);
   if (hit === undefined) throw new Error(`missing source ${rel}`);
   const folder = `${rel.slice(0, -".ts".length)}/`;
   const parts = SOURCES.filter((s) => s.rel.startsWith(folder));
+  if (SPLIT_MODULES.has(rel) && parts.length === 0) throw new Error(`no sources under ${folder}`);
   return [hit, ...parts].map((s) => codeOnly(s.text)).join("\n");
 }
 
