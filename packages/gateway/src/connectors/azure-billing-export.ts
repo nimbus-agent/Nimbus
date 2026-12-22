@@ -31,6 +31,7 @@ import {
   monthGap,
 } from "./aws-billing-export.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { RedirectRefusedError } from "./same-origin-fetch.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -105,8 +106,7 @@ const encodeBlobPath = (name: string): string => name.split("/").map(encodeURICo
 type BlobSend = { res: Response } | Exclude<AzureTokenResult, { kind: "token" }>;
 
 function penaliseRetryAfter(ctx: SyncContext, res: Response): void {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  ctx.rateLimiter.penalise("azure", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+  penaliseForRetryAfter(ctx, "azure", res);
 }
 
 const dropBody = async (res: Response): Promise<void> => {

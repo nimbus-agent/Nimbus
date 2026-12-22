@@ -34,6 +34,7 @@ import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { type CostMonthOutcome, RESTATEMENT_DAYS, runCostAccounts } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.climatiq;
@@ -180,11 +181,7 @@ function rateLimited(run: Run, res: Response, body: unknown): BatchOutcome {
   if (errorCodeOf(body) === "quota_exceeded") {
     return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.quota } };
   }
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  run.ctx.rateLimiter.penalise(
-    CLIMATIQ_SOURCE,
-    Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000,
-  );
+  penaliseForRetryAfter(run.ctx, CLIMATIQ_SOURCE, res);
   return stopRetry;
 }
 

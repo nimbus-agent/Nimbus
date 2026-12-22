@@ -8,6 +8,7 @@
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
+import { penaliseForRetryAfter } from "../retry-after.ts";
 import type { fetchSameOriginOnly } from "../same-origin-fetch.ts";
 
 export const BQ_BASE = "https://bigquery.googleapis.com/bigquery/v2";
@@ -60,8 +61,7 @@ function errorReasons(body: unknown): { reasons: string[]; message: string } {
 }
 
 function penalise(ctx: SyncContext, call: BqCall, res: Response): void {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  ctx.rateLimiter.penalise(call.limiter, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+  penaliseForRetryAfter(ctx, call.limiter, res);
 }
 
 /** Maps one failing HTTP answer to its outcome (no write in any of them). */
