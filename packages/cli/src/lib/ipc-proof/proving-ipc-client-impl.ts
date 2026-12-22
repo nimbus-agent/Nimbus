@@ -131,13 +131,15 @@ export class ProvingIpcClient extends IPCClient {
   }
 
   override async call<T>(method: string, params?: unknown): Promise<T> {
-    // A command that still declares `cli` itself (`declareCliClientKind`) gets the answer the connect got; the
-    // gateway keeps the first declaration anyway, so a second frame would only cost a round trip.
+    // A command that still declares `cli` itself (`declareCliClientKind`) gets the gateway's answer to the connect's
+    // declaration (a result, or an error such as "Method not found"): the gateway keeps the first declaration, so
+    // a second frame would only cost a round trip. When the connect's declaration got no answer (a timeout, a
+    // dropped connection), the explicit one is sent, so the connection still gets the chance to become `cli`.
     const own = this.ownDeclaration(method, params);
     if (own !== undefined) {
       const outcome = await own;
       if (outcome.ok) return outcome.value as T;
-      throw outcome.error;
+      if (isJsonRpcError(outcome.error)) throw outcome.error;
     }
     // Disconnected: the transport says so, with no key read and no proof attempted.
     if (SECRET_IPC_METHODS.has(method) && this.transportConnected) {

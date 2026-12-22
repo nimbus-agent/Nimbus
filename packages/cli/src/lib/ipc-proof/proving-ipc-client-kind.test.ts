@@ -75,6 +75,20 @@ describe("ProvingIpcClient declares its kind on connect", () => {
     expect(fake.methods()).toEqual(["session.declareKind"]);
   });
 
+  test("a declaration that got no answer is not reused: a later explicit cli declaration is sent", async () => {
+    const { fake, client } = await connected(
+      { silentMethods: ["session.declareKind"] },
+      { proofTimeoutMs: 50 },
+    );
+    expect(declarations(fake)).toEqual([{ kind: "cli" }]);
+    // The explicit call goes to the wire; this fake never answers it either, so it is best-effort here.
+    void client.call("session.declareKind", { kind: "cli" }).catch(() => undefined);
+    for (let i = 0; i < 200 && declarations(fake).length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(declarations(fake)).toEqual([{ kind: "cli" }, { kind: "cli" }]);
+  });
+
   test("clientKind: null (the MCP adapter, which declares mcp itself) sends nothing on connect", async () => {
     const { fake, client } = await connected({}, { clientKind: null });
     await client.call("session.declareKind", { kind: "mcp" });

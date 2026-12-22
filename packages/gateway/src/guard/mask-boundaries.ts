@@ -13,6 +13,16 @@ import { maskForAgent } from "./mask.ts";
 /** The two HTTP documents that never carry index data: the health check and the OpenAPI document. */
 const UNMASKED_HTTP_PATHS: ReadonlySet<string> = new Set(["/v1/health", "/v1/openapi.json"]);
 
+/**
+ * Ruling T7-1: the admin console's static files (`/admin`, `/admin/*`, the predicate `http-server.ts` routes to
+ * `handleAdminConsole`, which serves only shipped files) are constant HTML/CSS/JS, never index data; masking
+ * them while the guard is out of date would turn digit runs in the shipped code into stand-ins. The console's
+ * data comes from `/v1/admin/*`, which stays masked.
+ */
+function isAdminConsoleAsset(req: Request, path: string): boolean {
+  return req.method === "GET" && (path === "/admin" || path.startsWith("/admin/"));
+}
+
 /** Statuses that carry no body. */
 const BODYLESS_STATUSES: ReadonlySet<number> = new Set([204, 304]);
 
@@ -71,7 +81,8 @@ function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | 
 /**
  * `res` as the HTTP API may send it (I67). A JSON, `+json` or `text/*` body is masked; status, status text
  * and headers are kept, minus `content-length` (the masked body has its own). Passed through unchanged: a
- * `HEAD` request, a response with no body, a 204 or 304, `/v1/health`, `/v1/openapi.json`, and any other content type (an image, a
+ * `HEAD` request, a response with no body, a 204 or 304, `/v1/health`, `/v1/openapi.json`, a GET of the admin console's
+ * static files (`/admin`, `/admin/*`), and any other content type (an image, a
  * script, a download). Fails closed: a body that cannot be masked becomes a 500 with `HTTP_MASK_FAILED_BODY`.
  */
 export async function maskHttpResponse(
@@ -82,7 +93,8 @@ export async function maskHttpResponse(
   const ctx = getGuardContext();
   if (ctx === undefined) return res;
   if (req.method === "HEAD" || res.body === null || BODYLESS_STATUSES.has(res.status)) return res;
-  if (UNMASKED_HTTP_PATHS.has(new URL(req.url).pathname)) return res;
+  const path = new URL(req.url).pathname;
+  if (UNMASKED_HTTP_PATHS.has(path) || isAdminConsoleAsset(req, path)) return res;
   const kind = isMaskedContentType(res.headers.get("content-type"));
   if (kind === undefined) return res;
   try {

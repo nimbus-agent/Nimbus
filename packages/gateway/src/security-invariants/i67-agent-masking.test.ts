@@ -11,11 +11,12 @@ import {
 } from "../ipc/testing/guard-masking.test-helpers.ts";
 
 // I67 (customer-data guard, slice 2): a result, notification or stream sent to a connection that is not
-// `cli`/`ui`/`editor`, or an HTTP API JSON or text response other than health and the OpenAPI document, passes
-// through `maskForAgent()`. The masking sits at the two write boundaries, never per method: the IPC server sets
-// a transform on every session it creates, which `ClientSession.writeOutbound` (the only way a frame leaves a
-// session) applies before encoding, reading the kind at write time through `isOwnerReadKind`; the HTTP server's
-// `fetch` returns only through `maskHttpResponse`. Behaviour is pinned in `guard/mask-boundaries.test.ts` and
+// `cli`/`ui`/`editor`, or an HTTP API JSON or text response other than health, the OpenAPI document and the
+// admin console's static files (T7-1), passes through `maskForAgent()`. The masking sits at the two write
+// boundaries, never per method: the IPC server sets a transform on every session it creates, which
+// `ClientSession.writeOutbound` (the only way a frame leaves a session) applies before encoding, reading the
+// kind at write time through `isOwnerReadKind`; the HTTP server's `fetch` returns only through
+// `maskHttpResponse`. Behaviour is pinned in `guard/mask-boundaries.test.ts` and
 // `ipc/server/guard-masking.test.ts`; this file pins the wiring and the two-connection case.
 
 /** The body of the first `name(...) {` method or function in `src`, braces balanced. */
@@ -91,6 +92,16 @@ describe("I67 - customer identifiers leave only to the owner's connections", () 
     );
     // The unmasked handler is called from nowhere else.
     expect(src.match(/fetchUnmasked\(/g)).toHaveLength(2);
+  });
+
+  test("the masker's pass-throughs are exactly health, OpenAPI and the admin console's static files (T7-1)", async () => {
+    const src = stripComments(await read("packages/gateway/src/guard/mask-boundaries.ts"));
+    expect(src).toContain('new Set(["/v1/health", "/v1/openapi.json"])');
+    const admin = '(path === "/admin" || path.startsWith("/admin/"))';
+    expect(src).toContain(`req.method === "GET" && ${admin}`);
+    // The same predicate routes to the static console in the HTTP server, so /v1/admin/* stays masked.
+    const http = stripComments(await read("packages/gateway/src/ipc/http-server.ts"));
+    expect(http).toContain(`if ${admin} {`);
   });
 
   test("behaviour: concurrent cli and mcp connections get the email and the stand-in", async () => {

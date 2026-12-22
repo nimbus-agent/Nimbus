@@ -5,6 +5,7 @@ import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { errorResponse, type JsonRpcOutbound } from "../ipc/jsonrpc.ts";
 import { ClientSession, OUTBOUND_TRANSFORM_FAILED_MESSAGE } from "../ipc/session.ts";
+import { markGuardStale } from "./fingerprints.ts";
 import { type GuardContext, setGuardContext } from "./guard-context.ts";
 import { rebuildGuardFingerprints } from "./guard-rebuild.ts";
 import { HTTP_MASK_FAILED_BODY, maskHttpResponse, maskOutbound } from "./mask-boundaries.ts";
@@ -153,6 +154,23 @@ describe("maskHttpResponse", () => {
       const res = Response.json({ to: EMAIL });
       expect(await maskHttpResponse(db, req(path), res)).toBe(res);
     }
+  });
+
+  test("ruling T7-1: a GET of an admin console static file is untouched, even out of date; /v1/admin/* is masked", async () => {
+    markGuardStale(db);
+    const js = `const re = /\\d+/; const n = 4155550100; // ${EMAIL}`;
+    for (const path of ["/admin", "/admin/app.js"]) {
+      const res = new Response(js, { headers: { "content-type": "text/javascript" } });
+      expect(await maskHttpResponse(db, req(path), res)).toBe(res);
+    }
+    const status = Response.json({ owner: EMAIL, uptimeMs: 4155550100 });
+    const masked = await maskHttpResponse(db, req("/v1/admin/status"), status);
+    expect(await masked.json()).toEqual({ owner: STAND_IN, uptimeMs: 4155550100 });
+    // A write to an /admin path is not a static file read: it is masked.
+    const put = new Response(`saved ${EMAIL}`);
+    expect(await (await maskHttpResponse(db, req("/admin/x", "PUT"), put)).text()).toBe(
+      `saved ${STAND_IN}`,
+    );
   });
 
   test("an image/png body passes through untouched", async () => {
