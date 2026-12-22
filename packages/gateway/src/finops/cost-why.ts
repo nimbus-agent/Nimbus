@@ -10,7 +10,7 @@ import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { DAY_MS } from "./cost-item-contract.ts";
 import type { CostLine } from "./cost-line.ts";
 import { allocate, type CostAllocation, type CostRule } from "./cost-rules.ts";
-import { COST_PROVISIONAL_DAYS, type CostWindow, dayText } from "./cost-views.ts";
+import { type CostWindow, dayText, provisionalFromOf } from "./cost-views.ts";
 
 /** At most this many movers per currency; the rest are counted. */
 export const COST_WHY_MAX_MOVERS = 10;
@@ -263,11 +263,6 @@ function coverageOf(input: CompareCostInput): Pick<CostWhy, "coverage" | "unassi
   for (const c of Object.keys(unassigned).sort(codeUnitCompare))
     sortedUnassigned[c] = unassigned[c] as { current: number; previous: number };
   return { coverage, unassigned: sortedUnassigned };
-}
-
-function provisionalFromOf(range: CostWindow, nowMs: number): string | null {
-  const from = dayText(dayMs(dayText(nowMs)) - (COST_PROVISIONAL_DAYS - 1) * DAY_MS);
-  return range.toDay >= from ? from : null;
 }
 
 export function compareCost(input: CompareCostInput): CostWhy {

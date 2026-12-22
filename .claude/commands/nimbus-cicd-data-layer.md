@@ -32,7 +32,7 @@ Adding a new metric or check means writing a pure calculator and wiring it; do n
 
 | Area | File | Role |
 |---|---|---|
-| **DORA calculators** | [`packages/gateway/src/metrics/dora.ts`](../../packages/gateway/src/metrics/dora.ts) | Four pure functions: `deploymentFrequency`, `leadTimeForChanges`, `changeFailureRate`, `mttr`. Each returns a `{ value, unit, sample, gap }` envelope |
+| **DORA calculators** | [`packages/gateway/src/metrics/dora.ts`](../../packages/gateway/src/metrics/dora.ts) | Four pure functions: `deploymentFrequency`, `leadTimeForChanges`, `changeFailureRate`, `mttr`, written in `metrics/dora/` (`deploys.ts`, `lead-time.ts`, `incident-metrics.ts`) and exported here. Each returns a `{ value, unit, sample, gap }` envelope |
 | | [`packages/gateway/src/metrics/dora-config.ts`](../../packages/gateway/src/metrics/dora-config.ts) | `ServiceConfig` type (and `DoraServiceConfig` back-compat alias), URN parser, provider-prefix → `service` column map |
 | **Bucketed series** | [`packages/gateway/src/metrics/stats.ts`](../../packages/gateway/src/metrics/stats.ts) | `nimbus stats`' six-metric registry: four entries wrap the DORA calculators unchanged (`wrapDora` binds the bucket's END to `nowMs` and its WIDTH to `sinceMs` — never the bucket's absolute start), two are native counters (`pr-merges` on `metadata.merged_at`, `incidents-opened` on `metadata.opened_at_ms`). Wire shape is snake_case (`start_ms`/`end_ms`/`bucket_ms`), matching `metrics.dora` |
 | | [`packages/gateway/src/metrics/stats-buckets.ts`](../../packages/gateway/src/metrics/stats-buckets.ts) | Pure bucket splitter: disjoint buckets walking BACKWARD from the request time, oldest bucket absorbs the remainder, `MAX_BUCKETS` guard |
