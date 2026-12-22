@@ -36,10 +36,13 @@ function codeOnly(text: string): string {
     .join("\n");
 }
 
+/** One source file's code. A module split into a folder of its own name is read whole. */
 function read(rel: string): string {
   const hit = SOURCES.find((s) => s.rel === rel);
   if (hit === undefined) throw new Error(`missing source ${rel}`);
-  return codeOnly(hit.text);
+  const folder = `${rel.slice(0, -".ts".length)}/`;
+  const parts = SOURCES.filter((s) => s.rel.startsWith(folder));
+  return [hit, ...parts].map((s) => codeOnly(s.text)).join("\n");
 }
 
 /** The text of one top-level function, from its `export function <name>` to the next `\n}\n`. */
