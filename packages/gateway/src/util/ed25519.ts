@@ -143,8 +143,8 @@ export async function rotateVaultEd25519Keypair(
     const why = e instanceof Error ? e.message : String(e);
     try {
       await vault.delete(pubKeyName);
-    } catch (d) {
-      const del = d instanceof Error ? d.message : String(d);
+    } catch (error_) {
+      const del = error_ instanceof Error ? error_.message : String(error_);
       throw new Error(`${why}; deleting "${pubKeyName}" to fail closed also failed: ${del}`, {
         cause: e,
       });

@@ -58,52 +58,93 @@ function compareNames(a: string, b: string): number {
   return a > b ? 1 : 0;
 }
 
+/** The tag keys the grouping names (`tag:team` is `team`), each once, in order. */
+function tagKeys(groupBy: readonly string[]): string[] {
+  const keys = groupBy
+    .filter((name) => name.startsWith(TAG_PREFIX) && name.length > TAG_PREFIX.length)
+    .map((name) => name.slice(TAG_PREFIX.length));
+  return [...new Set(keys)];
+}
+
+/** A `key:value` entry's value for `key`; an empty one is `null`. */
+function tagValue(entry: string, key: string): string | null {
+  const v = entry.slice(key.length + 1);
+  return v === "" ? null : v;
+}
+
+/** The longest of `keys` the entry starts with: a key can itself contain a colon. */
+function longestKeyOf(entry: string, keys: readonly string[]): string | undefined {
+  return keys
+    .filter((k) => entry.startsWith(`${k}:`))
+    .reduce<string | undefined>(
+      (best, k) => (best === undefined || k.length > best.length ? k : best),
+      undefined,
+    );
+}
+
+/** `key -> value` pairs of the row's `tags` list: by position when it lines up, else by key, first wins. */
+function listedTags(
+  entries: readonly string[],
+  keys: readonly string[],
+): ReadonlyMap<string, string | null> {
+  const linesUp =
+    entries.length === keys.length && keys.every((k, i) => entries[i]?.startsWith(`${k}:`));
+  if (linesUp) return new Map(keys.map((k, i) => [k, tagValue(entries[i] ?? "", k)]));
+  const found = new Map<string, string | null>();
+  for (const entry of entries) {
+    const key = longestKeyOf(entry, keys);
+    if (key !== undefined && !found.has(key)) found.set(key, tagValue(entry, key));
+  }
+  return found;
+}
+
+/** The row's tag values: from its `tags` list, else its single `tag`, which is the first key's. */
+function rowTags(
+  row: Record<string, unknown>,
+  keys: readonly string[],
+): ReadonlyMap<string, string | null> {
+  const { tags, tag } = row;
+  if (Array.isArray(tags)) {
+    return listedTags(
+      tags.filter((e): e is string => typeof e === "string"),
+      keys,
+    );
+  }
+  const first = keys[0];
+  return first !== undefined && typeof tag === "string" && tag !== ""
+    ? new Map([[first, tag]])
+    : new Map();
+}
+
+/** One dimension per tag key the grouping names (`null` without a value), or `undefined` for none. */
 function tagDims(
   row: Record<string, unknown>,
   groupBy: readonly string[],
 ): Map<string, string | null> | undefined {
-  const keys: string[] = [];
-  for (const name of groupBy) {
-    if (name.startsWith(TAG_PREFIX) && name.length > TAG_PREFIX.length) {
-      const key = name.slice(TAG_PREFIX.length);
-      if (!keys.includes(key)) keys.push(key);
-    }
-  }
+  const keys = tagKeys(groupBy);
   if (keys.length === 0) return undefined;
-  const dims = new Map<string, string | null>(keys.map((k) => [`${TAG_PREFIX}${k}`, null]));
-  const after = (entry: string, key: string): string | null => {
-    const v = entry.slice(key.length + 1);
-    return v === "" ? null : v;
-  };
-  const raw = row["tags"];
-  if (Array.isArray(raw)) {
-    const entries = raw.filter((e): e is string => typeof e === "string");
-    const linesUp =
-      entries.length === keys.length && keys.every((k, i) => entries[i]?.startsWith(`${k}:`));
-    if (linesUp) {
-      keys.forEach((k, i) => {
-        dims.set(`${TAG_PREFIX}${k}`, after(entries[i] ?? "", k));
-      });
-      return dims;
+  const found = rowTags(row, keys);
+  return new Map(keys.map((k) => [`${TAG_PREFIX}${k}`, found.get(k) ?? null]));
+}
+
+/** A row's own columns: the text ones, and the numeric cost columns beside `amount`. */
+function rowColumns(row: Record<string, unknown>): {
+  values: Map<string, string | null>;
+  breakdown: Record<string, number>;
+} {
+  const values = new Map<string, string | null>();
+  const breakdown: Record<string, number> = {};
+  for (const [name, value] of Object.entries(row)) {
+    const isTag = name.startsWith(TAG_PREFIX);
+    const metric = CORE_FIELDS.has(name) || name.endsWith("_cost") || name.endsWith("_amount");
+    if (typeof value === "string" && value !== "" && (isTag || !metric)) {
+      values.set(name, value);
+    } else if (metric && !CORE_FIELDS.has(name) && !isTag) {
+      const n = strictNumber(value);
+      if (n !== null) breakdown[name] = n;
     }
-    const filled = new Set<string>();
-    for (const entry of entries) {
-      let best: string | undefined;
-      for (const k of keys) {
-        if (entry.startsWith(`${k}:`) && (best === undefined || k.length > best.length)) best = k;
-      }
-      if (best === undefined || filled.has(best)) continue;
-      filled.add(best);
-      dims.set(`${TAG_PREFIX}${best}`, after(entry, best));
-    }
-    return dims;
   }
-  const single = row["tag"];
-  const first = keys[0];
-  if (first !== undefined && typeof single === "string" && single !== "") {
-    dims.set(`${TAG_PREFIX}${first}`, single);
-  }
-  return dims;
+  return { values, breakdown };
 }
 
 /** One raw Vantage cost row as the connector returns it, or null when the connector skips it. */
@@ -114,18 +155,8 @@ export function vantageCostKitRow(raw: unknown, groupBy: readonly string[]): unk
   const amount = strictNumber(row["amount"]);
   if (date === null || amount === null) return null;
   const tags = tagDims(row, groupBy);
-  const values = new Map<string, string | null>();
-  const breakdown: Record<string, number> = {};
-  for (const [name, value] of Object.entries(row)) {
-    if (tags !== undefined && (name === "tag" || name === "tags")) continue;
-    const metric = CORE_FIELDS.has(name) || name.endsWith("_cost") || name.endsWith("_amount");
-    if (typeof value === "string" && value !== "" && (name.startsWith(TAG_PREFIX) || !metric)) {
-      values.set(name, value);
-    } else if (metric && !CORE_FIELDS.has(name) && !name.startsWith(TAG_PREFIX)) {
-      const n = strictNumber(value);
-      if (n !== null) breakdown[name] = n;
-    }
-  }
+  const { tag: _tag, tags: _tags, ...untagged } = row;
+  const { values, breakdown } = rowColumns(tags === undefined ? row : untagged);
   for (const [name, value] of tags ?? []) values.set(name, value);
   const ordered = groupBy.filter((n, i) => values.has(n) && groupBy.indexOf(n) === i);
   const rest = [...values.keys()].filter((n) => !ordered.includes(n)).sort(compareNames);

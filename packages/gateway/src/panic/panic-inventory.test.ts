@@ -333,7 +333,7 @@ describe("buildPanicInventory — read-only and secret-free", () => {
     const keysAfter = (await f.vault.listKeys()).sort();
     expect(keysAfter).toEqual(keysBefore);
     expect(await Promise.all(keysAfter.map((k) => f.vault.get(k)))).toEqual(valuesBefore);
-    expect(f.index.listLanPeers().length).toBe(1);
+    expect(f.index.listLanPeers()).toHaveLength(1);
   });
 
   test("absent signing pairs are not created by the inventory", async () => {

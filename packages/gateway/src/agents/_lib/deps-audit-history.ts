@@ -97,7 +97,7 @@ function timelineKeys(arrivals: readonly MergedArrival[]): (a: MergedArrival) =>
   return (a) => {
     const only = named.get(a.groupKey);
     const manifest = a.manifestPath ?? (only?.size === 1 ? [...only][0] : null);
-    return `${a.groupKey}\n${manifest === null || manifest === undefined ? "\u0000" : manifest}`;
+    return `${a.groupKey}\n${manifest ?? "\u0000"}`;
   };
 }
 
@@ -160,7 +160,7 @@ function newestFirst(a: Arrival, b: Arrival): number {
   const unknown = Number(a.arrivedAtMs === null) - Number(b.arrivedAtMs === null);
   return (
     unknown ||
-    byArrival(b, a) ||
+    -byArrival(a, b) ||
     codeUnitCompare(a.source, b.source) ||
     codeUnitCompare(a.manifestPath ?? "", b.manifestPath ?? "") ||
     codeUnitCompare(a.version, b.version)

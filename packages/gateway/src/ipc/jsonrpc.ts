@@ -111,6 +111,21 @@ export class NdjsonLineReader {
   }
 }
 
+/** A request's id, refused when it is not a JSON-RPC id or is over {@link MAX_ID_BYTES}. */
+function checkedId(id: unknown): JsonRpcId {
+  if (id !== null && typeof id !== "string" && typeof id !== "number") {
+    throw new JsonRpcParseError("Invalid id");
+  }
+  const idBytes = typeof id === "string" ? Buffer.byteLength(JSON.stringify(id), "utf8") : 0;
+  if (idBytes > MAX_ID_BYTES) {
+    // Answered by its own id, so a client matching replies by id gets this answer; only an id
+    // too long to echo inside the frame limit is answered with `null`.
+    const echo = idBytes + ERROR_ENVELOPE_BYTES <= IPC_MAX_LINE_BYTES ? id : null;
+    throw new JsonRpcParseError(`Invalid id: over ${String(MAX_ID_BYTES)} bytes`, -32600, echo);
+  }
+  return id;
+}
+
 export function parseJsonRpcLine(line: string): JsonRpcRequest | JsonRpcNotification {
   let parsed: unknown;
   try {
@@ -128,31 +143,12 @@ export function parseJsonRpcLine(line: string): JsonRpcRequest | JsonRpcNotifica
   if (typeof o["method"] !== "string" || o["method"].length === 0) {
     throw new JsonRpcParseError("Invalid or missing method");
   }
-  const hasId = Object.hasOwn(o, "id");
-  if (hasId) {
-    const id = o["id"];
-    if (id !== null && typeof id !== "string" && typeof id !== "number") {
-      throw new JsonRpcParseError("Invalid id");
-    }
-    const idBytes = typeof id === "string" ? Buffer.byteLength(JSON.stringify(id), "utf8") : 0;
-    if (idBytes > MAX_ID_BYTES) {
-      // Answered by its own id, so a client matching replies by id gets this answer; only an id
-      // too long to echo inside the frame limit is answered with `null`.
-      const echo = idBytes + ERROR_ENVELOPE_BYTES <= IPC_MAX_LINE_BYTES ? id : null;
-      throw new JsonRpcParseError(`Invalid id: over ${String(MAX_ID_BYTES)} bytes`, -32600, echo);
-    }
-    return {
-      jsonrpc: "2.0",
-      method: o["method"],
-      ...(Object.hasOwn(o, "params") ? { params: o["params"] } : {}),
-      id,
-    };
-  }
-  return {
+  const message: JsonRpcNotification = {
     jsonrpc: "2.0",
     method: o["method"],
     ...(Object.hasOwn(o, "params") ? { params: o["params"] } : {}),
   };
+  return Object.hasOwn(o, "id") ? { ...message, id: checkedId(o["id"]) } : message;
 }
 
 export function isRequest(msg: JsonRpcRequest | JsonRpcNotification): msg is JsonRpcRequest {
