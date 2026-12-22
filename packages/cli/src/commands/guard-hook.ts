@@ -12,8 +12,10 @@ import type { RunTool } from "../lib/run-git.ts";
 
 /**
  * `nimbus guard install [--repo <path>]` and `nimbus guard uninstall [--repo <path>]`: the customer-data
- * guard's git pre-commit hook (Phase 12 Wave 5, slice 3). The hook runs `nimbus guard check-staged`, which
- * blocks a commit whose staged added lines hold customer data the guard knows. An existing `pre-commit` is
+ * guard's git pre-commit hook (Phase 12 Wave 5, slice 3). The hook runs `nimbus guard check-staged --commit`,
+ * which blocks a commit whose staged added lines hold customer data the guard knows. `--commit` (ruling R14,
+ * a deviation from the plan's hook text) is what ends the check and spends an allowance; without it the
+ * command is a dry run, so running it by hand never uses up the owner's allowance. An existing `pre-commit` is
  * kept as `pre-commit.nimbus-chained` and run after the check; `uninstall` puts it back.
  *
  * Local only: neither command talks to the gateway.
@@ -27,7 +29,7 @@ export const GUARD_HOOK_MARKER =
 export const CHAINED_HOOK = "pre-commit.nimbus-chained";
 
 /** The one line a hand-managed hook (husky, a shared hooks dir) adds to run the check. */
-export const GUARD_HOOK_LINE = "nimbus guard check-staged || exit 1";
+export const GUARD_HOOK_LINE = "nimbus guard check-staged --commit || exit 1";
 
 /**
  * The hook, POSIX `sh` with LF line endings. With no `nimbus` on PATH it blocks the commit and says how to

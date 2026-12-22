@@ -96,13 +96,16 @@ describe("check-staged", () => {
   );
 
   test(
-    "a clean commit passes and never spends an allowance",
+    "a clean commit passes and its check is ended, which spends nothing (ruling R13)",
     async () => {
       stage("notes.txt", "nothing to see\n");
       const gw = fakeGuardGateway({ allowed: true });
       const r = await checkStaged(gw);
       expect(r.code).toBe(0);
-      expect(gw.methods()).toEqual(["guard.checkStaged"]);
+      expect(r.err).toBe("");
+      // Ended, so a clean check never sits in the gateway's 16-per-repository pending cap.
+      expect(gw.methods()).toEqual(["guard.checkStaged", "guard.consumeAllow"]);
+      expect(gw.openChecks()).toBe(0);
     },
     GIT_TIMEOUT_MS,
   );
@@ -291,6 +294,7 @@ describe("check-staged", () => {
             total: 250,
             truncated: true,
           }),
+          "guard.consumeAllow": () => ({ allowed: false }),
         },
       });
       const r = await checkStaged(gw);

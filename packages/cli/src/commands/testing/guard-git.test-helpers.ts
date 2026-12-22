@@ -64,7 +64,7 @@ export function initRepo(prefix: string): string {
 }
 
 export interface FakeGatewayOptions {
-  /** What `guard.consumeAllow` answers (`false` by default: no allowance). */
+  /** What `guard.consumeAllow` answers for a check that matched (`false` by default: no allowance). */
   allowed?: boolean;
   /** Overrides one method's answer (return a value, or throw). */
   override?: Partial<Record<string, (params: unknown) => unknown>>;
@@ -78,12 +78,16 @@ interface Added {
 
 /**
  * A fake gateway: `guard.checkStaged` mints a check id on a call without one, refuses a wrong id, and reports
- * every added line that holds {@link EMAIL} as an email of `zendesk:1`; `guard.consumeAllow` answers
- * `opts.allowed`. Records every call.
+ * every added line that holds {@link EMAIL} as an email of `zendesk:1`, each location once per check (a
+ * resent line is not reported again); `guard.consumeAllow` ends the check
+ * like the gateway: a check that matched nothing passes, one that matched answers `opts.allowed`, an unknown
+ * id is refused. Records every call.
  */
 export function fakeGuardGateway(opts: FakeGatewayOptions = {}) {
   const calls: { method: string; params: unknown }[] = [];
   let checks = 0;
+  /** Each open check's match locations, by id: like the gateway, a location is reported once per check. */
+  const open = new Map<string, Set<string>>();
   const handlers: Record<string, (params: unknown) => unknown> = {
     "session.declareKind": () => ({}),
     "guard.checkStaged": (p) => {
@@ -92,15 +96,27 @@ export function fakeGuardGateway(opts: FakeGatewayOptions = {}) {
         throw new Error("ERR_GUARD_UNKNOWN_CHECK: no check with that id");
       }
       const id = checkId ?? `check-${String(++checks)}`;
-      const matches = added
-        .filter((l) => l.text.includes(EMAIL))
-        .map((l) => ({
+      if (checkId === undefined) open.set(id, new Set());
+      const seen = open.get(id) ?? new Set<string>();
+      const matches: {
+        file: string;
+        line: number;
+        kind: string;
+        service: string;
+        itemId: string;
+      }[] = [];
+      for (const l of added) {
+        const where = `${l.file}\0${String(l.line)}`;
+        if (!l.text.includes(EMAIL) || seen.has(where)) continue;
+        seen.add(where);
+        matches.push({
           file: l.file,
           line: l.line,
           kind: "email",
           service: "zendesk",
           itemId: "zendesk:1",
-        }));
+        });
+      }
       return {
         checkId: id,
         allowed: matches.length === 0,
@@ -109,7 +125,13 @@ export function fakeGuardGateway(opts: FakeGatewayOptions = {}) {
         truncated: false,
       };
     },
-    "guard.consumeAllow": () => ({ allowed: opts.allowed ?? false }),
+    "guard.consumeAllow": (p) => {
+      const { checkId } = p as { checkId: string };
+      const matched = open.get(checkId);
+      if (matched === undefined) throw new Error("ERR_GUARD_UNKNOWN_CHECK: no check with that id");
+      open.delete(checkId);
+      return { allowed: matched.size === 0 || (opts.allowed ?? false) };
+    },
     ...opts.override,
   };
   const client = {
@@ -128,6 +150,8 @@ export function fakeGuardGateway(opts: FakeGatewayOptions = {}) {
     client,
     calls,
     methods: () => calls.map((c) => c.method).filter((m) => m !== "session.declareKind"),
+    /** The checks started and not yet ended. */
+    openChecks: () => open.size,
   };
 }
 
@@ -142,14 +166,18 @@ export function captureIo() {
 }
 
 /**
- * Runs `nimbus guard check-staged --repo <repo>` through `runGuard` with real git; `gw` answers the
- * connection, or an `Error` is what connecting throws.
+ * Runs `nimbus guard check-staged --repo <repo> --commit` (what the hook runs; `flags` replaces `--commit`)
+ * through `runGuard` with real git; `gw` answers the connection, or an `Error` is what connecting throws.
  */
-export async function checkStagedIn(repo: string, gw: ReturnType<typeof fakeGuardGateway> | Error) {
+export async function checkStagedIn(
+  repo: string,
+  gw: ReturnType<typeof fakeGuardGateway> | Error,
+  flags: readonly string[] = ["--commit"],
+) {
   const o = captureIo();
   const opts: WithGatewayIpcOptions[] = [];
   process.exitCode = 0;
-  await runGuard(["check-staged", "--repo", repo], {
+  await runGuard(["check-staged", "--repo", repo, ...flags], {
     io: o.io,
     runGit: runTool,
     withIpc: <T>(fn: (c: IPCClient) => Promise<T>, opt: WithGatewayIpcOptions) => {

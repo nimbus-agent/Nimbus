@@ -46,7 +46,7 @@ export const GUARD_USAGE = [
   "       nimbus guard reveal --revoke <item-id>",
   "       nimbus guard install [--repo <path>]",
   "       nimbus guard uninstall [--repo <path>]",
-  "       nimbus guard check-staged [--repo <path>]",
+  "       nimbus guard check-staged [--repo <path>] [--commit]",
   "       nimbus guard allow [--repo <path>]",
   "       nimbus guard show <item-id>",
 ].join("\n");
@@ -105,23 +105,35 @@ type GuardArgs =
   | { sub: "reveal"; itemId: string; forMs: number | undefined }
   | { sub: "revealList"; json: boolean }
   | { sub: "revealRevoke"; itemId: string }
-  | { sub: "install" | "uninstall" | "check-staged" | "allow"; repo: string | undefined }
+  | {
+      sub: "install" | "uninstall" | "check-staged" | "allow";
+      repo: string | undefined;
+      /** `check-staged --commit` (what the hook runs): end the check; without it, a dry run (ruling R14). */
+      commit: boolean;
+    }
   | { sub: "show"; itemId: string };
 
 const REPO_SUBS = ["install", "uninstall", "check-staged", "allow"] as const;
 const isRepoSub = (s: string | undefined): s is (typeof REPO_SUBS)[number] =>
   (REPO_SUBS as readonly (string | undefined)[]).includes(s);
 
-/** `<sub> [--repo <path>]`, or `undefined` (usage). */
+/** `<sub> [--repo <path>]`, plus `[--commit]` for `check-staged`, in any order; or `undefined` (usage). */
 function parseRepoSub(
   sub: (typeof REPO_SUBS)[number],
   rest: readonly string[],
 ): GuardArgs | undefined {
-  if (rest.length === 0) return { sub, repo: undefined };
-  const [flag, repo, ...more] = rest;
-  return flag === "--repo" && repo !== undefined && repo !== "" && more.length === 0
-    ? { sub, repo }
-    : undefined;
+  let repo: string | undefined;
+  let commit = false;
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i];
+    const value = rest[i + 1];
+    if (flag === "--commit" && sub === "check-staged" && !commit) commit = true;
+    else if (flag === "--repo" && repo === undefined && value !== undefined && value !== "") {
+      repo = value;
+      i += 1;
+    } else return undefined;
+  }
+  return { sub, repo, commit };
 }
 
 /**
@@ -328,7 +340,7 @@ function runRepoSub(
   const repo = parsed.repo ?? cwd;
   if (parsed.sub === "install") return installGuardHook(repo, deps);
   if (parsed.sub === "uninstall") return uninstallGuardHook(repo, deps);
-  if (parsed.sub === "check-staged") return runCheckStaged(repo, deps);
+  if (parsed.sub === "check-staged") return runCheckStaged(repo, deps, parsed.commit);
   return runAllow(repo, deps, connectionOptions(parsed));
 }
 

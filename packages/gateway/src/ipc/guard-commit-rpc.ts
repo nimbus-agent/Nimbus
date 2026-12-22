@@ -96,8 +96,9 @@ export interface GuardStagedMatch {
 }
 
 /**
- * `allowed` is true when this chunk matched nothing and the guard is current. `matches` lists at most
- * `GUARD_STAGED_MAX_MATCHES`; `total` counts every one, `truncated` says some were left out.
+ * `allowed` is true when this chunk matched nothing new and the guard is current. `matches` lists at most
+ * `GUARD_STAGED_MAX_MATCHES` of the locations new to the check; `total` counts every new one (so the totals of
+ * a check's replies add up exactly), `truncated` says some were left out.
  * `blocked: "rebuilding"`: the fingerprints are out of date (or not set up), so nothing was checked.
  */
 export type GuardCheckStagedResult =
@@ -272,7 +273,13 @@ function pendingFor(deps: GuardCommitDeps, checkId: string, repoKey: string): Gu
 /** A new check of `repoKey` under a fresh random id; expired checks are forgotten first. */
 function startCheck(deps: GuardCommitDeps, repoKey: string): string {
   const checkId = randomUUID();
-  const check = { repoKey, startedAt: deps.now(), keys: new Set<string>(), records: new Map() };
+  const check: GuardPendingCheck = {
+    repoKey,
+    startedAt: deps.now(),
+    keys: new Set(),
+    records: new Map(),
+    seen: new Set(),
+  };
   deps.state.pending.set(checkId, check);
   evictOverLimit(deps.state, repoKey);
   return checkId;
@@ -304,14 +311,13 @@ function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedRe
     };
   }
   const matches: GuardStagedMatch[] = [];
-  const seen = new Set<string>();
   let total = 0;
   for (const block of blocksOf(added)) {
     for (const m of matchText(deps.db, ctx, block.text)) {
       const line = lineAt(block, m.start);
       const where = `${block.file}\0${String(line)}\0${m.kind}\0${m.itemId}`;
-      if (seen.has(where)) continue;
-      seen.add(where);
+      if (check.seen.has(where)) continue; // reported by this check already, in this chunk or an earlier one
+      check.seen.add(where);
       check.keys.add(matchKey(m.kind, m.itemId));
       check.records.set(m.itemId, m.service);
       total += 1;
@@ -380,7 +386,8 @@ function consumeAllow(params: unknown, deps: GuardCommitDeps): { allowed: boolea
 /**
  * Asks the owner to allow the records of the repository's latest check that ended blocked (the gateway's own
  * record, never the client's), naming each (ruling R5): typed `allow this commit`, a person's answer only; the
- * gate audits `guard.allow` and its answer either way. An approval writes the allowance for `GUARD_ALLOW_MS`
+ * gate audits `guard.allow` and its answer either way, and a set over 200 records is refused unasked and
+ * audited here. An approval writes the allowance for `GUARD_ALLOW_MS`
  * and binds it to exactly the match keys of the set shown, even if another check ends blocked meanwhile.
  */
 async function allowCommit(
@@ -396,8 +403,18 @@ async function allowCommit(
       "ERR_GUARD_NOTHING_TO_ALLOW: no commit of this repository has been blocked since the gateway started; run git commit first",
     );
   }
-  // Refused before anyone is asked: the owner could not review the list (ruling R6).
+  // Refused before anyone is asked: the owner could not review the list (ruling R6). Audited all the same.
   if (set.records.size > GUARD_ALLOW_MAX_RECORDS) {
+    appendAuditEntry(deps.db, {
+      actionType: "guard.allow",
+      hitlStatus: "rejected",
+      actionJson: JSON.stringify({
+        repository: repo.dir,
+        refused: GUARD_ALLOW_TOO_MANY,
+        recordCount: set.records.size,
+      }),
+      timestamp: deps.now(),
+    });
     return { approved: false, reason: GUARD_ALLOW_TOO_MANY };
   }
   const records = [...set.records].map(([itemId, service]) => `${itemId} (${service})`).sort();

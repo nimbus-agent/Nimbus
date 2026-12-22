@@ -157,6 +157,33 @@ describe("ruling R2: at most 200 matches a reply, with the total", () => {
     expect(out.total).toBe(201);
     expect(out.truncated).toBe(true);
   });
+
+  test("a resent tail is counted once per check: the totals of a check's replies add up exactly", async () => {
+    const d = commitDeps(db, "declined");
+    const at = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        file: "big.ts",
+        line: 2 * (from + i) + 1,
+        text: CUSTOMER_EMAIL,
+      }));
+    const first = (await callCommit(
+      "guard.checkStaged",
+      { repoGitDir: REPO, added: at(0, 210) },
+      d,
+    )) as { checkId: string; total: number };
+    expect(first.total).toBe(210);
+    // The next chunk resends the last 8 lines (some never listed in the truncated first reply) and adds 5.
+    const added = at(202, 13);
+    const next = (await callCommit(
+      "guard.checkStaged",
+      { repoGitDir: REPO, added, checkId: first.checkId },
+      d,
+    )) as { matches: { line: number }[]; total: number; truncated: boolean };
+    expect(next.total).toBe(5);
+    expect(next.matches.map((m) => m.line)).toEqual([421, 423, 425, 427, 429]);
+    expect(next.truncated).toBe(false);
+    expect(first.total + next.total).toBe(215);
+  });
 });
 
 describe("ruling R4: one check, one gateway-minted id", () => {

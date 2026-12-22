@@ -245,6 +245,17 @@ describe("ruling R1: the allowance is bound to the matches the owner approved", 
     });
     expect(asked).toEqual([]);
     expect(allowRows(db)).toEqual([]);
+    // Refused unasked, but audited: one `guard.allow` row that names the refusal.
+    const refused = db
+      .query("SELECT hitl_status, action_json FROM audit_log WHERE action_type = 'guard.allow'")
+      .all() as { hitl_status: string; action_json: string }[];
+    expect(refused).toHaveLength(1);
+    expect(refused[0]?.hitl_status).toBe("rejected");
+    expect(JSON.parse(refused[0]?.action_json ?? "{}")).toEqual({
+      repository: normalizeRepoGitDir(REPO),
+      refused: "too many records to review; split the commit",
+      recordCount: 201,
+    });
     expect(await commit([lines(200)])).toBe(false);
     expect(await allow(NOW, asked)).toMatchObject({ approved: true, recordCount: 200 });
     expect(asked).toHaveLength(1);

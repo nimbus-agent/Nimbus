@@ -95,8 +95,9 @@ describe("the steer table", () => {
 
   test("the version is a positive integer and the table has no duplicate command", () => {
     expect(Number.isInteger(STEER_TABLE_VERSION) && STEER_TABLE_VERSION > 0).toBe(true);
-    // Version 2: the customer-data guard's owner commands (I67), so installed v1 kits read as drifted.
-    expect(STEER_TABLE_VERSION).toBe(2);
+    // Version 2: the customer-data guard's owner commands (I67); version 3: `guard show` and `guard
+    // uninstall` (the commit hook), so installed v1 and v2 kits read as drifted (ruling R12).
+    expect(STEER_TABLE_VERSION).toBe(3);
     const keys = [
       ...STEER_ROWS.map((r) => r.argv.join(" ")),
       ...OWNER_COMMANDS.map((c) => c.join(" ")),

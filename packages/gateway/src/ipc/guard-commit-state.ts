@@ -22,6 +22,11 @@ export interface GuardMatchSet {
 export interface GuardPendingCheck extends GuardMatchSet {
   readonly repoKey: string;
   readonly startedAt: number;
+  /**
+   * Every match location (file, line, kind, record) the check has reported, so a line sent again in a later
+   * chunk (a resent run, an overlapping piece) is counted once in the replies' `total`s.
+   */
+  readonly seen: Set<string>;
 }
 
 export interface GuardCommitState {

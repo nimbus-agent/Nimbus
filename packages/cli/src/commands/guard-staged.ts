@@ -16,8 +16,10 @@ import {
  * customer-data guard, slice 3). `check-staged` is what the pre-commit hook runs: it reads the staged ADDED
  * lines, sends them to the gateway's `guard.checkStaged` in chunks under one gateway-minted `checkId`, and
  * blocks the commit (exit 1) when any line holds customer data the guard knows, unless the owner allowed
- * exactly those records (`guard.consumeAllow`, called once and only when something matched). Any error, an
- * unexpected reply or a guard that is rebuilding also blocks: the check fails closed.
+ * exactly those records. With `--commit` (the hook, ruling R14) the check always ends with one
+ * `guard.consumeAllow` (ruling R13), which spends an allowance only on a match; without it, it is a dry run
+ * that reports the matches and never ends the check or spends anything. Any error, an unexpected reply or a
+ * guard that is rebuilding also blocks: the check fails closed.
  */
 
 /** The most match lines printed; the rest are counted. */
@@ -31,6 +33,8 @@ export const REBUILDING_LINE =
   "Blocked: the customer-data guard is rebuilding; try again when `nimbus guard status` shows it built, or skip this check with git commit --no-verify";
 export const gatewayDownLine = (startCommand: string): string =>
   `Nimbus gateway is not running; start it with ${startCommand}, or skip this check with git commit --no-verify`;
+export const DRY_RUN_LINE =
+  "Dry run: staged changes contain customer data; nothing was ended or spent. git commit runs the real check (nimbus guard check-staged --commit).";
 export const CHECK_FAILED_LINE =
   "Blocked: the customer-data check could not finish. Try again, or skip this check with git commit --no-verify";
 
@@ -101,27 +105,29 @@ export interface StagedIo {
   readonly err: (s: string) => void;
 }
 
+/** What the chunks of one check found: its id, the matches to print and how many there are in all. */
+interface SentCheck {
+  checkId: string | undefined;
+  shown: Match[];
+  total: number;
+}
+
 /**
- * Checks the added lines on a connection; returns the exit code. Each chunk goes to `guard.checkStaged`,
- * the first one starting the check, the rest naming its `checkId`. `guard.consumeAllow` is called once, and
- * only when a chunk matched, so a clean commit never spends an allowance. Throws on an RPC error or an
- * unexpected reply; the caller blocks.
+ * Sends the added lines to `guard.checkStaged` in chunks, the first starting the check, the rest naming its
+ * `checkId`. The gateway counts each location once per check (a resent run's lines included), so the
+ * replies' `total`s add up exactly; `seen` only keeps a match from being printed twice. `"rebuilding"`: the
+ * guard is out of date and the gateway has already ended the check.
  */
-export async function checkStagedWithClient(
+async function sendChunks(
   c: Pick<IPCClient, "call">,
   repoGitDir: string,
   added: readonly StagedLine[],
-  io: StagedIo,
-): Promise<number> {
-  await declareCliClientKind(c);
-  let checkId: string | undefined;
-  // A carried run's lines can match in two chunks: print and count each (file, line, kind, record) once.
+): Promise<SentCheck | "rebuilding"> {
+  const sent: SentCheck = { checkId: undefined, shown: [], total: 0 };
   const seen = new Set<string>();
-  let unlisted = 0;
-  const shown: Match[] = [];
-  for (const chunk of chunkAdded(added, {
-    maxBytes: STAGED_MAX_BYTES - envelopeBytes(repoGitDir),
-  })) {
+  const maxBytes = STAGED_MAX_BYTES - envelopeBytes(repoGitDir);
+  for (const chunk of chunkAdded(added, { maxBytes })) {
+    const checkId = sent.checkId;
     const reply = checkReplyOf(
       await c.call("guard.checkStaged", {
         repoGitDir,
@@ -133,38 +139,84 @@ export async function checkStagedWithClient(
     if (checkId !== undefined && reply.checkId !== checkId) {
       throw new GuardCheckError("the gateway answered for another check");
     }
-    if (reply.blocked === "rebuilding") {
-      io.err(`${REBUILDING_LINE}\n`);
-      return 1;
-    }
-    checkId = reply.checkId;
-    unlisted += reply.total - reply.matches.length;
-    for (const m of reply.matches) {
-      const key = `${m.file}\0${String(m.line)}\0${m.kind}\0${m.itemId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (shown.length < PRINT_MAX) shown.push(m);
-    }
+    if (reply.blocked === "rebuilding") return "rebuilding";
+    sent.checkId = reply.checkId;
+    sent.total += reply.total;
+    keepShown(sent, seen, reply.matches);
   }
-  const total = seen.size + unlisted;
-  if (total === 0 || checkId === undefined) return 0;
+  return sent;
+}
+
+/** Adds the matches not printed yet to `sent.shown`, up to `PRINT_MAX`. */
+function keepShown(sent: SentCheck, seen: Set<string>, matches: readonly Match[]): void {
+  for (const m of matches) {
+    const key = `${m.file}\0${String(m.line)}\0${m.kind}\0${m.itemId}`;
+    if (!seen.has(key) && sent.shown.length < PRINT_MAX) sent.shown.push(m);
+    seen.add(key);
+  }
+}
+
+/** `guard.consumeAllow`: ends the check; true when the gateway let the commit through. */
+async function endCheck(
+  c: Pick<IPCClient, "call">,
+  repoGitDir: string,
+  checkId: string,
+): Promise<boolean> {
   const consumed: unknown = await c.call("guard.consumeAllow", { repoGitDir, checkId });
   if (!isRecord(consumed) || typeof consumed["allowed"] !== "boolean") {
     throw new GuardCheckError("the gateway sent an unexpected reply");
   }
-  if (consumed["allowed"]) {
-    io.err(
-      `nimbus guard: the owner's allowance let this commit through (${String(total)} match${total === 1 ? "" : "es"}); it is now used up.\n`,
-    );
-    return 0;
-  }
-  for (const m of shown) {
+  return consumed["allowed"];
+}
+
+/** Prints each shown match, how many more there are, and the `lines` that end the report. */
+function reportMatches(io: StagedIo, sent: SentCheck, lines: readonly string[]): void {
+  for (const m of sent.shown) {
     io.err(
       `${printable(m.file)}:${String(m.line)} ${printable(m.kind)} from ${printable(m.service)} record ${printable(m.itemId)}\n`,
     );
   }
-  if (total > shown.length) io.err(`... and ${String(total - shown.length)} more\n`);
-  io.err(`${BLOCKED_LINE}\n${NEW_MATCH_NOTE}\n`);
+  if (sent.total > sent.shown.length) {
+    io.err(`... and ${String(sent.total - sent.shown.length)} more\n`);
+  }
+  io.err(`${lines.join("\n")}\n`);
+}
+
+/**
+ * Checks the added lines on a connection; returns the exit code. With `commit` (what the hook runs, ruling
+ * R14) the check is always ended with ONE `guard.consumeAllow` (ruling R13): the gateway lets a clean check
+ * through without spending anything, and spends the allowance only on a match it covers. Without `commit` it
+ * is a dry run: the matches are reported, but the check is never ended and no allowance is spent. Throws on an
+ * RPC error or an unexpected reply; the caller blocks.
+ */
+export async function checkStagedWithClient(
+  c: Pick<IPCClient, "call">,
+  repoGitDir: string,
+  added: readonly StagedLine[],
+  io: StagedIo,
+  commit: boolean,
+): Promise<number> {
+  await declareCliClientKind(c);
+  const sent = await sendChunks(c, repoGitDir, added);
+  if (sent === "rebuilding") {
+    io.err(`${REBUILDING_LINE}\n`);
+    return 1;
+  }
+  if (sent.checkId === undefined) return 0;
+  if (!commit) {
+    if (sent.total === 0) return 0;
+    reportMatches(io, sent, [DRY_RUN_LINE]);
+    return 1;
+  }
+  const allowed = await endCheck(c, repoGitDir, sent.checkId);
+  if (allowed && sent.total === 0) return 0;
+  if (allowed) {
+    io.err(
+      `nimbus guard: the owner's allowance let this commit through (${String(sent.total)} match${sent.total === 1 ? "" : "es"}); it is now used up.\n`,
+    );
+    return 0;
+  }
+  reportMatches(io, sent, [BLOCKED_LINE, NEW_MATCH_NOTE]);
   return 1;
 }
 
@@ -283,11 +335,15 @@ export interface StagedCommandDeps {
 }
 
 /**
- * `nimbus guard check-staged`: what the hook runs. Nothing added (a deletion-only or empty commit) passes
+ * `nimbus guard check-staged [--commit]`: what the hook runs (with `--commit`). Nothing added (a deletion-only or empty commit) passes
  * without the gateway. Otherwise every failure blocks: a git error, no gateway, an RPC error or an unexpected
  * reply.
  */
-export async function runCheckStaged(repo: string, deps: StagedCommandDeps): Promise<number> {
+export async function runCheckStaged(
+  repo: string,
+  deps: StagedCommandDeps,
+  commit: boolean,
+): Promise<number> {
   const { io } = deps;
   const read = await readStagedAdditions(deps.run, repo);
   if (!read.ok) {
@@ -299,7 +355,7 @@ export async function runCheckStaged(repo: string, deps: StagedCommandDeps): Pro
   try {
     return await deps.withIpc((c) => {
       connected = true;
-      return checkStagedWithClient(c, read.repoGitDir, read.added, io);
+      return checkStagedWithClient(c, read.repoGitDir, read.added, io, commit);
     }, {});
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { RunTool } from "../lib/run-git.ts";
+import { type ReadToolHead, type RunTool, readGitHead } from "../lib/run-git.ts";
 
 /**
  * What `nimbus guard check-staged` reads and how it is cut into calls (Phase 12 Wave 5, the customer-data
@@ -27,11 +27,15 @@ export const PIECE_OVERLAP_CHARS = 1024;
 /** At most this many trailing lines of a run cut by a chunk boundary are sent again at the start of the next. */
 const RUN_OVERLAP_LINES = 8;
 const RUN_OVERLAP_BYTES = 16_384;
+/** How much of a staged blob git itself reads to call a file binary (a NUL byte in it); so does the check. */
+export const BINARY_PROBE_BYTES = 8000;
 
 /**
  * The diff the check reads: staged changes, no context, no colour, no external diff or textconv driver,
  * fixed prefixes, the whole repository. `--text` (ruling R9): a `-diff` or `binary` attribute cannot hide
- * text; a file whose added text holds a NUL byte is skipped as binary instead.
+ * text; a file whose added text holds a NUL byte is skipped as binary instead. A real binary (a NUL byte in
+ * the first `BINARY_PROBE_BYTES` of its staged blob) is left out of the `--text` diff altogether, so a large
+ * staged asset is never read whole.
  */
 const DIFF_ARGS = [
   "-c",
@@ -108,56 +112,89 @@ function headerPath(rest: string): string | undefined {
 
 const HUNK_RE = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
+/** Where `parseAddedLines` is: the file, the hunk's lines still to come, the next new line number. */
+interface DiffCursor {
+  file: string | undefined;
+  oldLeft: number;
+  newLeft: number;
+  next: number;
+  readonly out: StagedLine[];
+  /** Files whose added text holds a NUL byte. */
+  readonly binary: Set<string>;
+}
+
+const inHunk = (cur: DiffCursor): boolean => cur.oldLeft > 0 || cur.newLeft > 0;
+
+/** The counts of a `@@ -a,b +c,d @@` header (a missing count is 1), or `undefined` for any other line. */
+function hunkCounts(l: string): { oldCount: number; start: number; newCount: number } | undefined {
+  const h = HUNK_RE.exec(l);
+  if (h === null) return undefined;
+  return { oldCount: Number(h[1] ?? "1"), start: Number(h[2]), newCount: Number(h[3] ?? "1") };
+}
+
+/** A line between hunks: a new file (`diff --git`), its name (`+++ `) or a hunk header. */
+function readHeaderLine(cur: DiffCursor, l: string): void {
+  if (l.startsWith("diff --git ")) cur.file = undefined;
+  else if (l.startsWith("+++ ")) cur.file = headerPath(l.slice(4));
+  else {
+    const h = hunkCounts(l);
+    if (h === undefined) return;
+    cur.oldLeft = h.oldCount;
+    cur.next = h.start;
+    cur.newLeft = h.newCount;
+  }
+}
+
+/** Keeps one added line of `file`; a NUL byte in it marks the file binary. */
+function keepAdded(cur: DiffCursor, file: string, text: string): void {
+  if (text.includes("\0")) cur.binary.add(file);
+  cur.out.push({ file, line: cur.next, text });
+}
+
+/** A line inside a hunk, counted against the header (`\ No newline at end of file` counts as nothing). */
+function readHunkLine(cur: DiffCursor, l: string): void {
+  if (l.startsWith("+") && cur.newLeft > 0) {
+    if (cur.file !== undefined) keepAdded(cur, cur.file, l.slice(1));
+    cur.next += 1;
+    cur.newLeft -= 1;
+  } else if (l.startsWith("-")) cur.oldLeft -= 1;
+  else if (l.startsWith(" ")) {
+    cur.next += 1;
+    cur.oldLeft -= 1;
+    cur.newLeft -= 1;
+  }
+}
+
 /**
  * The added lines of a `git diff -U0` (file, new line number, text). Hunk lines are counted from the `@@`
  * header, so an added line that itself starts with `++` is still read as content; a deleted file
  * (`+++ /dev/null`) adds nothing. A file whose added text holds a NUL byte is binary and adds nothing.
  */
 export function parseAddedLines(diff: string): StagedLine[] {
-  const out: StagedLine[] = [];
-  const binary = new Set<string>();
-  let file: string | undefined;
-  let oldLeft = 0;
-  let newLeft = 0;
-  let next = 0;
+  const cur: DiffCursor = {
+    file: undefined,
+    oldLeft: 0,
+    newLeft: 0,
+    next: 0,
+    out: [],
+    binary: new Set(),
+  };
   for (const raw of diff.split("\n")) {
     const l = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    if (oldLeft > 0 || newLeft > 0) {
-      if (l.startsWith("+") && newLeft > 0) {
-        if (file !== undefined) {
-          const text = l.slice(1);
-          if (text.includes("\0")) binary.add(file);
-          out.push({ file, line: next, text });
-        }
-        next += 1;
-        newLeft -= 1;
-      } else if (l.startsWith("-")) oldLeft -= 1;
-      else if (l.startsWith(" ")) {
-        next += 1;
-        oldLeft -= 1;
-        newLeft -= 1;
-      }
-      continue; // `\ No newline at end of file`
-    }
-    if (l.startsWith("diff --git ")) file = undefined;
-    else if (l.startsWith("+++ ")) file = headerPath(l.slice(4));
-    else {
-      const h = HUNK_RE.exec(l);
-      if (h !== null) {
-        oldLeft = h[1] === undefined ? 1 : Number(h[1]);
-        next = Number(h[2]);
-        newLeft = h[3] === undefined ? 1 : Number(h[3]);
-      }
-    }
+    if (inHunk(cur)) readHunkLine(cur, l);
+    else readHeaderLine(cur, l);
   }
-  return binary.size === 0 ? out : out.filter((l) => !binary.has(l.file));
+  return cur.binary.size === 0 ? cur.out : cur.out.filter((l) => !cur.binary.has(l.file));
 }
+
+/** The control characters `JSON.stringify` writes as a two-byte escape (`\b \t \n \f \r`). */
+const SHORT_ESCAPES: ReadonlySet<number> = new Set([8, 9, 10, 12, 13]);
 
 /** The UTF-8 bytes `JSON.stringify` writes for one code point (without quotes). */
 function escapedBytes(ch: string): number {
   const c = ch.codePointAt(0) ?? 0;
   if (c === 0x22 || c === 0x5c) return 2;
-  if (c < 0x20) return [8, 9, 10, 12, 13].includes(c) ? 2 : 6;
+  if (c < 0x20) return SHORT_ESCAPES.has(c) ? 2 : 6;
   if (c < 0x80) return 1;
   if (c < 0x800) return 2;
   if (c >= 0xd800 && c <= 0xdfff) return 6; // a lone surrogate is written as \udxxx
@@ -203,6 +240,66 @@ function lastBoundary(cur: readonly StagedLine[]): number {
   return 0;
 }
 
+/** The chunks cut so far and the one being filled, with each entry's serialized size. */
+interface ChunkState {
+  readonly chunks: StagedLine[][];
+  cur: StagedLine[];
+  sizes: number[];
+  bytes: number;
+}
+
+interface ChunkLimits {
+  readonly maxLines: number;
+  readonly maxBytes: number;
+}
+
+function restart(s: ChunkState, entries: StagedLine[], sizes: number[]): void {
+  s.cur = entries;
+  s.sizes = sizes;
+  s.bytes = sizes.reduce((n, b) => n + b, 0);
+}
+
+/** True when the chunk being filled must be cut before an entry of `size` bytes is added. */
+const isFull = (s: ChunkState, size: number, lim: ChunkLimits): boolean =>
+  s.cur.length > 0 && (s.cur.length >= lim.maxLines || s.bytes + size > lim.maxBytes);
+
+/**
+ * Where the next chunk starts within `s.cur` when a run that alone fills a chunk is cut before `e`: its last
+ * few lines (at most `RUN_OVERLAP_LINES` and `RUN_OVERLAP_BYTES`) when `e` continues it, else nothing. The tail
+ * is sent again only when it and `e` fit one call.
+ */
+function overlapStart(s: ChunkState, e: StagedLine, size: number, lim: ChunkLimits): number {
+  const last = s.cur.at(-1);
+  if (last === undefined || !continues(last, e)) return s.cur.length;
+  let t = s.cur.length;
+  let tailBytes = 0;
+  while (
+    t > 0 &&
+    s.cur.length - t < RUN_OVERLAP_LINES &&
+    tailBytes + (s.sizes[t - 1] ?? 0) <= RUN_OVERLAP_BYTES
+  ) {
+    t -= 1;
+    tailBytes += s.sizes[t] ?? 0;
+  }
+  return tailBytes + size > lim.maxBytes || s.cur.length - t + 1 > lim.maxLines ? s.cur.length : t;
+}
+
+/**
+ * Cuts one chunk off `s.cur` before `e`: at the last place a run starts when there is one (true: the rest may
+ * still be too full), else the whole of it, keeping the overlap tail (false: done).
+ */
+function cutChunk(s: ChunkState, e: StagedLine, size: number, lim: ChunkLimits): boolean {
+  const k = lastBoundary(s.cur);
+  s.chunks.push(s.cur.slice(0, k === 0 ? s.cur.length : k));
+  if (k > 0) {
+    restart(s, s.cur.slice(k), s.sizes.slice(k));
+    return true;
+  }
+  const t = overlapStart(s, e, size, lim);
+  restart(s, s.cur.slice(t), s.sizes.slice(t));
+  return false;
+}
+
 /**
  * The added lines in calls of at most `maxLines` entries and `maxBytes` serialized bytes of `added` (ruling
  * R11: the file path, the text and the JSON around them, as sent). A chunk is cut where a file or a run of
@@ -213,53 +310,24 @@ export function chunkAdded(
   lines: readonly StagedLine[],
   opts: { maxLines?: number; maxBytes?: number } = {},
 ): StagedLine[][] {
-  const maxLines = opts.maxLines ?? STAGED_MAX_LINES;
-  const maxBytes = opts.maxBytes ?? STAGED_MAX_BYTES - 8192;
-  const chunks: StagedLine[][] = [];
-  let cur: StagedLine[] = [];
-  let sizes: number[] = [];
-  let bytes = 0;
-  const reset = (entries: StagedLine[], entrySizes: number[]) => {
-    cur = entries;
-    sizes = entrySizes;
-    bytes = entrySizes.reduce((n, s) => n + s, 0);
+  const lim: ChunkLimits = {
+    maxLines: opts.maxLines ?? STAGED_MAX_LINES,
+    maxBytes: opts.maxBytes ?? STAGED_MAX_BYTES - 8192,
   };
+  const s: ChunkState = { chunks: [], cur: [], sizes: [], bytes: 0 };
   for (const l of lines) {
-    for (const text of piecesOf(l.text, Math.min(PIECE_BYTES, maxBytes / 2))) {
+    for (const text of piecesOf(l.text, Math.min(PIECE_BYTES, lim.maxBytes / 2))) {
       const e = { file: l.file, line: l.line, text };
       const size = serialized(e) + 1;
-      while (cur.length > 0 && (cur.length >= maxLines || bytes + size > maxBytes)) {
-        const k = lastBoundary(cur);
-        chunks.push(cur.slice(0, k === 0 ? cur.length : k));
-        if (k > 0) {
-          reset(cur.slice(k), sizes.slice(k));
-          continue;
-        }
-        const last = cur.at(-1);
-        let t = cur.length;
-        let tailBytes = 0;
-        if (last !== undefined && continues(last, e)) {
-          while (
-            t > 0 &&
-            cur.length - t < RUN_OVERLAP_LINES &&
-            tailBytes + (sizes[t - 1] ?? 0) <= RUN_OVERLAP_BYTES
-          ) {
-            t -= 1;
-            tailBytes += sizes[t] ?? 0;
-          }
-        }
-        // The tail is sent again only when it and this entry fit one call.
-        if (tailBytes + size > maxBytes || cur.length - t + 1 > maxLines) t = cur.length;
-        reset(cur.slice(t), sizes.slice(t));
-        break;
-      }
-      cur.push(e);
-      sizes.push(size);
-      bytes += size;
+      let cut = isFull(s, size, lim);
+      while (cut) cut = cutChunk(s, e, size, lim) && isFull(s, size, lim);
+      s.cur.push(e);
+      s.sizes.push(size);
+      s.bytes += size;
     }
   }
-  if (cur.length > 0) chunks.push(cur);
-  return chunks;
+  if (s.cur.length > 0) s.chunks.push(s.cur);
+  return s.chunks;
 }
 
 const keyOf = (l: StagedLine): string => `${l.file}\0${String(l.line)}\0${l.text}`;
@@ -284,12 +352,75 @@ export async function repoGitDirOf(
     : { ok: false, message: `not a git repository (${r.stderr.trim() || "git failed"})` };
 }
 
+/** Whether each staged path is a real binary (a NUL byte in its blob's first bytes), asked once per path. */
+type BinaryCache = Map<string, Promise<boolean>>;
+
+/**
+ * True when the first `BINARY_PROBE_BYTES` of `path`'s staged blob hold a NUL byte. Stage 0 is named, so a
+ * file called `1:x` is not read as stage 1 of `x`.
+ */
+async function isStagedBinary(head: ReadToolHead, repo: string, path: string): Promise<boolean> {
+  const bytes = await head(
+    ["-C", repo, "cat-file", "blob", `:0:${path}`],
+    { cwd: repo },
+    BINARY_PROBE_BYTES,
+  );
+  return bytes?.includes(0) === true;
+}
+
+/**
+ * `:(top,exclude,literal)<path>` for each file git calls binary (`-` counts in `--numstat`) whose staged blob
+ * truly is (the first `BINARY_PROBE_BYTES` hold a NUL byte). A text file git calls binary only by an attribute
+ * stays in, and so does one whose blob cannot be read (the diff then reads it, as before).
+ */
+async function binaryExclusions(
+  run: RunTool,
+  head: ReadToolHead,
+  repo: string,
+  against: string[],
+  cache: BinaryCache,
+): Promise<string[]> {
+  const r = await git(run, repo, [...DIFF_ARGS, "--numstat", "-z", "--no-renames", ...against]);
+  if (r.code !== 0) throw new DiffReadError(`git diff failed: ${r.stderr.trim()}`);
+  const flagged = r.stdout
+    .split("\0")
+    .filter((rec) => rec.startsWith("-\t-\t"))
+    .map((rec) => rec.slice(4));
+  const out: string[] = [];
+  for (const path of flagged) {
+    let binary = cache.get(path);
+    if (binary === undefined) {
+      binary = isStagedBinary(head, repo, path);
+      cache.set(path, binary);
+    }
+    if (await binary) out.push(`:(top,exclude,literal)${path}`);
+  }
+  return out;
+}
+
 /**
  * The added lines of one staged diff (`against` a commit, or HEAD by default), with every file name checked
- * against git's NUL-separated name list, so a header read wrongly blocks instead of hiding a file.
+ * against git's NUL-separated name list, so a header read wrongly blocks instead of hiding a file. Real
+ * binaries are left out of the `--text` diff (m3), so it never holds a large staged asset in memory.
  */
-async function addedAgainst(run: RunTool, repo: string, against: string[]): Promise<StagedLine[]> {
-  const r = await git(run, repo, [...DIFF_ARGS, "-U0", "--text", ...against]);
+async function addedAgainst(
+  run: RunTool,
+  head: ReadToolHead,
+  repo: string,
+  against: string[],
+  cache: BinaryCache,
+): Promise<StagedLine[]> {
+  const exclude = await binaryExclusions(run, head, repo, against, cache);
+  const pathspec = exclude.length === 0 ? [] : ["--", ...exclude];
+  // `--irreversible-delete`: a deleted file adds nothing, so its old text (a binary renamed away) is never read.
+  const r = await git(run, repo, [
+    ...DIFF_ARGS,
+    "-U0",
+    "--text",
+    "--irreversible-delete",
+    ...against,
+    ...pathspec,
+  ]);
   if (r.code !== 0) throw new DiffReadError(`git diff failed: ${r.stderr.trim()}`);
   const names = await git(run, repo, [...DIFF_ARGS, "--name-only", "-z", ...against]);
   if (names.code !== 0) throw new DiffReadError(`git diff failed: ${names.stderr.trim()}`);
@@ -307,7 +438,11 @@ async function addedAgainst(run: RunTool, repo: string, against: string[]): Prom
  * The staged added lines. During a merge (`MERGE_HEAD`), only lines added relative to EVERY parent count
  * (ruling Q9(e)): the other branch's own history is not flagged, but a conflict resolution is.
  */
-export async function readStagedAdditions(run: RunTool, repo: string): Promise<StagedRead> {
+export async function readStagedAdditions(
+  run: RunTool,
+  repo: string,
+  head: ReadToolHead = readGitHead,
+): Promise<StagedRead> {
   const where = await repoGitDirOf(run, repo);
   if (!where.ok) return where;
   const merge = await git(run, repo, ["rev-parse", "--git-path", "MERGE_HEAD"]);
@@ -321,9 +456,10 @@ export async function readStagedAdditions(run: RunTool, repo: string): Promise<S
       : [];
   const diffs = parents.length === 0 ? [[]] : [["HEAD"], ...parents.map((p) => [p])];
   let added: StagedLine[] | undefined;
+  const cache: BinaryCache = new Map();
   try {
     for (const against of diffs) {
-      const lines = await addedAgainst(run, repo, against);
+      const lines = await addedAgainst(run, head, repo, against, cache);
       if (added === undefined) added = lines;
       else {
         const keep = new Set(lines.map(keyOf));

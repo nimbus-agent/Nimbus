@@ -18,7 +18,7 @@ if ! command -v nimbus >/dev/null 2>&1; then
   echo "nimbus is not on PATH; install Nimbus or add it to PATH, or skip this check with git commit --no-verify" >&2
   exit 1
 fi
-nimbus guard check-staged || exit 1
+nimbus guard check-staged --commit || exit 1
 if [ -x "$(dirname "$0")/pre-commit.nimbus-chained" ]; then
   exec "$(dirname "$0")/pre-commit.nimbus-chained" "$@"
 fi
@@ -135,7 +135,7 @@ describe("nimbus guard install", () => {
       const r = await guard("install", "--repo", repo);
       expect(r.code).toBe(1);
       expect(r.err).toContain(
-        `add this line to ${join(repo, ".husky", "pre-commit")}: nimbus guard check-staged || exit 1`,
+        `add this line to ${join(repo, ".husky", "pre-commit")}: nimbus guard check-staged --commit || exit 1`,
       );
       expect(existsSync(join(repo, ".husky", "pre-commit"))).toBe(false);
       expect(existsSync(hookPath())).toBe(false);
