@@ -8,6 +8,7 @@ import { loadServiceHistoryStarts } from "../index/item-history-at.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { byCodeUnit, canonicalJson } from "../util/canonical-json.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import { erasureGeneration } from "./erasure-generation.ts";
 import {
   type BindingBlock,
@@ -78,18 +79,6 @@ type ItemRow = {
   url: string | null;
   metadata: string | null;
 };
-
-function parseMeta(raw: string | null): Record<string, unknown> | null {
-  if (raw === null) return null;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function assigneeCountOf(
   service: TriggerService,
@@ -364,7 +353,7 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
 }
 
 function loadEvidence(deps: AssembleDeps, row: ItemRow, service: TriggerService): Evidence {
-  const meta = parseMeta(row.metadata);
+  const meta = parseJsonObject(row.metadata);
   const facts = triggerFacts({ service, metadata: row.metadata });
   const configs = deps.loadServiceConfigs();
   const bound = bindTrigger(buildServiceIdentityResolver(configs), configs, {

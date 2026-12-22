@@ -1,36 +1,23 @@
-import type { Database } from "bun:sqlite";
 import { fanOutQuery } from "../federation/peer-fanout.ts";
-import type { KnownNamespaceStore } from "../index/known-namespace-store.ts";
-import type { LocalIndex } from "../index/local-index.ts";
-import type { sendFederatedOverWire } from "../ipc/lan-client.ts";
-import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
-import { buildFanoutDeps, pushFederationReachGaps } from "./_lib/fanout-deps.ts";
+import {
+  buildFanoutDeps,
+  type FederatedAgentContext,
+  pushFederationReachGaps,
+} from "./_lib/fanout-deps.ts";
 import type {
   FederatedItemLite,
   GapNote,
   HuddleBrief,
   HuddleContribution,
 } from "./_lib/findings.ts";
-import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 
 const HUDDLE_TYPES = ["pr", "issue", "incident"] as const;
 const DEFAULT_SINCE_MS = 24 * 60 * 60 * 1000;
 
 export type HuddleInput = { sinceMs?: number; namespaces: string[] };
 
-export type HuddleContext = {
-  db: Database;
-  index: LocalIndex;
-  selfIdentity: BoxKeypair;
-  store: KnownNamespaceStore;
-  sendOverWire?: typeof sendFederatedOverWire;
-  runner?: SynthesisRunner;
-  notify: (method: string, params: unknown) => void;
-  sessionId: string;
-  /** Injectable clock for deterministic window tests; production omits it (defaults Date.now). */
-  now?: () => number;
-};
+export type HuddleContext = FederatedAgentContext;
 
 function lite(it: {
   title: string;

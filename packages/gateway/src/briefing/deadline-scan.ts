@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
 import { isOpenTicket, ticketDueAt } from "../agents/_lib/briefing-queries.ts";
 import type { ToastOutcome } from "../platform/notifications/notifications-runtime.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import { type DueService, dueInstant } from "./briefing-due.ts";
 import type { BriefingStore } from "./briefing-store.ts";
 import { deadlineToastText } from "./briefing-toast.ts";
@@ -48,23 +48,11 @@ export type DeadlineScanResult = {
 
 type CandidateRow = { id: string; service: string; modified_at: number; metadata: string | null };
 
-function parseMeta(json: string | null): Record<string, unknown> | null {
-  if (json === null) return null;
-  try {
-    const v = JSON.parse(json) as unknown;
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 /** The raw due value of a row that should be warned about now, or `null`. */
 function dueForNotice(row: CandidateRow, deps: DeadlineScanDeps): number | null {
   const { nowMs, tz, cfg } = deps;
   if (row.modified_at >= nowMs - cfg.quietHours * HOUR_MS) return null;
-  const meta = parseMeta(row.metadata);
+  const meta = parseJsonObject(row.metadata);
   if (meta === null) return null;
   const service = row.service as DueService;
   if (!isOpenTicket(service, meta)) return null;
