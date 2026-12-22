@@ -2,6 +2,13 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.15.1](https://github.com/nimbus-agent/Nimbus/compare/v12.15.0...v12.15.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* remove leaked temp directories from gateway test suites ([#2237](https://github.com/nimbus-agent/Nimbus/issues/2237)) ([6ae0395](https://github.com/nimbus-agent/Nimbus/commit/6ae039557091b404b4dc79e065a64dfe2dd4abb9))
+
 ## [12.15.0](https://github.com/nimbus-agent/Nimbus/compare/v12.14.0...v12.15.0) (2026-12-22)
 
 
