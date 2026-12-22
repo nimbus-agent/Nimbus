@@ -1,8 +1,8 @@
 /** Everything up to the report: the config edit, the Gateway and the first sync. */
 
 import { hasFlag } from "../../lib/flag-parsing.ts";
+import { errorMessage } from "./error-message.ts";
 import { applyInitPlan, initPlan } from "./plan.ts";
-import { errorMessage } from "./shared.ts";
 import type { DemoSymbolLike, InitDeps, InitOptions, InitOutcome } from "./types.ts";
 
 /**

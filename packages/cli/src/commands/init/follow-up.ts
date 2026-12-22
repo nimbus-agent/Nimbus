@@ -3,7 +3,7 @@
 import { hasFlag } from "../../lib/flag-parsing.ts";
 import { stripControlChars } from "../../lib/strip-control-chars.ts";
 import { type RoleAnswer, runRoleStep } from "../init-role.ts";
-import { errorMessage } from "./shared.ts";
+import { errorMessage } from "./error-message.ts";
 import type { InitDeps, InitOutcome } from "./types.ts";
 
 /**
