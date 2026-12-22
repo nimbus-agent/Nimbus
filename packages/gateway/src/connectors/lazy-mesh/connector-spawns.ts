@@ -31,6 +31,7 @@ import { Config } from "../../config.ts";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import { stripTrailingSlashes } from "../../string/strip-trailing-slashes.ts";
+import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { isAtlassianCloudId } from "../atlassian-cloud-id.ts";
 import { readBitbucketVaultCredential } from "../bitbucket-credential.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
@@ -459,7 +460,10 @@ export async function ensureBitbucketMcp(ctx: MeshSpawnContext): Promise<void> {
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
  * Starts Slack MCP when `slack.oauth` is present in the Vault.
  */
-export async function ensureSlackMcp(ctx: MeshSpawnContext): Promise<void> {
+export async function ensureSlackMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidSlackAccessToken,
+): Promise<void> {
   const slotKey = LAZY_MESH.slack;
   ctx.clearLazyIdle(slotKey);
   if (ctx.getLazyClient(slotKey) !== undefined) {
@@ -468,7 +472,7 @@ export async function ensureSlackMcp(ctx: MeshSpawnContext): Promise<void> {
   }
   let token: string;
   try {
-    token = await getValidSlackAccessToken(ctx.vault);
+    token = await getToken(ctx.vault);
   } catch {
     return;
   }
@@ -589,23 +593,35 @@ export async function ensureJiraMcp(ctx: MeshSpawnContext): Promise<void> {
 }
 
 /**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts Notion MCP when `notion.oauth` is present and a valid access token can be resolved.
+ * Resolves a provider's access token from the Vault, refreshing one that is about to expire. The
+ * spawners below take it as a parameter so that a test passes a fake; `mock.module` on a token
+ * module replaces it for every other test file in the same process.
  */
-export async function ensureNotionMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.notion;
+export type AccessTokenGetter = (vault: NimbusVault) => Promise<string>;
+
+/** The connectors that need an OAuth access token, in one environment variable, and nothing else. */
+type TokenOnlyConnector = "notion" | "mendeley" | "zoom" | "hubspot" | "miro" | "canva";
+
+/** Starts one of them when its OAuth payload is stored and yields a token; otherwise does nothing. */
+async function ensureTokenOnlyMcp(
+  ctx: MeshSpawnContext,
+  service: TokenOnlyConnector,
+  tokenVariable: string,
+  getToken: AccessTokenGetter,
+): Promise<void> {
+  const slotKey = LAZY_MESH[service];
   ctx.clearLazyIdle(slotKey);
   if (ctx.getLazyClient(slotKey) !== undefined) {
     ctx.scheduleLazyDisconnect(slotKey);
     return;
   }
-  const raw = await readConnectorSecret(ctx.vault, "notion", "oauth");
+  const raw = await readConnectorSecret(ctx.vault, service, "oauth");
   if (raw === null || raw === "") {
     return;
   }
   let accessToken: string;
   try {
-    accessToken = await getValidNotionAccessToken(ctx.vault);
+    accessToken = await getToken(ctx.vault);
   } catch {
     return;
   }
@@ -615,14 +631,14 @@ export async function ensureNotionMcp(ctx: MeshSpawnContext): Promise<void> {
   ctx.setLazyClient(
     slotKey,
     new MCPClient({
-      id: `nimbus-notion-${randomUUID()}`,
+      id: `nimbus-${service}-${randomUUID()}`,
       servers: {
-        notion: wrap(
+        [service]: wrap(
           {
-            ...connectorSpawn("notion"),
-            env: extensionProcessEnv({ NOTION_ACCESS_TOKEN: accessToken }),
+            ...connectorSpawn(service),
+            env: extensionProcessEnv({ [tokenVariable]: accessToken }),
           },
-          "notion",
+          service,
           ctx,
         ),
       },
@@ -632,48 +648,18 @@ export async function ensureNotionMcp(ctx: MeshSpawnContext): Promise<void> {
   ctx.scheduleLazyDisconnect(slotKey);
 }
 
-/**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts Mendeley MCP when `mendeley.oauth` is present and a valid access token can be resolved.
- */
-export async function ensureMendeleyMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.mendeley;
-  ctx.clearLazyIdle(slotKey);
-  if (ctx.getLazyClient(slotKey) !== undefined) {
-    ctx.scheduleLazyDisconnect(slotKey);
-    return;
-  }
-  const raw = await readConnectorSecret(ctx.vault, "mendeley", "oauth");
-  if (raw === null || raw === "") {
-    return;
-  }
-  let accessToken: string;
-  try {
-    accessToken = await getValidMendeleyAccessToken(ctx.vault);
-  } catch {
-    return;
-  }
-  if (accessToken === "") {
-    return;
-  }
-  ctx.setLazyClient(
-    slotKey,
-    new MCPClient({
-      id: `nimbus-mendeley-${randomUUID()}`,
-      servers: {
-        mendeley: wrap(
-          {
-            ...connectorSpawn("mendeley"),
-            env: extensionProcessEnv({ MENDELEY_ACCESS_TOKEN: accessToken }),
-          },
-          "mendeley",
-          ctx,
-        ),
-      },
-    }),
-  );
-  ctx.bumpToolsEpoch();
-  ctx.scheduleLazyDisconnect(slotKey);
+export function ensureNotionMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidNotionAccessToken,
+): Promise<void> {
+  return ensureTokenOnlyMcp(ctx, "notion", "NOTION_ACCESS_TOKEN", getToken);
+}
+
+export function ensureMendeleyMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidMendeleyAccessToken,
+): Promise<void> {
+  return ensureTokenOnlyMcp(ctx, "mendeley", "MENDELEY_ACCESS_TOKEN", getToken);
 }
 
 export async function ensureConfluenceMcp(ctx: MeshSpawnContext): Promise<void> {
@@ -1045,180 +1031,32 @@ export function ensureObsidianMcp(ctx: MeshSpawnContext): Promise<void> {
   return serial(() => startObsidianMcp(ctx));
 }
 
-/**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts Zoom MCP when `zoom.oauth` is present and a valid access token can be resolved.
- */
-export async function ensureZoomMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.zoom;
-  ctx.clearLazyIdle(slotKey);
-  if (ctx.getLazyClient(slotKey) !== undefined) {
-    ctx.scheduleLazyDisconnect(slotKey);
-    return;
-  }
-  const raw = await readConnectorSecret(ctx.vault, "zoom", "oauth");
-  if (raw === null || raw === "") {
-    return;
-  }
-  let accessToken: string;
-  try {
-    accessToken = await getValidZoomAccessToken(ctx.vault);
-  } catch {
-    return;
-  }
-  if (accessToken === "") {
-    return;
-  }
-  ctx.setLazyClient(
-    slotKey,
-    new MCPClient({
-      id: `nimbus-zoom-${randomUUID()}`,
-      servers: {
-        zoom: wrap(
-          {
-            ...connectorSpawn("zoom"),
-            env: extensionProcessEnv({ ZOOM_TOKEN: accessToken }),
-          },
-          "zoom",
-          ctx,
-        ),
-      },
-    }),
-  );
-  ctx.bumpToolsEpoch();
-  ctx.scheduleLazyDisconnect(slotKey);
+export function ensureZoomMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidZoomAccessToken,
+): Promise<void> {
+  return ensureTokenOnlyMcp(ctx, "zoom", "ZOOM_TOKEN", getToken);
 }
 
-/**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts HubSpot MCP when `hubspot.oauth` is present and a valid access token can be resolved.
- */
-export async function ensureHubspotMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.hubspot;
-  ctx.clearLazyIdle(slotKey);
-  if (ctx.getLazyClient(slotKey) !== undefined) {
-    ctx.scheduleLazyDisconnect(slotKey);
-    return;
-  }
-  const raw = await readConnectorSecret(ctx.vault, "hubspot", "oauth");
-  if (raw === null || raw === "") {
-    return;
-  }
-  let accessToken: string;
-  try {
-    accessToken = await getValidHubspotAccessToken(ctx.vault);
-  } catch {
-    return;
-  }
-  if (accessToken === "") {
-    return;
-  }
-  ctx.setLazyClient(
-    slotKey,
-    new MCPClient({
-      id: `nimbus-hubspot-${randomUUID()}`,
-      servers: {
-        hubspot: wrap(
-          {
-            ...connectorSpawn("hubspot"),
-            env: extensionProcessEnv({ HUBSPOT_TOKEN: accessToken }),
-          },
-          "hubspot",
-          ctx,
-        ),
-      },
-    }),
-  );
-  ctx.bumpToolsEpoch();
-  ctx.scheduleLazyDisconnect(slotKey);
+export function ensureHubspotMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidHubspotAccessToken,
+): Promise<void> {
+  return ensureTokenOnlyMcp(ctx, "hubspot", "HUBSPOT_TOKEN", getToken);
 }
 
-/**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts Miro MCP when `miro.oauth` is present and a valid access token can be resolved.
- */
-export async function ensureMiroMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.miro;
-  ctx.clearLazyIdle(slotKey);
-  if (ctx.getLazyClient(slotKey) !== undefined) {
-    ctx.scheduleLazyDisconnect(slotKey);
-    return;
-  }
-  const raw = await readConnectorSecret(ctx.vault, "miro", "oauth");
-  if (raw === null || raw === "") {
-    return;
-  }
-  let accessToken: string;
-  try {
-    accessToken = await getValidMiroAccessToken(ctx.vault);
-  } catch {
-    return;
-  }
-  if (accessToken === "") {
-    return;
-  }
-  ctx.setLazyClient(
-    slotKey,
-    new MCPClient({
-      id: `nimbus-miro-${randomUUID()}`,
-      servers: {
-        miro: wrap(
-          {
-            ...connectorSpawn("miro"),
-            env: extensionProcessEnv({ MIRO_TOKEN: accessToken }),
-          },
-          "miro",
-          ctx,
-        ),
-      },
-    }),
-  );
-  ctx.bumpToolsEpoch();
-  ctx.scheduleLazyDisconnect(slotKey);
+export function ensureMiroMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidMiroAccessToken,
+): Promise<void> {
+  return ensureTokenOnlyMcp(ctx, "miro", "MIRO_TOKEN", getToken);
 }
 
-/**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts Canva MCP when `canva.oauth` is present and a valid access token can be resolved.
- */
-export async function ensureCanvaMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.canva;
-  ctx.clearLazyIdle(slotKey);
-  if (ctx.getLazyClient(slotKey) !== undefined) {
-    ctx.scheduleLazyDisconnect(slotKey);
-    return;
-  }
-  const raw = await readConnectorSecret(ctx.vault, "canva", "oauth");
-  if (raw === null || raw === "") {
-    return;
-  }
-  let accessToken: string;
-  try {
-    accessToken = await getValidCanvaAccessToken(ctx.vault);
-  } catch {
-    return;
-  }
-  if (accessToken === "") {
-    return;
-  }
-  ctx.setLazyClient(
-    slotKey,
-    new MCPClient({
-      id: `nimbus-canva-${randomUUID()}`,
-      servers: {
-        canva: wrap(
-          {
-            ...connectorSpawn("canva"),
-            env: extensionProcessEnv({ CANVA_TOKEN: accessToken }),
-          },
-          "canva",
-          ctx,
-        ),
-      },
-    }),
-  );
-  ctx.bumpToolsEpoch();
-  ctx.scheduleLazyDisconnect(slotKey);
+export function ensureCanvaMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidCanvaAccessToken,
+): Promise<void> {
+  return ensureTokenOnlyMcp(ctx, "canva", "CANVA_TOKEN", getToken);
 }
 
 /**
@@ -1226,7 +1064,10 @@ export async function ensureCanvaMcp(ctx: MeshSpawnContext): Promise<void> {
  * Starts Figma MCP when BOTH `figma.oauth` (a resolvable access token) AND the
  * non-secret `figma.team_id` are present in the Vault.
  */
-export async function ensureFigmaMcp(ctx: MeshSpawnContext): Promise<void> {
+export async function ensureFigmaMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidFigmaAccessToken,
+): Promise<void> {
   const slotKey = LAZY_MESH.figma;
   ctx.clearLazyIdle(slotKey);
   if (ctx.getLazyClient(slotKey) !== undefined) {
@@ -1240,7 +1081,7 @@ export async function ensureFigmaMcp(ctx: MeshSpawnContext): Promise<void> {
   }
   let accessToken: string;
   try {
-    accessToken = await getValidFigmaAccessToken(ctx.vault);
+    accessToken = await getToken(ctx.vault);
   } catch {
     return;
   }
@@ -1274,7 +1115,10 @@ export async function ensureFigmaMcp(ctx: MeshSpawnContext): Promise<void> {
  * host discovered at OAuth time, so it is added to the sandbox manifest at spawn
  * via the Jenkins-style extra-hosts pattern (direct wrapServerSpec, not wrap()).
  */
-export async function ensureSalesforceMcp(ctx: MeshSpawnContext): Promise<void> {
+export async function ensureSalesforceMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidSalesforceAccessToken,
+): Promise<void> {
   const slotKey = LAZY_MESH.salesforce;
   ctx.clearLazyIdle(slotKey);
   if (ctx.getLazyClient(slotKey) !== undefined) {
@@ -1288,7 +1132,7 @@ export async function ensureSalesforceMcp(ctx: MeshSpawnContext): Promise<void> 
   let auth: { accessToken: string; instanceUrl: string };
   try {
     auth = await getValidSalesforceAuth(
-      () => getValidSalesforceAccessToken(ctx.vault),
+      () => getToken(ctx.vault),
       () => readConnectorSecret(ctx.vault, "salesforce", "oauth"),
     );
   } catch {
@@ -1334,7 +1178,10 @@ export async function ensureSalesforceMcp(ctx: MeshSpawnContext): Promise<void> 
  * host is added to the sandbox manifest at spawn via the Salesforce-style
  * extra-hosts pattern (direct wrapServerSpec, not wrap()).
  */
-export async function ensureWorkdayMcp(ctx: MeshSpawnContext): Promise<void> {
+export async function ensureWorkdayMcp(
+  ctx: MeshSpawnContext,
+  getToken: AccessTokenGetter = getValidWorkdayAccessToken,
+): Promise<void> {
   const slotKey = LAZY_MESH.workday;
   ctx.clearLazyIdle(slotKey);
   if (ctx.getLazyClient(slotKey) !== undefined) {
@@ -1352,7 +1199,7 @@ export async function ensureWorkdayMcp(ctx: MeshSpawnContext): Promise<void> {
   }
   let accessToken: string;
   try {
-    accessToken = await getValidWorkdayAccessToken(ctx.vault);
+    accessToken = await getToken(ctx.vault);
   } catch {
     return;
   }

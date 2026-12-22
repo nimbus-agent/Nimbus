@@ -84,11 +84,20 @@ export function registerGlobalFetchRestore(afterEachImpl: (callback: () => void)
   });
 }
 
-function testOAuthVaultJson(): string {
+/**
+ * What the Vault holds for a provider the owner connected. The token does not expire for an hour, so
+ * the real token functions return it as it is: no refresh, no network, no client id. A test that
+ * stores this needs no fake token function.
+ */
+export function storedOAuthPayload(
+  accessToken: string,
+  extra: Readonly<Record<string, unknown>> = {},
+): string {
   return JSON.stringify({
-    accessToken: "t",
-    refreshToken: "r",
+    accessToken,
+    refreshToken: "stored-refresh-token",
     expiresAt: Date.now() + 3_600_000,
+    ...extra,
   });
 }
 
@@ -103,7 +112,7 @@ export async function createOAuthConnectorTestSetup(
   serviceId?: ConnectorServiceId,
 ): Promise<{ db: Database; vault: NimbusVault; ctx: SyncContext }> {
   const vault = createMemoryVault();
-  await vault.set(OAUTH_PROVIDERS[provider].vaultKey, testOAuthVaultJson());
+  await vault.set(OAUTH_PROVIDERS[provider].vaultKey, storedOAuthPayload("t"));
   const db = openMemoryIndexDatabase();
   return { db, vault, ctx: createSyncTestContext(db, vault, serviceId) };
 }
