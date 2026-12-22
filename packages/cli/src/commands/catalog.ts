@@ -1,3 +1,4 @@
+import { tableLines } from "../format/table.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
@@ -75,16 +76,6 @@ function toConnector(r: Record<string, unknown>): CatalogConnectorRow {
   };
 }
 
-function table(headers: readonly string[], rows: readonly (readonly string[])[]): string[] {
-  const widths = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
-  const fmt = (cells: readonly string[]): string =>
-    cells
-      .map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i] ?? 0)))
-      .join("  ")
-      .trimEnd();
-  return [fmt(headers), ...rows.map(fmt)];
-}
-
 function agentLines(view: CatalogView): string[] {
   const notes = view.visibility["notes"];
   const summary = Array.isArray(notes) ? str(notes[0]) : "";
@@ -101,7 +92,7 @@ function agentLines(view: CatalogView): string[] {
     ...(summary === "" ? [] : [stripControlChars(summary)]),
     ...(more > 0 ? [`${more} more visibility note(s); see nimbus config explain agents`] : []),
     ...(summary === "" && more <= 0 ? [] : [""]),
-    ...table(["name", "shown", "category", "description"], rows),
+    ...tableLines(["name", "shown", "category", "description"], rows),
   ];
 }
 
@@ -115,7 +106,7 @@ function connectorLines(view: CatalogView): string[] {
         : stripControlChars(c.name),
       stripControlChars(c.category),
     ]);
-  return table(["id", "name", "category"], rows);
+  return tableLines(["id", "name", "category"], rows);
 }
 
 export async function runCatalog(args: string[]): Promise<void> {
