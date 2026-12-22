@@ -1,6 +1,6 @@
 /**
  * Every indexed-schema migration in order, one entry per version. Append-only: the order and the
- * version numbers are data.
+ * version numbers are data. New steps go to `steps-v114-plus.ts`, which the table ends with.
  */
 
 import { CONNECTOR_REMOVE_INTENT_V15_SQL } from "../../connectors/remove-intent.ts";
