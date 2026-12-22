@@ -4,8 +4,6 @@
  * no gateway imports. A suite that fails to parse refuses with `ERR_REGISTRY_EVAL_SUITE_INVALID`.
  */
 
-import { EVALS_DIR } from "./package-set.ts";
-
 export {
   evalSuitesFromFiles,
   loadEvalSuites,
@@ -27,10 +25,11 @@ export {
   jsonDepth,
   NAME_MAX,
   parseCaseHead,
+  parseEnvelope,
   parseEvalSuite,
   parseEvalSuites,
   parseInput,
   refuse,
   TOOL_MAX,
 } from "./eval-suite/suite-schema.ts";
-export { EVALS_DIR };
+export { EVALS_DIR } from "./package-set.ts";

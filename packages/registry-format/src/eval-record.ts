@@ -12,8 +12,6 @@ import {
 } from "./caps.ts";
 import { type EvalReply, jsonDeepEqual, judgeCase } from "./eval-score.ts";
 import {
-  assertKeys,
-  checkString,
   decodeSuite,
   type EvalCase,
   type EvalExpect,
@@ -21,6 +19,7 @@ import {
   jsonDepth,
   NAME_MAX,
   parseCaseHead,
+  parseEnvelope,
   parseEvalSuite,
   refuse,
 } from "./eval-suite.ts";
@@ -52,20 +51,10 @@ export function parseEvalRecordInputs(file: string, bytes: Uint8Array): EvalReco
   // Windows PowerShell 5.1 writes a BOM by default; one is stripped here (suites still refuse it).
   const hasBom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const raw = decodeSuite(file, hasBom ? bytes.subarray(3) : bytes, "inputs file");
-  if (!isPlainObject(raw)) refuse(file, "inputs file must be a JSON object");
-  assertKeys(file, "inputs", raw, ["format", "name", "cases"]);
-  if (raw.format !== EVAL_RECORD_INPUTS_FORMAT) {
-    refuse(file, `format must be ${EVAL_RECORD_INPUTS_FORMAT}`);
-  }
-  const name = checkString(file, "name", raw.name, NAME_MAX);
-  if (!Array.isArray(raw.cases) || raw.cases.length === 0) {
-    refuse(file, "cases must be a non-empty array");
-  }
-  if (raw.cases.length > MAX_EVAL_CASES) {
-    refuse(file, `${raw.cases.length} cases; at most ${MAX_EVAL_CASES} are allowed`);
-  }
+  const kind = { subject: "inputs file", where: "inputs", format: EVAL_RECORD_INPUTS_FORMAT };
+  const { name, cases } = parseEnvelope(file, raw, kind);
   const seen = new Set<string>();
-  return { name, cases: raw.cases.map((c, i) => parseInputCase(file, i, c, seen)) };
+  return { name, cases: cases.map((c, i) => parseInputCase(file, i, c, seen)) };
 }
 
 export const EVAL_RECORD_SKIP_REASONS = [

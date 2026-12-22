@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:d30f16356dcb9294571efa75b4225767add661689d370c0b96b500b1cc18331e
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:610c2a43650e67545103fa60f15a6507b4c7087f5a36fe3fe1536479f3f542ca
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4758,6 +4758,17 @@ function parseEvalBaselineDocument(text) {
     return null;
   }
 }
+// ../../registry-format/src/eval-suite/package-files.ts
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readSync
+} from "node:fs";
+
 // ../../registry-format/src/package-set.ts
 var PACKAGE_MANIFEST_FILE = "nimbus.extension.json";
 var EVALS_DIR = "evals";
@@ -4772,17 +4783,6 @@ function isPackageFile(relPath) {
     return relPath.length > EVALS_DIR.length + 1;
   return !relPath.includes("/") && DOC_FILE_RE.test(relPath);
 }
-
-// ../../registry-format/src/eval-suite/package-files.ts
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readdirSync,
-  readSync
-} from "node:fs";
 
 // ../../registry-format/src/eval-suite/suite-schema.ts
 var EVAL_RUBRIC_KINDS = ["exact", "json-match", "one-of"];

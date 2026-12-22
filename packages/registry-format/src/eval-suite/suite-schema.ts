@@ -247,12 +247,18 @@ export function decodeSuite(file: string, bytes: Uint8Array, noun = "suite file"
   }
 }
 
-/** Parse one suite file's bytes; refuses with `ERR_REGISTRY_EVAL_SUITE_INVALID` on any violation. */
-export function parseEvalSuite(file: string, bytes: Uint8Array): EvalSuite {
-  const raw = decodeSuite(file, bytes);
-  if (!isPlainObject(raw)) refuse(file, "suite must be a JSON object");
-  assertKeys(file, "suite", raw, ["format", "name", "cases"]);
-  if (raw.format !== EVAL_SUITE_FORMAT) refuse(file, `format must be ${EVAL_SUITE_FORMAT}`);
+/**
+ * The envelope a suite and an inputs file have in common: an object with exactly `format`, `name`
+ * and a bounded, non-empty `cases` array. `subject` and `where` word the refusals.
+ */
+export function parseEnvelope(
+  file: string,
+  raw: unknown,
+  kind: { readonly subject: string; readonly where: string; readonly format: number },
+): { name: string; cases: unknown[] } {
+  if (!isPlainObject(raw)) refuse(file, `${kind.subject} must be a JSON object`);
+  assertKeys(file, kind.where, raw, ["format", "name", "cases"]);
+  if (raw.format !== kind.format) refuse(file, `format must be ${kind.format}`);
   const name = checkString(file, "name", raw.name, NAME_MAX);
   if (!Array.isArray(raw.cases) || raw.cases.length === 0) {
     refuse(file, "cases must be a non-empty array");
@@ -260,8 +266,16 @@ export function parseEvalSuite(file: string, bytes: Uint8Array): EvalSuite {
   if (raw.cases.length > MAX_EVAL_CASES) {
     refuse(file, `${raw.cases.length} cases; at most ${MAX_EVAL_CASES} are allowed`);
   }
+  return { name, cases: raw.cases };
+}
+
+/** Parse one suite file's bytes; refuses with `ERR_REGISTRY_EVAL_SUITE_INVALID` on any violation. */
+export function parseEvalSuite(file: string, bytes: Uint8Array): EvalSuite {
+  const raw = decodeSuite(file, bytes);
+  const kind = { subject: "suite", where: "suite", format: EVAL_SUITE_FORMAT };
+  const { name, cases: rawCases } = parseEnvelope(file, raw, kind);
   const seen = new Set<string>();
-  const cases = raw.cases.map((c, i) => parseCase(file, i, c, seen));
+  const cases = rawCases.map((c, i) => parseCase(file, i, c, seen));
   return { file, name, cases };
 }
 
