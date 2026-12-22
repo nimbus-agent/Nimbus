@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797966717023,
+  "lastUpdate": 1797968907213,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1e0f0d78dc926a1fddd336e590f72b8a2cdf4e72",
-          "message": "chore: release main (#1900)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.24.0</summary>\n\n##\n[10.24.0](https://github.com/nimbus-agent/Nimbus/compare/v10.23.0...v10.24.0)\n(2026-11-05)\n\n\n### Features\n\n* **engine:** a before-state can read twice and refuse a write before\nthe prompt ([#1899](https://github.com/nimbus-agent/Nimbus/issues/1899))\n([f718759](https://github.com/nimbus-agent/Nimbus/commit/f718759b2d9f8a896102cf4bab3dd30298e3893b))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T15:00:24+02:00",
-          "tree_id": "031a08907ac86c1d829b25948478d294e6c16189",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1e0f0d78dc926a1fddd336e590f72b8a2cdf4e72"
-        },
-        "date": 1793884270485,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 299.50062049999434,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 304.84929545000375,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 235.4661967000073,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a46fd493d4cca68aebe5a3608a6ab3a01429574",
+          "message": "refactor(ui): split the approval previews, reply types and pages by what each part shows (#2518)\n\nSplits the five desktop files of 500 lines or more by what each part\nshows or calls, and gives the large dialogs and panels a hook with\nnarrow views.\n\n| File | Lines before | after |\n| --- | --- | --- |\n| `gateway_bridge.rs` | 1112 | 387 |\n| `StructuredPreview.tsx` | 807 | 48 |\n| `ipc/types.ts` | 768 | 146 |\n| `ConnectorWritePreview.tsx` | 588 | 66 |\n| `Watchers.tsx` | 518 | 95 |\n\nThe bridge's production code is unchanged apart from the declarations of\nits test modules, which moved to sibling files. `ipc/types.ts` exports\nthe same 105 names.\n\n**Small behaviour differences**\n\n- The connectors panel ignores a rejected subscribe.\n- The pull dialog no longer subscribes again when the active pull\nchanges.\n- The model panel's pull banner reads 0% for a negative total, which the\ngateway does not send.\n\n**Guards:** adding `extension.install` to `ALLOWED_METHODS` fails six\ntests, and a wrong size assertion fails `audit:status-drift`.\n\n**Checks:** the 39 fast gates pass, and the UI suite passes (1,498\ntests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFmiwYjfmnvC9eKux7\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Watcher creation now supports graph-based conditions, including\nrelation selection, target details, and a recent match count.\n* Approval screens provide clearer details for connector changes,\nextension installs and updates, and migrations, including relevant\npermissions and publisher information.\n* Pending update and migration notices show status and available\nactions.\n* **Improvements**\n* Backup, restore, model-pull, and service-deletion dialogs present\ntheir steps and progress more consistently.\n  * Watcher and workflow lists offer clearer loading and error feedback.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T21:38:27+02:00",
+          "tree_id": "7b8f316e651c8035fc543d397809f88e55e40ab0",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3a46fd493d4cca68aebe5a3608a6ab3a01429574"
+        },
+        "date": 1797968899273,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 271.6549631999962,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 270.30199545000323,
             "unit": "ms"
           }
         ]
