@@ -11,7 +11,10 @@
  */
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { stripComments } from "./lib.ts";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -25,16 +28,44 @@ const REPLACES_A_MODULE = [
   "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts",
 ];
 
-/** A call, not a mention: the comments that explain this rule spell the name too. */
-const CALL = String.raw`^[[:space:]]*(await |void )?mock\.module\(`;
+/** A call anywhere in the code, also inside a callback. A comment that spells the name is not one. */
+function replacesAModule(source: string): boolean {
+  return /\bmock\.module\s*\(/.test(stripComments(source));
+}
 
-test("no other gateway test replaces a module", () => {
-  // `git grep`, because reading the two thousand test files here takes longer than a test may.
+/** Throws when the scan did not finish: that says nothing about which files replace a module. */
+function filesReplacingAModule(): string[] {
+  // `git grep` first, because reading the two thousand test files here takes longer than a test may.
   const grep = spawnSync(
     "git",
-    ["grep", "--no-index", "-lE", CALL, "--", "packages/gateway/src", "packages/gateway/test"],
+    [
+      "grep",
+      "--no-index",
+      "-lE",
+      String.raw`mock\.module[[:space:]]*\(`,
+      "--",
+      "packages/gateway/src",
+      "packages/gateway/test",
+    ],
     { cwd: REPO_ROOT, encoding: "utf8", windowsHide: true },
   );
-  expect(grep.stderr).toBe("");
-  expect(grep.stdout.trim().split(/\r?\n/).sort()).toEqual(REPLACES_A_MODULE);
+  if (grep.error !== undefined || grep.status === null || grep.status > 1 || grep.stderr !== "") {
+    const why = grep.error?.message ?? (grep.stderr || `exit ${grep.status}`);
+    throw new Error(`the scan for mock.module did not finish: ${why}`);
+  }
+  return grep.stdout
+    .split(/\r?\n/)
+    .filter((file) => file !== "")
+    .filter((file) => replacesAModule(readFileSync(join(REPO_ROOT, file), "utf8")))
+    .sort();
+}
+
+test("a call counts wherever it stands, a mention in a comment does not", () => {
+  expect(replacesAModule('beforeAll(() => mock.module("x", () => ({})));')).toBe(true);
+  expect(replacesAModule('await mock.module ("x", () => ({}));')).toBe(true);
+  expect(replacesAModule('// mock.module("x", ...) would leak\nconst a = 1;')).toBe(false);
+});
+
+test("no other gateway test replaces a module", () => {
+  expect(filesReplacingAModule()).toEqual(REPLACES_A_MODULE);
 });
