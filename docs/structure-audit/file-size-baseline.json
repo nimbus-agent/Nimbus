@@ -117,7 +117,6 @@
     "packages/gateway/src/platform/assemble.ts": 1909,
     "packages/gateway/src/preflight/deploy-risk.ts": 501,
     "packages/gateway/src/statuspage/statuspage-model.ts": 544,
-    "packages/gateway/src/sync/scheduler.ts": 1023,
     "packages/gateway/src/toolgen/toolgen-gate.ts": 543,
     "packages/gateway/test/e2e/extension-runtime.e2e.test.ts": 776,
     "packages/gateway/test/e2e/migration.e2e.test.ts": 628,
