@@ -29,7 +29,7 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     "connectors/github-sync.ts",
     "selectPrEnrichCandidates (U9: the bot-PR pass owns their detail fetch)",
   ),
-  skipsBotPrs("metrics/dora.ts", "leadTimeForChanges (DORA lead time)"),
+  skipsBotPrs("metrics/dora/lead-time.ts", "leadTimeForChanges (DORA lead time)"),
   skipsBotPrs("metrics/stats.ts", "the merges series (PRs merged per bucket)"),
   skipsBotPrs(
     "agents/premortem/pr-timings.ts",
@@ -75,7 +75,7 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     }),
   ),
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merged_from_search",
     category: "by-design",
     reads: 1,

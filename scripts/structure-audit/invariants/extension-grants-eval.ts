@@ -247,7 +247,7 @@ export function checkEvalConfinement(files: readonly FileEntry[]): Violation[] {
 //     the door;
 //     The request-context FIELD `connectorWriteExecutor` (a read or a write of it) is named only by
 //     `agent-request-context.ts` and `run-ask.ts`;
-// (c) the door file names no transport: `invokeConnectorWrite`, `withConnectorSession`,
+// (c) the door file and the modules in its folder name no transport: `invokeConnectorWrite`, `withConnectorSession`,
 //     `createConnectorDispatcher`, `createConnectorWriteDispatcher` or a `dispatch(` call (a
 //     destructured one included) — it runs an action through the turn's executor and nothing else;
 // (e) `buildConnectorWriteAgentTools` is named only by `engine/agent.ts` and the door, and
@@ -266,6 +266,8 @@ export function checkEvalConfinement(files: readonly FileEntry[]): Violation[] {
 // specifier evades a text scan; the executor's own construction (no delegation) and the door's
 // per-call checks are pinned behaviourally by I53's tests.
 export const D39_DOOR = "packages/gateway/src/engine/connector-write-agent-tools.ts";
+/** The door's own modules: part of the door for clause (c), never for the allow-lists. */
+export const D39_DOOR_DIR = "packages/gateway/src/engine/connector-write-agent-tools/";
 export const D39_EXECUTOR_READ_RE = /\bgetAgentRequestConnectorWriteExecutor\b/g;
 export const D39_EXECUTOR_READ_ALLOWED: readonly string[] = [
   "packages/gateway/src/engine/agent-request-context.ts",

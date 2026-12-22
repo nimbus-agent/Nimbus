@@ -65,7 +65,7 @@ nimbus/
 **Key files to know:**
 - `engine/executor.ts` — HITL gate lives here. Touch carefully.
 - `ipc/<namespace>-rpc.ts` — one file per IPC namespace (e.g. `federation-rpc.ts`, `connector-rpc.ts`, `llm-rpc.ts`); each exports a `dispatch<Namespace>Rpc` called from a `tryDispatch*Rpc` wrapper in `ipc/server/dispatchers/<group>-rpcs.ts` (`dispatchers.ts` only re-exports them)
-- `index/migrations/runner.ts` (`INDEXED_SCHEMA_STEPS`) — all SQLite schema changes go through migrations, never manual ALTER
+- `index/migrations/runner.ts` (the steps are `INDEXED_SCHEMA_STEPS` in `step-table.ts`) — all SQLite schema changes go through migrations, never manual ALTER
 
 ### `packages/cli/src/`
 
