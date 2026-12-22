@@ -8,9 +8,9 @@ import { runScore, type ScoreDeps, type ScoresFile } from "../score.ts";
 import type { RoleRun } from "../score-role.ts";
 import { recordingIo, setupRegistryCopies } from "./registry-fixture.test-helpers.ts";
 import { makeExtension, writePublish } from "./registry-repo.ts";
-import { BASELINE, REPORT, SUITE } from "./role-reports.ts";
+import { BASELINE, REPORT } from "./role-reports.ts";
 
-export { BASELINE, REPORT, SUITE };
+export { BASELINE, REPORT, SUITE } from "./role-reports.ts";
 export const { results: _results, ...QUALITY } = REPORT;
 
 export function okDoc(id: string, version: string, report: unknown = REPORT): string {
