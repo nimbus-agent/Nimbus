@@ -143,9 +143,8 @@ function recipientAddresses(fields: readonly string[]): Candidate[] | undefined 
 function recordsOfAllRecipients(
   db: Database,
   ctx: GuardContext,
-  fields: readonly string[],
+  addresses: readonly Candidate[] | undefined,
 ): ReadonlySet<string> {
-  const addresses = recipientAddresses(fields);
   if (addresses === undefined || addresses.length === 0) return new Set();
   const hashed = addresses.map((c) => hashCandidate(ctx, c));
   const hits = lookupFingerprints(db, hashed);
@@ -263,11 +262,15 @@ export function checkGuardMail(action: PlannedAction): GuardMailVerdict {
   try {
     if (guardIsOutOfDate(db, ctx.salt)) return UNCHECKED;
     const mail = readMail(extractToolInput(action));
-    const theirs = recordsOfAllRecipients(db, ctx, mail.recipients);
-    // A recipient's own address or name on the address line is where the mail goes, not what it says.
+    const addresses = recipientAddresses(mail.recipients);
+    const theirs = recordsOfAllRecipients(db, ctx, addresses);
+    // A recipient's own address or name on the address line is where the mail goes, not what it says. That is
+    // known only when every field was understood: an address in a quoted name is content, and is not one.
+    const isContent = (m: GuardMatch): boolean =>
+      m.kind === "phone" || m.kind === "text" || (m.kind === "email" && addresses === undefined);
     const found = [
       ...matchesIn(db, ctx, mail.content),
-      ...matchesIn(db, ctx, mail.recipients).filter((m) => m.kind === "phone" || m.kind === "text"),
+      ...matchesIn(db, ctx, mail.recipients).filter(isContent),
     ];
     const matches = found.filter((m) => !theirs.has(m.itemId));
     if (matches.length === 0) return NOT_ESCALATED;

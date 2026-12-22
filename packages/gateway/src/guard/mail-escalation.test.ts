@@ -156,6 +156,12 @@ describe("whose data it is", () => {
   test("another customer's phone number written into the address line asks", () => {
     expect(asks({ to: '"+1 415 555 0199" <jane@cust.com>', body: "hello" })).toBe(true);
   });
+
+  test("another customer's address written into a recipient's name asks", () => {
+    for (const to of ['"bob@other.com" <jane@cust.com>', "jane@cust.com (bob@other.com)"]) {
+      expect(asks({ to, body: "hello" })).toBe(true);
+    }
+  });
 });
 
 describe("a recipient that only looks like the customer", () => {
