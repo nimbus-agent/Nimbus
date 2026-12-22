@@ -271,6 +271,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "gcp.budget.create",
   "gcp.budget.update",
   "gcp.budget.delete",
+  "vantage.budget.create",
+  "vantage.budget.update",
+  "vantage.budget.delete",
   "iac.terraform.apply",
   "iac.terraform.destroy",
   "iac.terraform.apply_refresh_only",
@@ -708,14 +711,11 @@ export const NO_POLICY_OVERLAY: ExecutorPolicyDep = Object.freeze({
 
 /** Per-call facts the caller (gateway code, never the model) knows about an action. */
 export interface ExecuteOptions {
-  /**
-   * The connector-write door found the row's `before` reader tool missing from its server's
-   * listing: the preview shows `before: unavailable (failed)` and no read runs.
-   */
+  /** The door found the row's `before` reader unlisted: `unavailable (failed)`, no read runs. */
   readonly beforeReaderUnlisted?: boolean;
   /**
-   * The connector-write door found a bound row's prepare tool missing from its server's listing:
-   * the write is refused at the gate (`prepare: tool unavailable`) and no read runs.
+   * The door found a bound row's prepare tool unlisted: the write is refused at the gate
+   * (`prepare: tool unavailable`) and no read runs.
    */
   readonly prepareToolUnlisted?: boolean;
 }

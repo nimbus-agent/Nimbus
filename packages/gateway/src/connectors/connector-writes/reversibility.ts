@@ -25,6 +25,7 @@ import {
   unleashToggleDecl,
   unleashToggleWhyNot,
 } from "./unleash-split-reversibility.ts";
+import { VANTAGE_COST_REVERSIBILITY } from "./vantage-cost-reversibility.ts";
 
 const asText = (v: unknown): string | undefined =>
   typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : undefined;
@@ -151,9 +152,9 @@ const irreversible = (reason: string): ReversibilityEntry => ({
 const NO_UNDO = "it cannot be undone through Nimbus";
 
 /**
- * The classification. Reversible: the twenty-two rows whose before reader supplies what the inverse needs
+ * The classification. Reversible: the twenty-three rows whose before reader supplies what the inverse needs
  * (the Unleash toggle only conditionally, see `unleash-split-reversibility.ts`; the four security
- * triage rows are in `security-reversibility.ts`, the four AWS cost rows in `aws-cost-reversibility.ts`, the four Azure cost rows in `azure-cost-reversibility.ts`, the GCP budget update in `gcp-cost-reversibility.ts`).
+ * triage rows are in `security-reversibility.ts`, the four AWS cost rows in `aws-cost-reversibility.ts`, the four Azure cost rows in `azure-cost-reversibility.ts`, the GCP budget update in `gcp-cost-reversibility.ts`, the Vantage budget update in `vantage-cost-reversibility.ts`).
  * Irreversible: a write whose effect Nimbus cannot reverse (a resolve, a merge, a delete, a trigger, an
  * invoke). Every other row is `unknown` (no entry).
  */
@@ -317,6 +318,7 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
   ...AWS_COST_REVERSIBILITY,
   ...AZURE_COST_REVERSIBILITY,
   ...GCP_COST_REVERSIBILITY,
+  ...VANTAGE_COST_REVERSIBILITY,
 });
 
 /** The problems of one REVERSIBLE entry: its row needs a before reader, its inverse a row, its keys a capture. */

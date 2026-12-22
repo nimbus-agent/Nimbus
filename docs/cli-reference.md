@@ -4404,7 +4404,7 @@ nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 | `mlflow` | `mlflow.host`, `mlflow.token` |
 | `openai_billing` | `openai_billing.admin_key` (an OpenAI organization admin key; see [OpenAI and Anthropic costs](#openai-and-anthropic-costs-openai_billing-anthropic_billing)) |
 | `anthropic_billing` | `anthropic_billing.admin_key` (an Anthropic Admin API key of a Claude Console organization) |
-| `vantage` | `vantage.api_token` (required; a Read-scope token is enough), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
+| `vantage` | `vantage.api_token` (required; a Read-scope token is enough for the sync and the reads, and the budget writes need the Write scope), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
 | `opencost` | `opencost.url` (required), `opencost.token`, `opencost.cluster`, `opencost.aggregate` (optional; see `[finops]`) |
 | `kubecost` | `kubecost.url` (required), `kubecost.token`, `kubecost.cluster`, `kubecost.aggregate` (optional; see `[finops]`) |
 | `vercel` | `vercel.token`, `vercel.team_id` |

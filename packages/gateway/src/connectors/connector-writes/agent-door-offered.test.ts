@@ -113,7 +113,7 @@ describe("agentOffered (the second door's predicate, D-1)", () => {
       "gitguardian_incident_set_status",
     ]);
     // `reachable` filters by type routing only, and the four triage types route to their rows.
-    expect(reachable.filter((r) => isModelOfferableRow(r))).toHaveLength(147);
+    expect(reachable.filter((r) => isModelOfferableRow(r))).toHaveLength(149);
   });
 
   test("each conjunct alone flips an offered row to false", () => {
