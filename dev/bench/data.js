@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797959236400,
+  "lastUpdate": 1797959589342,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e2e45e936296c67a800f19d4ddd6787d9bc282f8",
-          "message": "feat(gateway): connectors 0.4.0 — classify its new Wave-2 writes (#1895)\n\nPhase 9.7 Project B, PR B-X. `@nimbus-dev/connectors` 0.4.0 is on npm,\nand until the gateway pins it, `audit:connector-version-skew` reds every\ngateway PR. This moves the pin and classifies everything the new version\nadds.\n\n**What changes**\n\n- **The pin.** `packages/gateway` now depends on\n`@nimbus-dev/connectors` `^0.4.0`, with `bun.lock` and the generated\nwrite manifest updated to match. The manifest grows from 87 writes\nacross 36 connectors to 101 across 37. Discord is the new connector.\n- **14 new write rows** (all mesh transport, Wave 2), placed in the\nexisting group files:\n  - GitHub issues: comment, labels add, assignees add, state set.\n- GitLab: issue create, issue note, MR note, labels add, assignees add,\nstate set.\n- Jira transition, Outlook draft create, Discord message post,\nConfluence page append.\n- **Counts after the change.** The table has 102 rows, 38 of them Wave\n2. The I2 frozen set is 160 types. All of it was re-derived from code.\n- **Each new type** is in `HITL_REQUIRED_BACKING`. D20 refuses it over\nfederation, because the regex is derived from the table.\n- **A new denied class, `not_yet_offered`.** It covers a routable write\nwhose MCP proposal waits for the B PR that adds its typed preview\ntemplate. `unroutable` would be false here, since a tool does resolve.\nThe refusal message in `mcp-sink/capture-gate.ts` handles it, with a\ntest.\n- **Nothing new is offered to the model.** None of the 14 is\nmodel-offerable or MCP-proposable, and a test asserts both. B1 to B4 add\nthe templates and before-readers.\n- **The new read.** `jira_issue_transitions_list` is classified\nread-only.\n- **Outlook `Mail.ReadWrite`.** The Outlook default scopes now include\nit, per the owner's ruling. It is safe for existing connections because\na token refresh sends no `scope` field (`auth/oauth-registry.ts`\n`refreshViaRegistry`). Microsoft therefore keeps issuing tokens for the\nscopes already granted, so only a fresh `nimbus connector auth outlook`\nasks for the new one. A test pins that a refresh body carries no\n`scope`. Stated bound: an enterprise tenant may require admin consent\nfor `Mail.ReadWrite`.\n\n**Not breaking.** Existing Outlook users keep working unchanged. They\nre-authorise only to gain the draft tool.\n\n**Discord.** Discord now has a write row, so `nimbus connector writes\nenable discord` is accepted and listed by `status`. No Discord write is\noffered to the model yet.\n\n**Docs.** Updated: SECURITY-INVARIANTS (the I2 count and the I26 counts\nand lists), architecture, roadmap, README, cli-reference (the Outlook\nre-auth and admin-consent note), CHANGELOG, and the `nimbus-mcp-sink`\nskill. CLAUDE.md and GEMINI.md are unchanged because neither carries a\nrow, frozen-set or class count.\n\n**Verification**\n\n- `preflight:fast` passes. `typecheck:tests` passes with 0 new errors.\n- The scoped suites pass: connectors, mcp-sink, engine, auth, ipc,\nsecurity-invariants and structure-audit, 7801 pass and 0 fail.\n- The version-skew, doc-refs and status-drift audits are clean.\n- Three tests were red-proven by reverting their production change: the\nnew class, a deleted row, and adding `scope` to the refresh.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added write support for actions across GitHub, GitLab, Jira, Outlook,\nDiscord, and Confluence.\n  * Added a Jira issue transitions lookup.\n* Outlook draft creation is available after granting the\n`Mail.ReadWrite` permission; existing connections need to reauthorize to\ngain it.\n\n* **Security**\n* New write actions require human approval and are not yet available for\nMCP proposals.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T09:26:34Z",
-          "tree_id": "cd2e30a34a6a8ba06f354d36be4f928840dd891f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e2e45e936296c67a800f19d4ddd6787d9bc282f8"
-        },
-        "date": 1793871161871,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 186.76677840000048,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.20416514999485,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.01190819999974,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a63060a5fcd1443d630ea9b5b1b1690f63e66866",
+          "message": "refactor(cli): split the tool, init, registry, team, fleet and index commands by what each part does (#2517)\n\nSplits the eight CLI files of 500 lines or more in the second half of\nthe commands by what each part does, along with the terminal UI's root,\nand merges copies that have to change together. No command's output or\nexit code changes on purpose.\n\nEach file keeps its path as the entry point; the new modules sit in a\nfolder beside it.\n\n| File | Lines before | after |\n| --- | --- | --- |\n| `tool.ts` | 1080 | 326 |\n| `init.ts` | 873 | 131 |\n| `scaffold-openapi/model.ts` | 810 | 93 |\n| `registry-maintain.ts` | 720 | 42 |\n| `team.ts` | 684 | 102 |\n| `media-grants-cmd.ts` | 652 | 150 |\n| `fleet.ts` | 557 | 120 |\n| `index-cmd.ts` | 557 | 43 |\n\n`tui/App.tsx` moves its panes, gateway subscriptions, reconnect and\nterminal size into modules of their own. The security scan renders by\nphase.\n\n**Copies merged:** the disclosure block of the two generated-tool\napproval prompts, the maintain subcommand runner, the workflow run\nrequest and its `--no-ttv` check, the stdin line reader, record\nnarrowing, and the `--namespace` value.\n\n**Guards:** the exact text of both approval prompts was pinned on the\nold code before the move. The help census and the\n`DRAFT_NOT_IMPLEMENTED` check were each shown to fail on a planted\nviolation in the moved files.\n\n**Checks:** the 39 fast gates pass. The CLI suite ran on Windows with\n7,588 passed and none failed. The prompts, the init wizard and the\nterminal UI were not exercised by hand.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFmiwYjfmnvC9eKux7\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:01:41+02:00",
+          "tree_id": "e6de93dd6083f4eea46d2af473e24d96a98775c6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a63060a5fcd1443d630ea9b5b1b1690f63e66866"
+        },
+        "date": 1797959583844,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.1827860000034,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.87685745000272,
             "unit": "ms"
           }
         ]
