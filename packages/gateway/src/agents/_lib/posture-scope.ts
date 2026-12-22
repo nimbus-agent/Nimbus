@@ -8,7 +8,7 @@ import type { PostureTarget } from "../../config/posture-toml.ts";
 import { compareCodeUnits } from "../../security/findings/normalize.ts";
 import { indexedAccounts, indexedClusters } from "./posture-sources.ts";
 import type { PostureScope } from "./posture-types.ts";
-import { hardenedPlain } from "./render/text.ts";
+import { hardenedPlain } from "./render.ts";
 
 const KNOWN_NAMES_SHOWN = 10;
 

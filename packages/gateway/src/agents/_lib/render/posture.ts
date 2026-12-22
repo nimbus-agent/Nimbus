@@ -91,7 +91,9 @@ function coverageBlock(b: PostureBrief): string {
       : [
           `- ${String(b.belowSeverity)} open ${plural(b.belowSeverity, "finding")} below ${b.query.minSeverity} not shown.`,
         ]),
-    "- Kubernetes: Deployments only.",
+    ...(b.coverage.sources.some((s) => s.source === "kubernetes")
+      ? ["- Kubernetes: Deployments only."]
+      : []),
     "- Dependency, code and secret findings are not here: `nimbus security <repo>` ranks them.",
   ].join("\n");
 }

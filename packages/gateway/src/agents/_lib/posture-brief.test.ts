@@ -321,12 +321,12 @@ describe("nothing missing reads as clean", () => {
     [
       "a finding has no account",
       () => wiz(db, "x", { account_id: null, account_name: null }),
-      "1 open Wiz finding carry no account",
+      "1 open Wiz finding has no account",
     ],
     [
       "a workload was indexed before its checks",
       () => workload(db, "old", {}),
-      "1 workload were indexed without",
+      "1 workload was indexed without",
     ],
     [
       "a repository has no Trivy finding",
@@ -348,7 +348,7 @@ describe("nothing missing reads as clean", () => {
     allRead();
     wiz(db, "x", { project_ids: [], project_names: [] });
     const { text } = await brief(scopeOf("prod", [target({ wizProjects: ["Ads"] })]));
-    expect(text).toContain("carry no project");
+    expect(text).toContain("finding has no project");
   });
 
   test("a severity filter does not turn hidden findings into a clean result", async () => {
@@ -364,6 +364,7 @@ describe("nothing missing reads as clean", () => {
     const { b, text } = await brief(scopeOf("aws-prod"), { accountsNamed: 2 });
     expect(b.total).toBe(2);
     expect(text).toContain("2 cloud accounts have this name");
+    expect(text).not.toContain("Deployments only");
   });
 });
 

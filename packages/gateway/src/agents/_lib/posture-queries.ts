@@ -16,7 +16,7 @@ import type {
   PostureService,
   PostureSource,
 } from "./posture-types.ts";
-import { hardenedPlain } from "./render/text.ts";
+import { hardenedPlain } from "./render.ts";
 
 export const POSTURE_DEFAULT_LIMIT = 20;
 const TOP_RESOURCES = 5;
