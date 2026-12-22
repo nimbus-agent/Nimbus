@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797974263642,
+  "lastUpdate": 1797974831177,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c536c0849e7ddffd1ce094f0518c4ee082b95577",
-          "message": "feat(gateway): the model can propose calendar invites and Drive files, each behind your approval (#1906)\n\nPhase 9.7 Project B, PR B4a: the model can propose calendar invites and\nGoogle Drive files. Each one is HITL-gated, shows a typed preview, and\nis offered only after the owner re-approves the new list with `nimbus\nconnector writes enable`.\n\n**Three rows the model can now propose.** Each one still prompts the\nowner every time.\n- **Outlook calendar event create.** Every attendee is listed in full,\nand the preview shows a Time zone line (default UTC).\n- **iCloud (Apple) calendar event create.** Every attendee is listed in\nfull. Times are UTC only (owner ruling OR-B4-6), so all-day and\nfloating-time events are refused.\n- **Google Drive file create.** Content is shown in full (OR-B4-3). A\nbefore-state reads the target folder and shows its name, whether it is a\nfolder, its owner and whether it is shared. A shared folder gets a\nwarning that the new file is visible to everyone the folder is shared\nwith (OR-B4-4).\n\nThe owner ruled no attendee bound (OR-B4-2): every address is shown and\nthe owner decides.\n\n**Refusals.** These run on both doors, the model door and the MCP act\ndoor, at submit and again at accept. They reject the input; nothing is\nstripped.\n- **iCloud invite injection.** The 0.4.0 iCloud connector writes\n`DTSTART`/`DTEND`/`UID` into the ICS as given, and its escaping leaves a\nbare CR, so a crafted value could add a hidden `ATTENDEE` line.\n- The doors refuse a C0 control character (bare CR and TAB included),\nDEL or a C1 control character in `summary`, `description`, `location`,\n`calendar` or `uid`.\n- They refuse a malformed `uid`, a non-UTC `start`/`end`, and any\nattendee that is not a string, is empty, or contains whitespace or a\ncontrol character.\n- nimbus-mcp-servers #66 adds the same checks at the connector schema,\nso the defence is in two places.\n- **A null optional field.** On these three rows, any optional field\nthat is present but `null` is refused with \"the field `<key>` cannot be\nnull; omit it or give a value\" (controller ruling). The preview would\nshow null as the default (\"UTC\", \"no one is invited\", \"an empty file\",\n\"the root of My Drive\"), while the connector rejects it, so the preview\nwould describe a write that cannot happen.\n- **Outlook needs no injection check.** Its connector sends JSON through\n`JSON.stringify`.\n\n**Counts.**\n- 37 rows are offered to the model, 55 are templated and 22 have a\nbefore reader.\n- Only one wave-2 row is still not offered:\n`obsidian_append_to_daily_note`, which is B4b.\n- Proposability is unchanged at 43 / 117 / 1. All three types were\nalready proposable, and they now show the typed preview on the act door.\n\n**Stated bounds.**\n- Outlook emails invitations on create (Graph documentation). iCloud\n*may*: RFC 6638 suggests no invitation goes out without an ORGANIZER,\nbut there is no Apple primary source, so the docs say \"may\".\n- The Graph, Drive and iCloud hosts are hard-coded in the connectors, so\nthese rows are proven in-process (real connector code against injected\ntransport) rather than end to end against a fake server.\n\n**Not breaking.** Nothing is offered until the owner re-runs `enable`\nand approves, and every write still prompts.\n\n**Docs.** The five core docs (CLAUDE.md, GEMINI.md, roadmap with new\nCalendar and Files rows, architecture, README and cli-reference),\nSECURITY-INVARIANTS (the I28 order, the I53 statement, mechanism and\nbounds), the `nimbus-mcp-sink` skill and the CHANGELOG.\n\n**Verification.**\n- `preflight:fast`, `typecheck:tests`, `audit:doc-refs`,\n`audit:status-drift` and `audit:platform-test-gaps` are clean.\n- `verify:docker --changed` in the CI Linux image: 1034 pass, 0 fail.\n- Every new refusal is red-proved by reverting it.\n- The whole-branch review returned SHIP, and its findings are fixed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Create Outlook and iCloud calendar events or Google Drive files with\ntyped previews before approval.\n* Drive previews show destination-folder details, including sharing\ninformation; calendar previews show event times and attendees.\n* These writes require re-enabling consent if they were not previously\napproved.\n* **Bug Fixes**\n* Unsafe calendar inputs and optional fields explicitly set to `null`\nare refused during submission and again at approval, including for\nproposals made before these checks were added.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T18:25:49Z",
-          "tree_id": "d479bf5b270aa9a8c1d1299abef3ad65343938fa",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c536c0849e7ddffd1ce094f0518c4ee082b95577"
-        },
-        "date": 1793903799377,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 311.3067759999996,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 310.2512383000045,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.9661610499981,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ba100cef2182515879284b66be75ed8a5564654",
+          "message": "fix(deps): move four packages past advisories published today (#2528)\n\nAdvisories published today fail `Dependency audit` on every open pull\nrequest, the release included. This moves the four packages past them\nwith root `overrides`.\n\n| Package | From | To | Advisory | How it reaches us |\n| --- | --- | --- | --- | --- |\n| `domutils` | 3.2.2 | 4.1.2 | GHSA-42h4-gpjh-8xhf (high) | docs build\nonly: astro, svgo, css-select |\n| `es-toolkit` | 1.52.0 | 1.54.0 | GHSA-mc5p-3gj7-h877 (high) | the CLI,\nthrough `ink` |\n| `hono` | 4.13.17 | 4.13.28 | GHSA-fchq-xxfc-3c5m (low) | the gateway,\nthrough Mastra; the affected AWS Lambda adapters are not used |\n| `postcss-selector-parser` | 7.1.7 | 7.1.8 | GHSA-67xj-gfww-g738\n(moderate) | docs build only |\n\nAll but `domutils` are inside the range their parent asks for.\n`domutils` crosses a major version that css-select 6 does not ask for,\nso I checked it: the docs site builds, and an svgo run that inlines\nstyles through css-select gives the right result.\n`postcss-selector-parser` 7.1.8 drops its `cssesc` dependency for an\ninternal copy; I compared the two published packages and the rest is the\nfix.\n\nTests: `bun audit --audit-level high`, `audit:advisories` and\n`audit:js-licenses` pass, the docs site builds, typecheck passes, and\nthe gateway's ipc and engine suites (7,796 tests) pass. The CLI suite\npassed before the last two bumps, neither of which the CLI uses.\n`preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T21:20:07Z",
+          "tree_id": "1683b201de1e0622facfd325f0a881bdc91d94d8",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1ba100cef2182515879284b66be75ed8a5564654"
+        },
+        "date": 1797974826911,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.0134780499995,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 186.8427320999981,
             "unit": "ms"
           }
         ]
