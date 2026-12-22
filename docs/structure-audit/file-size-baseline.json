@@ -11,7 +11,6 @@
     "packages/cli/src/commands/extension-publish.ts": 596,
     "packages/cli/src/commands/fleet.ts": 557,
     "packages/cli/src/commands/index-cmd.ts": 557,
-    "packages/cli/src/commands/media-grants-cmd.ts": 652,
     "packages/cli/src/commands/security.test.ts": 578,
     "packages/cli/src/mcp/adapter.coverage.test.ts": 1145,
     "packages/cli/src/mcp/adapter.test.ts": 1294,
