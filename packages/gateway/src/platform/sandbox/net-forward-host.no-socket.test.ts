@@ -120,7 +120,12 @@ describe("a T connection", () => {
 
   test("what the child sends during the dial reaches the host once it connects", async () => {
     let release!: (remote: FakeRemote) => void;
-    const h = harness({ connect: () => new Promise((done) => (release = done)) });
+    const h = harness({
+      connect: () =>
+        new Promise((done) => {
+          release = done;
+        }),
+    });
     const { conn, send } = h.open();
     send(Uint8Array.from([...tcpHeader(0), ...text("early")]));
     send(text(" bird"));
@@ -197,7 +202,12 @@ describe("a T connection", () => {
 
   test("a child that hangs up during the dial gets the new remote closed", async () => {
     let release!: (remote: FakeRemote) => void;
-    const h = harness({ connect: () => new Promise((done) => (release = done)) });
+    const h = harness({
+      connect: () =>
+        new Promise((done) => {
+          release = done;
+        }),
+    });
     const { conn, send } = h.open();
     send(tcpHeader(0));
     await waitFor("the dial", () => release !== undefined);

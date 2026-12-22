@@ -112,7 +112,7 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     expect(bodyOf(argv, "buildForwarderInnerFlags")).toContain('mode: "per-host"');
   });
 
-  test("static: --share-net is written only in buildBwrapArgv, and the outer builder unshares the network first", async () => {
+  test("static: --share-net is written only in linux.ts's buildBwrapArgv, and the outer builder unshares the network first", async () => {
     const files = await readDirFiles(SANDBOX);
     const withShare = files
       .filter((f) => stripComments(f.contents).includes("--share-net"))
@@ -141,6 +141,7 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     // connect is called in exactly one place, over the kept list. `Bun.connect` is the production
     // dialler itself, which only ever receives what that one call passes.
     expect([...whole.matchAll(/(?<!\bBun)\.connect\(/g)]).toHaveLength(1);
+    expect([...whole.matchAll(/\bBun\.connect\b/g)]).toHaveLength(1);
     expect([...src.matchAll(/this\.opts\.connect\(/g)]).toHaveLength(1);
     expect(src).toMatch(/for \(const ip of kept\) \{[^}]*this\.opts\.connect\(ip, port\)/s);
     // The kept list is allowedAddresses' output and nothing else.
