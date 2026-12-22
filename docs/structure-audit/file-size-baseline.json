@@ -13,7 +13,6 @@
     "packages/cli/src/commands/index-cmd.ts": 557,
     "packages/cli/src/commands/media-grants-cmd.ts": 652,
     "packages/cli/src/commands/registry-maintain.ts": 720,
-    "packages/cli/src/commands/scaffold-openapi/model.ts": 810,
     "packages/cli/src/commands/security.test.ts": 578,
     "packages/cli/src/commands/team.ts": 684,
     "packages/cli/src/mcp/adapter.coverage.test.ts": 1145,
