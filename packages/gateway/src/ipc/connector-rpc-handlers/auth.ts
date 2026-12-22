@@ -36,9 +36,8 @@ import {
   connectorAuthDiscord,
   connectorAuthJenkins,
   connectorAuthPagerduty,
-  type PatConnectorAuthHandler,
-  tokenOnlyConnectorAuth,
 } from "./auth/team-tools.ts";
+import { type PatConnectorAuthHandler, tokenOnlyConnectorAuth } from "./auth/token-only.ts";
 import { GATEWAY_ONLY_AUTH_HANDLERS } from "./auth-gateway-only.ts";
 import { authSuccess, verifyBeforeStoreWithScopes } from "./auth-verify.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
