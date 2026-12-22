@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797945946147,
+  "lastUpdate": 1797946409162,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6afc99a3314b6e905bbac6ee2c916a8f97471159",
-          "message": "feat(gateway): the model's connector-write door (I53) (#1889)\n\nThis is Phase 9.7 Wave 1, A5b: the model's connector-write door. It adds\ninvariant I53 and static rule D39, and it completes Project A (Wave 1:\nA1–A5b).\n\nOn the local owner's own turn, the conversational model is offered one\ntool per connector write that meets all four conditions:\n- the owner enabled it with `nimbus connector writes enable`;\n- org policy allows it;\n- it is offerable now;\n- the opt-in covers its wave.\n\n**In production, nothing is offerable yet.** The 18 templated rows are\nall wave 4 and have no `before` reader. The wave-2/3 rows have no\ntemplates, and their services are not yet in the listing map or the\nper-slot generation check. Project B must add all three. Until then the\ndoor is proven with fixture rows, and when an enabled service cannot be\nlisted, the door says so once per generation.\n\n## How a call works\n\n- **Owner turn only.** The door executor exists only when the\nserver-held client kind is `cli` or `ui` and the gateway is not a demo.\n- The new `CONNECTOR_WRITE_OFFER_BY_KIND` sets `unknown: false`, which\nis stricter than user-MCP.\n- `nimbus ask` and `repl` now declare `cli`. The kind is self-reported,\nnot an authorization. The boundary is the user-only local socket plus\nthe owner's prompt on every call.\n- ChatOps, HTTP, MCP, fleet, push, workflow, LAN and federated paths\nnever get it.\n- **No delegation, two layers.** The door's executor has `delegation:\nundefined`, and every action carries a top-level `origin: \"model\"`,\nwhich A5a made non-delegable.\n- **Checks on every call, in order.** First the executor must be\npresent. Then, failing closed, it re-checks:\n  - the enablement row and its wave;\n  - the policy;\n  - that the row is still offerable;\n- that the service's own slot generation is unchanged since the tool was\nlisted. Unrelated servers spawning or idling do not invalidate it.\n- **The previewed write is the one dispatched.** `mcpToolId` is the\nlisted key. A new guard in `connector-write-dispatch.ts` refuses a\n`write`-row dispatch whose string `mcpToolId` names a different row.\n- **What the model sees:**\n  - a fixed description prefix outside the wrapped server text;\n  - schemas rebuilt through the user-MCP allowlist;\n- a drift check: a tool is offered only if its template's keys are in\nthe listed schema;\n  - every result inside `<tool_output>`;\n  - a fixed result on denial;\n  - a sanitised error, cut to 500 characters, if dispatch throws.\n- **The desktop shows the origin.** It displays \"Requested by: the\nmodel\". The preview is built once per gate.\n\n## I53 and D39\n\nI53 is recorded in `docs/SECURITY-INVARIANTS.md`, with stated bounds:\n- nothing is offerable until Project B;\n- team-credential behaviour;\n- the bundle's siblings spawn;\n- enum and property names in schemas;\n- the check-then-act window while a prompt is open;\n- D39 sees `createTool` only.\n\nD39 is enforced in `check-nimbus-invariants.ts`:\n- (a) only the door builds model tools from the write table, including a\n`createTool as …` alias;\n- (b) the request-context field and its getter are confined, for both\nread and write;\n- (c) the door never names a transport, a dispatcher or any dispatch\ncall;\n- (d) the door sets `origin: \"model\"`;\n- (e) the door builder and the executor builder are each named only in\ntheir own sites.\n\nEach sub-rule was red-proved, and the real tree is clean.\n\n## Tests\n\n- `engine/connector-write-agent-tools.test.ts` covers:\n  - naming, collisions and listed-key mismatches;\n  - drift, with a positive control in every negative test;\n  - the order of the per-call checks, and their refusals;\n  - per-slot generation;\n  - declined and error results;\n  - the warning for an unlisted service.\n- `engine/connector-write-injection.test.ts` has 9 tests on the real\n`runAsk` stack, with the production source and executor and an active\ndelegate on every turn. It covers:\n- an indexed item, a tool reply, and a simulated peer answer, each\ninstructing a write;\n  - owner approval and denial;\n- enablement revoked, wave lowered, and policy locked between listing\nand call.\n- `connector-write-dispatch` guard tests, plus tests for the CLI's\n`declare-client-kind`, the turn wiring and the desktop.\n- An `I53` block in `security-invariants.test.ts` and the D39 tests.\n\nRed-proofs, each a temporary mutation that was reverted:\n- skipping the executor-first check, dropping `origin`, removing the\ndispatch guard and dropping drift each fail their tests;\n- `unknown: true` fails the kind tests;\n- the global epoch fails the generation tests;\n- a delegating executor without `origin` fails the injection suite; with\n`origin` kept, the owner is still asked.\n\n## Checks\n\n- `preflight:fast` and `typecheck:tests` (0 new) pass.\n- The gateway suites give 11,953 pass and 0 fail.\n- The CLI commands and lib give 5,106 pass and 0 fail.\n- The desktop HITL tests give 92 of 92.\n- `audit:invariants`, `audit:doc-refs` and `audit:status-drift` are\nclean.\n\n## Docs\n\n- The five core docs: `CLAUDE.md` and `GEMINI.md` (I1–I53, D10–D39, S4\nprogress), the roadmap with Project A complete, `architecture.md`,\n`docs/README.md`, and `cli-reference.md` (ask and repl declare `cli`).\n- `SECURITY-INVARIANTS.md` (I53), `CHANGELOG.md`, `.coderabbit.yaml`,\n`.github/SECURITY.md` and four skills.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Eligible local-owner CLI and UI sessions can offer first-party\nconnector write actions to the model. Actions are rechecked before\nexecution and require owner approval; declined actions are reported as\ndeclined.\n* Approval previews identify when an action was requested by the model.\n* **Improvements**\n* CLI ask and REPL sessions declare their client type when supported;\nolder gateways can continue without the declaration.\n* Connector actions with mismatched tool identifiers are rejected before\ndispatch.\n* **Documentation**\n* Updated security and feature documentation to cover the safeguards. No\nshipped connector writes are currently eligible to be offered.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T05:09:11Z",
-          "tree_id": "8f9f24641e75373523e9b86a8429a97416ffc2d6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6afc99a3314b6e905bbac6ee2c916a8f97471159"
-        },
-        "date": 1793855999765,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 292.1339719500018,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.58783959999965,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 278.3969596499963,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f63e1646994603dbba0accf4d98de00228a2d926",
+          "message": "chore(nix): nimbus 12.14.0 (#2504)\n\nThe Nix flake now fetches v12.14.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-22T13:15:41Z",
+          "tree_id": "be78c664f7dc16aeb6baa75cbbd45c1981f31276",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f63e1646994603dbba0accf4d98de00228a2d926"
+        },
+        "date": 1797946404259,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.07862945000088,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.17864860000154,
             "unit": "ms"
           }
         ]
