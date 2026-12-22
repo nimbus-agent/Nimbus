@@ -15,13 +15,12 @@ import {
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
 import { stringArrayAllOrNothing } from "./rpc-params.ts";
-import { type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc/context.ts";
+import { requireString, type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc/context.ts";
 import { isEphemeralEnvelope, toListEntry, toSavedListEntry } from "./toolgen-rpc/listing.ts";
 import {
   assertCallerToolId,
   parseCredentialBinding,
   parseCredentials,
-  requireString,
 } from "./toolgen-rpc/params.ts";
 import { withdrawTool } from "./toolgen-rpc/withdraw.ts";
 

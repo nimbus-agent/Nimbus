@@ -9,6 +9,8 @@ import type { ToolgenInvokeDeps } from "../../toolgen/toolgen-invoke-gate.ts";
 import type { ToolgenSaveDeps } from "../../toolgen/toolgen-save-gate.ts";
 
 /** A `ToolgenRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
+import { requireNonEmptyStringParam } from "../rpc-params.ts";
+
 export class ToolgenRpcError extends Error {
   constructor(
     readonly rpcCode: number,
@@ -73,4 +75,9 @@ export interface ToolgenRpcCtx {
    * without a second lookup path.
    */
   readonly invokeDeps: ToolgenInvokeDeps;
+}
+
+/** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ToolgenRpcError`. */
+export function requireString(params: unknown, key: string): string {
+  return requireNonEmptyStringParam(params, key, ToolgenRpcError);
 }

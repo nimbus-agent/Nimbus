@@ -9,7 +9,6 @@ import {
   type ToolCredentialParam,
   ToolgenError,
 } from "../../toolgen/toolgen-types.ts";
-import { requireNonEmptyStringParam } from "../rpc-params.ts";
 import { ToolgenRpcError } from "./context.ts";
 
 /**
@@ -53,11 +52,6 @@ export function assertCallerToolId(toolId: string): void {
       `toolId "${RESERVED_TOOL_ID}" is reserved and is never minted as a tool`,
     );
   }
-}
-
-/** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ToolgenRpcError`. */
-export function requireString(params: unknown, key: string): string {
-  return requireNonEmptyStringParam(params, key, ToolgenRpcError);
 }
 
 /**
