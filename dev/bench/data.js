@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797926681563,
+  "lastUpdate": 1797929559010,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "af088696c9784ee26040798f620a4d9281d25ebe",
-          "message": "feat(extensions): manifest funding and license, and nimbus extension sponsor (#1878)\n\nPhase 9.5 project 7, author onboarding, PR 1 of 4. An extension manifest\ncan now carry optional `funding` links and an SPDX `license`. Nimbus\nrefuses malformed ones where an author signs or a registry publishes,\nshows them in `nimbus extension info`, and the new `nimbus extension\nsponsor <id>` opens a funding link after an explicit yes. Owner rulings\nof 2026-11-04 set the scope.\n\n## The two fields\n\n- **`funding`:** 1 to 8 entries of `{ \"url\": string, \"label\"?: string\n}`.\n- `url`: `https:` with a host and no userinfo, at most 2048 characters,\nwith no control, bidi or whitespace characters.\n  - `label`: 1 to 64 characters, with no control or bidi characters.\n  - No other keys, and no duplicate url.\n- **`license`:** an SPDX license expression of at most 128 characters.\nThe check is the `AND` / `OR` / `WITH` grammar with parentheses, and\nplain spaces only.\n- **Where they are read:** both are read raw from the signed manifest by\npure readers in `@nimbus-dev/registry-format` (`author-metadata.ts`),\nthe same way `repository` is. The strict manifest parser is unchanged,\nand older gateways ignore the keys. The publisher signature already\ncovers the raw manifest, so both fields are signed.\n\n## Where a malformed value is refused, and where it is ignored\n\n- **Refused:** `validatePublish` rule 2b refuses it with\n`ERR_REGISTRY_MANIFEST_INVALID`. That covers `nimbus extension publish`,\n`registry maintain add`, and the registry action's check and sign modes;\nthe action `dist` is rebuilt. `nimbus extension sign` refuses before\nwriting anything, prints `manifest <field> is invalid: <reason>; fix it\nbefore signing`, and exits 2.\n- **Ignored:** at runtime it is never a manifest error. `info` shows\n`(invalid, ignored)`.\n- **Stated bound:** a registry still on an older action can sign a\nmalformed value, and every gateway then ignores it.\n\n## Display\n\n- **`extension.info`** reads the installed manifest once and checks its\nsha256 against the recorded `manifest_hash` before trusting it. A\nmanifest edited after install shows nothing. Every return branch carries\nthe fields.\n- **`registry.info`** reads them from the newest listed version's\nhash-checked manifest, the same version every other remote field\ndescribes, labelled by `evidenceFor`. The `reportOnly` reply is\nunchanged.\n- **`nimbus extension info`**, local and `--registry` / `--remote`,\nprints `License:` and `Funding:` lines. Every manifest string is cleaned\nbefore printing.\n\n## `nimbus extension sponsor <id> [--registry <name>] [--index <n>]`\n\n- **Listing:** it prints the links, keeping only entries that pass the\nURL check. `--index` counts the same kept list.\n- **Opening:** on a terminal it asks `Open <host> in your browser?\n[y/N]` and opens only on a yes, through `openHttpsUrl`. Off a terminal\nit prints and opens nothing. This is the `extension report` shape.\n- **`--registry`:** it uses the interactive IPC budget, as `info\n--registry` does, and makes no liveness request.\n- **Blocked extensions:** a blocked or signature-disabled extension gets\na one-line note before the question.\n\n## Not in this PR\n\n- **Desktop:** the desktop shows nothing yet, because it has no\nextension details view. The Sponsor button and the desktop text move to\nthe open roadmap row \"Marketplace page and desktop tile\".\n- **`license` in clone:** clone's use of `license` comes in PR 2, which\nwarns and never refuses (owner ruling R6).\n- **No new surface:** no new IPC method, no allowlist change on Tauri or\nLAN, no migration and no invariant change.\n\n## Verification\n\n- **Tests:**\n  - the new readers, 825 pass in `packages/registry-format`;\n- the gateway info fields, 242 pass across every test file that touches\n`extension.info` or `registry.info`;\n- the CLI `info`, `sign` and `sponsor` tests, 269 pass across the\ntouched files.\n- **Gates:** `preflight:fast` and `typecheck:tests` (0 new) pass, and so\ndoes `audit:action-dist`. The complexity lint finds nothing over 15.\n- **Reviews:**\n- Antigravity reviewed the plan, and all 6 of its findings were applied.\n- Each of the 5 tasks had its own review; one fix round each on tasks 1\nand 5.\n- The whole-branch review found the `sponsor --registry` timeout and a\nneedless liveness read, both fixed, and the blocked-extension note was\nadded.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added optional license and sponsorship metadata for extensions.\nExtension information now displays this metadata when available.\n* Added `nimbus extension sponsor` to list sponsorship links and, with\nterminal confirmation, open a selected link.\n* **Bug Fixes**\n* Invalid metadata is identified in extension information and ignored at\nruntime. Signing and publishing reject malformed license or funding\nmetadata.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T09:41:06Z",
-          "tree_id": "62fc21d3c745b27f588f7212c4d2287ebc689428",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/af088696c9784ee26040798f620a4d9281d25ebe"
-        },
-        "date": 1793785927535,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 281.20574250000135,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.2657007999969,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 164.47980184999543,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0210f68d564abdf45d0f86b6fb187b49a495d21a",
+          "message": "test(gateway): give guard-context its own test of both reload branches (#2496)\n\n## Why\n\n#2494 and #2495 both fail the coverage floor on\n`packages/gateway/src/guard/guard-context.ts` (branch coverage 50%\nagainst an 80% floor), although neither touches it. Main passes the same\nfloor at 72334c532.\n\n`guard-context.ts` has two branches. `reloadGuardOwnDomains` returns\nearly when no context is set, and reloads otherwise. The context is\nmodule-level state that \"tests clear themselves\", and the file had no\ntest of its own. So whether the early return ever runs depended on which\ntest file shared a worker under `--parallel --no-isolate`, and whether\nthat file left a context behind. A PR that adds test files moves the\ncontiguous shard blocks, and with them that co-location.\n\n## What\n\n`src/guard/guard-context.test.ts` sets its own state before each test\nand covers both branches:\n- before boot, a reload does nothing;\n- a reload keeps the salt and re-reads the remembered own inputs.\n\nLocally this file alone gives 100% line and branch coverage of\n`guard-context.ts`. Lint and the cross-platform audit are clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T08:43:06Z",
+          "tree_id": "1faeb75df0063f6dc99159dcc6e44e7ce781a754",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0210f68d564abdf45d0f86b6fb187b49a495d21a"
+        },
+        "date": 1797929551708,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 267.68889190000084,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 265.56803569999863,
             "unit": "ms"
           }
         ]
