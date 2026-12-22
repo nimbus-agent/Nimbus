@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -73,12 +73,12 @@ describe("assertPublisherSignature refuses what it cannot verify", () => {
   });
 
   test("a manifest that names no publisher is not checked at all", async () => {
-    await assertPublisherSignature(
-      db,
-      row(undefined),
-      { id: ID } as ExtensionManifest,
-      undefined,
-      new MockVault(),
-    );
+    const vault = new MockVault();
+    const keyRead = spyOn(vault, "get");
+    const unsigned = { id: ID } as ExtensionManifest;
+    await expect(
+      assertPublisherSignature(db, row(undefined), unsigned, undefined, vault),
+    ).resolves.toBeUndefined();
+    expect(keyRead).not.toHaveBeenCalled();
   });
 });

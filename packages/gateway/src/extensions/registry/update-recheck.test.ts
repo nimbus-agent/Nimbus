@@ -122,7 +122,9 @@ describe("assertPlanIsApproved", () => {
 describe("recheckApprovedPackages", () => {
   test("passes while the current index still lists the approved bytes", async () => {
     const reg = addRegistry(tmp);
-    await recheckApprovedPackages(deps(), plan(verified(reg)), undefined);
+    await expect(
+      recheckApprovedPackages(deps(), plan(verified(reg)), undefined),
+    ).resolves.toBeUndefined();
   });
 
   test("an added package with no verified manifest is refused", async () => {
