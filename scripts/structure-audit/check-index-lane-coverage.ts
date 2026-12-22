@@ -179,11 +179,11 @@ function lineInSpan(span: LiteralSpan, line: number): boolean {
 }
 
 /**
- * Spec §5.1: test helpers are not production reads, even though `iterateSourceFiles` yields them
- * (it excludes `*.test.ts`, not `*.test-helpers.ts` or a `test-helpers/` directory).
+ * Spec §5.1: test helpers, which `iterateSourceFiles` yields (it excludes only `*.test.ts`), hold no
+ * production read or write; a fixture row counted as a write would satisfy a read no connector does.
  */
-export function isProductionReadFile(relPath: string): boolean {
-  return !/(?:^|[/.])test-helpers?(?:[/.]|$)/.test(relPath);
+export function isProductionFile(relPath: string): boolean {
+  return !/(?:^|[/.-])test-helpers?(?:[/.]|$)/.test(relPath);
 }
 
 /**
@@ -195,7 +195,7 @@ function isWriterFile(relPath: string): boolean {
   const included = WRITER_INCLUDE.some(
     (prefix) => relPath === prefix || relPath.startsWith(prefix),
   );
-  if (!included) return false;
+  if (!included || !isProductionFile(relPath)) return false;
   return !WRITER_EXCLUDE.some((marker) => relPath.includes(marker));
 }
 
@@ -344,7 +344,7 @@ export function collectLaneCensus(
   const perFile: PerFile[] = [];
 
   for (const f of files) {
-    if (isProductionReadFile(f.relPath)) {
+    if (isProductionFile(f.relPath)) {
       const fileReads = extractReadTriples(f.relPath, f.contents);
       reads.push(...fileReads);
       const { annotations, errors } = extractAnnotations(f.relPath, f.contents);

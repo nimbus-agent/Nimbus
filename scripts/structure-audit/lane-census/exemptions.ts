@@ -193,7 +193,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── metrics/ ─────────────────────────────────────────────────────────────────────────────
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
     key: "project",
     category: "legacy",
     reads: 1,
@@ -201,7 +201,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "repoLikeMatchesUrn's GitLab arm reads project OR repo; project only matters for GitLab ci_run rows written before A1. Since A1, connectors/_lib/gitlab/pipelines.ts also writes repo with the same projectPath, so the repo operand already matches every current GitLab ci_run and pr row.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "head_sha",
     category: "disclosed",
     reads: 1,
@@ -209,14 +209,14 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Jenkins writes no head_sha, so ciRunHeadSha returns null and no PR merge commit can match that deploy; prLeadTime then marks the PR approximate and leadTimeGap reports approximate_lead_time.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "headSha",
     category: "legacy",
     reads: 1,
     reason: "raw pre-A1 key, read only when `meta_v` is absent (`ciRunHeadSha`)",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "labels",
     category: "disclosed",
     reads: 2,
@@ -224,7 +224,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Only GitHub writes a labels array; when excludePrLabels is set and a PR carries none, prLeadTime sets labelsUnknown and leadTimeGap reports pr_labels_unavailable.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merged_at",
     category: "disclosed",
     reads: 1,
@@ -232,7 +232,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Bitbucket never records a merge time (GitLab only inside the synced window); prLeadTime sets mergeTimeUnknown for a merged PR without one and leadTimeGap reports incomplete_merge_data.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merge_commit_sha",
     category: "disclosed",
     reads: 1,

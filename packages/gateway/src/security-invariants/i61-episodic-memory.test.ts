@@ -157,7 +157,12 @@ describe("I61 - long-term episodic memory is opt-in, local-model only, and built
     expect(boot).toMatch(/paths\.demo\s*===\s*true/);
 
     // Only the dedicated ask-turn hook feeds the memory: the session store and its RPC never do.
-    for (const f of ["memory/session-memory-store.ts", "ipc/session-rpc.ts", "engine/agent.ts"]) {
+    for (const f of [
+      "memory/session-memory-store.ts",
+      "ipc/session-rpc.ts",
+      "engine/agent.ts",
+      "engine/agent/session-memory-tools.ts",
+    ]) {
       const src = stripComments(await read(`packages/gateway/src/${f}`));
       expect(src).not.toMatch(/recordOwnerTurn|recordTurn/);
     }
