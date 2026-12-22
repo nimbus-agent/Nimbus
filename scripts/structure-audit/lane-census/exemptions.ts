@@ -141,7 +141,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── graph/ ───────────────────────────────────────────────────────────────────────────────
   {
-    file: "packages/gateway/src/graph/graph-populator.ts",
+    file: "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
     key: "number",
     category: "by-design",
     reads: 1,
@@ -149,7 +149,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "findIssueEntityIds matches an issue by metadata number+repo only as a FALLBACK after the exact external-id lookup (findIssueByIndexedExternalId) misses. The fallback query's only type predicate is on the graph_entity alias (e.type = 'issue'), so the item metadata read is unscoped regardless of writer visibility; GitHub and GitLab issue rows both carry number and repo (the GitLab writer takes its type from GitlabItemShape, which the census cannot see either). A miss links no issue, never a wrong one.",
   },
   {
-    file: "packages/gateway/src/graph/graph-populator.ts",
+    file: "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
     key: "repo",
     category: "by-design",
     reads: 1,
@@ -245,7 +245,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "by-design",
     reads: 2,
     reason:
-      "Prefect deployment definitions and PagerDuty incidents never carry a repo, so repoMetadataMatchesUrn never binds them by repo: buildServiceIdentityResolver tries nimbus_service_id and pagerduty_service_id first (an incident binds on pagerduty_service_id) and otherwise returns unknown, which graph/graph-populator.ts resolveAffectedService resolves from metadata.service.",
+      "Prefect deployment definitions and PagerDuty incidents never carry a repo, so repoMetadataMatchesUrn never binds them by repo: buildServiceIdentityResolver tries nimbus_service_id and pagerduty_service_id first (an incident binds on pagerduty_service_id) and otherwise returns unknown, which graph/graph-populator/timeline-correlation.ts resolveAffectedService resolves from metadata.service.",
   },
   // ── graph/ ───────────────────────────────────────────────────────────────────────────────
   {

@@ -102,12 +102,12 @@ describe("lane census over the real tree", () => {
     // Every `pr` writer now emits `opened_at_ms` through `buildPrMetadata`, so the reads that were
     // once the per-type-scoping proof case are matched. Located by SQL text, not line number.
     const premortemSrc =
-      files.find((f) => f.relPath.endsWith("agents/premortem.ts"))?.contents ?? "";
+      files.find((f) => f.relPath.endsWith("agents/premortem/pr-timings.ts"))?.contents ?? "";
     const readLines = premortemSrc
       .split(/\r?\n/)
       .flatMap((l, i) => (l.includes("json_extract(metadata, '$.opened_at_ms')") ? [i + 1] : []));
     expect(readLines.length).toBeGreaterThanOrEqual(2);
-    const premortemUnmatched = unmatchedAt("opened_at_ms", "agents/premortem.ts");
+    const premortemUnmatched = unmatchedAt("opened_at_ms", "agents/premortem/pr-timings.ts");
     for (const line of readLines) {
       // Collected first: "not unmatched" alone would pass vacuously if these reads stopped being
       // collected at all (final review M-6).
@@ -117,7 +117,7 @@ describe("lane census over the real tree", () => {
             r.table === "item" &&
             r.kind === "metadata-key" &&
             r.value === "opened_at_ms" &&
-            r.file.endsWith("agents/premortem.ts") &&
+            r.file.endsWith("agents/premortem/pr-timings.ts") &&
             r.line === line,
         ),
       ).toBe(true);
