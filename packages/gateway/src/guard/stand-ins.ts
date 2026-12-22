@@ -10,7 +10,7 @@ import { STAND_IN_RE } from "./stand-in-format.ts";
 
 /** The refusal for a payload that carries a stand-in; the owner reveals the record first. */
 export const STAND_IN_REFUSAL =
-  "contains a hidden customer value; the owner must reveal the record first";
+  "contains a hidden customer value; ask the owner to run `nimbus guard reveal <item-id>`, then read the record again";
 
 /**
  * True when any string inside `value` (a string itself, or any value or key of a nested array or

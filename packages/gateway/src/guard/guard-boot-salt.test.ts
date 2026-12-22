@@ -11,6 +11,7 @@ import { bootGuard, bootGuardContext } from "./guard-boot.ts";
 import { getGuardContext, setGuardContext } from "./guard-context.ts";
 import { guardStatus, isGuardRebuildRunning } from "./guard-rebuild.ts";
 import { GUARD_FINGERPRINT_SALT } from "./guard-salt.ts";
+import { setGuardStaleRepair } from "./stale-repair.ts";
 
 let dir: string;
 let db: Database;
@@ -24,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setGuardContext(undefined);
+  setGuardStaleRepair(undefined);
   db.close();
   rmSync(dir, { recursive: true, force: true });
 });

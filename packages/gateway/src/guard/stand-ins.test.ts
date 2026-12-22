@@ -61,7 +61,7 @@ describe("containsStandIn", () => {
 
   test("the refusal text is the spec's", () => {
     expect(STAND_IN_REFUSAL).toBe(
-      "contains a hidden customer value; the owner must reveal the record first",
+      "contains a hidden customer value; ask the owner to run `nimbus guard reveal <item-id>`, then read the record again",
     );
   });
 });

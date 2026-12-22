@@ -14,6 +14,7 @@ import { type GuardContext, getGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import { noteGuardMetaWrite } from "./guard-meta-generation.ts";
 import { isOwnSender } from "./own-domains.ts";
+import { requestGuardStaleRepair } from "./stale-repair.ts";
 import { winnowRunHashes } from "./winnow.ts";
 
 /** How many text-run hashes of an unmarked item feed the "too common to mean anything" set. */
@@ -198,7 +199,7 @@ export function refreshStoredItemFingerprints(db: Database, itemIds: readonly st
     try {
       refreshItemFingerprints(db, id, guardInputFromRow(r));
     } catch {
-      markGuardStale(db);
+      markGuardStaleAndRepair(db);
     }
   }
 }
@@ -228,4 +229,13 @@ export function markGuardStale(db: Database): void {
   } catch {
     // The index itself is failing; the item write path must still not throw from here.
   }
+}
+
+/**
+ * `markGuardStale`, then a request for the background rebuild (`stale-repair.ts`), for a failure at runtime.
+ * A failing rebuild itself calls `markGuardStale` alone.
+ */
+export function markGuardStaleAndRepair(db: Database): void {
+  markGuardStale(db);
+  requestGuardStaleRepair();
 }
