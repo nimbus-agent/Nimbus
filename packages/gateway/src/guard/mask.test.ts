@@ -131,8 +131,10 @@ test("2,000 distinct emails cost at most 6 read-only statements", async () => {
     expect(out.emails[0]).toBe("user0@example.com");
     expect(sql.length + prepared).toBeLessThanOrEqual(6);
     // Four hash lookups, plus the one reveal read (it joins guard_fp for the revealed values).
-    expect(sql.filter((s) => s.includes("guard_fp") && !s.includes("guard_reveal")).length).toBe(4);
-    expect(sql.filter((s) => s.includes("guard_reveal")).length).toBe(1);
+    expect(sql.filter((s) => s.includes("guard_fp") && !s.includes("guard_reveal"))).toHaveLength(
+      4,
+    );
+    expect(sql.filter((s) => s.includes("guard_reveal"))).toHaveLength(1);
     expect(sql.every((s) => s.trimStart().startsWith("SELECT"))).toBe(true);
     expect(changes()).toBe(before);
   } finally {
@@ -317,6 +319,19 @@ test("class instances, Object.create objects and toJSON results are masked as JS
     withToJson: { who: "<customer-name-1>", mail: "<customer-email-1>" },
     boxed: "<customer-email-1>",
   });
+});
+
+test("boxed primitives become what JSON.stringify makes of them", () => {
+  const plain = [
+    Object.assign(new Number(1), { valueOf: () => 2 }),
+    Object.assign(new String("a"), { toString: () => "b", valueOf: () => "c" }),
+    Object.assign(new Boolean(true), { valueOf: () => false }),
+    new Number(Number.NaN),
+    { [Symbol.toStringTag]: "String" },
+  ];
+  expect(JSON.stringify(maskForAgent(db, CTX, plain, NOW))).toBe(JSON.stringify(plain));
+  const late = Object.assign(new String("x"), { toString: () => "jane@cust.com" });
+  expect(maskForAgent(db, CTX, { late }, NOW)).toEqual({ late: "<customer-email-1>" });
 });
 
 test("a function or bigint with toJSON is masked as JSON sends it; a plain function is sent as JSON sends it", () => {

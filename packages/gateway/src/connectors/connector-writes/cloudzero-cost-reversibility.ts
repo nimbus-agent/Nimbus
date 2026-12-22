@@ -16,7 +16,14 @@
 // saw, when that status is one the tool takes. A recommendation's `reason` is CloudZero's activity
 // log, which keeps every entry, so the inverse sends none.
 import { arrayAt, beforeReplyJson, stringAt } from "./before-select.ts";
-import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
+import {
+  type CostReversibilityEntry,
+  keep,
+  NONE,
+  restored,
+  restoreFields,
+  same,
+} from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
 
 // ---- Budgets -------------------------------------------------------------------------------------
@@ -125,15 +132,11 @@ function invertBudget(
 ): Record<string, unknown> | undefined {
   const budgetId = input["budgetId"];
   if (typeof budgetId !== "string") return undefined;
-  const back: Record<string, unknown> = {};
-  for (const key of ["name", "viewId"] as const) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return undefined;
-    // The connector trims a name before it sends it.
-    const v = input[key];
-    if (!same(was, key === "name" && typeof v === "string" ? v.trim() : v)) back[key] = was;
-  }
+  // The connector trims a name before it sends it.
+  const back = restoreFields(input, captured, ["name", "viewId"], (key, v) =>
+    key === "name" && typeof v === "string" ? v.trim() : v,
+  );
+  if (back === null) return undefined;
   for (const [key, keyOf, valueKey] of [
     ["monthlyLimits", "month", "amount"],
     ["alerts", "percent", "enabled"],

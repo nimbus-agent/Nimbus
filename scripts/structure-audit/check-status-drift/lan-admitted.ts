@@ -1,6 +1,6 @@
 /** The set of methods a LAN peer is admitted to, against the docs that list it. */
 
-import { servedFederationMethods } from "../lan-served-methods.ts";
+import { servedFederationMethods, wholeFederationRpc } from "../lan-served-methods.ts";
 import { read, readAll } from "./repo-files.ts";
 import { SPELLED } from "./write-routes.ts";
 
@@ -25,7 +25,7 @@ export function auditLanAdmittedSet(repoRoot: string): string[] {
   const forbidden = new Set(
     [...lan.matchAll(/"(federation(?:\.[A-Za-z]+)*)"/g)].map((m) => m[1] as string),
   );
-  const served = servedFederationMethods(fed, server);
+  const served = servedFederationMethods(wholeFederationRpc(repoRoot, fed), server);
   if (served.length === 0) return ["resolved zero federation handlers — the scan is broken"];
   const admitted = forbidden.has("federation")
     ? []

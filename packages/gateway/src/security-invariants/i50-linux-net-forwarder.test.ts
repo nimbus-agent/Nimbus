@@ -88,19 +88,28 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     }
   });
 
+  /** The Linux runner's facade and every module split out of it, comments stripped. */
+  const linuxRunnerSources = async (): Promise<string> => {
+    const modules = await readDirFiles(`${SANDBOX}/linux`);
+    expect(modules.length).toBeGreaterThan(0);
+    const facade = await read(`${SANDBOX}/linux.ts`);
+    return [facade, ...modules.map((m) => m.contents)].map((c) => stripComments(c)).join("\n");
+  };
+
   test("source: per-host reaches a child only through spawnBehindForwarder, openForwarderSession and buildForwarderArgv", async () => {
     const linux = stripComments(await read(`${SANDBOX}/linux.ts`));
-    const forwarder = stripComments(await read(`${SANDBOX}/linux-forwarder.ts`));
+    const session = stripComments(await read(`${SANDBOX}/linux-forwarder/session.ts`));
     expect(linux).toMatch(
       /mode === "per-host" && HELPER_PATH !== null\) \{\s*assertForwarderReady\(helper, probe\);\s*return spawnBehindForwarder\(/,
     );
     expect(bodyOf(linux, "spawnBehindForwarder")).toContain("openForwarderSession(");
-    expect(bodyOf(forwarder, "openForwarderSession")).toContain("buildForwarderArgv(");
+    expect(bodyOf(session, "openForwarderSession")).toContain("buildForwarderArgv(");
     // The plain-bwrap path never names the per-host mode.
     expect(bodyOf(linux, "spawnWithoutForwarder")).not.toContain("per-host");
     // A per-host buildBwrapArgv (the one that emits --share-net) is built only as the INNER flags.
-    expect([...linux.matchAll(/mode:\s*"per-host"/g)]).toHaveLength(1);
-    expect(bodyOf(linux, "buildForwarderInnerFlags")).toContain('mode: "per-host"');
+    expect([...(await linuxRunnerSources()).matchAll(/mode:\s*"per-host"/g)]).toHaveLength(1);
+    const argv = stripComments(await read(`${SANDBOX}/linux/bwrap-argv.ts`));
+    expect(bodyOf(argv, "buildForwarderInnerFlags")).toContain('mode: "per-host"');
   });
 
   test("static: --share-net is written only in linux.ts's buildBwrapArgv, and the outer builder unshares the network first", async () => {
@@ -108,23 +117,35 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     const withShare = files
       .filter((f) => stripComments(f.contents).includes("--share-net"))
       .map((f) => f.rel);
-    expect(withShare).toEqual(["linux.ts"]);
-    const linux = stripComments(await read(`${SANDBOX}/linux.ts`));
-    expect([...linux.matchAll(/--share-net/g)]).toHaveLength(1);
-    expect(bodyOf(linux, "buildBwrapArgv")).toContain('"--share-net"');
-    const forwarder = stripComments(await read(`${SANDBOX}/linux-forwarder.ts`));
-    const outerBuilder = bodyOf(forwarder, "buildForwarderArgv");
+    expect(withShare).toEqual(["linux/bwrap-argv.ts"]);
+    const argv = stripComments(await read(`${SANDBOX}/linux/bwrap-argv.ts`));
+    expect([...argv.matchAll(/--share-net/g)]).toHaveLength(1);
+    expect(bodyOf(argv, "buildBwrapArgv")).toContain('"--share-net"');
+    const view = stripComments(await read(`${SANDBOX}/linux-forwarder/outer-view.ts`));
+    const outerBuilder = bodyOf(view, "buildForwarderArgv");
     expect(outerBuilder).toContain('"--unshare-net"');
     expect(outerBuilder.indexOf('"--unshare-net"')).toBeLessThan(outerBuilder.indexOf("--ro-bind"));
   });
 
+  /** The host's facade and every module split out of it, comments stripped. */
+  const forwardHostSources = async (): Promise<string> => {
+    const modules = await readDirFiles(`${SANDBOX}/net-forward-host`);
+    expect(modules.length).toBeGreaterThan(0);
+    const facade = await read(`${SANDBOX}/net-forward-host.ts`);
+    return [facade, ...modules.map((m) => m.contents)].map((c) => stripComments(c)).join("\n");
+  };
+
   test("source: the wrapper dials only an address allowedAddresses kept, after resolving once", async () => {
     const src = stripComments(await read(`${SANDBOX}/net-forward-host.ts`));
-    // connect is called in exactly one place, over the kept list.
+    const whole = await forwardHostSources();
+    // connect is called in exactly one place, over the kept list. `Bun.connect` is the production
+    // dialler itself, which only ever receives what that one call passes.
+    expect([...whole.matchAll(/(?<!\bBun)\.connect\(/g)]).toHaveLength(1);
+    expect([...whole.matchAll(/\bBun\.connect\b/g)]).toHaveLength(1);
     expect([...src.matchAll(/this\.opts\.connect\(/g)]).toHaveLength(1);
     expect(src).toMatch(/for \(const ip of kept\) \{[^}]*this\.opts\.connect\(ip, port\)/s);
     // The kept list is allowedAddresses' output and nothing else.
-    expect([...src.matchAll(/allowedAddresses\(/g)]).toHaveLength(1);
+    expect([...whole.matchAll(/allowedAddresses\(/g)]).toHaveLength(1);
     expect(src).toContain(
       "const kept = allowedAddresses({ host: name, trust: entry.trust }, answers);",
     );
@@ -164,9 +185,9 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     expect(mentions).toEqual([
       "connectors/lazy-mesh/first-party-manifests.ts",
       "extensions/manifest.ts",
-      "platform/sandbox/linux-forwarder.ts",
+      "platform/sandbox/linux-forwarder/session.ts",
       "platform/sandbox/linux.ts",
-      "platform/sandbox/net-forward-host.ts",
+      "platform/sandbox/net-forward-host/entry-plan.ts",
       "platform/sandbox/sandbox-policy.ts",
     ]);
     // No manifest parser, here or in the shared package, names the field.
@@ -230,8 +251,9 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
 
   test("source: a pool slot's name is re-matched against the wildcards before the wrapper dials", async () => {
     const src = stripComments(await read(`${SANDBOX}/net-forward-host.ts`));
+    const table = stripComments(await read(`${SANDBOX}/net-forward-host/name-table.ts`));
     // nameOnSlot answers a name only while a wildcard still covers it.
-    const slot = src.slice(src.indexOf("nameOnSlot: (index)"));
+    const slot = table.slice(table.indexOf("nameOnSlot: (index)"));
     expect(slot.slice(0, 400)).toMatch(/matchesWildcard\(/);
     // A connection whose entry has no name is closed, and the dial starts only after that check.
     const start = src.slice(src.indexOf("private startTcp("));

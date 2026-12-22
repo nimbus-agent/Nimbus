@@ -2,11 +2,23 @@
 // What a CLI child may READ of its own install (invariants I15, I50; static D43(d)). Pure path
 // rules, split out of `iac-runner.ts` with no behaviour change: they decide which paths a profile
 // is handed as read grants, but build no profile.
+import { realpathSync } from "node:fs";
 import { dirname, win32 } from "node:path";
 import { isSameOrInside, pathApiFor, pathsOverlap } from "../../../util/path-overlap.ts";
 
 /** The CLIs an iac or kube child runs. */
 export type IacBinary = "terraform" | "aws" | "kubectl";
+
+/** Where `name` really is on this machine's `PATH`; `undefined` when it is not installed. */
+export function findIacBinary(name: IacBinary): string | undefined {
+  const found = Bun.which(name);
+  if (found === null) return undefined;
+  try {
+    return realpathSync(found);
+  } catch {
+    return found;
+  }
+}
 
 /**
  * A drive's Windows, Program Files or ProgramData folder, or one inside it (case-insensitive): the

@@ -1,7 +1,6 @@
 // packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-profile-types.ts
-// The per-call profile's kind and request types (D2, D3a), split out of `iac-runner.ts` with no
-// change so the runner stays under its size baseline. Types only: `IacProfile`, which carries the
-// child's environment, stays in the runner (I1).
+// The per-call profile's request and result types (D2, D3a). Types only.
+import type { ExtensionManifest } from "../../../extensions/manifest.ts";
 import type { IacCloud } from "../../connector-writes/iac-grants.ts";
 
 export type IacProfileKind = "plan" | "init" | "show" | "apply" | "cfn" | "kube";
@@ -34,4 +33,11 @@ export interface IacProfileRequest {
   readonly context?: string;
   /** kube: the gateway-built single-context kubeconfig FILE the child reads. */
   readonly kubeconfigFile?: string;
+}
+
+/** What a run's child is confined by, and its environment. */
+export interface IacProfile {
+  readonly manifest: ExtensionManifest;
+  /** The non-credential environment of the child. */
+  readonly env: Readonly<Record<string, string>>;
 }

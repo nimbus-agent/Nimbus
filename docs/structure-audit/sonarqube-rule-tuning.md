@@ -321,8 +321,8 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/connectors/great-expectations-sync.ts` `sync` | `typescript:S9382` | one artefact in memory at a time - readFile loads each file whole before the MAX_FILE_BYTES check, and Promise.all would hold up to MAX_FILES of them |
 | `gateway/src/connectors/jenkins-sync/job-builds.ts` `runJenkinsSyncAfterAuth` | `typescript:S9382` | bounded concurrency by design - each chunk's jobs run concurrently and chunks run one after another, so the Jenkins server never sees more than CHUNK_SIZE requests at once |
 | `gateway/src/connectors/launchdarkly-sync.ts` `sync` | `typescript:S9382` | one project at a time through the shared LaunchDarkly rate limiter - each project paginates its flags (until a short page) and the project list is uncapped |
-| `gateway/src/connectors/lazy-mesh/connector-spawns.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a throwing Vault read aborts the bundle before any later service's token refresh starts |
-| `gateway/src/connectors/lazy-mesh/connector-spawns.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a failed refresh records this service's warning and health transition (history row + connector.healthChanged) in bundle order, not completion order |
+| `gateway/src/connectors/lazy-mesh/connector-spawns/suite-bundles.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a throwing Vault read aborts the bundle before any later service's token refresh starts |
+| `gateway/src/connectors/lazy-mesh/connector-spawns/suite-bundles.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a failed refresh records this service's warning and health transition (history row + connector.healthChanged) in bundle order, not completion order |
 | `gateway/src/connectors/lazy-mesh/mesh/tool-merge.ts` `collectUserMcpToolMap` | `typescript:S9382` | a user slot's first listing spawns its user-configured server; the user-MCP count is uncapped, so they start one at a time, not as a burst of sandboxed spawns |
 | `gateway/src/connectors/localdb-sync.ts` `sync` | `typescript:S9382` | one file in memory at a time - readFile loads each file whole before the MAX_FILE_BYTES check, and Promise.all would hold up to MAX_FILES of them |
 | `gateway/src/connectors/mercury-sync.ts` `syncTransactions` | `typescript:S9382` | accounts share one MAX_TRANSACTION_PAGES budget in `state` - each account may only use the pages the earlier ones left (the break above) |
@@ -474,14 +474,14 @@ line ABOVE the reported await (and were therefore ignored) were moved onto the r
   prompt.
 - `typescript:S1313` (20): the literal is the point: the registry action's private, loopback and
   reserved-range blocklist (`host-probe.ts`), and the public probe address the Linux forwarder's
-  first-party address rule requires (`linux-forwarder.ts`).
+  first-party address rule requires (`linux-forwarder/start-probe.ts`).
 - `typescript:S3776` (2): `engine/executor.ts` `runGateChecks` and `mcp-sink/capture-act.ts`
   `acceptAction` are ordered security gates whose order of checks is pinned by static D42(b)/D43
   and by the I28 test "acceptAction claims BEFORE execute"; splitting either failed those pins.
 
 | File | Rule | Findings |
 |---|---|---|
-| `gateway/src/platform/sandbox/linux-forwarder.ts` | `typescript:S1313` | 1 |
+| `gateway/src/platform/sandbox/linux-forwarder/start-probe.ts` | `typescript:S1313` | 1 |
 | `github-actions/registry-action/src/host-probe.ts` | `typescript:S1313` | 18 |
 | `gateway/src/engine/executor.ts` | `typescript:S3776` | 1 |
 | `gateway/src/mcp-sink/capture-act.ts` | `typescript:S3776` | 1 |
@@ -525,7 +525,7 @@ as an issue comment.
   `typescript:S9382` loops in `github-sync.ts`, `google-drive-sync.ts` (3), `same-origin-fetch.ts`,
   `extensions/eval/eval-runtime.ts` (2), `extensions/installed-eval.ts` (2),
   `extensions/registry/__fixtures__/build-test-registry.ts` and `platform/sandbox/net-forward-host.ts`;
-  `typescript:S1313` in `platform/sandbox/linux-forwarder.ts`; and `typescript:S3776` on
+  `typescript:S1313` in `platform/sandbox/linux-forwarder/start-probe.ts`; and `typescript:S3776` on
   `engine/executor.ts` `runGateChecks` and `mcp-sink/capture-act.ts` `acceptAction`.
 - **`typescript:S9382` (13), sequential by design** under the 2026-10-03 rule: the per-server listing
   of `extensions/eval/eval-role.ts` (2, one server at a time, fail fast), the user-MCP grant revocations

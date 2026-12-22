@@ -252,7 +252,7 @@ describe("SyncScheduler — error-path + lifecycle branch coverage", () => {
   // `INSERT OR IGNORE` inside `transitionHealth()` -> `upsertHealthRow()` is
   // a no-op and its column list is never exercised. A connector whose depth
   // was NEVER set takes the other path: run 1 sees no row at all (
-  // `getDepthForService` falls back to "full"), then the success transition
+  // `connectorDepth` falls back to "full"), then the success transition
   // CREATES the row — and if that insert omits `depth`, the row inherits
   // V21's stale `DEFAULT 'summary'` and every later run silently indexes at
   // 512 chars with `body_complete` pinned to 0. Only a SECOND run observes

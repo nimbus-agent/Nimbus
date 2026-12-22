@@ -267,7 +267,9 @@ describe("I49 — extension code runs for evaluation only offline, without crede
     expect(rel).toContain("extensions/extension-launch-command.ts");
     expect(rel).toContain("platform/sandbox/index.ts");
     expect(rel.filter((f) => /(^|\/)(db|vault|ipc|egress)\//.test(f))).toEqual([]);
-    expect(rel.filter((f) => f === "engine/executor.ts" || f === "gateway-main.ts")).toEqual([]);
+    expect(
+      rel.filter((f) => f === "engine/executor.ts" || /^gateway-main(\.ts$|\/)/.test(f)),
+    ).toEqual([]);
     // The run path's module (stores, Vault-backed credentials) is not in the eval graph at all.
     expect(rel).not.toContain("extensions/extension-runtime.ts");
   });

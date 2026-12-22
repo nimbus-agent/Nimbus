@@ -15,19 +15,12 @@ const NOT_ON_AN_IAC_PATH: Readonly<Record<string, string>> = {
     "the e2e sink dispatcher writes a file for the ChatOps e2e tests; no connector, no iac",
   "ipc/server/dispatchers/automation-rpcs.ts":
     "inline stub dispatchers whose dispatch() refuses or throws; they never reach a connector",
-  "ipc/server/dispatchers/core-rpcs.ts":
-    "inline stub dispatchers whose dispatch() refuses or throws; they never reach a connector",
-  "ipc/server/dispatchers/index-rpcs.ts":
-    "inline stub dispatchers whose dispatch() refuses or throws; they never reach a connector",
-  "ipc/server/dispatchers/local-surface-rpcs.ts":
-    "inline stub dispatchers whose dispatch() refuses or throws; they never reach a connector",
   "ipc/server/dispatchers/platform-rpcs.ts":
     "inline stub dispatchers whose dispatch() refuses or throws; they never reach a connector",
-  "ipc/server/dispatchers/share-rpcs.ts":
-    "inline stub dispatchers whose dispatch() refuses or throws; they never reach a connector",
-  "ipc/server/vault-dispatch.ts": "a stub whose dispatch() throws; it never reaches a connector",
+  "ipc/server/gate-only-executor.ts":
+    "the gate-only executor's stub dispatcher rejects; it asks the owner, nothing reaches a connector",
   "guard/guard-actions.ts":
-    "the guard approval gate's stub dispatcher rejects; guard.reveal is a local write, never a connector",
+    "the guard approval gate's stub dispatcher rejects; guard.reveal and guard.allow are local writes, never a connector",
   "engine/owner-only-approval.ts":
     "the owner-only approval gate's stub (standing rules, workflow import): dispatch() rejects, nothing reaches a connector",
 };

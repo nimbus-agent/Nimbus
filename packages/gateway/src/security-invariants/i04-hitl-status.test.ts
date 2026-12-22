@@ -21,7 +21,7 @@ describe("I4 — hitlStatus is consent-output-only in production paths", () => {
       "extension.install_complete records the executor-gated extension.install approval (approve hook)",
     ],
     [
-      "packages/gateway/src/ipc/federation-rpc.ts",
+      "packages/gateway/src/ipc/federation-rpc/purge.ts",
       "federation.purge records the consent-broker HITL decision in the same handler",
     ],
     ["packages/gateway/src/share/share-gate.ts", "share.publish ∈ HITL_REQUIRED (I27 origin)"],

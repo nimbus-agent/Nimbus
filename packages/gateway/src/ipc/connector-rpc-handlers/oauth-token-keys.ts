@@ -1,6 +1,5 @@
 // packages/gateway/src/ipc/connector-rpc-handlers/oauth-token-keys.ts
-// Where `connectorAuthOAuthPkce` (`auth.ts`) saves a PKCE token. Moved out of that file, whose size
-// is locked by `audit:file-size`.
+// Where `connectorAuthOAuthPkce` (`auth/oauth.ts`) saves a PKCE token.
 //
 // A Google or Microsoft consent is saved under the provider's SHARED key (`google.oauth`,
 // `microsoft.oauth`) by the flow and then mirrored to the service's own key. An own-key-only

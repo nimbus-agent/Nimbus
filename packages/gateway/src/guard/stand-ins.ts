@@ -34,16 +34,22 @@ function walkFindsStandIn(value: unknown): boolean {
       if (STAND_IN_RE.test(next)) return true;
     } else if (typeof next === "object" && next !== null && !seen.has(next)) {
       seen.add(next);
-      if (Array.isArray(next)) {
-        // One push per element: a spread of a very large array would overflow the call stack.
-        for (const inner of next) pending.push(inner);
-      } else {
-        for (const [key, inner] of Object.entries(next)) {
-          if (STAND_IN_RE.test(key)) return true;
-          pending.push(inner);
-        }
-      }
+      if (queueChildren(next, pending)) return true;
     }
+  }
+  return false;
+}
+
+/** Queues the elements, or the values, of `node`; true when one of an object's keys is a stand-in. */
+function queueChildren(node: object, pending: unknown[]): boolean {
+  if (Array.isArray(node)) {
+    // One push per element: a spread of a very large array would overflow the call stack.
+    for (const inner of node) pending.push(inner);
+    return false;
+  }
+  for (const [key, inner] of Object.entries(node)) {
+    if (STAND_IN_RE.test(key)) return true;
+    pending.push(inner);
   }
   return false;
 }

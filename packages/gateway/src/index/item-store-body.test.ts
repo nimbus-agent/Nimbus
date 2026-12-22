@@ -308,7 +308,7 @@ test("an unrecognised depth passes the body through rather than clamping it", ()
   // Unreachable through the typed API — `SyncContext["depth"]` is required
   // and the scheduler always supplies one of the three — but the DIRECTION of
   // the fallback has to agree with everything else that resolves an
-  // unspecified depth: `getDepthForService()`, the `sync_state` insert in
+  // unspecified depth: the scheduler's `connectorDepth()`, the `sync_state` insert in
   // `connectors/health.ts`, and the V49 backfill all answer `full`. Routing
   // an unknown value into the `summary` arm instead would silently truncate
   // to 512 characters. `imap-sync-core.test.ts`'s `fakeCtx()` casts past the

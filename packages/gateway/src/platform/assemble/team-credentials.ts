@@ -14,7 +14,6 @@ import {
   type LocalOperatorListCtx,
 } from "../../federation/invoke-gate.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
-import { isOperatorValid } from "../../identity/verifier.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import {
   drainTeamListSession,
@@ -27,6 +26,7 @@ import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { processEnvGet } from "../env-access.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { teamListErrorMessage } from "./federation-boot.ts";
+import { isBootedOperatorValid } from "./operator-validity.ts";
 
 /** Wave 7b/7c — build the team-shared credential contexts (I19 secret-consumption chokepoint).
  *  `credentialFor` reads the per-connector [connectors.<name>] pin (default personal); the
@@ -62,13 +62,7 @@ export function buildTeamCredentialContexts(deps: {
     ? {
         identity: {
           enabled: true,
-          isOperatorValid: () => {
-            const ref = identityBootRefHolder.current;
-            const store = ref?.store;
-            const issuer = ref?.issuer;
-            if (store === undefined || issuer === undefined) return false; // fail-closed until booted
-            return isOperatorValid(store, issuer, Date.now(), ref?.graceSeconds ?? 0);
-          },
+          isOperatorValid: () => isBootedOperatorValid(identityBootRefHolder.current),
         },
       }
     : {};

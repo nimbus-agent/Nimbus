@@ -134,9 +134,9 @@ export function reindexConnector(input: ReindexInput): ReindexResult {
       // exclusively to `metadata_only` / `summary`. The row therefore recorded a consent decision
       // that never happened, inside the verified audit chain — the S1-F5 / chain C6 shape.
       //
-      // `not_required` is the accurate value, following `ipc/federation-rpc.ts:543-546`: the
-      // operation is owner-initiated and administrative, so no consent was sought and none was
-      // given. If this path is ever gated, the value must come from `gate()`, not from here.
+      // `not_required` is the accurate value, as in `federation.requestApproval`: the operation is
+      // owner-initiated and administrative, so no consent was sought and none was given. If this
+      // path is ever gated, the value must come from `gate()`, not from here.
       input.index.recordAudit({
         actionType: "data.minimization.prune",
         hitlStatus: "not_required",

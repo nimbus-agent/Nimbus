@@ -209,3 +209,43 @@ export function callChildTool(
   });
   return { result, exited };
 }
+
+/** A child a runner started and has not seen exit. */
+export interface LiveIacChild {
+  readonly child: IacChild;
+  readonly exited: Promise<void>;
+}
+
+/**
+ * Asks every child to finish (input closed, SIGTERM), gives them `graceMs`, kills the ones left and
+ * waits `killWaitMs` more. Returns either way: a child that will not die is the caller's to account
+ * for.
+ */
+export async function stopChildren(
+  live: readonly LiveIacChild[],
+  graceMs: number = STOP_GRACE_MS,
+  killWaitMs: number = STOP_KILL_WAIT_MS,
+): Promise<void> {
+  const wait = async (ms: number): Promise<boolean> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<boolean>((r) => {
+      timer = setTimeout(() => r(false), ms);
+    });
+    try {
+      return await Promise.race([
+        Promise.all(live.map((l) => l.exited)).then(() => true),
+        timedOut,
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  };
+  for (const l of live) {
+    l.child.closeInput();
+    l.child.kill(false);
+  }
+  if (!(await wait(graceMs))) {
+    for (const l of live) l.child.kill(true);
+    await wait(killWaitMs);
+  }
+}

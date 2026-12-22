@@ -179,10 +179,14 @@ describe("each dispatcher reaches the rpc-params.ts helper it has always matched
       .filter((rel) =>
         /from "(?:\.\.?\/)+(?:ipc\/)?rpc-params\.ts"/.test(readFileSync(join(ipcDir, rel), "utf8")),
       )
-      // The automation dispatcher's helpers live in `automation-rpc/`; its row is the one module.
-      .map((rel) => (rel.startsWith("automation-rpc") ? "automation-rpc" : basename(rel, ".ts")))
+      // A dispatcher's helpers may live in the folder named after it (`toolgen-rpc/`); the row is
+      // the dispatcher's.
+      .map((rel) => {
+        const top = rel.split(/[\\/]/)[0] ?? rel;
+        return top.endsWith("-rpc") ? top : basename(rel, ".ts");
+      })
       .sort();
     expect(importers.length).toBeGreaterThan(0);
-    expect(importers).toEqual(REFUSALS.map((r) => r.module).sort());
+    expect([...new Set(importers)]).toEqual(REFUSALS.map((r) => r.module).sort());
   });
 });

@@ -17,7 +17,7 @@ import {
   NONE,
   type CostReversibilityEntry as ReversibilityEntry,
   restored,
-  same,
+  restoreFields,
 } from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
 
@@ -56,14 +56,8 @@ function invertBudget(
   const name = input["name"];
   if (typeof scope !== "string" || typeof name !== "string") return undefined;
   if (input["alerts"] !== undefined) return undefined;
-  const back: Record<string, unknown> = {};
-  for (const key of RESTORED_KEYS) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return undefined;
-    if (!same(was, input[key])) back[key] = was;
-  }
-  return Object.keys(back).length === 0 ? undefined : { scope, name, ...back };
+  const back = restoreFields(input, captured, RESTORED_KEYS);
+  return back === null || Object.keys(back).length === 0 ? undefined : { scope, name, ...back };
 }
 
 // ---- Advisor suppressions ------------------------------------------------------------------------

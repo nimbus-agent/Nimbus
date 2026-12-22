@@ -204,7 +204,9 @@ describe("ensureGithubMcp", () => {
   });
 
   test("source: env goes through extensionProcessEnv only (I1), uses readGithubCredentialPair and wrapServerSpec/manifestWithConfiguredHost for both children", () => {
-    const src = stripComments(readFileSync(join(import.meta.dir, "connector-spawns.ts"), "utf8"));
+    const src = stripComments(
+      readFileSync(join(import.meta.dir, "connector-spawns", "code-hosting.ts"), "utf8"),
+    );
     const body = src.slice(src.indexOf("export async function ensureGithubMcp"));
     const fn = body.slice(0, body.indexOf("export async function", 10));
     expect(fn).toMatch(/const githubEnv = extensionProcessEnv\(/);

@@ -6,9 +6,6 @@ import {
 } from "../../../config/nimbus-toml.ts";
 import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
-import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../../engine/types.ts";
 import { NamespaceStore } from "../../../federation/namespace-store.ts";
 import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
 import { appendPreflightAudit, defaultRunCommand } from "../../../federation/preflight-gate.ts";
@@ -39,6 +36,7 @@ import {
 } from "../../updater-rpc.ts";
 import { dispatchVoiceRpc, VoiceRpcError } from "../../voice-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
+import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 import { requireSecurityScanCaller, securityScanOwners } from "./security-scan-owner.ts";
 
@@ -382,17 +380,11 @@ export async function tryDispatchTeamVaultRpc(
   if (index === undefined) return phase4RpcSkipped;
   // I2: HITL-gate the secret-writing methods before any vault write (mirrors dispatchVaultGated).
   if (method === "teamvault.put" || method === "teamvault.delete") {
-    const stubDispatcher: ConnectorDispatcher = {
-      dispatch: () => Promise.reject(new Error("team-vault gate does not dispatch to MCP")),
-    };
-    // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
-    const toolExecutor = new ToolExecutor(
-      bindConsentChannel(ctx.consentImpl, clientId),
+    const toolExecutor = buildGateOnlyExecutor(
+      ctx,
       index,
-      stubDispatcher,
-      undefined,
-      NULL_EGRESS_SINK,
-      ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
+      clientId,
+      "team-vault gate does not dispatch to MCP",
     );
     const rec = asRecord(params);
     const entry = rec !== undefined && typeof rec["entry"] === "string" ? rec["entry"] : "";
