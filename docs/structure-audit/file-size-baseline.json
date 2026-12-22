@@ -112,7 +112,6 @@
     "packages/gateway/src/multimodal/media-pass.ts": 562,
     "packages/gateway/src/ownership/ownership-pass.ts": 872,
     "packages/gateway/src/packs/pack-install.ts": 572,
-    "packages/gateway/src/platform/assemble-sync-registrations.ts": 501,
     "packages/gateway/src/platform/assemble.ts": 1909,
     "packages/gateway/src/preflight/deploy-risk.ts": 501,
     "packages/gateway/src/statuspage/statuspage-model.ts": 544,
