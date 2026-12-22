@@ -3,8 +3,7 @@
 import type { LlmTaskType, ModelRoute } from "../types.ts";
 
 // Orders routes local-first or remote-first per `preferLocal`, preserving each half's
-// relative (registration) order. Module-level, mirroring `midTruncate` above — no
-// per-instance state is involved.
+// relative (registration) order.
 function byPreference(routes: readonly ModelRoute[], preferLocal: boolean): ModelRoute[] {
   const local = routes.filter((r) => r.provider.isLocal);
   const remote = routes.filter((r) => !r.provider.isLocal);
