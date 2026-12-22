@@ -15,14 +15,10 @@
 // A build is DROPPED and counted, never thrown: still running or with no duration (`unfinished`), a `number`,
 // `duration` or `timestamp` that is not a finite non-negative number (`bad_duration`), or an end day outside the
 // month or after `lastDay` (`outside_month`). A repeated (job, number) is counted once.
-import { type CostLine, costLineGrainHash, setTag, tagOf } from "./cost-line.ts";
-import {
-  COST_RATE_KEY_TAG,
-  type CostRates,
-  pricedFields,
-  rateForKey,
-  rateKeyFor,
-} from "./cost-rate-price.ts";
+
+import { priceTimedLines, type TimedLine } from "./ci-minute-lines.ts";
+import { type CostLine, setTag } from "./cost-line.ts";
+import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
 
 export const JENKINS_COST_SOURCE = "jenkins_billing";
 export const JENKINS_COST_PROVIDER = "jenkins";
@@ -137,7 +133,7 @@ export function jenkinsBuildLines(
     bad_duration: 0,
     outside_month: 0,
   };
-  const merged = new Map<string, { line: CostLine; minutes: number }>();
+  const timed: TimedLine[] = [];
   const seen = new Set<string>();
   for (const job of jobs) {
     for (const raw of job.builds) {
@@ -148,14 +144,9 @@ export function jenkinsBuildLines(
       }
       if (seen.has(r.id)) continue;
       seen.add(r.id);
-      const key = `${r.line.chargeDay}|${costLineGrainHash(r.line)}`;
-      const prior = merged.get(key);
-      merged.set(key, { line: prior?.line ?? r.line, minutes: (prior?.minutes ?? 0) + r.minutes });
+      timed.push({ line: r.line, duration: r.minutes });
     }
   }
-  const lines = [...merged.values()].map(({ line, minutes }): CostLine => {
-    const key = tagOf(line.tags, COST_RATE_KEY_TAG) ?? "";
-    return { ...line, ...pricedFields(minutes, rateForKey(rates, key)), consumedQuantity: minutes };
-  });
+  const lines = priceTimedLines(timed, 1, rates);
   return { lines, builds: seen.size, dropped };
 }
