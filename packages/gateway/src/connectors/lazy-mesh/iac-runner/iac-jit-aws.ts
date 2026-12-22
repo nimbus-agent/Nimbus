@@ -60,14 +60,15 @@ export function sessionSecondsFor(toolId: string, budgetMs: number): number {
   return Math.max(MIN_SESSION_S, Math.ceil(ms / 1000));
 }
 
+function partitionOf(region: string): string {
+  if (region.startsWith("cn-")) return "aws-cn";
+  return region.startsWith("us-gov-") ? "aws-us-gov" : "aws";
+}
+
 /** The regional STS host for the role's partition; `undefined` when the region is not one of that partition. */
 export function stsHostFor(arn: string, region: string): string | undefined {
   if (!/^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/.test(region)) return undefined;
-  const regionPartition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const regionPartition = partitionOf(region);
   if (arn.split(":")[1] !== regionPartition) return undefined;
   return `sts.${region}.amazonaws.com${regionPartition === "aws-cn" ? ".cn" : ""}`;
 }
@@ -154,9 +155,11 @@ async function mintAwsSession(
   // I29: the row before the request; a failed append throws and nothing is asked.
   recordCredentialEgress(jit.db, { sessionName, host, now: now() });
   // The endpoint is named outright, so a configured `endpoint_url` cannot send the request to a host the row does not name.
-  const args = ["sts", "assume-role", "--role-arn", arn, "--role-session-name", sessionName];
-  args.push("--duration-seconds", String(seconds), "--region", region);
-  args.push("--endpoint-url", `https://${host}`, "--output", "json");
+  const args = [
+    ...["sts", "assume-role", "--role-arn", arn, "--role-session-name", sessionName],
+    ...["--duration-seconds", String(seconds), "--region", region],
+    ...["--endpoint-url", `https://${host}`, "--output", "json"],
+  ];
   if (CFN_READ_TOOLS.has(call.toolId)) args.push("--policy", CFN_READ_POLICY);
   const reply = await (jit.run ?? spawnCapture)([aws, ...args], {
     env: extensionProcessEnv(stored.env),

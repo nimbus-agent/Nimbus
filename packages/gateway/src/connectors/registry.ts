@@ -105,7 +105,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
     async settle(rowToolId, ctx) {
       if (ctx.settle === "iac-cfn") {
         return withAwsCredentialField(
-          await settleCfnChangeSet({ input: ctx.input, reply: ctx.reply }),
+          settleCfnChangeSet({ input: ctx.input, reply: ctx.reply }),
           host.awsCredentialNote?.(),
         );
       }
