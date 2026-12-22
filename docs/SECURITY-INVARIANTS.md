@@ -2654,10 +2654,10 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/extensions/install-from-local/copy-and-verify.ts:46` | I16 | install-from-local: requires the vault to be wired for signed extensions |
 | `packages/gateway/src/extensions/install-from-local/copy-and-verify.ts:58` | I16 | install-from-local: publisher key priority chain (explicit key → file → vault cache; a local install never fetches) |
 | `packages/gateway/src/extensions/install-from-local/copy-and-verify.ts:72` | I16 | install-from-local: resolved pubkey written to vault under its fingerprint (and extension.publisher_key.<id> when none) on success |
-| `packages/gateway/src/extensions/verify-extensions.ts:162` | I16 | startup verification is no-op when signatureOpts is undefined (unsigned extensions skip) |
-| `packages/gateway/src/extensions/verify-extensions.ts:402` | I16 | VerifyExtensionsSignatureOpts interface; signatureOpts gate description |
-| `packages/gateway/src/extensions/verify-extensions.ts:421` | I16 | verifyExtensionsBestEffort docblock: hash verify + Ed25519 second pass; mesh stop on failure |
-| `packages/gateway/src/extensions/verify-extensions.ts:420` | I16 | Startup verification failure records reason in SignatureDisabledRegistry and increments signatureHardDisabled |
+| `packages/gateway/src/extensions/verify-extensions.ts:271` | I16 | startup verification is no-op when signatureOpts is undefined (unsigned extensions skip) |
+| `packages/gateway/src/extensions/verify-extensions.ts:157` | I16 | VerifyExtensionsSignatureOpts interface; signatureOpts gate description |
+| `packages/gateway/src/extensions/verify-extensions.ts:244` | I16 | verifyExtensionsBestEffort docblock: hash verify + Ed25519 second pass; mesh stop on failure |
+| `packages/gateway/src/extensions/verify-extensions.ts:223` | I16 | Startup verification failure records reason in SignatureDisabledRegistry and increments signatureHardDisabled |
 | `packages/gateway/src/extensions/verify-signature.ts:6` | I16 | Gateway re-export shim for @nimbus-dev/sdk crypto/verify-signature.ts (MIT, license-clean) |
 | `packages/gateway/src/index/tool-call-log-v29-sql.ts:3` | I11 | V29 tool_call_log is write-only from I11 wiring sites; read-only from audit.toolCalls |
 | `packages/gateway/src/index/tool-call-log-v29-sql.ts:9` | I11 | audit.toolCalls is CLI-only (FORBIDDEN_OVER_LAN per I5, absent from Tauri allowlist per I7) |
@@ -2711,7 +2711,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/automation/graph-predicate.ts:149` | I2 | countItemsMatchingGraphPredicate does not leak item content or secrets; returns count only |
 | `packages/gateway/src/extensions/auto-update-apply.ts:4` | I10 | Explicit carve-out: hexEqualIgnoreCase uses === because hashes are public bytes (not secret) |
 | `packages/gateway/src/extensions/spawn-env.ts:3` | I1 | extensionProcessEnv is the module that owns the env allowlist; not individual spawn sites |
-| `packages/gateway/src/extensions/verify-extensions.ts:162` | I16 | signatureOpts gate: verification is no-op when undefined (unsigned extensions skip) |
+| `packages/gateway/src/extensions/verify-extensions.ts:271` | I16 | signatureOpts gate: verification is no-op when undefined (unsigned extensions skip) |
 | `packages/gateway/src/ipc/http-auth.ts:8` | I10/I13 | http_api.deployment_token is system-level vault key; constantTimeStringEqual used for bearer token |
 | `packages/gateway/src/ipc/lan-rpc.ts:17` | I5 | FORBIDDEN_OVER_LAN inline documentation: security/data/connector.addMcp/extension.*/index.reembed |
 | `packages/gateway/src/ipc/lan-server.ts:160` | I5 | checkLanMethodAllowed called before onMessage; bypass by upstream wiring is impossible |
