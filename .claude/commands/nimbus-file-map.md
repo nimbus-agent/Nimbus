@@ -421,7 +421,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
-## Customer-data guard (Phase 12 Wave 5, slices 1–2)
+## Customer-data guard (Phase 12 Wave 5, slices 1–3)
 
 | File | Purpose |
 |---|---|
@@ -432,12 +432,16 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/guard-rebuild.ts` | `rebuildGuardFingerprints`, `guardNeedsRebuild`, `guardStatus`, `guardSaltId` |
 | `packages/gateway/src/index/guard-v119-sql.ts` | V119 tables |
 | `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` + `guard.rebuildCancel` (owner write kinds, single-flight job) / `guard.reveal` (human-only typed HITL), `guard.revealList`, `guard.revealRevoke` (owner write kinds) |
+| `packages/gateway/src/ipc/guard-commit-rpc.ts` (+ `ipc/guard-commit-state.ts`, the checks and key sets; `ipc/guard-commit-lines.ts`, joining consecutive added lines) | the commit check: `guard.checkStaged`, `guard.consumeAllow`, `guard.allowCommit` (`guard.allow`, human-only typed HITL) (owner write kinds), `guard.show` (owner read kinds) |
 | `packages/gateway/src/guard/{match,mask,mask-json}.ts` | `matchText` / `lookupFingerprints`; `maskForAgent` (I67: stand-ins for customer emails, phones, names) and the JSON tree it walks |
 | `packages/gateway/src/guard/{guard-freshness,guard-meta-generation}.ts` | `guardIsOutOfDate` (cached; out of date masks every email, phone and whole-value name) |
 | `packages/gateway/src/guard/mask-boundaries.ts` | `maskOutbound` (IPC, set per session in `ipc/server/server.ts` `attachSession`, applied in `ipc/session.ts` `writeOutbound`), `maskHttpResponse` (`ipc/http-server.ts` `fetch`) |
 | `packages/gateway/src/guard/{stand-in-format,stand-ins}.ts` | `STAND_IN_RE` + `formatStandIn` (leaf); `containsStandIn` + `STAND_IN_REFUSAL` (executor `runGateChecks`, `modelWriteRefusal`) |
-| `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
-| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]` |
+| `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s and `guard.allow`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
+| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]`; dispatches the slice 3 subcommands |
+| `packages/cli/src/commands/guard-hook.ts` | `nimbus guard install\|uninstall`: the pre-commit hook text (`GUARD_HOOK_SCRIPT`), the chained hook, the `core.hooksPath` refusal |
+| `packages/cli/src/commands/guard-staged.ts` | `nimbus guard check-staged\|allow\|show`: the fail-closed check flow, the allow and show replies |
+| `packages/cli/src/commands/guard-diff.ts` | The staged-diff reader (`--text`, added lines, `+++` paths checked against `--name-only -z`, merge parents) and the chunker (serialized budget, overlapping pieces, run-aware cuts) |
 
 ## `nimbus panic` (Phase 12 Wave 5)
 

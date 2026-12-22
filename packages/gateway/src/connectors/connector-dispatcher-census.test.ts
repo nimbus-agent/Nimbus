@@ -20,7 +20,7 @@ const NOT_ON_AN_IAC_PATH: Readonly<Record<string, string>> = {
   "ipc/server/gate-only-executor.ts":
     "the gate-only executor's stub dispatcher rejects; it asks the owner, nothing reaches a connector",
   "guard/guard-actions.ts":
-    "the guard approval gate's stub dispatcher rejects; guard.reveal is a local write, never a connector",
+    "the guard approval gate's stub dispatcher rejects; guard.reveal and guard.allow are local writes, never a connector",
   "engine/owner-only-approval.ts":
     "the owner-only approval gate's stub (standing rules, workflow import): dispatch() rejects, nothing reaches a connector",
 };

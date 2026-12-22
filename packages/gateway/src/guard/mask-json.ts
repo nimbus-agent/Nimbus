@@ -1,3 +1,5 @@
+import { types } from "node:util";
+
 /**
  * The JSON side of `maskForAgent`: what is masked is what goes on the wire. `toJsonTree` turns any value into
  * the plain tree `JSON.stringify` would serialize (`toJSON` called with its key, boxed primitives unboxed, every
@@ -21,10 +23,20 @@ function jsonView(value: unknown, key: string): unknown {
     if (typeof toJson === "function")
       v = (toJson as (this: unknown, k: string) => unknown).call(v, key);
   }
-  if (v instanceof String || v instanceof Number || v instanceof Boolean || v instanceof BigInt) {
-    return v.valueOf();
-  }
-  return v;
+  return typeof v === "object" && v !== null ? unboxed(v) : v;
+}
+
+/**
+ * A boxed String, Number, Boolean or BigInt as its primitive; anything else as is. The `types` checks read the
+ * internal slot, so a box from another realm is unwrapped and a look-alike is not. As in `JSON.stringify`, a
+ * String or Number box is converted (its own `toString` / `valueOf` counts); the other two give what they hold.
+ */
+function unboxed(obj: object): unknown {
+  if (types.isStringObject(obj)) return String(obj);
+  if (types.isNumberObject(obj)) return Number(obj);
+  if (types.isBooleanObject(obj)) return Boolean.prototype.valueOf.call(obj);
+  if (types.isBigIntObject(obj)) return BigInt.prototype.valueOf.call(obj);
+  return obj;
 }
 
 /** What `JSON.stringify` leaves out of an object and writes as `null` in an array: nothing is sent for it. */

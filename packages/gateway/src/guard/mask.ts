@@ -189,6 +189,35 @@ function revealedKeys(db: Database, now: number): Set<string> {
   return new Set(rows.map((r) => `${r.kind}:${Buffer.from(r.hash).toString("hex")}`));
 }
 
+/** The hashed candidates of every string that has any, in the order of `strings`. */
+function hashedCandidatesPerString(
+  ctx: GuardContext,
+  strings: Iterable<string>,
+): Map<string, HashedCandidate[]> {
+  const perString = new Map<string, HashedCandidate[]>();
+  for (const s of strings) {
+    const cands = identifierCandidates(ctx, s);
+    if (cands.length > 0)
+      perString.set(
+        s,
+        cands.map((c) => hashCandidate(ctx, c)),
+      );
+  }
+  return perString;
+}
+
+/** The candidates that need a fingerprint lookup: every one that is not already forced. */
+function candidatesToLookUp(
+  perString: ReadonlyMap<string, HashedCandidate[]>,
+  forced: (c: Candidate, s: string) => boolean,
+): HashedCandidate[] {
+  const toLookUp: HashedCandidate[] = [];
+  for (const [s, cands] of perString) {
+    for (const c of cands) if (!forced(c, s)) toLookUp.push(c);
+  }
+  return toLookUp;
+}
+
 /**
  * The JSON `value` serializes to (`mask-json.ts`: `toJSON` applied, class instances by their own enumerable
  * properties), as a plain copy for a connection that is not the owner's, with `maskStringsForAgent` applied to
@@ -228,15 +257,7 @@ export function maskStringsForAgent(
   opts: MaskOptions = {},
 ): Map<string, string> {
   const prose = opts.strings === "prose";
-  const perString = new Map<string, HashedCandidate[]>();
-  for (const s of strings) {
-    const cands = identifierCandidates(ctx, s);
-    if (cands.length > 0)
-      perString.set(
-        s,
-        cands.map((c) => hashCandidate(ctx, c)),
-      );
-  }
+  const perString = hashedCandidatesPerString(ctx, strings);
   const masked = new Map<string, string>();
   if (perString.size === 0) return masked;
 
@@ -244,10 +265,7 @@ export function maskStringsForAgent(
   const forceOutOfDate = outOfDate && opts.fingerprintsOnly !== true;
   const forced = (c: Candidate, s: string): boolean =>
     forceOutOfDate && isForcedWhileOutOfDate(c, s, prose);
-  const toLookUp: HashedCandidate[] = [];
-  for (const [s, cands] of perString) {
-    for (const c of cands) if (!forced(c, s)) toLookUp.push(c);
-  }
+  const toLookUp = candidatesToLookUp(perString, forced);
   const hits =
     toLookUp.length === 0 ? new Map<string, FingerprintHit[]>() : lookupFingerprints(db, toLookUp);
   // Ruling F-3: while out of date a reveal exempts nothing (the revealed item's rows may not be rebuilt yet).
