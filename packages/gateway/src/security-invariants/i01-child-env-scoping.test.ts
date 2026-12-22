@@ -46,6 +46,9 @@ describe("I1 — extensionProcessEnv is the only env source for spawned MCP chil
         expect(f.contents.match(/connectorSpawn\(/g) ?? []).toHaveLength(1);
         continue;
       }
+      // A file that compiles to no code (types only) spawns nothing, so an `env:` in it is a
+      // field's type, not a child's environment.
+      if (new Bun.Transpiler({ loader: "ts" }).transformSync(f.contents).trim() === "") continue;
       wiredSites += (f.contents.match(/env\s*:\s*extensionProcessEnv\(/g) ?? []).length;
       const locals = new Set(
         [...f.contents.matchAll(/const\s+([A-Za-z_$][\w$]*)\s*=\s*extensionProcessEnv\s*\(/g)].map(
