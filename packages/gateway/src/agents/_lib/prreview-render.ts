@@ -96,10 +96,11 @@ function reviewsSection(brief: PrereviewBrief): string {
 
 function sizeSection(brief: PrereviewBrief): string {
   const s = brief.size;
+  const subject = brief.target.draft === true ? "Your branch" : "This pull request";
   const body =
     s === null
       ? "_Not available._"
-      : `- ${brief.target.draft === true ? "Your branch" : "This pull request"} changes ${String(s.total)} lines. The median of ${String(s.comparable)} comparable merged pull requests is ${String(s.cohortMedian)}; this one is larger than ${String(s.percentile)}% of them.`;
+      : `- ${subject} changes ${String(s.total)} lines. The median of ${String(s.comparable)} comparable merged pull requests is ${String(s.cohortMedian)}; this one is larger than ${String(s.percentile)}% of them.`;
   return [PREREVIEW_SIZE_HEADING, "", body].join("\n");
 }
 

@@ -51,6 +51,7 @@ import {
   phase3AddVercelMcp,
 } from "./phase3-delivery.ts";
 import {
+  phase3AddCloudzeroMcp,
   phase3AddKubecostMcp,
   phase3AddOpencostMcp,
   phase3AddVantageMcp,
@@ -99,6 +100,7 @@ export {
   phase3AddBitriseMcp,
   phase3AddCloudLoggingMcp,
   phase3AddCloudwatchMcp,
+  phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
   phase3AddDagsterMcp,
   phase3AddDatabricksMcp,
@@ -232,5 +234,6 @@ export async function buildPhase3Servers(
   await phase3AddVantageMcp(vault, servers, sandboxCwd);
   await phase3AddOpencostMcp(vault, servers, sandboxCwd);
   await phase3AddKubecostMcp(vault, servers, sandboxCwd);
+  await phase3AddCloudzeroMcp(vault, servers, sandboxCwd);
   return servers;
 }

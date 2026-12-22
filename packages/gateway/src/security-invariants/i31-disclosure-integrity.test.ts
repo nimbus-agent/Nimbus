@@ -212,7 +212,13 @@ describe("I31 — disclosure integrity: a synthesized brief never says less than
     // because they additionally assert the guard reaches the builder on that kind's own branch
     // (`brief.kind === "…"`), which the export name alone cannot tell us: the kind for
     // `negotiateOwnershipDisclosures` is `negotiate`, not `negotiateOwnership`.
-    const disclosures = await read("packages/gateway/src/agents/_lib/brief-disclosures.ts");
+    // The builders are split by brief kind under `brief-disclosures/`, behind the module they share a name with.
+    const disclosures = [
+      await read("packages/gateway/src/agents/_lib/brief-disclosures.ts"),
+      ...(await readDirFiles("packages/gateway/src/agents/_lib/brief-disclosures")).map(
+        (f) => f.contents,
+      ),
+    ].join("\n");
     // The renderers are split per brief kind under `render/`: a builder may be called from any of them.
     const render = (await readDirFiles("packages/gateway/src/agents/_lib/render"))
       .map((f) => f.contents)

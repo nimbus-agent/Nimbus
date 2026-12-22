@@ -1,34 +1,23 @@
-import type { Database } from "bun:sqlite";
 import {
   fanOutExpertise,
   fanOutQuery,
   type PeerExpertiseResult,
 } from "../federation/peer-fanout.ts";
 import type { ExpertiseRank, FederatedItem } from "../federation/types.ts";
-import type { KnownNamespaceStore } from "../index/known-namespace-store.ts";
-import type { LocalIndex } from "../index/local-index.ts";
-import type { sendFederatedOverWire } from "../ipc/lan-client.ts";
-import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
-import { buildFanoutDeps, pushFederationReachGaps } from "./_lib/fanout-deps.ts";
+import {
+  buildFanoutDeps,
+  type FederatedAgentContext,
+  pushFederationReachGaps,
+} from "./_lib/fanout-deps.ts";
 import type { GapNote, GhostBrief, GhostFinding } from "./_lib/findings.ts";
-import { resolveMatchToken, symbolExistsLocally } from "./_lib/match-token.ts";
-import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
+import { mentionsToken, resolveMatchToken, symbolExistsLocally } from "./_lib/match-token.ts";
 
 const GHOST_TYPES = ["pr", "issue", "incident", "commit"] as const;
 
 export type GhostInput = { file: string; namespaces: string[] };
 
-export type GhostContext = {
-  db: Database;
-  index: LocalIndex;
-  selfIdentity: BoxKeypair;
-  store: KnownNamespaceStore;
-  sendOverWire?: typeof sendFederatedOverWire;
-  runner?: SynthesisRunner;
-  notify: (method: string, params: unknown) => void;
-  sessionId: string;
-};
+export type GhostContext = FederatedAgentContext;
 
 function rankWeight(rank: ExpertiseRank): number {
   // defensive: "none" is filtered earlier in the findings loop
@@ -64,9 +53,7 @@ export async function runGhost(input: GhostInput, ctx: GhostContext): Promise<Gh
   for (const q of queryResults) {
     gaps.push(...q.gaps);
     for (const peer of q.perPeer) {
-      const matched = peer.items.filter(
-        (it) => it.title.includes(resolved.token) || it.snippet.includes(resolved.token),
-      );
+      const matched = peer.items.filter((it) => mentionsToken(it, resolved.token));
       if (matched.length === 0) continue;
       const acc = ctxByPeer.get(peer.peerId) ?? [];
       acc.push(...matched);

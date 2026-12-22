@@ -3,7 +3,7 @@
  * `trust_statement_source` and `trust_feed_state` (static rule D37). It records statements that arrive in the Nimbus trust feed,
  * its baked snapshot, or a verified registry index, and the trust feed's anti-rollback floor.
  *
- * What may be stored is decided here, not by the caller:
+ * What may be stored is decided here and in `trust-admission.ts`, not by the caller:
  * - authority comes from `verifyTrustStatement` against the root of the document that carried the
  *   statement (the Nimbus trust root for the feed and snapshot, the registry's pinned root for a
  *   registry index); a statement without authority is refused;
@@ -32,63 +32,29 @@ import {
   trustStatementId,
   verifyTrustStatement,
 } from "@nimbus-dev/registry-format";
-
 import { dbRun } from "../../db/write.ts";
+import {
+  authorityOf,
+  cappedAtRegistry,
+  type StatementSource,
+  sourceColumn,
+} from "./trust-admission.ts";
+import type {
+  BlockCandidateRow,
+  CurrentVerification,
+  FeedFloor,
+  RecordOutcome,
+  TrustStoreCounts,
+} from "./trust-store-types.ts";
 
-export type StatementSource =
-  | { kind: "feed" | "snapshot"; nimbusRootKey: string }
-  | {
-      kind: "registry";
-      name: string;
-      rootKey: string;
-      rootFingerprint: string;
-      /** publisherId → base64 keys this registry's signed index lists; gates publisher-signed admission. */
-      listedPublisherKeys: ReadonlyMap<string, ReadonlySet<string>>;
-    };
-
-export type RecordOutcome = {
-  inserted: number;
-  alreadyKnown: number;
-  refused: number;
-  capped: number;
-  /**
-   * The ids of the statements this call stored for the first time, or recorded from a NEW source
-   * (both may newly block, I48).
-   */
-  insertedIds: string[];
-};
-
-export const MAX_STORED_STATEMENTS_PER_SOURCE = 1000;
-
-function sourceColumn(source: StatementSource): string {
-  return source.kind === "registry" ? `registry:${source.name}` : source.kind;
-}
-
-function authorityOf(s: TrustStatement, source: StatementSource): StatementSignerRole | null {
-  return source.kind === "registry"
-    ? verifyTrustStatement(s, { registryRootKey: source.rootKey })
-    : verifyTrustStatement(s, { nimbusRootKey: source.nimbusRootKey });
-}
-
-/** The keys a publisher-signed statement concerns: the signer, and for a rotation its new key too. */
-function concernedKeys(s: TrustStatement): string[] {
-  return s.kind === "key.rotate" ? [s.fromKey, s.toKey] : [s.signerKey];
-}
-
-function publisherAdmitted(
-  db: Database,
-  s: TrustStatement,
-  source: Extract<StatementSource, { kind: "registry" }>,
-): boolean {
-  const listed = source.listedPublisherKeys.get(s.publisherId);
-  return concernedKeys(s).some(
-    (k) =>
-      listed?.has(k) === true ||
-      db
-        .query("SELECT 1 FROM extension WHERE publisher_key_fingerprint = ? LIMIT 1")
-        .get(publisherKeyFingerprint(k)) !== null,
-  );
-}
+export { MAX_STORED_STATEMENTS_PER_SOURCE, type StatementSource } from "./trust-admission.ts";
+export type {
+  BlockCandidateRow,
+  CurrentVerification,
+  FeedFloor,
+  RecordOutcome,
+  TrustStoreCounts,
+} from "./trust-store-types.ts";
 
 function storedPublisherCount(db: Database, source: string): number {
   return (
@@ -180,21 +146,6 @@ function insertStatement(
   return r.changes > 0;
 }
 
-/**
- * Whether a statement from a REGISTRY is over its cap: a publisher-signed statement the index does
- * not tie to a listed or installed key, or one past the per-source limit. Nothing else is capped.
- */
-function cappedAtRegistry(
-  db: Database,
-  s: TrustStatement,
-  role: StatementSignerRole,
-  source: StatementSource,
-  storedPublisher: number,
-): boolean {
-  if (source.kind !== "registry" || role !== "publisher") return false;
-  return !publisherAdmitted(db, s, source) || storedPublisher >= MAX_STORED_STATEMENTS_PER_SOURCE;
-}
-
 /** Stores an admitted statement and its source, counts it, and says whether a publisher statement gained a source. */
 function storeAdmitted(
   db: Database,
@@ -277,18 +228,6 @@ export function replaceCurrentVerifications(
   })();
   return written;
 }
-
-/** A stored block that may concern a subject; `trust-blocks.ts` applies scope and versions. */
-export type BlockCandidateRow = {
-  statementId: string;
-  kind: "key.revoke" | "extension.takedown";
-  signerRole: StatementSignerRole;
-  scopeRegistry: string | null;
-  scopeRootFingerprint: string | null;
-  statementJson: string;
-  /** Every source it arrived from: `feed`, `snapshot` or `registry:<name>`. */
-  sources: readonly string[];
-};
 
 /** Selects a row's sources as one `char(31)`-joined string (its first source at least). */
 const SOURCES_SQL = `COALESCE((SELECT group_concat(src.source, char(31)) FROM trust_statement_source src
@@ -399,13 +338,6 @@ export function readPublisherRevocations(
   }));
 }
 
-/** The CURRENT Nimbus verification of a publisher (spec R7): handle, date and listed key fingerprints. */
-export type CurrentVerification = {
-  keyFingerprints: Set<string>;
-  github: string;
-  verifiedAt: string;
-};
-
 /**
  * The one current `publisher.verified` entry for `publisherId`, or `null`: none, more than one
  * (which `replaceCurrentVerifications` never leaves — vouching must be unambiguous), or a stored row
@@ -441,15 +373,6 @@ export function readCurrentVerification(
 export function readCurrentVerifiedKeys(db: Database, publisherId: string): Set<string> | null {
   return readCurrentVerification(db, publisherId)?.keyFingerprints ?? null;
 }
-
-export type FeedFloor = {
-  rootKey: string;
-  lastSequence: number;
-  lastDocumentSha256: string;
-  lastGeneratedAt: string;
-  lastFetchedAt: number | null;
-  lastAttemptedAt: number | null;
-};
 
 type FeedFloorRow = {
   root_key: string;
@@ -522,14 +445,6 @@ export function recordFeedAccepted(
 export function recordFeedAttempt(db: Database, name: string, now: number): void {
   dbRun(db, "UPDATE trust_feed_state SET last_attempted_at = ? WHERE name = ?", [now, name]);
 }
-
-export type TrustStoreCounts = {
-  revocations: number;
-  takedowns: number;
-  rotations: number;
-  verifiedPublishers: number;
-  bySource: Record<string, number>;
-};
 
 export function trustStoreCounts(db: Database): TrustStoreCounts {
   const byKind = new Map(

@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-
 import {
   selectChangeForDeployment,
   selectCiRunForDeployment,
@@ -7,6 +6,7 @@ import {
 } from "../../agents/_lib/oncall-queries.ts";
 import { deterministicGraphEntityId } from "../../graph/relationship-graph.ts";
 import { distinctPrServiceColumns, type ServiceConfig } from "../../metrics/dora-config.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
 import type {
   ChangeLane,
   CiView,
@@ -36,18 +36,6 @@ type ItemMeta = {
   metadata: string | null;
 };
 
-function parseMeta(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -58,8 +46,9 @@ function itemById(db: Database, id: string): ItemMeta | null {
     .get(id) as ItemMeta | null;
 }
 
-function prViewFromItem(item: ItemMeta, rule: PrView["rule"]): PrView {
-  const meta = parseMeta(item.metadata);
+/** A pull request reached through the graph; the SQL fallback already returns these fields. */
+function prViewFromItem(item: ItemMeta): PrView {
+  const meta = parseJsonObject(item.metadata) ?? {};
   // lane-census: scope=pr service=github
   return {
     id: item.id,
@@ -70,12 +59,12 @@ function prViewFromItem(item: ItemMeta, rule: PrView["rule"]): PrView {
     additions: num(meta["additions"]),
     deletions: num(meta["deletions"]),
     changedFiles: num(meta["changed_files"]),
-    rule,
+    rule: "graph:deployed+merged_as",
   };
 }
 
-function ciViewFromItem(item: ItemMeta, rule: CiView["rule"]): CiView {
-  const meta = parseMeta(item.metadata);
+function ciViewFromItem(item: ItemMeta): CiView {
+  const meta = parseJsonObject(item.metadata) ?? {};
   // lane-census: scope=ci_run service=github_actions
   const conclusion = meta["conclusion"];
   return {
@@ -85,7 +74,7 @@ function ciViewFromItem(item: ItemMeta, rule: CiView["rule"]): CiView {
     service: item.service,
     conclusion: typeof conclusion === "string" && conclusion !== "" ? conclusion : null,
     atMs: item.modified_at,
-    rule,
+    rule: "graph:built_by",
   };
 }
 
@@ -194,35 +183,19 @@ function pickPr(
   const commits = linkedItemIds(db, depEntityId, "deployed", "commit");
   for (const id of prItemIdsMergedInto(db, commits)) {
     const item = itemById(db, id);
-    if (item !== null) return prViewFromItem(item, "graph:deployed+merged_as");
+    if (item !== null) return prViewFromItem(item);
   }
   const sql = selectChangeForDeployment(db, dep.sha, distinctPrServiceColumns(cfg.repos));
-  if (sql === null) return null;
-  const item = itemById(db, sql.id);
-  return item === null
-    ? {
-        id: sql.id,
-        title: oneLine(sql.title),
-        url: sql.url,
-        service: sql.service,
-        mergedAtMs: sql.mergedAtMs,
-        additions: sql.additions,
-        deletions: sql.deletions,
-        changedFiles: sql.changedFiles,
-        rule: "merge_commit_sha",
-      }
-    : prViewFromItem(item, "merge_commit_sha");
+  return sql === null ? null : { ...sql, title: oneLine(sql.title), rule: "merge_commit_sha" };
 }
 
 function pickCi(db: Database, ciRunExternalId: string | null, depEntityId: string): CiView | null {
   for (const id of linkedItemIds(db, depEntityId, "built_by", "ci_run")) {
     const item = itemById(db, id);
-    if (item !== null) return ciViewFromItem(item, "graph:built_by");
+    if (item !== null) return ciViewFromItem(item);
   }
   const sql = selectCiRunForDeployment(db, ciRunExternalId);
-  if (sql === null) return null;
-  const item = itemById(db, sql.id);
-  return item === null ? null : ciViewFromItem(item, "ci_run_external_id");
+  return sql === null ? null : { ...sql, title: oneLine(sql.title), rule: "ci_run_external_id" };
 }
 
 function linkGaps(
