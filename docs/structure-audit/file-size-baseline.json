@@ -17,7 +17,6 @@
     "packages/cli/src/commands/scaffold-openapi/model.ts": 810,
     "packages/cli/src/commands/security.test.ts": 578,
     "packages/cli/src/commands/team.ts": 684,
-    "packages/cli/src/commands/tool.ts": 1080,
     "packages/cli/src/mcp/adapter.coverage.test.ts": 1145,
     "packages/cli/src/mcp/adapter.test.ts": 1294,
     "packages/cli/src/mcp/adapter.ts": 571,
