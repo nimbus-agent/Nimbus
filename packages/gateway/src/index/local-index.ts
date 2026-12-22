@@ -123,24 +123,7 @@ export class LocalIndex {
     upsertSchedulerRegistration(this.db, serviceId, intervalMs, now, false);
   }
 
-  /**
-   * Clear a connector's `unauthenticated` health after its credential was
-   * re-verified against the provider.
-   *
-   * Exists because `db` is private and `connector.auth`'s handler has no other
-   * route to it — the same reason `ensureConnectorSchedulerRegistration` lives
-   * here. Call ONLY on a probe that actually returned `valid`: clearing on an
-   * unverified store would reinstate the over-claim this change removes.
-   *
-   * Only fires from `unauthenticated`. `nextState` maps `reauthenticated` to
-   * `healthy` unconditionally, which would otherwise force `paused` back to
-   * dispatching (dispatch actually stays blocked by `scheduler_state.paused`,
-   * so `connector status` would report `healthy` for a connector still not
-   * syncing) and `rate_limited` back to `healthy` mid-Retry-After-window
-   * (`healthGatePreventsDispatchSnapshot` only reads `retryAfter` when
-   * `state === "rate_limited"`, so clearing it resumes dispatch immediately).
-   * Neither is what re-verifying a credential should do to those states.
-   */
+  /** Clears `unauthenticated` health only. Call it only after a probe returned `valid`. */
   markConnectorReauthenticated(serviceId: string): void {
     connectorState.markConnectorReauthenticated(this.db, serviceId);
   }
@@ -267,22 +250,12 @@ export class LocalIndex {
     return searchRankedItems(this.db, this.emitQueryLatency, query, options);
   }
 
-  /**
-   * The facts a point-in-time (`atMs`) answer discloses: the instant, the earliest history row for the
-   * in-scope service (or any), and how many KEYWORD matches (same `MATCH`, same service and type filter)
-   * could not be placed at that time. Vector-only candidates the clause drops are not counted: a stated
-   * bound. Undefined when the query has no `atMs`.
-   */
+  /** What a point-in-time (`atMs`) answer discloses; undefined when the query has none. */
   pointInTimeFacts(query: IndexSearchQuery): PointInTimeFacts | undefined {
     return searchPointInTimeFacts(this.db, query);
   }
 
-  /**
-   * Ranked search plus the disclosure of what it actually did ({@link SearchRetrieval}). The
-   * disclosure is built HERE, the one site that knows both whether the vector half came back and
-   * whether a background embedding pass is running, and travels with the items so no caller can
-   * report a keyword-only result as a complete semantic one.
-   */
+  /** Ranked search plus the disclosure of what it actually did ({@link SearchRetrieval}). */
   async searchRankedAsync(
     query: IndexSearchQuery,
     options?: SearchRankOptions & { semantic?: boolean; contextChunks?: number },
@@ -333,15 +306,7 @@ export class LocalIndex {
     return rows.map((row) => ({ ...rowToItem(row), indexPrimaryKey: String(row.id) }));
   }
 
-  /**
-   * NOT the live sync-state write path — this method has no production
-   * callers (only its own definition and tests reference it); the scheduler
-   * records a sync through `sync/scheduler-store.ts`, and the row that
-   * materialises `depth` for a never-configured connector is created by
-   * `connectors/health.ts` `upsertHealthRow()`. The explicit `depth 'full'`
-   * below is kept consistent with those sites so a future caller does not
-   * reintroduce V21's stale `DEFAULT 'summary'`.
-   */
+  /** NOT the live sync-state write path: no production caller (see `local-index/connector-state.ts`). */
   recordSync(connectorId: string, token: string): void {
     connectorState.recordSync(this.db, connectorId, token);
   }

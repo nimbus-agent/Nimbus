@@ -76,7 +76,7 @@ export function createIndexTools(deps: {
     id: "fetchMoreIndexResults",
     description:
       "Fetch more index rows for a service and indexed type (raw SQLite item.type, e.g. pr, message, file). Matches sourceSummary buckets from searchLocalIndex. Ordered by modified_at descending.",
-    // This and the four tools below have SYNCHRONOUS bodies behind `createTool`'s Promise-returning
+    // This tool, the next one and the lookup tools have SYNCHRONOUS bodies behind `createTool`'s Promise-returning
     // `execute` contract. `Promise.try` runs the body at call time and turns a throw (SQLite, a
     // malformed row) into a rejection — exactly what an `async` body with nothing to await did.
     execute: (inputData: unknown) =>

@@ -101,7 +101,7 @@ export function resolveEnvelope(
     byHost.set(host, { host, binding: c.binding });
   }
   const forApprovedHosts = [...byHost.values()];
-  // NAMES ONLY -- computed once and reused below both to tell the draft what will be sent, and
+  // NAMES ONLY -- computed once and used by the gate both to tell the draft what will be sent, and
   // (after `bindCredentials` is about to be called) as the ATTEMPTED cleanup set. See
   // `CredentialCleanup` for why cleanup needs this rather than `bindCredentials`'s return value.
   // Already unique — `forApprovedHosts` is keyed by host above.

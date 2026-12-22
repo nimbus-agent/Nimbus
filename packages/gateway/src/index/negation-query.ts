@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { buildPersonListSql, listPersons } from "../people/person-store.ts";
 import type { PersonRecord } from "../people/person-types.ts";
 import { buildItemListSql, type ItemListQueryParams } from "./item-list-query.ts";
-// NOTE: `IndexedItem` is defined in TWO places — `index/local-index.ts:65`
+// NOTE: `IndexedItem` is defined in TWO places — `index/local-index/types.ts`
 // (`NimbusItem & { indexPrimaryKey: string }`, what `listItems` returns) and
 // `embedding/types.ts:1` (a different shape entirely). Import the FORMER. An editor
 // auto-import will offer the latter first.
@@ -93,7 +93,7 @@ function itemBaseParams(
 
 /**
  * The subset of `LocalIndex` this module needs, so a test can pass a real index and the module
- * does not depend on the class. `LocalIndex.listItems` (`index/local-index.ts:752`) satisfies it
+ * does not depend on the class. `LocalIndex.listItems` (`index/local-index.ts`) satisfies it
  * structurally.
  */
 type ItemLister = { listItems(params: ItemListQueryParams): IndexedItem[] };

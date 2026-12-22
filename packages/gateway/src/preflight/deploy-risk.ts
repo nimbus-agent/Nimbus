@@ -1,3 +1,14 @@
+/**
+ * The advisory deploy-risk block of the deploy preflight (Phase 17, "Deploy-risk advisor").
+ *
+ * Deterministic and EXPLAINABLE: four factors, each computed from the local index only and reported with
+ * its evidence. No model, no network, no connector call, no write. It is ADVISORY by construction: it
+ * never changes the preflight's verdict unless the owner set `[preflight.risk] fail_at`.
+ *
+ * The rule that matters most: a factor whose data is missing is `unknown`, never `low`. "Nobody is on
+ * call" and "no incident is open" are claims about the world; an empty index is not evidence for them.
+ */
+
 import type { RiskFailAt } from "../config/preflight-risk-toml.ts";
 import {
   changeVelocityFactor,

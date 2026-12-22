@@ -2647,7 +2647,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts:15` | I15 | The wrapper runs as the `__nimbus-sandbox` role of the gateway executable itself — a compiled binary has no `sandbox-wrapper.ts` path to spawn |
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts:21` | I15 | Env contract: NIMBUS_SANDBOX_POLICY_JSON and NIMBUS_SANDBOX_CWD are consumed and stripped by wrapper |
 | `packages/gateway/src/deployment/types.ts:5` | I13 | DeploymentAnnotateInput types used by the HTTP write surface |
-| `packages/gateway/src/engine/agent.ts:352` | I11 | Second I11 wiring site in agent.ts (the mesh's MCP tool wrapper, `mesh/tool-audit.ts`) |
+| `packages/gateway/src/engine/agent.ts:352` | I11 | Second I11 wiring site in agent.ts (the generated tools, wrapped through `buildModelGeneratedTools`) |
 | `packages/gateway/src/extensions/auto-update-orchestrate.ts:42` | I16, I44 | Auto-update orchestrator calls `reverifyManifest` (the source registry's verified index, manifest hash, Vault key and the I16 signature with the index's publisher key) before it fetches the package, then checks download SHA-256, claimed hashes and tree digest before the swap; the signature is also re-verified at the next startup pass and before every spawn (I43) |
 | `packages/gateway/src/extensions/auto-update-rpc.ts:24` | I2 | auto-update RPC uses extension.autoUpdate / extension.downgrade action types (HITL-gated via I2) |
 | `packages/gateway/src/extensions/install-from-local/copy-and-verify.ts:44` | I16 | install-from-local: I16 fires only when manifest.publisher is present |
