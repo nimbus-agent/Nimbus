@@ -4,7 +4,7 @@
 // its PREPARE tool (`github_commit_prepare`, `gitlab_commit_prepare`, connectors 0.8) read, injected
 // as `expectedHeadSha` by the gateway; the caller can never supply it. The prepare reply also carries
 // each file's current text, which the prepare step turns into the unified diff the owner approves
-// (`diff.ts`). Imported BY `vcs-ci.ts`; imports nothing from the row table or the executor.
+// (`diff.ts`). Imported BY `vcs-ci/`; imports nothing from the row table or the executor.
 //
 // What the connectors reply (read from the installed 0.8.0 source, `connectors/{github,gitlab}/src/
 // tools.ts`):

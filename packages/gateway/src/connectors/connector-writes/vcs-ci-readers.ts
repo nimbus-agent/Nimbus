@@ -3,7 +3,7 @@
 // branch delete, the tag create, the Jenkins, GitHub Actions, CircleCI and GitLab pipeline writes.
 // Each reply shape is the one the installed connector produces (GitHub, GitLab and Bitbucket reads
 // return the service's own JSON; the CircleCI job and the GitHub commit are the connector's own
-// projections). Imported BY `vcs-ci.ts`, so it imports nothing from the row table.
+// projections). Imported BY `vcs-ci/`, so it imports nothing from the row table.
 
 export {
   CIRCLECI_BRANCH_AND_TAG_GUARD,

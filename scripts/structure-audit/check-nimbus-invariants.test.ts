@@ -151,7 +151,7 @@ describe("D10-wrap-spec — every ServerSpec literal reaches the sandbox (per SI
   test("flags ONE unwrapped site in a file whose other sites are wrapped", () => {
     // The defect this replaces. The rule used to short-circuit on `wrapServerSpec(` appearing
     // ANYWHERE in the file, so a single site could drop the wrapper and stay green — and
-    // `connector-spawns.ts` funnels 26 MCPClient spawns through one `wrap` helper, so its
+    // A spawner file funnels several MCPClient spawns through one `wrap` helper, so its
     // `wrapServerSpec(` token survives any per-site removal. Reproduced against the real file:
     // unwrapping one site left 6 `wrapServerSpec(` tokens and the old rule reported clean.
     // Consequence of a miss is not cosmetic: that child runs with a live OAuth token in its env
