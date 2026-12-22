@@ -132,7 +132,7 @@ const AGENTS_METHOD_PREFIX = "agents.";
  * `agents.standup` — excluded because it is OWNER-SCOPED BY CONSTRUCTION, which makes it the one
  * entry here whose reasoning is about what the brief IS rather than what a caller could do with
  * it. Every section is the local owner's own activity, resolved from local state — `git config
- * user.email`, the OS username, `[user] mePersonId` — and `requireStandupParams` accepts no
+ * user.email`, the OS username, `[user] me_person_id` — and `requireStandupParams` accepts no
  * person parameter at all. On the CLI and the Tauri renderer that is exactly right: the caller
  * IS the owner. Over HTTP it is meaningless in one direction and leaky in the other — a bearer
  * token cannot ask about itself, so it would receive the OWNER's day, which is `negotiate
@@ -209,11 +209,11 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // builds a dossier on every indexed person, nightly, unattended", which no current consent surface
   // covers. No sweep enumerator returns person-shaped subjects, and this stays deferred for that reason.
   "agents.negotiate": "deferred",
-  // Phase 8 S6: a pure read, but a fleet digest needs an extractor and `fleet-digest-extractors.ts`
-  // is at its file-size cap; deferred until that file is split.
+  // Phase 8 S6: a pure read, but a fleet digest needs an extractor in `fleet-digest-extractors/` and
+  // none is written; deferred until one is.
   "agents.excellence": "deferred",
-  // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor and
-  // `fleet-digest-extractors.ts` is at its file-size cap; deferred until that file is split.
+  // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor in
+  // `fleet-digest-extractors/` and none is written; deferred until one is.
   "agents.security": "deferred",
   // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
   // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.

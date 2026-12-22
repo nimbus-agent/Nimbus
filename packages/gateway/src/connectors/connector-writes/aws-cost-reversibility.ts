@@ -7,53 +7,15 @@
 // a create has no before reader, and the anomaly creates' inverses need the ARN the create returns.
 import { currentTagStatuses, itemWithArn, tagChanges } from "./aws-cost-readers.ts";
 import { arrayAt, beforeReplyJson, stringAt } from "./before-select.ts";
-import type { BeforeCaptures, ReversibilityDecl } from "./types.ts";
-
-type ReversibilityEntry = { readonly decl: ReversibilityDecl; readonly captures?: BeforeCaptures };
-
-/** A value that cannot be restored through the tool, or does not fit a capture. */
-const NONE = "none";
-/** A captured value may be at most this long (the runner's `CAPTURE_VALUE_MAX`). */
-const CAPTURE_MAX = 512;
-
-/** `v` as a capture: its JSON, or `none` when absent or too long. */
-function keep(v: unknown): string {
-  if (v === undefined) return NONE;
-  const json = JSON.stringify(v);
-  return json.length <= CAPTURE_MAX ? json : NONE;
-}
-
-/** A captured value back as JSON, or `undefined` for `none`, an absent key or bad JSON. */
-function restored(captured: Readonly<Record<string, string>>, key: string): unknown {
-  const v = captured[key];
-  if (v === undefined || v === NONE) return undefined;
-  try {
-    return JSON.parse(v) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-/**
- * The captured values of the fields `keys` the call set and changed: `{}` when it changed none of
- * them, `null` when one it set cannot be restored.
- */
-function restoreFields(
-  input: Readonly<Record<string, unknown>>,
-  captured: Readonly<Record<string, string>>,
-  keys: readonly string[],
-): Record<string, unknown> | null {
-  const out: Record<string, unknown> = {};
-  for (const key of keys) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return null;
-    if (!same(was, input[key])) out[key] = was;
-  }
-  return out;
-}
+import {
+  type CostReversibilityEntry,
+  keep,
+  NONE,
+  restored,
+  restoreFields,
+  same,
+} from "./cost-captures.ts";
+import type { BeforeCaptures } from "./types.ts";
 
 /** `{ [idKey]: id, ...back }` when there is something to restore, else `undefined`. */
 function inverseOf(
@@ -122,8 +84,7 @@ export function thresholdInputs(
   expr: unknown,
 ): { thresholdAbsolute?: number; thresholdPercent?: number } | undefined {
   if (expr === null || expr === undefined) return undefined;
-  const and = arrayAt(expr, ["And"]);
-  const leaves = and === undefined ? [expr] : and;
+  const leaves = arrayAt(expr, ["And"]) ?? [expr];
   if (leaves.length === 0 || leaves.length > 2) return undefined;
   const out: { thresholdAbsolute?: number; thresholdPercent?: number } = {};
   for (const e of leaves) {
@@ -184,39 +145,58 @@ const SUBSCRIPTION_CAPTURES: BeforeCaptures = {
 };
 
 /**
- * A subscription change's inverse. Subscribers are restored whole (the old emails, or the old topic),
- * and a threshold whole (both parts, as they were), whichever part of each the call set.
+ * The subscribers to restore, whole (the old emails, or the old topic): `{}` when the call set none
+ * or changed none, `null` when the ones it set cannot be restored.
+ */
+function restoreSubscribers(
+  input: Readonly<Record<string, unknown>>,
+  captured: Readonly<Record<string, string>>,
+): Record<string, unknown> | null {
+  if (input["emails"] === undefined && input["snsTopicArn"] === undefined) return {};
+  const emails = restored(captured, "emails");
+  const sns = restored(captured, "snsTopicArn");
+  if (emails === undefined && sns === undefined) return null;
+  if (same(emails, input["emails"]) && same(sns, input["snsTopicArn"])) return {};
+  return emails === undefined ? { snsTopicArn: sns } : { emails };
+}
+
+/**
+ * The threshold to restore, whole (both parts, as they were): `{}` when the call set none or changed
+ * none, `null` when the one it set cannot be restored.
+ */
+function restoreThreshold(
+  input: Readonly<Record<string, unknown>>,
+  captured: Readonly<Record<string, string>>,
+): Record<string, unknown> | null {
+  const { thresholdAbsolute, thresholdPercent } = input;
+  if (thresholdAbsolute === undefined && thresholdPercent === undefined) return {};
+  const abs = restored(captured, "thresholdAbsolute");
+  const pct = restored(captured, "thresholdPercent");
+  if (abs === undefined || pct === undefined) return null;
+  if (same(abs, thresholdAbsolute ?? null) && same(pct, thresholdPercent ?? null)) return {};
+  return {
+    ...(typeof abs === "number" ? { thresholdAbsolute: abs } : {}),
+    ...(typeof pct === "number" ? { thresholdPercent: pct } : {}),
+  };
+}
+
+/**
+ * A subscription change's inverse. Subscribers and a threshold are each restored whole, whichever
+ * part of them the call set.
  */
 function invertSubscription(
   input: Readonly<Record<string, unknown>>,
   captured: Readonly<Record<string, string>>,
 ): Record<string, unknown> | undefined {
-  const back = restoreFields(input, captured, ["name", "frequency", "monitorArns"]);
-  if (back === null) return undefined;
-  const setsSubscribers = input["emails"] !== undefined || input["snsTopicArn"] !== undefined;
-  if (setsSubscribers) {
-    const emails = restored(captured, "emails");
-    const sns = restored(captured, "snsTopicArn");
-    if (emails === undefined && sns === undefined) return undefined;
-    if (!same(emails, input["emails"]) || !same(sns, input["snsTopicArn"])) {
-      Object.assign(back, emails === undefined ? { snsTopicArn: sns } : { emails });
-    }
-  }
-  const setsThreshold =
-    input["thresholdAbsolute"] !== undefined || input["thresholdPercent"] !== undefined;
-  if (setsThreshold) {
-    const abs = restored(captured, "thresholdAbsolute");
-    const pct = restored(captured, "thresholdPercent");
-    if (abs === undefined || pct === undefined) return undefined;
-    if (
-      !same(abs, input["thresholdAbsolute"] ?? null) ||
-      !same(pct, input["thresholdPercent"] ?? null)
-    ) {
-      if (typeof abs === "number") back["thresholdAbsolute"] = abs;
-      if (typeof pct === "number") back["thresholdPercent"] = pct;
-    }
-  }
-  return inverseOf("subscriptionArn", input["subscriptionArn"], back);
+  const fields = restoreFields(input, captured, ["name", "frequency", "monitorArns"]);
+  const subscribers = restoreSubscribers(input, captured);
+  const threshold = restoreThreshold(input, captured);
+  if (fields === null || subscribers === null || threshold === null) return undefined;
+  return inverseOf("subscriptionArn", input["subscriptionArn"], {
+    ...fields,
+    ...subscribers,
+    ...threshold,
+  });
 }
 
 // ---- Cost-allocation tags ------------------------------------------------------------------------
@@ -245,63 +225,65 @@ function invertTags(
   return tags.length === 0 ? undefined : { tags };
 }
 
-export const AWS_COST_REVERSIBILITY: Readonly<Record<string, ReversibilityEntry>> = Object.freeze({
-  aws_budget_update: {
-    captures: BUDGET_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_budget_update",
-      fromBefore: ["amount", "timeUnit"],
-      invert: (input, captured) =>
-        inverseOf("name", input["name"], restoreFields(input, captured, ["amount", "timeUnit"])),
+export const AWS_COST_REVERSIBILITY: Readonly<Record<string, CostReversibilityEntry>> =
+  Object.freeze({
+    aws_budget_update: {
+      captures: BUDGET_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_budget_update",
+        fromBefore: ["amount", "timeUnit"],
+        invert: (input, captured) =>
+          inverseOf("name", input["name"], restoreFields(input, captured, ["amount", "timeUnit"])),
+      },
     },
-  },
-  aws_budget_delete: {
-    decl: {
-      class: "irreversible",
-      reason: "a deleted budget takes its alerts, their subscribers and its spend history with it",
+    aws_budget_delete: {
+      decl: {
+        class: "irreversible",
+        reason:
+          "a deleted budget takes its alerts, their subscribers and its spend history with it",
+      },
     },
-  },
-  aws_cost_anomaly_monitor_update: {
-    captures: MONITOR_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_cost_anomaly_monitor_update",
-      fromBefore: ["name"],
-      invert: (input, captured) =>
-        inverseOf("monitorArn", input["monitorArn"], restoreFields(input, captured, ["name"])),
+    aws_cost_anomaly_monitor_update: {
+      captures: MONITOR_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_cost_anomaly_monitor_update",
+        fromBefore: ["name"],
+        invert: (input, captured) =>
+          inverseOf("monitorArn", input["monitorArn"], restoreFields(input, captured, ["name"])),
+      },
     },
-  },
-  aws_cost_anomaly_monitor_delete: {
-    decl: {
-      class: "irreversible",
-      reason:
-        "a monitor made again has a new ARN and starts learning the account's spend from scratch",
+    aws_cost_anomaly_monitor_delete: {
+      decl: {
+        class: "irreversible",
+        reason:
+          "a monitor made again has a new ARN and starts learning the account's spend from scratch",
+      },
     },
-  },
-  aws_cost_anomaly_subscription_update: {
-    captures: SUBSCRIPTION_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_cost_anomaly_subscription_update",
-      fromBefore: SUBSCRIPTION_FIELDS,
-      invert: invertSubscription,
+    aws_cost_anomaly_subscription_update: {
+      captures: SUBSCRIPTION_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_cost_anomaly_subscription_update",
+        fromBefore: SUBSCRIPTION_FIELDS,
+        invert: invertSubscription,
+      },
     },
-  },
-  aws_cost_anomaly_subscription_delete: {
-    decl: {
-      class: "irreversible",
-      reason:
-        "a subscription made again has a new ARN, so nothing that named the old one follows it",
+    aws_cost_anomaly_subscription_delete: {
+      decl: {
+        class: "irreversible",
+        reason:
+          "a subscription made again has a new ARN, so nothing that named the old one follows it",
+      },
     },
-  },
-  aws_cost_allocation_tag_update: {
-    captures: TAG_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_cost_allocation_tag_update",
-      fromBefore: ["statuses"],
-      invert: invertTags,
+    aws_cost_allocation_tag_update: {
+      captures: TAG_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_cost_allocation_tag_update",
+        fromBefore: ["statuses"],
+        invert: invertTags,
+      },
     },
-  },
-});
+  });

@@ -26,7 +26,7 @@ This skill is the rule a contributor consults **before** editing the allowlist.
 | [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) | `ALLOWED_METHODS: &[&str]` — the single sorted, asserted-size array |
 | [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) | `NO_TIMEOUT_METHODS` — subset that bypasses the 30 s default RPC timeout |
 | [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) | `GLOBAL_BROADCAST_METHODS` — notifications that fan out across all Tauri windows |
-| [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) `mod tests` | Allowlist enforcement tests: `allowlist_exact_size`, `allowlist_is_alphabetized`, `allowlist_has_no_duplicates`, `allowlist_oncall_reads_only`, `allowlist_captures_reads_only`, `allowlist_fleet_reads_only`, `allowlist_pack_list_only`, `allowlist_role_pack_desktop_reads`, `allowlist_preflight_and_premortem_removed`, `allowlist_rejects_vault_and_raw_db_writes`, plus per-surface read-only guards (e.g. `allowlist_egress_read_only` — egress reads exposed, `egress.prune` blocked) |
+| [`packages/ui/src-tauri/src/gateway_bridge_tests.rs`](../../packages/ui/src-tauri/src/gateway_bridge_tests.rs), `gateway_bridge_allowlist_surface_tests.rs`, `gateway_bridge_allowlist_owner_tests.rs` | Allowlist enforcement tests: `allowlist_exact_size`, `allowlist_is_alphabetized`, `allowlist_has_no_duplicates`, `allowlist_oncall_reads_only`, `allowlist_captures_reads_only`, `allowlist_fleet_reads_only`, `allowlist_pack_list_only`, `allowlist_role_pack_desktop_reads`, `allowlist_preflight_and_premortem_removed`, `allowlist_rejects_vault_and_raw_db_writes`, plus per-surface read-only guards (e.g. `allowlist_egress_read_only` — egress reads exposed, `egress.prune` blocked) |
 
 ## The Three Lists
 
@@ -77,7 +77,7 @@ When the desktop UI needs a new IPC method:
 - [ ] Confirm a Gateway handler already exists for the method id. The Rust bridge does not synthesize handlers; an allowlisted method with no handler fails every renderer call with -32601 (S4-F2 was exactly this, on `connector.startAuth`). The same rule bites on **removal**: when that alias was finally deleted on 2026-09-10 the entry had to be *swapped* for `connector.auth`, which had never been on the list — deleting alone would have left the renderer's only auth path unreachable. Check what the caller will actually invoke, not just what you are taking out.
 - [ ] Confirm the method is **not** in any forbidden category above. If it is destructive, route through a HITL-gated wrapper at the Gateway, not directly.
 - [ ] Insert the method id in `ALLOWED_METHODS` **alphabetically**.
-- [ ] Bump the constant in `allowlist_exact_size` to the new total.
+- [ ] Bump the constant in `allowlist_exact_size` (`gateway_bridge_tests.rs`) to the new total.
 - [ ] If the method can take longer than 30 s and emits progress notifications, also add it to `NO_TIMEOUT_METHODS` and bump `no_timeout_methods_exact_size`. Confirm a partner cancellation method exists.
 - [ ] Run `cargo test` from `packages/ui/src-tauri/`. All four allowlist tests must be green.
 - [ ] Add the method to the [`docs/cli-reference.md`](../../docs/cli-reference.md) IPC section if it is also CLI-callable.

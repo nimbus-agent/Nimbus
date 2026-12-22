@@ -3,6 +3,7 @@ import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapHubspotDealToItem } from "./hubspot-deal-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { oauthAccessToken } from "./oauth-access-token.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "hubspot";
@@ -22,24 +23,6 @@ function pass1Cursor(): string {
 export type HubspotSyncableOptions = {
   ensureHubspotMcpRunning: () => Promise<void>;
 };
-
-interface HubspotCreds {
-  readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<HubspotCreds | null> {
-  const raw = await ctx.getSecret("oauth");
-  if (raw === null || raw === "") {
-    return null;
-  }
-  let token: string;
-  try {
-    token = await ctx.accessToken();
-  } catch {
-    return null;
-  }
-  return token === "" ? null : { token };
-}
 
 function dealsPath(after: string): string {
   const params = new URLSearchParams({
@@ -88,14 +71,13 @@ export function createHubspotSyncable(options: HubspotSyncableOptions): Syncable
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
         ensureRunning: options.ensureHubspotMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => oauthAccessToken(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,
-        fetchPage: (creds, _page, pageCursor) =>
-          hubspotGet(ctx, creds.token, dealsPath(pageCursor)),
+        fetchPage: (token, _page, pageCursor) => hubspotGet(ctx, token, dealsPath(pageCursor)),
         parsePage: (parsed) => parseHubspotPage(parsed),
-        map: (raw, _creds, now) => mapHubspotDealToItem(raw, { syncedAt: now }),
+        map: (raw, _token, now) => mapHubspotDealToItem(raw, { syncedAt: now }),
       }),
   };
 }

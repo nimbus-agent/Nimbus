@@ -157,7 +157,7 @@ function selectByModifiedAt(
  *
  * **This lane is `last_touch` and its heading says so** — the brief renders it as "Pull requests
  * active", never "opened". A `pr` row carries no creation timestamp at all:
- * `github-sync.ts`'s `extractPrMetadataForIndex` writes `number`, `repo`, `state`, `draft`,
+ * `extractPrMetadataForIndex` (`github-sync/pr-row.ts`) writes `number`, `repo`, `state`, `draft`,
  * `merged`, `user`, `labels`, `mergeable`, `additions`, `deletions`, `changed_files`, `commits`
  * and the two merge fields — there is no `created_at`, so "pull requests I OPENED in the last 24
  * hours" is not a question this index can answer. `modified_at` is GitHub's `updated_at`, so what
@@ -406,7 +406,7 @@ export function selectPersonExists(db: Database, personId: string): boolean {
  * conflated, because the HEADER's need is identical in both cases: fall back to the person id.
  * Anything that must tell the two apart calls {@link selectPersonExists} instead.
  *
- * An absent row is reachable: `resolveSelfPerson` returns the `[user] mePersonId` override
+ * An absent row is reachable: `resolveSelfPerson` returns the `[user] me_person_id` override
  * VERBATIM without checking that it names a real person (`self-person.ts` short-circuits on it
  * before either lookup). A brief headed by a raw person id is the honest rendering of that;
  * inventing a name from the id would not be.

@@ -1,52 +1,18 @@
-import type { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import pino from "pino";
-import { forgetLayeredConfigForTests } from "../config/layered-config.ts";
-import { dbRun } from "../db/write.ts";
 import type { FleetRunBudget } from "../fleet/fleet-scheduler.ts";
 import { FLEET_CAPABILITY } from "../fleet/fleet-scheduler.ts";
 import { FleetStore } from "../fleet/fleet-store.ts";
-import type { LocalIndex } from "../index/local-index.ts";
-import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
-import { dispatchFleetRpc } from "../ipc/fleet-rpc.ts";
-import type { LlmRegistry } from "../llm/registry.ts";
-import type { EnforcedPolicy, PolicyGate } from "../policy/policy-gate.ts";
 import { AI_V2_CAPABILITIES } from "../policy/types.ts";
-import { assembleFleetRuntime, type FleetBootDeps, fleetRpcCtxFor } from "./assemble.ts";
+import { assembleFleetRuntime } from "./assemble.ts";
 import { processEnvDelete, processEnvSet } from "./env-access.ts";
-import { UNKNOWN_HOST_ACTIVITY } from "./host-activity.ts";
-import type { PlatformPaths } from "./paths.ts";
-
-const silentLogger = pino({ level: "silent" });
-
-const DAY_MS = 86_400_000;
-
-function enforcedWith(over: Partial<EnforcedPolicy>): EnforcedPolicy {
-  return {
-    retentionDays: 90,
-    retentionMinDays: 0,
-    hitlRequired: new Set<string>(),
-    quorum: new Map(),
-    chatops: { channels: new Map(), ownership: new Map() },
-    capabilitiesDisabled: new Set<string>(),
-    ...over,
-  };
-}
-
-/** A `PolicyGate`-shaped stub whose enforced policy the test can swap between calls. */
-function stubGate(initial: EnforcedPolicy): { gate: PolicyGate; set: (e: EnforcedPolicy) => void } {
-  let current = initial;
-  return {
-    gate: { enforced: () => current } as unknown as PolicyGate,
-    set: (e) => {
-      current = e;
-    },
-  };
-}
+import {
+  DAY_MS,
+  enforcedWith,
+  setupAssembleFleetRuntime,
+  stubGate,
+} from "./testing/assemble-fleet.test-helpers.ts";
 
 describe("FLEET_CAPABILITY", () => {
   test("is a real AI_V2_CAPABILITIES member, not a string only this file believes in", () => {
@@ -57,47 +23,8 @@ describe("FLEET_CAPABILITY", () => {
 });
 
 describe("assembleFleetRuntime", () => {
-  let dir: string;
-  let db: Database;
-  let stops: Array<() => void>;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "nimbus-fleet-boot-"));
-    mkdirSync(dir, { recursive: true });
-    db = openMigratedMemoryDb();
-    stops = [];
-  });
-  afterEach(() => {
-    for (const s of stops) s();
-    forgetLayeredConfigForTests(dir);
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function deps(gate: PolicyGate, logger: pino.Logger = silentLogger): FleetBootDeps {
-    return {
-      db,
-      paths: {
-        configDir: dir,
-        dataDir: dir,
-        logDir: join(dir, "logs"),
-        socketPath: join(dir, "gw.sock"),
-        extensionsDir: join(dir, "ext"),
-        tempDir: dir,
-        sandboxDir: `${dir}-sandbox`,
-      } satisfies PlatformPaths,
-      localIndex: {} as unknown as LocalIndex,
-      llmRegistry: { llmRouter: undefined } as unknown as LlmRegistry,
-      hostActivity: UNKNOWN_HOST_ACTIVITY,
-      policyGate: gate,
-      logger,
-      sidecarStops: stops,
-    };
-  }
-
-  function writeToml(body: string, file = "nimbus.toml"): void {
-    writeFileSync(join(dir, file), body, "utf8");
-  }
+  const suite = setupAssembleFleetRuntime();
+  const { deps, writeToml } = suite;
 
   test("no [fleet] block at all constructs nothing", () => {
     const { gate } = stubGate(enforcedWith({}));
@@ -109,10 +36,10 @@ describe("assembleFleetRuntime", () => {
       `[fleet]\nenabled = true\n\n[[fleet.job]]\nname = "nightly"\nagent = "catchup"\ninterval_seconds = 3600\n`,
     );
     const { gate } = stubGate(enforcedWith({}));
-    const before = stops.length;
+    const before = suite.stops.length;
     const scheduler = assembleFleetRuntime(deps(gate)).scheduler;
     expect(scheduler).toBeDefined();
-    expect(stops).toHaveLength(before + 1);
+    expect(suite.stops).toHaveLength(before + 1);
   });
 
   /**
@@ -236,7 +163,7 @@ enabled = false
    */
   test("a malformed [fleet] block still prunes, using the DEFAULT window", () => {
     writeToml(`[fleet]\nenabled = true\nallow_remote = true\nremote_call_budget = 0\n`);
-    const store = new FleetStore(db);
+    const store = new FleetStore(suite.db);
     // DEFAULT_FLEET_CONFIG.retentionDays is 14: 20 days old goes, 3 days old stays.
     for (const ageDays of [20, 3]) {
       store.openRun({
@@ -249,7 +176,9 @@ enabled = false
     }
     const { gate } = stubGate(enforcedWith({}));
     expect(assembleFleetRuntime(deps(gate)).scheduler).toBeUndefined();
-    expect((db.query("SELECT COUNT(*) AS c FROM fleet_run").get() as { c: number }).c).toBe(1);
+    expect((suite.db.query("SELECT COUNT(*) AS c FROM fleet_run").get() as { c: number }).c).toBe(
+      1,
+    );
   });
 
   test("the PROFILE toml is what is read, not a hardcoded nimbus.toml", () => {
@@ -267,233 +196,6 @@ enabled = false
     } finally {
       processEnvDelete("NIMBUS_PROFILE");
     }
-  });
-
-  const ENABLED_WITH_JOB = `[fleet]\nenabled = true\n\n[[fleet.job]]\nname = "nightly"\nagent = "catchup"\ninterval_seconds = 3600\n`;
-
-  /** A logger that keeps every error-level line it is given. */
-  function recordingLogger(): { logger: pino.Logger; errors: string[] } {
-    const errors: string[] = [];
-    const logger = pino({ level: "error" }, { write: (line: string) => errors.push(line) });
-    return { logger, errors };
-  }
-
-  describe("live reload", () => {
-    test("the supervisor is wired even when the fleet is off at boot", () => {
-      const { gate } = stubGate(enforcedWith({}));
-      const before = stops.length;
-      const runtime = assembleFleetRuntime(deps(gate));
-      expect(stops).toHaveLength(before + 1);
-      expect(runtime.scheduler).toBeUndefined();
-      expect(runtime.supervisor).toBeDefined();
-    });
-
-    test("an owner edit enables the fleet without a restart", async () => {
-      const { gate } = stubGate(enforcedWith({}));
-      const runtime = assembleFleetRuntime(deps(gate));
-      expect(runtime.scheduler).toBeUndefined();
-
-      writeToml(ENABLED_WITH_JOB);
-      expect(await runtime.supervisor.check()).toBe("reloaded");
-      expect(runtime.scheduler).toBeDefined();
-      expect(runtime.jobs.map((j) => j.name)).toEqual(["nightly"]);
-    });
-
-    test("a boot config error is logged once", () => {
-      writeToml(`[fleet]\nenabled = true\nallow_remote = true\n`);
-      const { gate } = stubGate(enforcedWith({}));
-      const { logger, errors } = recordingLogger();
-      expect(assembleFleetRuntime(deps(gate, logger)).scheduler).toBeUndefined();
-      expect(errors).toHaveLength(1);
-    });
-
-    test("a reload keeps the org retention floor", async () => {
-      // Boot above the floor, so the edit below is a real change and not deep-equal to the boot load.
-      writeToml(`[fleet]\nretention_days = 60\n`);
-      const { gate } = stubGate(enforcedWith({ retentionMinDays: 30 }));
-      const runtime = assembleFleetRuntime(deps(gate));
-      expect(runtime.config.retentionDays).toBe(60);
-      writeToml(`[fleet]\nretention_days = 1\n`);
-      expect(await runtime.supervisor.check()).toBe("reloaded");
-      expect(runtime.config.retentionDays).toBe(30);
-    });
-
-    test("a broken [fleet] after boot stops the fleet, and fixing it restarts it", async () => {
-      writeToml(ENABLED_WITH_JOB);
-      const { gate } = stubGate(enforcedWith({}));
-      const runtime = assembleFleetRuntime(deps(gate));
-      expect(runtime.scheduler).toBeDefined();
-
-      writeToml(
-        ENABLED_WITH_JOB.replace("enabled = true\n", "enabled = true\nallow_remote = true\n"),
-      );
-      expect(await runtime.supervisor.check()).toBe("reloaded");
-      expect(runtime.scheduler).toBeUndefined();
-
-      writeToml(ENABLED_WITH_JOB);
-      expect(await runtime.supervisor.check()).toBe("reloaded");
-      expect(runtime.scheduler).toBeDefined();
-    });
-
-    /**
-     * The reload TIMER is how the feature fires in production: nothing calls `check()` there. So
-     * this test never calls it — the edit must be picked up by the interval `assembleFleetRuntime`
-     * arms — and the sidecar stop must disarm it.
-     */
-    test("the reload timer picks up an edit without check(), and the sidecar stop disarms it", async () => {
-      const { gate } = stubGate(enforcedWith({}));
-      const runtime = assembleFleetRuntime({ ...deps(gate), checkMs: 10 });
-      expect(runtime.scheduler).toBeUndefined();
-
-      writeToml(ENABLED_WITH_JOB);
-      const deadline = Date.now() + 2_000;
-      while (runtime.scheduler === undefined && Date.now() < deadline) {
-        await Bun.sleep(10);
-      }
-      expect(runtime.scheduler).toBeDefined();
-
-      for (const s of stops.splice(0)) s();
-      const stoppedScheduler = runtime.scheduler;
-      writeToml(ENABLED_WITH_JOB.replace('name = "nightly"', 'name = "other"'));
-      await Bun.sleep(100);
-      expect(runtime.scheduler).toBe(stoppedScheduler);
-      expect(runtime.jobs.map((j) => j.name)).toEqual(["nightly"]);
-    });
-
-    /**
-     * `fleet.runNow` straight after an edit must run against that edit, not wait up to one timer
-     * interval. Seam: `fleetRpcCtxFor`, the exact ctx builder `assemblePlatformServices` installs,
-     * driven through the real `dispatchFleetRpc` — no `check()` call in the test.
-     */
-    test("fleet.runNow finds a job added a moment ago without waiting for the timer", async () => {
-      writeToml(ENABLED_WITH_JOB);
-      const { gate } = stubGate(enforcedWith({}));
-      const runtime = assembleFleetRuntime(deps(gate));
-      const ctx = fleetRpcCtxFor(runtime, UNKNOWN_HOST_ACTIVITY);
-
-      writeToml(
-        `${ENABLED_WITH_JOB}\n[[fleet.job]]\nname = "second"\nagent = "catchup"\ninterval_seconds = 3600\n`,
-      );
-      const res = await dispatchFleetRpc("fleet.runNow", { job: "second", force: true }, ctx);
-      expect(res.kind).toBe("hit");
-      expect((res as { value: { jobsAttempted: number } }).value.jobsAttempted).toBe(1);
-      expect(new FleetStore(db).loadJobState("second")?.lastAttemptAt).toBeDefined();
-    });
-
-    /**
-     * The supervisor's constructor calls `build` unguarded, so the guard has to live in the build
-     * closure: a throw while constructing the scheduler must leave the fleet off, never fail boot.
-     */
-    test("a scheduler construction that throws leaves the fleet off without failing boot", () => {
-      writeToml(ENABLED_WITH_JOB);
-      const { gate } = stubGate(enforcedWith({}));
-      const { logger, errors } = recordingLogger();
-      const throwing: FleetBootDeps = {
-        ...deps(gate, logger),
-        llmRegistry: {
-          get llmRouter(): never {
-            throw new Error("router unavailable");
-          },
-        } as unknown as LlmRegistry,
-      };
-      let runtime: ReturnType<typeof assembleFleetRuntime> | undefined;
-      expect(() => {
-        runtime = assembleFleetRuntime(throwing);
-      }).not.toThrow();
-      expect(runtime?.scheduler).toBeUndefined();
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toContain("building the scheduler failed");
-    });
-  });
-
-  describe("retention", () => {
-    /** Opens a run that started `ageDays` ago and returns its id. */
-    function seedRun(ageDays: number): string {
-      const store = new FleetStore(db);
-      const id = store.openRun({
-        startedAt: Date.now() - ageDays * DAY_MS,
-        hostPower: "unknown",
-        hostIdleMs: null,
-        hostSource: "power_only",
-        remoteCallBudget: 0,
-      });
-      return id;
-    }
-    const runCount = (): number =>
-      (db.query("SELECT COUNT(*) AS c FROM fleet_run").get() as { c: number }).c;
-
-    test("prunes runs older than the LOCAL window when no org floor applies", () => {
-      writeToml(`[fleet]\nretention_days = 7\n`);
-      seedRun(10);
-      seedRun(1);
-      const { gate } = stubGate(enforcedWith({}));
-      assembleFleetRuntime(deps(gate));
-      expect(runCount()).toBe(1);
-    });
-
-    test("an org floor of 30 KEEPS a 10-day-old run that retention_days = 7 would have deleted", () => {
-      writeToml(`[fleet]\nretention_days = 7\n`);
-      seedRun(10);
-      const { gate } = stubGate(enforcedWith({ retentionMinDays: 30 }));
-      assembleFleetRuntime(deps(gate));
-      expect(runCount()).toBe(1);
-    });
-
-    /**
-     * The floor is applied to `config.retentionDays` BEFORE the scheduler sees it, so it governs
-     * the `expires_at` each brief is stamped with as well as the boot prune. Flooring only the
-     * prune would leave an org-mandated 30-day brief marked to expire in 7 and deleted by the very
-     * next `pruneBriefs` — a floor that quietly does not hold.
-     */
-    test("the floor reaches the scheduler's config, not just the prune", () => {
-      writeToml(
-        `[fleet]\nenabled = true\nretention_days = 7\n\n[[fleet.job]]\nname = "n"\nagent = "catchup"\ninterval_seconds = 60\n`,
-      );
-      const { gate } = stubGate(enforcedWith({ retentionMinDays: 30 }));
-      const scheduler = assembleFleetRuntime(deps(gate)).scheduler;
-      expect(scheduler).toBeDefined();
-      // Reads the config the scheduler actually holds, rather than re-deriving the number here.
-      const held = (scheduler as unknown as { deps: { config: { retentionDays: number } } }).deps;
-      expect(held.config.retentionDays).toBe(30);
-    });
-
-    test("the local window WINS when it is longer — the floor raises, it never caps", () => {
-      writeToml(`[fleet]\nretention_days = 60\n`);
-      seedRun(30);
-      const { gate } = stubGate(enforcedWith({ retentionMinDays: 7 }));
-      assembleFleetRuntime(deps(gate));
-      expect(runCount()).toBe(1);
-    });
-
-    test("expired briefs are pruned by their own expires_at, and a live run's are kept", () => {
-      const runId = seedRun(0);
-      dbRun(
-        db,
-        `INSERT INTO fleet_brief (id, run_id, job_id, subject_key, agent_method, brief_markdown,
-           findings_json, synthesis_json, created_at, expires_at)
-         VALUES ('b-old', ?, 'j', 'j', 'agents.catchup', NULL, '{}', NULL, ?, ?)`,
-        [runId, Date.now() - 1000, Date.now() - 1],
-      );
-      dbRun(
-        db,
-        `INSERT INTO fleet_brief (id, run_id, job_id, subject_key, agent_method, brief_markdown,
-           findings_json, synthesis_json, created_at, expires_at)
-         VALUES ('b-live', ?, 'j', 'j', 'agents.catchup', NULL, '{}', NULL, ?, ?)`,
-        [runId, Date.now(), Date.now() + 10 * DAY_MS],
-      );
-      const { gate } = stubGate(enforcedWith({}));
-      assembleFleetRuntime(deps(gate));
-      const ids = db.query("SELECT id FROM fleet_brief ORDER BY id").all() as { id: string }[];
-      expect(ids.map((r) => r.id)).toEqual(["b-live"]);
-    });
-
-    test("pruning happens even when the fleet is now DISABLED — old rows still age out", () => {
-      writeToml(`[fleet]\nenabled = false\nretention_days = 7\n`);
-      seedRun(10);
-      const { gate } = stubGate(enforcedWith({}));
-      expect(assembleFleetRuntime(deps(gate)).scheduler).toBeUndefined();
-      expect(runCount()).toBe(0);
-    });
   });
 
   /**

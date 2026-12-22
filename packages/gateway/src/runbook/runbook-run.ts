@@ -12,6 +12,7 @@ import { RUNBOOK_NAME_RE } from "../engine/incident-link.ts";
 import { runbookReadActionType } from "../engine/runbook-read.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import type { PlannedAction } from "../engine/types.ts";
+import { failText } from "../incident/failure-text.ts";
 import { resolveIncidentRef } from "../incident/incident-id.ts";
 import { mintIncidentLink } from "../incident/incident-link-mint.ts";
 import type { IncidentRecordV1 } from "../incident/incident-record-types.ts";
@@ -66,7 +67,6 @@ export class RunbookError extends Error {
 
 /** The most a read step's result may serialize to before it is withheld from the reply. */
 export const RUNBOOK_READ_RESULT_MAX = 16 * 1024;
-const FAIL_TEXT_MAX = 200;
 
 export type RunbooksDeps = {
   readonly db: Database;
@@ -142,12 +142,6 @@ export type RunOutcome = {
   readonly result?: unknown;
   readonly resultWithheld?: boolean;
 };
-
-function failText(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  const flat = Array.from(raw, (c) => (c < " " || c === "\u007f" ? " " : c)).join("");
-  return flat.slice(0, FAIL_TEXT_MAX);
-}
 
 /** Whether a runbook's `match` selects this record. An empty list matches anything. */
 export function runbookMatches(rb: Runbook, record: IncidentRecordV1): boolean {

@@ -14,7 +14,8 @@ export interface TeamToolSpawnRequest {
   readonly sandboxCwd: string;
 }
 
-export interface InvokeTeamToolDeps {
+/** What the fail-closed secret guard reads, for a single call and for a list drain. */
+export interface TeamSecretDeps {
   readonly vault: NimbusVault;
   readonly sandboxCwd: string;
   /** Required vault secret keys for a service (CONNECTOR_VAULT_SECRET_KEYS[service]); undefined → unknown service. */
@@ -22,6 +23,9 @@ export interface InvokeTeamToolDeps {
   /** Alternative-auth groups (TEAM_SECRET_ANYOF_GROUPS[service]): each group needs at least ONE key
    *  present instead of all (e.g. Snowflake oauth_token | key_pair_jwt). Omitted → every key is AND-required. */
   readonly anyOfSecretGroupsFor?: (service: string) => readonly (readonly string[])[] | undefined;
+}
+
+export interface InvokeTeamToolDeps extends TeamSecretDeps {
   /** Spawns an ephemeral team-credentialed connector and calls the tool. Heavy I/O lives here so the
    *  fail-closed secret logic above stays unit-testable. */
   readonly spawnAndCall: (req: TeamToolSpawnRequest) => Promise<unknown>;
@@ -51,11 +55,7 @@ export class TeamToolError extends Error {
  * that both `invokeTeamTool` and `invokeTeamToolList` delegate to, preventing security drift.
  */
 async function assertTeamSecretsPresentAndView(
-  deps: {
-    vault: NimbusVault;
-    requiredSecretKeysFor: (service: string) => readonly string[] | undefined;
-    anyOfSecretGroupsFor?: (service: string) => readonly (readonly string[])[] | undefined;
-  },
+  deps: TeamSecretDeps,
   service: string,
   entry: string,
 ): Promise<NimbusVault> {
@@ -132,14 +132,7 @@ export interface TeamToolListRequest {
   readonly listToolId: string;
 }
 
-export interface InvokeTeamToolListDeps {
-  readonly vault: NimbusVault;
-  readonly sandboxCwd: string;
-  /** Required vault secret keys for a service; undefined → unknown/unsupported service. */
-  readonly requiredSecretKeysFor: (service: string) => readonly string[] | undefined;
-  /** Alternative-auth groups (TEAM_SECRET_ANYOF_GROUPS[service]): each group needs at least ONE key
-   *  present instead of all. Omitted → every key is AND-required. */
-  readonly anyOfSecretGroupsFor?: (service: string) => readonly (readonly string[])[] | undefined;
+export interface InvokeTeamToolListDeps extends TeamSecretDeps {
   /**
    * Open a connector session and drain the paginated list tool. The production implementation
    * (drainTeamListSession) wraps withConnectorSession + drainPagedList (D9: one spawn, N pages).

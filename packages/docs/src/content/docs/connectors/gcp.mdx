@@ -1,6 +1,6 @@
 ---
 title: Google Cloud Platform
-description: Index GCP project metadata and act on Cloud Run + GKE through a gcloud service-account key.
+description: Index GCP project metadata, act on Cloud Run + GKE through a gcloud service-account key, and read and manage GCP cost (the BigQuery billing export, budgets and Recommender cost recommendations).
 ---
 
 The GCP connector indexes project metadata into the local SQLite index and exposes a small read + HITL-gated write surface for Cloud Run and GKE. The MCP server shells out to the `gcloud` CLI, authenticated as the configured service-account key.
@@ -25,6 +25,13 @@ Stored in the Vault as `gcp.credentials_json_path` and `gcp.project_id`. The cre
 | Tool | Purpose |
 |---|---|
 | `gcp_cloud_run_service_list` | List Cloud Run services in a region. |
+| `gcp_cost_list` | Spend from the Cloud Billing export to BigQuery as cost rows, by day or month, grouped by up to two dimensions or labels (connectors 0.30.0). |
+| `gcp_budget_list` | The budgets on a billing account. |
+| `gcp_budget_get` | One budget, by its full name (`billingAccounts/<account>/budgets/<id>`). |
+| `gcp_cost_recommendation_list` | Recommender's cost recommendations for a project or billing account. |
+| `gcp_recommendation_get` | One recommendation, by its full name. |
+
+The cost tools call Google's REST APIs over HTTPS with the same key file (or, with no key file, a token from your `gcloud` login, read by running `gcloud config config-helper`, the only command they run). `gcp_cost_list` runs a BigQuery query over your billing export table, which BigQuery bills by the bytes it scans; the connector caps each query's bytes billed. The Budget API reports no spend, so a budget's actual and forecast spend are always empty.
 
 ## Write tools (HITL-gated)
 
@@ -34,11 +41,21 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 |---|---|
 | `gcp_cloud_run_deploy` | Deploy a container image to Cloud Run. |
 | `gcp_gke_workload_restart` | Restart a GKE deployment rollout via `kubectl` (uses current cluster credentials). |
+| `gcp_budget_create` | Create a budget on a billing account, with one to ten alert thresholds. |
+| `gcp_budget_update` | Change a budget's display name, limit, thresholds or notification channels. |
+| `gcp_budget_delete` | Delete a budget, with its thresholds and notifications. |
+| `gcp_recommendation_mark_claimed` | Mark a recommendation CLAIMED: you are acting on it. |
+| `gcp_recommendation_mark_succeeded` | Mark a recommendation SUCCEEDED: it was applied. |
+| `gcp_recommendation_mark_failed` | Mark a recommendation FAILED: applying it failed. |
+| `gcp_recommendation_mark_dismissed` | Mark a recommendation DISMISSED: it will not be acted on. |
+
+The budget writes (connectors 0.30.0) are Wave 4. An update or delete is approved by typing the budget's whole name (`billingAccounts/<account>/budgets/<id>`), since Google's id is the only thing that tells two budgets apart; a create, by typing its display name, since Google names it only once it exists. The budget create is never offered to the model: there is nothing to show you before it runs, so making a budget stays your own action. Before an update or delete you see the budget as it stands. A budget update can be undone through Nimbus when it changes the display name or limit (not when it sets thresholds or notification channels, which the read does not show, names a currency other than the budget's, or moves a last-period budget to a fixed limit); a delete cannot. The four marks are Wave 3: they change only the recommendation's state, never a resource, and you see its state now and the one it moves to. None can be undone, since Recommender moves a recommendation back to ACTIVE only through a call no Nimbus tool makes.
 
 ## Platform notes
 
 - Requires the **`gcloud` CLI** on `PATH` — the MCP server invokes it via `Bun.spawn(["gcloud", ...])`.
 - `gcp_gke_workload_restart` additionally requires **`kubectl`** on `PATH` and a configured cluster context.
+- The cost tools call `bigquery.googleapis.com`, `billingbudgets.googleapis.com` and `recommender.googleapis.com`, which the spawn adds to its network list, and `oauth2.googleapis.com` for the token, which it already has. The identity needs BigQuery Data Viewer on the export dataset and BigQuery Job User where the query runs (`gcp_cost_list`); Billing Account Viewer to read budgets and Billing Account Costs Manager to change them; and the recommender's viewer role (such as Compute Recommender Viewer) to read recommendations, its admin role (such as Compute Recommender Admin) to mark them.
 
 ## See also
 

@@ -1,6 +1,6 @@
 /**
  * Phase 12 slice 6 (U3, U4, U5, U8): index the Dependabot and Renovate PRs of the repos the GitHub
- * sync watches (`ctx.githubWatchedRepos()`). Called from `github-sync.ts` after the snapshot searches
+ * sync watches (`ctx.githubWatchedRepos()`). Called from `github-sync/snapshots.ts` after the snapshot searches
  * and the review pass, on both tick exits, so the user's own searches always run first.
  *
  * Best effort, in two layers: inside the pass a rate limit throws `RateLimitError` (through
@@ -87,7 +87,7 @@ export function carryBotPrKeys(
   );
 }
 
-/** `github-sync.ts`'s `upsertPr`, injected (this module must not import the sync: a cycle). */
+/** `upsertPr` of `github-sync/pr-row.ts`, injected (that module imports this one: a cycle). */
 export type UpsertPrFn = (
   ctx: SyncContext,
   repoFull: string,

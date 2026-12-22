@@ -91,10 +91,10 @@ Rules that follow from it:
 - **Rebuilds keep agent rows.** `glossary --rebuild` / `decisions --rebuild` delete only
   non-`'agent'` rows; revoke is how an agent row leaves. `captured_*` edges are exempted from the
   graph populator's re-sync clear (`CROSS_ITEM_RELATION_TYPES` in
-  `packages/gateway/src/graph/graph-populator.ts`).
+  `packages/gateway/src/graph/graph-populator/relations.ts`).
 - **Disclosure (I31):** accepted agent decisions/terms render with `AGENT_CAPTURE_ANCHOR`
   ("captured via MCP, accepted by the owner") from
-  `packages/gateway/src/agents/_lib/brief-disclosures.ts`.
+  `packages/gateway/src/agents/_lib/brief-disclosures/provenance.ts`.
 - **Revoke deletes only what the capture still owns** (`revokeCaptureNative`; `captureNativeStatus`
   reports owned / superseded / absent, shown by `nimbus captures show`). Audited `not_required`.
 - **Reject** needs no capability, so the owner can drain the queue under a policy lock.
@@ -210,7 +210,7 @@ connector allowlist. The act door's configured-ness comes from
 - **CLI** (`packages/cli/src/commands/captures.ts`): `nimbus captures [list] [--state] [--kind]
   [--limit] [--json]`, `show`, `revoke`, `accept <id>`, `accept --all`, `reject`, `purge`. `purge`
   deletes a FINISHED action row (`executed`/`failed`/`rejected`/`expired`) and its stored input; the
-  action is not undone. `nimbus doctor` reports the sink (`packages/cli/src/commands/doctor-core.ts`).
+  action is not undone. `nimbus doctor` reports the sink (`packages/cli/src/commands/doctor-core/delivery-status.ts`).
 - **Desktop** (`packages/ui/src/pages/Captures.tsx`): read-only list + detail; no owner verbs.
 - **`nimbus negotiate`** agent-action lane (`packages/gateway/src/agents/_lib/negotiate-agent-actions.ts`,
   `AGENT_ACTION_LANES`): an executed agent CREATE whose result URL resolves to an indexed item is
@@ -390,3 +390,4 @@ The agent door's bounds are one string, `AGENT_DOOR_BOUNDS` in `packages/cli/src
 model-offerable, `scripts/agent-kits/steer-table.test.ts` fails: fix `steer-table.ts`, bump
 `STEER_TABLE_VERSION` (installed kits then read as drifted), and update the table on the docs site's Agent kits
 page (`scripts/agent-kits/kit-page.test.ts` holds it).
+Version 2 (2026-12-22, customer-data guard): `OWNER_COMMANDS` also denies `nimbus guard reveal`, `search`, `ask`, `query` and `people` (and `guard allow`, ahead of the commit hook that adds it), because a shell `nimbus` is `cli` and gets the unmasked values an MCP client sees as `<customer-…-N>` stand-ins (I67). Every result the MCP server relays is masked by the gateway (the adapter declares `mcp`); a proposal carrying a stand-in is refused by the door (`modelWriteRefusal`) and the executor.

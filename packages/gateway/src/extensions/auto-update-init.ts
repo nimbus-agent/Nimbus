@@ -1,58 +1,50 @@
-import type { Database } from "bun:sqlite";
-import { existsSync, readFileSync } from "node:fs";
-import {
-  type DependencySpec,
-  publisherKeyFingerprint,
-  RegistryError,
-} from "@nimbus-dev/registry-format";
-import {
-  listExtensions,
-  selectExtensionInstallPath,
-  setExtensionKind,
-  setExtensionPublisherKeyFingerprint,
-  updateExtensionRowVersion,
-} from "../automation/extension-store.ts";
+import { existsSync } from "node:fs";
+import { publisherKeyFingerprint, RegistryError } from "@nimbus-dev/registry-format";
+import { listExtensions } from "../automation/extension-store.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
-import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import type { NimbusVault } from "../vault/index.ts";
-import { ExtensionAutoUpdater, type InstalledExtensionRow } from "./auto-update.ts";
+import { ExtensionAutoUpdater } from "./auto-update.ts";
 import { MAX_TARBALL_BYTES } from "./auto-update-apply.ts";
+import {
+  currentQualityChange,
+  runGrantNarrowedFor,
+  updateRequirementStatuses,
+} from "./auto-update-approval-reads.ts";
 import { AutoUpdateCache } from "./auto-update-cache.ts";
+import {
+  assertPlanMatchesManifest,
+  orphanedAfterEdgeRewrite,
+} from "./auto-update-dependency-edges.ts";
 import {
   createPerformDowngrade,
   createPerformUpgrade,
-  type DependencyEdgeWrite,
   type PerformUpgradeDeps,
   type UpgradeDependencies,
 } from "./auto-update-orchestrate.ts";
+import {
+  extensionRowVersionWriter,
+  recordDeclaredFingerprint,
+  recordVerifyingKey,
+  type VerifiedUpdateKey,
+} from "./auto-update-row-writes.ts";
+import type {
+  AutoUpdateInitOpts,
+  AutoUpdateRuntime,
+  AutoUpdateRuntimeBag,
+} from "./auto-update-runtime-types.ts";
 import type {
   AvailableUpdate,
   DowngradeOutcome,
   UpdatePlan,
   UpgradeOutcome,
 } from "./auto-update-types.ts";
-import {
-  type ConnectorRequirementInput,
-  type ConnectorRequirementStatus,
-  connectorRequirementStatuses,
-} from "./connector-requirements.ts";
-import { declaredDependencyEdges, forwardDeps, recordInstall } from "./dependency-store.ts";
-import type { ResolvedDep } from "./dependency-types.ts";
-import {
-  installedManifestDependsOn,
-  installedManifestKind,
-  parseExtensionManifestJson,
-  resolveExtensionManifestPath,
-} from "./manifest.ts";
-import { rangesOf } from "./manifest-support.ts";
-import { isNetworkNarrowed } from "./network-entry-key.ts";
-import { declaredNetworkFor } from "./observation/declared-network.ts";
-import { orphanedAfterEdgeChange } from "./orphaned-dependencies.ts";
+import { forwardDeps } from "./dependency-store.ts";
+import { listInstalledRows } from "./installed-manifest-rows.ts";
+import { installedManifestDependsOn } from "./manifest.ts";
+import { namedDependencyEdges } from "./named-dependency-edges.ts";
 import { extractPackage } from "./package-extract.ts";
-import { writePublisherKeyFor } from "./publisher-keys.ts";
 import { currentSourceRegistry, sourceRegistryOf } from "./registry/builtin-registry.ts";
-import { resolveDependencyRegistry } from "./registry/dependency-registry.ts";
 import {
   type InstallFromRegistryDeps,
   installUpdateDependencies,
@@ -70,41 +62,11 @@ import {
   verifySignedManifest,
 } from "./registry/registry-manifest.ts";
 import { collectRegistryUpdates } from "./registry/registry-update-source.ts";
-import {
-  compareVersionQuality,
-  type QualityChange,
-  qualityUnreadable,
-} from "./registry/version-evidence.ts";
 import { getRunGrant } from "./run-grant-store.ts";
 import { publisherKeyConflict, publisherKeyDecision } from "./trust/publisher-key-decision.ts";
 import { assertNotBlocked, TrustBlockError } from "./trust/trust-blocks.ts";
-import { type VerifiedPublisher, verifiedPublisherFor } from "./trust/verified-publisher.ts";
+import { verifiedPublisherFor } from "./trust/verified-publisher.ts";
 import { prevVersionDir } from "./version-store.ts";
-
-export interface AutoUpdateInitOpts {
-  db: Database;
-  vault: NimbusVault;
-  extensionsDir: string;
-  dataDir: string;
-  /**
-   * The registry fetch deps `platform/assemble.ts` also hands the `registry.*` methods — the SAME
-   * object, so the daemon, install, search and `registry add|refresh` obey ONE air-gap switch.
-   */
-  fetch: Omit<RegistryFetchDeps, "db">;
-  intervalHours: number;
-  stopExtensionClient?: (extensionId: string) => Promise<void>;
-  /**
-   * Called once an upgrade or downgrade has been APPLIED (row rewritten, client stopped). The
-   * extension sync host refreshes here: the run grant now names the old version, so its sync is
-   * unregistered and the index id paused with the re-approve reason. Never called on a failure.
-   */
-  onUpdateApplied?: (extensionId: string) => void;
-  /**
-   * Trust layer "fresh before acting" (spec § 6.2): refreshes the trust feed best-effort before an
-   * update is re-verified for apply. Must not reject.
-   */
-  freshenTrust?: () => Promise<unknown>;
-}
 
 /**
  * `perform`, then `onApplied(update.id)` — only when `perform` resolved. A throwing hook is
@@ -126,132 +88,12 @@ export function withUpdateAppliedHook<Rest extends unknown[], Result = void>(
   };
 }
 
-/**
- * Whether the extension's stored run grant names a narrower network than its verified installed
- * manifest declares (the owner approved with `--network`, I52), compared by parse key exactly as
- * `nimbus extension audit`'s `narrowed` is. False with no grant, a grant approved for another
- * version or whose stored JSON is unreadable, no installed row, or a manifest that cannot be read
- * and verified (then nothing trustworthy says what was declared). It feeds one
- * sentence of an update's approval note and decides nothing.
- */
-export function runGrantNarrowedFor(db: Database, id: string): boolean {
-  const installed = listExtensions(db);
-  const row = installed.find((r) => r.id === id);
-  if (row === undefined) return false;
-  const declared = declaredNetworkFor(db, id, row.version, installed);
-  return (
-    declared.from === "manifest" &&
-    declared.approved !== undefined &&
-    isNetworkNarrowed(declared.entries, declared.approved)
-  );
-}
-
-export interface AutoUpdateRuntimeBag {
-  cache: AutoUpdateCache;
-  forcePoll: () => Promise<void>;
-  /** Plans a forward update for its approval (`registry/install-from-registry.ts` `planUpdate`, I44). */
-  planUpdate: (cached: AvailableUpdate) => Promise<UpdatePlan>;
-  /** The connectors an update newly requires, with their status; absent ⇒ none shown. */
-  updateRequirements?: (
-    cached: AvailableUpdate,
-    plan: UpdatePlan,
-  ) => Promise<readonly ConnectorRequirementStatus[] | undefined>;
-  /**
-   * The approval passes the plan it listed (`auto-update-rpc.ts` always does); a direct caller
-   * (a test) may omit it.
-   */
-  performUpgrade: (cached: AvailableUpdate, plan?: UpdatePlan) => Promise<UpgradeOutcome>;
-  /** Restores the previous version and its edges; reports the dependencies it left needed by nothing. */
-  performDowngrade: (cached: AvailableUpdate) => Promise<DowngradeOutcome>;
-  appendAudit: (type: string, payload: Record<string, unknown>) => Promise<void>;
-  getInstalledVersion: (id: string) => Promise<string | null>;
-  hasPrevVersion: (id: string, version: string) => Promise<boolean>;
-  /** The score comparison re-read just before the approval (never rejects); absent ⇒ none stated. */
-  qualityChangeNow?: (cached: AvailableUpdate, plan: UpdatePlan) => Promise<QualityChange>;
-  /** Optional for test bags; the production bag (below) always answers from the run-grant store. */
-  hasRunGrant?: (id: string) => Promise<boolean>;
-  /** Whether the run grant's network is narrower than the installed manifest (I52); for the note only. */
-  isRunGrantNarrowed?: (id: string) => Promise<boolean>;
-  /** Whether the update's source registry still exists under the detected root fingerprint. */
-  isSourceCurrent?: (cached: AvailableUpdate) => Promise<boolean>;
-  /** The verified publisher (R6) of an update's key, asked at read time; never cached. */
-  verifiedPublisherOf?: (cached: AvailableUpdate) => VerifiedPublisher | null;
-}
-
-export interface AutoUpdateRuntime {
-  daemon: ExtensionAutoUpdater;
-  deps: AutoUpdateRuntimeBag;
-  abortController: AbortController;
-}
-
-function listInstalledRows(db: Database): InstalledExtensionRow[] {
-  const rows = listExtensions(db);
-  const out: InstalledExtensionRow[] = [];
-  for (const r of rows) {
-    const mp = resolveExtensionManifestPath(r.install_path);
-    if (mp === undefined) continue;
-    try {
-      const manifest = parseExtensionManifestJson(readFileSync(mp, "utf8"));
-      out.push({
-        id: r.id,
-        version: r.version,
-        install_path: r.install_path,
-        enabled: r.enabled,
-        ...(r.publisher_key_fingerprint != null && { keyFingerprint: r.publisher_key_fingerprint }),
-        ...(r.source_registry != null &&
-          r.source_root_fingerprint != null &&
-          r.source_channel != null && {
-            source: {
-              registry: r.source_registry,
-              rootFingerprint: r.source_root_fingerprint,
-              channel: r.source_channel,
-            },
-          }),
-        manifest: {
-          id: manifest.id,
-          version: manifest.version,
-          ...(manifest.name !== undefined && { name: manifest.name }),
-          updateChannel: manifest.updateChannel,
-          ...(manifest.publisher !== undefined && { publisher: manifest.publisher }),
-          ...(manifest.signature !== undefined && { signature: manifest.signature }),
-          permissions: {
-            network: [...manifest.permissions.network],
-            filesystem: {
-              read: [...manifest.permissions.filesystem.read],
-              write: [...manifest.permissions.filesystem.write],
-            },
-          },
-          ...(manifest.dependsOn !== undefined && {
-            dependsOn: rangesOf(manifest.dependsOn),
-          }),
-          ...(manifest.requires !== undefined && {
-            requires: { connectors: [...manifest.requires.connectors] },
-          }),
-        },
-      });
-    } catch {
-      // Malformed manifest — skip silently; the hash-verify sweep will surface it.
-    }
-  }
-  return out;
-}
-
 async function sha256OfBytes(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
-
-/**
- * The key an update's manifest verified with at apply time, recorded once the swap succeeds, and
- * the dependencies that RE-VERIFIED manifest declares (what the apply checks the approved plan against).
- */
-type VerifiedUpdateKey = {
-  publisherId: string;
-  key: Uint8Array;
-  dependsOn: Readonly<Record<string, DependencySpec>> | undefined;
-};
 
 function updateFailurePhase(e: unknown): "trust_blocked" | "download_failed" | "signature_failed" {
   if (e instanceof TrustBlockError) return "trust_blocked";
@@ -342,197 +184,6 @@ async function reverifyUpdateManifest(
 
 const updateKey = (u: AvailableUpdate): string => `${u.id}@${u.toVersion}`;
 
-/** Stores an applied update's verifying key under its fingerprint and records it on the row. */
-async function recordVerifyingKey(
-  opts: AutoUpdateInitOpts,
-  extensionId: string,
-  verified: VerifiedUpdateKey,
-): Promise<void> {
-  const fingerprint = await writePublisherKeyFor(opts.vault, verified.publisherId, verified.key);
-  if (readIndexedUserVersion(opts.db) >= 76) {
-    setExtensionPublisherKeyFingerprint(opts.db, extensionId, fingerprint);
-  }
-}
-
-/** After a downgrade: the row's fingerprint is the restored manifest's declared key's. */
-function recordDeclaredFingerprint(db: Database, extensionId: string): void {
-  if (readIndexedUserVersion(db) < 76) return;
-  const row = listInstalledRows(db).find((r) => r.id === extensionId);
-  const declared = row?.manifest.publisher?.key;
-  setExtensionPublisherKeyFingerprint(
-    db,
-    extensionId,
-    declared === undefined ? null : publisherKeyFingerprint(declared),
-  );
-}
-
-/** A line of information must not spend the desktop's 30 s call budget on a dropped network. */
-export const QUALITY_READ_DEADLINE_MS = 5_000;
-
-/**
- * The score comparison for an update, from the plan's resolver's verified root index (the memoised
- * read: an update with dependencies already made it for the plan, one without makes it here, one
- * verified read with its own egress row, before the prompt). Any failure is stated as unreadable;
- * an id the index no longer lists reads as `candidate-gone`. Never rejects.
- */
-export async function currentQualityChange(
-  cached: AvailableUpdate,
-  plan: UpdatePlan,
-  deadlineMs: number = QUALITY_READ_DEADLINE_MS,
-): Promise<QualityChange> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("quality read deadline")), deadlineMs);
-    });
-    const read = plan.resolver.readRootIndex();
-    // The losing read must never surface as an unhandled rejection.
-    read.catch(() => undefined);
-    const index = await Promise.race([read, deadline]);
-    const versions = index.extensions[cached.id]?.versions ?? {};
-    return compareVersionQuality(versions, cached.fromVersion, cached.toVersion);
-  } catch {
-    return qualityUnreadable();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * The connectors an update newly requires (the root's added requirements, and each added package's
- * from its VERIFIED manifest), with their status. The added packages are pending installs, so a
- * connector one of them will own is never shown as connected. Undefined when it cannot be computed.
- */
-async function updateRequirementStatuses(
-  opts: AutoUpdateInitOpts,
-  update: AvailableUpdate,
-  plan: UpdatePlan,
-): Promise<ConnectorRequirementStatus[] | undefined> {
-  const added = plan.addedPackages.flatMap((a) => {
-    const verified = plan.resolver.verified(a.id, a.version);
-    return verified === undefined ? [] : [verified];
-  });
-  const required: ConnectorRequirementInput[] = [
-    ...(update.addedRequirements === undefined || update.addedRequirements.length === 0
-      ? []
-      : [{ extensionId: update.id, connectors: update.addedRequirements }]),
-    ...added.flatMap((v) =>
-      v.manifest.requires === undefined
-        ? []
-        : [{ extensionId: v.manifest.id, connectors: v.manifest.requires.connectors }],
-    ),
-  ];
-  try {
-    return await connectorRequirementStatuses(
-      {
-        db: opts.db,
-        vault: opts.vault,
-        pendingInstalls: added.map((v) => ({
-          manifest: v.manifest,
-          sourceRootFingerprint: v.reg.rootFingerprint,
-        })),
-      },
-      required,
-    );
-  } catch {
-    return undefined;
-  }
-}
-
-const byFirst = (
-  [a]: readonly [string, ...unknown[]],
-  [b]: readonly [string, ...unknown[]],
-): number => (a < b ? -1 : Number(a > b));
-
-/** A `dependsOn` map in one canonical form (sorted ids, every spec field explicit), for comparison. */
-function canonicalDependsOn(
-  dependsOn: Readonly<Record<string, DependencySpec>> | undefined,
-): string {
-  return JSON.stringify(
-    Object.entries(dependsOn ?? {})
-      .map(
-        ([id, spec]) =>
-          [id, spec.range, spec.registry ?? null, spec.rootKeyFingerprint ?? null] as const,
-      )
-      .sort(byFirst),
-  );
-}
-
-/**
- * Refused unless the manifest re-verified at apply declares exactly the dependencies the approved
- * plan was solved from (the cached specs the gate planned, and the plan root's own edges), so the
- * owner never approves one dependency set and gets another. Returns the root's new edges.
- */
-function assertPlanMatchesManifest(
-  update: AvailableUpdate,
-  plan: UpdatePlan,
-  declared: Readonly<Record<string, DependencySpec>> | undefined,
-): DependencyEdgeWrite {
-  const root = plan.plan.nodes.find((n) => n.id === update.id && n.version === update.toVersion);
-  const planned = JSON.stringify(
-    (root?.deps ?? []).map((d) => [d.id, d.range] as const).sort(byFirst),
-  );
-  const manifest = JSON.stringify(Object.entries(rangesOf(declared)).sort(byFirst));
-  if (
-    root === undefined ||
-    canonicalDependsOn(declared) !== canonicalDependsOn(update.dependsOn) ||
-    planned !== manifest
-  ) {
-    throw new Error(
-      `update_conflicts: the dependencies ${update.id}@${update.toVersion} declares are not the ones the approved plan was solved from`,
-    );
-  }
-  return { id: root.id, version: root.version, deps: root.deps };
-}
-
-/**
- * The restored version's edges (amendment 10): each declared dependency's range, the version of it
- * installed now (`""` when absent), and the registry its declaration resolves to from the
- * extension's source registry — null when that registry, or the one the declaration names, no
- * longer resolves (is not added, or its root key changed). Resolved with the air gap off: recording a
- * name contacts nothing. A downgrade never fails over a registry name.
- */
-function restoredDependencyEdges(
-  fetchDeps: RegistryFetchDeps,
-  update: AvailableUpdate,
-  dependsOn: Readonly<Record<string, DependencySpec>> | undefined,
-): ResolvedDep[] {
-  const parent = currentSourceRegistry(fetchDeps, update);
-  // Naming an edge contacts nothing, so the air gap (which stops a fetch) does not apply here.
-  const naming = { ...fetchDeps, enforceAirGap: () => false };
-  const installed = new Map(listExtensions(fetchDeps.db).map((r) => [r.id, r.version] as const));
-  return declaredDependencyEdges(
-    dependsOn,
-    (depId) => installed.get(depId),
-    (depId, spec) => {
-      if (parent === undefined) return null;
-      try {
-        return resolveDependencyRegistry(naming, parent, depId, spec).name;
-      } catch {
-        return null;
-      }
-    },
-  );
-}
-
-/**
- * The dependency-installed packages an update or a downgrade left needed by nothing: its dropped
- * dependencies (`before` minus the rewritten edges), walked after the edges were rewritten.
- * Reported, never removed; a walk that throws reports nothing and never fails the committed change.
- */
-function orphanedAfterEdgeRewrite(db: Database, id: string, before: readonly string[]): string[] {
-  try {
-    const restored = new Set(forwardDeps(db, id).map((d) => d.id));
-    return orphanedAfterEdgeChange(
-      db,
-      id,
-      before.filter((depId) => !restored.has(depId)),
-    );
-  } catch {
-    return [];
-  }
-}
-
 export function createAutoUpdateRuntime(opts: AutoUpdateInitOpts): AutoUpdateRuntime {
   const cache = new AutoUpdateCache();
   const abortController = new AbortController();
@@ -557,30 +208,7 @@ export function createAutoUpdateRuntime(opts: AutoUpdateInitOpts): AutoUpdateRun
     return Promise.resolve();
   };
 
-  // One definition for the upgrade AND downgrade paths — it is the same row write either way. It
-  // runs after the swap, so the manifest now installed says whether the row is a starter pack
-  // (an update may turn an extension into a pack, or the reverse).
-  // The edges, when given, are written in the SAME transaction: the row and its dependency graph
-  // commit together or not at all.
-  const dbUpdateExtensionRow: PerformUpgradeDeps["dbUpdateExtensionRow"] = (
-    id,
-    version,
-    manifestHash,
-    entryHash,
-    treeDigest,
-    edges,
-  ) =>
-    Promise.try(() => {
-      const installPath = selectExtensionInstallPath(opts.db, id);
-      const kind = installPath === null ? null : installedManifestKind(installPath);
-      const now = Date.now();
-      opts.db.transaction(() => {
-        updateExtensionRowVersion(opts.db, id, version, manifestHash, entryHash, now, treeDigest);
-        if (kind !== null) setExtensionKind(opts.db, id, kind);
-        for (const edge of edges ?? [])
-          recordInstall(opts.db, edge.id, edge.version, edge.deps, now);
-      })();
-    });
+  const dbUpdateExtensionRow = extensionRowVersionWriter(opts.db);
 
   // The plan's registry deps (detection and the approval). Planning installs nothing and asks
   // nobody, so the approver is never consulted.
@@ -699,11 +327,13 @@ export function createAutoUpdateRuntime(opts: AutoUpdateInitOpts): AutoUpdateRun
   const downgrade = createPerformDowngrade({
     extensionsRoot: opts.extensionsDir,
     stopExtensionClient: opts.stopExtensionClient ?? noopStop,
+    // The restored version's edges (amendment 10), named from the extension's source registry; a
+    // downgrade never fails over a registry name.
     restoredEdges: (update, restoredRoot) => [
       {
         id: update.id,
         version: update.toVersion,
-        deps: restoredDependencyEdges(fetchDeps, update, installedManifestDependsOn(restoredRoot)),
+        deps: namedDependencyEdges(fetchDeps, update, installedManifestDependsOn(restoredRoot)),
       },
     ],
     dbUpdateExtensionRow,
@@ -786,3 +416,13 @@ export function createAutoUpdateRuntime(opts: AutoUpdateInitOpts): AutoUpdateRun
 }
 
 export { verifyTarballSha256 } from "./auto-update-apply.ts";
+export {
+  currentQualityChange,
+  QUALITY_READ_DEADLINE_MS,
+  runGrantNarrowedFor,
+} from "./auto-update-approval-reads.ts";
+export type {
+  AutoUpdateInitOpts,
+  AutoUpdateRuntime,
+  AutoUpdateRuntimeBag,
+} from "./auto-update-runtime-types.ts";

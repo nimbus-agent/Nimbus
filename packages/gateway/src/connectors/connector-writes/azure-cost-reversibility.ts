@@ -12,30 +12,14 @@
 // remove the earlier suppression too. A reactivate is undone by a dismiss only when the recommendation
 // was `Dismissed`: a postponement's length is not in the read, so it cannot be put back.
 import { beforeReplyJson, stringAt } from "./before-select.ts";
-import type { BeforeCaptures, ReversibilityDecl } from "./types.ts";
-
-type ReversibilityEntry = { readonly decl: ReversibilityDecl; readonly captures?: BeforeCaptures };
-
-/** A value that cannot be restored through the tool. */
-const NONE = "none";
-
-/** `v` as a capture: its JSON, or `none` when absent. */
-function keep(v: unknown): string {
-  return v === undefined ? NONE : JSON.stringify(v);
-}
-
-/** A captured value back as JSON, or `undefined` for `none`, an absent key or bad JSON. */
-function restored(captured: Readonly<Record<string, string>>, key: string): unknown {
-  const v = captured[key];
-  if (v === undefined || v === NONE) return undefined;
-  try {
-    return JSON.parse(v) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+import {
+  keep,
+  NONE,
+  type CostReversibilityEntry as ReversibilityEntry,
+  restored,
+  restoreFields,
+} from "./cost-captures.ts";
+import type { BeforeCaptures } from "./types.ts";
 
 // ---- Budgets -------------------------------------------------------------------------------------
 
@@ -72,14 +56,8 @@ function invertBudget(
   const name = input["name"];
   if (typeof scope !== "string" || typeof name !== "string") return undefined;
   if (input["alerts"] !== undefined) return undefined;
-  const back: Record<string, unknown> = {};
-  for (const key of RESTORED_KEYS) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return undefined;
-    if (!same(was, input[key])) back[key] = was;
-  }
-  return Object.keys(back).length === 0 ? undefined : { scope, name, ...back };
+  const back = restoreFields(input, captured, RESTORED_KEYS);
+  return back === null || Object.keys(back).length === 0 ? undefined : { scope, name, ...back };
 }
 
 // ---- Advisor suppressions ------------------------------------------------------------------------

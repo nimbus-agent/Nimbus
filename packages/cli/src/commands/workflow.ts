@@ -8,6 +8,7 @@ import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseWorkflowFileContent } from "../lib/workflow-parse.ts";
 import { formatRunSummary, formatWorkflowList } from "./workflow-format.ts";
+import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
 /** `workflow list [--json]`: a table by default (never the stored steps), the gateway's payload with `--json`. */
 export async function runWorkflowList(client: IPCClient, rest: string[] = []): Promise<void> {
@@ -122,30 +123,10 @@ export async function runWorkflowRun(client: IPCClient, rest: string[]): Promise
   await declareCliClientKind(client);
 
   if (noTtv && !dryRun) {
-    const preview = await client.call("workflow.run", {
-      name,
-      stream: false,
-      dryRun: true,
-      ...(agent === undefined ? {} : { agent }),
-    });
-    const rec = preview as { stepResults?: Array<{ hitlActions?: readonly string[] }> };
-    const flagged = (rec.stepResults ?? []).filter((s) => (s.hitlActions?.length ?? 0) > 0);
-    if (flagged.length > 0) {
-      throw new Error(
-        "Workflow steps may require human approval (HITL). Omit --no-ttv to run, or use --dry-run to inspect hitlActions.",
-      );
-    }
+    await refuseStepsNeedingApproval(client, name, agent);
   }
 
-  const runPayload: Record<string, unknown> = {
-    name,
-    stream: dryRun === false,
-    dryRun,
-  };
-  if (agent !== undefined) {
-    runPayload["agent"] = agent;
-  }
-  const out = await client.call("workflow.run", runPayload);
+  const out = await client.call("workflow.run", workflowRunPayload(name, dryRun, agent));
   // A dry run keeps the JSON: its error text sends users to inspect `hitlActions` there.
   printRunResult(out, json || dryRun);
 }

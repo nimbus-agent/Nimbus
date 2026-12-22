@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
+import { useGatewayNotifications } from "../../hooks/useGatewayNotifications";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { createIpcClient } from "../../ipc/client";
 import { toConnectorStatuses } from "../../ipc/connector-status";
@@ -260,20 +261,7 @@ export function ConnectorsPanel() {
     },
     [patchConnectorRow],
   );
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void createIpcClient()
-      .subscribe(onNotification)
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlisten = fn;
-      });
-    return () => {
-      cancelled = true;
-      if (unlisten) unlisten();
-    };
-  }, [onNotification]);
+  useGatewayNotifications(onNotification);
 
   const buildPatch = useCallback(
     (service: string) =>

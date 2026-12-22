@@ -58,6 +58,11 @@ export type PrereviewTarget = {
   /** True when a `pr_files_state` coverage row exists. */
   readonly filesCovered: boolean;
   readonly filesTruncated: boolean;
+  /**
+   * Present (always `true`) only for a brief about a local branch that is not an indexed pull request
+   * (`prreview.run { draft }`): `itemId` is then `""`, and `number`, `url` and `state` are null.
+   */
+  readonly draft?: true;
   readonly apiFileCount: number | null;
 };
 

@@ -26,6 +26,8 @@ import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import { USER_MCP_SERVICE_ID_PATTERN } from "../connectors/user-mcp-store.ts";
 import type { EgressSink } from "../egress/egress-ledger.ts";
 import { assertAgentCaptureId, buildEgressEntry } from "../egress/egress-record.ts";
+import { guardConfirmPlan } from "../guard/guard-confirm.ts";
+import { containsStandIn, STAND_IN_REFUSAL } from "../guard/stand-ins.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
 import { ConsentDisconnectedError } from "../ipc/consent.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -43,10 +45,15 @@ import {
 } from "./before-state.ts";
 import type { BoundWriteCapabilities, SettleContext } from "./bound-write-capabilities.ts";
 import { type RemoteApprovalOutcome, resolveDelegatedApproval } from "./delegated-approval.ts";
-import type { DelegationReader } from "./delegation-store.ts";
 import { isStandingRuleActionType, isUserMcpActionType } from "./executor/action-types.ts";
 import { auditedAction, boundValuesDigest } from "./executor/audit-shape.ts";
 import { consentDisplayPayload, formatConsentPrompt } from "./executor/consent-display.ts";
+import {
+  type ExecutorDelegationDep,
+  type ExecutorPolicyDep,
+  NO_POLICY_OVERLAY,
+} from "./executor/gate-deps.ts";
+import { gateResultOf, type HitlStatus } from "./executor/gate-result.ts";
 import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
 import {
   assertLinkedActionAllowed,
@@ -90,7 +97,8 @@ export {
   usesPromptText,
 } from "./executor/action-types.ts";
 export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
-export { consentDisplayPayload, formatConsentPrompt };
+export type { ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
+export { consentDisplayPayload, formatConsentPrompt, gateResultOf, NO_POLICY_OVERLAY };
 
 const executorLog = pino({
   name: "executor",
@@ -167,7 +175,7 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "outlook.draft.create",
   "discord.message.post",
   "confluence.page.append",
-  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0, 0.25.0 and 0.28.0: hand-written (I2), never derived from the rows.
+  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0, 0.25.0, 0.28.0, 0.29.0 and 0.30.0: hand-written (I2), never derived from the rows.
   "github.branch.create",
   "github.pr.create",
   "github.pr.update",
@@ -190,6 +198,12 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "azure.advisor.recommendation.dismiss",
   "azure.advisor.recommendation.postpone",
   "azure.advisor.recommendation.reactivate",
+  "gcp.recommendation.mark_claimed",
+  "gcp.recommendation.mark_succeeded",
+  "gcp.recommendation.mark_failed",
+  "gcp.recommendation.mark_dismissed",
+  "cloudzero.insight.update",
+  "cloudzero.recommendation.update",
   // Wave 7 — files + cloud.
   "google_drive.file.create",
   "google_drive.file.move",
@@ -264,6 +278,18 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "azure.budget.delete",
   "gcp.cloud_run.deploy",
   "gcp.gke.workload.restart",
+  "gcp.budget.create",
+  "gcp.budget.update",
+  "gcp.budget.delete",
+  "vantage.budget.create",
+  "vantage.budget.update",
+  "vantage.budget.delete",
+  "kubecost.budget.create",
+  "kubecost.budget.update",
+  "kubecost.budget.delete",
+  "cloudzero.budget.create",
+  "cloudzero.budget.update",
+  "cloudzero.budget.delete",
   "iac.terraform.apply",
   "iac.terraform.destroy",
   "iac.terraform.apply_refresh_only",
@@ -358,6 +384,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // Phase 7 (now Phase 8) egress-ledger — the sole retention-edit mutation (I29) is owner-HITL-gated;
   // the egress.prune RPC consults the owner consent broker before pruning the ledger.
   "egress.prune",
+  // Customer-data guard (I67): a reveal to agents, or one commit allowed past the hook; typed confirm and
+  // a person's answer only. Gate site: guard/guard-actions.ts, via ipc/server/dispatchers/guard-rpcs.ts.
+  "guard.reveal",
+  "guard.allow",
   // S2 toolgen persistence (I40) — RESERVED, not load-bearing today. Promoting a generated tool
   // from session-only to durable is a NEW fact about the same bytes ("run this in every future
   // session, unattended") that the create-time approval never covered, so it is owner-approved —
@@ -365,11 +395,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // executor. Nothing constructs an executor action of type `tool.save`, so this membership is
   // currently inert: removing it changes no behaviour, and I40's guarantee does not rest on it.
   //
-  // Kept because the design reserved the name: an executor-routed save would belong here (its pruned
-  // spec: `git log --diff-filter=D -- docs/superpowers/`). Note that the three sibling capability
-  // gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate` (I39) — are all
-  // deliberately ABSENT from this set for the same structural reason: they too prompt through their
-  // own brokers. Do not read this entry as "the save gate consults HITL_REQUIRED"; it does not.
+  // Kept because the design reserved the name (pruned spec: `git log --diff-filter=D -- docs/superpowers/`).
+  // The three sibling capability gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate`
+  // (I39) — are deliberately ABSENT from this set for the same structural reason: they too prompt through
+  // their own brokers. Do not read this entry as "the save gate consults HITL_REQUIRED"; it does not.
   "tool.save",
 ]);
 
@@ -410,7 +439,7 @@ export const HITL_REQUIRED = Object.freeze({
 /**
  * The types only the LOCAL owner may approve, whatever delegate is active (I20): a trust root, local
  * code, a pack install, a connector write opt-in, a standing rule, a workflow import, a model call of
- * a saved generated tool.
+ * a saved generated tool, a customer-data guard action.
  */
 export function isOwnerOnlyActionType(type: string): boolean {
   return (
@@ -420,17 +449,15 @@ export function isOwnerOnlyActionType(type: string): boolean {
     type === "workflow.import" ||
     type === "tool.model.invoke" ||
     isStandingRuleActionType(type) ||
-    type.startsWith("extension.")
+    type.startsWith("extension.") ||
+    type.startsWith("guard.")
   );
 }
 
 /** What a type-to-confirm approval came to, for the audit row (never the typed text itself). */
 export type ConfirmOutcome = "matched" | "mismatched" | "unsupported_channel";
 
-/**
- * Written by the gate's phases and read once, by the audit row. ONE mutable record passed to the
- * phases, not a closure per arm: the gate writes the row exactly once, whichever phase ended it.
- */
+/** ONE mutable record the gate's phases write and the audit row reads once, whichever phase ended it. */
 interface GateRecord {
   /** Where the prompted decision came from; absent when no prompt decided (SA1). */
   answerSource?: AnswerSource;
@@ -565,23 +592,6 @@ function auditExtrasOf(record: GateRecord): AuditExtras {
   };
 }
 
-export type HitlStatus = "approved" | "rejected" | "not_required" | "standing_approved";
-
-/**
- * How an {@link ApprovalOutcome} reads as a gate verdict: the audit status, and for a rejection the
- * reason the caller gets back. A pure map, so every kind is unit-tested (Phase 10 SA1).
- */
-export function gateResultOf(outcome: ApprovalOutcome): { status: HitlStatus; reason?: string } {
-  switch (outcome.kind) {
-    case "approved":
-      return { status: "approved" };
-    case "rejected":
-      return { status: "rejected", reason: outcome.reason };
-    case "standing_approved":
-      return { status: "standing_approved" };
-  }
-}
-
 interface AuditExtras {
   /** IC4: the shown prompt of an incident-linked action (the link itself is the action's own). */
   shownPrompt?: string;
@@ -650,80 +660,15 @@ const NO_CONFIRM: ConfirmPlan = Object.freeze({ kind: "none" });
 export const USER_MCP_WRITE_UNKNOWN_REASON =
   "this call cannot be asked about: what the server's code may write could not be read";
 
-/**
- * Optional multi-user/delegated-HITL wiring (Slice 2). When present, the gate routes a HITL
- * action's approval to an active in-scope delegate before falling back to the local owner prompt.
- */
-export interface ExecutorDelegationDep {
-  readonly store: DelegationReader;
-  /** I18: the answering delegate's operator identity must be valid. */
-  readonly isOperatorValid: () => boolean;
-  /** Route the approval request to the delegate over federation; resolve with their answer. */
-  readonly requestRemote: (actionType: string) => Promise<RemoteApprovalOutcome>;
-  /**
-   * Route a type-to-confirm request (a Wave 4 write) to the delegate, who must answer with the
-   * typed text. Absent: a Wave 4 write is never delegated and the local owner types it (I20).
-   * Nothing supplies it yet (D0c's ChatOps card will).
-   */
-  readonly requestRemoteConfirmed?: (
-    actionType: string,
-    confirmText: string,
-  ) => Promise<RemoteApprovalOutcome>;
-  /**
-   * What the audit row records as the source of a delegated answer (SA1): `delegate` by default,
-   * `remote` for the ChatOps delegation, which answers from a chat card.
-   */
-  readonly answerSource?: "delegate" | "remote";
-}
-
-/**
- * I22 — the tighten-only HITL overlay from a signature-verified org policy.
- *
- * `PolicyGate` has always computed `EnforcedPolicy.hitlRequired` as a monotonic union (baseline ∪
- * `[policy.hitl] require`), `docs/SECURITY-INVARIANTS.md` has always described enforcement as
- * reading it, and until 2026-08-16 **nothing read it**: `isHitlRequiredByPolicy` had zero
- * production callers, so an org admin could sign a policy, watch it verify, and get no gate. This
- * is the consumer that makes the resolved field mean something.
- *
- * It can only ADD. `gate()` ORs this with `HITL_REQUIRED.has(action.type)`, so no policy — signed,
- * unsigned, hostile or merely wrong — can take an action type OUT of the frozen set. That ordering
- * is the whole reason this is compatible with I2's "cannot be bypassed or configured away": the
- * frozen set is the floor, policy is a ratchet above it.
- */
-export interface ExecutorPolicyDep {
-  readonly isHitlRequiredByPolicy: (actionType: string) => boolean;
-}
-
-/**
- * The explicit "no org policy applies here" overlay.
- *
- * Named rather than `undefined` for the same reason `NULL_EGRESS_SINK` is (I29): every
- * `new ToolExecutor(...)` site then states its choice, and a site that simply forgot is a missing
- * argument rather than a silent default. An enforcement test pins that every production site
- * passes one or the other.
- */
-export const NO_POLICY_OVERLAY: ExecutorPolicyDep = Object.freeze({
-  isHitlRequiredByPolicy: () => false,
-});
-
 /** Per-call facts the caller (gateway code, never the model) knows about an action. */
 export interface ExecuteOptions {
-  /**
-   * The connector-write door found the row's `before` reader tool missing from its server's
-   * listing: the preview shows `before: unavailable (failed)` and no read runs.
-   */
+  /** The door found the row's `before` reader unlisted: `unavailable (failed)`, no read runs. */
   readonly beforeReaderUnlisted?: boolean;
-  /**
-   * The connector-write door found a bound row's prepare tool missing from its server's listing:
-   * the write is refused at the gate (`prepare: tool unavailable`) and no read runs.
-   */
+  /** A bound row's prepare tool was unlisted: refused (`prepare: tool unavailable`); no read. */
   readonly prepareToolUnlisted?: boolean;
 }
 
-/**
- * The write table a test substitutes (the constructor's last parameter, D42(c)): the rows the gate
- * looks writes up in, and the declared prepare tools. Production never passes one.
- */
+/** A test's write table (the constructor's last parameter, D42(c)); production never passes one. */
 export interface WriteTable {
   readonly rows: readonly ConnectorWriteRow[];
   readonly prepareToolIds: ReadonlySet<string>;
@@ -919,10 +864,7 @@ export class ToolExecutor {
     private readonly policy: ExecutorPolicyDep = NO_POLICY_OVERLAY,
     /** Names the credential kind in a connector write's preview; absent = not shown (M2). */
     private readonly previewCredentialFor?: PreviewCredentialResolver,
-    /**
-     * The executor's optional capabilities, one options object (Phase 10 SA3): production never adds
-     * a ninth positional argument (D42(c)).
-     */
+    /** Optional capabilities, one options object, never a ninth positional arg (SA3, D42(c)). */
     extras: ToolExecutorExtras = {},
     /**
      * A test seam, D42(c): production passes nothing, so the gate reads `CONNECTOR_WRITE_ROWS` and
@@ -1337,6 +1279,8 @@ export class ToolExecutor {
         ? { kind: "text", text: serviceOf(action.type) }
         : NO_CONFIRM;
     }
+    const guard = guardConfirmPlan(action.type);
+    if (guard !== undefined) return guard;
     const rows = this.rows();
     const wave4 = rows.find((r) => r.wave === 4 && r.actionType === action.type);
     if (wave4 === undefined) return NO_CONFIRM;
@@ -1646,8 +1590,9 @@ export class ToolExecutor {
   }
 
   /**
-   * Gate phase 1: the ordered checks, first match wins. The order is the design: I53 tool/type
-   * pairing, the before-read and prepare refusals, the bound-write refusal, then the prompt.
+   * Gate phase 1: the ordered checks, first match wins. The order is the design: an outside
+   * origin's stand-in (I67), I53 tool/type pairing, the before-read and prepare refusals, the
+   * bound-write refusal, then the prompt.
    */
   private async runGateChecks(
     action: PlannedAction,
@@ -1657,7 +1602,10 @@ export class ToolExecutor {
     requiresHITL: boolean,
     boundRefusal: string | undefined,
   ): Promise<HitlStatus> {
-    if (this.namesOtherTypesWrite(action)) {
+    if (isOutsideOrigin(action) && containsStandIn(action.payload)) {
+      // I67: a stand-in the model or an outside agent was shown never goes out literally.
+      return refuseGate(record, STAND_IN_REFUSAL);
+    } else if (this.namesOtherTypesWrite(action)) {
       // I53: a connector write tool runs only under its OWN action type, whatever the type's own
       // HITL class, so a plain-approval (or no-approval) type can never carry a Wave 4 tool.
       // Refused before any prompt on every carrier; audited and ledgered (blocked) below.

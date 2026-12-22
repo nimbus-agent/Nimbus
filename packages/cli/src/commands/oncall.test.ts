@@ -267,7 +267,7 @@ describe("fetchOncallBrief", () => {
         disconnect: async () => {},
         onNotification: () => {},
         call: async () => {
-          throw new Error("ERR_ONCALL_IDENTITY_UNRESOLVED: set `[user] mePersonId`.");
+          throw new Error("ERR_ONCALL_IDENTITY_UNRESOLVED: set `[user] me_person_id`.");
         },
       },
     });

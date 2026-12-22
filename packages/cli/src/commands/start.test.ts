@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
+import {
+  clearFixture,
+  FAKE_SOCKET_PATH,
+  type RecordedClientConstruction,
+  setFixture,
+} from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 
@@ -267,5 +272,20 @@ describe("classifyNotReady", () => {
   it("no state file is a failed start with nothing to clear", async () => {
     const d = deps({ statePid: async () => undefined });
     expect(await mod.classifyNotReady("sock", 42, d)).toEqual({ kind: "failed", ownsState: false });
+  });
+});
+
+describe("startProbeClient (M-7)", () => {
+  it("declares no kind, so connect() never waits on a session.declareKind answer", () => {
+    const constructions: RecordedClientConstruction[] = [];
+    setFixture({ clientConstructions: constructions });
+    try {
+      const client = mod.startProbeClient(FAKE_SOCKET_PATH);
+      // The command tests' fake client records its options; the real one keeps the kind it declares.
+      const opts = constructions[0]?.opts ?? { clientKind: Reflect.get(client, "clientKind") };
+      expect(opts).toEqual({ clientKind: null });
+    } finally {
+      clearFixture();
+    }
   });
 });

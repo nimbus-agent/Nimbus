@@ -36,6 +36,7 @@ export { runFlagsCommand } from "./flags.ts";
 export { runFleet } from "./fleet.ts";
 export { runGhostCli } from "./ghost.ts";
 export { runGlossaryCommand } from "./glossary.ts";
+export { runGuard } from "./guard.ts";
 export { printHelp } from "./help.ts";
 export { runHuddleCli } from "./huddle.ts";
 export { runIacCmd } from "./iac.ts";

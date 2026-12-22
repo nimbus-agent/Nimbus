@@ -15,9 +15,9 @@ import {
   sectionFallbackSink,
 } from "./layered-config.ts";
 import {
+  intInRange,
   isTableHeader,
   parseBool,
-  parseIntDec,
   splitKeyValue,
   stripComment,
 } from "./toml-primitives.ts";
@@ -73,23 +73,6 @@ function decimalInRange(
   if (Number.isFinite(n) && n >= min && n <= max) return n;
   report(
     `${label} must be a number ${String(min)}..${String(max)} (got: ${raw}); using ${String(fallback)}`,
-  );
-  return fallback;
-}
-
-/** An integer key in `min..max`, else the default (reported). */
-function intInRange(
-  raw: string,
-  min: number,
-  max: number,
-  label: string,
-  fallback: number,
-  report: (msg: string) => void,
-): number {
-  const n = parseIntDec(raw);
-  if (n !== undefined && n >= min && n <= max) return n;
-  report(
-    `${label} must be an integer ${String(min)}..${String(max)} (got: ${raw}); using ${String(fallback)}`,
   );
   return fallback;
 }

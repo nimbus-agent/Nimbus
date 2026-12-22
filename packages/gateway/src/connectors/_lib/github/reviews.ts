@@ -5,11 +5,11 @@ import { githubLoginOf, resolveGithubActorPersonId } from "./actor.ts";
 import { githubCommentExternalId, githubPrExternalId, githubReviewExternalId } from "./ids.ts";
 
 /**
- * GitHub's `review` and `review_comment` rows (Phase 8.5 slice 3, "Reviews you receive"). Moved out of
- * `github-sync.ts`, which is at its size baseline. Two writers share them: the events feed (the owner's
- * own reviews, `processPullRequestReviewPayload`) and the review pass over the owner's open pull requests
- * (`review-pass.ts`). Every row carries its pull request as `parentItemId`, so it is written with no
- * `resolve_key` and never competes with its pull request in `items.resolve`.
+ * GitHub's `review` and `review_comment` rows (Phase 8.5 slice 3, "Reviews you receive"). Two writers
+ * share them: the events feed (the owner's own reviews, `processPullRequestReviewPayload`) and the
+ * review pass over the owner's open pull requests (`review-pass.ts`). Every row carries its pull
+ * request as `parentItemId`, so it is written with no `resolve_key` and never competes with its pull
+ * request in `items.resolve`.
  */
 
 const SERVICE_ID = "github";
@@ -85,7 +85,7 @@ export function upsertReview(
 /**
  * One `PullRequestReviewEvent` payload of the events feed. The feed is the authenticated user's own
  * activity, so `author_id` here is always the local user — "PRs I reviewed". `upsertPr` is passed in
- * (it lives in `github-sync.ts`, which imports this module).
+ * (from `github-sync/pr-row.ts`).
  */
 export function processPullRequestReviewPayload(
   ctx: SyncContext,

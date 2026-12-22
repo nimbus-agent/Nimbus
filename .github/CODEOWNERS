@@ -21,6 +21,7 @@
 
 # Tauri renderer allowlist — I7, I8
 /packages/ui/src-tauri/src/gateway_bridge.rs                        @asafgolombek
+/packages/ui/src-tauri/src/gateway_bridge*_tests.rs                 @asafgolombek
 /packages/ui/src-tauri/tauri.conf.json                              @asafgolombek
 
 # LAN server method allowlist — I5, I6

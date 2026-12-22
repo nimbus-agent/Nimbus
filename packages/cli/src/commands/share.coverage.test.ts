@@ -60,7 +60,11 @@ describe("runShare / runVerifyShare -- a parsed command goes out over the gatewa
   test("runShare sends the parsed subcommand, prints its answer, and disconnects", async () => {
     gatewayAnswering({ pubkey: "ed25519:abc123" });
     await runShare(["pubkey"]);
-    expect(calls).toEqual([{ method: "share.pubkey", params: {} }]);
+    // The connection declares itself the owner's CLI first: share.* serves only the owner's kinds.
+    expect(calls).toEqual([
+      { method: "session.declareKind", params: { kind: "cli" } },
+      { method: "share.pubkey", params: {} },
+    ]);
     expect(out.stdout).toBe("ed25519:abc123\n");
     expect(disconnects).toBe(1);
     expect(process.exitCode).toBe(0);

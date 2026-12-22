@@ -91,7 +91,7 @@ export class ToolgenRegistry {
   /**
    * Evict a saved tool from the in-memory saved collection — the IN-PROCESS half of
    * `toolgen.revoke` for a persisted tool, paired with deleting its `generated_tool` row and its
-   * `saved/<toolId>` directory (`ipc/toolgen-rpc.ts`).
+   * `saved/<toolId>` directory (`ipc/toolgen-rpc/withdraw.ts`).
    *
    * Deliberately NOT folded into `revoke` below, which closes a live CHILD PROCESS and is async
    * for exactly that reason. A saved tool has no live child to close here: `#saved` holds an

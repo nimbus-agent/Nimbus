@@ -20,7 +20,8 @@ function listSourceFiles(dir: string): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...listSourceFiles(full));
-    else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) out.push(full);
+    else if (entry.name.endsWith(".ts") && !/\.(?:test|test-helpers)\.ts$/.test(entry.name))
+      out.push(full);
   }
   return out;
 }
@@ -55,21 +56,21 @@ function importsCatalog(full: string, code: string): boolean {
 const RESOLVER_ALLOWED = new Set([
   "catalog/agent-visibility.ts",
   "catalog/catalog-list.ts",
-  "ipc/diagnostics-rpc.ts",
+  "ipc/diagnostics-rpc/config.ts",
 ]);
 
 // `packs/pack-validate.ts` imports only the pure `normaliseAgentName` to compare a pack's agent names
-// with the catalog; it reads no visibility and gates nothing. `packs/pack-install.ts` imports the
+// with the catalog; it reads no visibility and gates nothing. `packs/pack-list.ts` imports the
 // same function to normalise the names a pack's own defaults list for `pack.list`'s `visibleAgents`,
 // a display field. `ipc/pack-rpc.ts` imports only the built-in agent names and connector ids that
 // validation compares against, never visibility. `ipc/tour-rpc.ts` reads `visibleAgentNames` to
 // leave hidden agents out of the `nimbus wow` tour, a presentation surface: it gates nothing.
 const CATALOG_IMPORTERS_ALLOWED = new Set([
   "ipc/catalog-rpc.ts",
-  "ipc/diagnostics-rpc.ts",
+  "ipc/diagnostics-rpc/config.ts",
   "ipc/pack-rpc.ts",
   "ipc/tour-rpc.ts",
-  "packs/pack-install.ts",
+  "packs/pack-list.ts",
   "packs/pack-validate.ts",
 ]);
 

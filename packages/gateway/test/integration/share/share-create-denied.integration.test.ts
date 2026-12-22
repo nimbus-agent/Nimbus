@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { appendAuditEntry } from "../../../src/db/audit-chain.ts";
 import { verifyAuditChain } from "../../../src/db/audit-verify.ts";
 import { LocalIndex } from "../../../src/index/local-index.ts";
-import { dispatchShareRpc, type ShareRpcCtx } from "../../../src/ipc/share-rpc.ts";
+import { dispatchShareRpc, type ShareCallCtx } from "../../../src/ipc/share-rpc.ts";
 import { ShareConsentBroker } from "../../../src/share/share-consent-broker.ts";
 import { getShareRecord, listShareRecords } from "../../../src/share/share-store.ts";
 
@@ -67,7 +67,7 @@ afterEach(async () => {
  * request promise is registered + the timer cleared on respond) — a large TTL is used only as the
  * never-reached safety net, so no awaited timer fires.
  */
-function buildCtx(opts: { answer: boolean }): { ctx: ShareRpcCtx; broker: ShareConsentBroker } {
+function buildCtx(opts: { answer: boolean }): { ctx: ShareCallCtx; broker: ShareConsentBroker } {
   const broker = new ShareConsentBroker();
   broker.setBroadcast((_method, params) => {
     const requestId = (params as { requestId?: string }).requestId;
@@ -75,7 +75,8 @@ function buildCtx(opts: { answer: boolean }): { ctx: ShareRpcCtx; broker: ShareC
       queueMicrotask(() => broker.respond(requestId, opts.answer));
     }
   });
-  const ctx: ShareRpcCtx = {
+  const ctx: ShareCallCtx = {
+    caller: { clientId: "c1", kind: "cli" },
     db,
     vault: fakeVault(),
     label: "int-host",
@@ -84,11 +85,12 @@ function buildCtx(opts: { answer: boolean }): { ctx: ShareRpcCtx; broker: ShareC
       turns: [{ role: "user" as const, text: "leak alice@corp.com please", timestamp: 1 }],
       toolCalls: [],
     }),
-    requestApproval: (sessionId, kind, sink, preview, redactionSet) =>
-      broker.request({ sessionId, kind, preview, redactionSet, sink }, 60_000),
+    requestApproval: (sessionId, kind, sink, preview, redactionSet, { destination }) =>
+      broker.request({ sessionId, kind, preview, redactionSet, sink, destination }, 60_000),
     recordAudit: (entry) => appendAuditEntry(db, entry),
     respondApproval: (requestId, approved) => broker.respond(requestId, approved),
     httpSink: { url: "" },
+    listReplayTools: async () => ({}),
   };
   return { ctx, broker };
 }

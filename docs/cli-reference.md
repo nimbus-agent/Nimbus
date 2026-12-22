@@ -165,7 +165,7 @@ must gate on ledger health should use `nimbus egress verify`, not `nimbus wow`'s
 
 **The proof line is a time window, not attribution.** The window is exactly `{since: plan.t0, until: locality.t1}` — `t0` is the gateway's own clock when `tour.plan` ran, `t1` is its clock when `locality.report` ran, and both are gateway-side values, never `Date.now()` computed in the CLI. It answers "how much left this machine, gateway-wide, while the tour was running" — **not** "how much this tour's own three commands sent." A concurrent sync, a background fleet run, or another client's `nimbus ask` during the same window would show up on the same line, and the panel does not (and cannot) separate them out. `nimbus prove --sign`, `nimbus egress` and `nimbus egress verify` — named at the foot of the panel — are how to inspect the same window (or a different one) in full.
 
-**IPC:** `tour.plan(params: { steps?: 1..6 })` and `locality.report(params: {})`. Both are **CLI-only**: the `tour` and `locality` namespaces are `FORBIDDEN_OVER_LAN` (I5) and neither method is in the Tauri `ALLOWED_METHODS` (I7). Read-only, no HITL, no new egress class — the panel's own proof line is produced by the existing `egress.proveWindow` method, not a new one.
+**IPC:** `tour.plan(params: { steps?: 1..6, root?: string })` and `locality.report(params: {})`. `nimbus wow` never sends `root`; the VS Code extension sends its open folder to tour that folder (see `docs/architecture.md`). Both are **local-only**: the `tour` and `locality` namespaces are `FORBIDDEN_OVER_LAN` (I5) and neither method is in the Tauri `ALLOWED_METHODS` (I7). Read-only, no HITL, no new egress class — the panel's own proof line is produced by the existing `egress.proveWindow` method, not a new one.
 
 **Three residuals of the locality panel, stated rather than hidden:**
 
@@ -177,7 +177,7 @@ must gate on ledger health should use `nimbus egress verify`, not `nimbus wow`'s
 - **`oauth_callback` is transient.** It is registered only for the lifetime of an in-flight OAuth authorization (`auth/pkce.ts`) and unregistered the moment that flow ends, so it will essentially never appear on a `nimbus wow` panel — its absence means no OAuth flow was in progress at that instant, not that the mechanism is broken.
 - **Only the Windows named-pipe `ipc` probe reads the server's real state** (`netServer.listening`, live on every call), so an unrequested fault there is reflected immediately. Every other probe — the POSIX `ipc` socket included — reflects registration bookkeeping rather than a liveness check: `http`, `metrics` and `oauth_callback` each return a fixed object for as long as they stay registered; `lan` and `mdns` read only their own `this.instance` / `this.bonjour` field, which nothing but that listener's own deliberate `stop()` clears. In every one of these cases, a listener reports open until its stop path unregisters it — a fault that closes the underlying socket without going through `stop()` is invisible to the panel on all of them.
 
-**Identity for the `standup` step is resolved exactly as [`nimbus standup`](#nimbus-standup) resolves it** — `[user] mePersonId`, then `git config user.email`; **never** the OS username tier `resolveSelfPerson` also supports, since `nimbus standup` itself never reaches it in production. `nimbus wow` and `nimbus standup` cannot disagree about who "me" is.
+**Identity for the `standup` step is resolved exactly as [`nimbus standup`](#nimbus-standup) resolves it** — `[user] me_person_id`, then `git config user.email`; **never** the OS username tier `resolveSelfPerson` also supports, since `nimbus standup` itself never reaches it in production. `nimbus wow` and `nimbus standup` cannot disagree about who "me" is.
 
 ---
 
@@ -208,7 +208,10 @@ What plain `nimbus demo` does, in order:
 2. Starts the demo gateway and seeds it once over the CLI-only, LAN-forbidden `demo.seed` IPC
    method, writing the corpus through the same production write APIs a real connector sync would
    use (`upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment`, plus the
-   ownership/glossary/decisions extraction passes) — never hand-crafted rows.
+   ownership/glossary/decisions extraction passes) — never hand-crafted rows. The seeded workspace is
+   also made a real git repository whose history matches the corpus, and two older incident stories
+   are assembled so `nimbus --demo incident debt` has symbols to list (with no git installed it says
+   the workspace is not a repository instead).
 3. Restarts the demo gateway, so every config-time read (`me`, filesystem roots, the DORA service
    bindings) sees the `nimbus.toml` the seeder just wrote — a live gateway does not re-read those at
    runtime.
@@ -870,7 +873,7 @@ nimbus decisions --json
 
 **Two honest limits, stated in every brief — not optional polish:**
 
-- **Body cap.** This pass reads `item.body` directly (`decision-extract.ts` `scanDelta`), so prose-heavy item types (e.g. `confluence:page`, `notion:page`) are visible up to their 16 KiB cap, not the old flat 512 characters — a decision stated deep in a long Confluence/Notion page is no longer structurally invisible the way it once was. Everything else is still capped at 512, since only prose-heavy types get the wider `item.body` cap. (The embedding pipeline is a separate surface: it deliberately still reads the 512-character `body_preview`, unchanged and intentional, so semantic search recall over long documents is unaffected by this.) Recall is capped, not complete.
+- **Body cap.** This pass reads `item.body` directly (`decisions/decision-extract/discovery.ts` `scanDelta`), so prose-heavy item types (e.g. `confluence:page`, `notion:page`) are visible up to their 16 KiB cap, not the old flat 512 characters — a decision stated deep in a long Confluence/Notion page is no longer structurally invisible the way it once was. Everything else is still capped at 512, since only prose-heavy types get the wider `item.body` cap. (The embedding pipeline is a separate surface: it deliberately still reads the 512-character `body_preview`, unchanged and intentional, so semantic search recall over long documents is unaffected by this.) Recall is capped, not complete.
 - **Confidence reaches 1.0.** The corroboration term used to reserve its top score for `migration`/`iac` evidence, which nothing emits, so total confidence capped at `0.86` and every brief said so. Since #1307 it gives full corroboration to PR or commit evidence, which the pass does emit (`source` stays excluded, since every decision has one), so a maximally corroborated decision scores `1.0`, and `confidence-ceiling.test.ts` fails if a weight or an emitted kind changes that. A decision still stored with a score from the old scale reads lower until a later pass rescores it; the brief counts those rows in `## Gaps` and `--refresh` rescores them at once.
 
 **Definition provenance.** A decision's `extractionSource` is `"llm"` (a local model structured it into statement/rationale/alternatives) or `"snippet"` (no local model was available at extraction time, so the matched sentence itself became the statement, with no rationale or alternatives). A snippet-sourced row is not permanent: a later pass automatically upgrades it once a local LLM is available, using a reserved share of that pass's budget so a large backlog of new candidates cannot starve upgrades indefinitely.
@@ -1132,7 +1135,7 @@ nimbus changelog --json
 
 ### `nimbus standup`
 
-The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, via `git config user.email` matched against indexed canonical emails, then your OS username matched against indexed GitHub logins, or `[user] mePersonId` in `nimbus.toml` to pin it. There is no flag to run it for someone else.
+The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
 
 ```bash
 nimbus standup
@@ -1151,7 +1154,7 @@ nimbus standup --json
 
 **Output (Markdown):** `# Standup`, a preamble stating the window, who the brief is about and how that identity was decided, then `## Pull requests active`, `## Pull requests merged`, `## Reviews given`, `## Tickets opened`, `## Incidents responded to` and `## Slack activity` — each rendered even when empty (`_None in this window._`), because a missing heading and an empty one say different things — followed by the reserved `## Gaps` section. Entry timestamps carry the **time**, not just the date: over a 24-hour window a date-only stamp would render every entry identically.
 
-**An unresolvable identity REFUSES rather than printing an empty standup.** Every lane keys on the resolved person, so with no identity the brief would be six empty sections — indistinguishable from a quiet day, and a false claim about your work in output meant to be pasted into a channel. `nimbus standup` exits non-zero with `ERR_STANDUP_IDENTITY_UNRESOLVED` and names the fix (`nimbus people list` to find your id, then `[user] mePersonId`).
+**An unresolvable identity REFUSES rather than printing an empty standup.** Every lane keys on the resolved person, so with no identity the brief would be six empty sections — indistinguishable from a quiet day, and a false claim about your work in output meant to be pasted into a channel. `nimbus standup` exits non-zero with `ERR_STANDUP_IDENTITY_UNRESOLVED` and names the fix (`nimbus people list` to find your id, then `[user] me_person_id`).
 
 **Three things it cannot tell you, and says so unconditionally in `## Gaps`:**
 
@@ -2506,6 +2509,12 @@ wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerConte
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
 back as `relatesTo` and can tell a captured note from indexed source data.
 
+**Hidden customer values.** The MCP server connects as `mcp`, not as your CLI, so every result it relays carries
+stand-ins such as `<customer-email-1>`, `<customer-phone-1>` or `<customer-name-1>` in place of the customer
+identifiers the [customer-data guard](#nimbus-guard) knows (invariant I67). A proposal that sends a stand-in back is
+refused; `nimbus guard reveal <item-id>` shows one item's values to agents, wherever they appear, for a while. A
+streamed reply reaches such a client a line at a time, so a value the model streams over several tokens is still hidden.
+
 **Capture (up to 5, write, opt-in):** `capture_note { title, body, tags?, relatesTo? }` saves a note into
 the local index (labelled agent-authored, searchable immediately via `searchIndex`, embedded
 locally only). It is registered only when `[mcp_sink] enabled = true` and the org policy has not
@@ -2600,7 +2609,7 @@ and no `--yes` it refuses. What it writes, per kit:
 
 | Kit | Default scope | `--scope user` | `--scope project` | Steering |
 | --- | --- | --- | --- | --- |
-| `claude-code` | user | `~/.claude/settings.json` (a `PreToolUse` hook and three deny rules); the server is a command you run, `claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code` | `.mcp.json` and `settings.json` in the project's `.claude` folder | hook |
+| `claude-code` | user | `~/.claude/settings.json` (a `PreToolUse` hook and one deny rule per owner command); the server is a command you run, `claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code` | `.mcp.json` and `settings.json` in the project's `.claude` folder | hook |
 | `codex` | user | `~/.codex/config.toml`, `~/.codex/rules/nimbus.rules`, `~/.codex/AGENTS.md` | refused | rules |
 | `cursor` | user | `~/.cursor/mcp.json` (no steering at user scope) | `.cursor/mcp.json` and `.cursor/rules/nimbus.mdc` | guidance only |
 | `vscode` | project | `~/.copilot/mcp-config.json` (no steering at user scope) | `.vscode/mcp.json` and `copilot-instructions.md` in the project's `.github` folder | guidance only |
@@ -2619,8 +2628,11 @@ the root of a git repository.
 The steering covers `gh pr merge`, `glab mr merge`, `terraform apply`, `kubectl apply`, `kubectl scale`,
 `kubectl rollout restart` and `aws lambda invoke` (each pointed at the matching `propose_action` type; scale and
 rollout restart for deployments only, since the door acts on nothing else) and tells
-the agent never to run `nimbus approvals`, `nimbus connector writes` or `nimbus captures`. The Claude Code hook
-(`nimbus agent hook claude-code`, run by Claude Code, not by you) denies those commands with the reason and makes no
+the agent never to run `nimbus approvals`, `nimbus connector writes`, `nimbus captures`, `nimbus guard allow`,
+`nimbus guard reveal`, `nimbus guard show`, `nimbus guard uninstall`, `nimbus search`, `nimbus ask`, `nimbus query`,
+`nimbus people` or `nimbus data export` (and that every `nimbus` command prints your unmasked data, so it reads only
+through the Nimbus MCP tools). The Claude Code hook (`nimbus agent hook claude-code`, run by Claude Code, not by you)
+denies those commands with the reason and makes no
 decision about anything else; it fails open when it cannot read its input, and it does not treat a separator inside
 quotes, or an escaped one, as the start of a new command.
 
@@ -2896,6 +2908,11 @@ makes the command exit `1` when any non-muted finding remains (for CI gates).
 (`[security].extended_patterns`) — combine it with `--fail-on-finding` only with a
 well-maintained `[[security.allowlist]]`, or CI will flag false positives.
 
+**Cancelled scans.** A scan cancelled from the connection that started it (the VS Code
+extension can) reports only the items it reached, says so, and exits `2` — never `0`,
+with or without `--fail-on-finding`. Only one scan runs at a time; a second is refused
+with `ERR_SECURITY_SCAN_RUNNING`.
+
 **Muting false positives.** Each finding prints a `fingerprint`; add it under
 `[[security.allowlist]]` in `nimbus.toml` to mute it on future scans.
 
@@ -3110,6 +3127,65 @@ file the walk no longer finds (deleted, renamed, or newly excluded) are removed.
 unreadable directory skips that root-wide removal (files it re-read are still replaced); a missing root,
 or a root removed from config, prunes nothing. Nothing reads the `code_import`
 items yet.
+
+### `nimbus guard`
+
+The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about two in five, runs of eight words, so a copied passage of 11 or more words is caught unless all of its stored runs are common phrases, and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat whose sender is outside your own domains, set by your git email's domain and `[guard] own_domains`, and is not one of your own addresses), never the values. Since slice 2 (2026-12-22) agents get stand-ins in place of customer identifiers (below), and since slice 3 (2026-12-22) a git pre-commit hook blocks a commit that adds customer data (below); nothing yet blocks a send. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
+
+```bash
+nimbus guard status            # counts only: never a value
+nimbus guard status --json
+nimbus guard rebuild           # re-fingerprint every item and wait for it to finish
+```
+
+`status` prints when the fingerprints were built, how many customer items have fingerprints and the fingerprints per kind (email, phone, name, text), both as of the last completed rebuild, then your own domains and the active reveals. It says `out of date` when they were never built, were marked stale, or a rebuild is still running or was stopped before it finished (its cursor is kept); run `nimbus guard rebuild` unless one is running (a second one is refused while it is). The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are out of date, or were made under another salt or fingerprint version. `nimbus guard rebuild` walks every item again and rewrites each in place, so the old fingerprints stay until each item's new ones replace them; the fingerprints are wiped first only after a salt or fingerprint-version change, when no build ever completed, or when a stopped rebuild left a cursor from another salt or version; if it stops early (cancelled or the gateway stopped), run it again (it starts over) or restart the gateway (it resumes). When Gmail sync learns your address, the mail you sent from it is re-fingerprinted on its own; a later change to a person (a merge, an email learned) changes fingerprints only on `nimbus guard rebuild`.
+
+Agents (MCP clients, any connection that is not the owner's CLI, desktop or editor) get stand-ins such as `<customer-email-1>` in place of customer identifiers (I67). To let them see one item's email, phone and name for a while (wherever those values appear, other records included):
+
+```bash
+nimbus guard reveal zendesk:12345              # for 1 hour
+nimbus guard reveal zendesk:12345 --for 30m    # 30m, 1h, 24h, or a number of minutes; at most 24h
+nimbus guard reveal --list [--json]            # active reveals and when each ends (local time)
+nimbus guard reveal --revoke zendesk:12345     # end one now; no approval needed
+```
+
+`reveal` asks you, at this terminal, to type `reveal to agents` (the prompt shows how long and until when); only a person's answer counts (there is no `--yes`, a script or delegate cannot approve it, and with no interactive terminal it says so, exits 2 and sends nothing). An unknown item id is refused before you are asked. The approval is audited (`guard.reveal`); revoking an active reveal is audited too (`guard.revealRevoke`); a reveal that already ended is reported as `No active reveal`. A bad `--for` prints usage and exits 2; a decline, an unanswered prompt, or an approval that comes after the reveal would already have ended (`the reveal's time ran out before it was approved`) exits 1. A reveal shows the item's values in every record that holds them, so an agent also learns which other records share them. While the fingerprints are out of date, a reveal exempts nothing: it is recorded, and the command says it takes effect once the rebuild finishes.
+
+While the fingerprints are out of date (never built, stale, a rebuild running or stopped, another salt), agents get more stand-ins, not fewer: every email and phone number (a digit run inside an id such as `zendesk:123456789` stays, and so do an IP address, a decimal such as a Slack `ts`, and a bare 13-digit epoch time in milliseconds between 2001 and 2100; a phone written exactly like one of those shows, but a bare 10-digit number such as `2125550100` is always masked), and every value that is wholly a two- or three-word capitalized name, except your own addresses. A stand-in cannot be mapped back (they are numbered per reply), so an agent or the model that sends one back is refused with `` contains a hidden customer value; ask the owner to run `nimbus guard reveal <item-id>`, then read the record again ``: a proposal through the agent door, a model write or an agent's call to a server you registered (`mcp_*`); a standing rule never approves a write carrying one, so it waits for you. Reveal the record and let the agent read it again. An agent that runs `nimbus` in a shell talks to the gateway as your CLI and gets the real values; the agent kits tell it never to run `nimbus search`, `ask`, `query`, `people`, `data export`, `guard reveal`, `guard allow`, `guard show` or `guard uninstall` ([Agent kits](#nimbus-agent)), which reduces accidents only. A fingerprint failure while indexing marks the guard stale and starts a background rebuild (at most once every 5 minutes), so agents are not left fully masked until the next restart.
+
+**The commit hook (slice 3).** One repository at a time:
+
+```bash
+nimbus guard install [--repo <path>]       # add the pre-commit hook (the current directory by default)
+nimbus guard uninstall [--repo <path>]     # remove it and put back the hook it replaced
+nimbus guard check-staged [--repo <path>] [--commit]  # the hook runs it with --commit; without, a dry run
+nimbus guard allow [--repo <path>]         # let the next commit through for the records it was blocked for
+nimbus guard show <item-id>                # the service, type and title of a record a block names
+```
+
+`install` writes `pre-commit` in the repository's hooks dir (`git rev-parse --git-path hooks`; for a linked worktree that is the main repository's, shared by every worktree). The hook is a POSIX `sh` script (LF line endings, mode 755) whose second line marks it as Nimbus's, so a second `install` changes nothing. An existing `pre-commit` is renamed `pre-commit.nimbus-chained` and run before the check, so what it stages is checked too and its failure stops the commit (install refuses when that name is already taken). When `core.hooksPath` points outside the repository's git dir (husky, a `.githooks` folder, a shared dir), the hooks are someone else's to manage: install changes nothing, exits 1 and prints `add this as the last line of <dir>/pre-commit: nimbus guard check-staged --commit || exit 1`. `uninstall` removes only a hook that carries the mark (it refuses any other, exit 1) and renames `pre-commit.nimbus-chained` back.
+
+`check-staged` reads `git diff --cached -U0 --text` and takes the added lines only, so a commit that only deletes customer data passes. A `.gitattributes` rule that marks a file binary (`-diff`, `binary`) does not hide its text; a real binary (a NUL byte in the first 8000 bytes of its staged blob, git's own test) is left out of the diff, so a large staged asset is never read whole, and a file whose added text holds a NUL byte is treated as binary and skipped. A deleted file's old text is not read. File names are read as git writes them (quoted names, a space) and checked against `git diff --name-only -z`; a diff it cannot read blocks. A line longer than 32 KiB goes as pieces that overlap by 1024 characters, so a value of up to 1024 characters across a cut is still seen. During a merge (`MERGE_HEAD` present) only lines added against every parent count, so the other branch's history is not flagged but a conflict resolution is. With nothing added it passes without the gateway. Otherwise it sends the lines to the gateway in chunks (at most 5000 lines and 256 KiB each as sent, file paths and JSON included, under one check id; a chunk is cut where a file or a run of lines ends, or else its last lines are sent again) and blocks (exit 1) when any line holds a fingerprinted customer email, phone, name or an 8-word run of copied text, printing one line per match (at most 200, then `... and N more`) and never the value:
+
+```text
+tests/fixtures/users.json:12 email from zendesk record zendesk:12345
+Blocked: staged changes contain customer data. To commit anyway, run in your own terminal: nimbus guard allow
+```
+
+The hook runs it with `--commit`, which ends the check once the lines are sent (`guard.consumeAllow`, also for a clean commit, which spends nothing) and is what uses up an allowance. Without `--commit` it is a dry run: it prints the same matches, then `Dry run: staged changes contain customer data; nothing was ended or spent. git commit runs the real check (nimbus guard check-staged --commit).` and exits 1, and never spends an allowance; after `allow`, commit rather than running `check-staged --commit` yourself, which would use the allowance up (ruling R14; the hook text adds `--commit` to the plan's).
+
+It fails closed: with the gateway stopped it prints `Nimbus gateway is not running; start it with nimbus start, or skip this check with git commit --no-verify` and exits 1; while the fingerprints are out of date it prints `` Blocked: the customer-data guard is rebuilding; try again when `nimbus guard status` shows it built, or skip this check with git commit --no-verify ``; any other error, an unexpected reply or a git failure also blocks. With no `nimbus` on the hook's PATH the hook says so and names `--no-verify`. `git commit --no-verify` always skips the hook; that is git's, not Nimbus's, and it is not audited. The hook guards against accidents, not against an agent set on getting past it (ruling R8): the agent kits deny `nimbus guard uninstall`, but an agent with a raw shell can still use `--no-verify` or delete `.git/hooks/pre-commit`. git runs no `pre-commit` for `git cherry-pick`, `git revert`, `git rebase` (including `git rebase --continue` after a conflict) or a merge without conflicts (checked on git 2.52), so those commits are not checked; a conflicted merge or cherry-pick finished with `git commit` is. Submodule contents are not checked (only the `Subproject commit` line).
+
+`allow` asks you, at this terminal, to type `allow this commit`; the prompt names the repository and lists every record of the repository's latest blocked commit (`<item-id> (<service>)`). Only a person's answer counts (no `--yes`; with no interactive terminal it says so, exits 2 and sends nothing). An approval lets the next commit of that repository through within 10 minutes, once, and only when every match in it is one of the records you approved: a commit with a new match is blocked again and needs a new `allow` (the allowance is kept). A clean commit does not use it up. More than 200 records is refused (`too many records to review; split the commit`) before you are asked, and the refusal is audited (`guard.allow`, rejected); and with no blocked commit since the gateway started it says to commit first. Approvals and each use are audited (`guard.allow`, `guard.allow.used`). Checks and blocked sets live in the gateway's memory: after a restart, commit again before `allow`. `show` is an owner read and prints the record unmasked (control characters shown as `?`); the agent kits deny it, `allow`, `reveal` and `uninstall` to agents.
+
+Configure which domains count as yours in `nimbus.toml`:
+
+```toml
+[guard]
+own_domains = ["acme.io", "acme.dev"]
+```
+
+`own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner on their own domain (a work or custom domain) should set `own_domains`. An owner whose only mailbox is a personal Outlook address (outlook.com, hotmail.com, live.com) cannot name that domain, and slice 1 has no way to name a single own address: their own Outlook mail stays marked as a customer's (over-marking, not a leak). `own_domains = []` names none. An edit applies at the next gateway start; the start does not re-fingerprint the mail already indexed, so run `nimbus guard rebuild` after it.
 
 ### `nimbus panic`
 
@@ -4383,9 +4459,10 @@ nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 | `mlflow` | `mlflow.host`, `mlflow.token` |
 | `openai_billing` | `openai_billing.admin_key` (an OpenAI organization admin key; see [OpenAI and Anthropic costs](#openai-and-anthropic-costs-openai_billing-anthropic_billing)) |
 | `anthropic_billing` | `anthropic_billing.admin_key` (an Anthropic Admin API key of a Claude Console organization) |
-| `vantage` | `vantage.api_token` (required; a Read-scope token is enough), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
+| `vantage` | `vantage.api_token` (required; a Read-scope token is enough for the sync and the reads, and the budget writes need the Write scope), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
 | `opencost` | `opencost.url` (required), `opencost.token`, `opencost.cluster`, `opencost.aggregate` (optional; see `[finops]`) |
 | `kubecost` | `kubecost.url` (required), `kubecost.token`, `kubecost.cluster`, `kubecost.aggregate` (optional; see `[finops]`) |
+| `cloudzero` | `cloudzero.api_key` (required; give the key only the scopes of the tools you use), `cloudzero.test_key` (optional: runs the view, budget and insight requests in CloudZero's test mode) |
 | `vercel` | `vercel.token`, `vercel.team_id` |
 | `netlify` | `netlify.token` |
 | `stripe` | `stripe.api_key` |
@@ -4774,7 +4851,7 @@ nimbus connector reindex confluence --depth full
 | `summary` | Metadata + a 512-character prefix of each item's body, stored in `body_preview`. There is no summarizer — it is a plain truncation, and it never claims completeness (`body_complete` stays 0). |
 | `full` | Metadata + full body content up to the connector's cap (16 KiB for prose-heavy item types, 512 characters otherwise) — the largest index footprint. |
 
-`metadata_only` is the default **only for `nimbus connector reindex` when `--depth` is omitted** (the CLI passes `metadata_only` explicitly in that case, and the reindex persists it). It is not the depth a connector starts at: a connector that has never had its depth explicitly set — a fresh install's first sync — resolves to `full`, since `sync_state` rows are always written with `depth = 'full'` (`connectors/health.ts` `upsertHealthRow`) and a missing `sync_state.depth` row also resolves to `full`. Running `reindex` without `--depth` therefore *lowers* a connector's depth from its `full` starting point — pass `--depth full` explicitly to reindex without changing it.
+`metadata_only` is the default **only for `nimbus connector reindex` when `--depth` is omitted** (the CLI passes `metadata_only` explicitly in that case, and the reindex persists it). It is not the depth a connector starts at: a connector that has never had its depth explicitly set — a fresh install's first sync — resolves to `full`, since `sync_state` rows are always written with `depth = 'full'` (`connectors/health/rows.ts` `upsertHealthRow`) and a missing `sync_state.depth` row also resolves to `full`. Running `reindex` without `--depth` therefore *lowers* a connector's depth from its `full` starting point — pass `--depth full` explicitly to reindex without changing it.
 
 Output reports the resolved mode and the number of items affected. The depth is persisted as the connector's default and is enforced on **every** subsequent sync, not only at `reindex` time — every connector's item-writing code path is routed through a shared depth chokepoint (`upsertIndexedItemForSync`) that coerces the row to the configured depth before it is written, so a `metadata_only` or `summary` connector never accumulates full bodies between explicit reindexes.
 
@@ -5580,11 +5657,11 @@ Publish a redacted, signed, verifiable copy of an agent session — Phase 6 Slic
 
 ### `nimbus share create <session-id>`
 
-Publish a redacted, signed copy of a session. By default the share is written to a local file; choose a sink with the flags below. The command blocks on the `share.publish` HITL approval of the redacted preview and prints the resulting content hash on success.
+Publish a redacted, signed copy of a session. By default the share is written to a local file; choose a sink with the flags below. The command asks for the `share.publish` approval in its own terminal: it shows where the share goes, what was redacted and the redacted preview (cut at 2,000 characters), and only an explicit yes approves. It prints the resulting content hash on success. Run without a terminal, it prints `approve it with: nimbus share approve <id>` and waits, so you can answer from another terminal within the 120 s window.
 
 | Flag | Effect |
 | --- | --- |
-| `--out <file>` | Write the signed share bundle to `<file>` (default sink is a file). |
+| `--out <file>` | Write the signed share bundle to `<file>`, relative to the directory you run the command in (default sink is a file). |
 | `--http` | POST the bundle to the config-pinned `[share.http_sink]` (SSRF-safe; the only host `--http` may target). |
 | `--to-peer <id>` | Send the bundle to a paired federation peer. |
 | `--as-recipe` | Share a declarative recipe (DAG of params) instead of the raw transcript. |
@@ -5616,7 +5693,7 @@ nimbus share prune
 
 ### `nimbus share pubkey` · `nimbus share approve|reject <request-id>` · `nimbus verify-share <file|url>`
 
-`pubkey` prints this gateway's share-signing public key (so recipients can verify). `approve`/`reject` answer a pending `share.publish` approval prompt by request id (the LOCAL-owner action — never answerable over LAN). `nimbus verify-share` checks a received share file or URL: it reports whether the signature is valid, whether the content hash matches, and whether the share has expired.
+`pubkey` prints this gateway's share-signing public key (so recipients can verify). `approve`/`reject` answer a pending `share.publish` approval prompt by request id (the LOCAL-owner action — never answerable over LAN); `share create` and `share forward` answer their own, so these are for a share raised without a terminal. Every `nimbus share` command declares its connection as the CLI, since only the owner's surfaces may start or answer a share. `nimbus verify-share` checks a received share file or URL: it reports whether the signature is valid, whether the content hash matches, and whether the share has expired.
 
 ```bash
 nimbus share pubkey
@@ -6295,7 +6372,7 @@ nimbus index health --json
 
 Re-fetch indexed **depth** for rows that are missing some of it. The full-body store (schema **V48**) lifted the 512-character cap to 16 KiB for `PROSE_HEAVY_TYPES`, but only for connectors that were migrated to pass a declared-full `body:` — existing rows synced before that migration (or by a connector that has not been migrated) are left with `item.body_complete = 0`: text that is genuinely gone from the local index and can only be recovered by re-fetching from the source API. `rebody` works by **clearing a connector's sync watermark** (`scheduler_state.cursor`) and letting the existing sync run from scratch, so a real run is real outbound API traffic against a live connector, not a local recompute.
 
-Bodies were the first kind of depth, and are no longer the only one. A row is **recoverable** when its body is incomplete **or** its service's `metadata.meta_v` is below the version that service is required to carry — `REBODY_META_TARGETS` (a type-scoped list) in `packages/gateway/src/ipc/index-rebody-rpc.ts`, today every row of `jira` and `linear` (the ticket-depth contract: issue type, normalized `status_category`, and the created/resolved/due timestamps) and of `pagerduty` (incident actor emails), plus — type-scoped — `pr` rows of `github`, `bitbucket` and `gitlab` (the canonical pull-request metadata contract) and `git_commit` rows of `filesystem` (the canonical commit metadata contract), each at version 1. `ci_run` rows are deliberately not listed: the CI syncs fetch only their most recent runs, so a rebody could never bring an older run up to date. The two reasons are reported **separately**, never summed: `pending`/`pendingBefore`/`pendingAfter` count missing bodies, `pendingMeta`/`pendingMetaBefore`/`pendingMetaAfter` count stale metadata. A row can be behind on both; they are two questions about the same rows, not a partition. A service with no entry in `REBODY_META_TARGETS` keeps body-only eligibility exactly as before.
+Bodies were the first kind of depth, and are no longer the only one. A row is **recoverable** when its body is incomplete **or** its service's `metadata.meta_v` is below the version that service is required to carry — `REBODY_META_TARGETS` (a type-scoped list) in `packages/gateway/src/ipc/index-rebody-rpc/eligibility.ts`, today every row of `jira` and `linear` (the ticket-depth contract: issue type, normalized `status_category`, and the created/resolved/due timestamps) and of `pagerduty` (incident actor emails), plus — type-scoped — `pr` rows of `github`, `bitbucket` and `gitlab` (the canonical pull-request metadata contract) and `git_commit` rows of `filesystem` (the canonical commit metadata contract), each at version 1. `ci_run` rows are deliberately not listed: the CI syncs fetch only their most recent runs, so a rebody could never bring an older run up to date. The two reasons are reported **separately**, never summed: `pending`/`pendingBefore`/`pendingAfter` count missing bodies, `pendingMeta`/`pendingMetaBefore`/`pendingMetaAfter` count stale metadata. A row can be behind on both; they are two questions about the same rows, not a partition. A service with no entry in `REBODY_META_TARGETS` keeps body-only eligibility exactly as before.
 
 ```bash
 nimbus index rebody --dry-run
@@ -6318,7 +6395,7 @@ nimbus index rebody --service jira --since 365 --yes
 
 There is deliberately **no `--only-truncated` flag**. A sync fetches by page and time window, not by item id — no connector exposes a per-item fetch — so a flag that tried to target only the rows marked incomplete would suppress writes for already-complete items (free) while every API request still happened, saving zero rate-limit budget. It is not a planned follow-up; it is not implementable against the current connector contract.
 
-**Behaviour:** invoking with **neither** `--dry-run` nor `--yes` makes **no IPC call at all** — it prints the planned flags (echoing `--service`/`--type`/`--limit`/`--since` if given) plus the same cost caveat shown below, then exits; it reports no pending counts, because it never asks the gateway for any. **`--dry-run`** does make the call (`{ ..., dryRun: true }`) and computes and returns the whole-index `pending` grouping by service (never scoped to `--service`/`--type` — those filters pick which connector(s) a real run targets, not which rows the summary counts) plus a `cannotImprove` list, without clearing any watermark or making any network call to a connector. A service lands in `cannotImprove` when it is not in `REBODY_IMPROVABLE_SERVICES` (`packages/gateway/src/ipc/index-rebody-rpc.ts`) — the inclusion list of services whose connector passes a declared-full `body:` for every item type it writes today. As of 2026-08-04, that list is thirteen services: `bitbucket`, `confluence`, `discord`, `github`, `gmail`, `jira`, `linear`, `notion`, `obsidian`, `outlook`, `slack`, `snyk`, `teams` — a service with a mixed migration state (e.g. `zoom`, which migrated `zoom:transcript` but not `zoom:meeting`; or the locally-generated `nimbus` bucket, which migrated `web_clip` and `research_brief` but not `glossary_term`) is deliberately left out, because `rebody`'s pending count is grouped by service only, not by `(service, type)`. An unmigrated or newly-added connector defaults to cannot-improve — an over-cautious warning, never a false promise. **`--yes`** (without `--dry-run`) runs for real: it clears the sync watermark for each targeted service (so a `forceSync` failure — rate limit, auth — still leaves the connector armed for its next scheduled tick, surfaced as a warning) and reports `pendingBefore`/`pendingAfter` plus `succeeded`/`failed` counts. An explicit `--service` (optionally narrowed by `--type`) is validated against the actual **recoverable** rows before anything is touched — a typo'd or unknown service, or a `--service`/`--type` combination with nothing recoverable **by body or by metadata version**, is rejected rather than silently spending API quota on a connector with nothing to recover.
+**Behaviour:** invoking with **neither** `--dry-run` nor `--yes` makes **no IPC call at all** — it prints the planned flags (echoing `--service`/`--type`/`--limit`/`--since` if given) plus the same cost caveat shown below, then exits; it reports no pending counts, because it never asks the gateway for any. **`--dry-run`** does make the call (`{ ..., dryRun: true }`) and computes and returns the whole-index `pending` grouping by service (never scoped to `--service`/`--type` — those filters pick which connector(s) a real run targets, not which rows the summary counts) plus a `cannotImprove` list, without clearing any watermark or making any network call to a connector. A service lands in `cannotImprove` when it is not in `REBODY_IMPROVABLE_SERVICES` (`packages/gateway/src/ipc/index-rebody-rpc/eligibility.ts`) — the inclusion list of services whose connector passes a declared-full `body:` for every item type it writes today. As of 2026-08-04, that list is thirteen services: `bitbucket`, `confluence`, `discord`, `github`, `gmail`, `jira`, `linear`, `notion`, `obsidian`, `outlook`, `slack`, `snyk`, `teams` — a service with a mixed migration state (e.g. `zoom`, which migrated `zoom:transcript` but not `zoom:meeting`; or the locally-generated `nimbus` bucket, which migrated `web_clip` and `research_brief` but not `glossary_term`) is deliberately left out, because `rebody`'s pending count is grouped by service only, not by `(service, type)`. An unmigrated or newly-added connector defaults to cannot-improve — an over-cautious warning, never a false promise. **`--yes`** (without `--dry-run`) runs for real: it clears the sync watermark for each targeted service (so a `forceSync` failure — rate limit, auth — still leaves the connector armed for its next scheduled tick, surfaced as a warning) and reports `pendingBefore`/`pendingAfter` plus `succeeded`/`failed` counts. An explicit `--service` (optionally narrowed by `--type`) is validated against the actual **recoverable** rows before anything is touched — a typo'd or unknown service, or a `--service`/`--type` combination with nothing recoverable **by body or by metadata version**, is rejected rather than silently spending API quota on a connector with nothing to recover.
 
 **Cost is not proportional to the pending counts shown**, and the CLI prints this caveat on every dry run and every real run: most connectors resume from a bounded recent window even from a cleared watermark (e.g. Slack, Jira's cold-start JQL floor, or Confluence's cold-start CQL floor — the latter recovers roughly the last 30 days of page edits, not the whole wiki). Notion alone has no delta sync and re-walks the **entire** account regardless of how few items are actually pending — for it, `rebody` can be tens of thousands of requests to recover bodies for a handful of rows.
 

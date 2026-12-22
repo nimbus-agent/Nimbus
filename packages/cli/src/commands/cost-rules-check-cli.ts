@@ -1,5 +1,9 @@
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { type CostFreshnessRow, costFreshnessLine, noCostDataText } from "./cost-freshness-line.ts";
+import {
+  type CostFreshnessRow,
+  costFreshnessLine,
+  refusedWithoutCostData,
+} from "./cost-freshness-line.ts";
 import { COST_PERIOD_RE, type CostWhyIpc, type CostWhySink } from "./cost-why-cli.ts";
 
 /**
@@ -94,14 +98,7 @@ function renderGroups(r: CheckResult, sink: CostWhySink): void {
 }
 
 function renderText(r: CheckResult, sink: CostWhySink): number {
-  if (r.configError !== null) {
-    sink.err(`The [cost] config is refused, so no rule applies: ${clean(r.configError)}\n`);
-    return 1;
-  }
-  if (r.empty) {
-    sink.err(noCostDataText(r.freshness));
-    return 1;
-  }
+  if (refusedWithoutCostData(r, (s) => sink.err(s))) return 1;
   sink.out(`Cost rules check, ${r.range.fromDay} to ${r.range.toDay} (${r.range.label})\n`);
   for (const [c, t] of Object.entries(r.byCurrency)) {
     const pct = t.unassignedPct === null ? "" : ` (${t.unassignedPct.toFixed(1)}%)`;

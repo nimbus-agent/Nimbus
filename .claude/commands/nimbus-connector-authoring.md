@@ -121,7 +121,7 @@ Adding a connector touches both repositories. The connector half is in nimbus-mc
 - The generated bundled registry: `packages/gateway/src/connectors/bundled-connector-registry.ts`, produced by `bun run gen:connector-registry` (`scripts/gen-bundled-connector-registry.ts`); do not hand-edit it.
 - `packages/gateway/src/connectors/connector-catalog.ts`
 - `packages/gateway/src/connectors/connector-secrets-manifest.ts`
-- `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, and the enumerated list in `first-party-manifests.test.ts` beside it.
+- `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, or the `*-manifests.ts` file of the connector's family beside it, and the enumerated list in `first-party-manifests.test.ts`.
 - Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it.
 - The docs page `packages/docs/src/content/docs/connectors/<id>.mdx`.
 - Sync/indexing (a `ConnectorSyncHandler`) is an owner decision; raise it, do not build it unasked.
@@ -132,7 +132,7 @@ A read-only connector whose only job is to sync can live in the gateway alone, b
 
 - `connectors/connector-catalog.ts` (`CONNECTOR_SERVICE_IDS`, `CONNECTOR_SYNC_INTERVAL_MS`), `connectors/connector-secrets-manifest.ts`, `catalog/connector-catalog-meta.ts` (a `ConnectorCategory`), `connectors/connector-oauth-unsupported.ts` (without it the auth tests expect an OAuth profile), `sync/rate-limiter.ts` (`Provider`, `DEFAULT_QUOTAS`).
 - `platform/assemble-sync-registrations.ts`: `syncScheduler.register(createXSyncable())`. Do not add it to `gateway-syncable-ids.ts` (that list is local-only syncables with no vault keys).
-- Auth: a `PAT_CONNECTOR_AUTH_HANDLERS` entry. `ipc/connector-rpc-handlers/auth.ts` is baselined, so put the handler in its own file and use `auth-verify.ts` (`verifyBeforeStore`, `registerAndSucceed`). Add a `CREDENTIAL_PROBES` entry (`connectors/credential-probe.ts`) or `verifyBeforeStore` silently skips the probe and its egress row. Then the CLI applier (`packages/cli/src/commands/connector/auth-appliers*.ts`) and `TOKEN_CONNECTOR_AUTH_FLAGS` (`extensions/connector-requirements.ts`).
+- Auth: a `PAT_CONNECTOR_AUTH_HANDLERS` entry in `ipc/connector-rpc-handlers/auth.ts`. A connector that stores one token is one row there (`auth/token-only.ts` builds its handler); any other handler goes in its family's file under `ipc/connector-rpc-handlers/auth/` or in its own file, and uses `auth-verify.ts` (`verifyBeforeStore`, `registerAndSucceed`). Add a `CREDENTIAL_PROBES` entry (`connectors/credential-probe.ts`) or `verifyBeforeStore` silently skips the probe and its egress row. Then the CLI applier (`packages/cli/src/commands/connector/auth-appliers*.ts`) and `TOKEN_CONNECTOR_AUTH_FLAGS` (`extensions/connector-requirements.ts`).
 - A user-supplied base URL goes through `connectors/safe-base-url.ts` and every request through `fetchSameOriginOnly`; read secrets with `ctx.getSecret("<key>")`, never a quoted `"<id>.<key>"` literal (static rule D11).
 - A full-snapshot sync that deletes what disappeared needs a `REPLACE_ITEM_SET_TYPES` entry (`index/item-set-store.ts`) and must prune only after a complete, validated read.
 

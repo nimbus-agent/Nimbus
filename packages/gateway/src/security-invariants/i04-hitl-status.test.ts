@@ -21,7 +21,7 @@ describe("I4 — hitlStatus is consent-output-only in production paths", () => {
       "extension.install_complete records the executor-gated extension.install approval (approve hook)",
     ],
     [
-      "packages/gateway/src/ipc/federation-rpc.ts",
+      "packages/gateway/src/ipc/federation-rpc/purge.ts",
       "federation.purge records the consent-broker HITL decision in the same handler",
     ],
     ["packages/gateway/src/share/share-gate.ts", "share.publish ∈ HITL_REQUIRED (I27 origin)"],
@@ -76,8 +76,12 @@ describe("I4 — hitlStatus is consent-output-only in production paths", () => {
 describe("I4 — the fourth status is reserved (Phase 10 SA1)", () => {
   test("the gate, the audit sink and the ledger name exactly four statuses", async () => {
     const four = /"approved"\s*\|\s*"rejected"\s*\|\s*"not_required"\s*\|\s*"standing_approved"/;
-    expect(await read("packages/gateway/src/engine/executor.ts")).toMatch(
+    // The gate's type lives in the executor's split module; the facade re-exports it.
+    expect(await read("packages/gateway/src/engine/executor/gate-result.ts")).toMatch(
       new RegExp(`type HitlStatus = ${four.source}`),
+    );
+    expect(await read("packages/gateway/src/engine/executor.ts")).toMatch(
+      /import \{ gateResultOf, type HitlStatus \} from "\.\/executor\/gate-result\.ts";/,
     );
     expect(await read("packages/gateway/src/engine/types.ts")).toMatch(four);
     expect(await read("packages/gateway/src/egress/egress-record.ts")).toMatch(

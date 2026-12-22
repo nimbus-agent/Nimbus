@@ -289,3 +289,7 @@ export function jsonAt(text: string, keys: readonly string[]): unknown {
   }
   return at;
 }
+
+/** True when a JSON config already registers the `nimbus` server under `mcpServers`. */
+export const hasNimbusMcpServer = (before: string): boolean =>
+  jsonAt(before, ["mcpServers", "nimbus"]) !== undefined;

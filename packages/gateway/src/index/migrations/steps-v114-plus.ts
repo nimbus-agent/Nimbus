@@ -6,6 +6,8 @@ import {
   DEPS_WATCH_MARKER_V117_DESCRIPTION,
   DEPS_WATCH_MARKER_V117_SQL,
 } from "../deps-watch-marker-v117-sql.ts";
+import { GUARD_V119_DESCRIPTION, GUARD_V119_SQL } from "../guard-v119-sql.ts";
+import { ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL } from "../item-author-v120-sql.ts";
 import {
   SECURITY_FINDING_V116_DESCRIPTION,
   SECURITY_FINDING_V116_SQL,
@@ -14,7 +16,7 @@ import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session
 import { migrateIndexedV117ToV118 } from "./column-steps.ts";
 import { type IndexedSchemaStep, simpleStep } from "./step-helpers.ts";
 
-/** The declarative steps from V113 on. New steps are appended here, so `runner.ts` does not grow. */
+/** The declarative steps from V113 on. New steps are appended here. */
 export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(113, 114, AUDIT_DECISION_V114_DESCRIPTION, AUDIT_DECISION_V114_SQL),
   simpleStep(114, 115, SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL),
@@ -22,4 +24,6 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(116, 117, DEPS_WATCH_MARKER_V117_DESCRIPTION, DEPS_WATCH_MARKER_V117_SQL),
   // An added column: a probed step, not `simpleStep`, because SQLite has no ADD COLUMN IF NOT EXISTS.
   { fromVersion: 117, toVersion: 118, apply: migrateIndexedV117ToV118 },
+  simpleStep(118, 119, GUARD_V119_DESCRIPTION, GUARD_V119_SQL),
+  simpleStep(119, 120, ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL),
 ];

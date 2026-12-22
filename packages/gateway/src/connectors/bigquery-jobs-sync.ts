@@ -26,6 +26,14 @@ import { type BqCall, type BqDeps, type BqFail, runBqQuery } from "./_lib/bq-que
 import { type GcpAuth, gcloudPrintAccessToken, resolveGcpAuth } from "./_lib/gcp-auth.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import {
+  type FailedScans,
+  failedScanMember,
+  failedScansOf,
+  scansOfAccount,
+  storeScannedMonth,
+} from "./cost-scan.ts";
+import { idleCostSync, keepAccounts, unreadCostSync } from "./cost-sync-state.ts";
 import { failedScanOutcome, nextScanDay, scanDue } from "./gcp-billing-rescan.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -112,13 +120,12 @@ type MonthDeps = {
   readonly execProject: string;
   readonly nowMs: number;
   readonly today: string;
-  readonly failedScan: Record<string, Record<string, string>>;
+  readonly failedScan: FailedScans;
 };
 
 /** One project's month: the query, the mapped lines, the write; a failed scan is recorded for the back-off. */
 async function syncMonth(m: MonthDeps, project: string, month: string): Promise<CostMonthOutcome> {
-  const failed = m.failedScan[project] ?? {};
-  m.failedScan[project] = failed;
+  const failed = scansOfAccount(m.failedScan, project);
   const failedDay = own(failed, month);
   if (!scanDue(failedDay, month, m.today)) {
     return {
@@ -145,30 +152,9 @@ async function syncMonth(m: MonthDeps, project: string, month: string): Promise<
   if (q.kind !== "ok") return q.scanned === true ? scanned(q) : q;
   // Every BQ_JOBS_COLUMNS member was checked present and read as a string or null.
   const mapped = bigqueryJobsLines(q.rows as BqJobsRow[], project, month);
-  if (mapped.skipped > 0) {
-    return scanned({
-      kind: "month_gap",
-      reason: `${String(mapped.skipped)} ${mapped.skipped === 1 ? "row" : "rows"} of the ${month} jobs result could not be read; that month was not updated`,
-    });
-  }
-  try {
-    m.ctx.replaceCostLinesForMonth(
-      { provider: BIGQUERY_JOBS_PROVIDER, billingAccountId: project, month },
-      mapped.lines,
-    );
-  } catch (e) {
-    m.ctx.logger.warn(
-      {
-        serviceId: BIGQUERY_JOBS_SERVICE_ID,
-        month,
-        err: e instanceof Error ? e.message : String(e),
-      },
-      "bigquery_jobs sync: the lines were refused; retrying next run",
-    );
-    return { kind: "retry" };
-  }
-  delete failed[month];
-  return { kind: "ok", lines: mapped.lines.length, bytes: 0 };
+  const target = { provider: BIGQUERY_JOBS_PROVIDER, billingAccountId: project, month };
+  const w = { serviceId: BIGQUERY_JOBS_SERVICE_ID, logged: "message" as const };
+  return storeScannedMonth(m.ctx, w, target, mapped, "jobs result", failed, scanned);
 }
 
 export function createBigqueryJobsSyncable(options: BigqueryJobsSyncableOptions): Syncable {
@@ -180,40 +166,16 @@ export function createBigqueryJobsSyncable(options: BigqueryJobsSyncableOptions)
       const t0 = performance.now();
       const cfg = options.bigquery();
       // Not configured (or the cost config was refused): nothing is read and no gap is recorded.
-      if (cfg === null || cfg.projects.length === 0) {
-        const empty = { gaps: {}, synced: {}, pending: {} };
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, empty), 0);
-      }
+      if (cfg === null || cfg.projects.length === 0) return unreadCostSync(t0, PREFIX, cursor);
       const prev = decodeCostSyncCursor(PREFIX, cursor);
-      const keepFailed = (): Record<string, Record<string, string>> => {
-        const out: Record<string, Record<string, string>> = {};
-        for (const p of cfg.projects) {
-          const v = own(prev.failedScan ?? {}, p);
-          if (v !== undefined) out[p] = { ...v };
-        }
-        return out;
-      };
-      /** A cursor map kept only for the projects still listed (a removed project leaves nothing behind). */
-      const listed = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
-        const out: Record<string, T> = {};
-        for (const p of cfg.projects) {
-          const v = own(m, p);
-          if (v !== undefined) out[p] = v;
-        }
-        return out;
-      };
+      /** Every cursor map is kept only for the projects still listed. */
       const idle = (gaps: Record<string, string>): SyncResult =>
-        syncPassCursorSuccess(
-          t0,
-          0,
-          encodeCostSyncCursor(PREFIX, {
-            gaps: listed(gaps),
-            synced: listed(prev.synced),
-            pending: listed(prev.pending),
-            failedScan: keepFailed(),
-          }),
-          0,
-        );
+        idleCostSync(t0, PREFIX, {
+          gaps: keepAccounts(gaps, cfg.projects),
+          synced: keepAccounts(prev.synced, cfg.projects),
+          pending: keepAccounts(prev.pending, cfg.projects),
+          failedScan: failedScansOf(prev.failedScan, cfg.projects),
+        });
       const auth = resolveGcpAuth(
         await ctx.getSharedSecret("gcp", "credentials_json_path"),
         await ctx.getSharedSecret("gcp", "auth_source"),
@@ -239,20 +201,17 @@ export function createBigqueryJobsSyncable(options: BigqueryJobsSyncableOptions)
         execProject,
         nowMs,
         today: new Date(nowMs).toISOString().slice(0, 10),
-        failedScan: keepFailed(),
+        failedScan: failedScansOf(prev.failedScan, cfg.projects),
       };
       const run = await runCostAccounts(prev, cfg.projects, nowMs, (project, month) =>
         syncMonth(m, project, month),
-      );
-      const failedScan = Object.fromEntries(
-        Object.entries(m.failedScan).filter(([, months]) => Object.keys(months).length > 0),
       );
       return syncPassCursorSuccess(
         t0,
         run.bytes,
         encodeCostSyncCursor(PREFIX, {
           ...run.cursor,
-          ...(Object.keys(failedScan).length > 0 ? { failedScan } : {}),
+          ...failedScanMember(m.failedScan),
         }),
         run.lines,
       );

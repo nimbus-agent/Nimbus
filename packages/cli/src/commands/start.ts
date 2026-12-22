@@ -35,8 +35,17 @@ function resolveReadyWaitTimeoutMs(): number {
   return n;
 }
 
+/**
+ * The liveness probe's client: it sends no data request, so it declares no kind (M-7). A declaration would make
+ * `connect()` wait for the gateway's answer, and a gateway busy for longer than the probe's 2 s budget would
+ * read as unreachable.
+ */
+export function startProbeClient(socketPath: string): ProvingIpcClient {
+  return new ProvingIpcClient(socketPath, { clientKind: null });
+}
+
 function probeSocketReachable(socketPath: string, timeoutMs: number): Promise<boolean> {
-  return probeClientReachable(new ProvingIpcClient(socketPath), timeoutMs);
+  return probeClientReachable(startProbeClient(socketPath), timeoutMs);
 }
 
 export type ReadyWaitDeps = {

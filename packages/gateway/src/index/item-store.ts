@@ -7,6 +7,12 @@ import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
 import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
 import {
+  deleteGuardRowsForItems,
+  deleteItemGuardRows,
+  markGuardStaleAndRepair,
+  refreshItemFingerprints,
+} from "../guard/fingerprints.ts";
+import {
   deleteSecurityFindingsForItems,
   deleteSecurityFindingsForService,
   syncSecurityFindingFromItem,
@@ -212,6 +218,15 @@ export function upsertIndexedItem(
       `nimbus: [security-findings] sync failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
     );
   }
+  try {
+    refreshItemFingerprints(db, id, { ...row, body, bodyPreview: preview });
+  } catch (err) {
+    // A fingerprint failure must not fail indexing: mark the guard stale so its status says so and the boot rebuild runs.
+    process.stderr.write(
+      `nimbus: [guard] fingerprinting failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
+    );
+    markGuardStaleAndRepair(db);
+  }
 }
 
 export type BodyRow = Parameters<typeof upsertIndexedItem>[1];
@@ -348,6 +363,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
       deleteGraphEntitiesForItemKeys(db, [row.id]);
       deleteSecurityFindingsForItems(db, [row.id]);
       deleteDepsWatchMarkersForItems(db, [row.id]);
+      deleteItemGuardRows(db, row.id);
       // An upstream deletion of a tracked item is part of its history (Phase 10 IC1).
       recordItemDeleteHistory(db, row, nowMs);
     }
@@ -376,6 +392,10 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     }
     deleteSecurityFindingsForService(db, service);
     deleteDepsWatchMarkersForService(db, service);
+    deleteGuardRowsForItems(
+      db,
+      keys.map((k) => k.id),
+    );
     dbRun(db, "DELETE FROM item WHERE service = ?", [service]);
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);

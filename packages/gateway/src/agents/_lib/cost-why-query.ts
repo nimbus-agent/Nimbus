@@ -6,6 +6,7 @@
 // pull-request and owner types: the IPC layer calls this and passes the result beside the `CostWhy` that
 // `finops/cost-why.ts` computes. Read only: no write, no network, no model; bound parameters only (I9).
 // Nothing is guessed from names: a deploy is listed only for a configured service, by its `nimbus_service_id`.
+
 import type { Database } from "bun:sqlite";
 import { bindingClauses } from "../../flags/flag-bindings.ts";
 import {
@@ -15,6 +16,7 @@ import {
   type ServiceConfig,
 } from "../../metrics/dora-config.ts";
 import { findServiceEntity, ownersOf } from "../../ownership/ownership-store.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
 
 const DAY_MS = 86_400_000;
 export const COST_WHY_MAX_DEPLOYS = 10;
@@ -102,18 +104,6 @@ type PrRow = {
   display_name: string | null;
 };
 
-function metaRecord(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 const int = (v: unknown): number | null =>
   typeof v === "number" && Number.isInteger(v) ? v : null;
@@ -143,7 +133,7 @@ function selectPr(db: Database, sha: string, prServices: readonly string[]): Cos
     )
     .get(...prServices, sha) as PrRow | null;
   if (row === null) return null;
-  const meta = metaRecord(row.metadata);
+  const meta = parseJsonObject(row.metadata) ?? {};
   const fallback = splitExternalId(row.external_id);
   // lane-census: scope=pr
   return {
@@ -232,7 +222,7 @@ function flagContext(
   const rows = selectFlags(db, cfg.featureFlags, input.fromMs, input.toMs);
   const max = input.maxFlags ?? COST_WHY_MAX_FLAGS;
   const flags = rows.slice(0, max).map((r) => {
-    const meta = metaRecord(r.metadata);
+    const meta = parseJsonObject(r.metadata) ?? {};
     // lane-census: scope=feature_flag service=launchdarkly,unleash,split,flagsmith
     const envs = Array.isArray(meta["environments"])
       ? meta["environments"].filter((e): e is string => typeof e === "string")

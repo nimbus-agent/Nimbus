@@ -31,7 +31,7 @@ export interface OAuthClientConfig {
 /**
  * Resolves a provider's OAuth client config.
  *
- * Production uses the `Config`-backed resolver in `auth.ts`. Tests inject one so the
+ * Production uses the `Config`-backed resolver in `auth/oauth.ts`. Tests inject one so the
  * fail-closed guards can be proven directly, instead of depending on `Config`'s
  * module-load env snapshot — which is only blankable by the FIRST test file in a
  * process to import `config.ts`, and therefore silently stops working in a combined
@@ -61,7 +61,7 @@ export type ConnectorRpcHandlerContext = {
    */
   resolveOAuthClientConfig?: OAuthClientConfigResolver;
   /**
-   * Test seam. Omitted in production, where `auth.ts` falls back to the real
+   * Test seam. Omitted in production, where `auth-verify.ts` falls back to the real
    * `runCredentialProbe`. Injected rather than `mock.module`-ed: `mock.module`
    * is process-global and contaminates the combined Linux CI run.
    */
@@ -70,7 +70,7 @@ export type ConnectorRpcHandlerContext = {
     creds: Record<string, string>,
   ) => Promise<ProbeVerdict | null>;
   /**
-   * Test seam. Omitted in production, where `auth.ts` appends one `sync`-class egress row
+   * Test seam. Omitted in production, where `auth-verify.ts` appends one `sync`-class egress row
    * (`method: "connector.credentialProbe"`) through `recordSyncEgress` on the index's database
    * before any probe request (I29). Injected only to prove the fail-closed arm.
    */

@@ -1,4 +1,5 @@
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
+import { basicAuthHeader } from "./basic-auth.ts";
 
 export { asRecord, stringField } from "./unknown-record.ts";
 
@@ -10,8 +11,4 @@ export function normalizeAtlassianSiteBaseUrl(raw: string): string {
   return t.startsWith("http") ? t : `https://${t}`;
 }
 
-export function basicAuthHeader(email: string, token: string): string {
-  const cred = `${email}:${token}`;
-  const b64 = Buffer.from(cred, "utf8").toString("base64");
-  return `Basic ${b64}`;
-}
+export { basicAuthHeader };

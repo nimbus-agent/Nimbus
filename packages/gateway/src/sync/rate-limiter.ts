@@ -320,7 +320,8 @@ export class ProviderRateLimiter {
     return s;
   }
 
-  async acquire(provider: Provider, tokens = 1): Promise<void> {
+  /** The bucket a request for `tokens` may be served from; an impossible request throws. */
+  private stateForRequest(provider: Provider, tokens: number): BucketState {
     if (!Number.isInteger(tokens) || tokens < 1) {
       throw new Error("acquire tokens must be a positive integer");
     }
@@ -328,6 +329,11 @@ export class ProviderRateLimiter {
     if (tokens > state.quota.burstSize) {
       throw new Error("acquire exceeds provider burstSize");
     }
+    return state;
+  }
+
+  async acquire(provider: Provider, tokens = 1): Promise<void> {
+    this.stateForRequest(provider, tokens);
     await this.mutexFor(provider).runExclusive(async () => {
       await this.acquireUnderLock(provider, tokens);
     });
@@ -350,13 +356,7 @@ export class ProviderRateLimiter {
    * behind them.
    */
   async tryAcquire(provider: Provider, tokens = 1): Promise<boolean> {
-    if (!Number.isInteger(tokens) || tokens < 1) {
-      throw new Error("acquire tokens must be a positive integer");
-    }
-    const state = this.stateFor(provider);
-    if (tokens > state.quota.burstSize) {
-      throw new Error("acquire exceeds provider burstSize");
-    }
+    const state = this.stateForRequest(provider, tokens);
     return this.mutexFor(provider).runExclusive(() => {
       const now = this.nowFn();
       if (now < state.penaltyUntilMs) {

@@ -108,6 +108,7 @@ import { freshenTrustFeed } from "../extensions/trust/trust-freshen.ts";
 import { verifyExtensionsBestEffort } from "../extensions/verify-extensions.ts";
 import { checkFleetJob } from "../fleet/fleet-job-check.ts";
 import { createGlossaryLlm } from "../glossary/glossary-llm-adapter.ts";
+import { bootGuard } from "../guard/guard-boot.ts";
 import type { IacDriftRunner } from "../iac-drift/drift-runner.ts";
 import type { buildIdentityBoot } from "../identity/identity-boot.ts";
 import { startIncidentRetention } from "../incident/incident-retention.ts";
@@ -124,7 +125,6 @@ import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
 import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
 import { newCaptureId } from "../mcp-sink/capture-id.ts";
 import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
-import { proposalsWaitingToast } from "../mcp-sink/capture-toast.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { createPackLayerStore, packSkipLogLines } from "../packs/pack-layer-store.ts";
 import { ensureAnchorKeypair } from "../policy/anchor-keypair.ts";
@@ -189,6 +189,7 @@ import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
+import { captureQueueHooks } from "./assemble/approvals-changed-wiring.ts";
 import {
   appendBootMarkerOrWarn,
   assignIfPresent,
@@ -246,6 +247,7 @@ import {
   bootPolicyGateWithConnectorAllowlist,
 } from "./assemble/policy-identity-boot.ts";
 import { createSchedulerWithMesh } from "./assemble/scheduler-mesh.ts";
+import { bindShareConsentSend, shareApprovalDeps } from "./assemble/share-consent-wiring.ts";
 import { buildStatusReaders } from "./assemble/status-readers.ts";
 import { createStubAutostart, createUnimplementedNotifications } from "./assemble/stubs.ts";
 import { buildTeamCredentialContexts } from "./assemble/team-credentials.ts";
@@ -307,34 +309,32 @@ export async function assemblePlatformServices(
   // Pin the profile BEFORE the first config read: every `…FromConfigDir` loader below goes
   // through this reader, so the profile cannot change under a running gateway. An invalid
   // profile name (env or marker) throws `InvalidProfileNameError` and stops boot.
-  // ONE store: the layered reader reads through it and `pack.*` writes through it, so a pack write
-  // bumps the running reader (its `onChange`).
+  // ONE store: the layered reader reads and `pack.*` writes through it (a pack write bumps the reader).
   const packLayerStore = createPackLayerStore({ configDir: paths.configDir });
   const layeredConfig = initLayeredConfig(paths.configDir, {
     packs: packLayerStore,
   });
   const bootPolicy = bootPolicyFor(paths);
-  // Built before `db` so a boot-marker append failure (below) has somewhere to log a warning.
+  // Built before `db` so a boot-marker append failure has somewhere to log.
   const syncLogger: Logger = createGatewayPinoLogger(paths.logDir);
   syncLogger.info(
     `config: profile "${layeredConfig.profile.name}" (from ${layeredConfig.profile.source})`,
   );
-  // A skipped pack is never fatal, but it is reported: here, in `diag.snapshot`, and in `nimbus config explain`.
+  // A skipped pack is never fatal; it is reported here, in `diag.snapshot` and `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
   const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
-  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes the
-  // helper via `--check-caps` (creating, then deleting, a throwaway `nimbus-ext-probe-<pid>-<tick>`
-  // AppContainer profile) BEFORE `reapAppContainersAtBoot` below. If that probe's delete fails, the
-  // reaper right after on this same boot cleans the profile up, not a later restart.
+  // Load-bearing on Windows: this constructs the runner, which probes the helper via `--check-caps`
+  // (a throwaway AppContainer profile) BEFORE `reapAppContainersAtBoot` below; if the probe's delete
+  // fails, that reaper cleans the profile up on this same boot.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
-  // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
-  // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
-  // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
+  // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
+  const guardSalt = await bootGuard(db, vault, paths.configDir, sidecarStops, syncLogger);
+  // I29: record what THIS binary observes before any egress (no covering marker: `proveWindow`
+  // says `indeterminate`, not a false zero). Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
-  // OAuth migration first (a token it restores is never parked), then macOS Vault recovery, before
-  // the LLM registry and policy anchor reads. A locked keychain still fails the migration fast.
+  // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
   await migrateToPerServiceOAuthKeys(vault);
   await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
@@ -510,6 +510,7 @@ export async function assemblePlatformServices(
     isServiceConfigured,
     now: () => Date.now(),
   });
+  const queueHooks = captureQueueHooks((t, b) => void showIgnoringFailure(notifications, t, b));
   const captureGate: CaptureGateDeps = {
     db,
     store: captureStore,
@@ -518,11 +519,7 @@ export async function assemblePlatformServices(
     refusals: new CaptureRefusalCounter(),
     newId: newCaptureId,
     now: () => Date.now(),
-    // Agent door AD2: a count-only toast (a number and fixed text, never a request-derived string).
-    onActionProposed: (pending) => {
-      const t = proposalsWaitingToast(pending);
-      void showIgnoringFailure(notifications, t.title, t.body);
-    },
+    ...queueHooks.hooks,
     classifyAction: agentDoor.verdict,
     isServiceConfigured,
     listProposableActionTypes: agentDoor.acceptedTypes,
@@ -1258,7 +1255,9 @@ export async function assemblePlatformServices(
     gateDepsFor: cuGateDepsFor,
   };
   // A connection that goes away settles its own computer-use prompts as denials at once (OR-MCU-2).
+  const shareApproval = shareApprovalDeps(shareConsent, OWNER_PROMPT_TIMEOUT_MS);
   ipcOpts.onClientDisconnected = (clientId) => {
+    shareApproval.onClientDisconnected(clientId); // I27: and its share requests too
     cuEnvelopeConsent.onClientDisconnect(clientId);
     cuActionConsent.onClientDisconnect(clientId);
   };
@@ -1331,13 +1330,9 @@ export async function assemblePlatformServices(
       }));
       return { turns, toolCalls };
     },
-    requestApproval: (sessionId, kind, sink, preview, redactionSet) =>
-      shareConsent.request(
-        { sessionId, kind, preview, redactionSet, sink },
-        OWNER_PROMPT_TIMEOUT_MS,
-      ),
+    requestApproval: shareApproval.requestApproval,
     recordAudit: (entry) => appendAuditEntry(db, entry),
-    respondApproval: (requestId, approved) => shareConsent.respond(requestId, approved),
+    respondApproval: shareApproval.respondApproval,
     httpSink: shareHttpSink,
     // Slice 8c replay: the live connector tool map. share.replay re-runs only read-only-classified
     // tools (read-tool-registry) against it; an uninstalled connector → missing-connector.
@@ -1804,12 +1799,13 @@ export async function assemblePlatformServices(
   }
 
   const ipc = createIpcServer(ipcOpts);
+  queueHooks.bindIpc(ipc);
 
-  // I27 (Slice 8): the share-publish approval prompt reaches the local owner via the broadcast
-  // channel; they answer with `nimbus share approve <id>` → share.approvalRespond. UNCONDITIONAL
-  // (NOT federation-gated) — sharing to a file/http sink works with federation disabled; a missing
-  // binding would leave the broker's broadcast a no-op → every approval times out → silent deny.
-  shareConsent.setBroadcast((method, params) => ipc.broadcast(method, asBroadcastParams(params)));
+  // I27 (Slice 8): the share-publish approval prompt reaches the connection that raised it (a forward:
+  // `cli` connections); they answer through share.approvalRespond. UNCONDITIONAL (NOT federation-gated)
+  // — sharing to a file/http sink works with federation disabled; a missing binding would leave every
+  // approval unseen → it times out → silent deny.
+  bindShareConsentSend(shareConsent, ipc);
 
   // I33 (S2 slice 1): the code-execution approval prompt reaches the local owner via the same
   // broadcast channel; they answer through exec.approvalRespond. UNCONDITIONAL for the same reason
@@ -1901,6 +1897,7 @@ export async function assemblePlatformServices(
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
     disposeSidecars: () => runSidecarStops(sidecarStops),
+    guardSalt,
   };
   // The members only some installs have — OMITTED when absent, never set to `undefined`
   // (`exactOptionalPropertyTypes`).

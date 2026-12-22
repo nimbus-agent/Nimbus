@@ -20,6 +20,8 @@ const OWNERS_GAP: GapNote = {
 
 /** The counts and facts the gaps are decided from (all already read by the build). */
 export type PrereviewGapFacts = {
+  /** The brief is about a local branch (`prreview.run { draft }`), not an indexed pull request. */
+  readonly draft: boolean;
   readonly service: string;
   readonly coverage: { readonly truncated: number; readonly api_file_count: number } | null;
   readonly filesStored: number;
@@ -34,8 +36,14 @@ export type PrereviewGapFacts = {
   readonly minCohort: number;
 };
 
+const DRAFT_GAP: GapNote = {
+  category: "missing_entity_type",
+  detail:
+    "This brief is about your local branch, which is not yet an indexed pull request: its file list, and its line counts when given, come from your editor's checkout rather than the forge.",
+};
+
 export function prereviewGaps(f: PrereviewGapFacts): GapNote[] {
-  return [ALWAYS_GAP, ...sourceGaps(f), ...capGaps(f), OWNERS_GAP];
+  return [ALWAYS_GAP, ...(f.draft ? [DRAFT_GAP] : []), ...sourceGaps(f), ...capGaps(f), OWNERS_GAP];
 }
 
 /** What the forge and the index could not supply. */
@@ -100,7 +108,7 @@ function capGaps(f: PrereviewGapFacts): GapNote[] {
   if (f.service === "github" && !f.hasSize) {
     gaps.push({
       category: "missing_entity_type",
-      detail: `No size comparison: it needs this pull request's line counts and at least ${String(f.minCohort)} comparable merged pull requests with theirs.`,
+      detail: `No size comparison: it needs ${f.draft ? "your branch's" : "this pull request's"} line counts and at least ${String(f.minCohort)} comparable merged pull requests with theirs.`,
     });
   }
   return gaps;

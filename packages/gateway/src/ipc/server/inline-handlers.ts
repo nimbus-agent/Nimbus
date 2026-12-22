@@ -12,19 +12,23 @@ import { getAgentLimits } from "../../engine/agent-limits.ts";
 import { agentRequestContext } from "../../engine/agent-request-context.ts";
 import { ComputerUseTurnError } from "../../engine/computer-use-turn-error.ts";
 import { GatewayAgentUnavailableError } from "../../engine/gateway-agent-error.ts";
+import type { MaskedChunkStream } from "../../guard/masked-chunks.ts";
 import { driftHintsFromIndex } from "../../index/drift-hints.ts";
+import { isOwnerReadKind } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeContext } from "../agent-invoke.ts";
 import { type AgentInvokeContextLike, createAskStreamHandler } from "../engine-ask-stream.ts";
 import type { ClientSession } from "../session.ts";
 import { assertStreamIdHasNoNulByte, workflowRegistryKey } from "../workflow-cancel.ts";
 import type { WorkflowRunContext } from "../workflow-invoke.ts";
 import {
+  agentChunkStream,
   agentInvokeRequestStore,
   buildAgentInvokePayload,
   parseAgentInvokeParams,
   parseOptionalString,
+  parseWorkflowRunParamsOverride,
+  refuseSuppliedOrigin,
   requestStoreFor,
-  sendAgentChunkIfStreaming,
 } from "./agent-invoke-params.ts";
 import type { ClientKind } from "./client-kind.ts";
 import type { ServerCtx } from "./context.ts";
@@ -131,31 +135,25 @@ export async function dispatchAgentInvoke(
       stream: req.stream,
     };
   }
+  // I67 ruling F-1: held chunks are sent before the reply.
+  const chunks = agentChunkStream(session, req.stream, req.streamId, ownerOf(ctx, clientId));
   try {
     return await agentRequestContext.run(agentInvokeRequestStore(req, clientKind), async () =>
-      handler(buildAgentInvokePayload(req, clientId, session, offers)),
+      handler(buildAgentInvokePayload(req, clientId, session, offers, chunks)),
     );
   } catch (e) {
     if (e instanceof GatewayAgentUnavailableError || e instanceof ComputerUseTurnError) {
       throw new RpcMethodError(-32000, e.message);
     }
     throw e;
+  } finally {
+    chunks.end();
   }
 }
 
-function parseWorkflowRunParamsOverride(
-  rec: Record<string, unknown> | undefined,
-): Readonly<Record<string, Record<string, unknown>>> | undefined {
-  const raw = rec?.["paramsOverride"];
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== "object" || Array.isArray(raw)) {
-    throw new RpcMethodError(
-      -32602,
-      "workflow.run: paramsOverride must be an object keyed by step label",
-    );
-  }
-  return raw as Readonly<Record<string, Record<string, unknown>>>;
-}
+/** Whether the connection is the owner's now (its kind is read at each call). */
+const ownerOf = (ctx: ServerCtx, clientId: string) => (): boolean =>
+  isOwnerReadKind(ctx.getClientKind(clientId));
 
 /**
  * How a `workflow.run` started, derived from the client kind the CONNECTION declared (`cli` /
@@ -166,19 +164,6 @@ export function workflowTriggerOf(kind: ClientKind): WorkflowRunContext["trigger
   if (kind === "cli") return "owner_cli";
   if (kind === "ui") return "owner_ui";
   return undefined;
-}
-
-/** A `trigger` or `provenance` key in the params would be a caller naming its own origin. */
-function refuseSuppliedOrigin(rec: Record<string, unknown> | undefined): void {
-  if (rec === undefined) return;
-  for (const key of ["trigger", "provenance"]) {
-    if (Object.hasOwn(rec, key)) {
-      throw new RpcMethodError(
-        -32602,
-        `workflow.run: ${key} is derived by the gateway and may not be sent`,
-      );
-    }
-  }
 }
 
 /**
@@ -216,7 +201,13 @@ function buildWorkflowRunContext(
   params: unknown,
   signal: AbortSignal,
   kind: ClientKind,
-): { ctx: WorkflowRunContext; sessionId: string | undefined; streamId: string | undefined } {
+  isOwner: () => boolean,
+): {
+  ctx: WorkflowRunContext;
+  sessionId: string | undefined;
+  streamId: string | undefined;
+  chunks: MaskedChunkStream;
+} {
   const rec = asRecord(params);
   refuseSuppliedOrigin(rec);
   const workflowName = requireNonEmptyRpcString(rec, "name");
@@ -231,6 +222,7 @@ function buildWorkflowRunContext(
     assertStreamIdHasNoNulByte(streamId, "workflow.run");
   }
 
+  const chunks = agentChunkStream(session, stream, streamId, isOwner);
   const ctx: WorkflowRunContext = {
     clientId,
     workflowName,
@@ -238,7 +230,7 @@ function buildWorkflowRunContext(
     dryRun,
     stream,
     sendChunk: (text: string) => {
-      sendAgentChunkIfStreaming(session, stream, text, streamId);
+      chunks.push(text);
     },
     signal,
   };
@@ -248,7 +240,7 @@ function buildWorkflowRunContext(
   if (streamId !== undefined) ctx.streamId = streamId;
   const trigger = workflowTriggerOf(kind);
   if (trigger !== undefined) ctx.trigger = trigger;
-  return { ctx, sessionId, streamId };
+  return { ctx, sessionId, streamId, chunks };
 }
 
 /** The refusals of `workflow.resume`, as RPC errors a client can match on `data.code`. */
@@ -311,19 +303,24 @@ export async function dispatchWorkflowResumeRpc(
         return { runId, status: "abandoned" };
       }
       const prepared = prepareResume(db, runId);
-      const { ctx: workflowCtx } = buildWorkflowRunContext(
+      const { ctx: workflowCtx, chunks } = buildWorkflowRunContext(
         clientId,
         session,
         { name: prepared.workflowName },
         new AbortController().signal,
         kind,
+        ownerOf(ctx, clientId),
       );
       workflowCtx.resume = {
         runId,
         blockedStep: prepared.blockedStep,
         expectedSha256: prepared.expectedSha256,
       };
-      return handler(workflowCtx);
+      try {
+        return await handler(workflowCtx);
+      } finally {
+        chunks.end();
+      }
     });
     if (locked === undefined) {
       throw resumeError(
@@ -360,7 +357,15 @@ export async function dispatchWorkflowRunRpc(
     ctx: workflowCtx,
     sessionId,
     streamId,
-  } = buildWorkflowRunContext(clientId, session, params, ac.signal, ctx.getClientKind(clientId));
+    chunks,
+  } = buildWorkflowRunContext(
+    clientId,
+    session,
+    params,
+    ac.signal,
+    ctx.getClientKind(clientId),
+    ownerOf(ctx, clientId),
+  );
   refuseNonRunOverrides(ctx, workflowCtx.workflowName, workflowCtx.paramsOverride);
 
   // The id is supplied by the CLIENT: workflow.run resolves only when the run
@@ -387,6 +392,7 @@ export async function dispatchWorkflowRunRpc(
     }
     throw e;
   } finally {
+    chunks.end();
     if (registryKey !== undefined) {
       // Compare-and-delete: if this streamId was cancelled and reused while
       // this run was winding down, a plain unregister here would evict the
@@ -469,6 +475,7 @@ export function dispatchEngineAskStream(
     sessionWriteNotification: (n) => session.writeNotification(n),
     runWithRequestContext: (rc, fn) =>
       agentRequestContext.run(requestStoreFor(rc.sessionId, clientKind), fn),
+    isOwnerConnection: ownerOf(ctx, clientId),
     agentInvokeHandler: async (innerCtx: AgentInvokeContextLike) => {
       const payload: AgentInvokeContext = {
         clientId: innerCtx.clientId,

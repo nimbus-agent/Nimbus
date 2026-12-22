@@ -383,7 +383,7 @@ describe("runWorkflowFromFileWithClient — edge-case branches", () => {
     const file = join(tmpDir, "wf.json");
     writeFileSync(file, JSON.stringify({ name: "empty-agent", steps: [{ kind: "noop" }] }));
     const ipc = createDeclaringMockIpcClient([{ ok: true }, { runId: 203 }]);
-    // agent="" is the guard inside buildWorkflowRunPayload: agent !== undefined && agent !== ""
+    // agent="" is the guard inside workflowRunPayload: agent !== undefined && agent !== ""
     await runWorkflowFromFileWithClient(ipc.client, file, {
       dryRun: false,
       noTtv: false,

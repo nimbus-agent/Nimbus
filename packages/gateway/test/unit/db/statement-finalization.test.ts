@@ -115,7 +115,7 @@ describe("db.prepare() call sites are balanced by finalize() (#969)", () => {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         walkTs(full, acc);
-      } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
+      } else if (entry.name.endsWith(".ts") && !/\.(?:test|test-helpers)\.ts$/.test(entry.name)) {
         acc.push(full);
       }
     }

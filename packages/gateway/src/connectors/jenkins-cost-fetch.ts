@@ -12,8 +12,9 @@
 // documented shape retries (a body that is not a report must never clear a stored month).
 import type { SyncContext } from "../sync/types.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
+import { costVendorRequest } from "./cost-vendor-request.ts";
 import { JENKINS_JOBS_API_TREE, type JenkinsApiJobNode } from "./jenkins-api-jobs.ts";
-import { type fetchSameOriginOnly, RedirectRefusedError } from "./same-origin-fetch.ts";
+import type { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export type JenkinsFetch = typeof fetchSameOriginOnly;
 
@@ -68,30 +69,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 async function request(c: JenkinsConn, url: string, host: string): Promise<Reply> {
-  await c.ctx.rateLimiter.acquire("jenkins");
-  let res: Response;
-  try {
-    res = await c.fetchFn(url, { headers: { Authorization: c.auth, Accept: "application/json" } });
-  } catch (e) {
-    // A redirect off the configured origin is refused before the credential is sent there: a stated gap.
-    if (e instanceof RedirectRefusedError)
-      return { kind: "gap", reason: JENKINS_COST_GAPS.redirect(host) };
-    throw e;
-  }
-  const text = await res.text();
-  if (res.status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    c.ctx.rateLimiter.penalise("jenkins", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
-    return { kind: "limited" };
-  }
-  if (res.status === 401 || res.status === 403) return { kind: "denied" };
-  if (res.status === 404) return { kind: "not_found" };
-  if (!res.ok) return { kind: "retry" };
-  try {
-    return { kind: "body", body: JSON.parse(text) as unknown };
-  } catch {
-    return { kind: "retry" };
-  }
+  const reply = await costVendorRequest(c.ctx, "jenkins", () =>
+    c.fetchFn(url, { headers: { Authorization: c.auth, Accept: "application/json" } }),
+  );
+  if (reply.kind === "body" || reply.kind === "limited") return reply;
+  if (reply.kind === "redirected") return { kind: "gap", reason: JENKINS_COST_GAPS.redirect(host) };
+  if (reply.kind === "unreadable") return { kind: "retry" };
+  if (reply.status === 401 || reply.status === 403) return { kind: "denied" };
+  return reply.status === 404 ? { kind: "not_found" } : { kind: "retry" };
 }
 
 export interface JenkinsJob {

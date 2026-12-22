@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from "react-router";
 import { createIpcClient } from "../../ipc/client";
 import { type PackRow, packRows } from "../../onboarding/role-choices";
 import { useNimbusStore } from "../../store";
-import { buttonStyle, plainError, StepLabel } from "./onboarding-ui";
+import { buttonStyle, plainError, StepFooter, StepLabel } from "./onboarding-ui";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -102,14 +102,7 @@ export function Pack(): ReactNode {
           {error}
         </p>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 32, gap: 8 }}>
-        <button
-          type="button"
-          onClick={() => navigate("/onboarding/role")}
-          style={buttonStyle("outline")}
-        >
-          ← Back
-        </button>
+      <StepFooter onBack={() => navigate("/onboarding/role")}>
         <button type="button" onClick={skip} style={buttonStyle("ghost")}>
           Continue without the pack
         </button>
@@ -121,7 +114,7 @@ export function Pack(): ReactNode {
         >
           Continue →
         </button>
-      </div>
+      </StepFooter>
     </div>
   );
 }

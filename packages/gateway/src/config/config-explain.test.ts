@@ -422,14 +422,18 @@ describe("section fallbacks", () => {
   });
 
   test("SECTION_LOADERS has a key for every section id a loader records a fallback under", () => {
+    // Recursive: a split loader (`nimbus-toml/`, `fleet-toml/`) keeps its modules one folder down.
+    const entries = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
+      .map((f) => f.replaceAll("\\", "/"))
+      .filter((f) => f.endsWith(".ts") && !/\.(?:test|test-helpers)\.ts$/.test(f));
+    for (const folder of ["nimbus-toml/", "fleet-toml/"]) {
+      expect(
+        entries.some((f) => f.startsWith(folder)),
+        folder,
+      ).toBe(true);
+    }
     const sources = [
-      ...readdirSync(import.meta.dir)
-        .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-        .map((f) => join(import.meta.dir, f)),
-      // The per-section loaders of `nimbus-toml.ts` live one folder down.
-      ...readdirSync(join(import.meta.dir, "nimbus-toml"))
-        .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-        .map((f) => join(import.meta.dir, "nimbus-toml", f)),
+      ...entries.map((f) => join(import.meta.dir, f)),
       join(import.meta.dir, "..", "multimodal", "multimodal-config.ts"),
     ];
     const idRes = [

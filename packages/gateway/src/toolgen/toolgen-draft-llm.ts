@@ -65,7 +65,7 @@ export function createToolgenDraftRouteProbe(
  * `selectProvider` with no `preferLocal` override at all, so the router falls back to the owner's
  * own configured `[llm] prefer_local` preference (`llm/router.ts`'s `selectRoute`/`selectProvider`
  * doc: an omitted `preferLocal` "defaults to `config.preferLocal`"). Passing `preferLocal: false`
- * here would be wrong: `byPreference` (`llm/router.ts:84-87`) orders remote candidates AHEAD of
+ * here would be wrong: `byPreference` (`llm/router/route-order.ts`) orders remote candidates AHEAD of
  * local ones on `false`, which would send an owner's description and indexed endpoint paths to a
  * vendor even with `[llm] prefer_local = true` and a perfectly capable local model registered —
  * exactly the silent override a `allow-remote` GRANT must not cause. This mirrors the fleet's

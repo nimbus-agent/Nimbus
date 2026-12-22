@@ -4,7 +4,7 @@
 // its PREPARE tool (`github_commit_prepare`, `gitlab_commit_prepare`, connectors 0.8) read, injected
 // as `expectedHeadSha` by the gateway; the caller can never supply it. The prepare reply also carries
 // each file's current text, which the prepare step turns into the unified diff the owner approves
-// (`diff.ts`). Imported BY `vcs-ci.ts`; imports nothing from the row table or the executor.
+// (`diff.ts`). Imported BY `vcs-ci/`; imports nothing from the row table or the executor.
 //
 // What the connectors reply (read from the installed 0.8.0 source, `connectors/{github,gitlab}/src/
 // tools.ts`):
@@ -22,14 +22,8 @@ import {
   GITLAB_COMMIT_KEYS,
 } from "./commit-limits.ts";
 import type { DiffInputFile } from "./diff.ts";
+import { isPlainObject } from "./plain-object.ts";
 import type { BeforeStateField, BoundField, BoundWrite, PrepareRead } from "./types.ts";
-
-/** A plain object. Local: `preview.ts` imports the row table, which imports this module. */
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 

@@ -1,21 +1,19 @@
-import { Box, Text, useStdout } from "ink";
+import { Box, Text } from "ink";
 import React from "react";
 
-import { ConnectorHealth } from "./ConnectorHealth.tsx";
 import {
   CANCEL_HINT_DURATION_MS,
   DOUBLE_CTRL_C_WINDOW_MS,
   MIN_HEIGHT_THRESHOLD,
-  NARROW_LAYOUT_COLUMN_THRESHOLD,
-  RECONNECT_BACKOFF_MS,
 } from "./constants.ts";
 import { useIpc } from "./ipc-context.ts";
+import { Panes } from "./Panes.tsx";
 import { QueryInput } from "./QueryInput.tsx";
-import { ResultStream, type ResultStreamEntry } from "./ResultStream.tsx";
-import { SubTaskPane } from "./SubTaskPane.tsx";
-import type { HitlRequest } from "./state.ts";
+import type { ResultStreamEntry } from "./ResultStream.tsx";
 import { initialTuiState, tuiReducer } from "./state.ts";
-import { WatcherPane } from "./WatcherPane.tsx";
+import { useGatewayEvents } from "./use-gateway-events.ts";
+import { useReconnect } from "./use-reconnect.ts";
+import { useTerminalSize } from "./use-terminal-size.ts";
 
 interface Props {
   readonly historyPath: string;
@@ -30,50 +28,6 @@ function formatHitlOutcome(approved: number, rejected: number): string {
     return "✗ rejected all";
   }
   return `✓ approved ${String(approved)}, ✗ rejected ${String(rejected)}`;
-}
-
-function isStreamTokenPayload(p: unknown): p is { streamId: string; text: string } {
-  if (typeof p !== "object" || p === null) {
-    return false;
-  }
-  const v = p as Record<string, unknown>;
-  return typeof v["streamId"] === "string" && typeof v["text"] === "string";
-}
-
-function isStreamDonePayload(p: unknown): p is { streamId: string } {
-  if (typeof p !== "object" || p === null) {
-    return false;
-  }
-  const v = p as Record<string, unknown>;
-  return typeof v["streamId"] === "string";
-}
-
-function isStreamErrorPayload(p: unknown): p is { streamId: string; error: string } {
-  if (typeof p !== "object" || p === null) {
-    return false;
-  }
-  const v = p as Record<string, unknown>;
-  return typeof v["streamId"] === "string" && typeof v["error"] === "string";
-}
-
-function isHitlBatchPayload(p: unknown): p is { batchId: string; requests: HitlRequest[] } {
-  if (typeof p !== "object" || p === null) {
-    return false;
-  }
-  const v = p as Record<string, unknown>;
-  if (typeof v["batchId"] !== "string") {
-    return false;
-  }
-  if (!Array.isArray(v["requests"])) {
-    return false;
-  }
-  return v["requests"].every((r) => {
-    if (typeof r !== "object" || r === null) {
-      return false;
-    }
-    const rr = r as Record<string, unknown>;
-    return typeof rr["actionId"] === "string" && typeof rr["action"] === "string";
-  });
 }
 
 function formatHitlBanner(batch: NonNullable<ReturnType<typeof tuiReducer>["hitlBatch"]>): string {
@@ -94,49 +48,15 @@ function formatHitlBanner(batch: NonNullable<ReturnType<typeof tuiReducer>["hitl
   );
 }
 
-/**
- * Ink 8 types `useStdout().stdout` as a bare `NodeJS.WritableStream`; `columns` and `rows` exist
- * only on a TTY, so they are read through an optional view and fall back to the old 120x40.
- */
-function terminalSizeOf(stdout: NodeJS.WritableStream): { columns: number; rows: number } {
-  const tty = stdout as { columns?: number; rows?: number };
-  return { columns: tty.columns ?? 120, rows: tty.rows ?? 40 };
-}
-
 export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const { client, logger } = useIpc();
   const [state, dispatch] = React.useReducer(tuiReducer, initialTuiState);
   const [entries, setEntries] = React.useState<ResultStreamEntry[]>([]);
   const [clearKey, setClearKey] = React.useState(0);
-  const { stdout } = useStdout();
-  const [cols, setCols] = React.useState(terminalSizeOf(stdout).columns);
-  const [rows, setRows] = React.useState(terminalSizeOf(stdout).rows);
   const [showCancelHint, setShowCancelHint] = React.useState(false);
   const lastCtrlCRef = React.useRef<number>(0);
-  const reconnectAttemptRef = React.useRef(0);
 
-  React.useEffect(() => {
-    client.onNotification("engine.streamToken", (p) => {
-      if (isStreamTokenPayload(p)) {
-        dispatch({ type: "stream-token", streamId: p.streamId, text: p.text });
-      }
-    });
-    client.onNotification("engine.streamDone", (p) => {
-      if (isStreamDonePayload(p)) {
-        dispatch({ type: "stream-done", streamId: p.streamId });
-      }
-    });
-    client.onNotification("engine.streamError", (p) => {
-      if (isStreamErrorPayload(p)) {
-        dispatch({ type: "stream-error", streamId: p.streamId, error: p.error });
-      }
-    });
-    client.onNotification("agent.hitlBatch", (p) => {
-      if (isHitlBatchPayload(p)) {
-        dispatch({ type: "hitl-requested", batchId: p.batchId, requests: p.requests });
-      }
-    });
-  }, [client]);
+  useGatewayEvents(client, dispatch);
 
   React.useEffect(() => {
     if (process.env["NIMBUS_BENCH"] === "1") {
@@ -160,16 +80,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
   }, [state.mode, state.liveBuffer, state.lastError]);
 
-  React.useEffect(() => {
-    const onResize = (): void => {
-      setCols(terminalSizeOf(stdout).columns);
-      setRows(terminalSizeOf(stdout).rows);
-    };
-    (stdout as { on: (e: string, cb: () => void) => void }).on("resize", onResize);
-    return () => {
-      (stdout as { off: (e: string, cb: () => void) => void }).off("resize", onResize);
-    };
-  }, [stdout]);
+  const { cols, rows } = useTerminalSize();
 
   React.useEffect(() => {
     if (rows === 0) {
@@ -181,37 +92,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
   }, [rows, logger, onExit]);
 
-  React.useEffect(() => {
-    if (state.mode !== "disconnected") {
-      reconnectAttemptRef.current = 0;
-      return undefined;
-    }
-    let cancelled = false;
-    const attempt = async (): Promise<void> => {
-      if (cancelled) {
-        return;
-      }
-      const delay =
-        RECONNECT_BACKOFF_MS[
-          Math.min(reconnectAttemptRef.current, RECONNECT_BACKOFF_MS.length - 1)
-        ] ?? 30_000;
-      await new Promise((r) => setTimeout(r, delay));
-      if (cancelled) {
-        return;
-      }
-      try {
-        await client.connect();
-        dispatch({ type: "reconnect" });
-      } catch {
-        reconnectAttemptRef.current += 1;
-        void attempt();
-      }
-    };
-    void attempt();
-    return () => {
-      cancelled = true;
-    };
-  }, [state.mode, client]);
+  useReconnect(client, state.mode, dispatch);
 
   const sessionIdRef = React.useRef<string>(crypto.randomUUID());
 
@@ -301,7 +182,6 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
 
   const hitlBanner = state.hitlBatch === null ? null : formatHitlBanner(state.hitlBatch);
 
-  const narrow = cols < NARROW_LAYOUT_COLUMN_THRESHOLD;
   const disconnected = state.mode === "disconnected";
 
   return (
@@ -319,39 +199,14 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
         onCancelKey={handleCancelKey}
         showCancelHint={showCancelHint}
       />
-      {narrow ? (
-        <Box flexDirection="column">
-          <ResultStream entries={entries} liveBuffer={state.liveBuffer} hitlBanner={hitlBanner} />
-          <Box>
-            <ConnectorHealth mode={state.mode} />
-            <WatcherPane mode={state.mode} />
-            <SubTaskPane clearKey={clearKey} />
-          </Box>
-        </Box>
-      ) : (
-        <Box flexDirection="row">
-          {/*
-            BUG-004: cap the left pane width so the right pane sits adjacent
-            instead of floating at the far edge on wide modern terminals
-            (250-col Windows Terminal was the trigger). 32 = right-pane
-            width 30 + 2 cols of slack.
-          */}
-          <Box flexDirection="column" width={Math.min(Math.max(cols - 32, 40), 120)}>
-            <ResultStream entries={entries} liveBuffer={state.liveBuffer} hitlBanner={hitlBanner} />
-          </Box>
-          <Box
-            flexDirection="column"
-            width={30}
-            borderStyle="single"
-            borderColor="gray"
-            paddingX={1}
-          >
-            <ConnectorHealth mode={state.mode} />
-            <WatcherPane mode={state.mode} />
-            <SubTaskPane clearKey={clearKey} />
-          </Box>
-        </Box>
-      )}
+      <Panes
+        cols={cols}
+        mode={state.mode}
+        entries={entries}
+        liveBuffer={state.liveBuffer}
+        hitlBanner={hitlBanner}
+        clearKey={clearKey}
+      />
       <Text dimColor>Ctrl+C twice to exit</Text>
     </Box>
   );

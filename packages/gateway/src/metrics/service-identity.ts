@@ -1,61 +1,25 @@
-import { matchesDataModelGlob } from "./data-model-glob.ts";
 import type { ParsedDoraRepoUrn, ServiceConfig } from "./dora-config.ts";
+import { indexAmbiguousBindings, reportAmbiguityIfBound } from "./service-identity/ambiguity.ts";
+import {
+  buildIncidentBindingIndex,
+  incidentBindingClaim,
+  reportBindingAmbiguity,
+  stringField,
+} from "./service-identity/incident-bindings.ts";
+import type {
+  AmbiguousBindingWarner,
+  ServiceIdentityItem,
+  ServiceIdentityResolution,
+  ServiceIdentityResolver,
+} from "./service-identity/types.ts";
 
-/**
- * The subset of an indexed item the resolver needs. Mirrors
- * `SyncContext["resolveServiceId"]`'s parameter shape (`sync/types.ts`) —
- * kept as a local type here so this module stays dependency-light and
- * trivially unit-testable in isolation from the sync layer.
- */
-export type ServiceIdentityItem = {
-  readonly service: string;
-  readonly type: string;
-  readonly metadata: Record<string, unknown>;
-};
-
-/**
- * F1: a bare `undefined` cannot distinguish "the deploy-environment gate
- * explicitly excluded this item" from "nothing in the config map claims it
- * at all" — and that ambiguity is exactly what let a gate-excluded preview
- * deployment's `undefined` get silently re-bound by the graph populator's
- * `?? stringField(row.metadata, "service")` fallback. The three cases are
- * now distinguishable:
- *   - `bound`    — a `ServiceConfig` claimed this item and it passed I-1's
- *                  deploy-environment gate (or the gate doesn't apply).
- *   - `excluded` — a `ServiceConfig` claimed this item but I-1 excluded it
- *                  (non-prod environment, or F2's no-signal fail-closed
- *                  case). The caller MUST bind nothing — never fall back.
- *   - `unknown`  — nothing in the config map claims this item. The caller
- *                  may still fall back to `metadata.service`, unchanged.
- */
-export type ServiceIdentityResolution =
-  | { readonly kind: "bound"; readonly serviceId: string }
-  | { readonly kind: "excluded" }
-  | { readonly kind: "unknown" };
-
-export type ServiceIdentityResolver = (item: ServiceIdentityItem) => ServiceIdentityResolution;
-
-/** M-2: reported when two `ServiceConfig`s both claim the same binding key —
- * the resolver still picks deterministically (first by config-map iteration
- * order, same as before), this only makes the ambiguity observable. */
-export type AmbiguousBindingWarning = {
-  readonly bindingKind:
-    | "pagerduty_service_id"
-    | "repo_urn"
-    | "jsm_alert_tag"
-    | "sentry_project"
-    | "data_model_glob";
-  readonly key: string;
-  readonly chosenServiceId: string;
-  readonly candidateServiceIds: readonly string[];
-};
-
-export type AmbiguousBindingWarner = (warning: AmbiguousBindingWarning) => void;
-
-function stringField(meta: Record<string, unknown>, key: string): string | undefined {
-  const v = meta[key];
-  return typeof v === "string" && v.trim() !== "" ? v : undefined;
-}
+export type {
+  AmbiguousBindingWarner,
+  AmbiguousBindingWarning,
+  ServiceIdentityItem,
+  ServiceIdentityResolution,
+  ServiceIdentityResolver,
+} from "./service-identity/types.ts";
 
 /**
  * Matches an item's repo-shaped metadata against a `[metrics.dora.<id>]` /
@@ -167,220 +131,6 @@ function deploymentBindingResolution(
 function matchingRepoUrnKey(metadata: Record<string, unknown>, cfg: ServiceConfig): string {
   const urn = cfg.repos.find((u) => repoMetadataMatchesUrn(metadata, u));
   return urn === undefined ? "?" : `${urn.provider}:${urn.providerId}`;
-}
-
-/**
- * F3: one entry per binding key that more than one `ServiceConfig` claims.
- * `winner` mirrors the deterministic pick the resolution loop below makes
- * (first by `configs` iteration order). `warned` is mutated at most once —
- * ambiguity is a static property of the config map, so the decision to
- * report it is made once per key for the resolver's whole lifetime, not
- * once per item that happens to hit it (see F3 at the call sites below).
- */
-type AmbiguousBindingCandidate = {
-  readonly warning: AmbiguousBindingWarning;
-  warned: boolean;
-};
-
-/**
- * F3: precomputes which binding keys are ambiguous, once, from `configs`
- * alone — independent of any item. `keysFor` extracts every key a given
- * `ServiceConfig` claims (its `pagerdutyServices` list, or its `repos`
- * rendered as `${provider}:${providerId}` strings); a key claimed by more
- * than one config is ambiguous.
- */
-function indexAmbiguousBindings(
-  configs: ReadonlyMap<string, ServiceConfig>,
-  bindingKind: AmbiguousBindingWarning["bindingKind"],
-  keysFor: (cfg: ServiceConfig) => Iterable<string>,
-): Map<string, AmbiguousBindingCandidate> {
-  const claimantsByKey = new Map<string, ServiceConfig[]>();
-  for (const cfg of configs.values()) {
-    for (const key of keysFor(cfg)) {
-      const claimants = claimantsByKey.get(key);
-      if (claimants === undefined) {
-        claimantsByKey.set(key, [cfg]);
-      } else {
-        claimants.push(cfg);
-      }
-    }
-  }
-
-  const ambiguous = new Map<string, AmbiguousBindingCandidate>();
-  for (const [key, claimants] of claimantsByKey) {
-    if (claimants.length > 1) {
-      const winner = claimants[0] as ServiceConfig;
-      ambiguous.set(key, {
-        warning: {
-          bindingKind,
-          key,
-          chosenServiceId: winner.serviceId,
-          candidateServiceIds: claimants.map((c) => c.serviceId),
-        },
-        warned: false,
-      });
-    }
-  }
-  return ambiguous;
-}
-
-/**
- * F4: reports `candidate`'s ambiguity at most once (F3), and only for a
- * `resolution` that actually bound — an ambiguity behind a deployment that
- * I-1 excluded never produced the binding the warning would claim, so it
- * must not be reported at all (the log would otherwise assert a
- * `chosenServiceId` for a resolve that returned nothing).
- */
-function reportAmbiguityIfBound(
-  candidate: AmbiguousBindingCandidate | undefined,
-  resolution: ServiceIdentityResolution,
-  onAmbiguousBinding: AmbiguousBindingWarner | undefined,
-): void {
-  if (candidate === undefined || candidate.warned || resolution.kind !== "bound") {
-    return;
-  }
-  candidate.warned = true;
-  onAmbiguousBinding?.(candidate.warning);
-}
-
-/**
- * Phase 10 IC2: items bound by the incident-engine binding keys instead of a repo or a PagerDuty id.
- * Each rule is keyed on `(service, type)` so a stray `tags` or `project` key on an unrelated item (a Prefect
- * deployment carries `tags`) never binds, and `unknown` is the answer when nothing claims the item (the
- * graph populator then falls back to `metadata.service`, which these items do not carry).
- */
-type IncidentBindingIndex = {
-  /** lower-cased alert tag -> claimant configs, in config order (each config once). */
-  readonly tags: ReadonlyMap<string, readonly ServiceConfig[]>;
-  readonly projects: ReadonlyMap<string, readonly ServiceConfig[]>;
-  readonly configs: readonly ServiceConfig[];
-};
-
-function indexClaimants(
-  configs: readonly ServiceConfig[],
-  keysFor: (cfg: ServiceConfig) => readonly string[],
-): Map<string, ServiceConfig[]> {
-  const out = new Map<string, ServiceConfig[]>();
-  for (const cfg of configs) {
-    for (const key of new Set(keysFor(cfg))) {
-      const claimants = out.get(key);
-      if (claimants === undefined) out.set(key, [cfg]);
-      else claimants.push(cfg);
-    }
-  }
-  return out;
-}
-
-function buildIncidentBindingIndex(
-  configs: ReadonlyMap<string, ServiceConfig>,
-): IncidentBindingIndex {
-  const all = [...configs.values()];
-  return {
-    tags: indexClaimants(all, (cfg) => cfg.jsmAlertTags.map((t) => t.trim().toLowerCase())),
-    projects: indexClaimants(all, (cfg) => cfg.sentryProjects),
-    configs: all,
-  };
-}
-
-function stringList(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
-
-/** The claimants of an item through the binding keys, or null when the item is not of a bound kind. */
-type BindingClaim =
-  | {
-      readonly kind: "exact";
-      readonly bindingKind: AmbiguousBindingWarning["bindingKind"];
-      readonly key: string;
-      readonly claimants: readonly ServiceConfig[];
-    }
-  | {
-      readonly kind: "glob";
-      readonly claimants: readonly ServiceConfig[];
-      readonly keys: readonly string[];
-    }
-  | null;
-
-// lane-census: scope=alert service=jira
-function alertTagClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
-  for (const tag of stringList(item.metadata["tags"])) {
-    const key = tag.trim().toLowerCase();
-    const claimants = index.tags.get(key);
-    if (claimants !== undefined) {
-      return { kind: "exact", bindingKind: "jsm_alert_tag", key, claimants };
-    }
-  }
-  return null;
-}
-
-// lane-census: scope=error_issue service=sentry
-function sentryProjectClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
-  const raw = item.metadata["project"];
-  const project = typeof raw === "string" ? raw : undefined;
-  const claimants = project === undefined ? undefined : index.projects.get(project);
-  return project === undefined || claimants === undefined
-    ? null
-    : { kind: "exact", bindingKind: "sentry_project", key: project, claimants };
-}
-
-// lane-census: scope=data_quality_test service=montecarlo,bigeye
-function dataModelClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
-  const keys = stringList(item.metadata["monitoredDataModelKeys"]);
-  const claimants = index.configs.filter((cfg) =>
-    keys.some((k) => cfg.dataModels.some((g) => matchesDataModelGlob(g, k))),
-  );
-  return claimants.length === 0 ? null : { kind: "glob", claimants, keys };
-}
-
-function incidentBindingClaim(
-  index: IncidentBindingIndex,
-  item: ServiceIdentityItem,
-): BindingClaim {
-  if (item.service === "jira" && item.type === "alert") return alertTagClaim(index, item);
-  if (item.service === "sentry" && item.type === "error_issue") {
-    return sentryProjectClaim(index, item);
-  }
-  const isDataQuality = item.service === "montecarlo" || item.service === "bigeye";
-  return isDataQuality && item.type === "data_quality_test" ? dataModelClaim(index, item) : null;
-}
-
-/**
- * Reports the ambiguity of a binding-key claim at most once per key for the resolver's lifetime. Tags and
- * slugs are exact keys, so their ambiguity is the claimant count; a glob overlap cannot be precomputed, so
- * it is judged per matched model key as items arrive.
- */
-function reportBindingAmbiguity(
-  claim: NonNullable<BindingClaim>,
-  index: IncidentBindingIndex,
-  warned: Set<string>,
-  onAmbiguousBinding: AmbiguousBindingWarner | undefined,
-): void {
-  if (onAmbiguousBinding === undefined) return;
-  const report = (
-    bindingKind: AmbiguousBindingWarning["bindingKind"],
-    key: string,
-    claimants: readonly ServiceConfig[],
-  ): void => {
-    const id = `${bindingKind}:${key}`;
-    if (claimants.length < 2 || warned.has(id)) return;
-    warned.add(id);
-    onAmbiguousBinding({
-      bindingKind,
-      key,
-      chosenServiceId: (claimants[0] as ServiceConfig).serviceId,
-      candidateServiceIds: claimants.map((c) => c.serviceId),
-    });
-  };
-  if (claim.kind === "exact") {
-    report(claim.bindingKind, claim.key, claim.claimants);
-    return;
-  }
-  for (const key of claim.keys) {
-    const matching = index.configs.filter((cfg) =>
-      cfg.dataModels.some((g) => matchesDataModelGlob(g, key)),
-    );
-    report("data_model_glob", key, matching);
-  }
 }
 
 /**

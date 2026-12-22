@@ -392,7 +392,7 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
   });
 
   test("no seeded secret appears in the CLI output, the gateway output or the audit rows", () => {
-    expect(cliOutput.length).toBe(4);
+    expect(cliOutput).toHaveLength(4);
     const haystacks = [
       ...cliOutput,
       gatewayLog,

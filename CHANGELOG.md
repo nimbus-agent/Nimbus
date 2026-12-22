@@ -2,6 +2,74 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.15.0](https://github.com/nimbus-agent/Nimbus/compare/v12.14.0...v12.15.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** CloudZero, with its cost, budgets, insights and recommendations and five writes behind your approval (connectors 0.33.0) ([#2510](https://github.com/nimbus-agent/Nimbus/issues/2510)) ([dee728d](https://github.com/nimbus-agent/Nimbus/commit/dee728d90c2e56c78baaa8ea7f50cd0698039fc3))
+* **guard:** block commits that add customer data, with an owner-approved override (customer-data guard, slice 3) ([#2511](https://github.com/nimbus-agent/Nimbus/issues/2511)) ([3298de9](https://github.com/nimbus-agent/Nimbus/commit/3298de950d648ab9038e268a19c445aa66be51df))
+* **guard:** hide customer identifiers from agents (I67) ([#2497](https://github.com/nimbus-agent/Nimbus/issues/2497)) ([d0baf78](https://github.com/nimbus-agent/Nimbus/commit/d0baf780b3b672d5e18cfe804f10e2e6119cf34f))
+
+## [12.14.0](https://github.com/nimbus-agent/Nimbus/compare/v12.13.0...v12.14.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** the Kubecost budgets, with three writes behind your approval (connectors 0.32.0) ([#2498](https://github.com/nimbus-agent/Nimbus/issues/2498)) ([56a006d](https://github.com/nimbus-agent/Nimbus/commit/56a006dcd35a42004783ddd245814b276c4075ac))
+* **connectors:** the Vantage budgets, with three writes behind your approval (connectors 0.31.0) ([#2486](https://github.com/nimbus-agent/Nimbus/issues/2486)) ([765dc4d](https://github.com/nimbus-agent/Nimbus/commit/765dc4d1d5ef7aa83ecb4495a1f5475f3d5872a5))
+* **demo:** give incident debt something to list on the demo ([#2500](https://github.com/nimbus-agent/Nimbus/issues/2500)) ([5ef97b4](https://github.com/nimbus-agent/Nimbus/commit/5ef97b41cc3344c16785564c59b5cbcf14a8bbad))
+* **gateway:** a secret scan that acknowledges, can be cancelled and scoped ([#2495](https://github.com/nimbus-agent/Nimbus/issues/2495)) ([5358f3d](https://github.com/nimbus-agent/Nimbus/commit/5358f3da1a1e25f651f83908d8f152eece41a6c0))
+* **gateway:** approvals.changed, so a reader need not poll the queue ([#2490](https://github.com/nimbus-agent/Nimbus/issues/2490)) ([12f95c0](https://github.com/nimbus-agent/Nimbus/commit/12f95c0e6d724e88f229bc12eaf0917a4736ff37))
+* **gateway:** pre-review a local branch before its pull request is indexed ([#2494](https://github.com/nimbus-agent/Nimbus/issues/2494)) ([71668b6](https://github.com/nimbus-agent/Nimbus/commit/71668b6ee5ab4397f3b49b8876680fe7b615ecb5))
+* **gateway:** tour.plan takes a root, and quotes plain Windows paths ([#2485](https://github.com/nimbus-agent/Nimbus/issues/2485)) ([ae4c366](https://github.com/nimbus-agent/Nimbus/commit/ae4c36629f4987c12088d590d84206f23d633723))
+
+
+### Bug Fixes
+
+* **gateway:** name the [user] key as it is read, and let negotiate use it ([#2484](https://github.com/nimbus-agent/Nimbus/issues/2484)) ([81b66e0](https://github.com/nimbus-agent/Nimbus/commit/81b66e045de1aa7ccf0affe7aa09088cada91632))
+* **gateway:** the secret scan's results reach only the connection that asked ([#2491](https://github.com/nimbus-agent/Nimbus/issues/2491)) ([c7581cb](https://github.com/nimbus-agent/Nimbus/commit/c7581cb71c1ebc00d4f3e4087114be984f8d5d1d))
+
+
+### Performance Improvements
+
+* **gateway:** index item(author_id) (schema V120) ([#2488](https://github.com/nimbus-agent/Nimbus/issues/2488)) ([89bcb9a](https://github.com/nimbus-agent/Nimbus/commit/89bcb9a41516eb57245976068758b51f12b2cabf))
+
+## [12.13.0](https://github.com/nimbus-agent/Nimbus/compare/v12.12.0...v12.13.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** the GCP cost tools, with seven writes behind your approval (connectors 0.30.1) ([#2475](https://github.com/nimbus-agent/Nimbus/issues/2475)) ([6dc20de](https://github.com/nimbus-agent/Nimbus/commit/6dc20dedc834c79c83200d1b99e8d153e4c7b080))
+* **guard:** record salted fingerprints of customer data (customer-data guard, slice 1) ([#2477](https://github.com/nimbus-agent/Nimbus/issues/2477)) ([26736c3](https://github.com/nimbus-agent/Nimbus/commit/26736c37fb95d1b997c848d89b75d721a73844a2))
+
+
+### Bug Fixes
+
+* **gateway:** share consent reaches its caller; incident proposals list without storing ([#2483](https://github.com/nimbus-agent/Nimbus/issues/2483)) ([a38250a](https://github.com/nimbus-agent/Nimbus/commit/a38250a80aaccd7d06d929abf4826c308fc69f41))
+
+## [12.12.0](https://github.com/nimbus-agent/Nimbus/compare/v12.11.0...v12.12.0) (2026-12-21)
+
+
+### Features
+
+* **connectors:** the AWS cost tools, with ten writes behind your approval (connectors 0.28.0) ([#2460](https://github.com/nimbus-agent/Nimbus/issues/2460)) ([0edef58](https://github.com/nimbus-agent/Nimbus/commit/0edef58be5a5b9c1e4b208bdfc353f3637e31786))
+* **connectors:** the Azure cost tools, with six writes behind your approval (connectors 0.29.0) ([#2470](https://github.com/nimbus-agent/Nimbus/issues/2470)) ([ca24e05](https://github.com/nimbus-agent/Nimbus/commit/ca24e057e1cb90a8798cdfe1b63f26cd35f1e901))
+* **doctor:** report whether the data folder's disk is encrypted ([#2472](https://github.com/nimbus-agent/Nimbus/issues/2472)) ([5bb8929](https://github.com/nimbus-agent/Nimbus/commit/5bb8929855f83ae3c1d38c29440d5505bd5a4495))
+* **filesystem:** prune stale code_symbol rows per root ([#2457](https://github.com/nimbus-agent/Nimbus/issues/2457)) ([6de067e](https://github.com/nimbus-agent/Nimbus/commit/6de067ecc25c0677de3178d02a32ad19bd162746))
+* **finops:** read the connectors' shared cost shapes; pin @nimbus-dev/connectors ^0.27.0 ([#2456](https://github.com/nimbus-agent/Nimbus/issues/2456)) ([0af20cb](https://github.com/nimbus-agent/Nimbus/commit/0af20cbc7d578fc7468d738efe09bb852de39398))
+* **panic:** nimbus panic, the emergency revoke, and nimbus team revoke-peer ([#2465](https://github.com/nimbus-agent/Nimbus/issues/2465)) ([4ba5189](https://github.com/nimbus-agent/Nimbus/commit/4ba51895570ed3d7df824119c4ba68845c847c3c))
+
+
+### Bug Fixes
+
+* **cli:** nimbus start keeps the state file of a gateway another launcher started first ([#2471](https://github.com/nimbus-agent/Nimbus/issues/2471)) ([64fcea9](https://github.com/nimbus-agent/Nimbus/commit/64fcea99c0b9a8dc808b1f9e8b959990a1deb994))
+* **connectors:** enabling iac takes effect without a gateway restart ([#2467](https://github.com/nimbus-agent/Nimbus/issues/2467)) ([fbddf49](https://github.com/nimbus-agent/Nimbus/commit/fbddf49f7bedae4dbe01d26a8357ee44932d051c))
+* **connectors:** sync Jira on the enhanced JQL search ([#2462](https://github.com/nimbus-agent/Nimbus/issues/2462)) ([aa69e8f](https://github.com/nimbus-agent/Nimbus/commit/aa69e8f540fd32d18b3e37ff47c66106f61b1575))
+* **engine:** agent.invoke says which agent answered, and the local model answers as it ([#2463](https://github.com/nimbus-agent/Nimbus/issues/2463)) ([6ae12da](https://github.com/nimbus-agent/Nimbus/commit/6ae12da62ae3e33ed6a014aec74c654490ab3a58))
+* **iac:** run a per-user Terraform on Windows, and report a failed prepare read as failed ([#2468](https://github.com/nimbus-agent/Nimbus/issues/2468)) ([9dcea42](https://github.com/nimbus-agent/Nimbus/commit/9dcea42efd80b32276e5b8f980ca55f92843ecd2))
+* **ipc:** a reply too large for one frame fails that call, not the connection ([#2464](https://github.com/nimbus-agent/Nimbus/issues/2464)) ([a9719ba](https://github.com/nimbus-agent/Nimbus/commit/a9719baff03d34c8591d0d7171b15927f21b9df2))
+
 ## [12.11.0](https://github.com/nimbus-agent/Nimbus/compare/v12.10.0...v12.11.0) (2026-12-21)
 
 

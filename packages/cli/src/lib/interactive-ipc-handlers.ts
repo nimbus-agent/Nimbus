@@ -40,6 +40,39 @@ function confirmTextOf(p: { confirmText?: unknown }): string | undefined {
 export const NO_TERMINAL_DECLINED_LINE =
   "[consent] this action needs an interactive terminal for owner approval; declined without prompting. Run it in a terminal.\n";
 
+/** A `consent.request` this process can answer: the id is the one field it cannot do without. */
+interface ConsentRequest {
+  readonly requestId: string;
+  readonly prompt?: string;
+  readonly confirmText?: unknown;
+}
+
+/** What goes back with the request's id. `typed` belongs to a type-to-confirm answer alone. */
+interface ConsentAnswer {
+  readonly approved: boolean;
+  readonly typed?: string;
+  readonly answerSource: "human" | "auto" | "script";
+}
+
+type Respond = (answer: ConsentAnswer) => Promise<unknown>;
+
+/** Registers a `consent.request` answerer. A request with no id cannot be answered and is ignored. */
+function onConsentRequest(
+  client: IPCClient,
+  answer: (request: ConsentRequest, respond: Respond) => Promise<void>,
+): void {
+  client.onNotification("consent.request", async (params: unknown) => {
+    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
+    const { requestId } = p;
+    if (typeof requestId !== "string") {
+      return;
+    }
+    await answer({ ...p, requestId }, (reply) =>
+      client.call("consent.respond", { requestId, ...reply }),
+    );
+  });
+}
+
 /**
  * Answer the Gateway's `consent.request` by asking the person at this terminal.
  *
@@ -55,18 +88,10 @@ export function registerConsentPromptHandler(
   tty: TtyState = processTty(),
 ): void {
   const realPrompts = confirmFn === confirm && textFn === text;
-  client.onNotification("consent.request", async (params: unknown) => {
-    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
-    if (typeof p.requestId !== "string") {
-      return;
-    }
+  onConsentRequest(client, async (p, respond) => {
     if (realPrompts && !hasOwnerTerminal(tty)) {
       process.stderr.write(NO_TERMINAL_DECLINED_LINE);
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: false,
-        answerSource: "auto",
-      });
+      await respond({ approved: false, answerSource: "auto" });
       return;
     }
     const message = typeof p.prompt === "string" ? p.prompt : "Approve action?";
@@ -77,21 +102,12 @@ export function registerConsentPromptHandler(
         message: `Type exactly ${confirmText} to approve (compared exactly as typed: no trimming, case matters; leave empty to decline):`,
       });
       const typed = isCancel(answer) || typeof answer !== "string" ? "" : answer;
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: typed !== "",
-        typed,
-        answerSource: "human",
-      });
+      await respond({ approved: typed !== "", typed, answerSource: "human" });
       return;
     }
     const ok = await confirmFn({ message });
     const approved = !isCancel(ok) && ok === true;
-    await client.call("consent.respond", {
-      requestId: p.requestId,
-      approved,
-      answerSource: "human",
-    });
+    await respond({ approved, answerSource: "human" });
   });
 }
 
@@ -107,27 +123,15 @@ export function registerConsentPromptHandler(
  * the request dies on the client's 30s timeout.
  */
 export function registerAutoApproveConsentHandler(client: IPCClient, sourceLabel = "--yes"): void {
-  client.onNotification("consent.request", async (params: unknown) => {
-    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
-    if (typeof p.requestId !== "string") {
-      return;
-    }
+  onConsentRequest(client, async (p, respond) => {
     if (confirmTextOf(p) !== undefined) {
       process.stderr.write(CONFIRM_TEXT_DENIED_LINE);
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: false,
-        answerSource: "auto",
-      });
+      await respond({ approved: false, answerSource: "auto" });
       return;
     }
     const detail = typeof p.prompt === "string" && p.prompt.length > 0 ? p.prompt : p.requestId;
     process.stderr.write(`[${sourceLabel}] auto-approving HITL request: ${detail}\n`);
-    await client.call("consent.respond", {
-      requestId: p.requestId,
-      approved: true,
-      answerSource: "auto",
-    });
+    await respond({ approved: true, answerSource: "auto" });
   });
 }
 
@@ -175,19 +179,11 @@ export function registerScriptConsentHandler(client: IPCClient, source: string):
     throw err;
   }
   let cursor = 0;
-  client.onNotification("consent.request", async (params: unknown) => {
-    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
-    if (typeof p.requestId !== "string") {
-      return;
-    }
+  onConsentRequest(client, async (p, respond) => {
     if (confirmTextOf(p) !== undefined) {
       // Denied without consuming a scripted decision: a script line cannot carry typed text.
       process.stderr.write(CONFIRM_TEXT_DENIED_LINE);
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: false,
-        answerSource: "script",
-      });
+      await respond({ approved: false, answerSource: "script" });
       return;
     }
     if (cursor >= decisions.length) {
@@ -208,11 +204,7 @@ export function registerScriptConsentHandler(client: IPCClient, source: string):
     process.stdout.write(
       `[consent.request] ${promptText}\n[scripted: ${decisionWord}]${noteSuffix}\n`,
     );
-    await client.call("consent.respond", {
-      requestId: p.requestId,
-      approved: decision.approved,
-      answerSource: "script",
-    });
+    await respond({ approved: decision.approved, answerSource: "script" });
   });
 }
 

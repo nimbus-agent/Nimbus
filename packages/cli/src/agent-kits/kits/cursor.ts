@@ -24,7 +24,7 @@ import {
   editJsonFile,
   findBlock,
   hasBlock,
-  jsonAt,
+  hasNimbusMcpServer,
   KitRefusal,
   normaliseNewlines,
   upsertBlock,
@@ -37,9 +37,6 @@ export const NO_USER_STEERING =
   "no steering at user scope; run with --scope project inside a repository to add the instructions file";
 
 const FRONT_MATTER = "---\nalwaysApply: true\n---\n\n";
-
-const hasServer = (before: string): boolean =>
-  jsonAt(before, ["mcpServers", "nimbus"]) !== undefined;
 
 function editMcp(before: string | null, path: string, nimbus: string): string {
   return editJsonFile(before, path, (root) => {
@@ -71,7 +68,9 @@ export function planCursor(env: KitEnv, scope: KitScope): KitPlan {
     return {
       kit: KIT,
       scope,
-      files: [fileEdit(env, env.home, mcp, "mcp", (b) => editMcp(b, mcp, env.nimbus), hasServer)],
+      files: [
+        fileEdit(env, env.home, mcp, "mcp", (b) => editMcp(b, mcp, env.nimbus), hasNimbusMcpServer),
+      ],
       manual: [],
       enforcement: "none",
       notes: [NO_USER_STEERING],
@@ -84,7 +83,7 @@ export function planCursor(env: KitEnv, scope: KitScope): KitPlan {
     kit: KIT,
     scope,
     files: [
-      fileEdit(env, env.cwd, mcp, "mcp", (b) => editMcp(b, mcp, env.nimbus), hasServer),
+      fileEdit(env, env.cwd, mcp, "mcp", (b) => editMcp(b, mcp, env.nimbus), hasNimbusMcpServer),
       fileEdit(
         env,
         env.cwd,

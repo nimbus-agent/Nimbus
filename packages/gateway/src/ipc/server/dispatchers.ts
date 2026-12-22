@@ -17,6 +17,7 @@ export {
   tryDispatchUpdaterRpc,
   tryDispatchVoiceRpc,
 } from "./dispatchers/core-rpcs.ts";
+export { tryDispatchGuardRpc } from "./dispatchers/guard-rpcs.ts";
 export {
   tryDispatchDeploymentRpc,
   tryDispatchIndexRebodyRpc,
@@ -73,6 +74,7 @@ export {
   tryDispatchRegistryRpc,
   tryDispatchTrustRpc,
 } from "./dispatchers/platform-rpcs.ts";
+export { cancelSecurityScansOf } from "./dispatchers/security-scan-owner.ts";
 export { tryDispatchServicesRpc } from "./dispatchers/services-rpcs.ts";
 export {
   tryDispatchAdminRpc,

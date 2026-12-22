@@ -31,6 +31,7 @@ import {
   resolveLinkEndpoints,
   writeCaptureNative,
 } from "./capture-native.ts";
+import { reportActionQueueChanged } from "./capture-queue-changed.ts";
 import { FINISHED_RETENTION_MS } from "./capture-store.ts";
 import {
   type ActDeps,
@@ -489,6 +490,7 @@ export function rejectCapture(
     });
   })();
   if (!won) throw new CaptureError("ERR_CAPTURE_STATE", `capture ${id} changed state concurrently`);
+  if (row.kind === "action") reportActionQueueChanged(deps);
   deps.store.pruneFinished(now - FINISHED_RETENTION_MS);
   return { id, state: "rejected" };
 }

@@ -1,28 +1,27 @@
 import { existsSync } from "node:fs";
-import { validateAndNormalizePermissions } from "@nimbus-dev/registry-format";
-import pino from "pino";
 
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
+import { BUSINESS_FIRST_PARTY_MANIFESTS } from "./business-manifests.ts";
+import { CLOUD_FIRST_PARTY_MANIFESTS } from "./cloud-manifests.ts";
+import { DATA_FIRST_PARTY_MANIFESTS } from "./data-manifests.ts";
 import { FINOPS_FIRST_PARTY_MANIFESTS } from "./finops-manifests.ts";
 import { FLAG_FIRST_PARTY_MANIFESTS } from "./flag-manifests.ts";
+import { MAIL_FIRST_PARTY_MANIFESTS } from "./mail-manifests.ts";
 import { baseManifest } from "./manifest-builder.ts";
 import { SECURITY_FIRST_PARTY_MANIFESTS } from "./security-manifests.ts";
+import {
+  isValidRuntimeEntry,
+  warnDroppedEntries,
+  withoutTrailingDot,
+} from "./stored-network-entries.ts";
 
-// To stderr: a stdout line in a process with an MCP stdio channel corrupts it. See sandbox/linux.ts.
-const log = pino(
-  { name: "connector-manifests", level: process.env["NIMBUS_LOG_LEVEL"] ?? "warn" },
-  pino.destination(2),
-);
-
-/**
- * Where a refused or ignored stored value is reported. An object so a test can observe it; every
- * message carries the service id and never the value, which came from the Vault.
- */
-export const manifestRefusals = {
-  warn(fields: Record<string, unknown>, message: string): void {
-    log.warn(fields, message);
-  },
-};
+export {
+  manifestRefusals,
+  networkEntryFromUrl,
+  siteUrlWithScheme,
+  storedUrlHosts,
+  warnRegionRefused,
+} from "./stored-network-entries.ts";
 
 const DEFAULT_DENY: ExtensionManifest["permissions"] = {
   network: [],
@@ -123,94 +122,7 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     filesystem: { read: [], write: [] },
   }),
 
-  aws: baseManifest("com.nimbus.aws", {
-    network: [
-      "sts.amazonaws.com",
-      "iam.amazonaws.com",
-      "s3.amazonaws.com",
-      "ec2.amazonaws.com",
-      "cloudfront.amazonaws.com",
-    ],
-    filesystem: { read: [], write: [] },
-  }),
-  azure: baseManifest("com.nimbus.azure", {
-    network: ["management.azure.com", "login.microsoftonline.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  // Execs `gcloud run` and `gcloud container`. The per-region Cloud Run host is added at spawn
-  // from `gcp.region`; a tool call naming another region is a Linux wildcard
-  // (FIRST_PARTY_WILDCARD_HOSTS). macOS enforces only ports, so 443 reaches it there.
-  gcp: baseManifest("com.nimbus.gcp", {
-    network: [
-      "cloudresourcemanager.googleapis.com",
-      "oauth2.googleapis.com",
-      "run.googleapis.com",
-      "container.googleapis.com",
-      "serviceusage.googleapis.com",
-    ],
-    filesystem: { read: [], write: [] },
-  }),
-  // BigQuery (Tier-3, metadata-only). Execs `gcloud` to mint an access token, then
-  // calls the BigQuery REST metadata endpoints. Mirrors the gcp manifest's empty
-  // filesystem shape (the sandbox permits exec of the wrapped command itself).
-  bigquery: baseManifest("com.nimbus.bigquery", {
-    network: ["bigquery.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  // Athena (Tier-3, metadata-only). Execs the `aws` CLI (which talks to the
-  // regional `athena.<region>.amazonaws.com` endpoint + sts.amazonaws.com for
-  // credential resolution). The Athena regional host is a concrete RFC-1123
-  // hostname added per-region at spawn via manifestWithExtraNetworkHosts (the
-  // RFC-1123 validator rejects the `athena.*.amazonaws.com` wildcard, like
-  // Salesforce's per-tenant host). Mirrors the aws manifest's empty filesystem
-  // shape (the sandbox permits exec of the wrapped `aws` command itself).
-  athena: baseManifest("com.nimbus.athena", {
-    network: ["sts.amazonaws.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  // CloudWatch (Tier-3, metadata-only). Execs the `aws` CLI (which talks to the
-  // regional `logs.<region>.amazonaws.com` endpoint + sts.amazonaws.com for
-  // credential resolution). The regional Logs host is a concrete RFC-1123 hostname
-  // added per-region at spawn via manifestWithExtraNetworkHosts (the validator
-  // rejects the `logs.*.amazonaws.com` wildcard, like Athena). Mirrors the aws
-  // manifest's empty filesystem shape (the sandbox permits exec of the wrapped
-  // `aws` command itself).
-  cloudwatch: baseManifest("com.nimbus.cloudwatch", {
-    network: ["sts.amazonaws.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  // SageMaker (Tier-3, metadata-only). Execs the `aws` CLI (which talks to the
-  // regional `api.sagemaker.<region>.amazonaws.com` endpoint + sts.amazonaws.com
-  // for credential resolution). The regional SageMaker host is a concrete RFC-1123
-  // hostname added per-region at spawn via manifestWithExtraNetworkHosts (the
-  // validator rejects the `api.sagemaker.*.amazonaws.com` wildcard, like Athena).
-  // Mirrors the aws manifest's empty filesystem shape (the sandbox permits exec of
-  // the wrapped `aws` command itself).
-  sagemaker: baseManifest("com.nimbus.sagemaker", {
-    network: ["sts.amazonaws.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  // Cloud Logging (Tier-3, metadata-only). Execs the `gcloud` CLI, which talks to
-  // the Cloud Logging API to list routing SINK config metadata (NEVER log entries).
-  // Mirrors the bigquery manifest's GCP network shape (logging.googleapis.com for
-  // the API, oauth2/www.googleapis.com for credential resolution + discovery) and
-  // the empty filesystem shape (the sandbox permits exec of the wrapped command).
-  cloud_logging: baseManifest("com.nimbus.cloud-logging", {
-    network: ["logging.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  // Vertex AI (Tier-3, metadata-only). Execs the `gcloud` CLI, which talks to the
-  // regional `<region>-aiplatform.googleapis.com` endpoint to list Vertex AI model
-  // REGISTRY metadata (NEVER inference / predictions). The per-region host is a
-  // concrete RFC-1123 hostname added at spawn via manifestWithExtraNetworkHosts (the
-  // validator rejects a `*-aiplatform.googleapis.com` wildcard, like Athena's regional
-  // host). The base aiplatform.googleapis.com host + oauth2/www.googleapis.com cover
-  // credential resolution + discovery. Empty filesystem shape (the sandbox permits
-  // exec of the wrapped `gcloud` command itself).
-  vertex_ai: baseManifest("com.nimbus.vertex-ai", {
-    network: ["aiplatform.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"],
-    filesystem: { read: [], write: [] },
-  }),
+  ...CLOUD_FIRST_PARTY_MANIFESTS,
   iac: baseManifest("com.nimbus.iac", DEFAULT_DENY),
 
   grafana: baseManifest("com.nimbus.grafana", {
@@ -274,79 +186,7 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
   }),
 
   ...FINOPS_FIRST_PARTY_MANIFESTS,
-  dbt: baseManifest("com.nimbus.dbt", {
-    network: ["cloud.getdbt.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  metabase: baseManifest("com.nimbus.metabase", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Snowflake (Tier-3, metadata-only). Per-tenant host
-  // (${account}.snowflakecomputing.com) is derived at spawn time by
-  // phase3AddSnowflakeMcp via manifestWithExtraNetworkHosts.
-  snowflake: baseManifest("com.nimbus.snowflake", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Tableau (Tier-3, metadata-only). Per-tenant host (derived from
-  // tableau.url) is added at spawn time by phase3AddTableauMcp via
-  // manifestWithExtraNetworkHosts.
-  tableau: baseManifest("com.nimbus.tableau", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Looker (Tier-3, metadata-only). Per-tenant host (derived from
-  // looker.base_url) is added at spawn time by phase3AddLookerMcp via
-  // manifestWithExtraNetworkHosts.
-  looker: baseManifest("com.nimbus.looker", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Power BI (Tier-3, metadata-only). Uses fixed well-known hosts:
-  // login.microsoftonline.com for AAD client-credentials token, and
-  // api.powerbi.com for the Power BI REST API. No per-tenant host derivation
-  // is needed — the static hosts are declared directly in the manifest.
-  powerbi: baseManifest("com.nimbus.powerbi", {
-    network: ["login.microsoftonline.com", "api.powerbi.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Monte Carlo (Tier-3, data-quality observability). Uses a fixed static host
-  // api.getmontecarlo.com for the Monte Carlo GraphQL API. An API key pair
-  // (api_id + api_token) is passed as headers — no per-tenant host derivation.
-  montecarlo: baseManifest("com.nimbus.monte-carlo", {
-    network: ["api.getmontecarlo.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Bigeye (Tier-3, data-quality observability). Per-tenant host (derived from
-  // bigeye.base_url) is added at spawn time by phase3AddBigeyeMcp via
-  // manifestWithExtraNetworkHosts — mirrors the Looker/Tableau pattern.
-  bigeye: baseManifest("com.nimbus.bigeye", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  superset: baseManifest("com.nimbus.superset", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  databricks: baseManifest("com.nimbus.databricks", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  mlflow: baseManifest("com.nimbus.mlflow", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
+  ...DATA_FIRST_PARTY_MANIFESTS,
 
   vercel: baseManifest("com.nimbus.vercel", {
     network: ["api.vercel.com"],
@@ -358,88 +198,10 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     filesystem: { read: [], write: [] },
   }),
 
-  stripe: baseManifest("com.nimbus.stripe", {
-    network: ["api.stripe.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  mercury: baseManifest("com.nimbus.mercury", {
-    network: ["api.mercury.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  raindrop: baseManifest("com.nimbus.raindrop", {
-    network: ["api.raindrop.io"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  intercom: baseManifest("com.nimbus.intercom", {
-    network: ["api.intercom.io"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  zendesk: baseManifest("com.nimbus.zendesk", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  lever: baseManifest("com.nimbus.lever", {
-    network: ["api.lever.co"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  greenhouse: baseManifest("com.nimbus.greenhouse", {
-    network: ["harvest.greenhouse.io"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  pipedrive: baseManifest("com.nimbus.pipedrive", {
-    network: ["api.pipedrive.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  stackoverflow: baseManifest("com.nimbus.stackoverflow", {
-    network: ["api.stackoverflowteams.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  zotero: baseManifest("com.nimbus.zotero", {
-    network: ["api.zotero.org"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  mendeley: baseManifest("com.nimbus.mendeley", {
-    network: ["api.mendeley.com"],
-    filesystem: { read: [], write: [] },
-  }),
+  ...BUSINESS_FIRST_PARTY_MANIFESTS,
 
   dependencytrack: baseManifest("com.nimbus.dependencytrack", {
     network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  elasticsearch: baseManifest("com.nimbus.elasticsearch", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  airflow: baseManifest("com.nimbus.airflow", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  prefect: baseManifest("com.nimbus.prefect", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  dagster: baseManifest("com.nimbus.dagster", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  ramp: baseManifest("com.nimbus.ramp", {
-    network: ["api.ramp.com"],
     filesystem: { read: [], write: [] },
   }),
 
@@ -482,7 +244,7 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     filesystem: { read: [], write: [] },
   }),
 
-  // The static base stays read-nothing, write-nothing. `startObsidianMcp` (connector-spawns.ts)
+  // The static base stays read-nothing, write-nothing. `startObsidianMcp` (connector-spawns/obsidian.ts)
   // adds the configured roots to filesystem.read at spawn, and, only while the owner's Obsidian
   // opt-in approved the daily-note append, the vaults `obsidianWriteGrantPaths` keeps to
   // filesystem.write (I15, Phase 9.7 B4b).
@@ -500,60 +262,7 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     filesystem: { read: [], write: [] },
   }),
 
-  // IMAP/SMTP (Tier-4 EMAIL). The IMAP/SMTP hosts are per-tenant and on non-443
-  // ports (IMAP 993, SMTP 465/587). The static network list is empty; the
-  // concrete <imap.host>:993 + <smtp.host>:<port> host:port entries are added at
-  // spawn time by phase3AddImapMcp via manifestWithExtraNetworkHosts (host:port
-  // syntax landed in the permissions validator for this connector class).
-  imap: baseManifest("com.nimbus.imap", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // Fastmail (Tier-4 EMAIL via JMAP). Pure HTTPS/443 to the fixed Fastmail
-  // host — no per-tenant host, no non-443 port, so the static network list is
-  // sufficient (the JMAP session/api/upload/download URLs are all under
-  // api.fastmail.com).
-  fastmail: baseManifest("com.nimbus.fastmail", {
-    network: ["api.fastmail.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // ProtonMail via ProtonMail Bridge (Tier-4 EMAIL). Bridge exposes local IMAP
-  // (127.0.0.1:1143) + SMTP (127.0.0.1:1025) listeners; the concrete loopback
-  // host:port entries are added at spawn time by phase3AddProtonmailMcp via
-  // manifestWithExtraNetworkHosts. The static network list is empty.
-  protonmail: baseManifest("com.nimbus.protonmail", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  // iCloud Mail (IMAP/SMTP) + iCloud Calendar (CalDAV) (Tier-4 EMAIL). The IMAP
-  // (993) + SMTP (587) hosts are on non-443 ports, so their concrete
-  // imap.mail.me.com:993 / smtp.mail.me.com:587 host:port entries are added at
-  // spawn time by ensureAppleMcp via manifestWithExtraNetworkHosts (host:port
-  // syntax, same as imap). caldav.icloud.com is the fixed 443 CalDAV bootstrap
-  // host declared statically here. Calendar requests go to the per-account
-  // p##-caldav.icloud.com partition that discovery returns. The ten listed are the ones the
-  // connector's own nimbus.extension.json names; a higher partition is a Linux wildcard
-  // (FIRST_PARTY_WILDCARD_HOSTS). macOS enforces only ports, so 443 reaches it there. Recorded in
-  // connector-host-gaps.json.
-  apple: baseManifest("com.nimbus.apple", {
-    network: [
-      "caldav.icloud.com",
-      "p01-caldav.icloud.com",
-      "p02-caldav.icloud.com",
-      "p03-caldav.icloud.com",
-      "p04-caldav.icloud.com",
-      "p05-caldav.icloud.com",
-      "p06-caldav.icloud.com",
-      "p07-caldav.icloud.com",
-      "p08-caldav.icloud.com",
-      "p09-caldav.icloud.com",
-      "p10-caldav.icloud.com",
-    ],
-    filesystem: { read: [], write: [] },
-  }),
+  ...MAIL_FIRST_PARTY_MANIFESTS,
 
   // Local DB Schema Indexing (Tier-5 local). No network; reads saved `.sql`
   // files from the configured scripts dir, which is added to filesystem.read at
@@ -690,91 +399,6 @@ export function manifestForFirstParty(
     firstPartyPolicy: true,
     ...(wildcards === undefined ? {} : { firstPartyWildcardHosts: [...wildcards] }),
   };
-}
-
-/**
- * The network-grant entry for a configured service URL: `host`, or `host:port` when the port is
- * not 443 (a bare entry means 443, see `parseNetworkEntry`). A plain-http URL with no port is
- * `host:80`, never a bare host, because a bare host would grant the wrong port. One trailing dot
- * (the fully-qualified form) is the same name and is dropped. IPv6 literals and hostless URLs
- * return null, so no network is granted for them.
- */
-export function networkEntryFromUrl(input: string): string | null {
-  try {
-    const url = new URL(input.trim());
-    const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    if (host === "" || host.startsWith("[")) return null;
-    const defaultPort = url.protocol === "http:" ? "80" : "443";
-    const port = url.port === "" ? defaultPort : url.port;
-    return port === "443" ? host : `${host}:${port}`;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The network entries (none or one) for a URL the owner stored for `serviceId`, labelled as the
- * owner's by the caller. An empty value means the connector uses its fixed vendor host and adds
- * nothing. A non-empty value that yields no entry (an IPv6 literal, a hostless or unparseable URL)
- * is reported, by service and never by value, because otherwise the connector loses its network
- * with no trace.
- */
-export function storedUrlHosts(serviceId: string, url: string): string[] {
-  if (url.trim() === "") return [];
-  const host = networkEntryFromUrl(url);
-  if (host !== null) return [host];
-  manifestRefusals.warn(
-    { serviceId },
-    "a stored URL yielded no network entry, so the connector is granted no network for it",
-  );
-  return [];
-}
-
-/** One trailing dot on the host part of a `host` or `host:port` entry: the same name. */
-function withoutTrailingDot(entry: string): string {
-  return entry.replace(/\.(:\d+)?$/, "$1");
-}
-
-/**
- * A region the connector will not use. Callers fall back (or drop the host); this says so.
- */
-export function warnRegionRefused(serviceId: string): void {
-  manifestRefusals.warn(
-    { serviceId },
-    "a stored region is not a valid region name and was ignored",
-  );
-}
-
-/**
- * A stored Atlassian site URL as the Jira and Confluence connectors will read it: they accept one
- * with no scheme and assume https, and `networkEntryFromUrl` alone would return null for it.
- */
-export function siteUrlWithScheme(input: string): string {
-  const trimmed = input.trim();
-  return trimmed.startsWith("http") ? trimmed : `https://${trimmed}`;
-}
-
-/**
- * The rule an extension's own manifest is held to (an RFC 1123 hostname, and a port in range), plus
- * an underscore in a label, for run-time entries only. A self-hosted name such as `my_jenkins` works
- * today and must keep working. Swapping `_` for a letter before the shared check changes nothing
- * else: every other character still meets the shared rule, so `"`, whitespace and the rest stay
- * refused, and an underscore in a port still fails as non-numeric.
- */
-function isValidRuntimeEntry(entry: string): boolean {
-  try {
-    validateAndNormalizePermissions({ network: [entry.replaceAll("_", "a")] });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function warnDroppedEntries(fields: {
-  readonly serviceId: string;
-  readonly dropped: number;
-}): void {
-  log.warn(fields, "ignored a stored host that is not a valid hostname");
 }
 
 /**

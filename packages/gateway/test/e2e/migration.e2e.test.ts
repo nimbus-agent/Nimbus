@@ -360,7 +360,7 @@ describe.skipIf(!sandboxAvailable)(
 
     /**
      * Every OTHER service whose next run is owed now: due, and neither paused, failed hard nor in
-     * one of the scheduler's health-skip states (`SKIP_HEALTH_STATES` in `src/sync/scheduler.ts`).
+     * one of the scheduler's health-skip states (`SKIP_HEALTH_STATES` in `src/sync/scheduler/health-gate.ts`).
      * A finished run of any kind moves `nextSyncAt` into the future, so these are the runs queued
      * (or about to be) ahead of a service resumed now — `resume()` appends to the BACK of the queue.
      *

@@ -8,11 +8,11 @@ import type { LaneExemption } from "./exemption-types.ts";
 
 /**
  * `bot_pr` is written by `botPrExtra` in connectors/github-bot-prs.ts and reaches `upsertPr` in
- * github-sync.ts as its `extra` argument: the census writer scan does not follow a parameter across
+ * github-sync/pr-row.ts as its `extra` argument: the census writer scan does not follow a parameter across
  * files. Absence is the ordinary state (every PR the bot-PR pass did not write).
  */
 const WRITER =
-  "bot_pr is written by botPrExtra in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its `extra` argument: the census writer scan does not follow a parameter across files. Absence is the ordinary state (every PR not written by the bot-PR pass).";
+  "bot_pr is written by botPrExtra in connectors/github-bot-prs.ts and reaches upsertPr in github-sync/pr-row.ts as its `extra` argument: the census writer scan does not follow a parameter across files. Absence is the ordinary state (every PR not written by the bot-PR pass).";
 
 function skipsBotPrs(file: string, reader: string): LaneExemption {
   return {
@@ -29,10 +29,13 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     "connectors/github-sync.ts",
     "selectPrEnrichCandidates (U9: the bot-PR pass owns their detail fetch)",
   ),
-  skipsBotPrs("metrics/dora.ts", "leadTimeForChanges (DORA lead time)"),
+  skipsBotPrs("metrics/dora/lead-time.ts", "leadTimeForChanges (DORA lead time)"),
   skipsBotPrs("metrics/stats.ts", "the merges series (PRs merged per bucket)"),
-  skipsBotPrs("agents/premortem.ts", "repoPrDurations (the pre-mortem's repo-wide baseline)"),
-  skipsBotPrs("agents/expert.ts", "subPrAuthored (the expert's pr_authored lane)"),
+  skipsBotPrs(
+    "agents/premortem/pr-timings.ts",
+    "repoPrDurations (the pre-mortem's repo-wide baseline)",
+  ),
+  skipsBotPrs("agents/expert/authorship-lanes.ts", "subPrAuthored (the expert's pr_authored lane)"),
   // `nimbus deps update` (Phase 12 slice 7) reads the bot keys themselves: the open and merged scans select on
   // `bot_pr` (two SQL reads), slice 8's per-package merged scan for `nimbus deps audit-history` a third, and `toPrRow` reads `bot_pr`, `bot_pr_kind`, `dependency_bumps` and `head_sha`.
   ...(
@@ -52,7 +55,7 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       key,
       category: "census-blind",
       reads,
-      reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+      reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync/pr-row.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
     }),
   ),
   // The deps-watch pass (Phase 12 slice 8, W2) selects its candidates on the same bot keys: `bot_pr` set and
@@ -68,11 +71,11 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       key,
       category: "census-blind",
       reads: 1,
-      reason: `${reader}; ${key} is written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+      reason: `${reader}; ${key} is written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaches upsertPr in github-sync/pr-row.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
     }),
   ),
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merged_from_search",
     category: "by-design",
     reads: 1,

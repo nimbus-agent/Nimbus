@@ -14,7 +14,8 @@
 // retries (a body that is not a report must never clear a stored month).
 import type { SyncContext } from "../sync/types.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
-import { type fetchSameOriginOnly, RedirectRefusedError } from "./same-origin-fetch.ts";
+import { costVendorRequest } from "./cost-vendor-request.ts";
+import type { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export type GitlabFetch = typeof fetchSameOriginOnly;
 
@@ -61,31 +62,17 @@ async function request(
   init: RequestInit,
   group: string,
 ): Promise<GitlabReply> {
-  await ctx.rateLimiter.acquire("gitlab");
-  let res: Response;
-  try {
-    res = await fetchFn(url, init);
-  } catch (e) {
-    // A redirect off the configured host is refused before the token is sent there: a stated gap, not a loop.
-    if (e instanceof RedirectRefusedError)
-      return { kind: "gap", reason: GITLAB_COST_GAPS.redirect(group) };
-    throw e;
+  const reply = await costVendorRequest(ctx, "gitlab", () => fetchFn(url, init));
+  if (reply.kind === "body") return reply;
+  if (reply.kind === "redirected") {
+    return { kind: "gap", reason: GITLAB_COST_GAPS.redirect(group) };
   }
-  const text = await res.text();
-  if (res.status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    ctx.rateLimiter.penalise("gitlab", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
-    return { kind: "retry" };
-  }
-  if (res.status === 401 || res.status === 403)
+  if (reply.kind !== "status") return { kind: "retry" };
+  if (reply.status === 401 || reply.status === 403) {
     return { kind: "gap", reason: GITLAB_COST_GAPS.access(group) };
-  if (res.status === 404) return { kind: "gap", reason: GITLAB_COST_GAPS.notFound(group) };
-  if (!res.ok) return { kind: "retry" };
-  try {
-    return { kind: "body", body: JSON.parse(text) as unknown };
-  } catch {
-    return { kind: "retry" };
   }
+  if (reply.status === 404) return { kind: "gap", reason: GITLAB_COST_GAPS.notFound(group) };
+  return { kind: "retry" };
 }
 
 export interface GitlabConn {

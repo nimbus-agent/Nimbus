@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 /**
  * The invariant enforcement tests live one file per invariant under
  * `packages/gateway/src/security-invariants/` (they were one 17,000-line file until 2026-11-22).
+ * A large one is split by topic: `iNN-name.topic.test.ts` beside `iNN-name.test.ts`.
  * This guard keeps that layout honest: a live `## I<N>` heading in docs/SECURITY-INVARIANTS.md
  * with no `describe("I<N> ...")` anywhere in the folder is an invariant with no enforcement test,
  * and a file named `iNN-*` that holds no `describe("INN ...")` is a block that wandered off.
@@ -58,7 +59,7 @@ describe("invariant test layout", () => {
 
   test("a file named iNN-* holds a describe for that invariant, and every file is named by the scheme", () => {
     for (const [name, text] of Object.entries(readFolder())) {
-      const m = /^i(\d{2})-[a-z0-9-]+\.test\.ts$/.exec(name);
+      const m = /^i(\d{2})-[a-z0-9-]+(?:\.[a-z0-9-]+)?\.test\.ts$/.exec(name);
       if (!m) {
         expect(name).toMatch(/^x-[a-z0-9-]+\.test\.ts$/);
         continue;

@@ -345,7 +345,8 @@ describe("doctorMigrationLines next step", () => {
 });
 
 describe("doctorExtensionsLines — starter packs", () => {
-  // The shape the gateway's extension.list gives a pack row (automation-rpc.run-grant.test.ts,
+  // The shape the gateway's extension.list gives a pack row
+  // (automation-rpc.extension-runtime.run-grant.test.ts,
   // "extension.list and extension.info carry kind, and a pack's run state is `pack`").
   const pack = { id: "fx.pack.top", kind: "starter-pack", runState: "pack", runGrant: null };
 

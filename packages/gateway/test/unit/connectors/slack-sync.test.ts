@@ -1,19 +1,7 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-
-const tokenState: { throwNext: boolean; value: string } = {
-  throwNext: false,
-  value: "slack-stub-token",
-};
-mock.module("../../../src/auth/slack-access-token.ts", () => ({
-  getValidSlackAccessToken: async (): Promise<string> => {
-    if (tokenState.throwNext) {
-      throw new Error("refresh failed");
-    }
-    return tokenState.value;
-  },
-}));
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createSlackSyncable } from "../../../src/connectors/slack-sync.ts";
+import { storedOAuthPayload } from "../../../src/testing/bun-test-support.ts";
 import {
   type ConnectorSyncFixture,
   createConnectorSyncFixture,
@@ -32,9 +20,7 @@ let fixture: ConnectorSyncFixture;
 beforeEach(async () => {
   fixture = createConnectorSyncFixture();
   fixture.fetchMock.install();
-  tokenState.throwNext = false;
-  tokenState.value = "slack-stub-token";
-  await fixture.vault.set("slack.oauth", "slack-stub-oauth-blob");
+  await fixture.vault.set("slack.oauth", storedOAuthPayload("slack-stub-token"));
 });
 
 afterEach(() => {
@@ -71,8 +57,8 @@ describe("slack-sync — credential short-circuits", () => {
     }
   });
 
-  test("returns noop when token getter throws", async () => {
-    tokenState.throwNext = true;
+  test("returns noop when the stored token cannot be read", async () => {
+    await fixture.vault.set("slack.oauth", "{not json");
     const syncable = createSlackSyncable(ENSURE_MCP);
     const res = await syncable.sync(fixture.createSyncContext("slack"), null);
     expect(res.hasMore).toBe(false);

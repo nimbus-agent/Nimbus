@@ -16,6 +16,11 @@ import { join } from "node:path";
 const HERE = import.meta.dir;
 const FILES: ReadonlyArray<{ label: string; path: string }> = [
   { label: "packages/gateway/src/llm/router.ts", path: join(HERE, "router.ts") },
+  // `router.ts` keeps its ordering, context-fit and reason steps in `llm/router/`.
+  ...readdirSync(join(HERE, "router"))
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .sort()
+    .map((f) => ({ label: `packages/gateway/src/llm/router/${f}`, path: join(HERE, "router", f) })),
   { label: "packages/gateway/src/llm/registry.ts", path: join(HERE, "registry.ts") },
   { label: "packages/gateway/src/ipc/llm-rpc.ts", path: join(HERE, "..", "ipc", "llm-rpc.ts") },
   // Added after the whole-branch review: this file holds a FOURTH literal pair the
@@ -134,6 +139,9 @@ describe("local-ness has exactly one definition", () => {
       "packages/gateway/src/ipc/llm-rpc.ts",
       "packages/gateway/src/llm/registry.ts",
       "packages/gateway/src/llm/router.ts",
+      "packages/gateway/src/llm/router/context-fit.ts",
+      "packages/gateway/src/llm/router/route-order.ts",
+      "packages/gateway/src/llm/router/route-reason.ts",
     ]);
   });
 

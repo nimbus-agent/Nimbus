@@ -8,6 +8,7 @@
  */
 import { type EvalReport, parseEvalReport } from "@nimbus-dev/registry-format";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { tableLines } from "../lib/table.ts";
 import { scoreOf } from "./extension-registry-cmds.ts";
 
 export interface InstalledRunDeps {
@@ -265,20 +266,10 @@ function cellsOf(r: ResultRow): string[] {
   ];
 }
 
-function tableLines(rows: readonly string[][]): string[] {
-  const header = ["id", "version", "local", "registry", "delta", "status"];
-  const all = [header, ...rows];
-  const widths = header.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
-  return all.map((r) =>
-    r
-      .map((c, i) => c.padEnd(widths[i] ?? 0))
-      .join("  ")
-      .trimEnd(),
-  );
-}
+const TABLE_HEADER = ["id", "version", "local", "registry", "delta", "status"];
 
 function renderText(rows: readonly ResultRow[], threshold: number, deps: InstalledRunDeps): void {
-  for (const line of tableLines(rows.map(cellsOf))) deps.log(line);
+  for (const line of tableLines(TABLE_HEADER, rows.map(cellsOf))) deps.log(line);
   const regressions = rows.filter((r) => r.status === "regression").length;
   const compared = rows.filter((r) => r.registry !== null).length;
   deps.log(`threshold ${threshold}: ${regressions} regression(s) in ${compared} compared`);

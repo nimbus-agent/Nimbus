@@ -74,6 +74,52 @@ describe("dispatchTourRpc", () => {
 
   // `requireSteps` treats a non-object `params` exactly like `{}` (falls back to the default step
   // count) rather than throwing — the RPC layer hands it whatever the caller sent, untyped.
+  for (const bad of [null, "", 5, "relative/dir"]) {
+    test(`refuses root=${JSON.stringify(bad)} as invalid params`, async () => {
+      await expect(dispatchTourRpc("tour.plan", { root: bad }, ctx)).rejects.toMatchObject({
+        rpcCode: -32602,
+      });
+    });
+  }
+
+  test("a root outside every configured root is refused with a token, never silently ignored", async () => {
+    const dir = makeTmpConfigDir();
+    try {
+      await expect(
+        dispatchTourRpc(
+          "tour.plan",
+          { root: resolve(dir, "..", "not-a-root") },
+          { ...ctx, configDir: dir },
+        ),
+      ).rejects.toMatchObject({
+        rpcCode: -32602,
+        rpcData: { code: "ERR_TOUR_ROOT_NOT_CONFIGURED" },
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      forgetLayeredConfigForTests(dir);
+    }
+  });
+
+  test("a root inside a configured root is honoured and echoed; an unscoped plan carries no root", async () => {
+    const dir = makeTmpConfigDir();
+    try {
+      const scoped = await dispatchTourRpc(
+        "tour.plan",
+        { root: join(dir, "src") },
+        { ...ctx, configDir: dir },
+      );
+      expect(scoped.kind).toBe("hit");
+      if (scoped.kind === "hit")
+        expect((scoped.value as { root?: string }).root).toBe(resolve(dir, "src"));
+      const whole = await dispatchTourRpc("tour.plan", {}, { ...ctx, configDir: dir });
+      if (whole.kind === "hit") expect("root" in (whole.value as object)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      forgetLayeredConfigForTests(dir);
+    }
+  });
+
   test("a non-object params falls back to the default step count instead of throwing", async () => {
     const out = await dispatchTourRpc("tour.plan", "not-an-object", ctx);
     expect(out.kind).toBe("hit");

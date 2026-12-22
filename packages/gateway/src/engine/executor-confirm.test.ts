@@ -8,103 +8,25 @@ import {
   row as makeRow,
   withConfirm,
 } from "../connectors/connector-writes/types.ts";
-import type { EgressSink } from "../egress/egress-ledger.ts";
-import type { EgressEntry } from "../egress/egress-record.ts";
 import { ConsentCoordinatorImpl } from "../ipc/consent.ts";
 import type { JsonRpcNotification } from "../ipc/jsonrpc.ts";
 import type { BeforeStateRunner } from "./before-state.ts";
-import type { RemoteApprovalOutcome } from "./delegated-approval.ts";
 import {
   bindConsentChannel,
   CONFIRM_MISMATCH_REASON,
   CONFIRM_UNSUPPORTED_REASON,
-  type ExecutorDelegationDep,
   HITL_REQUIRED,
-  NO_POLICY_OVERLAY,
   TOOL_TYPE_MISMATCH_REASON,
   ToolExecutor,
 } from "./executor.ts";
-import type {
-  ConfirmedApprovalRequest,
-  ConfirmedApprovalResult,
-  ConsentChannel,
-  PlannedAction,
-} from "./types.ts";
-
-const TEXT = "github/merge acme/api#42";
-
-/** A real Wave 4 mesh row: the act door's shape (`mcpToolId` + `input`). */
-const MERGE: PlannedAction = {
-  type: "github.pr.merge",
-  payload: { mcpToolId: "github_pr_merge", input: { owner: "acme", repo: "api", pullNumber: 42 } },
-};
+import { auditOf, harness, MERGE, TEXT } from "./testing/executor-confirm.test-helpers.ts";
+import type { PlannedAction } from "./types.ts";
 
 /** A real Wave 4 `write`-transport row: found by action type alone, flat payload. */
 const SNOWFLAKE: PlannedAction = {
   type: "snowflake.comment.set",
   payload: { object: "DB.S.T", comment: "hello" },
 };
-
-interface Harness {
-  readonly exec: ToolExecutor;
-  readonly plain: string[];
-  readonly confirmed: ConfirmedApprovalRequest[];
-  readonly audits: Array<{ hitlStatus: string; actionJson: string }>;
-  readonly egress: EgressEntry[];
-  readonly dispatched: PlannedAction[];
-}
-
-function harness(opts: {
-  /** The confirm channel's answer; `"absent"` builds a channel with no `requestConfirmedApproval`. */
-  readonly confirmAnswer?: Omit<ConfirmedApprovalResult, "answerSource"> | "absent";
-  readonly plainAnswer?: boolean;
-  readonly delegation?: ExecutorDelegationDep;
-  readonly runner?: BeforeStateRunner;
-}): Harness {
-  const plain: string[] = [];
-  const confirmed: ConfirmedApprovalRequest[] = [];
-  const audits: Array<{ hitlStatus: string; actionJson: string }> = [];
-  const egress: EgressEntry[] = [];
-  const dispatched: PlannedAction[] = [];
-  const answer = opts.confirmAnswer ?? { approved: true, typed: TEXT };
-  const consent: ConsentChannel = {
-    requestApproval: async (prompt) => {
-      plain.push(prompt);
-      return { approved: opts.plainAnswer ?? true, answerSource: "human" as const };
-    },
-    ...(answer === "absent"
-      ? {}
-      : {
-          requestConfirmedApproval: async (req: ConfirmedApprovalRequest) => {
-            confirmed.push(req);
-            return { ...answer, answerSource: "human" as const };
-          },
-        }),
-  };
-  const sink: EgressSink = { append: (e) => egress.push(e) };
-  const exec = new ToolExecutor(
-    consent,
-    { recordAudit: (e) => audits.push({ hitlStatus: e.hitlStatus, actionJson: e.actionJson }) },
-    {
-      dispatch: async (a) => {
-        dispatched.push(a);
-        return { ok: true };
-      },
-    },
-    opts.delegation,
-    sink,
-    NO_POLICY_OVERLAY,
-    undefined,
-    { beforeState: opts.runner, userMcpWriteGrants: () => [] },
-  );
-  return { exec, plain, confirmed, audits, egress, dispatched };
-}
-
-function auditOf(h: Harness): Record<string, unknown> {
-  const last = h.audits.at(-1);
-  if (last === undefined) throw new Error("no audit row");
-  return JSON.parse(last.actionJson) as Record<string, unknown>;
-}
 
 /** A runner over synthetic rows (the executor reads `rows` for the Wave 4 decision). */
 function runnerOf(...rows: ConnectorWriteRow[]): BeforeStateRunner {
@@ -357,190 +279,9 @@ describe("the gate fails closed before any prompt (h, i)", () => {
   });
 });
 
-describe("delegation (j, k) - I20", () => {
-  const store = {
-    activeDelegateePeer: () => "peer:bob",
-    activeDelegateFor: (_k: string, _v: string, peer: string) => peer === "peer:bob",
-  };
-  function delegation(extra: Partial<ExecutorDelegationDep>): {
-    dep: ExecutorDelegationDep;
-    calls: string[];
-  } {
-    const calls: string[] = [];
-    const dep: ExecutorDelegationDep = {
-      store,
-      isOperatorValid: () => true,
-      requestRemote: async () => {
-        calls.push("requestRemote");
-        return { kind: "answered", peerId: "peer:bob", approved: true };
-      },
-      ...extra,
-    };
-    return { dep, calls };
-  }
-
-  test("a delegate without requestRemoteConfirmed is never asked: the local owner types", async () => {
-    const d = delegation({});
-    const h = harness({ delegation: d.dep });
-    const res = await h.exec.execute(MERGE);
-    expect(res.status).toBe("ok");
-    expect(d.calls).toEqual([]);
-    expect(h.confirmed).toHaveLength(1);
-  });
-
-  test("a delegate's answer with the exact typed text approves, with no local prompt", async () => {
-    const asked: Array<[string, string]> = [];
-    const d = delegation({
-      requestRemoteConfirmed: async (t, c): Promise<RemoteApprovalOutcome> => {
-        asked.push([t, c]);
-        return { kind: "answered", peerId: "peer:bob", approved: true, typed: TEXT };
-      },
-    });
-    const h = harness({ delegation: d.dep });
-    const res = await h.exec.execute(MERGE);
-    expect(res.status).toBe("ok");
-    expect(asked).toEqual([["github.pr.merge", TEXT]]);
-    expect(h.confirmed).toHaveLength(0);
-    expect(auditOf(h)["confirm"]).toBe("matched");
-  });
-
-  test("a delegate answering with the wrong typed text is declined, and the owner is not asked", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({
-        kind: "answered",
-        peerId: "peer:bob",
-        approved: true,
-        typed: "github/merge acme/api#41",
-      }),
-    });
-    const h = harness({ delegation: d.dep });
-    const res = await h.exec.execute(MERGE);
-    expect(res.status).toBe("rejected");
-    expect(h.confirmed).toHaveLength(0);
-    expect(h.dispatched).toHaveLength(0);
-    expect(auditOf(h)["confirm"]).toBe("mismatched");
-  });
-
-  test("a delegate answering approved with no typed text is declined", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({
-        kind: "answered",
-        peerId: "peer:bob",
-        approved: true,
-      }),
-    });
-    const h = harness({ delegation: d.dep });
-    expect((await h.exec.execute(MERGE)).status).toBe("rejected");
-    expect(auditOf(h)["confirm"]).toBe("mismatched");
-  });
-
-  test("a delegate declining is a decline with no confirm field", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({
-        kind: "answered",
-        peerId: "peer:bob",
-        approved: false,
-        typed: TEXT,
-      }),
-    });
-    const h = harness({ delegation: d.dep });
-    expect((await h.exec.execute(MERGE)).status).toBe("rejected");
-    expect("confirm" in auditOf(h)).toBe(false);
-  });
-
-  test("a peer that is not the active delegate falls back to the owner, typed text and all (I20)", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({
-        kind: "answered",
-        peerId: "peer:mallory",
-        approved: true,
-        typed: TEXT,
-      }),
-    });
-    const h = harness({ delegation: d.dep });
-    const res = await h.exec.execute(MERGE);
-    expect(res.status).toBe("ok");
-    expect(h.confirmed).toHaveLength(1);
-  });
-
-  test("a failed delegate attempt leaves no confirm verdict: an owner decline audits no mismatch", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({
-        kind: "answered",
-        peerId: "peer:mallory",
-        approved: true,
-        typed: "not the confirm text",
-      }),
-    });
-    const h = harness({ delegation: d.dep, confirmAnswer: { approved: false, typed: "" } });
-    const res = await h.exec.execute(MERGE);
-    expect(res).toEqual({ status: "rejected", reason: "User declined consent gate." });
-    expect("confirm" in auditOf(h)).toBe(false);
-  });
-
-  test("an identity-invalid delegate falls back to the owner", async () => {
-    const d = delegation({
-      isOperatorValid: () => false,
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({
-        kind: "answered",
-        peerId: "peer:bob",
-        approved: true,
-        typed: TEXT,
-      }),
-    });
-    const h = harness({ delegation: d.dep });
-    expect((await h.exec.execute(MERGE)).status).toBe("ok");
-    expect(h.confirmed).toHaveLength(1);
-  });
-
-  test("a delegate timeout falls back to the owner", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => ({ kind: "timeout" }),
-    });
-    const h = harness({ delegation: d.dep });
-    expect((await h.exec.execute(MERGE)).status).toBe("ok");
-    expect(h.confirmed).toHaveLength(1);
-  });
-
-  test("a plain (non-Wave-4) write still goes through requestRemote, unchanged", async () => {
-    const d = delegation({
-      requestRemoteConfirmed: async () => {
-        throw new Error("must not be called");
-      },
-    });
-    const h = harness({ delegation: d.dep });
-    const res = await h.exec.execute({ type: "email.send", payload: {} });
-    expect(res.status).toBe("ok");
-    expect(d.calls).toEqual(["requestRemote"]);
-  });
-
-  test("a model-origin Wave 4 action keeps its fallback: the delegate is never asked", async () => {
-    const asked: string[] = [];
-    const d = delegation({
-      requestRemoteConfirmed: async (): Promise<RemoteApprovalOutcome> => {
-        asked.push("x");
-        return { kind: "answered", peerId: "peer:bob", approved: true, typed: TEXT };
-      },
-    });
-    const h = harness({ delegation: d.dep });
-    const res = await h.exec.execute({ ...MERGE, origin: "model" });
-    expect(res.status).toBe("ok");
-    expect(asked).toEqual([]);
-    expect(h.confirmed).toHaveLength(1);
-  });
-
-  test("a user-MCP type keeps its fallback and its plain prompt", async () => {
-    const h = harness({ delegation: delegation({}).dep });
-    const res = await h.exec.execute({ type: "mcp_user1.tool.call", payload: { x: 1 } });
-    expect(res.status).toBe("ok");
-    expect(h.plain).toHaveLength(1);
-    expect(h.confirmed).toHaveLength(0);
-  });
-});
-
 describe("the frozen HITL set is untouched (n)", () => {
   test("HITL_REQUIRED keeps its size and holds every Wave 4 type", () => {
-    expect(HITL_REQUIRED.size).toBe(226);
+    expect(HITL_REQUIRED.size).toBe(246);
     for (const r of CONNECTOR_WRITE_ROWS.filter((x) => x.wave === 4)) {
       expect(HITL_REQUIRED.has(r.actionType), r.actionType).toBe(true);
     }

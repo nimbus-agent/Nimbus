@@ -10,14 +10,10 @@
 //
 // A job is DROPPED and counted, never thrown: no runner (it never ran, or the token cannot see the runner), not
 // finished, a duration that is not a finite non-negative number, or a day outside the month or after `lastDay`.
-import { type CostLine, costLineGrainHash, setTag, tagOf } from "./cost-line.ts";
-import {
-  COST_RATE_KEY_TAG,
-  type CostRates,
-  pricedFields,
-  rateForKey,
-  rateKeyFor,
-} from "./cost-rate-price.ts";
+
+import { priceTimedLines, type TimedLine, zonedDay } from "./ci-minute-lines.ts";
+import { type CostLine, setTag } from "./cost-line.ts";
+import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
 import {
   GITLAB_COST_PROVIDER,
   GITLAB_COST_SERVICE,
@@ -48,14 +44,6 @@ const MAX_TEXT = 255;
 const text = (v: unknown): string | null =>
   typeof v === "string" && v.length > 0 && v.length <= MAX_TEXT ? v : null;
 
-/** The UTC day of an ISO date-time with a zone, or null. */
-function finishedDay(v: unknown): string | null {
-  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v))
-    return null;
-  const t = Date.parse(v);
-  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
-}
-
 type Parsed = { line: CostLine; seconds: number };
 
 function parseJob(
@@ -72,7 +60,7 @@ function parseJob(
   if (runner === null || (typeof runnerId !== "number" && typeof runnerId !== "string")) {
     return "no_runner";
   }
-  const day = finishedDay(raw["finished_at"]);
+  const day = zonedDay(raw["finished_at"]);
   if (day === null) return "unfinished";
   const seconds = raw["duration"];
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0)
@@ -131,7 +119,7 @@ export function gitlabJobLines(
     bad_duration: 0,
     outside_month: 0,
   };
-  const merged = new Map<string, { line: CostLine; seconds: number }>();
+  const timed: TimedLine[] = [];
   let jobs = 0;
   for (const p of projects) {
     for (const raw of p.jobs) {
@@ -148,15 +136,9 @@ export function gitlabJobLines(
         dropped[r]++;
         continue;
       }
-      const key = `${r.line.chargeDay}|${costLineGrainHash(r.line)}`;
-      const prior = merged.get(key);
-      merged.set(key, { line: prior?.line ?? r.line, seconds: (prior?.seconds ?? 0) + r.seconds });
+      timed.push({ line: r.line, duration: r.seconds });
     }
   }
-  const lines = [...merged.values()].map(({ line, seconds }): CostLine => {
-    const minutes = seconds / 60;
-    const key = tagOf(line.tags, COST_RATE_KEY_TAG) ?? "";
-    return { ...line, ...pricedFields(minutes, rateForKey(rates, key)), consumedQuantity: minutes };
-  });
+  const lines = priceTimedLines(timed, 60, rates);
   return { lines, jobs, dropped };
 }

@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readSplitModule } from "../../test/helpers/security-invariants.ts";
 import type { DepsReadHandle } from "../engine/deps-read-executor.ts";
 import { createDepsReadExecutorSlot } from "./deps-read-executor-slot.ts";
 
@@ -29,11 +30,13 @@ describe("the deps read executor slot", () => {
     expect(asm).toMatch(/\n {4}depsRead,\n/);
   });
 
-  test("gateway-main binds it once, only on a non-demo gateway, from the never-asked builder (I41, I20)", () => {
+  test("gateway-main binds it once, only on a non-demo gateway, from the never-asked builder (I41, I20)", async () => {
     const main = read("gateway-main.ts");
     const bind = main.indexOf("platform.depsRead.bind(");
     expect(bind).toBeGreaterThan(-1);
-    expect(main.split("platform.depsRead.bind(")).toHaveLength(2);
+    // Once over the entry file and every module split out of it.
+    const whole = await readSplitModule("packages/gateway/src/gateway-main.ts");
+    expect(whole.split("platform.depsRead.bind(")).toHaveLength(2);
     const guard = main.lastIndexOf("if (", bind);
     expect(main.slice(guard, guard + 40)).toContain("if (platform.paths.demo !== true) {");
     expect(main.slice(guard, bind)).not.toContain("\n  }\n");

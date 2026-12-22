@@ -1,7 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/bitbucket-comment-rows.ts
 // The Bitbucket pull request comment (`@nimbus-dev/connectors` PR 106): a Wave 2 comment like
-// `github_issue_comment_create` and `gitlab_mr_note_create`, kept out of `vcs-ci.ts`, whose size is
-// locked by `audit:file-size`. Spread into the one row table by `index.ts`.
+// `github_issue_comment_create` and `gitlab_mr_note_create`, kept apart from the `vcs-ci/` rows
+// because it has its own reply shape. Spread into the one row table by `index.ts`.
 import {
   beforeReplyJson,
   excerptHead,

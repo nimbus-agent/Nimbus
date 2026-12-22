@@ -46,14 +46,15 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 |---|---|
 | `packages/gateway/src/platform/sandbox/sandbox-runner.ts` | `SandboxRunner` interface + `createSandboxRunner()` dispatcher (I15 entry) |
 | `packages/gateway/src/platform/sandbox/sandbox-wrapper.ts` | Wrapper script — reads manifest from env, calls `runner.spawn`. **Single I15 boundary** |
-| `packages/gateway/src/platform/sandbox/linux.ts` | Linux runner — bwrap + unprivileged helper (per-host network forwarder); `decideNetworkMode` / `buildBwrapArgv` exposed |
+| `packages/gateway/src/platform/sandbox/linux.ts` | Linux runner — bwrap + unprivileged helper (per-host network forwarder); re-exports `decideNetworkMode` / `buildBwrapArgv` from `linux/bwrap-argv.ts` |
 | `packages/gateway/src/platform/sandbox/darwin.ts` | macOS runner — sandbox-exec SBPL profile generator |
 | `packages/gateway/src/platform/sandbox/win32.ts` | Windows runner — AppContainer + `internetClient` capability, enforced via the unprivileged native `nimbus-sandbox-helper.exe` (ACL grants + Job Object + `CreateProcessW`), not FFI; per-host network filtering deferred (would need WFP callout drivers) |
 | `packages/gateway/src/platform/sandbox/seccomp-filter.ts` | Default Linux seccomp BPF filter — raw bytecode; AUDIT_ARCH_X86_64 guard |
 | `packages/gateway/src/platform/sandbox/{orphan-reap,win32-reap}.ts` | Windows AppContainer orphan-reap, wired at `platform/assemble.ts` boot |
 | `packages/gateway/src/platform/assemble.ts` + `platform/assemble/*.ts` | Gateway composition root: `assemblePlatformServices` stays in `assemble.ts` (it re-exports the helpers' public names); its boot helpers live in `assemble/` (`scheduler-mesh`, `federation-boot`, `chatops-boot`, `llm-registry`, `fleet-boot`, `tribal-boot`, `http-sidecar-boot`, ...); a pin that says "exactly one" counts across the family (`security-invariants/x-assemble-family.test.ts`) |
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts` | `wrapServerSpec(spec, manifest, cwd)` — I15 wiring entrypoint |
-| `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts` | `FIRST_PARTY_MANIFESTS` — per-connector sandbox manifests |
+| `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts` | `FIRST_PARTY_MANIFESTS` — per-connector sandbox manifests; it spreads in the family files beside it (`cloud-`, `data-`, `business-`, `finops-`, `flag-`, `mail-`, `security-manifests.ts`) |
+| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts` + `connector-spawns/*.ts` | The first-party connector spawners, one file per service family; `slot-occupy.ts` puts the client in its slot |
 | `packages/gateway/src-native/sandbox-helper/main.c` | Linux network launcher + forwarder: no capabilities of its own; binds the loopback listeners, relays to the wrapper's unix socket under its own seccomp allowlist |
 | _(standalone repo)_ `nimbus-sdk/src/testing/sandbox-contract.ts` | `runSandboxContractTests(manifestPath)` — [nimbus-agent/nimbus-sdk](https://github.com/nimbus-agent/nimbus-sdk), published as `@nimbus-dev/sdk` — SDK API for connector authors |
 | `docs/sandbox.md` | Operator-facing reference; `#platform-asymmetry` + `#windows-platform-status` |
@@ -92,7 +93,7 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 | `packages/gateway/src/vault/index.ts` | `NimbusVault` interface |
 | `packages/gateway/src/auth/google-access-token.ts` | Google per-service OAuth — `resolveGoogleOAuthVaultKey()`, `anyGoogleOAuthVaultPresent()` |
 | `packages/gateway/src/auth/oauth-vault-tokens.ts` | Generic OAuth helpers — `getValidVaultOAuthAccessToken()`, `microsoftOAuthAccessFromConfig()` |
-| `packages/gateway/src/auth/oauth-registry.ts` | OAuth provider registry — `OAUTH_PROVIDERS` (google/microsoft/slack/notion/zoom/hubspot/miro/canva/figma/salesforce) + `getValidVaultAccessToken` single-flight; `StoredOAuthTokens`/`PKCEResult` carry optional `instanceUrl` (Salesforce per-tenant host, additive) |
+| `packages/gateway/src/auth/oauth-registry.ts` | OAuth provider registry — `getValidVaultAccessToken` single-flight here, `OAUTH_PROVIDERS` (google/microsoft/slack/notion/zoom/hubspot/miro/canva/figma/salesforce) in `oauth-registry/providers.ts`; `StoredOAuthTokens`/`PKCEResult` carry optional `instanceUrl` (Salesforce per-tenant host, additive) |
 | `packages/gateway/src/auth/<svc>-access-token.ts` | Per-provider `getValid<Svc>AccessToken(vault)` delegating to `OAUTH_PROVIDERS.<svc>` (zoom/hubspot/miro/canva/figma). Salesforce's `getValidSalesforceAuth` returns `{ accessToken, instanceUrl }` — requires the per-tenant `instance_url` from the stored blob (no silent fallback) |
 
 ## Connectors + MCP Mesh
@@ -104,7 +105,7 @@ A **standard connector** is a triple — `connectors/<x>-sync.ts` (sync handler)
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/connectors/` | Connector mesh root; `lazy-mesh/` bundle spawns cloud/observability MCPs when vault keys exist |
-| `packages/gateway/src/connectors/health.ts` | Health state machine — `transitionHealth()`, `ConnectorHealthSnapshot` |
+| `packages/gateway/src/connectors/health.ts` | Health state machine — `transitionHealth()`; the row reads and writes, the per-event patches, the history and the announcements are in `health/` |
 | `packages/gateway/src/connectors/connector-vault.ts` | Per-service OAuth helpers — `perServiceOAuthVaultKey()`, `readConnectorSecret()` |
 | `packages/gateway/src/connectors/connector-secrets-manifest.ts` | `CONNECTOR_VAULT_SECRET_KEYS` — per-connector PAT/API-key manifest |
 | `packages/gateway/src/connectors/remove-intent.ts` | Connector removal — cascade vault + index cleanup via `executeRemoveIntent()` |
@@ -118,7 +119,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 
 | Class | Connectors | What's special |
 |---|---|---|
-| **3-legged OAuth via registry** | hubspot, miro, canva, figma, salesforce, zoom | Auth flows through `OAUTH_PROVIDERS` (`auth/oauth-registry.ts`), not a static PAT. Salesforce carries a per-tenant `instance_url`; zoom also emits `zoom:transcript` (`zoom-transcript-mapping.ts` + `vttToPlainText`). |
+| **3-legged OAuth via registry** | hubspot, miro, canva, figma, salesforce, zoom | Auth flows through `OAUTH_PROVIDERS` (`auth/oauth-registry/providers.ts`), not a static PAT. Salesforce carries a per-tenant `instance_url`; zoom also emits `zoom:transcript` (`zoom-transcript-mapping.ts` + `vttToPlainText`). |
 | **OAuth sub-service** | google-meet, google-calendar | Extends the existing `google` provider (NOT a new `OAuthProvider`); reads `getValidGoogleAccessToken(vault, "google_meet")`; rides the shared google bundle spawn slot. `google_calendar` is OWN-KEY-ONLY (`GOOGLE_OWN_KEY_ONLY_SERVICES`: never the shared `google.oauth`) and its sync calls the Calendar REST API itself (`connectors/google-calendar-sync.ts`, `google-calendar-event-mapping.ts`; the Outlook calendar half is `outlook-calendar-step.ts`, the shared event contract `connectors/_lib/calendar-event-normalize.ts`; the sweep capability is `index/item-set-store.ts`). |
 | **Tier-3 metadata-only, reuses cloud creds** | bigquery · cloud-logging · vertex-ai (reuse `gcp.*`) · athena · cloudwatch · sagemaker (reuse `aws.*` via `_lib/aws-cli.ts`) | No own vault key. **METADATA only** — schema/counts/config, never row/log/inference data. Each `connectors/<x>/test/no-row-data.test.ts` calls `assertNoRowDataTools`; server `src/tools.ts` exports `<X>_TOOL_NAMES` + a `cliArg` flag-smuggle guard where it shells out. |
 | **Tier-3 metadata-only, own per-tenant key** | elasticsearch (`elasticsearch.url` + `.api_key`, REST via `connectorFetch`) · great-expectations (`great_expectations.results_dir`, filesystem-read, no network/creds) | Own key but still no-row-data (same `assertNoRowDataTools` gate). great-expectations' mapper is the strip site — copies aggregate scalars only, never the `unexpected_*` sample lists. |
@@ -130,7 +131,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 
 | File | Purpose |
 |---|---|
-| `packages/gateway/src/index/migrations/runner.ts` | Migration runner; `INDEXED_SCHEMA_STEPS`; pre-migration backup; rollback on throw |
+| `packages/gateway/src/index/migrations/runner.ts` | Migration runner; one backup per run; rollback on throw. The steps are `INDEXED_SCHEMA_STEPS` in `migrations/step-table.ts`, the newest in `migrations/steps-v114-plus.ts` |
 | `packages/gateway/src/index/*-v<N>-sql.ts` | Migration SQL constants (e.g., `vec-items-1536-v30-sql.ts`, `audit-session-v24-sql.ts`) |
 | `packages/gateway/src/index/vec-items-1536-v30-sql.ts` | V30 — `vec_items_1536` virtual table + dim-aware delete triggers |
 | `packages/gateway/src/embedding/routing.ts` | `PROSE_HEAVY_TYPES` + `EMBEDDING_DIM_*` + `isProseHeavy` helper |
@@ -212,6 +213,10 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/connectors/connector-writes/security{,-reversibility}.ts`, `security/triage/{resolve-finding,triage-verbs}.ts`, `ipc/security-triage-rpc.ts` (routed in `ipc/server/dispatchers/core-rpcs.ts` `tryDispatchSecurityTriageRpc`), `platform/security-triage-executor-slot.ts`, `engine/run-ask.ts` `buildSecurityTriageExecutor`, `connectors/sonarqube-hotspot-{mapping,sync}.ts`, `packages/cli/src/commands/security-triage.ts` | Security triage (Phase 12 slice 5): four Wave 3 write rows, the finding resolver and verb table, the owner-only IPC door `security.triage` (cli/ui; off LAN, demo, Tauri, HTTP, MCP), the late-bound human-only executor, SonarQube hotspots indexed as `security_hotspot`, and `nimbus security triage`; AC4 in `security-invariants/x-security-triage-ac4.test.ts` |
 | `packages/gateway/src/connectors/connector-writes/aws-cost-{rows,readers,reversibility}.ts`, `connectors/testing/aws-cost-fixtures.ts`, `connectors/lazy-mesh/phase3-cloud.ts` `AWS_COST_HOSTS` | AWS cost writes (connectors 0.28.0): ten write rows (nine Wave 4, the tag update Wave 3), their before-state readers and inverses, and the fixed cost hosts the aws spawn may reach |
 | `packages/gateway/src/connectors/connector-writes/azure-cost-{rows,readers,reversibility}.ts`, `connectors/testing/azure-cost-fixtures.ts`, `connectors/testing/connector-write-registrations/analysis-checks.ts` `isPassedToTypedParam` | Azure cost writes (connectors 0.29.0): six write rows (the three budget rows Wave 4, the three Advisor rows Wave 3), their before-state readers and inverses; the write scan follows a registrar passed positionally to a function whose parameter is typed `WriteToolRegistrar` |
+| `packages/gateway/src/connectors/connector-writes/gcp-cost-{rows,readers,reversibility}.ts`, `connector-writes/cost-{captures,saving-text}.ts`, `connectors/testing/gcp-cost-fixtures.ts`, `lazy-mesh/phase3-cloud.ts` `GCP_COST_HOSTS` | GCP cost writes (connectors 0.30.1): seven write rows (the three budget rows Wave 4, the four recommendation marks Wave 3), their before-state readers and inverses, the capture and saving helpers shared with Azure, and the gcp spawn's cost hosts |
+| `packages/gateway/src/connectors/connector-writes/vantage-cost-{rows,readers,reversibility}.ts`, `connectors/testing/vantage-cost-fixtures.ts`, `connector-writes/confirm-template.ts` `IDENTIFIER_PLACEHOLDERS` | Vantage budget writes (connectors 0.31.0): three Wave 4 write rows, their before-state reader and inverse, and the per-row exemption that lets a confirm text name a Vantage `budgetToken` (an object id, not a credential) |
+| `packages/gateway/src/connectors/connector-writes/kubecost-cost-{rows,readers,reversibility}.ts`, `connectors/testing/kubecost-cost-fixtures.ts` | Kubecost budget writes (connectors 0.32.0): three Wave 4 write rows, their before-state reader (`kubecost_budget_get`) and the update's inverse |
+| `packages/gateway/src/connectors/connector-writes/cloudzero-cost-{rows,readers,reversibility}.ts`, `connectors/testing/cloudzero-cost-fixtures.ts` | CloudZero writes (connectors 0.33.0, tools only): three Wave 4 budget rows and two Wave 3 status rows, their before-state readers (`cloudzero_budget_get`, `cloudzero_insight_get`, `cloudzero_recommendation_get`) and the inverses |
 | `packages/gateway/src/connectors/gitguardian-incident-mapping.ts` (`mapGitguardianIncidentToItem`, `shapeOccurrence`), `connectors/gitguardian-{api,sync}.ts` (`createGitguardianSyncable`; registered in `platform/assemble-sync-registrations-security.ts`), `security/findings/projections.ts` (`gitguardian:secret_incident`), `connectors/lazy-mesh/{phase3-security-quality,security-manifests}.ts` | GitGuardian secret incidents (Phase 12 slice 4): the index guard, built field by field so no secret hash, match or share link is stored; the projector to a `secret` finding; the MCP spawn (fails closed on an unsafe `gitguardian.api_url`) and its manifest; acceptance criterion 3 end to end in `packages/gateway/test/integration/security/gitguardian-secret-drop.test.ts` |
 | `packages/gateway/src/agents/excellence.ts`, `agents/_lib/excellence-{types,queries,disclosures,security}.ts`, `agents/_lib/render/excellence.ts`, `ipc/agents-rpc/handlers-excellence.ts`, `ipc/_lib/excellence-security-caller.ts`, `packages/cli/src/commands/excellence.ts` | `nimbus excellence` (Phase 8 S6): the scope, the change / flags / incidents / security lanes in parallel, then DORA for the top 3 (the security lane, Phase 12 slice 9, is filled only for a local `cli`/`ui` caller: `excellenceSecurityAllowed`); `requireExcellenceParams` in `ipc/agents-rpc/params-people.ts`; MCP `getServiceExcellence` in `packages/cli/src/mcp/agent-tools.ts` |
 | `packages/gateway/src/connectors/split-env-state.ts` | Phase 8 S2d: one Split environment definition reduced to `{ killed, single }`; `envKey`. The sync (`split-sync.ts` `readChanges`) builds `metadata.env_rollout` / `env_rollout_complete`, and `flags/stale-flags.ts` `judgeSplit` reads them |
@@ -233,7 +238,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 
 | File | Purpose |
 |---|---|
-| `packages/gateway/src/metrics/dora.ts` | Four pure DORA calculators: `deploymentFrequency`, `leadTimeForChanges`, `changeFailureRate`, `mttr` |
+| `packages/gateway/src/metrics/dora.ts` | Four pure DORA calculators, written in `metrics/dora/`: `deploymentFrequency`, `leadTimeForChanges`, `changeFailureRate`, `mttr` |
 | `packages/gateway/src/metrics/dora-config.ts` | `ServiceConfig` type + URN parser + provider→service-column map |
 | `packages/gateway/src/preflight/preflight.ts` | Pure pre-deploy check — three counts (P1 incidents, failing CI, PR conflicts) |
 | `packages/gateway/src/ipc/metrics-rpc.ts` | `dispatchMetricsRpc` — `metrics.dora` |
@@ -309,13 +314,13 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/cli/src/commands/expert.ts` | `nimbus expert` — calls `agents.expert`, streams Markdown |
 | `packages/cli/src/commands/impact.ts` | `nimbus impact` — calls `agents.impact`; `--json` / `--service` filter |
 | `packages/cli/src/commands/bench.ts` | `nimbus bench` — `Bun.spawn` wrapper around `bench-runner.ts` |
-| `packages/cli/src/commands/index-cmd.ts` | `nimbus index reembed` — IPC-driven with progress streaming |
-| `packages/cli/src/commands/team.ts` | `nimbus team` — discover/pair/namespace/query/who-knows/consent/listen (federation) |
+| `packages/cli/src/commands/index-cmd.ts` + `index-cmd/{reembed,rebody,regraph}.ts` | `nimbus index <subcommand>` — each IPC-driven, `reembed` and `rebody` with progress streaming |
+| `packages/cli/src/commands/team.ts` + `team/{args,consent,vault-rpc,federation-rpc}.ts` | `nimbus team` — discover/pair/namespace/query/who-knows/consent/listen (federation) |
 | `packages/cli/src/commands/identity.ts` | `nimbus identity` — OIDC login/status/logout/bind/unbind (`I18`) |
 | `packages/cli/src/commands/scim.ts` | `nimbus scim` — status/set-token (SCIM v2 provisioning) |
 | `packages/cli/src/commands/share.ts` | `nimbus share` — create/list/prune/pubkey/approve/reject (`I27`); `--as-recipe` |
 | `packages/cli/src/commands/tui.tsx` | `nimbus tui` entry — gateway check, fallback detection, Ink |
-| `packages/cli/src/tui/App.tsx` | TUI root — state machine + Option-1 layout |
+| `packages/cli/src/tui/App.tsx` + `Panes.tsx`, `use-gateway-events.ts`, `use-reconnect.ts` | TUI root — state machine; the Option-1 layout, the gateway subscriptions and the reconnect |
 | `packages/cli/src/tui/state.ts` | Reducer: `idle` / `streaming` / `awaiting-hitl` / `disconnected` |
 
 ## SDK / Client / Standalone client repos
@@ -346,15 +351,15 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/ui/src-tauri/src/lib.rs` | Tauri app entry — plugins, tray init, global shortcut, macOS accessory mode |
 | `packages/ui/src-tauri/capabilities/default.json` | Tauri capability set — windows, permissions |
 | `packages/ui/src-tauri/tauri.conf.json` | CSP + window config (invariant `I8`) |
-| `packages/ui/src/ipc/client.ts` | `NimbusIpcClient`, `createIpcClient()`, `parseError()`; credential redaction |
-| `packages/ui/src/ipc/types.ts` | Shared IPC types |
+| `packages/ui/src/ipc/client.ts` + `client/` | `createIpcClient()`; the type (`client-types.ts`), `parseError()` (`replies.ts`) and the methods by area (`*-methods.ts`). Credential redaction: `ipc/redact.ts` |
+| `packages/ui/src/ipc/types.ts` | Shared IPC types; it re-exports the per-area `ipc/*-types.ts` files and `ipc/errors.ts` |
 | `packages/ui/src/store/index.ts` | `useNimbusStore` — Zustand v5 + `persist`; 11 slices |
 | `packages/ui/src/store/partialize.ts` | `persistPartialize` — 5-key whitelist + 5-key forbidden deep-scrub |
 | `packages/ui/src/providers/GatewayConnectionProvider.tsx` | `onConnectionState` mirror + first-run routing |
 | `packages/ui/src/App.tsx` | `createBrowserRouter` — all UI routes |
 | `packages/ui/src/pages/` | Route-level pages: `QuickQuery`, `Onboarding`, `Dashboard`, `HitlPopup`, `Settings/*` |
 | `packages/ui/src/components/hitl/HitlPopupPage.tsx` | Head-of-queue consent dialog → `consent.respond` |
-| `packages/ui/src/components/hitl/StructuredPreview.tsx` | XSS-safe recursive preview of `consent.request` details |
+| `packages/ui/src/components/hitl/StructuredPreview.tsx`, `ConnectorWritePreview.tsx` (each with its folder) | XSS-safe preview of `consent.request` details; the preview of a connector write |
 | `packages/ui/src/hooks/useIpcQuery.ts` | Typed polling hook (pauses on hidden / disconnected) |
 | `packages/ui/src/hooks/useIpcSubscription.ts` | Typed Tauri event listener hook |
 | `packages/ui/src/hooks/useConfirm.tsx` | Inline confirm dialog hook with typed-name confirmation |
@@ -416,6 +421,28 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
+## Customer-data guard (Phase 12 Wave 5, slices 1–3)
+
+| File | Purpose |
+|---|---|
+| `packages/gateway/src/guard/{extract,guard-hash,guard-salt}.ts` | Candidate extraction, the salted BLAKE3 fingerprint, the Vault salt |
+| `packages/gateway/src/guard/{own-domains,customer-mark}.ts` | Who is the owner; which item is a customer's |
+| `packages/gateway/src/guard/fingerprints.ts` | `refreshItemFingerprints`, `writeItemFingerprints`, the delete helpers, `markGuardStale` |
+| `packages/gateway/src/guard/guard-boot.ts` | `bootGuardContext` (context + boot rebuild), `guard-context.ts` holds it |
+| `packages/gateway/src/guard/guard-rebuild.ts` | `rebuildGuardFingerprints`, `guardNeedsRebuild`, `guardStatus`, `guardSaltId` |
+| `packages/gateway/src/index/guard-v119-sql.ts` | V119 tables |
+| `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` + `guard.rebuildCancel` (owner write kinds, single-flight job) / `guard.reveal` (human-only typed HITL), `guard.revealList`, `guard.revealRevoke` (owner write kinds) |
+| `packages/gateway/src/ipc/guard-commit-rpc.ts` (+ `ipc/guard-commit-state.ts`, the checks and key sets; `ipc/guard-commit-lines.ts`, joining consecutive added lines) | the commit check: `guard.checkStaged`, `guard.consumeAllow`, `guard.allowCommit` (`guard.allow`, human-only typed HITL) (owner write kinds), `guard.show` (owner read kinds) |
+| `packages/gateway/src/guard/{match,mask,mask-json}.ts` | `matchText` / `lookupFingerprints`; `maskForAgent` (I67: stand-ins for customer emails, phones, names) and the JSON tree it walks |
+| `packages/gateway/src/guard/{guard-freshness,guard-meta-generation}.ts` | `guardIsOutOfDate` (cached; out of date masks every email, phone and whole-value name) |
+| `packages/gateway/src/guard/mask-boundaries.ts` | `maskOutbound` (IPC, set per session in `ipc/server/server.ts` `attachSession`, applied in `ipc/session.ts` `writeOutbound`), `maskHttpResponse` (`ipc/http-server.ts` `fetch`) |
+| `packages/gateway/src/guard/{stand-in-format,stand-ins}.ts` | `STAND_IN_RE` + `formatStandIn` (leaf); `containsStandIn` + `STAND_IN_REFUSAL` (executor `runGateChecks`, `modelWriteRefusal`) |
+| `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s and `guard.allow`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
+| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]`; dispatches the slice 3 subcommands |
+| `packages/cli/src/commands/guard-hook.ts` | `nimbus guard install\|uninstall`: the pre-commit hook text (`GUARD_HOOK_SCRIPT`), the chained hook, the `core.hooksPath` refusal |
+| `packages/cli/src/commands/guard-staged.ts` | `nimbus guard check-staged\|allow\|show`: the fail-closed check flow, the allow and show replies |
+| `packages/cli/src/commands/guard-diff.ts` | The staged-diff reader (`--text`, added lines, `+++` paths checked against `--name-only -z`, merge parents) and the chunker (serialized budget, overlapping pieces, run-aware cuts) |
+
 ## `nimbus panic` (Phase 12 Wave 5)
 
 | File | Purpose |
@@ -473,14 +500,14 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/platform/notifications/` (`notifications-runtime.ts`, `os-notifications.ts`, `{win32,darwin,linux}.ts`) + `config/notifications-toml.ts` + `util/approval-pending.ts` | OS notifications (pre-S3 E): per-OS toast backends via `spawnCapture`, `[notifications]` (default on; `content = "title_only"`), 5/60 s rate limit + summary, the fixed-text consent hop; `createUnimplementedNotifications` (`platform/assemble/stubs.ts`) is only the fallback now (demo, unsupported platform, invalid config) |
 | `packages/gateway/src/platform/host-activity.ts` + `host-activity/{win32,darwin,linux}.ts` | `HostActivity.probe()` → `{power, idleMs, source}`; **Linux never measures idle** (power only, `source: "power_only"`) |
 | `packages/gateway/src/fleet/fleet-admission.ts` | `admitFleetRun` — blocks on `battery`, deliberately does NOT require `ac` (a desktop/VM answers `unknown`) |
-| `packages/gateway/src/fleet/fleet-scheduler.ts` | `FleetScheduler` — 60 s tick, single-flight `inFlight` guard over every entry path, per-job interval + exponential backoff, yields mid-run |
+| `packages/gateway/src/fleet/fleet-scheduler.ts` | `FleetScheduler` — 60 s tick, single-flight `inFlight` guard over every entry path, per-job interval + exponential backoff; the walk over a run's jobs, yielding between them, is `fleet-scheduler/job-walk.ts` |
 | `packages/gateway/src/fleet/fleet-invoker.ts` | Dispatches a job via `dispatchAgentsRpc` under the `fleet` `ClientKind` (`D28`) and awaits the completion NOTIFICATION, not the call |
 | `packages/gateway/src/fleet/fleet-synthesis-router.ts` | `wrapFleetSynthesisRouter` — invariant `I38`; guards BOTH `resolveForSynthesis` and `generateMarkdown`, locality DERIVED from `provider.isLocal` (`I34`) |
 | `packages/gateway/src/fleet/fleet-store.ts` | The V60 tables' sole accessor; `expires_at` is filtered on the READ path, not only by the prune |
 | `packages/gateway/src/index/fleet-v60-sql.ts` | V60 `fleet_job_state` / `fleet_run` / `fleet_brief` migration SQL |
-| `packages/cli/src/commands/fleet.ts` | `nimbus fleet status\|list\|briefs\|show\|run\|digest` + its own exit-code vocabulary (`FLEET_EXIT_CODES`) |
-| `packages/gateway/src/fleet/fleet-digest.ts` | The change digest: pair selection, `compareSummaries`, and the Markdown renderer (`mdSafe` neutralises pipes/newlines from indexed titles) |
-| `packages/gateway/src/fleet/fleet-digest-extractors.ts` | The per-agent extractors (fourteen as of 2026-10-03: eleven at ship, then `changelog`, `standup` and `oncall`) + `FLEET_DIGEST_EXTRACTORS`, total over `EligibleAgentMethod` — one more eligible agent is a compile error until its extractor exists |
+| `packages/cli/src/commands/fleet.ts` | `nimbus fleet status\|list\|briefs\|show\|run\|digest` + its own exit-code vocabulary (`FLEET_EXIT_CODES`, `fleet/exit-codes.ts`) |
+| `packages/gateway/src/fleet/fleet-digest.ts` | The change digest: one outcome per job here, pair classification and `compareSummaries` in `fleet-digest/compare.ts`, sweep jobs in `fleet-digest/sweep-digest.ts`, and the Markdown renderer in `fleet-digest/render.ts` (`mdSafe` neutralises pipes/newlines from indexed titles) |
+| `packages/gateway/src/fleet/fleet-digest-extractors.ts` | `FLEET_DIGEST_EXTRACTORS`, the per-agent extractors in `fleet-digest-extractors/{ranked,stats,activity}.ts` (fourteen as of 2026-10-03: eleven at ship, then `changelog`, `standup` and `oncall`), total over `EligibleAgentMethod` — one more eligible agent is a compile error until its extractor exists |
 | `packages/gateway/src/ipc/agents-rpc.ts` `FLEET_ELIGIBILITY` | TOTAL over the served `agents.*` methods — 14 eligible as of 2026-10-03 (count the `"eligible"` values, don't trust this number); `negotiate` is `deferred`, NOT eligible; `preflight`/`premortem` are excluded for side effects and `whyPeek` for its synchronous shape |
 | `packages/gateway/src/agents/_lib/tour-plan.ts` | `buildTourPlan` — orders the six selectors by `TOUR_PRIORITY`, slices to `steps`, renders each `command` from the SAME kind+args it runs (never drifts) |
 | `packages/gateway/src/agents/_lib/tour-selectors.ts` | `TOUR_SELECTORS` — one per `TourStepKind`, each asking "is there something in THIS index worth showing?"; lives under `agents/_lib/` (not `agents/wow.ts`) because `D22(d)` forbids importing an `agents/<name>.ts` emitter or sibling query module from outside `ipc/agents-rpc.ts` |
@@ -498,7 +525,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I66 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I67 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |

@@ -50,19 +50,22 @@ describe("lane census over the real tree", () => {
   // Fixed by PR A2: the lane now reads the filesystem connector's `git_commit` rows. This case
   // MUST still fail if a read of the never-written `commit` item type is reintroduced in
   // expert.ts, so it asserts on the reads actually collected, not merely on an empty list.
+  // The expert agent is `agents/expert.ts` and the lanes under `agents/expert/`.
+  const isExpert = (file: string): boolean =>
+    file.endsWith("agents/expert.ts") || file.includes("agents/expert/");
   test("expert.ts reads no dead commit item type; its git_commit read matches the filesystem writer", () => {
-    expect(unmatchedAt("commit", "agents/expert.ts")).toHaveLength(0);
+    const unmatchedInExpert = (value: string) =>
+      census.unmatchedItemReads.filter((r) => r.value === value && isExpert(r.file));
+    expect(unmatchedInExpert("commit")).toHaveLength(0);
     expect(
-      census.reads.some(
-        (r) => r.table === "item" && r.value === "commit" && r.file.endsWith("agents/expert.ts"),
-      ),
+      census.reads.some((r) => r.table === "item" && r.value === "commit" && isExpert(r.file)),
     ).toBe(false);
 
     const gitCommitReads = census.reads.filter(
-      (r) => r.table === "item" && r.value === "git_commit" && r.file.endsWith("agents/expert.ts"),
+      (r) => r.table === "item" && r.value === "git_commit" && isExpert(r.file),
     );
     expect(gitCommitReads.length).toBeGreaterThan(0);
-    expect(unmatchedAt("git_commit", "agents/expert.ts")).toHaveLength(0);
+    expect(unmatchedInExpert("git_commit")).toHaveLength(0);
     // ...because a writer exists (a vacuous "matched" would pass with no writer at all).
     expect(
       census.writes.some((w) => w.service === "filesystem" && w.itemType === "git_commit"),
@@ -101,14 +104,22 @@ describe("lane census over the real tree", () => {
   test("premortem's pr-scoped opened_at_ms reads are matched by the PR contract, and dora's too", () => {
     // Every `pr` writer now emits `opened_at_ms` through `buildPrMetadata`, so the reads that were
     // once the per-type-scoping proof case are matched. Located by SQL text, not line number.
-    const premortemSrc =
-      files.find((f) => f.relPath.endsWith("agents/premortem.ts"))?.contents ?? "";
-    const readLines = premortemSrc
-      .split(/\r?\n/)
-      .flatMap((l, i) => (l.includes("json_extract(metadata, '$.opened_at_ms')") ? [i + 1] : []));
-    expect(readLines.length).toBeGreaterThanOrEqual(2);
-    const premortemUnmatched = unmatchedAt("opened_at_ms", "agents/premortem.ts");
-    for (const line of readLines) {
+    // Pre-mortem is `agents/premortem.ts` and the modules under `agents/premortem/`.
+    const premortemFiles = files.filter(
+      (f) => f.relPath.endsWith("agents/premortem.ts") || f.relPath.includes("/agents/premortem/"),
+    );
+    expect(premortemFiles.length).toBeGreaterThan(1);
+    const readSites = premortemFiles.flatMap((f) =>
+      f.contents
+        .split(/\r?\n/)
+        .flatMap((l, i) =>
+          l.includes("json_extract(metadata, '$.opened_at_ms')")
+            ? [{ file: f.relPath, line: i + 1 }]
+            : [],
+        ),
+    );
+    expect(readSites.length).toBeGreaterThanOrEqual(2);
+    for (const { file, line } of readSites) {
       // Collected first: "not unmatched" alone would pass vacuously if these reads stopped being
       // collected at all (final review M-6).
       expect(
@@ -117,21 +128,26 @@ describe("lane census over the real tree", () => {
             r.table === "item" &&
             r.kind === "metadata-key" &&
             r.value === "opened_at_ms" &&
-            r.file.endsWith("agents/premortem.ts") &&
+            r.file === file &&
             r.line === line,
         ),
+        `${file}:${line}`,
       ).toBe(true);
-      expect(premortemUnmatched.some((h) => h.line === line)).toBe(false);
+      expect(
+        unmatchedAt("opened_at_ms", file).some((h) => h.line === line),
+        `${file}:${line}`,
+      ).toBe(false);
     }
 
+    // DORA is `metrics/dora.ts` and the modules under `metrics/dora/`.
+    const isDora = (file: string): boolean =>
+      file.endsWith("metrics/dora.ts") || file.includes("/metrics/dora/");
     const doraUnmatched = census.unmatchedItemReads.filter(
-      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora.ts"),
+      (r) => r.value === "opened_at_ms" && isDora(r.file),
     );
     expect(doraUnmatched).toHaveLength(0);
 
-    const doraReads = census.reads.filter(
-      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora.ts"),
-    );
+    const doraReads = census.reads.filter((r) => r.value === "opened_at_ms" && isDora(r.file));
     expect(doraReads.length).toBeGreaterThan(0);
   });
 

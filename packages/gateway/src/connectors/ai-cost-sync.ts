@@ -18,6 +18,7 @@ import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Provider } from "../sync/rate-limiter.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const DAY_MS = 86_400_000;
@@ -54,11 +55,6 @@ function isRateLimited(res: Response): boolean {
     res.headers.get("x-ratelimit-remaining") === "0" ||
     res.headers.get("retry-after") !== null
   );
-}
-
-function penalise(ctx: SyncContext, limiter: Provider, res: Response): void {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  ctx.rateLimiter.penalise(limiter, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
 }
 
 /** The gap for a month that held rows the mapper could not read (the month is kept as it was). */
@@ -135,7 +131,7 @@ async function fetchPage(
     return { kind: "retry" };
   }
   if (isRateLimited(res) && (res.status === 429 || res.status === 403)) {
-    penalise(ctx, vendor.limiter, res);
+    penaliseForRetryAfter(ctx, vendor.limiter, res);
     return { kind: "retry" };
   }
   return statusOutcome(vendor, res) ?? parsePage(text);

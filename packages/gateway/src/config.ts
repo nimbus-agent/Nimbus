@@ -22,40 +22,30 @@ export function parseSearchPriorityJson(): ReadonlyMap<string, number> {
   }
 }
 
-export function parseEngineContextWindowItems(): number {
-  const raw = processEnvGet("NIMBUS_ENGINE_CONTEXT_WINDOW_ITEMS");
+/** An integer env override inside `[min, max]`; anything else, or unset, is `fallback`. */
+function envIntInRange(name: string, fallback: number, min: number, max: number): number {
+  const raw = processEnvGet(name);
   if (raw === undefined || raw === "") {
-    return 20;
+    return fallback;
   }
   const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n >= 1 && n <= 200 ? n : 20;
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+}
+
+export function parseEngineContextWindowItems(): number {
+  return envIntInRange("NIMBUS_ENGINE_CONTEXT_WINDOW_ITEMS", 20, 1, 200);
 }
 
 export function parseConversationalAgentMaxSteps(): number {
-  const raw = processEnvGet("NIMBUS_ASK_MAX_STEPS");
-  if (raw === undefined || raw === "") {
-    return 20;
-  }
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n >= 1 && n <= 64 ? n : 20;
+  return envIntInRange("NIMBUS_ASK_MAX_STEPS", 20, 1, 64);
 }
 
 export function parseMaxAgentDepth(): number {
-  const raw = processEnvGet("NIMBUS_MAX_AGENT_DEPTH");
-  if (raw === undefined || raw === "") {
-    return 3;
-  }
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 3;
+  return envIntInRange("NIMBUS_MAX_AGENT_DEPTH", 3, 1, 10);
 }
 
 export function parseMaxToolCallsPerSession(): number {
-  const raw = processEnvGet("NIMBUS_MAX_TOOL_CALLS_PER_SESSION");
-  if (raw === undefined || raw === "") {
-    return 20;
-  }
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n >= 1 && n <= 200 ? n : 20;
+  return envIntInRange("NIMBUS_MAX_TOOL_CALLS_PER_SESSION", 20, 1, 200);
 }
 
 export function parseEmbeddingsEnabled(): boolean {

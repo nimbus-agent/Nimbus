@@ -480,6 +480,10 @@ describe("tryDispatchPrereviewRpc", () => {
       ),
     );
     expect(missing.message).toContain("ERR_PREREVIEW");
+    const draft = { service: "github", repo: "o/r", files: ["a.ts"] };
+    const cli = ctxOf({ kind: "cli" });
+    const noRepo = await rpcError(tryDispatchPrereviewRpc(cli, "prreview.run", { draft }, "c1"));
+    expect(noRepo.rpcData).toEqual({ code: "ERR_PREREVIEW_REPO_NOT_INDEXED" });
   });
 
   test("any other error is re-thrown as it is", async () => {

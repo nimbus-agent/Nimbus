@@ -19,6 +19,9 @@ export type ServerSpec = {
   env: Record<string, string>;
 };
 
+/** Builds the MCP client a slot runs. */
+export type CreateMcpClient = (id: string, servers: Record<string, ServerSpec>) => MCPClient;
+
 export interface MeshLogger {
   warn(bindings: Record<string, unknown>, msg?: string): void;
 }
@@ -66,6 +69,8 @@ export interface MeshSpawnContext {
    * will actually reach. Absent in tests that do not care.
    */
   readonly recordGithubInstance?: ((host: string | null) => void) | undefined;
+  /** Builds a spawner's client. Absent: a real `MCPClient`, which starts the connector process. */
+  readonly createMcpClient?: CreateMcpClient | undefined;
   clearLazyIdle(key: string): void;
   getLazyClient(key: string): MCPClient | undefined;
   setLazyClient(key: string, client: MCPClient): void;

@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { appendSessionTurn } from "../lib/append-session-turn.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
@@ -17,7 +18,7 @@ type AskResult = {
 /** A gateway answers an unknown `--agent` with its default agent; say so rather than let it pass. */
 export function unknownAgentNote(result: AskResult): string | undefined {
   const choice = result.agentChoice;
-  if (choice === undefined || choice.known !== false) return undefined;
+  if (choice?.known !== false) return undefined;
   const requested = stripControlChars(String(choice.requested));
   const answeredBy = stripControlChars(String(choice.answeredBy));
   return `note: there is no agent named "${requested}"; the default agent (${answeredBy}) answered. Known agents: nimbus, devops, research.\n`;
@@ -189,30 +190,6 @@ function reportNoLlmGuidanceOrRethrow(e: unknown): void {
   // gateway/src/engine/run-ask.ts), the one source every ask client shares.
   process.stderr.write(`${(e as Error).message}\n`);
   process.exitCode = 1;
-}
-
-/**
- * Record the turn in the session: the question always, the reply only when it has text. The reply
- * is read only AFTER the question is recorded.
- */
-async function appendSessionTurn(
-  client: IPCClient,
-  sessionId: string,
-  query: string,
-  result: { reply: string },
-): Promise<void> {
-  await client.call("session.append", {
-    sessionId,
-    chunkText: query,
-    role: "user",
-  });
-  if (typeof result.reply === "string" && result.reply.trim() !== "") {
-    await client.call("session.append", {
-      sessionId,
-      chunkText: result.reply.slice(0, 8000),
-      role: "assistant",
-    });
-  }
 }
 
 export async function runAsk(args: string[]): Promise<void> {
