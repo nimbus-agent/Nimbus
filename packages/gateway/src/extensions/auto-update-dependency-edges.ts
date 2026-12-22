@@ -1,6 +1,6 @@
 /**
- * The dependency graph across an update or a downgrade: what the new manifest may declare, the edges
- * a restored version gets, and the packages left needed by nothing.
+ * The dependency graph across an update or a downgrade: what the new manifest may declare, and the
+ * packages left needed by nothing.
  */
 
 import type { Database } from "bun:sqlite";
@@ -8,11 +8,8 @@ import type { DependencySpec } from "@nimbus-dev/registry-format";
 import type { DependencyEdgeWrite } from "./auto-update-orchestrate.ts";
 import type { AvailableUpdate, UpdatePlan } from "./auto-update-types.ts";
 import { forwardDeps } from "./dependency-store.ts";
-import type { ResolvedDep } from "./dependency-types.ts";
 import { rangesOf } from "./manifest-support.ts";
-import { namedDependencyEdges } from "./named-dependency-edges.ts";
 import { orphanedAfterEdgeChange } from "./orphaned-dependencies.ts";
-import type { RegistryFetchDeps } from "./registry/registry-fetch.ts";
 
 const byFirst = (
   [a]: readonly [string, ...unknown[]],
@@ -58,18 +55,6 @@ export function assertPlanMatchesManifest(
     );
   }
   return { id: root.id, version: root.version, deps: root.deps };
-}
-
-/**
- * The restored version's edges (amendment 10): named from the extension's source registry. A
- * downgrade never fails over a registry name.
- */
-export function restoredDependencyEdges(
-  fetchDeps: RegistryFetchDeps,
-  update: AvailableUpdate,
-  dependsOn: Readonly<Record<string, DependencySpec>> | undefined,
-): ResolvedDep[] {
-  return namedDependencyEdges(fetchDeps, update, dependsOn);
 }
 
 /**

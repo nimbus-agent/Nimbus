@@ -95,8 +95,7 @@ export function pauseLegacyService(
   transitionHealth(db, serviceId, { type: "paused", reason });
 }
 
-// ---- the consent payload -------------------------------------------------------------------------
-
+/** The connector's name as the owner knows it. */
 export function displayNameOf(entry: ContinuityEntry): string {
   return entry.displayName ?? entry.legacyServiceId;
 }

@@ -15,7 +15,6 @@ import { AutoUpdateCache } from "./auto-update-cache.ts";
 import {
   assertPlanMatchesManifest,
   orphanedAfterEdgeRewrite,
-  restoredDependencyEdges,
 } from "./auto-update-dependency-edges.ts";
 import {
   createPerformDowngrade,
@@ -43,6 +42,7 @@ import type {
 import { forwardDeps } from "./dependency-store.ts";
 import { listInstalledRows } from "./installed-manifest-rows.ts";
 import { installedManifestDependsOn } from "./manifest.ts";
+import { namedDependencyEdges } from "./named-dependency-edges.ts";
 import { extractPackage } from "./package-extract.ts";
 import { currentSourceRegistry, sourceRegistryOf } from "./registry/builtin-registry.ts";
 import {
@@ -327,11 +327,13 @@ export function createAutoUpdateRuntime(opts: AutoUpdateInitOpts): AutoUpdateRun
   const downgrade = createPerformDowngrade({
     extensionsRoot: opts.extensionsDir,
     stopExtensionClient: opts.stopExtensionClient ?? noopStop,
+    // The restored version's edges (amendment 10), named from the extension's source registry; a
+    // downgrade never fails over a registry name.
     restoredEdges: (update, restoredRoot) => [
       {
         id: update.id,
         version: update.toVersion,
-        deps: restoredDependencyEdges(fetchDeps, update, installedManifestDependsOn(restoredRoot)),
+        deps: namedDependencyEdges(fetchDeps, update, installedManifestDependsOn(restoredRoot)),
       },
     ],
     dbUpdateExtensionRow,
