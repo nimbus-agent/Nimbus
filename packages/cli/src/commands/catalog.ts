@@ -1,5 +1,5 @@
-import { tableLines } from "../format/table.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { tableLines } from "../lib/table.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 // Local structural shape of `catalog.list`. The CLI reaches the gateway over IPC only, so this is

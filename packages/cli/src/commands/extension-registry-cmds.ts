@@ -4,9 +4,9 @@
  * registry's index; this file only formats.
  */
 import { provenanceNote, readVersionProvenance } from "@nimbus-dev/registry-format";
-import { tableLines } from "../format/table.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { stripControlChars as clean } from "../lib/strip-control-chars.ts";
+import { tableLines } from "../lib/table.ts";
 import {
   type VerifiedPublisherCli,
   verifiedPublisherCell,
