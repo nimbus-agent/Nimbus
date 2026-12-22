@@ -41,6 +41,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { writeAll } from "../lib/write-all.ts";
 
 export interface FailingCase {
   /** Repo-relative, forward slashes. */
@@ -592,7 +593,8 @@ async function spawnWithLimits(
       const { value, done } = await reader.read();
       if (done) break;
       lastOutputAt = Date.now();
-      process.stdout.write(value);
+      writeAll(value);
+      lastOutputAt = Date.now(); // a slow reader of ours is not a silent test run
       chunks.push(decoder.decode(value, { stream: true }));
     }
   };
@@ -618,7 +620,7 @@ async function spawnWithLimits(
       killedFor === "cap"
         ? `exceeded ${String(limits.capSeconds)}s`
         : `printed nothing for ${String(limits.silenceSeconds)}s`;
-    console.log(`\n[test-with-retry] ${why} — killed (exit ${String(EXIT_TIMEOUT)})`);
+    writeAll(`\n[test-with-retry] ${why} — killed (exit ${String(EXIT_TIMEOUT)})\n`);
     return { code: EXIT_TIMEOUT, output };
   }
   return { code: exitCode, output };
@@ -648,7 +650,7 @@ function realDeps(): Deps {
       }
     },
     emit: (line) => {
-      console.log(line);
+      writeAll(`${line}\n`);
     },
   };
 }
