@@ -143,6 +143,7 @@ const TABLE = {
   vantage: generic(API_TOKEN),
   opencost: generic("ingress bearer token"),
   kubecost: generic("ingress bearer token"),
+  cloudzero: generic(API_KEY),
   zoom: generic(OAUTH),
   hubspot: generic(OAUTH),
   miro: generic(OAUTH),

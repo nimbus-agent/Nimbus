@@ -56,7 +56,7 @@
     "packages/gateway/src/connectors/linear-sync.ts": 526,
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/demo/corpus/acme.ts": 753,
-    "packages/gateway/src/engine/executor.ts": 1891,
+    "packages/gateway/src/engine/executor.ts": 1887,
     "packages/gateway/src/engine/run-ask.ts": 827,
     "packages/gateway/src/extensions/verify-extensions.test.ts": 1848,
     "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
