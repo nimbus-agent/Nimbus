@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { dbRun } from "../db/write.ts";
 import { writePagerdutyIncident } from "../incident/__fixtures__/trigger-writers.ts";
 import { IncidentError } from "../incident/assemble.ts";
 import { dispatchIncidentRpc } from "./incident-rpc.ts";
@@ -49,7 +50,7 @@ describe("incident.get over a record whose stored JSON cannot be read", () => {
   test("still answers the record, with `record: null` beside the rendered markdown", async () => {
     const s = setup();
     const { recordId } = await assembled(s);
-    s.db.run("UPDATE incident_record SET record_json = '{'");
+    dbRun(s.db, "UPDATE incident_record SET record_json = '{'");
     const got = (await call(s, "incident.get", { id: recordId })) as {
       record: { record: unknown; markdown: string };
     };
