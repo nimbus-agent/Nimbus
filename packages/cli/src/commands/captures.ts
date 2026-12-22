@@ -3,8 +3,8 @@ import { createInterface } from "node:readline/promises";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
-import { reportCommandError } from "../lib/report-command-error.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import {
@@ -372,7 +372,7 @@ export async function runCapturesWith(
     return 0;
   } catch (e) {
     // A refusal can quote agent text (a term key, an item id): strip it like every other print.
-    return reportCommandError(e, a.json, sink, stripControl);
+    return reportCallFailure(e, a.json, sink, stripControl);
   }
 }
 

@@ -1,4 +1,4 @@
-import { reportCommandError } from "../lib/report-command-error.ts";
+import { reportCallFailure } from "../lib/status-call.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 
 /**
@@ -183,6 +183,6 @@ export async function runCostWasteWith(
     }
     return render(r, sink);
   } catch (e) {
-    return reportCommandError(e, a.json, sink, clean);
+    return reportCallFailure(e, a.json, sink, clean);
   }
 }

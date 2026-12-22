@@ -1,5 +1,5 @@
 import { CliExit } from "../lib/cli-exit.ts";
-import { reportCommandError } from "../lib/report-command-error.ts";
+import { reportCallFailure } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
@@ -108,7 +108,7 @@ export async function runBriefingWith(
         return await showStatus(c, a, sink);
     }
   } catch (e) {
-    return reportCommandError(e, a.json, sink, clean);
+    return reportCallFailure(e, a.json, sink, clean);
   }
 }
 
