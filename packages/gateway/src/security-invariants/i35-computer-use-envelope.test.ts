@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { read, readDirConcat, readDirFiles } from "../../test/helpers/security-invariants.ts";
 
 const COMPUTE_DISPATCHERS = "packages/gateway/src/ipc/server/dispatchers/tribal-compute-rpcs.ts";
 
@@ -124,7 +124,10 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     const tools = await read("packages/gateway/src/computer-use/cu-tools.ts");
     expect(tools).toContain("CuRunDeps");
     expect(stripComments(tools)).not.toContain("CuGateDeps");
-    const agent = await read("packages/gateway/src/engine/agent.ts");
+    // The agent is `engine/agent.ts` and the modules under `engine/agent/`.
+    const agentModules = await readDirConcat("packages/gateway/src/engine/agent");
+    expect(agentModules).not.toBe("");
+    const agent = `${await read("packages/gateway/src/engine/agent.ts")}\n${agentModules}`;
     expect(stripComments(agent)).not.toContain("CuGateDeps");
   });
 
@@ -248,7 +251,9 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     expect(withdraw.slice(0, withdraw.indexOf("\n}\n"))).toContain("delete store.computerUse");
     const agent = stripComments(await read("packages/gateway/src/engine/agent.ts"));
     expect(agent).toContain("const cu = getAgentRequestComputerUse();");
-    expect(agent).not.toMatch(/deps\.computerUse/);
+    const agentModules = stripComments(await readDirConcat("packages/gateway/src/engine/agent"));
+    expect(agentModules).not.toBe("");
+    expect(`${agent}\n${agentModules}`).not.toMatch(/deps\.computerUse/);
     const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
     const resolver = assemble.slice(assemble.indexOf("const computerUseFor = ("));
     const r = resolver.slice(0, resolver.indexOf("\n  };\n"));

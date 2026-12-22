@@ -23,7 +23,6 @@
     "packages/cli/src/mcp/adapter.ts": 571,
     "packages/cli/src/mcp/capture-tools.test.ts": 572,
     "packages/gateway/src/agents/_lib/briefing-build.test.ts": 639,
-    "packages/gateway/src/agents/oncall.ts": 559,
     "packages/gateway/src/agents/standup.test.ts": 608,
     "packages/gateway/src/auth/oauth-registry.ts": 675,
     "packages/gateway/src/automation/workflow-runner.ts": 747,

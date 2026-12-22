@@ -7,7 +7,7 @@
  * cannot name a file the agents accept, and must not guess: it does not know the reader's
  * filesystem and has no business inventing one.
  *
- * The bridge already exists and nothing exposed it. `ownership-pass.ts`'s `bindRootRemote`
+ * The bridge already exists and nothing exposed it. `bindRootRemote` (`ownership/ownership-pass/root-pass.ts`)
  * writes `workspace --tracks_remote--> repo`, where the workspace is `filesystem:<root>`
  * and the repo is `<service>:<owner>/<name>`. This walks it backwards.
  */
