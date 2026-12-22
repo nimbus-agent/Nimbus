@@ -9,7 +9,7 @@ import type { IssueRefs } from "../graph-refs.ts";
  * ref can resolve to before falling back to a metadata scan. Both are exact
  * primary-key lookups (`graph_entity` is unique-indexed on `external_id`),
  * so this is O(log n) regardless of how many issues are indexed:
- *   - `${repo}#issue-${n}` — GitHub issues (`connectors/github-sync.ts`
+ *   - `${repo}#issue-${n}` — GitHub issues (`connectors/github-sync/issue-row.ts`
  *     `upsertFromIssue`; GitHub's PRs and issues share one number space, so
  *     issues are namespaced under `#issue-<n>` to avoid colliding with a PR
  *     indexed as plain `${repo}#${n}`).

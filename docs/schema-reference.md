@@ -664,8 +664,8 @@ CREATE TABLE IF NOT EXISTS decision_pass_state (
 -- PR A only: schema + a debounced background pass (discover closed epics -> extract themes via a
 -- local LLM -> reconcile). No user-facing command ships with this migration — `nimbus pre-mortem`
 -- and the `agents.premortem` read brief are a later PR. The discover stage is Jira-only today: it
--- keys on `metadata.issue_type = 'Epic'`, written only by `jira-sync.ts` — `linear-sync.ts` never
--- writes `issue_type`, and no `linear:project` items are indexed at all, so there is no Linear
+-- keys on `metadata.issue_type = 'Epic'`, written only by `jira-sync/issue-row.ts` — `linear-sync.ts`
+-- never writes `issue_type`, and no `linear:project` items are indexed at all, so there is no Linear
 -- epic-shaped row to mine yet.
 -- `premortem_theme.id` is CONTENT-DERIVED = hash(service, normalized label), never positional —
 -- the same reason `decision_record.id` above is content-derived: a positional key would re-hash

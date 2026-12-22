@@ -75,7 +75,7 @@ Full rationale: `docs/SECURITY-INVARIANTS.md` (I1, I15, I16, I42, I43, I44). Ope
 
 **D10** (`scripts/structure-audit/check-nimbus-invariants.ts`) has two halves: `D10-spawn` (a spawn call under `connectors/` must name `extensionProcessEnv` within the next few lines) and `D10-wrap-spec` (every `...connectorSpawn(` literal is lexically enclosed by `wrap(`/`wrapServerSpec(`, checked **per site** — a per-file presence check once let one unwrapped connector run with a live OAuth token). `I15_EXEMPT` lists the non-spawn lazy-mesh files.
 
-**D25** — a non-test file under `connectors/` outside `lazy-mesh/` may not reference `Bun.spawn`; use `platform/spawn-capture.ts`, which passes `windowsHide`. The two injected-default seams (`blame-index-sync.ts`, `filesystem-v2-sync.ts`) are exempt and pass `windowsHide: true` themselves, unchecked. Repo-wide: `bun run audit:windows-console` (escape: `// windows-console-ok: <reason>`).
+**D25** — a non-test file under `connectors/` outside `lazy-mesh/` may not reference `Bun.spawn`; use `platform/spawn-capture.ts`, which passes `windowsHide`. The two injected-default seams (`blame-index-sync.ts`, `filesystem-v2-sync/git.ts`) are exempt and pass `windowsHide: true` themselves, unchecked. Repo-wide: `bun run audit:windows-console` (escape: `// windows-console-ok: <reason>`).
 
 ## 2. User MCP Servers (`mcp_*`) and I42
 

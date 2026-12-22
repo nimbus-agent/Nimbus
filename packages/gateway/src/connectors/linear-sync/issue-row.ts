@@ -38,7 +38,7 @@ function resolveLinearIssueAuthorId(
 }
 
 /**
- * Same key names as `jiraDepthMetadata` in `jira-sync.ts` — the contract is
+ * Same key names as `jiraDepthMetadata` in `jira-sync/issue-row.ts` — the contract is
  * shared so no consumer branches on service. `project_id` is Linear-only:
  * Linear has no Epic issue type, so a project is its epic-shaped grouping.
  * `parent_key` is independent of it and both may be present.
