@@ -3,7 +3,6 @@
   "limit": 500,
   "files": {
     "packages/cli/src/commands/extension-clone.ts": 575,
-    "packages/cli/src/commands/extension-publish.ts": 596,
     "packages/cli/src/commands/fleet.ts": 557,
     "packages/cli/src/commands/index-cmd.ts": 557,
     "packages/cli/src/commands/init.ts": 873,
