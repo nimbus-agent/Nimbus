@@ -1,10 +1,17 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { dbRun } from "../db/write.ts";
 import { setGuardContext } from "../guard/guard-context.ts";
+import { rebuildGuardFingerprints } from "../guard/guard-rebuild.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import type { ConsentCoordinator } from "./consent.ts";
-import { GUARD_ALLOW_MS, guardRepoKey, matchCountText } from "./guard-commit-rpc.ts";
+import {
+  GUARD_ALLOW_MS,
+  guardRepoKey,
+  matchCountText,
+  normalizeRepoGitDir,
+} from "./guard-commit-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 import type { ServerCtx } from "./server/context.ts";
 import { tryDispatchGuardRpc } from "./server/dispatchers/guard-rpcs.ts";
@@ -19,104 +26,151 @@ import {
   commitFailure,
   NOW,
   REPO,
+  TICKET_PASSAGE,
 } from "./testing/guard-commit.test-helpers.ts";
 
 let db: Database;
 beforeEach(async () => {
   db = await builtIndex();
+  // A second customer record, so a commit can carry a record the owner did not approve.
+  dbRun(
+    db,
+    "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('zendesk:2', 'zendesk', 'ticket', '2', 'Other', 'x', ?, 1, 1)",
+    [JSON.stringify({ requester_email: "bob@other-cust.com" })],
+  );
+  await rebuildGuardFingerprints(db, COMMIT_CTX, { liveContext: () => COMMIT_CTX, fresh: true });
 });
 afterEach(() => {
   setGuardContext(undefined);
   db.close();
 });
 
-const dirty = [{ file: "f.ts", line: 1, text: `"${CUSTOMER_EMAIL}"` }];
+const jane = [{ file: "f.ts", line: 1, text: `"${CUSTOMER_EMAIL}"` }];
+const bob = [{ file: "g.ts", line: 4, text: '"bob@other-cust.com"' }];
 const clean = [{ file: "f.ts", line: 1, text: "nothing here" }];
 
-/**
- * What the CLI does for one commit: every chunk through `guard.checkStaged`, then, ONLY when a chunk matched,
- * one `guard.consumeAllow`. Returns whether the commit goes through.
- */
+/** Checks a commit's chunks the way the CLI does (the first chunk starts the check), then ends it. */
 async function commit(chunks: unknown[][], now = NOW): Promise<boolean> {
   const d = commitDeps(db, "declined", [], { now: () => now });
-  let matched = false;
-  for (const added of chunks) {
-    const out = (await callCommit("guard.checkStaged", { added }, d)) as { allowed: boolean };
-    if (!out.allowed) matched = true;
+  for (const [i, added] of chunks.entries()) {
+    await callCommit("guard.checkStaged", { repoGitDir: REPO, added, first: i === 0 }, d);
   }
-  if (!matched) return true;
-  const used = (await callCommit("guard.consumeAllow", { repoGitDir: REPO }, d)) as {
+  const out = (await callCommit("guard.consumeAllow", { repoGitDir: REPO }, d)) as {
     allowed: boolean;
   };
-  return used.allowed;
+  return out.allowed;
 }
 
-async function allow(now = NOW): Promise<unknown> {
+async function allow(now = NOW, asked: unknown[] = []): Promise<unknown> {
   return callCommit(
     "guard.allowCommit",
-    { repoGitDir: REPO, matchCount: 2 },
-    commitDeps(db, "approved", [], { now: () => now }),
+    { repoGitDir: REPO },
+    commitDeps(db, "approved", asked, { now: () => now }),
   );
 }
 
-describe("guard.allowCommit and guard.consumeAllow", () => {
-  test("after an approved allow the next commit goes through, and the one after is blocked again", async () => {
+const usedRows = () =>
+  db.query("SELECT action_json FROM audit_log WHERE action_type = 'guard.allow.used'").all() as {
+    action_json: string;
+  }[];
+
+describe("ruling R1: the allowance is bound to the matches the owner approved", () => {
+  test("blocked, approved, then the same commit passes once; the next is blocked again", async () => {
+    expect(await commit([jane])).toBe(false);
     const asked: unknown[] = [];
-    expect(
-      await callCommit(
-        "guard.allowCommit",
-        { repoGitDir: REPO, matchCount: 2 },
-        commitDeps(db, "approved", asked),
-      ),
-    ).toEqual({ approved: true, expiresAt: NOW + GUARD_ALLOW_MS });
-    expect(asked).toEqual([{ repository: REPO, matches: "2 matches" }]);
+    expect(await allow(NOW, asked)).toEqual({
+      approved: true,
+      expiresAt: NOW + GUARD_ALLOW_MS,
+      matchCount: 1,
+    });
+    // The count is the gateway's own record of the blocked commit.
+    expect(asked).toEqual([{ repository: normalizeRepoGitDir(REPO), matches: "1 match" }]);
     expect(allowRows(db)).toEqual([{ repo_key: guardRepoKey(REPO), expires_at: NOW + 600_000 }]);
-    expect(await commit([dirty])).toBe(true);
-    expect(await commit([dirty])).toBe(false);
-    const used = db.query("SELECT action_type, hitl_status, action_json FROM audit_log").all() as {
-      action_type: string;
-      hitl_status: string;
-      action_json: string;
-    }[];
-    expect(used).toEqual([
-      {
-        action_type: "guard.allow.used",
-        hitl_status: "not_required",
-        action_json: JSON.stringify({ repository: REPO, repoKey: guardRepoKey(REPO) }),
-      },
+    expect(await commit([jane])).toBe(true);
+    expect(await commit([jane])).toBe(false);
+    expect(usedRows().map((r) => JSON.parse(r.action_json))).toEqual([
+      { repository: normalizeRepoGitDir(REPO), repoKey: guardRepoKey(REPO), matchCount: 1 },
     ]);
   });
 
-  test("a chunked commit spends the allowance exactly once", async () => {
+  test("an approved set passes when the commit holds a subset of it, over several chunks", async () => {
+    expect(await commit([jane, clean, bob])).toBe(false);
     await allow();
-    expect(await commit([dirty, clean, dirty, dirty])).toBe(true);
+    expect(await commit([clean, jane])).toBe(true);
     expect(allowRows(db)).toEqual([]);
-    const n = db
-      .query("SELECT COUNT(*) AS n FROM audit_log WHERE action_type = 'guard.allow.used'")
-      .get();
-    expect(n).toEqual({ n: 1 });
-    expect(await commit([clean, dirty])).toBe(false);
   });
 
-  test("a clean commit leaves the allowance in place", async () => {
+  test("a commit with a record the owner did not approve is blocked, and the allowance is kept", async () => {
+    expect(await commit([jane])).toBe(false);
+    await allow();
+    expect(await commit([jane, bob])).toBe(false);
+    expect(allowRows(db)).toHaveLength(1);
+    expect(usedRows()).toEqual([]);
+    // The approved commit still goes through afterwards.
+    expect(await commit([jane])).toBe(true);
+  });
+
+  test("a different passage of an approved record is still the same record: (kind, itemId) is what is approved", async () => {
+    expect(await commit([jane])).toBe(false);
+    await allow();
+    // A text match of the same item is a different kind: not covered by an email approval.
+    expect(await commit([[{ file: "n.md", line: 1, text: TICKET_PASSAGE }]])).toBe(false);
+    expect(allowRows(db)).toHaveLength(1);
+  });
+
+  test("a clean commit passes without spending the allowance, even when it ends the check", async () => {
+    expect(await commit([jane])).toBe(false);
     await allow();
     expect(await commit([clean, clean])).toBe(true);
     expect(allowRows(db)).toHaveLength(1);
-    expect(await commit([dirty])).toBe(true);
-    expect(allowRows(db)).toEqual([]);
+    expect(usedRows()).toEqual([]);
+    expect(await commit([jane])).toBe(true);
   });
 
-  test("an allowance that expired 1 ms ago does not count, and is cleared", async () => {
+  test("allowCommit with no blocked commit is ERR_GUARD_NOTHING_TO_ALLOW, before anyone is asked", async () => {
+    const asked: unknown[] = [];
+    const e = await commitFailure(
+      callCommit("guard.allowCommit", { repoGitDir: REPO }, commitDeps(db, "approved", asked)),
+    );
+    expect(e.message).toStartWith("ERR_GUARD_NOTHING_TO_ALLOW");
+    expect(asked).toEqual([]);
+  });
+
+  test("consumeAllow with no check started (a gateway restart) is ERR_GUARD_CHECK_NOT_STARTED", async () => {
+    const e = await commitFailure(
+      callCommit("guard.consumeAllow", { repoGitDir: REPO }, commitDeps(db, "declined")),
+    );
+    expect(e.message).toStartWith("ERR_GUARD_CHECK_NOT_STARTED");
+  });
+});
+
+describe("expiry", () => {
+  test("at exactly 600000 ms the allowance has ended; 1 ms before it still counts", async () => {
+    await commit([jane]);
     await allow(NOW);
-    expect(await commit([dirty], NOW + GUARD_ALLOW_MS + 1)).toBe(false);
+    expect(await commit([jane], NOW + GUARD_ALLOW_MS)).toBe(false);
     expect(allowRows(db)).toEqual([]);
-    expect(db.query("SELECT COUNT(*) AS n FROM audit_log").get()).toEqual({ n: 0 });
+    await commit([jane]);
+    await allow(NOW);
+    expect(await commit([jane], NOW + GUARD_ALLOW_MS - 1)).toBe(true);
   });
 
+  test("an allowance that expired 1 ms ago does not count, is cleared, and nothing is audited", async () => {
+    await commit([jane]);
+    await allow(NOW);
+    expect(await commit([jane], NOW + GUARD_ALLOW_MS + 1)).toBe(false);
+    expect(allowRows(db)).toEqual([]);
+    expect(usedRows()).toEqual([]);
+  });
+});
+
+describe("guard.allowCommit and guard.consumeAllow", () => {
   test("an allowance is for one repository: another git dir is still blocked", async () => {
+    await commit([jane]);
     await allow();
     const other = REPO.replace("shop", "other");
     const d = commitDeps(db, "declined");
+    await callCommit("guard.checkStaged", { repoGitDir: other, added: jane, first: true }, d);
     expect(await callCommit("guard.consumeAllow", { repoGitDir: other }, d)).toEqual({
       allowed: false,
     });
@@ -124,29 +178,24 @@ describe("guard.allowCommit and guard.consumeAllow", () => {
   });
 
   test("an answer other than approved writes no row and says why", async () => {
+    await commit([jane]);
     for (const reason of ["declined", "no_answer", "not_a_person"] as const) {
       expect(
-        await callCommit(
-          "guard.allowCommit",
-          { repoGitDir: REPO, matchCount: 1 },
-          commitDeps(db, reason),
-        ),
+        await callCommit("guard.allowCommit", { repoGitDir: REPO }, commitDeps(db, reason)),
       ).toEqual({ approved: false, reason });
     }
     expect(allowRows(db)).toEqual([]);
   });
 
-  test("bad params are -32602, before anyone is asked", async () => {
+  test("bad params are -32602, before anyone is asked; a client's matchCount is refused", async () => {
+    await commit([jane]);
     const asked: unknown[] = [];
     for (const params of [
       undefined,
       {},
-      { repoGitDir: REPO },
-      { repoGitDir: "relative/.git", matchCount: 1 },
-      { repoGitDir: "", matchCount: 1 },
-      { repoGitDir: REPO, matchCount: 0 },
-      { repoGitDir: REPO, matchCount: 1.5 },
-      { repoGitDir: REPO, matchCount: 1, extra: true },
+      { repoGitDir: "relative/.git" },
+      { repoGitDir: "" },
+      { repoGitDir: REPO, matchCount: 1 },
     ]) {
       const e = await commitFailure(
         callCommit("guard.allowCommit", params, commitDeps(db, "approved", asked)),
@@ -161,6 +210,7 @@ describe("guard.allowCommit and guard.consumeAllow", () => {
     }
     expect(asked).toEqual([]);
     expect(matchCountText(1)).toBe("1 match");
+    expect(matchCountText(3)).toBe("3 matches");
   });
 });
 
@@ -197,12 +247,13 @@ describe("guard.show", () => {
 
 describe("who may call the write methods", () => {
   test("only the owner's write kinds: editor, mcp and the rest are refused before anything runs", async () => {
+    await commit([jane]);
     await allow();
     for (const kind of ["mcp", "editor", "unknown", "http", "chatops", "fleet", "push"] as const) {
       for (const [method, params] of [
-        ["guard.checkStaged", { added: dirty }],
+        ["guard.checkStaged", { repoGitDir: REPO, added: jane, first: true }],
         ["guard.consumeAllow", { repoGitDir: REPO }],
-        ["guard.allowCommit", { repoGitDir: REPO, matchCount: 1 }],
+        ["guard.allowCommit", { repoGitDir: REPO }],
       ] as const) {
         const asked: unknown[] = [];
         const e = await commitFailure(
@@ -245,7 +296,17 @@ describe("through the server's dispatcher (the real gate)", () => {
     } as unknown as ServerCtx;
   }
 
-  test("a person typing `allow this commit` allows the next commit; the prompt names the repo and the count", async () => {
+  async function blockedCommit(ctx: ServerCtx): Promise<unknown> {
+    await tryDispatchGuardRpc(
+      ctx,
+      "guard.checkStaged",
+      { repoGitDir: REPO, added: [...jane, ...bob], first: true },
+      "c",
+    );
+    return tryDispatchGuardRpc(ctx, "guard.consumeAllow", { repoGitDir: REPO }, "c");
+  }
+
+  test("a person typing `allow this commit` allows the next commit; the prompt names the repo and the gateway's count", async () => {
     setGuardContext(COMMIT_CTX);
     const prompts: string[] = [];
     const ctx = ctxOf(
@@ -253,43 +314,35 @@ describe("through the server's dispatcher (the real gate)", () => {
       { approved: true, typed: "allow this commit", answerSource: "human" },
       prompts,
     );
+    expect(await blockedCommit(ctx)).toEqual({ allowed: false });
     const out = (await tryDispatchGuardRpc(
       ctx,
       "guard.allowCommit",
-      { repoGitDir: REPO, matchCount: 3 },
+      { repoGitDir: REPO },
       "c",
-    )) as { approved: boolean; expiresAt: number };
-    expect(out.approved).toBe(true);
+    )) as { approved: boolean; matchCount: number };
+    expect(out).toMatchObject({ approved: true, matchCount: 2 });
     const prompt = prompts[0] ?? "";
-    expect(prompt).toContain(REPO);
-    expect(prompt).toContain("3 matches");
+    expect(prompt).toContain(normalizeRepoGitDir(REPO));
+    expect(prompt).toContain("2 matches");
     expect(prompt).toContain("allow this commit");
-    expect(allowRows(db)).toHaveLength(1);
     const gateRow = db.query("SELECT action_type, hitl_status FROM audit_log").all();
     expect(gateRow).toEqual([{ action_type: "guard.allow", hitl_status: "approved" }]);
-    const check = (await tryDispatchGuardRpc(ctx, "guard.checkStaged", { added: dirty }, "c")) as {
-      allowed: boolean;
-    };
-    expect(check.allowed).toBe(false);
-    expect(await tryDispatchGuardRpc(ctx, "guard.consumeAllow", { repoGitDir: REPO }, "c")).toEqual(
-      { allowed: true },
-    );
+    expect(await blockedCommit(ctx)).toEqual({ allowed: true });
     expect(
       await tryDispatchGuardRpc(ctx, "guard.show", { itemId: "zendesk:1" }, "c"),
     ).toMatchObject({ service: "zendesk" });
   });
 
   test("an `auto` answer, or the wrong text typed, writes no row", async () => {
+    setGuardContext(COMMIT_CTX);
     for (const answer of [
       { approved: true, typed: "allow this commit", answerSource: "auto" as const },
       { approved: true, typed: "allow", answerSource: "human" as const },
     ]) {
-      const out = await tryDispatchGuardRpc(
-        ctxOf("cli", answer),
-        "guard.allowCommit",
-        { repoGitDir: REPO, matchCount: 1 },
-        "c",
-      );
+      const ctx = ctxOf("cli", answer);
+      await blockedCommit(ctx);
+      const out = await tryDispatchGuardRpc(ctx, "guard.allowCommit", { repoGitDir: REPO }, "c");
       expect(out).toEqual({
         approved: false,
         reason: answer.answerSource === "auto" ? "not_a_person" : "declined",
@@ -300,11 +353,14 @@ describe("through the server's dispatcher (the real gate)", () => {
 
   test("with no guard context the check is blocked: rebuilding", async () => {
     const ctx = ctxOf("cli", { approved: false, typed: "", answerSource: "human" });
-    expect(await tryDispatchGuardRpc(ctx, "guard.checkStaged", { added: clean }, "c")).toEqual({
-      allowed: false,
-      matches: [],
-      blocked: "rebuilding",
-    });
+    expect(
+      await tryDispatchGuardRpc(
+        ctx,
+        "guard.checkStaged",
+        { repoGitDir: REPO, added: clean, first: true },
+        "c",
+      ),
+    ).toEqual({ allowed: false, matches: [], total: 0, truncated: false, blocked: "rebuilding" });
   });
 
   test("mcp is refused with an RPC error", async () => {

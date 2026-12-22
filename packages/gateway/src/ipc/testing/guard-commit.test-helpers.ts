@@ -10,6 +10,7 @@ import type { GuardContext } from "../../guard/guard-context.ts";
 import { rebuildGuardFingerprints } from "../../guard/guard-rebuild.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import { dispatchGuardCommitRpc, type GuardCommitDeps } from "../guard-commit-rpc.ts";
+import { type GuardCommitState, newGuardCommitState } from "../guard-commit-state.ts";
 import { GuardRpcError } from "../guard-rpc.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 
@@ -24,8 +25,12 @@ export const TICKET_PASSAGE =
 export const NOW = 1_800_000_000_000;
 export const REPO = process.platform === "win32" ? "C:/work/shop/.git" : "/work/shop/.git";
 
+/** The commit-check state every `commitDeps` of the current test shares; `builtIndex` starts a new one. */
+export let commitState: GuardCommitState = newGuardCommitState();
+
 /** A fresh index with the customer ticket, fingerprints built under `COMMIT_CTX` (so current). */
 export async function builtIndex(): Promise<Database> {
+  commitState = newGuardCommitState();
   const db = new Database(":memory:");
   LocalIndex.ensureSchema(db);
   dbRun(
@@ -51,6 +56,7 @@ export function commitDeps(
     },
     now: () => NOW,
     context: () => COMMIT_CTX,
+    state: commitState,
     ...over,
   };
 }

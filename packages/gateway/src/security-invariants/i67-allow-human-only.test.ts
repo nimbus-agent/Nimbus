@@ -136,6 +136,19 @@ describe("I67 — guard.allow is a human-only, typed, owner-only HITL action", (
     expect(dispatch.indexOf("isOwnerWriteKind(callerKind)")).toBeLessThan(
       dispatch.indexOf("depsFor()"),
     );
+    // Ruling R1: the prompt's count is the gateway's record of the blocked commit, never a client's claim,
+    // and the allowance is spent only after the commit's match keys are found inside the approved set.
+    expect(handler).toContain("deps.state.blocked.get(repo.key)");
+    expect(handler).not.toContain('matchCount"]');
+    const consume = rpc.slice(
+      rpc.indexOf("function consumeAllow("),
+      rpc.indexOf("async function allowCommit("),
+    );
+    const covered = consume.indexOf("isCoveredBy(keys, approved)");
+    const spend = consume.indexOf("DELETE FROM guard_allow WHERE repo_key = ? AND expires_at > ?");
+    expect(covered).toBeGreaterThan(-1);
+    expect(spend).toBeGreaterThan(covered);
+    expect(consume).toMatch(/const used =\s*covered &&/);
     // The dispatcher asks the approval as `guard.allow` through the human-only runGuardApproval.
     const route = stripComments(read("ipc/server/dispatchers/guard-rpcs.ts"));
     expect(route).toMatch(/runGuardApproval\(ctx, clientId, \{ type: "guard\.allow"/);

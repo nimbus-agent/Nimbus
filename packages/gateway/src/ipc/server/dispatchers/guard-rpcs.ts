@@ -2,6 +2,7 @@ import { runGuardApproval } from "../../../guard/guard-actions.ts";
 import { getGuardContext } from "../../../guard/guard-context.ts";
 import { guardIsOutOfDate } from "../../../guard/guard-freshness.ts";
 import { dispatchGuardCommitRpc, GUARD_COMMIT_METHODS } from "../../guard-commit-rpc.ts";
+import { type GuardCommitState, newGuardCommitState } from "../../guard-commit-state.ts";
 import {
   dispatchGuardRevealRpc,
   dispatchGuardRpc,
@@ -12,6 +13,18 @@ import {
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import type { CreateIpcServerOptions } from "../options.ts";
 import { RpcMethodError } from "../rpc-error.ts";
+
+/** One commit-check state per gateway (its options object): the pending, blocked and approved match keys. */
+const commitStates = new WeakMap<CreateIpcServerOptions, GuardCommitState>();
+
+function commitStateFor(options: CreateIpcServerOptions): GuardCommitState {
+  let s = commitStates.get(options);
+  if (s === undefined) {
+    s = newGuardCommitState();
+    commitStates.set(options, s);
+  }
+  return s;
+}
 
 /** One rebuild single-flight state per gateway (its options object). */
 const states = new WeakMap<CreateIpcServerOptions, GuardRebuildState>();
@@ -79,6 +92,7 @@ async function dispatchCommit(
           runGuardApproval(ctx, clientId, { type: "guard.allow", payload: { ...payload } }),
         now: () => Date.now(),
         context: getGuardContext,
+        state: commitStateFor(ctx.options),
       };
     });
     return out.kind === "hit" ? out.value : phase4RpcSkipped;
