@@ -96,7 +96,6 @@
     "packages/gateway/src/ipc/automation-rpc.test.ts": 2076,
     "packages/gateway/src/ipc/connector-rpc-handlers/auth.test.ts": 1240,
     "packages/gateway/src/ipc/federation-rpc.ts": 693,
-    "packages/gateway/src/ipc/index-rebody-rpc.ts": 700,
     "packages/gateway/src/ipc/security-rpc.test.ts": 517,
     "packages/gateway/src/ipc/server/dispatchers-chain.test.ts": 1001,
     "packages/gateway/src/ipc/server/dispatchers-coverage.test.ts": 1399,
