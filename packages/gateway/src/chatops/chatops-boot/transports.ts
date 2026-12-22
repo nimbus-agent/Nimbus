@@ -71,7 +71,6 @@ export interface TeamsSurfaceDeps {
 /** Undefined unless Teams is on, has a bot app id and has a JWT validator (fail closed). */
 export function chatopsTeamsSurface(deps: TeamsSurfaceDeps): TeamsEventsSurface | undefined {
   const { cfg, teamsAdapter } = deps;
-  const teamsServiceUrlByConversation = deps.serviceUrlByConversation;
 
   return cfg.teamsEnabled &&
     cfg.teamsBotAppId !== "" &&
@@ -85,7 +84,7 @@ export function chatopsTeamsSurface(deps: TeamsSurfaceDeps): TeamsEventsSurface 
           const serviceUrl = a?.["serviceUrl"];
           const conversationId = asRecord(a?.["conversation"])?.["id"];
           if (typeof serviceUrl === "string" && typeof conversationId === "string") {
-            teamsServiceUrlByConversation.set(conversationId, serviceUrl);
+            deps.serviceUrlByConversation.set(conversationId, serviceUrl);
           }
           await teamsAdapter?.onActivity(activity);
         },
