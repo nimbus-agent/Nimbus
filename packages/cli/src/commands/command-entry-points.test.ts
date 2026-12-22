@@ -6,7 +6,7 @@ import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 const { CliExit } = await import("../lib/cli-exit.ts");
 const { runIacCmd } = await import("./iac.ts");
 const { runTeamSchedule } = await import("./team-schedule.ts");
-const { runSecurityTriageCommand } = await import("./security-triage.ts");
+const { runSecurityTriageCommand, TRIAGE_TTY_REFUSAL } = await import("./security-triage.ts");
 const { runFlagsCommand } = await import("./flags.ts");
 const { runPostmortemCommand } = await import("./incident-postmortem.ts");
 const { runRunbookCommand } = await import("./incident-runbook.ts");
@@ -190,8 +190,16 @@ describe("command entry points that return their exit code", () => {
   test("nimbus security triage without a terminal calls nothing", async () => {
     const methods: string[] = [];
     refusingGateway(methods);
-    expect(await runSecurityTriageCommand(["f1", "review"])).toBe(2);
+    const tty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+    try {
+      expect(await runSecurityTriageCommand(["f1", "resolve"])).toBe(2);
+    } finally {
+      if (tty === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+      else Object.defineProperty(process.stdin, "isTTY", tty);
+    }
     expect(methods).toEqual([]);
+    expect(stderrChunks.join("")).toContain(TRIAGE_TTY_REFUSAL);
     expect(stdoutChunks).toEqual([]);
   });
 });

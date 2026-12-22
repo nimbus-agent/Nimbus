@@ -86,4 +86,15 @@ describe("formatScanPretty, line for line", () => {
       "0 findings. Index appears clean for the v1 pattern set.",
     ]);
   });
+
+  test("the git-blame tip is only for code without blame", () => {
+    const note = { ...finding, item_id: "c", type: "note", pattern_name: "p", match_redacted: "m" };
+    const shown = formatScanPretty(
+      { ...RESULT, findings_count: 1, findings: [note] },
+      { tty: false, noColor: false },
+    );
+    expect(shown.split("\n").at(-1)).toBe(
+      "1 findings. Review the locations above and rotate credentials if real.",
+    );
+  });
 });
