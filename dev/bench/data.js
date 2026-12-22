@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797931651495,
+  "lastUpdate": 1797932134365,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "db9032e7e63ac6169dbbcbe48528cf28d8b42a87",
-          "message": "chore: release main (#1879)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.19.0</summary>\n\n##\n[10.19.0](https://github.com/nimbus-agent/Nimbus/compare/v10.18.0...v10.19.0)\n(2026-11-04)\n\n\n### Features\n\n* **cli:** scaffold an extension from an OpenAPI document\n([#1881](https://github.com/nimbus-agent/Nimbus/issues/1881))\n([42767ca](https://github.com/nimbus-agent/Nimbus/commit/42767caab96d8429e405229b34451473f7192df1))\n* **extensions:** manifest funding and license, and nimbus extension\nsponsor ([#1878](https://github.com/nimbus-agent/Nimbus/issues/1878))\n([af08869](https://github.com/nimbus-agent/Nimbus/commit/af088696c9784ee26040798f620a4d9281d25ebe))\n* **extensions:** nimbus extension clone writes an editable copy of a\npublished extension\n([#1880](https://github.com/nimbus-agent/Nimbus/issues/1880))\n([6012e3f](https://github.com/nimbus-agent/Nimbus/commit/6012e3f8df688852c21062af81c3ba8cf905511c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-04T18:52:37+02:00",
-          "tree_id": "d607b6676f9f99ee51ae278256cf08978c5f9634",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/db9032e7e63ac6169dbbcbe48528cf28d8b42a87"
-        },
-        "date": 1793811553647,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.26967599999935,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.86879559999943,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 288.9612695499982,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "56a006dcd35a42004783ddd245814b276c4075ac",
+          "message": "feat(connectors): the Kubecost budgets, with three writes behind your approval (connectors 0.32.0) (#2498)\n\n## Summary\n\nMoves `@nimbus-dev/connectors` to `^0.32.0`. In that release the\nKubecost connector, read-only until now, adds four reads (budgets, alert\nconfigs and alert status) and three budget writes. The writes become\nthree Wave 4 `mesh` rows in `connector-writes/kubecost-cost-rows.ts`,\nset up the same way as the Vantage budget rows (owner ruling,\n2026-12-22).\n\n**The three rows:**\n\n| Row | Confirm text | Offered to the model | Before-state reader | Undo\n|\n|---|---|---|---|---|\n| `kubecost_budget_create` | `create budget {name}` | no: nothing exists\nyet to show before it runs | none | none recorded |\n| `kubecost_budget_update` | `update budget {budgetId}` | yes |\n`kubecost_budget_get` | another update that restores the old name,\ncoverage, interval, reset day and spend limit |\n| `kubecost_budget_delete` | `delete budget {budgetId}` | yes |\n`kubecost_budget_get` | none: a re-created budget gets a new id and\nloses its alert actions |\n\n**When an update has no undo:** the undo restores only the fields the\nupdate changed. It is not offered when a changed field's old value would\nnot pass the update's schema, rather than offering a wrong one. An\ninterval is always restored together with its reset day, because the\nupdate requires both.\n\n**Recipients stay hidden:** the reader shows a budget's alert actions as\ncounts only. A test checks that no email address or webhook URL from the\nreply reaches the preview.\n\n**No confirm exemption:** `budgetId` passes the credential-name check on\nconfirm placeholders, so `IDENTIFIER_PLACEHOLDERS` is unchanged. The\nconnector accepts an id only as `[A-Za-z0-9_-]{1,128}`, and\n`kubecost-cost-rows.test.ts` pins that against the installed source.\n\n**Counts:** 177 rows, 73 at Wave 4, 152 offerable, 120 with a reader, 25\nnever offered, 24 reversible, and 239 HITL types.\n\n**Size limits:** `engine/executor.ts` stays at its size baseline; one\n4-line comment was condensed to make room. No baseline changed.\n\n**Docs:** a new Kubecost connector page, CHANGELOG, SECURITY-INVARIANTS,\nCLAUDE.md and GEMINI.md, the connector-writes skill and the file map.\n\n## Related Issue\n\nRelates to the cost connectors plan, step 5. Connectors:\nnimbus-agent/nimbus-mcp-servers#171, released as connectors 0.32.0.\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (in `preflight:fast`,\nrerun after rebasing onto #2492)\n- [x] `bun run lint` passes\n- [x] All existing tests pass: 7,767 pass, 0 fail in the\nconnector-writes, security-invariants and engine suites after the\nrebase. The full `bun test` runs in CI.\n- [x] New behaviour is covered by tests (rows, readers and\nreversibility, each checked to fail when the code under it is broken)\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures (a budget id is an object id, and the\nreader shows recipients as counts only)\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable. All three writes are Wave 4 with typed confirmation.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEq3b6DNBYoVh6twjz\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T09:16:36Z",
+          "tree_id": "aa122afb4051616b3e42233ab2aee0a7fbf17351",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/56a006dcd35a42004783ddd245814b276c4075ac"
+        },
+        "date": 1797932127647,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 218.4775473499998,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 219.72342655000028,
             "unit": "ms"
           }
         ]
