@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797960830707,
+  "lastUpdate": 1797963282329,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2e9bf379e2ed85bd3dce74f7d87917df76751d20",
-          "message": "feat(gateway): the model can propose messages and comments, each behind your approval (#1897)\n\nPhase 9.7 Project B, PR B1: the model's first connector writes, messages\nand comments. Each write is HITL-gated, shows a typed preview, and is\noffered only after the owner re-approves the new list with `nimbus\nconnector writes enable`.\n\n**What the model can now propose (12 rows, each still prompting the\nowner every time):**\n- **Messages:** Slack post and DM, Teams channel and chat post, Discord\npost (as the bot).\n- **Comments:** GitHub issue/PR comment, GitLab issue note and MR note,\nJira comment, Linear comment, Notion comment, Confluence comment.\n\n**How each write is shown and guarded:**\n- **Typed preview templates** on all 12 rows, with field names matched\nto the 0.4.0 tool schemas.\n- **Before-state** on the seven comment rows. Each read is same-service\nand read-only, and it shows only the target's identity (title, state,\nkind). The reply goes to the owner's prompt and never to the model.\n- **Model-door refusals:**\n  - A Slack/Teams post to a channel or DM that ChatOps listens on.\n- A broadcast mention: Slack `<!channel>`, `<!here>`, `<!everyone>` and\nuser groups; GitHub `@org/team`; GitLab `@all` and `@group/sub`.\n  - A GitLab note containing a quick-action line.\n  - A write to the tribal knowledge base.\n\nThe text is normalised before matching: NFKC, invisible and control\ncharacters stripped, and HTML entities decoded, repeated until stable\nand capped at 4 rounds. Text that is still changing after the cap is\nrefused.\n- **The MCP act door** applies the same messaging refusals through one\nshared function, `messagingDestinationRefusal`. It checks at submit and\nagain at accept, and refuses with `ERR_CAPTURE_ACTION_REFUSED`. A\nrefusal at accept leaves the proposal pending. Four more types are\nproposable over MCP: GitHub issue comment, GitLab issue note, GitLab MR\nnote and Discord post. That makes 34 proposable, 126 denied and 10\n`not_yet_offered`.\n\n**Rulings:**\n- The owner's two rulings of 2026-11-05: refuse broadcast mentions at\nthe door, and the act door also refuses ChatOps channels.\n- Discord mentions are neutralised by the connector (`allowed_mentions:\nusers`), and a test pins that line in the installed package.\n- The GitLab quick-action refusal is a ruling made during the build,\nwhich the owner may override. GitLab runs `/close`, `/merge` and\n`/approve` from a note body, so a model-written \"comment\" could change\nstate.\n\n**Stated bounds:**\n- A top-level GitLab `@group` is not caught, because without a lookup it\ncannot be told apart from a username.\n- The Teams tool takes no mentions input. Any `<at` tag is refused\nanyway.\n- A line starting with `/` and a letter, such as `/etc/hosts`, is\nrefused in a GitLab note. The model can rephrase.\n- Notion keeps only the first 2,000 characters of a comment, and the\nfield label says so.\n\n**Tests:**\n- Real connectors against fake upstreams for Jira, Confluence, GitLab\n(issue and MR notes) and GitHub, in `test/integration`.\n- Injection fixtures on the real rows.\n- Re-consent on the real rows.\n- Every security test was red-proved by reverting its production change.\n\n**Not breaking.** Nothing is offered until the owner re-runs `enable`\nand approves, and every write still prompts.\n\n**Docs:**\n- The five core docs: CLAUDE.md and GEMINI.md, roadmap, architecture,\nREADME, cli-reference.\n- SECURITY-INVARIANTS: the I28 order with the destination steps, and the\nI53 bounds.\n- The `nimbus-mcp-sink` skill and the CHANGELOG.\n\n**Verification:**\n- Clean: `preflight:fast`, `typecheck:tests`, `audit:doc-refs`,\n`audit:status-drift` and `audit:platform-test-gaps`.\n- `verify:docker --changed` in the CI Linux image: 1060 pass, 0 fail.\n- Locally, the whole-repo `--parallel` run has 22 failures, all outside\nthis diff: `pwsh` is missing on the dev box, the known TUI Yoga errors,\nand load timeouts.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added message and comment actions across supported chat, code-hosting,\nissue-tracking, and knowledge-base services, with previews showing the\ndestination and relevant existing content.\n* Added four MCP-proposable actions for Discord messages and GitHub and\nGitLab comments.\n* **Safety**\n* Added destination checks when actions are submitted and accepted.\nRestricted destinations, broadcast mentions, and GitLab quick actions\nare refused; refused actions remain unexecuted.\n* Existing connector opt-ins must be enabled again before newly offered\nwrites are available.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T12:05:43Z",
-          "tree_id": "81c574086d6a7b7d086ea1850bd4607f6958f4e7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2e9bf379e2ed85bd3dce74f7d87917df76751d20"
-        },
-        "date": 1793880717573,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 193.44251054999876,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 182.61426500000417,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 289.79233325000024,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "39a7bea254cdfe8938b3a911aa112475ae1092ad",
+          "message": "refactor(gateway): split the large IPC handlers by what each part does (#2514)\n\nSplits the eight gateway files over 500 lines in `ipc/` by what each\npart does, and merges the copies that have to change together. No method\nname, message, error code, reply shape or order of checks changes.\n\nEach file keeps its path and exports. The checks of who may call (the\nconnection's kind, the federation gates) stay in the file that\ndispatches; the handlers sit in a folder of the same name.\n\n| File | Lines before | after | What moved out |\n| --- | --- | --- | --- |\n| `connector-rpc-handlers/auth.ts` | 995 | 246 | one module per family\nof connector logins |\n| `registry-rpc.ts` | 820 | 238 | search, info, install, clone |\n| `incident-rpc.ts` | 723 | 194 | list, record, scans, cascade, actions\n|\n| `diagnostics-rpc.ts` | 711 | 191 | config, database, snapshot,\ntelemetry |\n| `index-rebody-rpc.ts` | 700 | 296 | the eligible services, the\nparameters, the pending count |\n| `federation-rpc.ts` | 693 | 371 | the asking side, purge |\n| `toolgen-rpc.ts` | 575 | 187 | listing, parameters, withdraw |\n| `standing-rpc.ts` | 531 | 381 | the views |\n\n`security-rpc.ts` keeps its dispatch and moves the scan to\n`security-rpc/scan.ts`, in named steps with the same order of effects.\n\n**Copies merged:** the refusal mapping of the operations methods, the\nexecutor that can only refuse (five dispatchers had their own), the\nreaders of a named filter, the peer send on the asking side, and the\ntest servers' database and socket set-up.\n\n**Guards**\n\n- The audit that counts the `federation.*` methods a paired machine can\nreach read `federation-rpc.ts` alone. A method added in its folder would\nnot have been counted. It reads the folder now and reports a planted\none.\n- The census of connector dispatchers still allowed five files that no\nlonger hold one, so a new dispatcher there would have passed. The list\nnames the one file that has it.\n- The I17 and I26 tests cover the new folder. D21, D50, D51, I4 and I51\nwere each broken once inside a new module, and each was caught.\n\nFive Sonar findings are fixed: three in `security-rpc.ts`, a test\nwithout an assertion and an `async` that awaited nothing.\n\n**Checks:** the 39 fast gates of the preflight pass. The whole gateway\nsuite ran on Windows with 45,981 passed, 450 skipped and none failed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFdKujTc7UCYiHdTZT\n\n---------\n\nCo-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T18:07:11Z",
+          "tree_id": "505eab873606be5ec5ce1ea587127c15b445f402",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/39a7bea254cdfe8938b3a911aa112475ae1092ad"
+        },
+        "date": 1797963277589,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.09317755000012,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.9812440000027,
             "unit": "ms"
           }
         ]
