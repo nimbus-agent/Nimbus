@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797888293374,
+  "lastUpdate": 1797904253692,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "csrt03223@gmail.com",
-            "name": "Chandrashekar Tirunagiri",
-            "username": "tcsr200216"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "878766d65391e94c2fc1f3b636bdb93e230d0ee6",
-          "message": "feat(gateway): index Metabase saved questions (#1856)\n\n## Summary\n\nIndex Metabase saved questions as `metabase:card` items. The connector\nonly indexed dashboards, which are containers. The saved question is the\nanalysis someone wrote, and many questions aren't on any dashboard, so\nthey couldn't be found.\n\nThe sync now requests `GET /api/card` after dashboards and maps each\nsaved question with a new `metabase-card-mapping.ts`.\n\n## Related Issue\n\nFixes #975\n\n## Type of Change\n\n- [ ] Bug fix (non-breaking change that fixes an issue)\n- [x] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`). Not fully shown locally: in\nLinux Docker, 22 tests fail on this branch, and the same 22 fail on\nuntouched main. The ones I read need the sandbox that container lacks,\nso CI is the final result.\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached in the Screenshots / Output section\nbelow. This PR doesn't touch that file.\n\n## Scope\n\n- Saved questions only. `/api/card` also returns models and metrics, and\nthese are skipped because the issue asks for saved questions. Live\ntesting also changed two smaller things from my plan: the only dashboard\nfield kept is `dashboard_id`, and network errors on the cards request\nare caught.\n- No graph edge. I left the stretch goal out.\n- No changes to dashboard ids, dashboard mapping or other connector\nconfig. Two dashboard mapper helpers and `extractArray` are now exported\nfor reuse and the mapper test.\n\n## Implementation\n\n- `GET /api/card` goes through the existing `mbGet`, and the response is\nread with `extractArray`.\n- The collection names already fetched for dashboards are reused.\n- The external id is `card/<id>`, so the item id is\n`metabase:card/<id>`. Rows with a missing or empty id are skipped.\n- A failed cards request is non-fatal, including a thrown network error,\nso dashboards stay indexed and the sync returns success. A failed\n`/api/dashboard` still returns early as before, which skips cards in\nthat sync.\n\n## Privacy and data handling\n\n- The saved SQL of a native question is kept in `metadata.native_query`,\ncapped at 16,384 characters.\n- Query-results endpoints are never called.\n- Query results, rows and cell values are not stored.\n- `result_metadata`, which holds data-derived fingerprints, is not\nstored.\n- Parameters and template tag defaults are not stored.\n- GUI-built questions keep `query_type`, `database_id` and `table_id`,\nnot the query tree.\n\nSaved SQL can contain literal values an author typed, such as `WHERE\nemail = 'a@example.com'`. I treated that as the question's definition\nrather than returned data. I asked about this boundary on the issue and\nhaven't had a reply, so please say if you'd rather leave SQL out.\nRemoving `native_query` is a small change.\n\n## Embedding and body\n\n`metabase:card` is in neither prose set, so it gets local embedding and\nthe default 512-character body. `bodyPreview` is the description,\nfalling back to the name.\n\n## Compatibility\n\n- **Endpoint checked:** `GET /api/card`, against a local\n`metabase/metabase:v0.65.2` (hash `86e10ed`) and Metabase's source.\n- **Current versions:** on v0.65.2, the SQL is at\n`dataset_query.stages[0].native`. A `type` of `question` is indexed, and\n`model` or `metric` is skipped.\n- **Older versions:** the mapper also reads\n`dataset_query.native.query`, and a row with no `type` counts as a\nquestion unless it has `dataset: true`. The v0.49 migration sets `type =\n'model'` where `dataset` is true and defaults the column to `question`.\nI checked this in source, not on an older instance.\n- **Limit:** self-hosted versions vary, and I only tested v0.65.2 live.\n\n## Coverage\n\n- [x] New or changed source files are covered by tests\n\n| File | Line | Branch |\n|---|---|---|\n| `metabase-card-mapping.ts` | 100% | 97.9% |\n| `metabase-sync.ts` | 100% | 97.1% |\n| `metabase-dashboard-mapping.ts` | 100% | 100% |\n\nThese come from running only the Metabase tests with the repo's Istanbul\npreloads in `oven/bun:1.4`, so CI's coverage gates are still the\ndeciding result. `bun run verify:docker --full` can't produce a coverage\nreport on my Mac, because `--exclude=./coverage` also removes\n`scripts/coverage`.\n\n## Testing\n\nBefore, on main at `51953ee8`, with a fake server offering dashboard 7\nand card 7:\n\n```text\nrequested paths: [\"/api/collection\",\"/api/dashboard\"]\nitemsUpserted: 1\nitems: metabase:7 (dashboard)\n```\n\nAfter, on this branch:\n\n```text\nrequested paths: [\"/api/collection\",\"/api/dashboard\",\"/api/card\"]\nitemsUpserted: 2\nitems: metabase:7 (dashboard), metabase:card/7 (card)\n```\n\nNew fake-server and mapper tests cover questions being indexed, the `{\ndata: [...] }` wrapper, missing and empty ids, models and metrics being\nskipped, older `dataset: true` models, dashboard 7 and card 7 both\nsurviving, a 500 and a network error on `/api/card`, no results endpoint\nbeing called, and forbidden fields being absent.\n\n| Check | Result |\n|---|---|\n| `bun test metabase` | 74 pass, 0 fail (macOS) |\n| `bun run verify:docker --changed` | 55 pass, 0 fail (Linux,\n`oven/bun:1.4`) |\n| `bun run typecheck` | Passed |\n| `bun run lint` | Passed |\n| `bun run preflight:fast` | 21 of 22 gates passed (macOS) |\n| Whole suite, this branch | 33,986 pass, 352 skip, 22 fail (Linux\nDocker) |\n| Whole suite, `51953ee8` | 33,969 pass, 352 skip, 22 fail (Linux\nDocker) |\n\nThe failing `preflight:fast` gate is `audit:js-licenses`, on\n`@img/sharp-libvips-darwin-arm64@1.3.4`. It fails the same way on\nuntouched main on my Mac, and in Linux arm64 Docker it fails on both for\nthe Linux arm64 builds of that package. I didn't change the allowlist,\nand I don't know yet how it behaves on CI.\n\nThe same 22 tests fail on this branch and on untouched main in Docker.\nThe ones I read are sandbox preconditions and\n`ERR_TOOLGEN_SANDBOX_DEGRADED`. In the `verify:docker --full` run, the\nother failures were `audit:action-dist` and the coverage gates, because\nthe Docker copy leaves out `dist` and `scripts/coverage` on a Mac.\n\nLive sync of the final code against a local v0.65.2 with sample data\nonly:\n\n```text\nrequests: GET /api/collection, GET /api/dashboard, GET /api/card\n/api/card returned: 38 questions, 2 metrics, 1 model\nstored: 2 dashboards, 38 cards\nsame id: metabase:2 (dashboard) and metabase:card/2 (card) both present\n```\n\nNo stored item contained `result_metadata`, a fingerprint, a template\ntag default or the creator's email.\n\n## Known limitations\n\n- SQL in metadata isn't full-text searchable. `item_fts` covers title\nand body, and a search for text inside the SQL found nothing.\n- SQL can contain literal values an author typed.\n- Self-hosted Metabase versions vary.\n- Questions aren't linked to dashboards. On v0.65.2, the list has no\ndashboard membership data, and `dashboard_id` was null for a question\nplaced on a dashboard.\n- A question archived after being indexed keeps its existing row,\nbecause the sync doesn't delete.\n\n## AI assistance\n\nI used AI tools to help explore the repository and code, support the\nimplementation, and plan and review the tests. I reviewed the changes\nand the validation results myself.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Metabase sync now indexes saved questions alongside dashboards, making\nthem available in search. Saved-question entries include a preview and\nquery details when available.\n  * Models and metrics are excluded from saved-question indexing.\n* **Bug Fixes**\n* A saved-question sync failure no longer prevents dashboards from being\nindexed successfully.\n* **Documentation**\n* Updated the roadmap to reflect saved-question indexing as part of the\nMetabase scope.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Asaf <asafgolombek@gmail.com>",
-          "timestamp": "2026-11-02T20:10:27+02:00",
-          "tree_id": "157328165d668cf02db46bbfa60be4229766d1f8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/878766d65391e94c2fc1f3b636bdb93e230d0ee6"
-        },
-        "date": 1793643518393,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 217.62605835000195,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 217.6433672500043,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.9336613999967,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b85f5ba584c867e9c233e0ffe54a322a34cd10ac",
+          "message": "chore(deps): update hast-util-from-html so parse5 is patched (GHSA-wp8c-jm64-5g84) (#2482)\n\n## Advisory\nGHSA-wp8c-jm64-5g84 (high): parse5 >=7.0.0 <8.1.1, denial of service\nthrough incorrect low-surrogate pairing. It fails `Dependency audit` on\nevery PR.\n\n## Paths\n- `@nimbus/ui > jsdom > parse5`: already parse5 8.1.1 on main, not\nvulnerable.\n- `@nimbus/docs > starlight-links-validator > hast-util-from-html >\nparse5`: was 7.3.0.\n\n## What changed\n`bun update hast-util-from-html` 2.0.3 -> 2.1.0 (in\n`starlight-links-validator`'s `^2.0.3` range). 2.1.0 depends on parse5\n^8, so the docs path now resolves 8.1.1 and the nested parse5 7.3.0\nentry leaves bun.lock. Lockfile only: no override, no accepted-advisory\nrow (the repo rule is to upgrade before accepting).\n\n## Evidence\n- `bun audit` reports no parse5 path; `bun audit --audit-level high`\npasses\n- `bun run audit:advisories` OK (4 live, 4 accepted rows)\n- `bun install --frozen-lockfile` OK\n- `bun run docs:build` passes, including starlight-links-validator (\"All\ninternal links are valid\")\n- `bun run preflight:fast` PASSED\n- UI tests not run: jsdom's parse5 is unchanged\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T03:42:35+02:00",
+          "tree_id": "89282702f3a3646d503092f135939115be9ac159",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b85f5ba584c867e9c233e0ffe54a322a34cd10ac"
+        },
+        "date": 1797904247955,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 208.46478014999994,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 216.19612425000378,
             "unit": "ms"
           }
         ]
