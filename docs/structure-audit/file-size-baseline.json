@@ -212,7 +212,6 @@
     "packages/gateway/src/embedding/pipeline.test.ts": 993,
     "packages/gateway/src/embedding/worker-bridge.test.ts": 617,
     "packages/gateway/src/engine/agent.test.ts": 1349,
-    "packages/gateway/src/engine/agent.ts": 687,
     "packages/gateway/src/engine/before-state.test.ts": 2316,
     "packages/gateway/src/engine/connector-write-agent-tools.test.ts": 1144,
     "packages/gateway/src/engine/connector-write-injection.test.ts": 1570,

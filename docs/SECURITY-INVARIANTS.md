@@ -337,7 +337,7 @@ The comments at `util/timing-safe-compare.ts:4–11` and `30–33` document two 
 
 ### Migrated rationale (2026-05-28)
 
-The comment at `engine/tool-output-envelope.ts:1–6` provides the B1-audit citation (S8-F3 / chain C4) and explicitly notes that the bare result still flows through the planner path (`ConnectorDispatcher → ToolExecutor`) where HITL is the defense — the envelope is only for the LLM-facing path. The comment at `engine/agent.ts:440` and `446` document the two wiring sites in `agent.ts`: `wrapToolForLlm` (lines 28–41) for Mastra-registered tools, and `mesh/tool-audit.ts:30` (called from `mesh.ts` `listTools`) for MCP tools exposed via Mastra. The comments at `index/tool-call-log-v29-sql.ts:3,9` document that `tool_call_log` is write-only from the two I11 wiring sites and read-only from `audit.toolCalls` IPC (CLI-only, FORBIDDEN_OVER_LAN per I5, absent from Tauri allowlist per I7). The comment at `test/integration/deployment/i11-envelope.test.ts:2,6` describes the integration test that verifies the envelope is correctly applied on the LLM-facing path without double-wrapping on the planner path. The comment at `agents/_lib/synthesize.ts:42` notes that the synthesis layer receives already-wrapped tool results and must not re-wrap them.
+The comment at `engine/tool-output-envelope.ts:1–6` provides the B1-audit citation (S8-F3 / chain C4) and explicitly notes that the bare result still flows through the planner path (`ConnectorDispatcher → ToolExecutor`) where HITL is the defense — the envelope is only for the LLM-facing path. The comment at `engine/agent.ts:80` and `352` document the two wiring sites in `agent.ts`: `wrapToolForLlm` (lines 28–41) for Mastra-registered tools, and `mesh/tool-audit.ts:30` (called from `mesh.ts` `listTools`) for MCP tools exposed via Mastra. The comments at `index/tool-call-log-v29-sql.ts:3,9` document that `tool_call_log` is write-only from the two I11 wiring sites and read-only from `audit.toolCalls` IPC (CLI-only, FORBIDDEN_OVER_LAN per I5, absent from Tauri allowlist per I7). The comment at `test/integration/deployment/i11-envelope.test.ts:2,6` describes the integration test that verifies the envelope is correctly applied on the LLM-facing path without double-wrapping on the planner path. The comment at `agents/_lib/synthesize.ts:42` notes that the synthesis layer receives already-wrapped tool results and must not re-wrap them.
 
 ---
 
@@ -2599,7 +2599,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/connectors/registry.ts:117` | I2 | AWS write tool mappings (aws.ecs.service.update, aws.lambda.invoke, aws.ec2.instance.stop/start) |
 | `packages/gateway/src/automation/workflow-hitl-preview.ts:60` | I2 | Azure write tool mappings (azure.app_service.restart, azure.aks.node_pool.scale) |
 | `packages/gateway/src/automation/workflow-hitl-preview.ts:68` | I2 | GCP write tool mappings (gcp.cloud_run.deploy, gcp.gke.workload.restart) |
-| `packages/gateway/src/engine/agent.ts:440` | I11 | wrapToolForLlm wiring site — first I11 production caller in agent.ts |
+| `packages/gateway/src/engine/agent.ts:80` | I11 | wrapToolForLlm wiring site — first I11 production caller in agent.ts |
 | `packages/gateway/src/engine/audit-payload-safety.test.ts:14` | I4 | Test verifies no audit row written with hitlStatus approved outside consent round-trip |
 | `packages/gateway/src/engine/executor.ts:16` | I2 | HITL_REQUIRED_BACKING is module-private immutable set |
 | `packages/gateway/src/engine/executor.ts:17` | I2 | Source of truth reference to architecture.md §HITL Consent Gate |
@@ -2647,7 +2647,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts:15` | I15 | The wrapper runs as the `__nimbus-sandbox` role of the gateway executable itself — a compiled binary has no `sandbox-wrapper.ts` path to spawn |
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts:21` | I15 | Env contract: NIMBUS_SANDBOX_POLICY_JSON and NIMBUS_SANDBOX_CWD are consumed and stripped by wrapper |
 | `packages/gateway/src/deployment/types.ts:5` | I13 | DeploymentAnnotateInput types used by the HTTP write surface |
-| `packages/gateway/src/engine/agent.ts:446` | I11 | Second I11 wiring site in agent.ts (the mesh's MCP tool wrapper, `mesh/tool-audit.ts`) |
+| `packages/gateway/src/engine/agent.ts:352` | I11 | Second I11 wiring site in agent.ts (the mesh's MCP tool wrapper, `mesh/tool-audit.ts`) |
 | `packages/gateway/src/extensions/auto-update-orchestrate.ts:42` | I16, I44 | Auto-update orchestrator calls `reverifyManifest` (the source registry's verified index, manifest hash, Vault key and the I16 signature with the index's publisher key) before it fetches the package, then checks download SHA-256, claimed hashes and tree digest before the swap; the signature is also re-verified at the next startup pass and before every spawn (I43) |
 | `packages/gateway/src/extensions/auto-update-rpc.ts:24` | I2 | auto-update RPC uses extension.autoUpdate / extension.downgrade action types (HITL-gated via I2) |
 | `packages/gateway/src/extensions/install-from-local/copy-and-verify.ts:44` | I16 | install-from-local: I16 fires only when manifest.publisher is present |
