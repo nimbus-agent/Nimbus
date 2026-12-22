@@ -1,0 +1,96 @@
+/**
+ * I67's two write boundaries: what leaves the IPC server for a connection that is not the owner's
+ * (`maskOutbound`, applied by `ClientSession.writeOutbound` through the transform `ipc/server/server.ts`
+ * sets on every session) and what leaves the HTTP API (`maskHttpResponse`, the only return of the
+ * `Bun.serve` `fetch` in `ipc/http-server.ts`). Both run `maskForAgent` with the guard context boot set;
+ * with no context (a process that never booted the guard) they return the message unchanged.
+ */
+import type { Database } from "bun:sqlite";
+import type { JsonRpcErrorBody, JsonRpcOutbound } from "../ipc/jsonrpc.ts";
+import { type GuardContext, getGuardContext } from "./guard-context.ts";
+import { maskForAgent } from "./mask.ts";
+
+/** The two HTTP documents that never carry index data: the health check and the OpenAPI document. */
+const UNMASKED_HTTP_PATHS: ReadonlySet<string> = new Set(["/v1/health", "/v1/openapi.json"]);
+
+/** Statuses that carry no body. */
+const BODYLESS_STATUSES: ReadonlySet<number> = new Set([204, 304]);
+
+/** The body sent when a response could not be masked: never the unmasked body. */
+export const HTTP_MASK_FAILED_BODY = { error: "guard_mask_failed" } as const;
+
+/**
+ * `msg` as a connection that is not the owner's may see it: `result`, `params` and the whole `error` body
+ * (`message` and `data`) masked in ONE `maskForAgent` call per message, so one value keeps one stand-in
+ * number across them. `jsonrpc`, `id` and `method` are the protocol's and the caller's own, never masked.
+ * Throws if the masker does (a DB error); the session then sends a fixed error, never this message.
+ */
+export function maskOutbound(db: Database, msg: JsonRpcOutbound): JsonRpcOutbound {
+  const ctx = getGuardContext();
+  if (ctx === undefined) return msg;
+  const now = Date.now();
+  if ("method" in msg) {
+    return msg.params === undefined
+      ? msg
+      : { ...msg, params: maskForAgent(db, ctx, msg.params, now) };
+  }
+  if ("error" in msg) {
+    // `maskForAgent` replaces strings only, so the copy keeps the body's shape (`code` stays a number).
+    return { ...msg, error: maskForAgent(db, ctx, msg.error, now) as JsonRpcErrorBody };
+  }
+  return { ...msg, result: maskForAgent(db, ctx, msg.result, now) };
+}
+
+/**
+ * `application/json`, any `+json` type (SCIM's `application/scim+json`) or any `text/*`. A body with no content
+ * type counts as text: `Bun.serve` sends a string body that names none as `text/plain`.
+ */
+function isMaskedContentType(header: string | null): "json" | "text" | undefined {
+  if (header === null) return "text";
+  const type = (header.split(";")[0] ?? "").trim().toLowerCase();
+  if (type === "application/json" || type.endsWith("+json")) return "json";
+  if (type.startsWith("text/")) return "text";
+  return undefined;
+}
+
+/** The body masked as JSON when it parses, else as one string. */
+function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | "text"): string {
+  const now = Date.now();
+  if (kind === "json") {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return maskForAgent(db, ctx, body, now) as string;
+    }
+    return JSON.stringify(maskForAgent(db, ctx, parsed, now));
+  }
+  return maskForAgent(db, ctx, body, now) as string;
+}
+
+/**
+ * `res` as the HTTP API may send it (I67). A JSON, `+json` or `text/*` body is masked; status, status text
+ * and headers are kept, minus `content-length` (the masked body has its own). Passed through unchanged: a
+ * `HEAD` request, a response with no body, a 204 or 304, `/v1/health`, `/v1/openapi.json`, and any other content type (an image, a
+ * script, a download). Fails closed: a body that cannot be masked becomes a 500 with `HTTP_MASK_FAILED_BODY`.
+ */
+export async function maskHttpResponse(
+  db: Database,
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const ctx = getGuardContext();
+  if (ctx === undefined) return res;
+  if (req.method === "HEAD" || res.body === null || BODYLESS_STATUSES.has(res.status)) return res;
+  if (UNMASKED_HTTP_PATHS.has(new URL(req.url).pathname)) return res;
+  const kind = isMaskedContentType(res.headers.get("content-type"));
+  if (kind === undefined) return res;
+  try {
+    const body = maskBody(db, ctx, await res.text(), kind);
+    const headers = new Headers(res.headers);
+    headers.delete("content-length");
+    return new Response(body, { status: res.status, statusText: res.statusText, headers });
+  } catch {
+    return Response.json(HTTP_MASK_FAILED_BODY, { status: 500 });
+  }
+}

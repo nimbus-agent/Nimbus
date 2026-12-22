@@ -1,0 +1,191 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { errorResponse, type JsonRpcOutbound } from "../ipc/jsonrpc.ts";
+import { ClientSession, OUTBOUND_TRANSFORM_FAILED_MESSAGE } from "../ipc/session.ts";
+import { type GuardContext, setGuardContext } from "./guard-context.ts";
+import { rebuildGuardFingerprints } from "./guard-rebuild.ts";
+import { HTTP_MASK_FAILED_BODY, maskHttpResponse, maskOutbound } from "./mask-boundaries.ts";
+
+const CTX: GuardContext = {
+  salt: new Uint8Array(32).fill(7),
+  own: { domains: new Set(["acme.io"]), addresses: new Set() },
+};
+const EMAIL = "jane@cust.com";
+const STAND_IN = "<customer-email-1>";
+
+let db: Database;
+
+beforeEach(async () => {
+  db = new Database(":memory:");
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+  db.query(
+    "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('zendesk:1', 'zendesk', 'ticket', '1', 'Help', 'refund please', ?, 1, 1)",
+  ).run(JSON.stringify({ requester_email: EMAIL, customer_name: "Jane Doe" }));
+  await rebuildGuardFingerprints(db, CTX, { liveContext: () => CTX });
+  setGuardContext(CTX);
+});
+
+afterEach(() => {
+  setGuardContext(undefined);
+  db.close();
+});
+
+const req = (path: string, method = "GET"): Request =>
+  new Request(`http://127.0.0.1:1${path}`, { method });
+
+describe("maskOutbound", () => {
+  test("result, notification params and the whole error body are masked; id and method are not", () => {
+    expect(maskOutbound(db, { jsonrpc: "2.0", id: EMAIL, result: { to: EMAIL } })).toEqual({
+      jsonrpc: "2.0",
+      id: EMAIL,
+      result: { to: STAND_IN },
+    });
+    expect(maskOutbound(db, { jsonrpc: "2.0", method: "x.note", params: [EMAIL] })).toEqual({
+      jsonrpc: "2.0",
+      method: "x.note",
+      params: [STAND_IN],
+    });
+    const err = maskOutbound(db, errorResponse(7, -32000, `no reply to ${EMAIL}`, { who: EMAIL }));
+    // One call per message: the same value keeps one number across message and data.
+    expect(err).toEqual(errorResponse(7, -32000, `no reply to ${STAND_IN}`, { who: STAND_IN }));
+  });
+
+  test("a notification without params and an error without data keep their shape", () => {
+    const n: JsonRpcOutbound = { jsonrpc: "2.0", method: "x.ping" };
+    expect(maskOutbound(db, n)).toBe(n);
+    expect(maskOutbound(db, errorResponse(1, -32603, EMAIL))).toEqual(
+      errorResponse(1, -32603, STAND_IN),
+    );
+  });
+
+  test("with no guard context the message passes unchanged", () => {
+    setGuardContext(undefined);
+    const msg: JsonRpcOutbound = { jsonrpc: "2.0", id: 1, result: EMAIL };
+    expect(maskOutbound(db, msg)).toBe(msg);
+  });
+});
+
+describe("ClientSession outbound transform (every frame, fail closed)", () => {
+  function session(transform: (m: JsonRpcOutbound) => JsonRpcOutbound) {
+    const lines: string[] = [];
+    const dropped: string[] = [];
+    const s = new ClientSession(
+      "c1",
+      (l) => lines.push(l),
+      () => undefined,
+      () => undefined,
+      (method, reason) => dropped.push(`${method}:${reason}`),
+    );
+    s.setOutboundTransform(transform);
+    return { s, lines, dropped };
+  }
+
+  test("a session-level parse error goes through the transform (malformed JSON from an mcp client)", () => {
+    const seen: JsonRpcOutbound[] = [];
+    const { s, lines } = session((m) => {
+      seen.push(m);
+      return maskOutbound(db, m);
+    });
+    s.push(new TextEncoder().encode(`{"jsonrpc":"2.0","id":1,"method":"${EMAIL}"\n`));
+    expect(seen).toHaveLength(1);
+    expect(lines.join("")).not.toContain(EMAIL);
+  });
+
+  test("a transform that throws sends a fixed error on the reply's id, never the reply", () => {
+    const { s, lines } = session(() => {
+      throw new Error("db gone");
+    });
+    s.writeOutbound({ jsonrpc: "2.0", id: 9, result: EMAIL });
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] as string)).toEqual(
+      errorResponse(9, -32603, OUTBOUND_TRANSFORM_FAILED_MESSAGE),
+    );
+  });
+
+  test("a transform that throws on a notification drops it and says why", () => {
+    const { s, lines, dropped } = session(() => {
+      throw new Error("db gone");
+    });
+    s.writeNotification({ jsonrpc: "2.0", method: "x.note", params: { to: EMAIL } });
+    expect(lines).toEqual([]);
+    expect(dropped).toEqual(["x.note:transform-failed"]);
+  });
+});
+
+describe("maskHttpResponse", () => {
+  test("a JSON body is masked, and its status and headers are kept minus content-length", async () => {
+    const body = JSON.stringify({ to: EMAIL });
+    const res = new Response(body, {
+      status: 201,
+      statusText: "Created",
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(body.length),
+        "x-k": "v",
+      },
+    });
+    const out = await maskHttpResponse(db, req("/v1/items/x"), res);
+    expect(out.status).toBe(201);
+    expect(out.statusText).toBe("Created");
+    expect(out.headers.get("x-k")).toBe("v");
+    expect(out.headers.get("content-length")).not.toBe(String(body.length));
+    expect(await out.json()).toEqual({ to: STAND_IN });
+  });
+
+  test("an application/scim+json body and a text body are masked", async () => {
+    const scim = new Response(JSON.stringify({ emails: [{ value: EMAIL }] }), {
+      headers: { "content-type": "application/scim+json; charset=utf-8" },
+    });
+    expect(await (await maskHttpResponse(db, req("/scim/v2/Users"), scim)).json()).toEqual({
+      emails: [{ value: STAND_IN }],
+    });
+    const text = new Response(`write to ${EMAIL}`);
+    expect(await (await maskHttpResponse(db, req("/metrics"), text)).text()).toBe(
+      `write to ${STAND_IN}`,
+    );
+  });
+
+  test("/v1/health and /v1/openapi.json pass through untouched", async () => {
+    for (const path of ["/v1/health", "/v1/openapi.json"]) {
+      const res = Response.json({ to: EMAIL });
+      expect(await maskHttpResponse(db, req(path), res)).toBe(res);
+    }
+  });
+
+  test("an image/png body passes through untouched", async () => {
+    const res = new Response(EMAIL, { headers: { "content-type": "image/png" } });
+    expect(await maskHttpResponse(db, req("/admin/logo.png"), res)).toBe(res);
+  });
+
+  test("a 204, a 304 and a HEAD request pass through without error", async () => {
+    const noContent = new Response(null, { status: 204 });
+    expect(await maskHttpResponse(db, req("/v1/x"), noContent)).toBe(noContent);
+    const notModified = new Response(null, { status: 304 });
+    expect(await maskHttpResponse(db, req("/v1/x"), notModified)).toBe(notModified);
+    const head = Response.json({ to: EMAIL });
+    expect(await maskHttpResponse(db, req("/v1/x", "HEAD"), head)).toBe(head);
+  });
+
+  test("a JSON content type with a body that is not JSON is masked as text", async () => {
+    const res = new Response(`oops ${EMAIL}`, { headers: { "content-type": "application/json" } });
+    expect(await (await maskHttpResponse(db, req("/v1/x"), res)).text()).toBe(`oops ${STAND_IN}`);
+  });
+
+  test("a body that cannot be masked becomes a 500, never the unmasked body", async () => {
+    db.close();
+    const res = Response.json({ to: EMAIL });
+    const out = await maskHttpResponse(db, req("/v1/x"), res);
+    expect(out.status).toBe(500);
+    expect(await out.json()).toEqual(HTTP_MASK_FAILED_BODY);
+    db = new Database(":memory:");
+  });
+
+  test("with no guard context the response passes unchanged", async () => {
+    setGuardContext(undefined);
+    const res = Response.json({ to: EMAIL });
+    expect(await maskHttpResponse(db, req("/v1/x"), res)).toBe(res);
+  });
+});
