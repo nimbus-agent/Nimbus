@@ -193,7 +193,7 @@ test("the freshness read is cached: a second call issues no guard_meta statement
   maskForAgent(db, CTX, "bob@other.org", NOW);
   const both = q.mock.calls.filter((c) => String(c[0]).includes("guard_meta")).length;
   q.mockRestore();
-  expect(first).toBeLessThanOrEqual(1);
+  expect(first).toBe(1);
   expect(both).toBe(first);
 });
 
@@ -206,7 +206,7 @@ test("a value shared with an item that is not revealed stays masked", async () =
   expect(maskForAgent(db, CTX, "jane@cust.com", NOW)).toBe("<customer-email-1>");
 });
 
-test("shared and cyclic references are copied once; other objects pass through as they are", () => {
+test("shared and cyclic references are copied once; a Date becomes its JSON string", () => {
   const when = new Date(0);
   const shared = { who: "Jane Doe" };
   const cyclic: Record<string, unknown> = { shared, again: shared, when };
@@ -215,5 +215,113 @@ test("shared and cyclic references are copied once; other objects pass through a
   expect(out["shared"]).toEqual({ who: "<customer-name-1>" });
   expect(out["again"]).toBe(out["shared"]);
   expect(out["self"]).toBe(out);
-  expect(out["when"]).toBe(when);
+  expect(out["when"]).toBe(when.toJSON());
+});
+
+// Ruling T6-1: while out of date, a digit run joined to an identifier token is not a phone.
+test("out of date: digit runs inside identifier tokens stay; phones in prose are masked", () => {
+  markGuardStale(db);
+  const kept = [
+    "zendesk:123456789",
+    "abc123456789",
+    "https://x/tickets/1234567890",
+    "id_5551234567",
+    "order#123456789",
+    "key=123456789",
+    "ticket-123456789",
+    "123456789-abc",
+    "123456789.txt",
+    // The accepted cost of the ruling: a phone glued to letters shows during a rebuild.
+    "tel:5551234567",
+  ];
+  expect(maskForAgent(db, CTX, kept, NOW)).toEqual(kept);
+  expect(
+    maskForAgent(
+      db,
+      CTX,
+      ["call +1 (555) 123-4567 today", "or 5551234567.", "(415) 555-0100", "+14155550100"],
+      NOW,
+    ),
+  ).toEqual([
+    // With and without the country code: one number, one stand-in.
+    "call <customer-phone-1> today",
+    "or <customer-phone-1>.",
+    "<customer-phone-2>",
+    "<customer-phone-2>",
+  ]);
+});
+
+test("up to date: a fingerprinted phone is masked even inside a token", () => {
+  expect(maskForAgent(db, CTX, "tel:4155550100", NOW)).toBe("tel:<customer-phone-1>");
+});
+
+// Ruling T6-2: while out of date a reveal exempts nothing, names in prose included.
+test("out of date: a reveal does not exempt a fingerprinted name in prose", () => {
+  reveal(NOW + 1000);
+  expect(maskForAgent(db, CTX, "a note from Jane Doe today", NOW)).toBe(
+    "a note from Jane Doe today",
+  );
+  markGuardStale(db);
+  expect(maskForAgent(db, CTX, "a note from Jane Doe today", NOW)).toBe(
+    "a note from <customer-name-1> today",
+  );
+});
+
+class Ticket {
+  readonly requester = "jane@cust.com";
+  private readonly secretName = "Jane Doe";
+  describe(): string {
+    return this.secretName;
+  }
+}
+
+test("class instances, Object.create objects and toJSON results are masked as JSON sees them", () => {
+  const proto = { inherited: "jane@cust.com" };
+  const derived = Object.create(proto) as Record<string, unknown>;
+  derived["own"] = "jane@cust.com";
+  const withToJson = { toJSON: () => ({ who: "Jane Doe", mail: "jane@cust.com" }) };
+  const value = { t: new Ticket(), derived, withToJson, boxed: new String("jane@cust.com") };
+  const out = maskForAgent(db, CTX, value, NOW);
+  const wire = JSON.stringify(out);
+  expect(wire).not.toContain("jane@cust.com");
+  expect(wire).not.toContain("Jane Doe");
+  expect(JSON.parse(wire)).toEqual({
+    t: { requester: "<customer-email-1>", secretName: "<customer-name-1>" },
+    derived: { own: "<customer-email-1>" },
+    withToJson: { who: "<customer-name-1>", mail: "<customer-email-1>" },
+    boxed: "<customer-email-1>",
+  });
+});
+
+test("a __proto__ key survives, and keys that mask to one stand-in are both kept", () => {
+  const value = JSON.parse(
+    '{"__proto__": "jane@cust.com", "jane@cust.com": 1, "JANE@cust.com": 2, "<customer-email-1>": 3}',
+  ) as Record<string, unknown>;
+  const out = maskForAgent(db, CTX, value, NOW) as Record<string, unknown>;
+  expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+  expect(Object.keys(out)).toEqual([
+    "__proto__",
+    "<customer-email-1>",
+    "<customer-email-1>#2",
+    "<customer-email-1>#3",
+  ]);
+  expect(Object.getOwnPropertyDescriptor(out, "__proto__")?.value).toBe("<customer-email-1>");
+  expect(Object.values(out).slice(1)).toEqual([1, 2, 3]);
+});
+
+test("phones that share their last 10 digits but differ get different stand-ins", () => {
+  markGuardStale(db);
+  expect(
+    maskForAgent(
+      db,
+      CTX,
+      ["+44 20 7946 0958", "+1 207 946 0958", "2079460958", "+442079460958"],
+      NOW,
+    ),
+  ).toEqual([
+    "<customer-phone-1>",
+    "<customer-phone-2>",
+    "<customer-phone-1>",
+    "<customer-phone-1>",
+  ]);
 });
