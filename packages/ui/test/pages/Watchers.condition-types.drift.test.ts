@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * `packages/ui/src/pages/Watchers.tsx` duplicates the gateway's condition-type list rather than
+ * `packages/ui/src/components/watchers/condition-types.ts` duplicates the gateway's condition-type list rather than
  * importing it: `packages/ui` may reach the Gateway over IPC only and must never import Gateway
  * source. Nothing else detects the two lists drifting apart — a drift means the Create Watcher
  * dialog offers a `conditionType` the gateway's `watcher.create` rejects with `-32602`, or hides
@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
  * This guard reads BOTH files as TEXT (not a source import — the dependency rule stays intact)
  * and compares the `conditionType` literals declared in
  * `packages/gateway/src/automation/watcher-condition-kinds.ts` against the `CONDITION_TYPES`
- * array literal declared in `packages/ui/src/pages/Watchers.tsx`.
+ * array literal declared in `packages/ui/src/components/watchers/condition-types.ts`.
  *
  * Paths are resolved from the module's own directory, never `process.cwd()` — a CWD-relative
  * read has previously gone ENOENT under a sharded CI runner and silently never run (see
@@ -34,7 +34,15 @@ const GATEWAY_CONDITION_KINDS_PATH = join(
   "watcher-condition-kinds.ts",
 );
 
-const UI_WATCHERS_PAGE_PATH = join(import.meta.dirname, "..", "..", "src", "pages", "Watchers.tsx");
+const UI_WATCHERS_PAGE_PATH = join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "src",
+  "components",
+  "watchers",
+  "condition-types.ts",
+);
 
 /**
  * Reads `path` as text or fails loudly. A guard that cannot read its inputs must never silently
@@ -47,7 +55,7 @@ function readSourceOrFail(path: string): string {
   } catch (err) {
     throw new Error(
       `Watchers condition-type drift guard could not read "${path}": ${String(err)}. This guard ` +
-        "compares packages/ui/src/pages/Watchers.tsx's CONDITION_TYPES against " +
+        "compares packages/ui/src/components/watchers/condition-types.ts's CONDITION_TYPES against " +
         "packages/gateway/src/automation/watcher-condition-kinds.ts's WATCHER_CONDITION_KINDS " +
         "and cannot verify anything without both files. Fix the path (or restore the missing " +
         "file) — do not delete or skip this test.",
@@ -73,7 +81,7 @@ function extractUiConditionTypes(src: string): string[] {
   if (arrayBody === undefined) {
     throw new Error(
       "Watchers condition-type drift guard could not find `const CONDITION_TYPES = [...]` in " +
-        "Watchers.tsx — its shape changed and the guard's extraction regex no longer matches. " +
+        "condition-types.ts — its shape changed and the guard's extraction regex no longer matches. " +
         "Update the regex in Watchers.condition-types.drift.test.ts, do not delete this test.",
     );
   }
@@ -81,7 +89,7 @@ function extractUiConditionTypes(src: string): string[] {
 }
 
 describe("Watchers condition-type drift guard", () => {
-  it("Watchers.tsx CONDITION_TYPES has exactly the gateway's WATCHER_CONDITION_KINDS conditionTypes", () => {
+  it("condition-types.ts CONDITION_TYPES has exactly the gateway's WATCHER_CONDITION_KINDS conditionTypes", () => {
     const gatewaySrc = readSourceOrFail(GATEWAY_CONDITION_KINDS_PATH);
     const uiSrc = readSourceOrFail(UI_WATCHERS_PAGE_PATH);
 
@@ -97,11 +105,11 @@ describe("Watchers condition-type drift guard", () => {
 
     if (JSON.stringify(uiSorted) !== JSON.stringify(gatewaySorted)) {
       throw new Error(
-        `Watchers condition-type drift: packages/ui/src/pages/Watchers.tsx CONDITION_TYPES is ` +
+        `Watchers condition-type drift: packages/ui/src/components/watchers/condition-types.ts CONDITION_TYPES is ` +
           `${JSON.stringify(uiTypes)} but packages/gateway/src/automation/watcher-condition-kinds.ts ` +
           `WATCHER_CONDITION_KINDS conditionTypes are ${JSON.stringify(gatewayTypes)}. The Create ` +
           "Watcher dialog would offer a condition watcher.create rejects, or hide one it accepts. " +
-          "Fix: update CONDITION_TYPES in Watchers.tsx to match WATCHER_CONDITION_KINDS in " +
+          "Fix: update CONDITION_TYPES in condition-types.ts to match WATCHER_CONDITION_KINDS in " +
           "watcher-condition-kinds.ts (or fix whichever list is wrong).",
       );
     }
