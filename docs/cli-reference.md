@@ -2506,6 +2506,11 @@ wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerConte
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
 back as `relatesTo` and can tell a captured note from indexed source data.
 
+**Hidden customer values.** The MCP server connects as `mcp`, not as your CLI, so every result it relays carries
+stand-ins such as `<customer-email-1>`, `<customer-phone-1>` or `<customer-name-1>` in place of the customer
+identifiers the [customer-data guard](#nimbus-guard) knows (invariant I67). A proposal that sends a stand-in back is
+refused; `nimbus guard reveal <item-id>` shows one item's values to agents for a while.
+
 **Capture (up to 5, write, opt-in):** `capture_note { title, body, tags?, relatesTo? }` saves a note into
 the local index (labelled agent-authored, searchable immediately via `searchIndex`, embedded
 locally only). It is registered only when `[mcp_sink] enabled = true` and the org policy has not
@@ -3113,7 +3118,7 @@ items yet.
 
 ### `nimbus guard`
 
-The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about two in five, runs of eight words, so any copied passage of 11 or more words is always caught and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat whose sender is outside your own domains, set by your git email's domain and `[guard] own_domains`, and is not one of your own addresses), never the values. This slice only records; nothing yet blocks or hides anything. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
+The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about two in five, runs of eight words, so any copied passage of 11 or more words is always caught and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat whose sender is outside your own domains, set by your git email's domain and `[guard] own_domains`, and is not one of your own addresses), never the values. Since slice 2 (2026-12-22) agents get stand-ins in place of customer identifiers (below); nothing yet blocks a commit or a send. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
 
 ```bash
 nimbus guard status            # counts only: never a value
@@ -3133,6 +3138,8 @@ nimbus guard reveal --revoke zendesk:12345     # end one now; no approval needed
 ```
 
 `reveal` asks you, at this terminal, to type `reveal to agents` (the prompt shows how long and until when); only a person's answer counts (there is no `--yes`, a script or delegate cannot approve it, and with no interactive terminal it says so, exits 2 and sends nothing). An unknown item id is refused before you are asked. The approval is audited (`guard.reveal`); revoking an active reveal is audited too (`guard.revealRevoke`); a reveal that already ended is reported as `No active reveal`. A bad `--for` prints usage and exits 2; a decline or an unanswered prompt exits 1. While the fingerprints are out of date, a reveal exempts nothing.
+
+While the fingerprints are out of date (never built, stale, a rebuild running or stopped, another salt), agents get more stand-ins, not fewer: every email and phone number (a digit run inside an id such as `zendesk:123456789` stays), and every value that is wholly a two- or three-word capitalized name, except your own addresses. A stand-in cannot be mapped back (they are numbered per reply), so an agent or the model that sends one back is refused with `contains a hidden customer value; the owner must reveal the record first`: a proposal through the agent door, a model write or an agent's call to a server you registered (`mcp_*`); a standing rule never approves a write carrying one, so it waits for you. Reveal the record and let the agent read it again. An agent that runs `nimbus` in a shell talks to the gateway as your CLI and gets the real values; the agent kits tell it never to run `nimbus search`, `ask`, `query`, `guard reveal` or `guard allow` ([Agent kits](#nimbus-agent)), which reduces accidents only.
 
 Configure which domains count as yours in `nimbus.toml`:
 
