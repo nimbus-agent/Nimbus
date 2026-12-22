@@ -14,7 +14,12 @@ export interface ForwardShareDeps {
   readonly label: string;
   readonly loadShare: (contentHash: string) => ShareFile | undefined;
   readonly shareKeypair: () => Promise<{ privkeyB64: string; pubkeyB64: string }>;
-  readonly requestApproval: (preview: unknown, redactionSet: readonly string[]) => Promise<boolean>;
+  /** The owner's approval; `destination` is the recipient as the owner named it. */
+  readonly requestApproval: (
+    preview: unknown,
+    redactionSet: readonly string[],
+    share: { readonly contentHash: string; readonly destination: string },
+  ) => Promise<boolean>;
   readonly lookupPeer: (recipientPubkey: string) => ForwardPeer | undefined;
   readonly deliver: (share: ShareFile, peer: ForwardPeer) => Promise<void>;
   readonly queuePending: (recipientPubkey: string, share: ShareFile) => void;
@@ -38,7 +43,7 @@ export type ForwardOutcome =
  * a not-yet-paired recipient is queued in `share_inbox` (drained on first pair, spec §9.4).
  */
 export async function forwardShare(
-  req: { contentHash: string; recipientPubkey: string },
+  req: { contentHash: string; recipientPubkey: string; recipientLabel?: string },
   deps: ForwardShareDeps,
 ): Promise<ForwardOutcome> {
   const share = deps.loadShare(req.contentHash);
@@ -50,7 +55,10 @@ export async function forwardShare(
     hops: share.forwarding.hops,
     recipientPubkey: req.recipientPubkey,
   };
-  const approved = await deps.requestApproval(preview, share.body.redactionSet);
+  const approved = await deps.requestApproval(preview, share.body.redactionSet, {
+    contentHash: share.contentHash,
+    destination: req.recipientLabel ?? req.recipientPubkey,
+  });
   const ts = deps.now();
   if (!approved) {
     deps.recordAudit({

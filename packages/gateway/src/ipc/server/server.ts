@@ -420,10 +420,10 @@ export function createIpcServer(
       broadcastNotification(method, params);
     },
     notify(clientId: string, method: string, params: Record<string, unknown>): boolean {
-      const session = sessions.get(clientId);
-      if (session === undefined) return false;
-      session.writeNotification({ jsonrpc: "2.0", method, params });
-      return true;
+      return notifyClient(clientId, method, params);
+    },
+    notifyKind(kind: ClientKind, method: string, params: Record<string, unknown>): number {
+      return notifyClientsOfKind(kind, method, params);
     },
     async start(): Promise<void> {
       // The key is staged before the bind and moved into place right after it (design §5.1): a

@@ -22,6 +22,7 @@ function input(over: Record<string, unknown> = {}) {
     preview: { redacted: true },
     redactionSet: ["emails"],
     sink: "file",
+    destination: null,
     ...over,
   };
 }

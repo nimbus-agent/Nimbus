@@ -247,6 +247,7 @@ import {
   bootPolicyGateWithConnectorAllowlist,
 } from "./assemble/policy-identity-boot.ts";
 import { createSchedulerWithMesh } from "./assemble/scheduler-mesh.ts";
+import { bindShareConsentSend, shareApprovalDeps } from "./assemble/share-consent-wiring.ts";
 import { buildStatusReaders } from "./assemble/status-readers.ts";
 import { createStubAutostart, createUnimplementedNotifications } from "./assemble/stubs.ts";
 import { buildTeamCredentialContexts } from "./assemble/team-credentials.ts";
@@ -1257,7 +1258,9 @@ export async function assemblePlatformServices(
     gateDepsFor: cuGateDepsFor,
   };
   // A connection that goes away settles its own computer-use prompts as denials at once (OR-MCU-2).
+  const shareApproval = shareApprovalDeps(shareConsent, OWNER_PROMPT_TIMEOUT_MS);
   ipcOpts.onClientDisconnected = (clientId) => {
+    shareApproval.onClientDisconnected(clientId); // I27: and its share requests too
     cuEnvelopeConsent.onClientDisconnect(clientId);
     cuActionConsent.onClientDisconnect(clientId);
   };
@@ -1330,13 +1333,9 @@ export async function assemblePlatformServices(
       }));
       return { turns, toolCalls };
     },
-    requestApproval: (sessionId, kind, sink, preview, redactionSet) =>
-      shareConsent.request(
-        { sessionId, kind, preview, redactionSet, sink },
-        OWNER_PROMPT_TIMEOUT_MS,
-      ),
+    requestApproval: shareApproval.requestApproval,
     recordAudit: (entry) => appendAuditEntry(db, entry),
-    respondApproval: (requestId, approved) => shareConsent.respond(requestId, approved),
+    respondApproval: shareApproval.respondApproval,
     httpSink: shareHttpSink,
     // Slice 8c replay: the live connector tool map. share.replay re-runs only read-only-classified
     // tools (read-tool-registry) against it; an uninstalled connector → missing-connector.
@@ -1804,11 +1803,11 @@ export async function assemblePlatformServices(
 
   const ipc = createIpcServer(ipcOpts);
 
-  // I27 (Slice 8): the share-publish approval prompt reaches the local owner via the broadcast
-  // channel; they answer with `nimbus share approve <id>` → share.approvalRespond. UNCONDITIONAL
-  // (NOT federation-gated) — sharing to a file/http sink works with federation disabled; a missing
-  // binding would leave the broker's broadcast a no-op → every approval times out → silent deny.
-  shareConsent.setBroadcast((method, params) => ipc.broadcast(method, asBroadcastParams(params)));
+  // I27 (Slice 8): the share-publish approval prompt reaches the connection that raised it (a forward:
+  // `cli` connections); they answer through share.approvalRespond. UNCONDITIONAL (NOT federation-gated)
+  // — sharing to a file/http sink works with federation disabled; a missing binding would leave every
+  // approval unseen → it times out → silent deny.
+  bindShareConsentSend(shareConsent, ipc);
 
   // I33 (S2 slice 1): the code-execution approval prompt reaches the local owner via the same
   // broadcast channel; they answer through exec.approvalRespond. UNCONDITIONAL for the same reason

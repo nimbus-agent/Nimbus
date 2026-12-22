@@ -1,6 +1,7 @@
 import type { Updater } from "../updater/updater.ts";
 import type { AgentInvokeHandler } from "./agent-invoke.ts";
 import type { ConsentCoordinator } from "./consent.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 import type { WorkflowRunHandler } from "./workflow-invoke.ts";
 
 export interface IPCServer {
@@ -19,4 +20,6 @@ export interface IPCServer {
    * when that connection is not live: nothing is sent to anyone else instead.
    */
   notify(clientId: string, method: string, params: Record<string, unknown>): boolean;
+  /** Write one notification to every live connection that declared `kind`; returns how many. */
+  notifyKind(kind: ClientKind, method: string, params: Record<string, unknown>): number;
 }

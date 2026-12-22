@@ -775,7 +775,9 @@ if (ctx.isCodeExecutionForbiddenToolId(q.toolId)) audit(ctx, q, "code_execution_
 });
 
 describe("D21 (I27) extension — createShare call-site + consent-broker wiring confinement", () => {
-  const ASSEMBLE = "packages/gateway/src/platform/assemble.ts";
+  const WIRING = "packages/gateway/src/platform/assemble/share-consent-wiring.ts";
+  const GOOD = `broker.setTargetedSend(s); requestApproval: (...a) => broker.requestFrom(i, t, o),
+    respondApproval: (id, ok, may) => broker.respondIf(id, ok, may), x: () => broker.denyFrom(c)`; // see share-consent-wiring.test.ts
 
   test("flags createShare named outside the gate + share-rpc sites", () => {
     const v = checkShareConsentBrokerConfinement([
@@ -783,8 +785,6 @@ describe("D21 (I27) extension — createShare call-site + consent-broker wiring 
         relPath: "packages/gateway/src/ipc/some-handler.ts",
         contents: `const r = await createShare(req, deps);`,
       },
-      // assemble.ts must still be present (with the wiring) so its own check passes.
-      { relPath: ASSEMBLE, contents: `shareConsent.request(input, ttl);` },
     ]);
     expect(v.some((x) => x.rule === "D21-createshare-callsite")).toBe(true);
   });
@@ -799,24 +799,7 @@ describe("D21 (I27) extension — createShare call-site + consent-broker wiring 
         relPath: "packages/gateway/src/ipc/share-rpc.ts",
         contents: `const result = await createShare(req, deps);`,
       },
-      { relPath: ASSEMBLE, contents: `requestApproval: () => shareConsent.request` },
-    ]);
-    expect(v).toHaveLength(0);
-  });
-
-  test("requires assemble.ts to wire shareConsent.request as the approval dep", () => {
-    const v = checkShareConsentBrokerConfinement([
-      { relPath: ASSEMBLE, contents: `ipcOpts.shareRpcCtx = { requestApproval: () => true };` },
-    ]);
-    expect(v.some((x) => x.rule === "D21-share-consent-broker")).toBe(true);
-  });
-
-  test("does NOT flag assemble.ts when it wires shareConsent.request", () => {
-    const v = checkShareConsentBrokerConfinement([
-      {
-        relPath: ASSEMBLE,
-        contents: `requestApproval: (...a) => shareConsent.request({ ...a }, ttl),`,
-      },
+      { relPath: WIRING, contents: GOOD },
     ]);
     expect(v).toHaveLength(0);
   });
@@ -827,7 +810,6 @@ describe("D21 (I27) extension — createShare call-site + consent-broker wiring 
         relPath: "packages/gateway/src/ipc/share-rpc.test.ts",
         contents: `await createShare(req, deps);`,
       },
-      { relPath: ASSEMBLE, contents: `requestApproval: () => shareConsent.request` },
     ]);
     expect(v).toHaveLength(0);
   });

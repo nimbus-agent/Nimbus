@@ -48,11 +48,13 @@ import type { ShareRecord } from "../../share/share-store.ts";
 import { getShareRecord } from "../../share/share-store.ts";
 import { invokeTeamTool } from "../../teamvault/team-tool-invoke.ts";
 import { spawnTeamToolAndCall } from "../../teamvault/team-tool-spawn.ts";
+import { OWNER_PROMPT_TIMEOUT_MS } from "../../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
 import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
+import { forwardShareApproval } from "./share-consent-wiring.ts";
 
 export function asBroadcastParams(params: unknown): Record<string, unknown> {
   return typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
@@ -368,11 +370,8 @@ export async function bootFederationIntoIpcOpts(
     },
     shareKeypair: () => ensureShareKeypair(vault),
     // SAME owner consent broker as createShare (D21 extension: second outbound-share chokepoint).
-    requestApproval: (preview, redactionSet) =>
-      shareConsent.request(
-        { sessionId: "", kind: "forward", preview, redactionSet, sink: "peer" },
-        (ipcOpts.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000,
-      ),
+    // No origin (the federation dispatch knows no connection): reaches `cli` connections only.
+    requestApproval: forwardShareApproval(shareConsent, OWNER_PROMPT_TIMEOUT_MS),
     lookupPeer: lookupForwardPeer,
     deliver: deliverShareToPeer,
     queuePending: (recipientPubkey, share) =>

@@ -657,9 +657,8 @@ export async function dispatchFederationRpc(
 
       return { kind: "ok", record, sig } as const;
     },
-    // Asker-side: re-forward an existing signed share to a peer (Slice 8d, I27 second chokepoint).
-    // The owner's share.publish HITL approval is mandatory and fail-closed (forwardShare handles it).
-    // Local-only entrypoint — federation.shareForward is FORBIDDEN_OVER_LAN (I5, mirrors federation.ask).
+    // Asker-side: re-forward an existing signed share to a peer (Slice 8d, I27 second chokepoint); the
+    // owner's share.publish approval is mandatory and fail-closed (forwardShare handles it). Local-only entrypoint — federation.shareForward is FORBIDDEN_OVER_LAN (I5, mirrors federation.ask).
     "federation.shareForward": async (p, ctx) => {
       if (ctx.forwardShareDeps === undefined || ctx.resolvePeerPubkey === undefined) {
         throw new FederationRpcError(
@@ -669,11 +668,12 @@ export async function dispatchFederationRpc(
       }
       const rec = asRecord(p);
       const contentHash = requireString(rec, "contentHash");
-      const recipientPubkey = ctx.resolvePeerPubkey(requireString(rec, "recipient"));
+      const recipientLabel = requireString(rec, "recipient");
+      const recipientPubkey = ctx.resolvePeerPubkey(recipientLabel);
       if (recipientPubkey === undefined) {
         throw new FederationRpcError(-32602, "ERR_UNKNOWN_RECIPIENT: no pubkey for recipient");
       }
-      return forwardShare({ contentHash, recipientPubkey }, ctx.forwardShareDeps);
+      return forwardShare({ contentHash, recipientPubkey, recipientLabel }, ctx.forwardShareDeps);
     },
     // Answerer-side: accept an inbound forwarded share and store it INERT (Slice 8d, spec §9.4).
     // The inner body+sig must verify (reject otherwise — never persist a forged body); no HITL needed.
