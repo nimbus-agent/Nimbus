@@ -88,6 +88,14 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     }
   });
 
+  /** The Linux runner's facade and every module split out of it, comments stripped. */
+  const linuxRunnerSources = async (): Promise<string> => {
+    const modules = await readDirFiles(`${SANDBOX}/linux`);
+    expect(modules.length).toBeGreaterThan(0);
+    const facade = await read(`${SANDBOX}/linux.ts`);
+    return [facade, ...modules.map((m) => m.contents)].map((c) => stripComments(c)).join("\n");
+  };
+
   test("source: per-host reaches a child only through spawnBehindForwarder, openForwarderSession and buildForwarderArgv", async () => {
     const linux = stripComments(await read(`${SANDBOX}/linux.ts`));
     const forwarder = stripComments(await read(`${SANDBOX}/linux-forwarder.ts`));
@@ -99,19 +107,20 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     // The plain-bwrap path never names the per-host mode.
     expect(bodyOf(linux, "spawnWithoutForwarder")).not.toContain("per-host");
     // A per-host buildBwrapArgv (the one that emits --share-net) is built only as the INNER flags.
-    expect([...linux.matchAll(/mode:\s*"per-host"/g)]).toHaveLength(1);
-    expect(bodyOf(linux, "buildForwarderInnerFlags")).toContain('mode: "per-host"');
+    expect([...(await linuxRunnerSources()).matchAll(/mode:\s*"per-host"/g)]).toHaveLength(1);
+    const argv = stripComments(await read(`${SANDBOX}/linux/bwrap-argv.ts`));
+    expect(bodyOf(argv, "buildForwarderInnerFlags")).toContain('mode: "per-host"');
   });
 
-  test("static: --share-net is written only in linux.ts's buildBwrapArgv, and the outer builder unshares the network first", async () => {
+  test("static: --share-net is written only in buildBwrapArgv, and the outer builder unshares the network first", async () => {
     const files = await readDirFiles(SANDBOX);
     const withShare = files
       .filter((f) => stripComments(f.contents).includes("--share-net"))
       .map((f) => f.rel);
-    expect(withShare).toEqual(["linux.ts"]);
-    const linux = stripComments(await read(`${SANDBOX}/linux.ts`));
-    expect([...linux.matchAll(/--share-net/g)]).toHaveLength(1);
-    expect(bodyOf(linux, "buildBwrapArgv")).toContain('"--share-net"');
+    expect(withShare).toEqual(["linux/bwrap-argv.ts"]);
+    const argv = stripComments(await read(`${SANDBOX}/linux/bwrap-argv.ts`));
+    expect([...argv.matchAll(/--share-net/g)]).toHaveLength(1);
+    expect(bodyOf(argv, "buildBwrapArgv")).toContain('"--share-net"');
     const forwarder = stripComments(await read(`${SANDBOX}/linux-forwarder.ts`));
     const outerBuilder = bodyOf(forwarder, "buildForwarderArgv");
     expect(outerBuilder).toContain('"--unshare-net"');

@@ -116,7 +116,6 @@
     "packages/gateway/src/platform/assemble-sync-registrations.ts": 501,
     "packages/gateway/src/platform/assemble.ts": 1909,
     "packages/gateway/src/platform/sandbox/linux-forwarder.ts": 636,
-    "packages/gateway/src/platform/sandbox/linux.ts": 670,
     "packages/gateway/src/platform/sandbox/seccomp-filter.ts": 740,
     "packages/gateway/src/preflight/deploy-risk.ts": 501,
     "packages/gateway/src/statuspage/statuspage-model.ts": 544,
