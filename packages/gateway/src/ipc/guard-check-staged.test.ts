@@ -10,12 +10,15 @@ import {
   guardRepoKey,
   normalizeRepoGitDir,
 } from "./guard-commit-rpc.ts";
+import { GUARD_CHECK_TTL_MS } from "./guard-commit-state.ts";
 import {
   builtIndex,
   CUSTOMER_EMAIL,
   callCommit,
   commitDeps,
   commitFailure,
+  commitState,
+  NOW,
   REPO,
   TICKET_PASSAGE,
 } from "./testing/guard-commit.test-helpers.ts";
@@ -26,9 +29,15 @@ beforeEach(async () => {
 });
 afterEach(() => db.close());
 
-/** One chunk that starts a commit's check. */
-const check = (added: unknown, d = commitDeps(db, "declined")): Promise<unknown> =>
-  callCommit("guard.checkStaged", { repoGitDir: REPO, added, first: true }, d);
+/** One chunk that starts a commit's check; the minted `checkId` is checked, then left out of the result. */
+async function check(added: unknown, d = commitDeps(db, "declined")): Promise<unknown> {
+  const out = (await callCommit("guard.checkStaged", { repoGitDir: REPO, added }, d)) as {
+    checkId: unknown;
+  };
+  expect(out.checkId).toMatch(/^[0-9a-f-]{36}$/);
+  const { checkId: _id, ...rest } = out;
+  return rest;
+}
 
 const clean = { allowed: true, matches: [], total: 0, truncated: false };
 
@@ -150,17 +159,53 @@ describe("ruling R2: at most 200 matches a reply, with the total", () => {
   });
 });
 
-describe("chunks of one commit", () => {
-  test("a later chunk with no check started (a gateway restart) is ERR_GUARD_CHECK_NOT_STARTED", async () => {
+describe("ruling R4: one check, one gateway-minted id", () => {
+  const line = [{ file: "f", line: 1, text: "x" }];
+  const chunk = (checkId: string | undefined, d = commitDeps(db, "declined")) =>
+    callCommit("guard.checkStaged", { repoGitDir: REPO, added: line, checkId }, d);
+
+  test("every first call mints a different random id", async () => {
+    const a = (await chunk(undefined)) as { checkId: string };
+    const b = (await chunk(undefined)) as { checkId: string };
+    expect(a.checkId).not.toBe(b.checkId);
+    expect(await chunk(a.checkId)).toMatchObject({ checkId: a.checkId, allowed: true });
+  });
+
+  test("an unknown checkId (a gateway restart, a made-up id) is refused: ERR_GUARD_UNKNOWN_CHECK", async () => {
+    for (const id of ["00000000-0000-4000-8000-000000000000", "made-up"]) {
+      const e = await commitFailure(chunk(id));
+      expect(e.rpcCode).toBe(-32000);
+      expect(e.message).toStartWith("ERR_GUARD_UNKNOWN_CHECK");
+    }
+  });
+
+  test("another repository's checkId is refused", async () => {
+    const a = (await chunk(undefined)) as { checkId: string };
+    const other = REPO.replace("shop", "other");
     const e = await commitFailure(
       callCommit(
         "guard.checkStaged",
-        { repoGitDir: REPO, added: [{ file: "f", line: 1, text: "x" }] },
+        { repoGitDir: other, added: line, checkId: a.checkId },
         commitDeps(db, "declined"),
       ),
     );
-    expect(e.rpcCode).toBe(-32000);
-    expect(e.message).toStartWith("ERR_GUARD_CHECK_NOT_STARTED");
+    expect(e.message).toStartWith("ERR_GUARD_UNKNOWN_CHECK");
+  });
+
+  test("a check is forgotten 15 minutes after it started: a later chunk is refused", async () => {
+    expect(GUARD_CHECK_TTL_MS).toBe(900_000);
+    const a = (await chunk(undefined)) as { checkId: string };
+    const later = (ms: number) => commitDeps(db, "declined", [], { now: () => NOW + ms });
+    expect(await chunk(a.checkId, later(GUARD_CHECK_TTL_MS - 1))).toMatchObject({ allowed: true });
+    const e = await commitFailure(chunk(a.checkId, later(GUARD_CHECK_TTL_MS)));
+    expect(e.message).toStartWith("ERR_GUARD_UNKNOWN_CHECK");
+  });
+
+  test("starting a check forgets the expired ones", async () => {
+    await chunk(undefined);
+    expect(commitState.pending.size).toBe(1);
+    await chunk(undefined, commitDeps(db, "declined", [], { now: () => NOW + GUARD_CHECK_TTL_MS }));
+    expect(commitState.pending.size).toBe(1);
   });
 });
 
@@ -197,7 +242,9 @@ describe("params", () => {
       { repoGitDir: REPO, added: "x" },
       { added: one },
       { repoGitDir: "relative/.git", added: one },
-      { repoGitDir: REPO, added: one, first: "yes" },
+      { repoGitDir: REPO, added: one, checkId: 7 },
+      { repoGitDir: REPO, added: one, checkId: "" },
+      { repoGitDir: REPO, added: one, first: true },
       { repoGitDir: REPO, added: [{ file: "", line: 1, text: "" }] },
       { repoGitDir: REPO, added: [{ file: "f", line: 0, text: "" }] },
       { repoGitDir: REPO, added: [{ file: "f", line: 1.5, text: "" }] },

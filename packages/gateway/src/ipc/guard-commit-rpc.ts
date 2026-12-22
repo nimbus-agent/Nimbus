@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
 import { posix, win32 } from "node:path";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -11,19 +12,30 @@ import { guardIsOutOfDate } from "../guard/guard-freshness.ts";
 import { matchText } from "../guard/match.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
-import { type GuardCommitState, isCoveredBy, matchKey } from "./guard-commit-state.ts";
+import { blocksOf, type GuardStagedLine, lineAt } from "./guard-commit-lines.ts";
+import {
+  GUARD_CHECK_TTL_MS,
+  type GuardCommitState,
+  type GuardMatchSet,
+  type GuardPendingCheck,
+  isCoveredBy,
+  matchKey,
+  sweepExpiredChecks,
+} from "./guard-commit-state.ts";
 import { GuardRpcError } from "./guard-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
  * The commit check (Phase 12 Wave 5, the customer-data guard, slice 3). The CLI's pre-commit hook sends the
- * staged ADDED lines, in chunks, to `guard.checkStaged` (`first: true` on a commit's first chunk); the gateway
- * matches them against the fingerprints, answers with where each match is and which record it comes from
- * (never the value), and keeps the commit's match keys (`kind:itemId`). The CLI then makes ONE
- * `guard.consumeAllow`: a commit with no match passes and spends nothing; otherwise it passes only when an
+ * staged ADDED lines, in chunks, to `guard.checkStaged`: the first call mints a random `checkId` that every
+ * later chunk and the end of the check send back (ruling R4). The gateway matches the lines against the
+ * fingerprints, answers with where each match is and which record it comes from (never the value), and keeps
+ * the check's match keys (`kind:itemId`). The CLI then makes ONE `guard.consumeAllow { checkId }`: a check
+ * with no match passes and spends nothing; otherwise it passes only when an
  * unexpired allowance exists AND every match key is in the set the owner approved (ruling R1), and the
- * allowance is spent; else it is blocked, the allowance is kept, and its keys become what `guard.allowCommit`
- * asks the owner (typed, human-only) to allow. `guard.show` names a record.
+ * allowance is spent; else it is blocked, the allowance is kept, and its records become what
+ * `guard.allowCommit` asks the owner (typed, human-only) to allow, each named (ruling R5). `guard.show` names
+ * a record.
  *
  * The repository key is the hex BLAKE3 of the normalised absolute git dir (`repoGitDir`, ruling R3).
  * Every method is refused over LAN (the `guard` namespace) and absent from the renderer allowlist.
@@ -63,16 +75,14 @@ export interface GuardCommitDeps {
   platform?: NodeJS.Platform;
 }
 
-/** What the owner is shown (and the gate's audit row keeps), readable. */
+/**
+ * What the owner is shown (and the gate's audit row keeps), readable (ruling R5): the repository, how many
+ * records, and each record as `<itemId> (<service>)`. Ids and services only, never a value.
+ */
 export interface GuardAllowPrompt {
   repository: string;
-  matches: string;
-}
-
-export interface GuardStagedLine {
-  file: string;
-  line: number;
-  text: string;
+  allows: string;
+  records: string[];
 }
 
 /** One match: where it is and which record holds the value. Never the value. */
@@ -90,11 +100,24 @@ export interface GuardStagedMatch {
  * `blocked: "rebuilding"`: the fingerprints are out of date (or not set up), so nothing was checked.
  */
 export type GuardCheckStagedResult =
-  | { allowed: boolean; matches: GuardStagedMatch[]; total: number; truncated: boolean }
-  | { allowed: false; matches: []; total: 0; truncated: false; blocked: "rebuilding" };
+  | {
+      checkId: string;
+      allowed: boolean;
+      matches: GuardStagedMatch[];
+      total: number;
+      truncated: boolean;
+    }
+  | {
+      checkId: string;
+      allowed: false;
+      matches: [];
+      total: 0;
+      truncated: false;
+      blocked: "rebuilding";
+    };
 
 export type GuardAllowCommitResult =
-  | { approved: true; expiresAt: number; matchCount: number }
+  | { approved: true; expiresAt: number; recordCount: number }
   | { approved: false; reason: Exclude<GuardApprovalOutcome, "approved"> };
 
 export interface GuardShowResult {
@@ -122,9 +145,9 @@ export function guardRepoKey(
   return bytesToHex(blake3(new TextEncoder().encode(normalizeRepoGitDir(repoGitDir, platform))));
 }
 
-/** `1 match`, `3 matches`. */
-export const matchCountText = (n: number): string =>
-  `${String(n)} ${n === 1 ? "match" : "matches"}`;
+/** `1 record`, `3 records`. */
+export const recordCountText = (n: number): string =>
+  `${String(n)} ${n === 1 ? "record" : "records"}`;
 
 function refuse(method: string): GuardRpcError {
   return new GuardRpcError(
@@ -207,79 +230,70 @@ function addedOf(p: Record<string, unknown>): GuardStagedLine[] {
   return lines;
 }
 
-/** Consecutive added lines of one file, joined with `\n`, so a passage wrapped over lines still matches. */
-interface Block {
-  file: string;
-  lines: number[];
-  starts: number[];
-  text: string;
+function unknownCheck(): GuardRpcError {
+  return new GuardRpcError(
+    -32000,
+    "ERR_GUARD_UNKNOWN_CHECK: no check with that id is in progress for this repository (it ended, expired after 15 minutes, or the gateway restarted); run the check again",
+  );
 }
 
-function blocksOf(added: readonly GuardStagedLine[]): Block[] {
-  const blocks: Block[] = [];
-  let cur: Block | undefined;
-  for (const a of added) {
-    const prevLine = cur?.lines.at(-1);
-    if (
-      cur === undefined ||
-      cur.file !== a.file ||
-      prevLine === undefined ||
-      a.line !== prevLine + 1
-    ) {
-      cur = { file: a.file, lines: [a.line], starts: [0], text: a.text };
-      blocks.push(cur);
-      continue;
-    }
-    cur.starts.push(cur.text.length + 1);
-    cur.lines.push(a.line);
-    cur.text = `${cur.text}\n${a.text}`;
+function checkIdOf(
+  method: string,
+  p: Record<string, unknown>,
+  required: boolean,
+): string | undefined {
+  const id = p["checkId"];
+  if (id === undefined && !required) return undefined;
+  if (typeof id !== "string" || id.length === 0 || id.length > 64) {
+    throw invalid(method, "params.checkId must be the id the check's first call returned");
   }
-  return blocks;
+  return id;
 }
 
-/** The line a match starting at `offset` begins on. */
-function lineAt(block: Block, offset: number): number {
-  let i = 0;
-  while (
-    i + 1 < block.starts.length &&
-    (block.starts[i + 1] ?? Number.POSITIVE_INFINITY) <= offset
-  ) {
-    i += 1;
+/** The check `checkId` names, unexpired and of this repository, or a fail-closed `ERR_GUARD_UNKNOWN_CHECK`. */
+function pendingFor(deps: GuardCommitDeps, checkId: string, repoKey: string): GuardPendingCheck {
+  const check = deps.state.pending.get(checkId);
+  if (check === undefined || check.repoKey !== repoKey) throw unknownCheck();
+  if (deps.now() - check.startedAt >= GUARD_CHECK_TTL_MS) {
+    deps.state.pending.delete(checkId);
+    throw unknownCheck();
   }
-  return block.lines[i] ?? block.lines[0] ?? 1;
+  return check;
 }
 
-function firstOf(p: Record<string, unknown>): boolean {
-  const first = p["first"];
-  if (first !== undefined && typeof first !== "boolean") {
-    throw invalid("guard.checkStaged", "params.first must be a boolean");
-  }
-  return first === true;
+/** A new check of `repoKey` under a fresh random id; expired checks are forgotten first. */
+function startCheck(deps: GuardCommitDeps, repoKey: string): string {
+  const now = deps.now();
+  sweepExpiredChecks(deps.state, now);
+  const checkId = randomUUID();
+  deps.state.pending.set(checkId, { repoKey, startedAt: now, keys: new Set(), records: new Map() });
+  return checkId;
 }
 
 /**
  * Fail-closed: with no guard context, or fingerprints out of date, nothing is checked and the commit is
- * blocked (`blocked: "rebuilding"`), naming nothing. A later chunk with no check in progress (a gateway
- * restart mid-commit) is refused, so earlier chunks' matches are never forgotten. The text is never logged,
- * audited or echoed.
+ * blocked (`blocked: "rebuilding"`), naming nothing, and the check is ended. Without `checkId` the call starts
+ * a check; with one, an unknown or expired id (a gateway restart, another check's id) is refused, so earlier
+ * chunks' matches are never forgotten or mixed with another check's. The text is never logged, audited or echoed.
  */
 function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedResult {
-  const p = paramsOf("guard.checkStaged", params, ["repoGitDir", "added", "first"]);
+  const p = paramsOf("guard.checkStaged", params, ["repoGitDir", "added", "checkId"]);
   const repo = repoOf("guard.checkStaged", p, deps.platform ?? process.platform);
   const added = addedOf(p);
-  const first = firstOf(p);
-  if (first) deps.state.pending.set(repo.key, new Set());
-  const keys = deps.state.pending.get(repo.key);
-  if (keys === undefined) {
-    throw new GuardRpcError(
-      -32000,
-      "ERR_GUARD_CHECK_NOT_STARTED: no check of this commit is in progress (the gateway may have restarted); run the check again from its first chunk",
-    );
-  }
+  const given = checkIdOf("guard.checkStaged", p, false);
+  const checkId = given ?? startCheck(deps, repo.key);
+  const check = pendingFor(deps, checkId, repo.key);
   const ctx = deps.context();
   if (ctx === undefined || guardIsOutOfDate(deps.db, ctx.salt)) {
-    deps.state.pending.delete(repo.key);
-    return { allowed: false, matches: [], total: 0, truncated: false, blocked: "rebuilding" };
+    deps.state.pending.delete(checkId);
+    return {
+      checkId,
+      allowed: false,
+      matches: [],
+      total: 0,
+      truncated: false,
+      blocked: "rebuilding",
+    };
   }
   const matches: GuardStagedMatch[] = [];
   const seen = new Set<string>();
@@ -290,7 +304,8 @@ function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedRe
       const where = `${block.file}\0${String(line)}\0${m.kind}\0${m.itemId}`;
       if (seen.has(where)) continue;
       seen.add(where);
-      keys.add(matchKey(m.kind, m.itemId));
+      check.keys.add(matchKey(m.kind, m.itemId));
+      check.records.set(m.itemId, m.service);
       total += 1;
       if (matches.length < GUARD_STAGED_MAX_MATCHES) {
         matches.push({
@@ -303,26 +318,23 @@ function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedRe
       }
     }
   }
-  return { allowed: total === 0, matches, total, truncated: total > matches.length };
+  return { checkId, allowed: total === 0, matches, total, truncated: total > matches.length };
 }
 
 /**
  * Ends the commit's check. No match: passes, spends nothing. Otherwise it passes only when the repository has
  * an unexpired allowance AND every match key is in the set the owner approved; then the allowance is deleted
  * (in the statement that finds it, so two hooks cannot both use one) and `guard.allow.used` is audited. Else
- * the commit is blocked, the allowance kept, and its keys are what `guard.allowCommit` will ask about.
+ * the commit is blocked, the allowance kept, and its records are what `guard.allowCommit` will ask about. An
+ * unknown or expired `checkId` fails closed (`ERR_GUARD_UNKNOWN_CHECK`).
  */
 function consumeAllow(params: unknown, deps: GuardCommitDeps): { allowed: boolean } {
-  const p = paramsOf("guard.consumeAllow", params, ["repoGitDir"]);
+  const p = paramsOf("guard.consumeAllow", params, ["repoGitDir", "checkId"]);
   const repo = repoOf("guard.consumeAllow", p, deps.platform ?? process.platform);
-  const keys = deps.state.pending.get(repo.key);
-  deps.state.pending.delete(repo.key);
-  if (keys === undefined) {
-    throw new GuardRpcError(
-      -32000,
-      "ERR_GUARD_CHECK_NOT_STARTED: no check of this commit is in progress (the gateway may have restarted); run the check again",
-    );
-  }
+  const checkId = checkIdOf("guard.consumeAllow", p, true) ?? "";
+  const check = pendingFor(deps, checkId, repo.key);
+  deps.state.pending.delete(checkId);
+  const keys = check.keys;
   if (keys.size === 0) return { allowed: true };
   const now = deps.now();
   const approved = deps.state.approved.get(repo.key);
@@ -338,7 +350,7 @@ function consumeAllow(params: unknown, deps: GuardCommitDeps): { allowed: boolea
       [repo.key, now],
     );
     if (expired.changes > 0) deps.state.approved.delete(repo.key);
-    deps.state.blocked.set(repo.key, keys);
+    deps.state.blocked.set(repo.key, { keys, records: check.records });
     return { allowed: false };
   }
   deps.state.approved.delete(repo.key);
@@ -346,17 +358,22 @@ function consumeAllow(params: unknown, deps: GuardCommitDeps): { allowed: boolea
   appendAuditEntry(deps.db, {
     actionType: "guard.allow.used",
     hitlStatus: "not_required",
-    actionJson: JSON.stringify({ repository: repo.dir, repoKey: repo.key, matchCount: keys.size }),
+    actionJson: JSON.stringify({
+      repository: repo.dir,
+      repoKey: repo.key,
+      matchCount: keys.size,
+      recordCount: check.records.size,
+    }),
     timestamp: now,
   });
   return { allowed: true };
 }
 
 /**
- * Asks the owner to allow the matches of the repository's last blocked commit (the count comes from the
- * gateway's own record, never the client): typed `allow this commit`, a person's answer only; the gate audits
- * `guard.allow` and its answer either way. An approval writes the allowance for `GUARD_ALLOW_MS` and binds it
- * to exactly that set of match keys.
+ * Asks the owner to allow the records of the repository's latest check that ended blocked (the gateway's own
+ * record, never the client's), naming each (ruling R5): typed `allow this commit`, a person's answer only; the
+ * gate audits `guard.allow` and its answer either way. An approval writes the allowance for `GUARD_ALLOW_MS`
+ * and binds it to exactly the match keys of the set shown, even if another check ends blocked meanwhile.
  */
 async function allowCommit(
   params: unknown,
@@ -364,14 +381,19 @@ async function allowCommit(
 ): Promise<GuardAllowCommitResult> {
   const p = paramsOf("guard.allowCommit", params, ["repoGitDir"]);
   const repo = repoOf("guard.allowCommit", p, deps.platform ?? process.platform);
-  const keys = deps.state.blocked.get(repo.key);
-  if (keys === undefined || keys.size === 0) {
+  const set: GuardMatchSet | undefined = deps.state.blocked.get(repo.key);
+  if (set === undefined || set.keys.size === 0) {
     throw new GuardRpcError(
       -32000,
       "ERR_GUARD_NOTHING_TO_ALLOW: no commit of this repository has been blocked since the gateway started; run git commit first",
     );
   }
-  const outcome = await deps.approve({ repository: repo.dir, matches: matchCountText(keys.size) });
+  const records = [...set.records].map(([itemId, service]) => `${itemId} (${service})`).sort();
+  const outcome = await deps.approve({
+    repository: repo.dir,
+    allows: recordCountText(set.records.size),
+    records,
+  });
   if (outcome !== "approved") return { approved: false, reason: outcome };
   const expiresAt = deps.now() + GUARD_ALLOW_MS;
   dbRun(
@@ -380,8 +402,8 @@ async function allowCommit(
      ON CONFLICT(repo_key) DO UPDATE SET expires_at = excluded.expires_at`,
     [repo.key, expiresAt],
   );
-  deps.state.approved.set(repo.key, new Set(keys));
-  return { approved: true, expiresAt, matchCount: keys.size };
+  deps.state.approved.set(repo.key, new Set(set.keys));
+  return { approved: true, expiresAt, recordCount: set.records.size };
 }
 
 function show(params: unknown, deps: GuardCommitDeps): GuardShowResult {
