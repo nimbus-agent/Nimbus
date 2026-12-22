@@ -10,6 +10,7 @@ import {
 } from "./fingerprints.ts";
 import { type GuardContext, getGuardContext } from "./guard-context.ts";
 import { GUARD_ALGO_VERSION } from "./guard-hash.ts";
+import { noteGuardMetaWrite } from "./guard-meta-generation.ts";
 import type { OwnDomains } from "./own-domains.ts";
 
 const DEFAULT_BATCH = 500;
@@ -75,6 +76,7 @@ export function guardSaltId(salt: Uint8Array): string {
 }
 
 function setMeta(db: Database, key: string, value: string): void {
+  noteGuardMetaWrite();
   dbRun(db, "INSERT OR REPLACE INTO guard_meta (key, value) VALUES (?, ?)", [key, value]);
 }
 
@@ -118,14 +120,31 @@ const RUN_KEYS = [
   ...COUNT_KEYS.map((k) => `rebuild_count_${k}`),
 ];
 
+/** Reads one `guard_meta` key. */
+type MetaGet = (key: string) => string | null;
+const metaFrom =
+  (db: Database): MetaGet =>
+  (key) =>
+    readGuardMeta(db, key);
+
+/** Every `guard_meta` key the freshness decision (`guardNeedsRebuildFrom`) reads. */
+export const GUARD_FRESHNESS_KEYS: readonly string[] = [
+  "stale",
+  "rebuild_in_progress",
+  "rebuild_cursor",
+  "built_at",
+  "salt_id",
+  "algo_version",
+];
+
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** True when the completed build (`built_at`) was made under this salt and this algorithm version. */
-function builtUnder(db: Database, saltId: string): boolean {
+function builtUnder(get: MetaGet, saltId: string): boolean {
   return (
-    readGuardMeta(db, "built_at") !== null &&
-    readGuardMeta(db, "salt_id") === saltId &&
-    readGuardMeta(db, "algo_version") === String(GUARD_ALGO_VERSION)
+    get("built_at") !== null &&
+    get("salt_id") === saltId &&
+    get("algo_version") === String(GUARD_ALGO_VERSION)
   );
 }
 
@@ -152,7 +171,7 @@ function beginOrResume(
     if (cursor !== null && cursorOurs && !fresh) {
       return { cursor, counts: readCounts(db, "rebuild_count_") };
     }
-    const wipe = !builtUnder(db, saltId) || (cursor !== null && !cursorOurs);
+    const wipe = !builtUnder(metaFrom(db), saltId) || (cursor !== null && !cursorOurs);
     // A full walk rewrites every item, so a `stale` mark from before it started is moot. One written
     // AFTER this point (a failed write behind the cursor) must survive it, hence the separate key.
     dbRun(db, "DELETE FROM guard_meta WHERE key = 'stale'");
@@ -275,12 +294,16 @@ export async function rebuildGuardFingerprints(
 }
 
 /** Stale (a failed write), or a rebuild started and not finished (its flag or its cursor). */
-function isOutOfDate(db: Database): boolean {
+function isOutOfDate(get: MetaGet): boolean {
   return (
-    readGuardMeta(db, "stale") === "1" ||
-    readGuardMeta(db, "rebuild_in_progress") !== null ||
-    readGuardMeta(db, "rebuild_cursor") !== null
+    get("stale") === "1" || get("rebuild_in_progress") !== null || get("rebuild_cursor") !== null
   );
+}
+
+/** `guardNeedsRebuild` over meta values the caller already read (only `GUARD_FRESHNESS_KEYS` are asked for). */
+export function guardNeedsRebuildFrom(get: MetaGet, saltId: string): boolean {
+  if (isOutOfDate(get)) return true;
+  return !builtUnder(get, saltId);
 }
 
 /**
@@ -288,8 +311,7 @@ function isOutOfDate(db: Database): boolean {
  * version. Only the last two wipe the rows first (`beginOrResume`).
  */
 export function guardNeedsRebuild(db: Database, salt: Uint8Array): boolean {
-  if (isOutOfDate(db)) return true;
-  return !builtUnder(db, guardSaltId(salt));
+  return guardNeedsRebuildFrom(metaFrom(db), guardSaltId(salt));
 }
 
 export interface GuardStatus {
@@ -318,7 +340,7 @@ export function guardStatus(db: Database, own?: OwnDomains, now: number = Date.n
   };
   return {
     builtAt: Number.isFinite(built) ? built : null,
-    stale: isOutOfDate(db),
+    stale: isOutOfDate(metaFrom(db)),
     markedItems: c.marked,
     fingerprints: { email: c.email, phone: c.phone, name: c.name, text: c.text },
     ownDomains:

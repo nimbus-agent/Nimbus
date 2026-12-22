@@ -12,6 +12,7 @@ import {
 } from "./extract.ts";
 import { type GuardContext, getGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
+import { noteGuardMetaWrite } from "./guard-meta-generation.ts";
 import { isOwnSender } from "./own-domains.ts";
 import { winnowRunHashes } from "./winnow.ts";
 
@@ -221,6 +222,7 @@ export function deleteGuardRowsForItems(db: Database, itemIds: readonly string[]
 
 /** Marks the fingerprints stale after a failed refresh; the boot rebuild repairs them. Never throws. */
 export function markGuardStale(db: Database): void {
+  noteGuardMetaWrite();
   try {
     dbRun(db, "INSERT OR REPLACE INTO guard_meta (key, value) VALUES ('stale', '1')");
   } catch {
