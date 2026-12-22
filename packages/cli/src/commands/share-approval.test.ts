@@ -3,12 +3,11 @@
 // must show it, in its own terminal, and answer it.
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
-import type { ShareCreateArgs } from "./share.ts";
+import { runShareOverClient, type ShareCreateArgs } from "./share.ts";
 import {
   renderShareApproval,
   runShareCreateInteractive,
   runShareForwardInteractive,
-  runShareOverClient,
   type ShareInteractiveClient,
   type ShareInteractiveDeps,
 } from "./share-approval.ts";

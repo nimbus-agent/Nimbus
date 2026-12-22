@@ -4,12 +4,6 @@ import { isExplicitApproval, stringArrayOrEmpty } from "../lib/approval-broadcas
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import {
-  runShareCommand,
-  type ShareCommand,
-  type ShareCreateArgs,
-  type ShareIpc,
-} from "./share.ts";
 
 /**
  * `nimbus share create` and `nimbus share forward` answer their own approval (I27, 2026-12-22).
@@ -20,6 +14,19 @@ import {
  * and is shown to the owner, so every field is checked and every control or format character is
  * removed before it reaches the terminal.
  */
+
+export type ShareSinkArg =
+  | { readonly type: "file"; readonly path?: string }
+  | { readonly type: "http" }
+  | { readonly type: "peer"; readonly peerId: string };
+
+export interface ShareCreateArgs {
+  readonly sessionId: string;
+  readonly sink: ShareSinkArg;
+  readonly expiresMs: number | null;
+  readonly redact: readonly string[];
+  readonly asRecipe: boolean;
+}
 
 const PREVIEW_LIMIT = 2000;
 
@@ -112,7 +119,7 @@ export interface ShareInteractiveDeps {
   readonly isTty: () => boolean;
 }
 
-const defaultDeps: ShareInteractiveDeps = {
+export const shareInteractiveDeps: ShareInteractiveDeps = {
   // The call stays pending while the owner reads the prompt, so it needs the interactive budget.
   runWithClient: (fn) =>
     withGatewayIpc(fn, undefined, { requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS }),
@@ -221,19 +228,4 @@ export async function runShareForwardInteractive(
       ? `delivered ${contentHash}\n`
       : `queued ${contentHash} (recipient not yet paired — will deliver on first pair)\n`,
   );
-}
-
-/** Any other share subcommand: declares the connection as the CLI first, then runs it. */
-export async function runShareOverClient(c: ShareIpc, cmd: ShareCommand): Promise<void> {
-  await declareCliClientKind(c);
-  await runShareCommand(c, cmd);
-}
-
-/** Runs a parsed share subcommand against the live Gateway. */
-export async function runParsedShare(cmd: ShareCommand): Promise<void> {
-  if (cmd.kind === "create") return runShareCreateInteractive(defaultDeps, cmd.create);
-  if (cmd.kind === "forward") {
-    return runShareForwardInteractive(defaultDeps, cmd.contentHash, cmd.peerId);
-  }
-  await withGatewayIpc((c) => runShareOverClient(c, cmd));
 }

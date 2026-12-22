@@ -1,5 +1,12 @@
+import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { runParsedShare } from "./share-approval.ts";
+import {
+  runShareCreateInteractive,
+  runShareForwardInteractive,
+  type ShareCreateArgs,
+  type ShareSinkArg,
+  shareInteractiveDeps,
+} from "./share-approval.ts";
 
 /**
  * Render the provenance attribution chip for a received/forwarded share (spec §9.3).
@@ -11,18 +18,7 @@ function formatAttributionChipInline(p: { originLabel: string; hops: number }): 
   return `forwarded from ${p.originLabel}, ${p.hops} ${unit} away`;
 }
 
-export type ShareSinkArg =
-  | { readonly type: "file"; readonly path?: string }
-  | { readonly type: "http" }
-  | { readonly type: "peer"; readonly peerId: string };
-
-export interface ShareCreateArgs {
-  readonly sessionId: string;
-  readonly sink: ShareSinkArg;
-  readonly expiresMs: number | null;
-  readonly redact: readonly string[];
-  readonly asRecipe: boolean;
-}
+export type { ShareCreateArgs, ShareSinkArg } from "./share-approval.ts";
 
 /** Minimal client surface used by the share dispatcher — satisfied by IPCClient. */
 export interface ShareIpc {
@@ -260,7 +256,17 @@ export async function runShare(args: string[]): Promise<void> {
     return;
   }
   // create and forward answer their own approval in this terminal (share-approval.ts).
-  await runParsedShare(cmd);
+  if (cmd.kind === "create") return runShareCreateInteractive(shareInteractiveDeps, cmd.create);
+  if (cmd.kind === "forward") {
+    return runShareForwardInteractive(shareInteractiveDeps, cmd.contentHash, cmd.peerId);
+  }
+  await withGatewayIpc((c) => runShareOverClient(c, cmd));
+}
+
+/** Any other share subcommand: declares the connection as the CLI first, then runs it. */
+export async function runShareOverClient(c: ShareIpc, cmd: ShareCommand): Promise<void> {
+  await declareCliClientKind(c);
+  await runShareCommand(c, cmd);
 }
 
 interface ReplayStepShape {
