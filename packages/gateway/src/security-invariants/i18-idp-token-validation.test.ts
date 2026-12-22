@@ -52,7 +52,9 @@ describe("I18 — IdP token validation is intrinsic + tokens are Vault-only", ()
     expect(assemble).toMatch(/identityGuard:\s*\{\s*\n\s*enabled:\s*true,/);
     // ...and it must be LATE-BOUND. Identity boots after federation, so a captured store/issuer
     // would be permanently undefined; the holder is what makes it resolvable at call time.
-    expect(assemble).toContain("identityBootRefHolder.current");
+    expect(assemble).toContain("isBootedOperatorValid(identityBootRefHolder.current)");
+    const validity = await read("packages/gateway/src/platform/assemble/operator-validity.ts");
+    expect(validity).toContain("return isOperatorValid(store, issuer,");
 
     const dispatchers = await read("packages/gateway/src/ipc/server/dispatchers/core-rpcs.ts");
     expect(dispatchers).toContain("identityGuard");

@@ -49,6 +49,36 @@ function dropUnknownRuntimeEntries(
   return kept;
 }
 
+/** What a route claims that no second route may, and the line logged when a second one does. */
+type RouteClaim = { key: string; dropped: (name: string, existing: string) => string };
+
+/**
+ * Keeps the FIRST route (file order) to claim each key and drops and names every later one. Both
+ * drop rules go through here, so they cannot disagree about which entry survives. A route that
+ * claims nothing is always kept.
+ */
+function keepFirstClaimant(
+  localRoutes: ReadonlyMap<string, NimbusLlmLocalRoute>,
+  logger: RouteValidationLogger,
+  claimOf: (route: NimbusLlmLocalRoute) => RouteClaim | undefined,
+): Map<string, NimbusLlmLocalRoute> {
+  const kept = new Map<string, NimbusLlmLocalRoute>();
+  const claimedBy = new Map<string, string>(); // claimed key -> first entry name
+  for (const [name, route] of localRoutes) {
+    const claim = claimOf(route);
+    if (claim !== undefined) {
+      const existing = claimedBy.get(claim.key);
+      if (existing !== undefined) {
+        logger.warn(claim.dropped(name, existing));
+        continue;
+      }
+      claimedBy.set(claim.key, name);
+    }
+    kept.set(name, route);
+  }
+  return kept;
+}
+
 /**
  * Task 9's validation stage — deliberately NOT in the Task 8 parser, because a throw there is
  * swallowed by `loadTomlSection`'s bare catch and silently reverts the WHOLE `[llm]` section to
@@ -68,26 +98,18 @@ function dropLlamacppBaseUrlCollisions(
   localRoutes: ReadonlyMap<string, NimbusLlmLocalRoute>,
   logger: RouteValidationLogger,
 ): Map<string, NimbusLlmLocalRoute> {
-  const kept = new Map<string, NimbusLlmLocalRoute>();
-  const claimedBy = new Map<string, string>(); // resolved llamacpp base URL -> first entry name
-  for (const [name, route] of localRoutes) {
-    if (route.runtime === "llamacpp") {
-      const resolved = resolveBaseUrl(route.runtime, route.baseUrl);
-      const existing = claimedBy.get(resolved);
-      if (existing !== undefined) {
-        logger.warn(
-          `[llm] dropping [llm.local.${name}]: llamacpp base URL "${resolved}" is already ` +
-            `claimed by [llm.local.${existing}] — a llama.cpp server reports one model for the ` +
-            "whole process, so two routes at the same URL would report different model names " +
-            "against identical weights",
-        );
-        continue;
-      }
-      claimedBy.set(resolved, name);
-    }
-    kept.set(name, route);
-  }
-  return kept;
+  return keepFirstClaimant(localRoutes, logger, (route) => {
+    if (route.runtime !== "llamacpp") return undefined;
+    const resolved = resolveBaseUrl(route.runtime, route.baseUrl);
+    return {
+      key: resolved,
+      dropped: (name, existing) =>
+        `[llm] dropping [llm.local.${name}]: llamacpp base URL "${resolved}" is already ` +
+        `claimed by [llm.local.${existing}] — a llama.cpp server reports one model for the ` +
+        "whole process, so two routes at the same URL would report different model names " +
+        "against identical weights",
+    };
+  });
 }
 
 /**
@@ -107,24 +129,17 @@ function dropDuplicateRouteIds(
   localRoutes: ReadonlyMap<string, NimbusLlmLocalRoute>,
   logger: RouteValidationLogger,
 ): Map<string, NimbusLlmLocalRoute> {
-  const kept = new Map<string, NimbusLlmLocalRoute>();
-  const claimedBy = new Map<string, string>(); // route id -> first entry name
-  for (const [name, route] of localRoutes) {
+  return keepFirstClaimant(localRoutes, logger, (route) => {
     const routeId = makeRouteId(route.runtime === "llamacpp" ? "llamacpp" : "ollama", route.model);
-    const existing = claimedBy.get(routeId);
-    if (existing !== undefined) {
-      logger.warn(
+    return {
+      key: routeId,
+      dropped: (name, existing) =>
         `[llm] dropping [llm.local.${name}]: route id "${routeId}" is already claimed by ` +
-          `[llm.local.${existing}] — a route is keyed on (runtime, model), so two entries ` +
-          "naming the same pair are one route; keeping the first, and the later entry's " +
-          "base_url is NOT used",
-      );
-      continue;
-    }
-    claimedBy.set(routeId, name);
-    kept.set(name, route);
-  }
-  return kept;
+        `[llm.local.${existing}] — a route is keyed on (runtime, model), so two entries ` +
+        "naming the same pair are one route; keeping the first, and the later entry's " +
+        "base_url is NOT used",
+    };
+  });
 }
 
 /**

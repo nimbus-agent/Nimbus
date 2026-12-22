@@ -2,9 +2,9 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { dbExec, dbRun, dbStmtRun } from "../db/write.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
+import { mulberry32 } from "./fixtures/mulberry32.ts";
 import type { CorpusTier } from "./types.ts";
 
 export const FIXTURE_TIER_SIZES = {
@@ -21,17 +21,6 @@ export interface BuildOptions {
 
 function defaultCacheDir(): string {
   return join(tmpdir(), "nimbus-bench-fixtures");
-}
-
-function makeRng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 const FIXTURE_SCHEMA_SQL = `
@@ -81,7 +70,7 @@ function writeSyntheticIndex(tier: CorpusTier, opts: BuildOptions): string {
   const db = new Database(path);
   try {
     dbExec(db, FIXTURE_SCHEMA_SQL);
-    const rng = makeRng(FIXTURE_SEED);
+    const rng = mulberry32(FIXTURE_SEED);
     const ins = db.prepare(
       `INSERT INTO item (id, service, type, external_id, title, body_preview, url, modified_at, synced_at, pinned)
        VALUES (?, 'github', 'pr', ?, ?, '', '', ?, ?, 0)`,

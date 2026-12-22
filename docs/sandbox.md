@@ -599,7 +599,8 @@ installs its own seccomp allowlist, and the child has none (`--cap-drop ALL`, an
 
 ### The child's seccomp filter
 
-An x86-64 allowlist (`platform/sandbox/seccomp-filter.ts`). First match wins: a call on the
+An x86-64 allowlist (`platform/sandbox/seccomp-filter.ts`, its lists in
+`platform/sandbox/seccomp-filter/syscall-lists.ts`). First match wins: a call on the
 allow list is allowed; `SYS_BLOCK_EPERM` answers `EPERM`; `SYS_KILL_ALWAYS` kills the
 process; a call on no list answers `ENOSYS`, as a kernel without it would. `clone` with a
 namespace flag kills the process, and `clone3` answers `ENOSYS` (its flags live in user memory,

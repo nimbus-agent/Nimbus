@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, expect } from "bun:test";
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -17,6 +16,9 @@ import { wrapServerSpecInCwd } from "../../../connectors/lazy-mesh/wrap-server-s
 import type { ExtensionManifest } from "../../../extensions/manifest.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import type { SandboxPolicy } from "../sandbox-policy.ts";
+import { HELPER, helperBuilt, IS_LINUX } from "./helper-binary.test-helpers.ts";
+
+export { HELPER, helperBuilt, IS_LINUX };
 
 /**
  * The whole per-host path with nothing faked: the real `__nimbus-sandbox` wrapper and runner, the
@@ -31,12 +33,7 @@ import type { SandboxPolicy } from "../sandbox-policy.ts";
  * which turns that skip into a failure, and is the one step that runs this file: it needs the internet
  * for one test, and a run with the restriction off would prove nothing more.
  */
-export const HELPER = join(
-  import.meta.dir,
-  "../../../../src-native/sandbox-helper/nimbus-sandbox-helper",
-);
 export const LINUX_MODULE = resolve(import.meta.dir, "../linux.ts");
-export const IS_LINUX = process.platform === "linux";
 export const REQUIRED = process.env["NIMBUS_REQUIRE_SANDBOX_HELPER"] === "1";
 /** Needs the internet, so a developer's offline run skips it. In CI a failure to reach it is red. */
 export const REAL_NETWORK =
@@ -52,13 +49,6 @@ export const FIRST_PARTY_WILDCARD = "*-run.googleapis.com";
 
 export const realExecPath = IS_LINUX ? realpathSync(process.execPath) : process.execPath;
 const runtimeDir = dirname(realExecPath);
-
-export function helperBuilt(): boolean {
-  if (!IS_LINUX || !existsSync(HELPER)) return false;
-  // windows-console-ok: this suite runs only on Linux, where the flag is ignored.
-  const r = spawnSync(HELPER, ["--check"], { encoding: "utf8" });
-  return r.status === 0 && r.stdout === "OK\n";
-}
 
 export type Ran = { exitCode: number; stdout: string; stderr: string; elapsedMs: number };
 

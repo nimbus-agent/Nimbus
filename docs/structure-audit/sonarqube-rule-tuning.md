@@ -474,14 +474,14 @@ line ABOVE the reported await (and were therefore ignored) were moved onto the r
   prompt.
 - `typescript:S1313` (20): the literal is the point: the registry action's private, loopback and
   reserved-range blocklist (`host-probe.ts`), and the public probe address the Linux forwarder's
-  first-party address rule requires (`linux-forwarder.ts`).
+  first-party address rule requires (`linux-forwarder/start-probe.ts`).
 - `typescript:S3776` (2): `engine/executor.ts` `runGateChecks` and `mcp-sink/capture-act.ts`
   `acceptAction` are ordered security gates whose order of checks is pinned by static D42(b)/D43
   and by the I28 test "acceptAction claims BEFORE execute"; splitting either failed those pins.
 
 | File | Rule | Findings |
 |---|---|---|
-| `gateway/src/platform/sandbox/linux-forwarder.ts` | `typescript:S1313` | 1 |
+| `gateway/src/platform/sandbox/linux-forwarder/start-probe.ts` | `typescript:S1313` | 1 |
 | `github-actions/registry-action/src/host-probe.ts` | `typescript:S1313` | 18 |
 | `gateway/src/engine/executor.ts` | `typescript:S3776` | 1 |
 | `gateway/src/mcp-sink/capture-act.ts` | `typescript:S3776` | 1 |
@@ -525,7 +525,7 @@ as an issue comment.
   `typescript:S9382` loops in `github-sync.ts`, `google-drive-sync.ts` (3), `same-origin-fetch.ts`,
   `extensions/eval/eval-runtime.ts` (2), `extensions/installed-eval.ts` (2),
   `extensions/registry/__fixtures__/build-test-registry.ts` and `platform/sandbox/net-forward-host.ts`;
-  `typescript:S1313` in `platform/sandbox/linux-forwarder.ts`; and `typescript:S3776` on
+  `typescript:S1313` in `platform/sandbox/linux-forwarder/start-probe.ts`; and `typescript:S3776` on
   `engine/executor.ts` `runGateChecks` and `mcp-sink/capture-act.ts` `acceptAction`.
 - **`typescript:S9382` (13), sequential by design** under the 2026-10-03 rule: the per-server listing
   of `extensions/eval/eval-role.ts` (2, one server at a time, fail fast), the user-MCP grant revocations
