@@ -4,6 +4,7 @@ import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapAirflowDagToItem } from "./airflow-dag-mapping.ts";
 import { syncAirflowRuns } from "./airflow-runs.ts";
+import { basicAuthHeader } from "./basic-auth.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "airflow";
@@ -35,14 +36,6 @@ async function loadCreds(ctx: SyncContext): Promise<AirflowCreds | null> {
     return null;
   }
   return { baseUrl: trimTrailingSlash(baseUrl), username, password };
-}
-
-// The gateway cannot import the mcp-shared encodeBasicAuthHeader (cross-package
-// boundary), so build the HTTP Basic header inline — same pattern as
-// bitbucket-sync / jenkins-sync.
-function basicAuthHeader(user: string, pass: string): string {
-  const b64 = Buffer.from(`${user}:${pass}`, "utf8").toString("base64");
-  return `Basic ${b64}`;
 }
 
 function dagsPath(offset: number): string {

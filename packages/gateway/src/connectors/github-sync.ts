@@ -11,7 +11,7 @@ import {
 } from "../sync/types.ts";
 import { githubPrExternalId } from "./_lib/github/ids.ts";
 import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
-import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
+import { fetchOneRecord } from "./fetch-one-record.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
 import { buildGithubEventHeaders, pullDetailUrl } from "./github-rest-support.ts";
 import { syncGithubUserEvents } from "./github-sync/events-sync.ts";
@@ -235,38 +235,18 @@ async function fetchOnePullRequest(ctx: SyncContext, url: string): Promise<Fetch
     return { status: "unsupported_url" };
   }
   const repoFull = `${owner}/${repo}`;
-  let res: Response;
-  try {
-    res = await fetchSameOriginOnly(
-      pullDetailUrl(base.restRoot, repoFull, Number.parseInt(requestedNum, 10)),
-      {
-        headers: buildGithubEventHeaders(pat, null),
-        // Bounds this single-item fetch so `POST /v1/items/fetch` can never hang on a stalled
-        // upstream response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`). Covers
-        // the body read below too — an abort mid-stream rejects `res.text()`, caught by the same
-        // handler.
-        signal: AbortSignal.timeout(FETCH_ONE_TIMEOUT_MS),
-      },
-    );
-  } catch {
-    // A DNS/TLS/connect failure can carry the request URL in its message. Swallow it entirely
-    // rather than let it propagate — mirrors gitlab-sync.ts/jenkins-sync.ts/jira-sync.ts, whose
-    // fetchOne already reports not_found (never a 500) for the same offline condition.
-    return { status: "not_found", reason: "unreachable" };
+  const fetched = await fetchOneRecord(() =>
+    fetchSameOriginOnly(pullDetailUrl(base.restRoot, repoFull, Number.parseInt(requestedNum, 10)), {
+      headers: buildGithubEventHeaders(pat, null),
+      // Bounds this single-item fetch so `POST /v1/items/fetch` can never hang on a stalled
+      // upstream response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`).
+      signal: AbortSignal.timeout(FETCH_ONE_TIMEOUT_MS),
+    }),
+  );
+  if (!fetched.ok) {
+    return fetched.miss;
   }
-  if (!res.ok) {
-    return fetchOneMissForResponse(res.status);
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await res.text()) as unknown;
-  } catch {
-    return { status: "not_found", reason: "upstream_error" };
-  }
-  const pr = asRecord(parsed);
-  if (pr === undefined) {
-    return { status: "not_found", reason: "upstream_error" };
-  }
+  const pr = fetched.record;
   // The returned itemId MUST reflect the row `upsertPr` actually wrote, which keys off the API
   // response's own `number` field (normalized, e.g. `007` -> `7`) — never the raw regex capture
   // from the caller's URL, which can differ from it (leading zeros, etc.).

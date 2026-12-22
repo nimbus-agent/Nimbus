@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { basicAuthHeader } from "./basic-auth.ts";
 import { mapGreenhouseJobToItem } from "./greenhouse-job-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
@@ -32,11 +33,6 @@ async function loadCreds(ctx: SyncContext): Promise<GreenhouseCreds | null> {
   return { apiKey };
 }
 
-function basicAuthHeader(apiKey: string): string {
-  const b64 = Buffer.from(`${apiKey}:`, "utf8").toString("base64");
-  return `Basic ${b64}`;
-}
-
 function jobsPath(page: number): string {
   const params = new URLSearchParams({ per_page: String(PAGE_SIZE), page: String(page) });
   return `/v1/jobs?${params.toString()}`;
@@ -44,7 +40,7 @@ function jobsPath(page: number): string {
 
 function greenhouseGet(ctx: SyncContext, creds: GreenhouseCreds, path: string) {
   return connectorFetch(ctx, SERVICE_ID, `${BASE}${path}`, {
-    headers: { Authorization: basicAuthHeader(creds.apiKey), Accept: "application/json" },
+    headers: { Authorization: basicAuthHeader(creds.apiKey, ""), Accept: "application/json" },
   });
 }
 

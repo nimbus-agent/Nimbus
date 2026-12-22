@@ -4,13 +4,12 @@ import { itemPrimaryKey } from "../../index/item-store.ts";
 import { FETCH_ONE_TIMEOUT_MS, type FetchOneResult, type SyncContext } from "../../sync/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import {
-  asRecord,
   basicAuthHeader,
   normalizeAtlassianSiteBaseUrl,
   stringField,
 } from "../atlassian-api-sync-helpers.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
-import { fetchOneMissForResponse } from "../fetch-miss-reason.ts";
+import { fetchOneRecord } from "../fetch-one-record.ts";
 import { loadJiraVaultCreds, SERVICE_ID } from "./base.ts";
 import { jiraIndexOneIssue } from "./issue-row.ts";
 
@@ -189,37 +188,21 @@ export async function fetchOneIssue(ctx: SyncContext, url: string): Promise<Fetc
     return { status: "unsupported_url" };
   }
   const detailUrl = `${creds.baseUrl}/rest/api/3/issue/${encodeURIComponent(requestedKey)}`;
-  let res: Response;
-  try {
-    res = await fetch(detailUrl, {
+  const fetched = await fetchOneRecord(() =>
+    fetch(detailUrl, {
       headers: {
         Accept: "application/json",
         Authorization: basicAuthHeader(creds.email, creds.token),
       },
       // Bounds this single-item fetch so `POST /v1/items/fetch` can never hang on a stalled
-      // upstream response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`). Covers
-      // the body read below too — an abort mid-stream rejects `res.text()`, caught by the same
-      // handler.
+      // upstream response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`).
       signal: AbortSignal.timeout(FETCH_ONE_TIMEOUT_MS),
-    });
-  } catch {
-    // A DNS/TLS/connect failure can carry the request URL — which embeds the Vault-stored
-    // `base_url` — in its message. Swallow it entirely rather than let it propagate.
-    return { status: "not_found", reason: "unreachable" };
+    }),
+  );
+  if (!fetched.ok) {
+    return fetched.miss;
   }
-  if (!res.ok) {
-    return fetchOneMissForResponse(res.status);
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await res.text()) as unknown;
-  } catch {
-    return { status: "not_found", reason: "upstream_error" };
-  }
-  const issue = asRecord(parsed);
-  if (issue === undefined) {
-    return { status: "not_found", reason: "upstream_error" };
-  }
+  const issue = fetched.record;
   // The returned itemId MUST reflect the row `jiraIndexOneIssue` actually wrote, which keys off
   // the API response's own `key` field — never the raw regex capture from the caller's URL. A
   // Jira issue can be MOVED between projects, which changes its key; an old `/browse/` link then

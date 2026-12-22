@@ -288,7 +288,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "disclosed",
     reads: 2,
     reason:
-      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync/build-row.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
   },
   {
     file: "packages/gateway/src/index/resolve-by-ref.ts",
@@ -296,7 +296,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "disclosed",
     reads: 4,
     reason:
-      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync/build-row.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
   },
   {
     file: "packages/gateway/src/preflight/preflight.ts",
@@ -448,7 +448,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "census-blind",
     reads: 1,
     reason:
-      "GitHub writes due_at_ms (a milestone due_on) through githubIssueDepthMetadata, spread into the issue metadata in github-sync.ts: the census writer scan does not follow that spread, so only Jira and Linear's direct writes are seen. ticketDueAt (the morning briefing) reads it for all three.",
+      "GitHub writes due_at_ms (a milestone due_on) through githubIssueDepthMetadata, spread into the issue metadata in github-sync/issue-row.ts: the census writer scan does not follow that spread, so only Jira and Linear's direct writes are seen. ticketDueAt (the morning briefing) reads it for all three.",
   },
   {
     file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
