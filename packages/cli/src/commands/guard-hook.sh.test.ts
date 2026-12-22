@@ -17,6 +17,7 @@ import { captureIo, EMAIL, git, initRepo, isolateGit } from "./testing/guard-git
 const GIT_TIMEOUT_MS = 60_000;
 
 const SH = Bun.which("sh");
+const NIMBUS_BESIDE_SH = SH !== null && Bun.which("nimbus", { PATH: dirname(SH) }) !== null;
 const FAKE_NIMBUS = join(import.meta.dir, "testing", "guard-fake-nimbus.test-helpers.ts");
 /** `sh` reads forward slashes on every platform. */
 const shPath = (p: string): string => p.replaceAll("\\", "/");
@@ -120,11 +121,11 @@ describe.skipIf(SH === null)("the pre-commit hook under sh", () => {
     GIT_TIMEOUT_MS,
   );
 
-  test(
+  // A real `nimbus` installed beside `sh` (a /usr/bin package) cannot be left off PATH: skipped, visibly.
+  test.skipIf(NIMBUS_BESIDE_SH)(
     "with no nimbus on PATH the hook blocks and names --no-verify",
     () => {
       const onlySh = dirname(SH ?? "");
-      if (Bun.which("nimbus", { PATH: onlySh }) !== null) return; // a real install sits beside sh
       const empty = join(bin, "empty");
       mkdirSync(empty);
       const r = Bun.spawnSync([SH ?? "sh", join(repo, ".git", "hooks", "pre-commit")], {

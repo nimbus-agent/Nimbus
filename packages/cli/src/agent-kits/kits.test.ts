@@ -144,7 +144,6 @@ describe("every kit, every scope", () => {
 
 describe("claude-code", () => {
   const SETTINGS = join(HOME, ".claude", "settings.json");
-
   test("user scope: the hook and the deny rules go into settings.json; the server is one command the owner runs", () => {
     const plan = planKit("claude-code", fakeMachine().env, "user");
     expect(plan.enforcement).toBe("hook");
@@ -166,6 +165,7 @@ describe("claude-code", () => {
           "Bash(nimbus guard allow *)",
           "Bash(nimbus guard reveal *)",
           "Bash(nimbus guard show *)",
+          "Bash(nimbus guard uninstall *)",
           "Bash(nimbus search *)",
           "Bash(nimbus ask *)",
           "Bash(nimbus query *)",

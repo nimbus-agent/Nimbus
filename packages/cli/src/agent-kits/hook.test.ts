@@ -140,6 +140,7 @@ describe("decideCommand", () => {
       "nimbus guard reveal --list",
       "nimbus guard allow x",
       "nimbus guard show zendesk:1",
+      "nimbus guard uninstall --repo .",
       'nimbus search "refund"',
       "nimbus ask what changed",
       "nimbus query --service zendesk --type ticket --json",

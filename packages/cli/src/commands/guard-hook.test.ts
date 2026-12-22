@@ -135,7 +135,7 @@ describe("nimbus guard install", () => {
       const r = await guard("install", "--repo", repo);
       expect(r.code).toBe(1);
       expect(r.err).toContain(
-        `add this line to ${join(repo, ".husky")}/pre-commit: nimbus guard check-staged || exit 1`,
+        `add this line to ${join(repo, ".husky", "pre-commit")}: nimbus guard check-staged || exit 1`,
       );
       expect(existsSync(join(repo, ".husky", "pre-commit"))).toBe(false);
       expect(existsSync(hookPath())).toBe(false);

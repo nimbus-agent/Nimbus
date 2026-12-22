@@ -96,7 +96,7 @@ async function hooksDirOf(deps: GuardHookDeps, repo: string): Promise<string | u
     !isInside(resolve(repo, common), dir)
   ) {
     deps.io.err(
-      `nimbus guard: core.hooksPath points outside the repository's git dir, so the hook is yours to manage there.\nadd this line to ${dir}/pre-commit: ${GUARD_HOOK_LINE}\n`,
+      `nimbus guard: core.hooksPath points outside the repository's git dir, so the hook is yours to manage there.\nadd this line to ${join(dir, "pre-commit")}: ${GUARD_HOOK_LINE}\n`,
     );
     return undefined;
   }

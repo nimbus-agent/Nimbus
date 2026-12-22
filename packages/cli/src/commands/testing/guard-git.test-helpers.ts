@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { runTool } from "../../lib/run-git.ts";
+import type { WithGatewayIpcOptions } from "../../lib/with-gateway-ipc.ts";
+import { runGuard } from "../guard.ts";
 
 /**
  * Shared fixtures for the commit-hook tests: throwaway git repositories cut off from the owner's own git
@@ -136,4 +139,23 @@ export function captureIo() {
     out: () => out.join(""),
     err: () => err.join(""),
   };
+}
+
+/**
+ * Runs `nimbus guard check-staged --repo <repo>` through `runGuard` with real git; `gw` answers the
+ * connection, or an `Error` is what connecting throws.
+ */
+export async function checkStagedIn(repo: string, gw: ReturnType<typeof fakeGuardGateway> | Error) {
+  const o = captureIo();
+  const opts: WithGatewayIpcOptions[] = [];
+  process.exitCode = 0;
+  await runGuard(["check-staged", "--repo", repo], {
+    io: o.io,
+    runGit: runTool,
+    withIpc: <T>(fn: (c: IPCClient) => Promise<T>, opt: WithGatewayIpcOptions) => {
+      opts.push(opt);
+      return gw instanceof Error ? Promise.reject(gw) : fn(gw.client);
+    },
+  });
+  return { code: process.exitCode ?? 0, out: o.out(), err: o.err(), opts };
 }

@@ -1,10 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { IPCClient } from "../ipc-client/index.ts";
-import { runTool } from "../lib/run-git.ts";
-import { GatewayNotRunningError, type WithGatewayIpcOptions } from "../lib/with-gateway-ipc.ts";
-import { runGuard } from "./guard.ts";
+import { GatewayNotRunningError } from "../lib/with-gateway-ipc.ts";
 import {
   BLOCKED_LINE,
   CHECK_FAILED_LINE,
@@ -12,7 +9,7 @@ import {
   REBUILDING_LINE,
 } from "./guard-staged.ts";
 import {
-  captureIo,
+  checkStagedIn,
   EMAIL,
   fakeGuardGateway,
   git,
@@ -51,20 +48,7 @@ afterEach(() => {
 
 type Gateway = ReturnType<typeof fakeGuardGateway>;
 
-async function checkStaged(gw: Gateway | Error) {
-  const o = captureIo();
-  const opts: WithGatewayIpcOptions[] = [];
-  process.exitCode = 0;
-  await runGuard(["check-staged", "--repo", repo], {
-    io: o.io,
-    runGit: runTool,
-    withIpc: <T>(fn: (c: IPCClient) => Promise<T>, opt: WithGatewayIpcOptions) => {
-      opts.push(opt);
-      return gw instanceof Error ? Promise.reject(gw) : fn(gw.client);
-    },
-  });
-  return { code: process.exitCode ?? 0, out: o.out(), err: o.err(), opts };
-}
+const checkStaged = (gw: Gateway | Error) => checkStagedIn(repo, gw);
 
 function stage(file: string, content: string | Uint8Array) {
   writeFileSync(join(repo, file), content);
@@ -273,7 +257,14 @@ describe("check-staged", () => {
       expect(params[0]?.checkId).toBeUndefined();
       for (const p of params.slice(1)) expect(p.checkId).toBe("check-1");
       for (const p of params) expect(p.added.length).toBeLessThanOrEqual(5000);
-      expect(params.reduce((n, p) => n + p.added.length, 0)).toBe(12_000);
+      // Every line is sent; a run cut by a chunk boundary sends its last few lines again.
+      const sentLines = new Set(
+        params.flatMap((p) => (p.added as { line: number }[]).map((l) => l.line)),
+      );
+      expect(sentLines.size).toBe(12_000);
+      expect(params.reduce((n, p) => n + p.added.length, 0)).toBeLessThan(
+        12_000 + 8 * params.length,
+      );
       const consumes = gw.calls.filter((c) => c.method === "guard.consumeAllow");
       expect(consumes.map((c) => (c.params as { checkId: string }).checkId)).toEqual(["check-1"]);
     },

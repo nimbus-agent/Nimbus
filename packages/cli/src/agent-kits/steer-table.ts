@@ -62,9 +62,11 @@ export const STEER_ROWS: readonly SteerRow[] = [
 /**
  * Commands only the owner runs (owner ruling OR-AD-6): every subcommand, so an agent can neither
  * approve, decline nor list. Since the customer-data guard (I67, version 2) also the guard's
- * overrides (`guard allow`, the commit hook's) and the read commands that return the owner's
- * unmasked data (`guard show` names the record behind a blocked commit): a shell `nimbus` talks to the gateway as `cli`, so its results carry no
- * stand-ins. A deny here reduces accident, not malice.
+ * override and hook commands (`guard allow`, and `guard uninstall`, which would remove the commit
+ * hook: ruling R8) and the read commands that return the owner's unmasked data (`guard show`
+ * names the record behind a blocked commit): a shell `nimbus` talks to the gateway as `cli`, so
+ * its results carry no stand-ins. A deny here reduces accident, not malice: an agent with a raw
+ * shell can still run `git commit --no-verify` or delete the hook.
  */
 export const OWNER_COMMANDS: readonly (readonly string[])[] = [
   ["nimbus", "approvals"],
@@ -73,6 +75,7 @@ export const OWNER_COMMANDS: readonly (readonly string[])[] = [
   ["nimbus", "guard", "allow"],
   ["nimbus", "guard", "reveal"],
   ["nimbus", "guard", "show"],
+  ["nimbus", "guard", "uninstall"],
   ["nimbus", "search"],
   ["nimbus", "ask"],
   ["nimbus", "query"],

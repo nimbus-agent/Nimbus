@@ -1,10 +1,15 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { OWNER_NOT_APPROVED_EXIT, ownerNoLine } from "../lib/owner-terminal.ts";
 import type { RunTool } from "../lib/run-git.ts";
 import { GatewayNotRunningError, type WithGatewayIpcOptions } from "../lib/with-gateway-ipc.ts";
+import {
+  chunkAdded,
+  readStagedAdditions,
+  repoGitDirOf,
+  STAGED_MAX_BYTES,
+  type StagedLine,
+} from "./guard-diff.ts";
 
 /**
  * `nimbus guard check-staged`, `nimbus guard allow` and `nimbus guard show <item-id>` (Phase 12 Wave 5, the
@@ -15,17 +20,6 @@ import { GatewayNotRunningError, type WithGatewayIpcOptions } from "../lib/with-
  * unexpected reply or a guard that is rebuilding also blocks: the check fails closed.
  */
 
-export interface StagedLine {
-  file: string;
-  line: number;
-  text: string;
-}
-
-/** The gateway's per-call limits (`GUARD_STAGED_MAX_LINES`, `GUARD_STAGED_MAX_BYTES` in `guard-commit-rpc.ts`). */
-export const STAGED_MAX_LINES = 5000;
-export const STAGED_MAX_BYTES = 262_144;
-/** A line longer than this is sent as several entries with the same line number. */
-const PIECE_BYTES = 65_536;
 /** The most match lines printed; the rest are counted. */
 const PRINT_MAX = 200;
 
@@ -39,199 +33,6 @@ export const gatewayDownLine = (startCommand: string): string =>
   `Nimbus gateway is not running; start it with ${startCommand}, or skip this check with git commit --no-verify`;
 export const CHECK_FAILED_LINE =
   "Blocked: the customer-data check could not finish. Try again, or skip this check with git commit --no-verify";
-
-/** The diff the check reads: staged changes, no context, no colour, no external diff or textconv driver. */
-const DIFF_ARGS = [
-  "-c",
-  "core.quotePath=false",
-  "diff",
-  "--cached",
-  "-U0",
-  "--no-color",
-  "--no-ext-diff",
-  "--no-textconv",
-  "--src-prefix=a/",
-  "--dst-prefix=b/",
-];
-
-/** Undo git's C-style quoting of a path (`"b/a\tb"`, octal bytes for anything else unusual). */
-function unquotePath(s: string): string {
-  if (!s.startsWith('"') || !s.endsWith('"')) return s;
-  const bytes: number[] = [];
-  const body = s.slice(1, -1);
-  const simple: Record<string, number> = {
-    n: 10,
-    t: 9,
-    r: 13,
-    '"': 34,
-    "\\": 92,
-    a: 7,
-    b: 8,
-    f: 12,
-    v: 11,
-  };
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i] ?? "";
-    if (ch !== "\\") {
-      bytes.push(...new TextEncoder().encode(ch));
-      continue;
-    }
-    const oct = /^[0-7]{3}/.exec(body.slice(i + 1));
-    if (oct !== null) {
-      bytes.push(Number.parseInt(oct[0], 8));
-      i += 3;
-    } else {
-      const next = body[i + 1] ?? "";
-      bytes.push(simple[next] ?? next.charCodeAt(0));
-      i += 1;
-    }
-  }
-  return new TextDecoder().decode(new Uint8Array(bytes));
-}
-
-const HUNK_RE = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-
-/**
- * The added lines of a `git diff -U0` (file, new line number, text). Hunk lines are counted from the `@@`
- * header, so an added line that itself starts with `++` is still read as content; a binary file has no hunk
- * and adds nothing; a deleted file (`+++ /dev/null`) adds nothing.
- */
-export function parseAddedLines(diff: string): StagedLine[] {
-  const out: StagedLine[] = [];
-  let file: string | undefined;
-  let oldLeft = 0;
-  let newLeft = 0;
-  let next = 0;
-  for (const raw of diff.split("\n")) {
-    const l = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    if (oldLeft > 0 || newLeft > 0) {
-      if (l.startsWith("+") && newLeft > 0) {
-        if (file !== undefined) out.push({ file, line: next, text: l.slice(1) });
-        next += 1;
-        newLeft -= 1;
-      } else if (l.startsWith("-")) oldLeft -= 1;
-      else if (l.startsWith(" ")) {
-        next += 1;
-        oldLeft -= 1;
-        newLeft -= 1;
-      }
-      continue; // `\ No newline at end of file`
-    }
-    if (l.startsWith("diff --git ")) file = undefined;
-    else if (l.startsWith("+++ ")) {
-      const p = unquotePath(l.slice(4));
-      file = p.startsWith("b/") ? p.slice(2) : undefined;
-    } else {
-      const h = HUNK_RE.exec(l);
-      if (h !== null) {
-        oldLeft = h[1] === undefined ? 1 : Number(h[1]);
-        next = Number(h[2]);
-        newLeft = h[3] === undefined ? 1 : Number(h[3]);
-      }
-    }
-  }
-  return out;
-}
-
-const byteLength = (s: string): number => new TextEncoder().encode(s).length;
-
-/** `text` cut into pieces of at most `max` UTF-8 bytes, never inside a character. */
-function piecesOf(text: string, max: number): string[] {
-  if (byteLength(text) <= max) return [text];
-  const pieces: string[] = [];
-  let cur = "";
-  let bytes = 0;
-  for (const ch of text) {
-    const n = byteLength(ch);
-    if (bytes + n > max) {
-      pieces.push(cur);
-      cur = "";
-      bytes = 0;
-    }
-    cur += ch;
-    bytes += n;
-  }
-  if (cur !== "") pieces.push(cur);
-  return pieces;
-}
-
-/** The added lines in calls of at most 5000 entries and 256 KiB of text, in order. */
-export function chunkAdded(
-  lines: readonly StagedLine[],
-  maxLines = STAGED_MAX_LINES,
-  maxBytes = STAGED_MAX_BYTES,
-): StagedLine[][] {
-  const chunks: StagedLine[][] = [];
-  let cur: StagedLine[] = [];
-  let bytes = 0;
-  for (const l of lines) {
-    for (const text of piecesOf(l.text, Math.min(PIECE_BYTES, maxBytes))) {
-      const n = byteLength(text);
-      if (cur.length > 0 && (cur.length >= maxLines || bytes + n > maxBytes)) {
-        chunks.push(cur);
-        cur = [];
-        bytes = 0;
-      }
-      cur.push({ file: l.file, line: l.line, text });
-      bytes += n;
-    }
-  }
-  if (cur.length > 0) chunks.push(cur);
-  return chunks;
-}
-
-const keyOf = (l: StagedLine): string => `${l.file}\0${String(l.line)}\0${l.text}`;
-
-export type StagedRead =
-  | { ok: true; repoGitDir: string; added: StagedLine[] }
-  | { ok: false; message: string };
-
-async function git(run: RunTool, repo: string, args: string[]) {
-  return run("git", ["-C", repo, ...args], { cwd: repo });
-}
-
-/** The repository's absolute git dir (what the gateway keys the check and the allowance by). */
-export async function repoGitDirOf(
-  run: RunTool,
-  repo: string,
-): Promise<{ ok: true; dir: string } | { ok: false; message: string }> {
-  const r = await git(run, repo, ["rev-parse", "--absolute-git-dir"]);
-  const dir = r.stdout.trim();
-  return r.code === 0 && dir !== ""
-    ? { ok: true, dir }
-    : { ok: false, message: `not a git repository (${r.stderr.trim() || "git failed"})` };
-}
-
-/**
- * The staged added lines. During a merge (`MERGE_HEAD`), only lines added relative to EVERY parent count
- * (ruling Q9(e)): the other branch's own history is not flagged, but a conflict resolution is.
- */
-export async function readStagedAdditions(run: RunTool, repo: string): Promise<StagedRead> {
-  const where = await repoGitDirOf(run, repo);
-  if (!where.ok) return where;
-  const merge = await git(run, repo, ["rev-parse", "--git-path", "MERGE_HEAD"]);
-  const mergePath = resolve(repo, merge.stdout.trim());
-  const parents =
-    merge.code === 0 && existsSync(mergePath)
-      ? readFileSync(mergePath, "utf8")
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter((s) => /^[0-9a-f]{40,64}$/i.test(s))
-      : [];
-  const diffs = parents.length === 0 ? [[]] : [["HEAD"], ...parents.map((p) => [p])];
-  let added: StagedLine[] | undefined;
-  for (const against of diffs) {
-    const r = await git(run, repo, [...DIFF_ARGS, ...against]);
-    if (r.code !== 0) return { ok: false, message: `git diff failed: ${r.stderr.trim()}` };
-    const lines = parseAddedLines(r.stdout);
-    if (added === undefined) added = lines;
-    else {
-      const keep = new Set(lines.map(keyOf));
-      added = added.filter((l) => keep.has(keyOf(l)));
-    }
-  }
-  return { ok: true, repoGitDir: where.dir, added: added ?? [] };
-}
 
 interface Match {
   file: string;
@@ -274,6 +75,20 @@ function checkReplyOf(v: unknown): CheckReply | undefined {
   return { checkId: v["checkId"], matches, total };
 }
 
+/**
+ * The serialized size of a `guard.checkStaged` request with no lines (its id, method, repository and check
+ * id, plus a margin), so the lines' budget keeps the whole request under 256 KiB as sent (ruling R11).
+ */
+function envelopeBytes(repoGitDir: string): number {
+  const empty = {
+    jsonrpc: "2.0",
+    id: "x".repeat(64),
+    method: "guard.checkStaged",
+    params: { repoGitDir, checkId: "x".repeat(64), added: [] },
+  };
+  return Buffer.byteLength(JSON.stringify(empty), "utf8") + 1024;
+}
+
 export class GuardCheckError extends Error {
   constructor(message: string) {
     super(message);
@@ -300,9 +115,13 @@ export async function checkStagedWithClient(
 ): Promise<number> {
   await declareCliClientKind(c);
   let checkId: string | undefined;
-  let total = 0;
+  // A carried run's lines can match in two chunks: print and count each (file, line, kind, record) once.
+  const seen = new Set<string>();
+  let unlisted = 0;
   const shown: Match[] = [];
-  for (const chunk of chunkAdded(added)) {
+  for (const chunk of chunkAdded(added, {
+    maxBytes: STAGED_MAX_BYTES - envelopeBytes(repoGitDir),
+  })) {
     const reply = checkReplyOf(
       await c.call("guard.checkStaged", {
         repoGitDir,
@@ -319,9 +138,15 @@ export async function checkStagedWithClient(
       return 1;
     }
     checkId = reply.checkId;
-    total += reply.total;
-    for (const m of reply.matches) if (shown.length < PRINT_MAX) shown.push(m);
+    unlisted += reply.total - reply.matches.length;
+    for (const m of reply.matches) {
+      const key = `${m.file}\0${String(m.line)}\0${m.kind}\0${m.itemId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (shown.length < PRINT_MAX) shown.push(m);
+    }
   }
+  const total = seen.size + unlisted;
   if (total === 0 || checkId === undefined) return 0;
   const consumed: unknown = await c.call("guard.consumeAllow", { repoGitDir, checkId });
   if (!isRecord(consumed) || typeof consumed["allowed"] !== "boolean") {
@@ -334,16 +159,45 @@ export async function checkStagedWithClient(
     return 0;
   }
   for (const m of shown) {
-    io.err(`${m.file}:${String(m.line)} ${m.kind} from ${m.service} record ${m.itemId}\n`);
+    io.err(
+      `${printable(m.file)}:${String(m.line)} ${printable(m.kind)} from ${printable(m.service)} record ${printable(m.itemId)}\n`,
+    );
   }
   if (total > shown.length) io.err(`... and ${String(total - shown.length)} more\n`);
   io.err(`${BLOCKED_LINE}\n${NEW_MATCH_NOTE}\n`);
   return 1;
 }
 
+/**
+ * A value from the index as one safe terminal line: C0 and C1 control characters (escape sequences,
+ * newlines) become `?`, so a record written by an outside customer cannot drive the owner's terminal.
+ */
+export const printable = (s: string): string =>
+  Array.from(s, (ch) => {
+    const c = ch.codePointAt(0) ?? 0;
+    return c < 0x20 || (c >= 0x7f && c <= 0x9f) ? "?" : ch;
+  }).join("");
+
 export type GuardAllowReply =
   | { approved: true; expiresAt: number; recordCount: number }
   | { approved: false; reason: string };
+
+function allowReplyOf(v: unknown): GuardAllowReply | undefined {
+  if (!isRecord(v)) return undefined;
+  const { approved, expiresAt, recordCount, reason } = v;
+  if (approved === true) {
+    return typeof expiresAt === "number" &&
+      Number.isFinite(expiresAt) &&
+      typeof recordCount === "number" &&
+      Number.isSafeInteger(recordCount) &&
+      recordCount > 0
+      ? { approved, expiresAt, recordCount }
+      : undefined;
+  }
+  return approved === false && typeof reason === "string" && reason !== ""
+    ? { approved, reason: printable(reason) }
+    : undefined;
+}
 
 /** `guard.allowCommit` on a human-consent connection; returns the exit code. */
 export async function allowWithClient(
@@ -352,15 +206,20 @@ export async function allowWithClient(
   io: StagedIo,
 ): Promise<number> {
   await declareCliClientKind(c);
-  let out: GuardAllowReply;
+  let reply: unknown;
   try {
-    out = await c.call<GuardAllowReply>("guard.allowCommit", { repoGitDir });
+    reply = await c.call("guard.allowCommit", { repoGitDir });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (!msg.startsWith("ERR_GUARD_NOTHING_TO_ALLOW")) throw e;
     io.err(
       "nimbus guard: no blocked commit of this repository to allow (none since the gateway started). Run git commit first; when it is blocked, run nimbus guard allow.\n",
     );
+    return 1;
+  }
+  const out = allowReplyOf(reply);
+  if (out === undefined) {
+    io.err("nimbus guard: the gateway sent an unexpected reply; nothing is known to be allowed\n");
     return 1;
   }
   if (out.approved) {
@@ -391,15 +250,20 @@ export async function showWithClient(
   io: StagedIo,
 ): Promise<number> {
   try {
-    const r = await c.call<{ service: string; title: string; type: string }>("guard.show", {
-      itemId,
-    });
-    io.out(`${itemId}\n  service: ${r.service}\n  type: ${r.type}\n  title: ${r.title}\n`);
+    const r: unknown = await c.call("guard.show", { itemId });
+    if (!isRecord(r) || [r["service"], r["type"], r["title"]].some((v) => typeof v !== "string")) {
+      io.err("nimbus guard: the gateway sent an unexpected reply\n");
+      return 1;
+    }
+    const field = (k: string): string => printable(String(r[k]));
+    io.out(
+      `${printable(itemId)}\n  service: ${field("service")}\n  type: ${field("type")}\n  title: ${field("title")}\n`,
+    );
     return 0;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (!msg.startsWith("ERR_GUARD_UNKNOWN_ITEM")) throw e;
-    io.err(`nimbus guard: no item ${itemId} in the index\n`);
+    io.err(`nimbus guard: no item ${printable(itemId)} in the index\n`);
     return 1;
   }
 }
@@ -431,12 +295,20 @@ export async function runCheckStaged(repo: string, deps: StagedCommandDeps): Pro
     return 1;
   }
   if (read.added.length === 0) return 0;
+  let connected = false;
   try {
-    return await deps.withIpc((c) => checkStagedWithClient(c, read.repoGitDir, read.added, io), {});
+    return await deps.withIpc((c) => {
+      connected = true;
+      return checkStagedWithClient(c, read.repoGitDir, read.added, io);
+    }, {});
   } catch (e) {
-    if (e instanceof GatewayNotRunningError) io.err(`${gatewayDownLine(deps.startCommand)}\n`);
-    else
-      io.err(`nimbus guard: ${e instanceof Error ? e.message : String(e)}\n${CHECK_FAILED_LINE}\n`);
+    const msg = e instanceof Error ? e.message : String(e);
+    if (connected) io.err(`nimbus guard: ${msg}\n${CHECK_FAILED_LINE}\n`);
+    else {
+      // No state file (`GatewayNotRunningError`) or one a crashed gateway left behind (the connect fails).
+      if (!(e instanceof GatewayNotRunningError)) io.err(`nimbus guard: ${msg}\n`);
+      io.err(`${gatewayDownLine(deps.startCommand)}\n`);
+    }
     return 1;
   }
 }

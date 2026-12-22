@@ -438,7 +438,8 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s and `guard.allow`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
 | `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]`; dispatches the slice 3 subcommands |
 | `packages/cli/src/commands/guard-hook.ts` | `nimbus guard install\|uninstall`: the pre-commit hook text (`GUARD_HOOK_SCRIPT`), the chained hook, the `core.hooksPath` refusal |
-| `packages/cli/src/commands/guard-staged.ts` | `nimbus guard check-staged\|allow\|show`: the staged-diff reader (added lines, merge parents), chunking, the fail-closed check flow |
+| `packages/cli/src/commands/guard-staged.ts` | `nimbus guard check-staged\|allow\|show`: the fail-closed check flow, the allow and show replies |
+| `packages/cli/src/commands/guard-diff.ts` | The staged-diff reader (`--text`, added lines, `+++` paths checked against `--name-only -z`, merge parents) and the chunker (serialized budget, overlapping pieces, run-aware cuts) |
 
 ## `nimbus panic` (Phase 12 Wave 5)
 

@@ -120,6 +120,25 @@ describe("nimbus guard allow", () => {
   );
 
   test(
+    "a reply of the wrong shape exits 1 and claims nothing was allowed",
+    async () => {
+      for (const reply of [
+        { approved: true },
+        { approved: true, expiresAt: 1, recordCount: "2" },
+        { approved: false },
+        { approved: "yes" },
+        null,
+      ]) {
+        const r = await guard(["allow"], allowReply(reply));
+        expect(r.code, JSON.stringify(reply)).toBe(1);
+        expect(r.err).toContain("unexpected reply");
+        expect(r.out).toBe("");
+      }
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
     "too many records: prints the gateway's reason and exits 1",
     async () => {
       const r = await guard(
@@ -225,6 +244,32 @@ describe("nimbus guard show", () => {
       const r = await guard(["show", "zendesk:9"], gw);
       expect(r.code).toBe(1);
       expect(r.err).toContain("no item zendesk:9 in the index");
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
+    "control characters in a record never reach the terminal",
+    async () => {
+      const gw = fakeGuardGateway({
+        override: {
+          "guard.show": () => ({
+            service: "zendesk",
+            type: "ticket",
+            title: "Hi\u001b]52;c;cHduZWQ=\u0007\nfake: line\u009b",
+          }),
+        },
+      });
+      const r = await guard(["show", "zendesk:1"], gw);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("  title: Hi?]52;c;cHduZWQ=??fake: line?\n");
+      const controls = Array.from(r.out).filter((ch) => {
+        const c = ch.codePointAt(0) ?? 0;
+        return ch !== "\n" && (c < 0x20 || (c >= 0x7f && c <= 0x9f));
+      });
+      expect(controls).toEqual([]);
+      const bad = fakeGuardGateway({ override: { "guard.show": () => ({ service: 1 }) } });
+      expect((await guard(["show", "zendesk:1"], bad)).code).toBe(1);
     },
     GIT_TIMEOUT_MS,
   );
