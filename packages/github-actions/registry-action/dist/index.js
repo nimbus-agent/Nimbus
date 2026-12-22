@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.3 inputHash=sha256:df9c5c29dc2fccb3bb90efda5c93267d64a4412194604d2561667067d5a66aeb
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:f71859eb1cc8e9f0b600feec13520061d6331aaf05f608c903c983cc811030d4
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4424,7 +4424,7 @@ __export(exports_git_tree, {
 });
 
 // src/main.ts
-import { isAbsolute as isAbsolute2, join as join11 } from "node:path";
+import { isAbsolute as isAbsolute2, join as join14 } from "node:path";
 
 // ../shared/gha-io.ts
 import { appendFileSync } from "node:fs";
@@ -4451,9 +4451,9 @@ function emitAnnotation(level, message) {
 }
 
 // src/check.ts
-import { mkdtempSync as mkdtempSync5, rmSync as rmSync4 } from "node:fs";
+import { mkdtempSync as mkdtempSync6, rmSync as rmSync5 } from "node:fs";
 import { tmpdir as osTmpdir3 } from "node:os";
-import { join as join6 } from "node:path";
+import { join as join8 } from "node:path";
 
 // ../../registry-format/src/errors.ts
 class RegistryError extends Error {
@@ -4758,17 +4758,6 @@ function parseEvalBaselineDocument(text) {
     return null;
   }
 }
-// ../../registry-format/src/eval-suite.ts
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readdirSync,
-  readSync
-} from "node:fs";
-
 // ../../registry-format/src/package-set.ts
 var PACKAGE_MANIFEST_FILE = "nimbus.extension.json";
 var EVALS_DIR = "evals";
@@ -4784,7 +4773,18 @@ function isPackageFile(relPath) {
   return !relPath.includes("/") && DOC_FILE_RE.test(relPath);
 }
 
-// ../../registry-format/src/eval-suite.ts
+// ../../registry-format/src/eval-suite/package-files.ts
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readSync
+} from "node:fs";
+
+// ../../registry-format/src/eval-suite/suite-schema.ts
 var EVAL_RUBRIC_KINDS = ["exact", "json-match", "one-of"];
 var SUITE_FILE_RE = /^evals\/[^/]+\.eval\.json$/;
 var TYPE_MARKER_VALUES = new Set([
@@ -4798,9 +4798,10 @@ var TYPE_MARKER_VALUES = new Set([
 function isEvalSuiteFile(relPath) {
   return SUITE_FILE_RE.test(relPath);
 }
+
+// ../../registry-format/src/eval-suite/package-files.ts
 var NO_FOLLOW_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 var UNSAFE_SEGMENTS = new Set(["", ".", ".."]);
-
 // ../../registry-format/src/eval-score.ts
 var EVAL_SCORER_VERSION = 1;
 
@@ -8477,13 +8478,7 @@ function successorsOf(edges, fp, usable) {
   return { reachable, terminal };
 }
 
-// ../../registry-format/src/publisher-statements.ts
-var MAX_REGISTRY_STATEMENTS = 1000;
-var MAX_ROTATIONS_PER_PUBLISHER = 20;
-var MAX_STATEMENTS_PER_PUBLISHER = 50;
-function publisherAfterPublish(existing, signer) {
-  return existing?.publisher.key === signer.key ? existing.publisher : signer;
-}
+// ../../registry-format/src/publisher-statements/key-graph.ts
 function indexedPublisherStatements(index) {
   return readStatementList(index.statements).statements.filter((s) => (s.kind === "key.rotate" || s.kind === "key.revoke") && verifyTrustStatement(s, {}) === "publisher");
 }
@@ -8564,37 +8559,13 @@ function publisherKeyStanding(index, publisherId, key) {
   const looped = current.length === 0 && [...state.bound].some((k) => !state.revokedFps.has(publisherKeyFingerprint(k)));
   return refuse(looped ? "fork" : "unrelated");
 }
-function admitterOf(index, opts) {
-  return {
-    bound: opts.boundKeys ?? ((publisherId) => boundKeys(index, publisherId)),
-    cap: opts.maxStatements ?? MAX_REGISTRY_STATEMENTS,
-    where: opts.where ?? "this index",
-    unbound: opts.unbound ?? ((publisherId) => `publisher ${publisherId} has no extension in this index`)
-  };
-}
-function structural(at, raw, skip) {
-  let s;
-  try {
-    s = parseTrustStatement(raw);
-  } catch (e) {
-    skip(undefined, `not a valid statement: ${e.message}`);
-    return;
-  }
-  const id = trustStatementId(s);
-  if (s.kind !== "key.rotate" && s.kind !== "key.revoke") {
-    skip(id, `${s.kind} is signed by a root key, not a publisher; a registry admits only key.rotate and key.revoke here`);
-    return;
-  }
-  if (verifyTrustStatement(s, {}) !== "publisher") {
-    skip(id, `${s.kind} is not signed by the key it concerns`);
-    return;
-  }
-  if (at.bound(s.publisherId).size === 0) {
-    skip(id, at.unbound(s.publisherId));
-    return;
-  }
-  return { id, s };
-}
+
+// ../../registry-format/src/publisher-statements/limits.ts
+var MAX_REGISTRY_STATEMENTS = 1000;
+var MAX_ROTATIONS_PER_PUBLISHER = 20;
+var MAX_STATEMENTS_PER_PUBLISHER = 50;
+
+// ../../registry-format/src/publisher-statements/admission-rounds.ts
 function reachOf(bound, rotations) {
   const reach = new Set(bound);
   let grew = true;
@@ -8724,6 +8695,42 @@ function admitForPublisher(publisherId, mine, state, budget, skip) {
     skip(p.id, leftoverReason(run, p, publisherId));
   }
   return run.admitted;
+}
+
+// ../../registry-format/src/publisher-statements.ts
+function publisherAfterPublish(existing, signer) {
+  return existing?.publisher.key === signer.key ? existing.publisher : signer;
+}
+function admitterOf(index, opts) {
+  return {
+    bound: opts.boundKeys ?? ((publisherId) => boundKeys(index, publisherId)),
+    cap: opts.maxStatements ?? MAX_REGISTRY_STATEMENTS,
+    where: opts.where ?? "this index",
+    unbound: opts.unbound ?? ((publisherId) => `publisher ${publisherId} has no extension in this index`)
+  };
+}
+function structural(at, raw, skip) {
+  let s;
+  try {
+    s = parseTrustStatement(raw);
+  } catch (e) {
+    skip(undefined, `not a valid statement: ${e.message}`);
+    return;
+  }
+  const id = trustStatementId(s);
+  if (s.kind !== "key.rotate" && s.kind !== "key.revoke") {
+    skip(id, `${s.kind} is signed by a root key, not a publisher; a registry admits only key.rotate and key.revoke here`);
+    return;
+  }
+  if (verifyTrustStatement(s, {}) !== "publisher") {
+    skip(id, `${s.kind} is not signed by the key it concerns`);
+    return;
+  }
+  if (at.bound(s.publisherId).size === 0) {
+    skip(id, at.unbound(s.publisherId));
+    return;
+  }
+  return { id, s };
 }
 function newCandidates(at, raws, existingIds, skip) {
   const byId = new Map;
@@ -9265,12 +9272,12 @@ async function buildTrustFeed(prev, source, seed, at) {
 import { createHash as createHash6 } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join as join2 } from "node:path";
-var import_semver6 = __toESM(require_semver2(), 1);
+
+// ../../registry-format/src/validate-publish/documents.ts
 var MAX_SMALL_JSON_BYTES = 4096;
 var PUBLISH_REQUEST_KEYS = ["id", "version", "channel", "publisherFingerprint"];
 var CONFIG_KEYS = ["format", "requirePublisherNamespace"];
 var FINGERPRINT_RE2 = /^[0-9a-f]{32}$/;
-var DIST_PREFIX = "dist/";
 function decodeJsonObject(bytes, what, fail) {
   let raw;
   try {
@@ -9361,28 +9368,51 @@ function parseCandidateManifest(bytes) {
   }
   return { manifest, raw };
 }
-function assertCoordinates(c, m, req) {
-  for (const [field, dir, fromReq] of [
-    ["id", c.dirId, req.id],
-    ["version", c.dirVersion, req.version]
-  ]) {
-    const fromManifest = m[field];
-    if (dir !== fromManifest || fromReq !== fromManifest) {
-      throw requestInvalid(`manifest ${field} ${JSON.stringify(fromManifest)} must equal the directory's ` + `(${JSON.stringify(dir)}) and publish-request.json's (${JSON.stringify(fromReq)})`);
+
+// ../../registry-format/src/validate-publish/file-set.ts
+var DIST_PREFIX = "dist/";
+var fileSetInvalid = (detail) => new RegistryError("ERR_REGISTRY_PACKAGE_FILE_SET", detail);
+function isCleanRelPath(rel) {
+  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+function assertFileSet(m, files) {
+  const starterPack = isStarterPack(m);
+  const entry = extensionEntryRelPath(m);
+  if (!starterPack && (!entry.startsWith(DIST_PREFIX) || !isCleanRelPath(entry))) {
+    throw fileSetInvalid(`extension entry ${entry} must be a file inside dist/`);
+  }
+  if (starterPack) {
+    const code = files.find((f) => f.startsWith(DIST_PREFIX));
+    if (code !== undefined) {
+      throw fileSetInvalid(`package holds ${code}, but a starter pack holds no dist/ files`);
+    }
+    const evalFile = files.find((f) => f.startsWith(`${EVALS_DIR}/`));
+    if (evalFile !== undefined) {
+      throw fileSetInvalid(`package holds ${evalFile}, but a starter pack holds no evals/ files`);
     }
   }
-}
-async function assertSigned(m, raw) {
-  if (m.publisher === undefined || m.signature === undefined) {
-    throw new RegistryError("ERR_REGISTRY_SIGNATURE_INVALID", "a published manifest must carry publisher and signature");
+  const seen = new Set;
+  const folded = new Map;
+  for (const f of files) {
+    if (seen.has(f))
+      throw fileSetInvalid(`package holds ${f} more than once`);
+    seen.add(f);
+    const twin = folded.get(f.toLowerCase());
+    if (twin !== undefined) {
+      throw fileSetInvalid(`package holds ${twin} and ${f}, which differ only by case`);
+    }
+    folded.set(f.toLowerCase(), f);
+    if (!isCleanRelPath(f) || !isPackageFile(f)) {
+      throw fileSetInvalid(`package holds ${f}, which is outside the package file set`);
+    }
   }
-  try {
-    await verifyManifestSignature(raw, new Uint8Array(Buffer.from(m.publisher.key, "base64")));
-  } catch {
-    throw new RegistryError("ERR_REGISTRY_SIGNATURE_INVALID", `manifest signature does not verify with publisher ${m.publisher.id}'s key`);
+  if (!seen.has(PACKAGE_MANIFEST_FILE) || !seen.has(entry)) {
+    throw fileSetInvalid(`package must hold ${PACKAGE_MANIFEST_FILE} and the entry ${entry}`);
   }
-  return m.publisher;
 }
+
+// ../../registry-format/src/validate-publish/registry-state.ts
+var import_semver6 = __toESM(require_semver2(), 1);
 function indexedServiceIds(signed) {
   const out = new Map;
   for (const id of Object.keys(signed.extensions)) {
@@ -9443,44 +9473,29 @@ function assertRegistryState(m, publisher, serviceId, signed) {
   }
   return existing === undefined;
 }
-var fileSetInvalid = (detail) => new RegistryError("ERR_REGISTRY_PACKAGE_FILE_SET", detail);
-function isCleanRelPath(rel) {
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+
+// ../../registry-format/src/validate-publish.ts
+function assertCoordinates(c, m, req) {
+  for (const [field, dir, fromReq] of [
+    ["id", c.dirId, req.id],
+    ["version", c.dirVersion, req.version]
+  ]) {
+    const fromManifest = m[field];
+    if (dir !== fromManifest || fromReq !== fromManifest) {
+      throw requestInvalid(`manifest ${field} ${JSON.stringify(fromManifest)} must equal the directory's ` + `(${JSON.stringify(dir)}) and publish-request.json's (${JSON.stringify(fromReq)})`);
+    }
+  }
 }
-function assertFileSet(m, files) {
-  const starterPack = isStarterPack(m);
-  const entry = extensionEntryRelPath(m);
-  if (!starterPack && (!entry.startsWith(DIST_PREFIX) || !isCleanRelPath(entry))) {
-    throw fileSetInvalid(`extension entry ${entry} must be a file inside dist/`);
+async function assertSigned(m, raw) {
+  if (m.publisher === undefined || m.signature === undefined) {
+    throw new RegistryError("ERR_REGISTRY_SIGNATURE_INVALID", "a published manifest must carry publisher and signature");
   }
-  if (starterPack) {
-    const code = files.find((f) => f.startsWith(DIST_PREFIX));
-    if (code !== undefined) {
-      throw fileSetInvalid(`package holds ${code}, but a starter pack holds no dist/ files`);
-    }
-    const evalFile = files.find((f) => f.startsWith(`${EVALS_DIR}/`));
-    if (evalFile !== undefined) {
-      throw fileSetInvalid(`package holds ${evalFile}, but a starter pack holds no evals/ files`);
-    }
+  try {
+    await verifyManifestSignature(raw, new Uint8Array(Buffer.from(m.publisher.key, "base64")));
+  } catch {
+    throw new RegistryError("ERR_REGISTRY_SIGNATURE_INVALID", `manifest signature does not verify with publisher ${m.publisher.id}'s key`);
   }
-  const seen = new Set;
-  const folded = new Map;
-  for (const f of files) {
-    if (seen.has(f))
-      throw fileSetInvalid(`package holds ${f} more than once`);
-    seen.add(f);
-    const twin = folded.get(f.toLowerCase());
-    if (twin !== undefined) {
-      throw fileSetInvalid(`package holds ${twin} and ${f}, which differ only by case`);
-    }
-    folded.set(f.toLowerCase(), f);
-    if (!isCleanRelPath(f) || !isPackageFile(f)) {
-      throw fileSetInvalid(`package holds ${f}, which is outside the package file set`);
-    }
-  }
-  if (!seen.has(PACKAGE_MANIFEST_FILE) || !seen.has(entry)) {
-    throw fileSetInvalid(`package must hold ${PACKAGE_MANIFEST_FILE} and the entry ${entry}`);
-  }
+  return m.publisher;
 }
 var sha256Hex = (b) => createHash6("sha256").update(b).digest("hex");
 async function validatePublish(c, signed, config, work) {
@@ -9989,10 +10004,9 @@ function code(s) {
 }
 
 // src/score.ts
-import { randomUUID } from "node:crypto";
-import { existsSync as existsSync3, mkdtempSync as mkdtempSync4, renameSync, rmSync as rmSync3, statSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { mkdtempSync as mkdtempSync5, rmSync as rmSync4 } from "node:fs";
 import { tmpdir as osTmpdir2 } from "node:os";
-import { basename, dirname, isAbsolute, join as join5 } from "node:path";
+import { join as join7 } from "node:path";
 
 // src/candidates.ts
 import { createHash as createHash7 } from "node:crypto";
@@ -10100,9 +10114,10 @@ function addVersion(extensions, v, publishedAt, extras = {}) {
   };
 }
 
-// src/score-baseline.ts
-import { mkdtempSync as mkdtempSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join4 } from "node:path";
+// src/score/judge-candidate.ts
+import { randomUUID } from "node:crypto";
+import { existsSync as existsSync3, mkdtempSync as mkdtempSync3, statSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { isAbsolute, join as join4 } from "node:path";
 
 // src/score-role.ts
 import { spawn } from "node:child_process";
@@ -10288,61 +10303,7 @@ function duration(ms) {
   return ms % 60000 === 0 ? `${String(ms / 60000)} minutes` : `${String(Math.ceil(ms / 1000))} seconds`;
 }
 
-// src/score-baseline.ts
-var BASELINE_ROLE_TIMEOUT_MS = 3 * 60000;
-var BASELINE_MIN_RUN_MS = 120000;
-function baselineRoleRunner(spawnRole, tmp, rm, kill) {
-  return makeRoleRunner(["--baseline"], BASELINE_ROLE_TIMEOUT_MS, spawnRole, tmp, rm, kill);
-}
-function judgeBaselineRun(r, want, timeoutMs = BASELINE_ROLE_TIMEOUT_MS) {
-  if (r.timedOut) {
-    return fail("ERR_EVAL_TIMEOUT", `the baseline check did not finish within ${duration(timeoutMs)}`);
-  }
-  if (r.overflow) {
-    return fail("ERR_EVAL_OUTPUT_TOO_LARGE", `the baseline role printed more than ${String(ROLE_STDOUT_MAX_BYTES)} bytes`);
-  }
-  if (r.code !== 0) {
-    const last = lastLine(r.stderrTail);
-    const exit = r.code === null ? "without an exit code" : String(r.code);
-    const tail = last === "" ? "" : `: ${last}`;
-    return fail("ERR_EVAL_ROLE_FAILED", `the baseline role exited ${exit}${tail}`);
-  }
-  const lines = r.stdout.split(`
-`).filter((l) => l.trim() !== "");
-  const doc = lines.length === 1 ? parseEvalBaselineDocument(lines[0] ?? "") : null;
-  if (doc === null) {
-    return fail("ERR_EVAL_BAD_OUTPUT", "the baseline role's output is not exactly one valid baseline document");
-  }
-  if (!doc.ok)
-    return fail(roleCode(doc.error.code), doc.error.message);
-  if (doc.extensionId !== want.id || doc.version !== want.version) {
-    return fail("ERR_EVAL_IDENTITY_MISMATCH", `the baseline role checked ${doc.extensionId}@${doc.version}, not ${want.id}@${want.version}`);
-  }
-  return { baseline: doc.baseline };
-}
-async function baselineCandidate(c, at, runBaseline, log = () => {}, rm = removeDir) {
-  const { id, version } = c.verdict;
-  const dir = mkdtempSync3(join4(at.work, "baseline-"));
-  try {
-    const tgz = join4(dir, "package.tgz");
-    writeFileSync3(tgz, c.packageBytes, { flag: "wx" });
-    await inspectPackage(tgz, dir);
-    const r = await runBaseline(at.gateway, join4(dir, "x"), at.timeoutMs);
-    log(r.stderrTail);
-    return judgeBaselineRun(r, { id, version }, at.timeoutMs);
-  } catch (e) {
-    return fail("ERR_EVAL_ROLE_FAILED", `the baseline check could not be run: ${e instanceof Error ? e.message : String(e)}`);
-  } finally {
-    removeQuietly(rm, dir);
-  }
-}
-function baselineFact(b) {
-  if (b.passed)
-    return `starts and lists ${String(b.tools)} valid ${b.tools === 1 ? "tool" : "tools"}`;
-  return `failed with ${code(b.failure)}`;
-}
-
-// src/score.ts
+// src/score/judge-candidate.ts
 function timeoutBudgetNote(timeoutMs) {
   return timeoutMs < ROLE_TIMEOUT_MS ? ` (the score job's remaining time budget; the cap is ${duration(ROLE_TIMEOUT_MS)})` : "";
 }
@@ -10379,12 +10340,12 @@ function judgeRoleRun(r, want, timeoutMs = ROLE_TIMEOUT_MS) {
 }
 async function scoreCandidate(c, at, runRole, log = () => {}, rm = removeDir) {
   const { id, version, packageSha256 } = c.verdict;
-  const dir = mkdtempSync4(join5(at.work, "score-"));
+  const dir = mkdtempSync3(join4(at.work, "score-"));
   try {
-    const tgz = join5(dir, "package.tgz");
-    writeFileSync4(tgz, c.packageBytes, { flag: "wx" });
+    const tgz = join4(dir, "package.tgz");
+    writeFileSync3(tgz, c.packageBytes, { flag: "wx" });
     await inspectPackage(tgz, dir);
-    const r = await runRole(at.gateway, join5(dir, "x"), at.timeoutMs);
+    const r = await runRole(at.gateway, join4(dir, "x"), at.timeoutMs);
     logStderr(log, `${id}@${version}`, r.stderrTail);
     return { packageSha256, ...judgeRoleRun(r, { id, version }, at.timeoutMs) };
   } catch (e) {
@@ -10416,30 +10377,64 @@ function assertGateway(gateway) {
     throw new Error(`input "nimbus-gateway" must be an absolute path to an existing file; got ${JSON.stringify(gateway)}`);
   }
 }
-var REAL_ATOMIC_WRITE_FS = { writeFileSync: writeFileSync4, renameSync };
-function writeFileAtomic(path, text, fs = REAL_ATOMIC_WRITE_FS) {
-  const temp = join5(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
+
+// src/score-baseline.ts
+import { mkdtempSync as mkdtempSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join5 } from "node:path";
+var BASELINE_ROLE_TIMEOUT_MS = 3 * 60000;
+var BASELINE_MIN_RUN_MS = 120000;
+function baselineRoleRunner(spawnRole, tmp, rm, kill) {
+  return makeRoleRunner(["--baseline"], BASELINE_ROLE_TIMEOUT_MS, spawnRole, tmp, rm, kill);
+}
+function judgeBaselineRun(r, want, timeoutMs = BASELINE_ROLE_TIMEOUT_MS) {
+  if (r.timedOut) {
+    return fail("ERR_EVAL_TIMEOUT", `the baseline check did not finish within ${duration(timeoutMs)}`);
+  }
+  if (r.overflow) {
+    return fail("ERR_EVAL_OUTPUT_TOO_LARGE", `the baseline role printed more than ${String(ROLE_STDOUT_MAX_BYTES)} bytes`);
+  }
+  if (r.code !== 0) {
+    const last = lastLine(r.stderrTail);
+    const exit = r.code === null ? "without an exit code" : String(r.code);
+    const tail = last === "" ? "" : `: ${last}`;
+    return fail("ERR_EVAL_ROLE_FAILED", `the baseline role exited ${exit}${tail}`);
+  }
+  const lines = r.stdout.split(`
+`).filter((l) => l.trim() !== "");
+  const doc = lines.length === 1 ? parseEvalBaselineDocument(lines[0] ?? "") : null;
+  if (doc === null) {
+    return fail("ERR_EVAL_BAD_OUTPUT", "the baseline role's output is not exactly one valid baseline document");
+  }
+  if (!doc.ok)
+    return fail(roleCode(doc.error.code), doc.error.message);
+  if (doc.extensionId !== want.id || doc.version !== want.version) {
+    return fail("ERR_EVAL_IDENTITY_MISMATCH", `the baseline role checked ${doc.extensionId}@${doc.version}, not ${want.id}@${want.version}`);
+  }
+  return { baseline: doc.baseline };
+}
+async function baselineCandidate(c, at, runBaseline, log = () => {}, rm = removeDir) {
+  const { id, version } = c.verdict;
+  const dir = mkdtempSync4(join5(at.work, "baseline-"));
   try {
-    fs.writeFileSync(temp, text, { flag: "wx" });
-    fs.renameSync(temp, path);
+    const tgz = join5(dir, "package.tgz");
+    writeFileSync4(tgz, c.packageBytes, { flag: "wx" });
+    await inspectPackage(tgz, dir);
+    const r = await runBaseline(at.gateway, join5(dir, "x"), at.timeoutMs);
+    log(r.stderrTail);
+    return judgeBaselineRun(r, { id, version }, at.timeoutMs);
   } catch (e) {
-    rmSync3(temp, { force: true });
-    throw e;
+    return fail("ERR_EVAL_ROLE_FAILED", `the baseline check could not be run: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    removeQuietly(rm, dir);
   }
 }
-var SHARED = {
-  validate: validatePublish,
-  git: exports_git_tree,
-  io: GHA_IO,
-  tmpdir: osTmpdir2,
-  runRole: roleRunner(),
-  runBaseline: baselineRoleRunner(),
-  now: Date.now
-};
-var NO_LISTING_NOTICE = {
-  score: "A `no-listing` baseline can also mean that no sandboxed child could start on this runner. Check the job's sandbox setup before trusting it: the result is signed into the version.",
-  "score-package": "A `no-listing` baseline can also mean that no sandboxed child could start on this runner. Check the job's sandbox setup before trusting it: `maintain add` signs the result into the version."
-};
+function baselineFact(b) {
+  if (b.passed)
+    return `starts and lists ${String(b.tools)} valid ${b.tools === 1 ? "tool" : "tools"}`;
+  return `failed with ${code(b.failure)}`;
+}
+
+// src/score/score-version.ts
 var NO_BASELINE_TAIL = {
   score: "it is signed without a baseline",
   check: "nothing is signed in this mode",
@@ -10518,45 +10513,12 @@ var emptyRun = () => ({
   noBaseline: new Map,
   starterPacks: []
 });
-async function scoreAll(opts, deps, work, deadline) {
-  const { git } = deps;
-  const cwd = opts.workspace;
-  const mainRef = `origin/${opts.defaultBranch}`;
-  git.fetchRefs([opts.defaultBranch, PAGES_BRANCH], { cwd });
-  const index = await readVerifiedIndex(git, cwd);
-  const config = readConfigAt(git, mainRef, cwd);
-  if (config === undefined) {
-    throw new Error(`refusing to score: ${opts.defaultBranch} has no ${CONFIG_FILE}`);
-  }
-  const { dirs, paths } = extensionDirs(git, mainRef, cwd);
-  const signedDirs = assertSignedIntact(git, index, mainRef, paths, cwd, "score");
-  const run = emptyRun();
-  const admission = admitStatements(git, index, mainRef, cwd, run.skipped);
-  const extensions = { ...index.extensions };
-  const publishedAt = git.commitTime(mainRef, { cwd });
-  for await (const o of validateUnsigned({
-    git,
-    validate: deps.validate,
-    ref: mainRef,
-    cwd,
-    dirs,
-    signedDirs,
-    config: config.config,
-    work,
-    bindings: () => ({ ...admission.index, extensions })
-  })) {
-    if (o.kind === "skipped") {
-      run.skipped.push({ dir: o.dir, reason: o.reason });
-      continue;
-    }
-    const v = o.verdict;
-    const entry = await recordVersion(run, { verdict: v, packageBytes: o.candidate.packageBytes }, { gateway: opts.gateway, work, deadline }, deps);
-    if (entry !== undefined && "error" in entry)
-      continue;
-    addVersion(extensions, v, publishedAt);
-  }
-  return run;
-}
+
+// src/score/report-scores.ts
+var NO_LISTING_NOTICE = {
+  score: "A `no-listing` baseline can also mean that no sandboxed child could start on this runner. Check the job's sandbox setup before trusting it: the result is signed into the version.",
+  "score-package": "A `no-listing` baseline can also mean that no sandboxed child could start on this runner. Check the job's sandbox setup before trusting it: `maintain add` signs the result into the version."
+};
 function suiteText(e) {
   if ("quality" in e) {
     const q = e.quality;
@@ -10625,16 +10587,82 @@ function reportScores(io, r, mode = "score") {
 `));
   io.log(`scored ${String(entries.length)} version(s); ${String(r.skipped.length)} not valid`);
 }
+
+// src/score/write-atomic.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { renameSync, rmSync as rmSync3, writeFileSync as writeFileSync5 } from "node:fs";
+import { basename, dirname, join as join6 } from "node:path";
+var REAL_ATOMIC_WRITE_FS = { writeFileSync: writeFileSync5, renameSync };
+function writeFileAtomic(path, text, fs = REAL_ATOMIC_WRITE_FS) {
+  const temp = join6(dirname(path), `.${basename(path)}.${randomUUID2()}.tmp`);
+  try {
+    fs.writeFileSync(temp, text, { flag: "wx" });
+    fs.renameSync(temp, path);
+  } catch (e) {
+    rmSync3(temp, { force: true });
+    throw e;
+  }
+}
+
+// src/score.ts
+var SHARED = {
+  validate: validatePublish,
+  git: exports_git_tree,
+  io: GHA_IO,
+  tmpdir: osTmpdir2,
+  runRole: roleRunner(),
+  runBaseline: baselineRoleRunner(),
+  now: Date.now
+};
+async function scoreAll(opts, deps, work, deadline) {
+  const { git } = deps;
+  const cwd = opts.workspace;
+  const mainRef = `origin/${opts.defaultBranch}`;
+  git.fetchRefs([opts.defaultBranch, PAGES_BRANCH], { cwd });
+  const index = await readVerifiedIndex(git, cwd);
+  const config = readConfigAt(git, mainRef, cwd);
+  if (config === undefined) {
+    throw new Error(`refusing to score: ${opts.defaultBranch} has no ${CONFIG_FILE}`);
+  }
+  const { dirs, paths } = extensionDirs(git, mainRef, cwd);
+  const signedDirs = assertSignedIntact(git, index, mainRef, paths, cwd, "score");
+  const run = emptyRun();
+  const admission = admitStatements(git, index, mainRef, cwd, run.skipped);
+  const extensions = { ...index.extensions };
+  const publishedAt = git.commitTime(mainRef, { cwd });
+  for await (const o of validateUnsigned({
+    git,
+    validate: deps.validate,
+    ref: mainRef,
+    cwd,
+    dirs,
+    signedDirs,
+    config: config.config,
+    work,
+    bindings: () => ({ ...admission.index, extensions })
+  })) {
+    if (o.kind === "skipped") {
+      run.skipped.push({ dir: o.dir, reason: o.reason });
+      continue;
+    }
+    const v = o.verdict;
+    const entry = await recordVersion(run, { verdict: v, packageBytes: o.candidate.packageBytes }, { gateway: opts.gateway, work, deadline }, deps);
+    if (entry !== undefined && "error" in entry)
+      continue;
+    addVersion(extensions, v, publishedAt);
+  }
+  return run;
+}
 async function runScore(opts, deps = SHARED) {
   const deadline = deps.now() + SCORE_RUN_BUDGET_MS;
   assertGateway(opts.gateway);
   const defaultBranch = opts.defaultBranch ?? deps.git.remoteDefaultBranch({ cwd: opts.workspace });
-  const work = mkdtempSync4(join5(deps.tmpdir(), "nimbus-registry-score-"));
+  const work = mkdtempSync5(join7(deps.tmpdir(), "nimbus-registry-score-"));
   let r;
   try {
     r = await scoreAll({ ...opts, defaultBranch }, deps, work, deadline);
   } finally {
-    rmSync3(work, { recursive: true, force: true });
+    rmSync4(work, { recursive: true, force: true });
   }
   writeFileAtomic(opts.out, `${JSON.stringify(r.scores, null, 2)}
 `);
@@ -10822,7 +10850,7 @@ async function checkProvenance(v, packageBytes, work, opts, deps) {
   if (opts.gateway !== undefined)
     return "deferred";
   return verifyNeverThrowing(deps.provenance ?? ghProvenance(opts.githubToken ?? ""), {
-    pkgPath: join6(work, "provenance-check.tgz"),
+    pkgPath: join8(work, "provenance-check.tgz"),
     packageBytes,
     repository: v.repository,
     verifiedAt: new Date().toISOString()
@@ -10879,7 +10907,7 @@ async function runCheck(opts, deps = SHARED2) {
   }
   const candidate = readCandidate(git, "HEAD", shape.dir, cwd);
   const config = effectiveConfig(git, opts.baseRef, cwd);
-  const work = mkdtempSync5(join6(deps.tmpdir(), "nimbus-registry-check-"));
+  const work = mkdtempSync6(join8(deps.tmpdir(), "nimbus-registry-check-"));
   try {
     const verdict = await deps.validate(candidate, admitted.index, config, work);
     const provenance = await checkProvenance(verdict, candidate.packageBytes, work, opts, deps);
@@ -10887,15 +10915,15 @@ async function runCheck(opts, deps = SHARED2) {
     deps.io.summary(checkSummary(verdict, admitted.admitted, provenance, score));
     deps.io.log(`check passed: ${verdict.id}@${verdict.version} (${verdict.channel})${verdict.newId ? " — NEW ID" : ""}`);
   } finally {
-    rmSync4(work, { recursive: true, force: true });
+    rmSync5(work, { recursive: true, force: true });
   }
 }
 
 // src/liveness-check.ts
 import { createHash as createHash9 } from "node:crypto";
-import { mkdtempSync as mkdtempSync7, rmSync as rmSync6, writeFileSync as writeFileSync6 } from "node:fs";
+import { mkdtempSync as mkdtempSync8, rmSync as rmSync7, writeFileSync as writeFileSync7 } from "node:fs";
 import { tmpdir as osTmpdir5 } from "node:os";
-import { join as join8 } from "node:path";
+import { join as join10 } from "node:path";
 
 // src/host-probe.ts
 import { promises as dnsPromises } from "node:dns";
@@ -11108,14 +11136,14 @@ import { createHash as createHash8 } from "node:crypto";
 import {
   closeSync as closeSync4,
   mkdirSync as mkdirSync2,
-  mkdtempSync as mkdtempSync6,
+  mkdtempSync as mkdtempSync7,
   openSync as openSync4,
   readSync as readSync3,
-  rmSync as rmSync5,
-  writeFileSync as writeFileSync5
+  rmSync as rmSync6,
+  writeFileSync as writeFileSync6
 } from "node:fs";
 import { tmpdir as osTmpdir4 } from "node:os";
-import { join as join7 } from "node:path";
+import { join as join9 } from "node:path";
 var SHARED3 = {
   io: GHA_IO,
   tmpdir: osTmpdir4,
@@ -11171,13 +11199,13 @@ async function runScorePackage(opts, deps = SHARED3) {
   const deadline = deps.now() + SCORE_RUN_BUDGET_MS;
   assertGateway(opts.gateway);
   const packageBytes = readPackageBytes(opts.package);
-  const work = mkdtempSync6(join7(deps.tmpdir(), "nimbus-registry-score-package-"));
+  const work = mkdtempSync7(join9(deps.tmpdir(), "nimbus-registry-score-package-"));
   const run = emptyRun();
   try {
-    const inspectDir = join7(work, "inspect");
+    const inspectDir = join9(work, "inspect");
     mkdirSync2(inspectDir);
-    const tgz = join7(inspectDir, "package.tgz");
-    writeFileSync5(tgz, packageBytes, { flag: "wx" });
+    const tgz = join9(inspectDir, "package.tgz");
+    writeFileSync6(tgz, packageBytes, { flag: "wx" });
     const inspected = await inspectPackage(tgz, inspectDir);
     const { manifest } = parseExtensionManifestForRegistry(inspected.manifestBytes.toString("utf8"));
     const verdict = {
@@ -11189,7 +11217,7 @@ async function runScorePackage(opts, deps = SHARED3) {
     };
     await recordVersion(run, { verdict, packageBytes }, { gateway: opts.gateway, work, deadline, mode: "score-package" }, deps);
   } finally {
-    rmSync5(work, { recursive: true, force: true });
+    rmSync6(work, { recursive: true, force: true });
   }
   writeFileAtomic(opts.out, `${JSON.stringify(run.scores, null, 2)}
 `);
@@ -11300,10 +11328,10 @@ async function checkPackage(c, id, version) {
   if (packageBytes === undefined)
     return;
   const checkedAt = new Date(deps.now()).toISOString();
-  const dir = mkdtempSync7(join8(c.work, "pkg-"));
+  const dir = mkdtempSync8(join10(c.work, "pkg-"));
   try {
-    const tgz = join8(dir, "package.tgz");
-    writeFileSync6(tgz, packageBytes, { flag: "wx" });
+    const tgz = join10(dir, "package.tgz");
+    writeFileSync7(tgz, packageBytes, { flag: "wx" });
     const inspected = await inspectPackage(tgz, dir);
     const { manifest } = parseExtensionManifestForRegistry(inspected.manifestBytes.toString("utf8"));
     if (isStarterPack(manifest))
@@ -11325,7 +11353,7 @@ async function checkPackage(c, id, version) {
     }
     return assembleEntry(c, ref, { checkedAt, hosts, tests, baseline });
   } finally {
-    removeQuietly((p) => rmSync6(p, { recursive: true, force: true }), dir);
+    removeQuietly((p) => rmSync7(p, { recursive: true, force: true }), dir);
   }
 }
 var BUDGET_TIMEOUT_NOTE = "budget-shortened run timed out; not recorded";
@@ -11371,7 +11399,7 @@ async function runLivenessCheck(opts, deps = SHARED4) {
     deps.io.log("::notice::this registry's index names no liveness key, so no checks were run; run `nimbus registry maintain set-liveness-key`");
     return writeResults(opts, deps, Object.create(null));
   }
-  const work = mkdtempSync7(join8(deps.tmpdir(), "nimbus-registry-liveness-"));
+  const work = mkdtempSync8(join10(deps.tmpdir(), "nimbus-registry-liveness-"));
   const extensions = Object.create(null);
   try {
     const ctx = { opts, deps, work, deadline, index, hostAllowance: createHostAllowance() };
@@ -11385,7 +11413,7 @@ async function runLivenessCheck(opts, deps = SHARED4) {
       }
     }
   } finally {
-    rmSync6(work, { recursive: true, force: true });
+    rmSync7(work, { recursive: true, force: true });
   }
   return writeResults(opts, deps, extensions);
 }
@@ -11406,9 +11434,9 @@ import { closeSync as closeSync5, fstatSync as fstatSync3, openSync as openSync5
 
 // src/site-commit.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { mkdtempSync as mkdtempSync8, rmSync as rmSync7 } from "node:fs";
+import { mkdtempSync as mkdtempSync9, rmSync as rmSync8 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as join9 } from "node:path";
+import { join as join11 } from "node:path";
 var BOT_NAME = "github-actions[bot]";
 var BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
 var BOT_IDENTITY = ["-c", `user.name=${BOT_NAME}`, "-c", `user.email=${BOT_EMAIL}`];
@@ -11429,9 +11457,9 @@ function run(args, opts) {
   }).toString("utf8").trim();
 }
 function commitSite(parent, files, message, cwd) {
-  const scratch = mkdtempSync8(join9(tmpdir(), "nimbus-registry-site-"));
+  const scratch = mkdtempSync9(join11(tmpdir(), "nimbus-registry-site-"));
   try {
-    const env = { ...process.env, GIT_INDEX_FILE: join9(scratch, "index") };
+    const env = { ...process.env, GIT_INDEX_FILE: join11(scratch, "index") };
     run(["read-tree", parent], { cwd, env });
     for (const f of files) {
       assertSafeTreePath(f.path);
@@ -11446,7 +11474,7 @@ function commitSite(parent, files, message, cwd) {
       env: { ...process.env, ...BOT_ENV }
     });
   } finally {
-    rmSync7(scratch, { recursive: true, force: true });
+    rmSync8(scratch, { recursive: true, force: true });
   }
 }
 var NON_FAST_FORWARD = /non-fast-forward|fetch first|\[rejected\]/;
@@ -11685,26 +11713,15 @@ async function runLivenessSign(opts, deps = SHARED5) {
 }
 
 // src/sign.ts
-import { createHash as createHash10 } from "node:crypto";
-import { mkdtempSync as mkdtempSync9, rmSync as rmSync8 } from "node:fs";
 import { tmpdir as osTmpdir6 } from "node:os";
-import { join as join10 } from "node:path";
-var SHARED6 = {
-  validate: validatePublish,
-  sign: signIndex,
-  git: exports_git_tree,
-  io: GHA_IO,
-  tmpdir: osTmpdir6
-};
-var MAX_ATTEMPTS = 3;
-var ROOT_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
-function parseRootKey(raw) {
-  const s = raw.trim();
-  if (!ROOT_KEY_RE.test(s)) {
-    throw new Error('input "root-key" is not a registry root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus registry maintain init` writes it');
-  }
-  return new Uint8Array(Buffer.from(s, "base64"));
-}
+
+// src/sign/attempt.ts
+import { mkdtempSync as mkdtempSync10, rmSync as rmSync9 } from "node:fs";
+import { join as join13 } from "node:path";
+
+// src/sign/take-candidate.ts
+import { createHash as createHash10 } from "node:crypto";
+import { join as join12 } from "node:path";
 var sha256Hex5 = (b) => createHash10("sha256").update(b).digest("hex");
 async function provenanceFor(v, packageBytes, at, deps, memo) {
   if (v.repository === undefined)
@@ -11712,7 +11729,7 @@ async function provenanceFor(v, packageBytes, at, deps, memo) {
   let r = memo.get(v.packageSha256);
   if (r === undefined) {
     r = await verifyNeverThrowing(deps.verify, {
-      pkgPath: join10(at.work, `provenance-${v.packageSha256}.tgz`),
+      pkgPath: join12(at.work, `provenance-${v.packageSha256}.tgz`),
       packageBytes,
       repository: v.repository,
       verifiedAt: at.verifiedAt
@@ -11759,6 +11776,8 @@ async function takeCandidate(o, b, run, opts, deps) {
     ...q.baseline !== undefined && { baseline: q.baseline }
   });
 }
+
+// src/sign/attempt.ts
 async function attemptSign2(opts, run, deps) {
   const { seed, rootKey } = run;
   const { git } = deps;
@@ -11785,7 +11804,7 @@ async function attemptSign2(opts, run, deps) {
   const publishedAt = git.commitTime(mainRef, { cwd });
   const added = [];
   const files = [{ path: CONFIG_FILE, bytes: config.bytes }];
-  const work = mkdtempSync9(join10(deps.tmpdir(), "nimbus-registry-sign-"));
+  const work = mkdtempSync10(join13(deps.tmpdir(), "nimbus-registry-sign-"));
   const batch = { extensions, files, added, skipped, publishedAt, work };
   try {
     for await (const o of validateUnsigned({
@@ -11806,7 +11825,7 @@ async function attemptSign2(opts, run, deps) {
       await takeCandidate(o, batch, run, opts, deps);
     }
   } finally {
-    rmSync8(work, { recursive: true, force: true });
+    rmSync9(work, { recursive: true, force: true });
   }
   const requested = await signRequests(git, { ...admission.index, extensions }, { ref: mainRef, cwd, seed, issuedAt: publishedAt }, skipped);
   const reportUrl = reportUrlFor(index, opts.repository);
@@ -11884,6 +11903,8 @@ function commitMessage(added, statements, sequence, defaultBranch) {
 function versionRef(x) {
   return `${x.id}@${x.version}`;
 }
+
+// src/sign/report.ts
 function qualityNote(x) {
   if (x.quality === undefined)
     return "";
@@ -11919,6 +11940,26 @@ function warnSkipped(io, a) {
   for (const s of a.skipped)
     io.annotate("warning", `skipped ${s.dir}: ${s.reason}`);
 }
+
+// src/sign/root-key.ts
+var ROOT_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
+function parseRootKey(raw) {
+  const s = raw.trim();
+  if (!ROOT_KEY_RE.test(s)) {
+    throw new Error('input "root-key" is not a registry root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus registry maintain init` writes it');
+  }
+  return new Uint8Array(Buffer.from(s, "base64"));
+}
+
+// src/sign.ts
+var SHARED6 = {
+  validate: validatePublish,
+  sign: signIndex,
+  git: exports_git_tree,
+  io: GHA_IO,
+  tmpdir: osTmpdir6
+};
+var MAX_ATTEMPTS = 3;
 async function signLoop2(opts, seed, scores, deps) {
   const rootKey = Buffer.from(publicKeyFromSeed(seed)).toString("base64");
   const defaultBranch = opts.defaultBranch ?? deps.git.remoteDefaultBranch({ cwd: opts.workspace });
@@ -12265,10 +12306,10 @@ function checkInputs() {
 }
 function scoresPath(ws, input) {
   const rel = input === "" ? "scores.json" : input;
-  return isAbsolute2(rel) ? rel : join11(ws, rel);
+  return isAbsolute2(rel) ? rel : join14(ws, rel);
 }
 function resolveInWorkspace(ws, input) {
-  return isAbsolute2(input) ? input : join11(ws, input);
+  return isAbsolute2(input) ? input : join14(ws, input);
 }
 function workspace() {
   return process.env["GITHUB_WORKSPACE"] ?? process.cwd();
