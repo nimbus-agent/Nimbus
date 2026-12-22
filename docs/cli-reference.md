@@ -208,7 +208,10 @@ What plain `nimbus demo` does, in order:
 2. Starts the demo gateway and seeds it once over the CLI-only, LAN-forbidden `demo.seed` IPC
    method, writing the corpus through the same production write APIs a real connector sync would
    use (`upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment`, plus the
-   ownership/glossary/decisions extraction passes) — never hand-crafted rows.
+   ownership/glossary/decisions extraction passes) — never hand-crafted rows. The seeded workspace is
+   also made a real git repository whose history matches the corpus, and two older incident stories
+   are assembled so `nimbus --demo incident debt` has symbols to list (with no git installed it says
+   the workspace is not a repository instead).
 3. Restarts the demo gateway, so every config-time read (`me`, filesystem roots, the DORA service
    bindings) sees the `nimbus.toml` the seeder just wrote — a live gateway does not re-read those at
    runtime.
