@@ -60,6 +60,7 @@ import {
   pickBeforeReaderArgs,
 } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { classifyBeforeStateError, validCapture } from "./before-state/capture.ts";
 import {
   guardAllows,
   guardApplies,
@@ -72,6 +73,8 @@ import { isOutsideOrigin } from "./outside-origin.ts";
 import { serviceOf } from "./service-of.ts";
 import { extractToolInput } from "./tool-input.ts";
 import type { ActionResult, PlannedAction } from "./types.ts";
+
+export { CAPTURE_VALUE_MAX, classifyBeforeStateError } from "./before-state/capture.ts";
 
 /** The prompt never waits longer than this for the current state (both reads together). */
 export const BEFORE_STATE_TIMEOUT_MS = 5000;
@@ -215,49 +218,6 @@ const unavailable = (reason: BeforeStateUnavailableReason): ConnectorWriteBefore
   status: "unavailable",
   reason,
 });
-
-/**
- * The fixed reason for a failed read. A tool the dispatcher cannot find (the connector is not
- * configured, or its server lists no such tool) is `not configured`; anything else is `failed`.
- */
-export function classifyBeforeStateError(err: unknown): "not configured" | "failed" {
-  const msg = err instanceof Error ? err.message : "";
-  return msg === "Tool not found" ? "not configured" : "failed";
-}
-
-/** The longest captured value (the store caps the whole record far below the table's own limit). */
-export const CAPTURE_VALUE_MAX = 512;
-
-/**
- * The reader's capture when it is exactly its declared keys, each a non-empty string of at most
- * {@link CAPTURE_VALUE_MAX} characters, else `undefined` (nothing is reported: an undo of this action is then
- * refused for want of a recorded before-state). A throwing `pick` captures nothing and never fails the read.
- */
-function validCapture(
-  reader: BeforeStateReader,
-  replies: Replies,
-): Readonly<Record<string, string>> | undefined {
-  const spec = reader.captures;
-  if (spec === undefined) return undefined;
-  let raw: unknown;
-  try {
-    raw = spec.pick(replies.reply, replies.picked, replies.alsoReply);
-  } catch {
-    return undefined;
-  }
-  if (!isPlainObject(raw)) return undefined;
-  const keys = Object.keys(raw);
-  if (keys.length !== spec.keys.length || !spec.keys.every((k) => keys.includes(k))) {
-    return undefined;
-  }
-  const out: Record<string, string> = {};
-  for (const k of spec.keys) {
-    const v = raw[k];
-    if (typeof v !== "string" || v === "" || v.length > CAPTURE_VALUE_MAX) return undefined;
-    out[k] = v;
-  }
-  return Object.freeze(out);
-}
 
 type GatedRead =
   | { readonly kind: "refused" }
