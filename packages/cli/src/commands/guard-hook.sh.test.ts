@@ -44,6 +44,7 @@ beforeEach(async () => {
   );
   chmodSync(nimbus, 0o755);
   saved = process.exitCode;
+  process.exitCode = 0; // an earlier test file in this process may have left a code behind
   const o = captureIo();
   await runGuard(["install", "--repo", repo], { io: o.io, runGit: runTool });
   expect(process.exitCode ?? 0).toBe(0);

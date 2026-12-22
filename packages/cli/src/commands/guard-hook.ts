@@ -105,8 +105,32 @@ async function hooksDirOf(deps: GuardHookDeps, repo: string): Promise<string | u
   return dir;
 }
 
-const isOurs = (path: string): boolean =>
-  existsSync(path) && readFileSync(path, "utf8").includes(GUARD_HOOK_MARKER);
+const errorCode = (err: unknown): unknown =>
+  err instanceof Error && "code" in err ? err.code : undefined;
+
+/** The hook file's text, or `undefined` when there is none. */
+function readHook(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (err) {
+    if (errorCode(err) === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
+const isOurs = (path: string): boolean => readHook(path)?.includes(GUARD_HOOK_MARKER) === true;
+
+/** Creates the hook file; `false` when something is already there, which is never overwritten. */
+export function createHookFile(path: string): boolean {
+  try {
+    writeFileSync(path, GUARD_HOOK_SCRIPT, { encoding: "utf8", mode: 0o755, flag: "wx" });
+  } catch (err) {
+    if (errorCode(err) === "EEXIST") return false;
+    throw err;
+  }
+  chmodSync(path, 0o755); // the umask may have narrowed the mode option
+  return true;
+}
 
 /** Installs the hook; returns the exit code. Over our own hook it changes nothing. */
 export async function installGuardHook(repo: string, deps: GuardHookDeps): Promise<number> {
@@ -114,11 +138,12 @@ export async function installGuardHook(repo: string, deps: GuardHookDeps): Promi
   if (dir === undefined) return 1;
   const hook = join(dir, "pre-commit");
   const chained = join(dir, CHAINED_HOOK);
-  if (isOurs(hook)) {
+  const current = readHook(hook);
+  if (current?.includes(GUARD_HOOK_MARKER) === true) {
     deps.io.out(`The customer-data guard's pre-commit hook is already installed in ${dir}.\n`);
     return 0;
   }
-  if (existsSync(hook)) {
+  if (current !== undefined) {
     if (existsSync(chained)) {
       deps.io.err(
         `nimbus guard: ${chained} already exists, so the current pre-commit hook cannot be kept under that name; move one of them and run install again\n`,
@@ -129,8 +154,12 @@ export async function installGuardHook(repo: string, deps: GuardHookDeps): Promi
     deps.io.out(`Kept your pre-commit hook as ${chained}; it runs after the check.\n`);
   }
   mkdirSync(dir, { recursive: true });
-  writeFileSync(hook, GUARD_HOOK_SCRIPT, { encoding: "utf8", mode: 0o755 });
-  chmodSync(hook, 0o755); // the mode option is not applied to a file that already existed
+  if (!createHookFile(hook)) {
+    deps.io.err(
+      `nimbus guard: ${hook} appeared while installing, or is a broken link; it was left as it is. Check it and run install again\n`,
+    );
+    return 1;
+  }
   deps.io.out(
     `Installed the customer-data guard's pre-commit hook in ${dir}. A commit whose staged additions hold customer data is blocked; \`nimbus guard uninstall\` removes the hook.\n`,
   );

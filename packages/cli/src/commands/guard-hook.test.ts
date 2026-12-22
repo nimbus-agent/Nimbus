@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 import { runTool } from "../lib/run-git.ts";
 import { type GuardClient, runGuard, runGuardWithClient } from "./guard.ts";
-import { CHAINED_HOOK, GUARD_HOOK_SCRIPT } from "./guard-hook.ts";
+import { CHAINED_HOOK, createHookFile, GUARD_HOOK_SCRIPT } from "./guard-hook.ts";
 import { captureIo, git, initRepo, isolateGit } from "./testing/guard-git.test-helpers.ts";
 
 /** `nimbus guard install` / `uninstall` through `runGuard`, on throwaway repositories with real git. */
@@ -53,6 +53,17 @@ const hookPath = () => join(repo, ".git", "hooks", "pre-commit");
 const chainedPath = () => join(repo, ".git", "hooks", CHAINED_HOOK);
 
 describe("nimbus guard install", () => {
+  test("a hook that appears after the check is never overwritten", () => {
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(hookPath(), "#!/bin/sh\necho theirs\n");
+    expect(createHookFile(hookPath())).toBe(false);
+    expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho theirs\n");
+  });
+
+  test("a failure other than an existing file is not hidden", () => {
+    expect(() => createHookFile(join(repo, "no-such-dir", "pre-commit"))).toThrow("ENOENT");
+  });
+
   test(
     "a fresh repository gets the hook with the exact text, LF only, executable",
     async () => {
