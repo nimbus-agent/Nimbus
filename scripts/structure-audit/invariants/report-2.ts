@@ -264,7 +264,7 @@ export function reportRulesPart2(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of driverImportViolations) {
       console.error(
         e.rule === "D26-lane-constructor"
-          ? `::error file=${e.file},line=${e.line}::D26(c) a computer-use lane constructor (openBrowserLane/openTerminalLane) is named outside its own definition file and platform/assemble.ts — a live lane obtained here can be driven with no envelope, classification, consent or audit row (I35): ${e.snippet}`
+          ? `::error file=${e.file},line=${e.line}::D26(c) a computer-use lane constructor (openBrowserLane/openTerminalLane/createBrowserLane) is named outside the files allowed for it — a live lane obtained here can be driven with no envelope, classification, consent or audit row (I35): ${e.snippet}`
           : `::error file=${e.file},line=${e.line}::D26(b) browser-driving capability (automation library import, or a CDP Domain.method literal) outside computer-use/cu-lanes/ — a second path to the host that never passes the I35 gate: ${e.snippet}`,
       );
     }

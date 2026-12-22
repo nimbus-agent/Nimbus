@@ -26,6 +26,16 @@ function lastDayOf(month: string): string {
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 
+/** The one order of spend rows: provider, service, currency, day. */
+function byRowKey(a: Omit<CostSpendRow, "amount">, b: Omit<CostSpendRow, "amount">): number {
+  return (
+    codeUnitCompare(a.provider, b.provider) ||
+    codeUnitCompare(a.serviceName, b.serviceName) ||
+    codeUnitCompare(a.currency, b.currency) ||
+    codeUnitCompare(a.chargeDay, b.chargeDay)
+  );
+}
+
 export function readCostViewSpendForMonth(
   db: Database,
   cfg: CostViewConfig,
@@ -39,14 +49,7 @@ export function readCostViewSpendForMonth(
   const sums = new Map<string, { row: Omit<CostSpendRow, "amount">; amount: number }>();
   // Summed in one canonical order, so the same lines stored in another order give the same sums to the last bit
   // (the sums feed the month's input hash, and a changed hash would re-bill an unchanged month).
-  const ordered = [...input.lines].sort(
-    (a, b) =>
-      codeUnitCompare(a.provider, b.provider) ||
-      codeUnitCompare(a.serviceName, b.serviceName) ||
-      codeUnitCompare(a.currency, b.currency) ||
-      codeUnitCompare(a.chargeDay, b.chargeDay) ||
-      a.billedCost - b.billedCost,
-  );
+  const ordered = [...input.lines].sort((a, b) => byRowKey(a, b) || a.billedCost - b.billedCost);
   for (const l of ordered) {
     if (l.chargeDay < range.fromDay || l.chargeDay > range.toDay || l.priced === false) continue;
     const key = JSON.stringify([l.provider, l.serviceName, l.currency, l.chargeDay]);
@@ -65,14 +68,6 @@ export function readCostViewSpendForMonth(
       s.amount += l.billedCost;
     }
   }
-  const rows = [...sums.values()]
-    .map((s) => ({ ...s.row, amount: s.amount }))
-    .sort(
-      (a, b) =>
-        codeUnitCompare(a.provider, b.provider) ||
-        codeUnitCompare(a.serviceName, b.serviceName) ||
-        codeUnitCompare(a.currency, b.currency) ||
-        codeUnitCompare(a.chargeDay, b.chargeDay),
-    );
+  const rows = [...sums.values()].map((s) => ({ ...s.row, amount: s.amount })).sort(byRowKey);
   return { ok: true, rows };
 }

@@ -82,7 +82,8 @@ const D26_CDP_METHOD_RE =
   /["'`](?:Page|DOM|DOMDebugger|Runtime|Input|Target|Fetch|Network|Browser|Emulation|Security|Storage|Overlay|Accessibility)\.[A-Za-z][A-Za-z0-9]*["'`]/;
 
 // D26(c) (I35): a LANE CONSTRUCTOR — `openBrowserLane`, `openTerminalLane` — may be named only by
-// its own definition file and by the single wiring site that injects it into `CuGateDeps.lanes`.
+// its own definition file and by the single wiring site that injects it into `CuGateDeps.lanes`;
+// `createBrowserLane`, the step inside `openBrowserLane` that builds the lane, only by the driver.
 //
 // (b) confines the driver capability to `cu-lanes/`, but a wiring layer has to reach into that
 // directory once to hand the constructor to the gate, and that one legitimate import is enough for
@@ -111,6 +112,14 @@ const D26_LANE_CONSTRUCTORS: readonly { name: string; allowed: readonly string[]
     allowed: [
       "packages/gateway/src/computer-use/cu-lanes/browser.ts", // the definition
       "packages/gateway/src/platform/assemble.ts", // the sole production wiring site
+    ],
+  },
+  {
+    // Wraps an already-attached page as a lane, so it is a constructor like the two around it.
+    name: "createBrowserLane",
+    allowed: [
+      "packages/gateway/src/computer-use/cu-lanes/browser/lane.ts", // the definition
+      "packages/gateway/src/computer-use/cu-lanes/browser.ts", // `openBrowserLane`, its one caller
     ],
   },
   {
