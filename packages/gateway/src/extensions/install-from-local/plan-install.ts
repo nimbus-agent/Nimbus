@@ -111,6 +111,16 @@ async function installStagedDependency(
   setInstalledAsDependency(options.db, dep.id, true);
 }
 
+/** Best effort: the staged trees are copies, never installed code. */
+function removeStagedTrees(stagingDir: string | undefined): void {
+  if (stagingDir === undefined) return;
+  try {
+    rmSync(stagingDir, { recursive: true, force: true });
+  } catch {
+    /* a leftover copy is harmless */
+  }
+}
+
 /**
  * Installs an approved plan all-or-nothing: stage every newly installed dependency (registry plan
  * only), install them in topological order — each through the same copy + I16 path as the root,
@@ -156,13 +166,7 @@ export async function installApprovedPlan(
   } catch (e) {
     throw withRollbackFailures(e, rollbackCreatedPackages(options.db, created));
   } finally {
-    if (stagingDir !== undefined) {
-      try {
-        rmSync(stagingDir, { recursive: true, force: true });
-      } catch {
-        /* best-effort: the staged trees are copies, never installed code */
-      }
-    }
+    removeStagedTrees(stagingDir);
   }
 }
 
@@ -215,13 +219,7 @@ export async function installPlanDependencies(
   } catch (e) {
     throw withRollbackFailures(e, rollbackCreatedPackages(options.db, created));
   } finally {
-    if (stagingDir !== undefined) {
-      try {
-        rmSync(stagingDir, { recursive: true, force: true });
-      } catch {
-        /* best-effort: the staged trees are copies, never installed code */
-      }
-    }
+    removeStagedTrees(stagingDir);
   }
   return {
     installed: newDeps.map((n) => ({ id: n.id, version: n.version })),
