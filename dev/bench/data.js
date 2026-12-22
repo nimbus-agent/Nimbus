@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797959589342,
+  "lastUpdate": 1797960830707,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8532d95b91959c2df5b8995617a2cd8362d317f4",
-          "message": "chore: release main (#1896)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.22.0</summary>\n\n##\n[10.22.0](https://github.com/nimbus-agent/Nimbus/compare/v10.21.0...v10.22.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** connectors 0.4.0 — classify its new Wave-2 writes\n([#1895](https://github.com/nimbus-agent/Nimbus/issues/1895))\n([e2e45e9](https://github.com/nimbus-agent/Nimbus/commit/e2e45e936296c67a800f19d4ddd6787d9bc282f8))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T11:36:47+02:00",
-          "tree_id": "7ac8c83f72387f344a4f749e0d4fd7e9771a65c7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8532d95b91959c2df5b8995617a2cd8362d317f4"
-        },
-        "date": 1793871865557,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 241.26492545000036,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 237.6557733499998,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.87685745000272,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c64523ddf5d1206686078801f8a6729ee3e29773",
+          "message": "refactor(gateway): split the large connector syncs by step (#2515)\n\nSplits the eight gateway files over 500 lines in `connectors/` that sync\na service, by the steps of the sync, and merges the copies that have to\nchange together. No stored row, cursor, message, request or order of\nwrites changes.\n\nEach file keeps its path and exports; the new modules sit in a folder of\nthe same name.\n\n| File | Lines before | after | What moved out |\n| --- | --- | --- | --- |\n| `github-sync.ts` | 1114 | 297 | the events feed, the pull request and\nissue rows, the detail pass, the snapshots |\n| `jira-sync.ts` | 942 | 111 | the search, the issue row, the on-call\nand alert passes, the one-issue fetch |\n| `filesystem-v2-sync.ts` | 742 | 177 | git history and blame, media,\npackage dependencies |\n| `google-drive-sync.ts` | 720 | 117 | the API calls, the change phases,\nthe document relist, the file rows |\n| `bitbucket-sync.ts` | 622 | 261 | the paging, the cursor, the changed\nfiles |\n| `health.ts` | 586 | 113 | the rows, the history, the change per event,\nthe announcements |\n| `jenkins-sync.ts` | 549 | 45 | the job walk, the build row, the\none-build fetch |\n| `linear-sync.ts` | 526 | 118 | the queries, the issue row, the side\npasses |\n\n**Copies merged:** the fetch of one record by its address, the\nchanged-files pass of the code hosts, the Basic-auth header, the idle\ncheck, month writes and back-off of the cost syncs, the `Retry-After`\nrule, the `gcloud` list sync, the OAuth token read and the folder-walk\ncursor.\n\nThe index-lane census built before and after is the same apart from file\nnames and line numbers.\n\n**Guards**\n\nThe test that keeps GitHub Enterprise hosts apart (no hard-coded\n`api.github.com`, no unfiltered scope, no bare `fetch`, no direct read\nof the token) read `github-sync.ts` alone, so it would have passed on\nanything in the folder. It reads the folder now, fails on each of the\nfour planted there, and fails if the folder is renamed. D11, D12, D24\nand D25 were each broken once in a moved file, and each was caught.\n\nThe list of known TODOs loses its last entry: the Bitbucket sync counts\na pull request only when it wrote a row.\n\n**Checks:** the 39 fast gates of the preflight pass. The whole gateway\nsuite ran on Windows with 45,966 passed, 450 skipped and none failed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFdKujTc7UCYiHdTZT\n\n---------\n\nCo-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:19:20+02:00",
+          "tree_id": "0c21bd23bf3f69570ba0c3dc0fa100491279673e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c64523ddf5d1206686078801f8a6729ee3e29773"
+        },
+        "date": 1797960824309,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 289.92634539999926,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 289.79233325000024,
             "unit": "ms"
           }
         ]
