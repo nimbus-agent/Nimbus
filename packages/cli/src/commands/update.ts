@@ -200,7 +200,7 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
       process.exitCode = 0;
       return;
     }
-    process.exitCode = await runScriptUpdateCommand(shape, args.yes, readLine);
+    process.exitCode = await runScriptUpdateCommand(shape, args.yes, readStdinLine);
     return;
   }
 

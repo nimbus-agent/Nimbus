@@ -37,13 +37,17 @@ describe("readStdinLine", () => {
   test("waits for the next chunk when nothing is buffered", async () => {
     setTty(true);
     const read = spyOn(process.stdin, "read").mockReturnValue(null);
-    const once = spyOn(process.stdin, "once").mockImplementation((event, listener) => {
-      expect(event).toBe("data");
-      queueMicrotask(() => listener(Buffer.from("no\n")));
-      return process.stdin;
-    });
+    const events: unknown[] = [];
+    const once = spyOn(process.stdin, "once").mockImplementation(
+      (event: string | symbol, listener: (data: Buffer) => void) => {
+        events.push(event);
+        queueMicrotask(() => listener(Buffer.from("no\n")));
+        return process.stdin;
+      },
+    );
     try {
       expect(await readStdinLine()).toBe("no\n");
+      expect(events).toEqual(["data"]);
     } finally {
       once.mockRestore();
       read.mockRestore();
