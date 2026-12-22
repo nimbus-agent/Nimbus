@@ -3,8 +3,9 @@
 import type { Database } from "bun:sqlite";
 import { detectMissingEntityType, detectMissingRelationEmit } from "../_lib/gap-notes.ts";
 import { reverseDependsOn } from "../_lib/graph-traversals.ts";
+import { findCommitEntity } from "../_lib/why-lookups.ts";
 import type { WhyFinding } from "../_lib/why-types.ts";
-import { findCommitEntity, ticketRowsForPr } from "./anchors.ts";
+import { ticketRowsForPr } from "./anchors.ts";
 import type { LaneInput, SubAgentResult } from "./lane-types.ts";
 
 /** A change "responds to" an incident well before the 2h deploy-correlation window — 48h is the human-latency window. */

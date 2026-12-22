@@ -25,21 +25,24 @@ function nonEmpty(s: string | undefined): s is string {
   return s !== undefined && s.trim() !== "";
 }
 
+/** Whether the hints carry an account identity, which an email address alone is not. */
+function hasAccountIdentity(hints: PersonSyncHints): boolean {
+  return [
+    hints.githubLogin,
+    hints.gitlabLogin,
+    hints.slackHandle,
+    hints.linearMemberId,
+    hints.jiraAccountId,
+    hints.notionUserId,
+    hints.bitbucketUuid,
+    hints.microsoftUserId,
+    hints.discordUserId,
+  ].some(nonEmpty);
+}
+
 export function resolvePersonForSync(db: Database, hints: PersonSyncHints): string | null {
-  if (
-    !nonEmpty(hints.canonicalEmail) &&
-    !nonEmpty(hints.githubLogin) &&
-    !nonEmpty(hints.gitlabLogin) &&
-    !nonEmpty(hints.slackHandle) &&
-    !nonEmpty(hints.linearMemberId) &&
-    !nonEmpty(hints.jiraAccountId) &&
-    !nonEmpty(hints.notionUserId) &&
-    !nonEmpty(hints.bitbucketUuid) &&
-    !nonEmpty(hints.microsoftUserId) &&
-    !nonEmpty(hints.discordUserId)
-  ) {
-    return null;
-  }
+  const accountIdentity = hasAccountIdentity(hints);
+  if (!nonEmpty(hints.canonicalEmail) && !accountIdentity) return null;
 
   // A send-only mailbox is not a person (F7). `nimbus people list` filled with `newsletter@`,
   // `jobalerts-noreply@` and friends because every gmail `From:` became a graph entity — which
@@ -48,20 +51,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
   // Only when email is the ONLY identity on offer. A hint carrying a GitHub login or a Slack
   // handle alongside the address is a real account that happens to send from a no-reply address,
   // and dropping it would lose a genuine collaborator.
-  if (
-    isAutomatedSenderEmail(hints.canonicalEmail) &&
-    !nonEmpty(hints.githubLogin) &&
-    !nonEmpty(hints.gitlabLogin) &&
-    !nonEmpty(hints.slackHandle) &&
-    !nonEmpty(hints.linearMemberId) &&
-    !nonEmpty(hints.jiraAccountId) &&
-    !nonEmpty(hints.notionUserId) &&
-    !nonEmpty(hints.bitbucketUuid) &&
-    !nonEmpty(hints.microsoftUserId) &&
-    !nonEmpty(hints.discordUserId)
-  ) {
-    return null;
-  }
+  if (isAutomatedSenderEmail(hints.canonicalEmail) && !accountIdentity) return null;
 
   const email = nonEmpty(hints.canonicalEmail) ? normalizeEmail(hints.canonicalEmail) : undefined;
 

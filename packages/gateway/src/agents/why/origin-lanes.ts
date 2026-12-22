@@ -3,8 +3,9 @@
 import type { Database } from "bun:sqlite";
 import type { GapNote } from "../_lib/findings.ts";
 import { detectMissingRelationEmit, detectMissingRelationToEntityType } from "../_lib/gap-notes.ts";
+import { findCommitEntity } from "../_lib/why-lookups.ts";
 import type { WhyFinding } from "../_lib/why-types.ts";
-import { findCommitEntity, ticketRowsForPr } from "./anchors.ts";
+import { ticketRowsForPr } from "./anchors.ts";
 import type { LaneInput, SubAgentResult } from "./lane-types.ts";
 
 // ---------------------------------------------------------------------------

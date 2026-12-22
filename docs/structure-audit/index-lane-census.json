@@ -6,7 +6,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 719,
+    "reads": 713,
     "writes": 159,
     "unmatchedItemReads": 99,
     "totalAbsence": 44,
@@ -3017,86 +3017,44 @@
     {
       "table": "graph_entity",
       "kind": "type",
-      "value": "commit",
-      "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 25
-    },
-    {
-      "table": "graph_entity",
-      "kind": "metadata-key",
-      "value": "repoRoot",
-      "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 26
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "commit",
-      "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 44
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 45
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "merged_as",
-      "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 47
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "number",
-      "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 40
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 70
+      "line": 24
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 71
+      "line": 25
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "resolves",
       "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 73
+      "line": 27
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "mentions",
       "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 95
+      "line": 49
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "depends_on",
       "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 102
+      "line": 56
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "correlates_with",
       "file": "packages/gateway/src/agents/why-peek.ts",
-      "line": 114
+      "line": 68
     },
     {
       "table": "item",
@@ -3992,7 +3950,7 @@
       "kind": "type",
       "value": "symbol",
       "file": "packages/gateway/src/agents/_lib/match-token.ts",
-      "line": 54
+      "line": 62
     },
     {
       "table": "graph_entity",
@@ -4021,6 +3979,48 @@
       "value": "number",
       "file": "packages/gateway/src/agents/_lib/pr-subject.ts",
       "line": 49
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "commit",
+      "file": "packages/gateway/src/agents/_lib/why-lookups.ts",
+      "line": 28
+    },
+    {
+      "table": "graph_entity",
+      "kind": "metadata-key",
+      "value": "repoRoot",
+      "file": "packages/gateway/src/agents/_lib/why-lookups.ts",
+      "line": 29
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "commit",
+      "file": "packages/gateway/src/agents/_lib/why-lookups.ts",
+      "line": 45
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/why-lookups.ts",
+      "line": 46
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "merged_as",
+      "file": "packages/gateway/src/agents/_lib/why-lookups.ts",
+      "line": 48
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/agents/_lib/why-lookups.ts",
+      "line": 40
     },
     {
       "table": "graph_entity",
@@ -4557,121 +4557,79 @@
     {
       "table": "graph_entity",
       "kind": "type",
-      "value": "commit",
-      "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 21
-    },
-    {
-      "table": "graph_entity",
-      "kind": "metadata-key",
-      "value": "repoRoot",
-      "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 22
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "commit",
-      "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 38
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 39
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "merged_as",
-      "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 41
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "number",
-      "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 33
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 78
+      "line": 20
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 79
+      "line": 21
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "resolves",
       "file": "packages/gateway/src/agents/why/anchors.ts",
-      "line": 81
+      "line": 23
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "person",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 106
+      "line": 107
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "reviewed",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 107
+      "line": 108
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "person",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 137
+      "line": 138
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "authored",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 138
+      "line": 139
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "person",
-      "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 148
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "reviewed",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
       "line": 149
     },
     {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "reviewed",
+      "file": "packages/gateway/src/agents/why/origin-lanes.ts",
+      "line": 150
+    },
+    {
       "table": "graph_entity",
       "kind": "type",
       "value": "person",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 158
+      "line": 159
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "reviewed",
       "file": "packages/gateway/src/agents/why/origin-lanes.ts",
-      "line": 159
+      "line": 160
     },
     {
       "table": "graph_entity",
@@ -4706,70 +4664,70 @@
       "kind": "type",
       "value": "message",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 58
+      "line": 59
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "mentions",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 60
+      "line": 61
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 105
-    },
-    {
-      "table": "graph_entity",
-      "kind": "metadata-key",
-      "value": "occurredAt",
-      "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 102
-    },
-    {
-      "table": "graph_entity",
-      "kind": "metadata-key",
-      "value": "occurredAt",
-      "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
       "line": 106
+    },
+    {
+      "table": "graph_entity",
+      "kind": "metadata-key",
+      "value": "occurredAt",
+      "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
+      "line": 103
+    },
+    {
+      "table": "graph_entity",
+      "kind": "metadata-key",
+      "value": "occurredAt",
+      "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
+      "line": 107
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "deployment",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 122
+      "line": 123
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "correlates_with",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 123
+      "line": 124
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "symbol",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 176
+      "line": 177
     },
     {
       "table": "graph_entity",
       "kind": "metadata-key",
       "value": "file",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 177
+      "line": 178
     },
     {
       "table": "graph_entity",
       "kind": "metadata-key",
       "value": "repoRoot",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 178
+      "line": 179
     },
     {
       "table": "item",

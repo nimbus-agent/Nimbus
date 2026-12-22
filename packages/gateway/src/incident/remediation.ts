@@ -21,6 +21,7 @@ import type { BeforeOnlyOutcome } from "../engine/executor.ts";
 import { ENGINE_PROPOSAL_ID_RE } from "../engine/incident-link.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import type { EngineProposalBlast, PlannedAction } from "../engine/types.ts";
+import { failText } from "./failure-text.ts";
 import { mintIncidentLink } from "./incident-link-mint.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { blastForPrompt } from "./proposal-blast.ts";
@@ -45,7 +46,6 @@ import {
 import type { RemediateOutcome, TopProposal, UndoOutcome } from "./proposals-preview.ts";
 import { createProposalListing, requireRecord } from "./remediation/listing.ts";
 import {
-  failText,
   notReversibleText,
   parseEvidence,
   recordRun,

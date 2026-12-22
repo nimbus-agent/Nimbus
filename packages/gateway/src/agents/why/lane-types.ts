@@ -6,6 +6,7 @@ import type { BlameLookup } from "../../security/blame-store.ts";
 import type { BlameSpawn } from "../_lib/blame-on-demand.ts";
 import type { GapNote, WhyChangeSubject, WhyItemSubject } from "../_lib/findings.ts";
 import type { SynthesisRunner } from "../_lib/synthesis-llm.ts";
+import type { PrForSha } from "../_lib/why-lookups.ts";
 import type { WhyFinding, WhySubject } from "../_lib/why-types.ts";
 
 export type WhyContext = {
@@ -71,14 +72,4 @@ export interface WhyLaneResolution {
   readonly queryLine: number | null;
 }
 
-export type PrForSha = {
-  entityId: string;
-  number: number | null;
-  title: string;
-  url: string | null;
-  // `number | null`, not `number`: findPrForSha's own row always has one (the
-  // `item.modified_at` column is NOT NULL), but resolvePrSubject's
-  // WhyChangeSubject — the prUrl arm's source for this field — types it
-  // nullable across every connector, so PrForSha must accept both.
-  modifiedAt: number | null;
-};
+export type { PrForSha };

@@ -5,6 +5,7 @@ import { resolveItemByUrl } from "../../index/resolve-by-url.ts";
 import type { BlameLookup } from "../../security/blame-store.ts";
 import { ensureBlameLine } from "../_lib/blame-on-demand.ts";
 import { resolvePrSubject } from "../_lib/pr-subject.ts";
+import { findPrForSha } from "../_lib/why-lookups.ts";
 import { parseRef, resolveWhySubject } from "../_lib/why-subject.ts";
 import {
   isWhyItemInput,
@@ -12,7 +13,6 @@ import {
   type WhyInput,
   type WhyRefInput,
 } from "../_lib/why-types.ts";
-import { findPrForSha } from "./anchors.ts";
 import type { LaneInput, PrForSha, WhyContext, WhyLaneResolution } from "./lane-types.ts";
 
 /** The `--pr` arm: resolve the change subject and the PR shape the lanes consume. */

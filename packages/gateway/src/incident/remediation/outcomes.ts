@@ -1,6 +1,7 @@
 /** Looking up an action that ran, and recording how a run or an undo ended. */
 import type { Database } from "bun:sqlite";
 import type { ActionResult } from "../../engine/types.ts";
+import { failText } from "../failure-text.ts";
 import {
   finishProposal,
   finishUndo,
@@ -11,7 +12,6 @@ import type { RemediateOutcome, UndoOutcome } from "../proposals-preview.ts";
 import { RemediationError } from "../remediation-guards.ts";
 
 const ACTION_ID_RE = /^act_[0-9a-f]{16}$/;
-const FAIL_TEXT_MAX = 200;
 
 export function parseEvidence(json: string): unknown {
   try {
@@ -31,13 +31,6 @@ export function notReversibleText(
   return decl?.class === "irreversible"
     ? `irreversible: ${decl.reason}`
     : "unknown: Nimbus does not know whether this can be undone";
-}
-
-export function failText(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  // Control characters (C0 and DEL) become spaces, then the text is cut.
-  const flat = Array.from(raw, (c) => (c < " " || c === "\u007f" ? " " : c)).join("");
-  return flat.slice(0, FAIL_TEXT_MAX);
 }
 
 export function requireStoredAction(db: Database, actionId: string): ProposalRow {

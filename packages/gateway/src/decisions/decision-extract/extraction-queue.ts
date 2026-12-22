@@ -13,15 +13,8 @@ import {
   setConfidence,
 } from "../decision-store.ts";
 import type { DecisionRecord } from "../decision-types.ts";
+import { serviceTypeOf } from "../item-service-type.ts";
 import type { DecisionPassOptions } from "./pass-types.ts";
-
-function serviceTypeOf(db: Database, itemId: string): string {
-  const r = db.query("SELECT service, type FROM item WHERE id = ?").get(itemId) as {
-    service: string;
-    type: string;
-  } | null;
-  return r === null ? "unknown:unknown" : `${r.service}:${r.type}`;
-}
 
 function sentenceContext(db: Database, itemId: string): string {
   const r = db.query("SELECT title, body FROM item WHERE id = ?").get(itemId) as {

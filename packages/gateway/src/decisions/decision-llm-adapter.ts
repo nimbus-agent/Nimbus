@@ -1,3 +1,4 @@
+import { summariseLocally } from "../llm/local-summarise.ts";
 import type { LlmRouter } from "../llm/router.ts";
 
 export type DecisionLlm = {
@@ -154,15 +155,7 @@ export async function extractDecision(
 export function createDecisionLlm(router: LlmRouter): DecisionLlm {
   return {
     async complete(prompt: string): Promise<string | null> {
-      const provider = await router.selectProvider("summarisation", { preferLocal: true });
-      if (provider === undefined) return null;
-      if (!provider.isLocal) return null;
-      const result = await provider.generate({
-        task: "summarisation",
-        prompt,
-        temperature: 0,
-      });
-      return result.text;
+      return summariseLocally(router, prompt);
     },
   };
 }
