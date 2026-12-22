@@ -212,6 +212,20 @@ describe("a recipient that only looks like the customer", () => {
 });
 
 describe("HTML that hides an address", () => {
+  test("an address inside a link is read, however the link encodes it", () => {
+    for (const href of [
+      "mailto:jane@cust.com",
+      "mailto:jane&#64;cust.com",
+      "mailto:jane%40cust.com",
+      "mailto:jane&#37;40cust%2ecom",
+      "https://acme.io/?to=jane%40cust.com",
+    ]) {
+      const body = `<a href="${href}">write to us</a>`;
+      expect(mail({ to: "sam@acme.io", body }), href).toMatchObject({ escalate: true, matches: 1 });
+    }
+    expect(mail({ to: "sam@acme.io", body: "100% %zz %0a %7f %C3%A9" }).escalate).toBe(false);
+  });
+
   test("entities and tags inside it are read as a mail client shows them", () => {
     for (const body of [
       "jane&#64;cust.com",
@@ -235,7 +249,7 @@ describe("HTML that hides an address", () => {
 
 test("a long body of unclosed markup is read in linear time", () => {
   const start = performance.now();
-  for (const part of ["<", "<!--", "<a '", "&", "&#", "&#x", "&a"]) {
+  for (const part of ["<", "<!--", "<a '", "&", "&#", "&#x", "&a", "%", "%4"]) {
     mail({ to: "sam@acme.io", body: part.repeat(200_000) });
   }
   // Linear work takes well under a second; one quadratic scan of these takes minutes.

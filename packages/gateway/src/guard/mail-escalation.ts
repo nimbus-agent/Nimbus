@@ -208,13 +208,21 @@ function replaceMarkup(text: string, by: string): string {
 const decodeEntities = (text: string): string =>
   text.replace(/&(#\d{1,64}|#x[\da-f]{1,64}|[a-z]\w{0,31}(?=;));?/gi, decodeEntity);
 
+/** `%40` and the like, as a client decodes them in a link; only printable ASCII, which is all an address needs. */
+const decodePercent = (text: string): string =>
+  text.replace(/%([2-7][\da-f])/gi, (whole, hex: string) =>
+    hex.toLowerCase() === "7f" ? whole : String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+
 /**
  * The ways a mail client could show `text`: as written, and as HTML with its entities decoded and its tags
  * read once as spaces (`<p>one</p><p>two</p>`) and once as nothing (`<b>jane</b>@cust.com`). Tags are found two
  * ways, since a stray quote or `<` in plain text makes the exact reading swallow what follows it.
  */
 function readingsOf(text: string): ReadonlySet<string> {
-  const readings = new Set([text]);
+  // A link's own address is in its tag (`href="mailto:jane&#64;cust.com"`), so the whole text is read decoded too.
+  const decoded = decodeEntities(text);
+  const readings = new Set([text, decoded, decodePercent(decoded)]);
   for (const by of [" ", ""]) {
     readings.add(decodeEntities(replaceMarkup(text, by)));
     readings.add(decodeEntities(text.replace(/<[^<>]*>/g, by)));
