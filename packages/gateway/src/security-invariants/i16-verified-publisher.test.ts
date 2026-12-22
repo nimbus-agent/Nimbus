@@ -13,7 +13,7 @@ describe("I16 — Verified-publisher invariant", () => {
 
   test("behavioral #1: signed extension with missing vault key is hard-disabled at startup", async () => {
     const { createHash } = await import("node:crypto");
-    const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { mkdirSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const pino = (await import("pino")).default;
 
@@ -24,7 +24,9 @@ describe("I16 — Verified-publisher invariant", () => {
     );
     const { verifyExtensionsBestEffort } = await import("../extensions/verify-extensions.ts");
     const { MockVault } = await import("../vault/mock.ts");
-    const { setupFreshExtensionDb } = await import("../../test/fixtures/extension.ts");
+    const { cleanupExtensionTestDirs, setupFreshExtensionDb } = await import(
+      "../../test/fixtures/extension.ts"
+    );
 
     signatureDisabledRegistry.reset();
     const { db, extensionsDir } = setupFreshExtensionDb();
@@ -62,13 +64,13 @@ describe("I16 — Verified-publisher invariant", () => {
       expect(row?.enabled).toBe(0);
       expect(signatureDisabledRegistry.reasonFor(id)).toBe("publisher_key_missing");
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 
   test("behavioral #2: tampered manifest is hard-disabled at startup with signature_failed", async () => {
     const { createHash } = await import("node:crypto");
-    const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { mkdirSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const pino = (await import("pino")).default;
 
@@ -81,7 +83,9 @@ describe("I16 — Verified-publisher invariant", () => {
     );
     const { verifyExtensionsBestEffort } = await import("../extensions/verify-extensions.ts");
     const { MockVault } = await import("../vault/mock.ts");
-    const { setupFreshExtensionDb } = await import("../../test/fixtures/extension.ts");
+    const { cleanupExtensionTestDirs, setupFreshExtensionDb } = await import(
+      "../../test/fixtures/extension.ts"
+    );
 
     signatureDisabledRegistry.reset();
     const { db, extensionsDir } = setupFreshExtensionDb();
@@ -124,7 +128,7 @@ describe("I16 — Verified-publisher invariant", () => {
       expect(row?.enabled).toBe(0);
       expect(signatureDisabledRegistry.reasonFor(id)).toBe("signature_failed");
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 });

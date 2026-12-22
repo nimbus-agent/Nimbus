@@ -1,10 +1,11 @@
 /** The startup pass runs hash, then signature, then dependency checks; each one sees what the last disabled. */
 
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pino from "pino";
 import {
+  cleanupExtensionTestDirs,
   setupFreshExtensionDb,
   stageSignedExtensionOnDisk,
 } from "../../test/fixtures/extension.ts";
@@ -21,6 +22,8 @@ import { verifyExtensionsBestEffort } from "./verify-extensions.ts";
 import { generateEd25519Keypair } from "./verify-signature.ts";
 
 const logger = pino({ level: "silent" });
+
+afterEach(cleanupExtensionTestDirs);
 
 beforeEach(() => {
   signatureDisabledRegistry.reset();

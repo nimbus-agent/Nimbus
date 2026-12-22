@@ -7,11 +7,11 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "pino";
 
-import { setupFreshExtensionDb } from "../../test/fixtures/extension.ts";
+import { cleanupExtensionTestDirs, setupFreshExtensionDb } from "../../test/fixtures/extension.ts";
 import { insertExtensionRow, listExtensions } from "../automation/extension-store.ts";
 import { dbExec, dbRun } from "../db/write.ts";
 import { forwardDeps } from "./dependency-store.ts";
@@ -73,8 +73,8 @@ afterEach(() => {
   for (const { db, extensionsDir } of fixtures.splice(0)) {
     db.close();
     for (const id of versionStoreIds) removeExtensionVersionStore(extensionsDir, id);
-    rmSync(extensionsDir, { recursive: true, force: true });
   }
+  cleanupExtensionTestDirs();
   versionStoreIds.length = 0;
 });
 

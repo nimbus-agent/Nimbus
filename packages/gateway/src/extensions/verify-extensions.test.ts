@@ -8,6 +8,8 @@ import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import pino, { type Logger } from "pino";
 
 import {
+  cleanupExtensionTestDirs,
+  makeExtensionTestDir,
   setupFreshExtensionDb,
   stageSignedExtensionOnDisk,
 } from "../../test/fixtures/extension.ts";
@@ -38,7 +40,10 @@ import { verifyExtensionsBestEffort, verifyOneExtensionStrict } from "./verify-e
 import { encodeBase64, generateEd25519Keypair } from "./verify-signature.ts";
 import { prevVersionDir, prevVersionsDir, removeExtensionVersionStore } from "./version-store.ts";
 
-afterEach(() => recoveredPendingRehashRegistry.reset());
+afterEach(() => {
+  recoveredPendingRehashRegistry.reset();
+  cleanupExtensionTestDirs();
+});
 
 function memoryLogger(): { logger: Logger; warns: unknown[]; errors: unknown[] } {
   const warns: unknown[] = [];
@@ -59,7 +64,7 @@ function makeExtensionDir(
   id: string,
   entryContent: string,
 ): { dir: string; manifestHex: string; entryPath: string } {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = makeExtensionTestDir(prefix);
   const manifestPath = join(dir, "nimbus.extension.json");
   writeFileSync(manifestPath, JSON.stringify({ id, version: "1.0.0", name: id }), "utf8");
   mkdirSync(join(dir, "dist"), { recursive: true });
@@ -1428,32 +1433,13 @@ describe("verifyExtensionsBestEffort — orphan sweep branch coverage", () => {
 // ---------------------------------------------------------------------------
 
 describe("verifyExtensionsBestEffort — signature pass branch coverage", () => {
-  let _tmpDirs: string[] = [];
-
-  afterEach(() => {
-    for (const d of _tmpDirs) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-      } catch {
-        /* best-effort */
-      }
-    }
-    _tmpDirs = [];
-    signatureDisabledRegistry.reset();
-  });
-
-  function makeDir(prefix: string): string {
-    const d = mkdtempSync(join(tmpdir(), prefix));
-    _tmpDirs.push(d);
-    return d;
-  }
+  afterEach(() => signatureDisabledRegistry.reset());
 
   test("computeRowSignatureReason: manifestPath undefined → skip (extension not disabled)", async () => {
     // Line 397 — manifestPath === undefined → "skip"
     const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
     const vault = new MockVault();
-    const dir = makeDir("nimbus-sig-noman-");
+    const dir = makeExtensionTestDir("nimbus-sig-noman-");
     // No manifest file in dir
     const now = Date.now();
     insertExtensionRow(db, {
@@ -1482,10 +1468,9 @@ describe("verifyExtensionsBestEffort — signature pass branch coverage", () => 
 
   test("computeRowSignatureReason: manifest readFileSync throws → skip", async () => {
     // Line 402 — readFileSync throws → "skip"
-    const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
+    const { db } = setupFreshExtensionDb();
     const vault = new MockVault();
-    const dir = makeDir("nimbus-sig-readerror-");
+    const dir = makeExtensionTestDir("nimbus-sig-readerror-");
     // Create a directory at manifest path so readFileSync throws EISDIR
     mkdirSync(join(dir, "nimbus.extension.json"), { recursive: true });
     // Also need an entry so hash verification reaches the signature pass
@@ -1514,7 +1499,6 @@ describe("verifyExtensionsBestEffort — signature pass branch coverage", () => 
   test("computeRowSignatureReason: parseExtensionManifestForRegistry throws → skip", async () => {
     // Line 408 — parseExtensionManifestForRegistry throws (invalid JSON structure)
     const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
     const vault = new MockVault();
     // stage a full extension with correct hashes, then tweak manifest to be invalid JSON object
     const dir = stageMinimalExtensionLocal(db, extensionsDir, "ext.sig-parseerror", "1.0.0");
@@ -1544,7 +1528,6 @@ describe("verifyExtensionsBestEffort — signature pass branch coverage", () => 
     // Publisher undefined → line 411 returns "skip" before JSON.parse is reached
     // Use an extension with no publisher field to exercise the publisher === undefined skip
     const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
     const vault = new MockVault();
     stageMinimalExtensionLocal(db, extensionsDir, "ext.sig-nopub", "1.0.0");
     // stageMinimalExtensionLocal writes a manifest with no publisher field
@@ -1560,7 +1543,6 @@ describe("verifyExtensionsBestEffort — signature pass branch coverage", () => 
   test("I16: valid signature → extension stays enabled (accepted)", async () => {
     // The primary I16 security assertion: valid sig → enabled=1, not in signatureDisabledRegistry
     const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
     const vault = new MockVault();
     const { privkey, pubkey } = generateEd25519Keypair();
     await writePublisherKey(vault, "pub-valid", pubkey);
@@ -1593,7 +1575,6 @@ describe("verifyExtensionsBestEffort — signature pass branch coverage", () => 
     // The primary I16 security assertion for the bad-sig path.
     // Lines 445-453: setExtensionEnabled(false) + signatureDisabledRegistry.mark + mesh.stopExtensionClient
     const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
     const vault = new MockVault();
     const { privkey, pubkey } = generateEd25519Keypair();
     await writePublisherKey(vault, "pub-tampered", pubkey);
@@ -1635,7 +1616,6 @@ describe("verifyExtensionsBestEffort — signature pass branch coverage", () => 
   test("publisher_key_missing → extension disabled, mesh.stopExtensionClient called", async () => {
     // Line 420 — pubkey === undefined → "publisher_key_missing"
     const { db, extensionsDir } = setupFreshExtensionDb();
-    _tmpDirs.push(extensionsDir);
     const vault = new MockVault();
     // Do NOT write the key to vault
     const { privkey, pubkey } = generateEd25519Keypair();

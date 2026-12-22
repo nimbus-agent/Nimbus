@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import { insertExtensionRow, listExtensions } from "../../../src/automation/extension-store.ts";
@@ -16,12 +15,13 @@ import { installFromRegistry } from "../../../src/extensions/registry/install-fr
 import type { RegistryFetchDeps } from "../../../src/extensions/registry/registry-fetch.ts";
 import { insertRegistry } from "../../../src/extensions/registry/registry-store.ts";
 import { generateEd25519Keypair } from "../../../src/extensions/verify-signature.ts";
-import {
-  prevVersionDir,
-  removeExtensionVersionStore,
-} from "../../../src/extensions/version-store.ts";
+import { prevVersionDir } from "../../../src/extensions/version-store.ts";
 import { MockVault } from "../../../src/vault/mock.ts";
-import { setupFreshExtensionDb } from "../../fixtures/extension.ts";
+import {
+  cleanupExtensionTestDirs,
+  makeExtensionTestDir,
+  setupFreshExtensionDb,
+} from "../../fixtures/extension.ts";
 
 /** A local-folder registry makes no network request at all; any remote fetch would fail. */
 const NO_NETWORK: Omit<RegistryFetchDeps, "db"> = {
@@ -36,13 +36,11 @@ const ID = "ext-pub-1";
 let tmpRoot: string;
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "nimbus-au-e2e-"));
+  tmpRoot = makeExtensionTestDir("nimbus-au-e2e-");
   _resetAutoUpdateMutexForTests();
 }, 30_000);
 
-afterEach(() => {
-  rmSync(tmpRoot, { recursive: true, force: true });
-});
+afterEach(cleanupExtensionTestDirs);
 
 /** Installs `ID@1.0.0` from a local signed registry that also carries 1.1.0. */
 async function installedFromRegistry(
@@ -131,8 +129,6 @@ describe("E2E: nimbus extension update / downgrade (CLI ↔ IPC contract)", () =
       expect(seen.has("extension.autoUpdate.applied")).toBe(true);
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, ID);
-      rmSync(extensionsDir, { recursive: true, force: true });
     }
   });
 
@@ -239,8 +235,6 @@ describe("E2E: nimbus extension update / downgrade (CLI ↔ IPC contract)", () =
       expect(existsSync(prevVersionDir(extensionsDir, extensionId, "1.1.0"))).toBe(true);
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, "ext-pub-1");
-      rmSync(extensionsDir, { recursive: true, force: true });
     }
   });
 
@@ -290,8 +284,6 @@ describe("E2E: nimbus extension update / downgrade (CLI ↔ IPC contract)", () =
       expect(listExtensions(db).find((r) => r.id === ID)?.version).toBe("1.0.0");
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, ID);
-      rmSync(extensionsDir, { recursive: true, force: true });
     }
   });
 });

@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
 import {
+  cleanupExtensionTestDirs,
+  makeExtensionTestDir,
   setupFreshExtensionDb,
   stageSignedExtensionOnDisk,
 } from "../../test/fixtures/extension.ts";
@@ -796,7 +798,7 @@ describe("extension.list — the reason survives a REAL verification failure (I1
       expect(row?.signature_disabled).toBe(true);
       expect(row?.disabled_reason).toBe("publisher_key_missing");
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 });
@@ -1684,9 +1686,8 @@ describe("extension.install", () => {
 
   test("an explicit install of the same package installed as a dependency promotes it", async () => {
     const { db, extensionsDir } = setupFreshExtensionDb();
-    const srcRoot = mkdtempSync(join(tmpdir(), "nimbus-ext-promote-"));
     try {
-      const src = join(srcRoot, "src");
+      const src = join(makeExtensionTestDir("nimbus-ext-promote-"), "src");
       mkdirSync(join(src, "dist"), { recursive: true });
       writeFileSync(
         join(src, "nimbus.extension.json"),
@@ -1717,8 +1718,7 @@ describe("extension.install", () => {
       expect(isInstalledAsDependency(db, "promote.me")).toBe(false);
     } finally {
       db.close();
-      rmDirWithRetry(srcRoot);
-      rmDirWithRetry(extensionsDir);
+      cleanupExtensionTestDirs();
     }
   });
 
@@ -1742,12 +1742,12 @@ describe("extension.install", () => {
 
 describe("extension.sync (removed)", () => {
   test("is no longer an automation method", async () => {
-    const { db, extensionsDir } = setupFreshExtensionDb();
+    const { db } = setupFreshExtensionDb();
     try {
       const out = await dispatchAutomationRpc({ method: "extension.sync", params: {}, db });
       expect(out.kind).toBe("miss");
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 });
@@ -1757,7 +1757,7 @@ describe("extension.checkForUpdates / extension.update (T2 PR 3)", () => {
     const { AutoUpdateCache } = await import("../extensions/auto-update-cache.ts");
     const { _resetAutoUpdateMutexForTests } = await import("../extensions/auto-update-rpc.ts");
     _resetAutoUpdateMutexForTests();
-    const { db, extensionsDir } = setupFreshExtensionDb();
+    const { db } = setupFreshExtensionDb();
     try {
       const cache = new AutoUpdateCache();
       const out = await dispatchAutomationRpc({
@@ -1778,7 +1778,7 @@ describe("extension.checkForUpdates / extension.update (T2 PR 3)", () => {
       });
       expect(out).toEqual({ kind: "hit", value: [] });
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 
@@ -1786,7 +1786,7 @@ describe("extension.checkForUpdates / extension.update (T2 PR 3)", () => {
     const { AutoUpdateCache } = await import("../extensions/auto-update-cache.ts");
     const { _resetAutoUpdateMutexForTests } = await import("../extensions/auto-update-rpc.ts");
     _resetAutoUpdateMutexForTests();
-    const { db, extensionsDir } = setupFreshExtensionDb();
+    const { db } = setupFreshExtensionDb();
     try {
       const cache = new AutoUpdateCache();
       const out = await dispatchAutomationRpc({
@@ -1810,12 +1810,12 @@ describe("extension.checkForUpdates / extension.update (T2 PR 3)", () => {
         value: { applied: false, reason: "cache_miss" },
       });
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 
   test("returns -32603 when autoUpdate context absent", async () => {
-    const { db, extensionsDir } = setupFreshExtensionDb();
+    const { db } = setupFreshExtensionDb();
     try {
       await expect(
         dispatchAutomationRpc({
@@ -1825,7 +1825,7 @@ describe("extension.checkForUpdates / extension.update (T2 PR 3)", () => {
         }),
       ).rejects.toThrow(/auto-update support/);
     } finally {
-      rmSync(extensionsDir, { recursive: true, force: true });
+      cleanupExtensionTestDirs();
     }
   });
 });
