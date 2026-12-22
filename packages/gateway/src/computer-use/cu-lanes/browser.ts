@@ -1,181 +1,28 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import {
-  type LedgerableContext,
-  type LedgerableRoute,
-  wrapLedgeredBrowserContext,
-} from "../../egress/browser-egress.ts";
+import { wrapLedgeredBrowserContext } from "../../egress/browser-egress.ts";
 import type { BrowserLane, OpenBrowserLaneOptions } from "../cu-types.ts";
+import {
+  type BrowserLaneRuntime,
+  defaultBrowserLaneRuntime,
+  openSocket,
+  waitForDevToolsUrl,
+} from "./browser/launch.ts";
+import { cdpRequestContext } from "./browser/request-interception.ts";
+import { watchBrowserProcess } from "./browser/shutdown.ts";
 import {
   decodeObservation,
   normalizeObservedOrigin,
   observeExpression,
 } from "./browser-observe.ts";
-import { CdpConnection, type CdpEvent, type CdpSocket } from "./cdp-session.ts";
+import { CdpConnection, type CdpEvent } from "./cdp-session.ts";
 
-/**
- * The browser lane driver — raw CDP over a WebSocket.
- *
- * **This directory is the only place in the repo permitted to open a browser-automation channel**
- * (static rule D26(b)). Confining `performActuation` alone (D26(a)) does not carry invariant I35: a
- * new file could open its own CDP socket and dispatch `Input.dispatchMouseEvent` directly, reaching
- * the host without passing the gate's envelope check, structural classification, consent round-trip
- * or audit append. Same gap D22(d) closes for the agent emitters.
- *
- * What confines the browser this file launches, since it is NOT spawned through `SandboxRunner`
- * (see `CuBrowserLaunchPolicy` in `cu-types.ts` for the three PAL reasons it cannot be):
- *
- *  1. **Chromium's own multi-process sandbox**, intact. `browser-launch.ts`'s
- *     `assertBrowserLaunchPolicy` refuses, BEFORE consent, any argv carrying `--no-sandbox` or its
- *     siblings, so the renderers that parse attacker-controlled markup keep the strongest boundary
- *     available on each platform.
- *  2. **A Nimbus-owned profile directory**, asserted absolute and matched against the single
- *     `--user-data-dir` in the argv. No shared cookies, no shared history, no access to the owner's
- *     real browser profile (spec § 3.5).
- *  3. **The § 3.5.1 CDP request policy**, applied to EVERY request before it is allowed to proceed,
- *     through the ledgering decorator below.
- *  4. **Headless, with downloads denied at the browser level** — nothing this lane does can put a
- *     file on disk or a window on the owner's desktop.
- */
-
-/** Injected process/transport seams, so the lane is drivable in tests without a real browser. */
-export interface BrowserLaneRuntime {
-  readonly spawnBrowser: (cmd: string, argv: readonly string[]) => ChildProcess;
-  readonly connect: (url: string) => CdpSocket;
-  readonly ensureProfileDir: (dir: string) => void;
-  /** How long to wait for Chromium to print its DevTools endpoint on stderr. */
-  readonly launchTimeoutMs: number;
-}
-
-export const DEFAULT_LAUNCH_TIMEOUT_MS = 30_000;
-
-export const defaultBrowserLaneRuntime: BrowserLaneRuntime = {
-  spawnBrowser: (cmd, argv) =>
-    // `windowsHide` hides the console Windows would otherwise allocate for this child of the
-    // console-less Gateway. It does NOT hide the browser: the lane launches headless, and the
-    // flag governs console allocation, not a GUI window. It changes nothing about the launch
-    // policy asserted by `assertBrowserLaunchPolicy` (I35).
-    spawn(cmd, [...argv], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }),
-  connect: (url) => new WebSocket(url) as unknown as CdpSocket,
-  ensureProfileDir: (dir) => {
-    // Created AFTER consent, never before: making a directory for a session the owner may deny is
-    // a side effect of asking the question, and the profile lock it implies would outlive the
-    // refusal.
-    mkdirSync(dir, { recursive: true });
-  },
-  launchTimeoutMs: DEFAULT_LAUNCH_TIMEOUT_MS,
-};
-
-/** Chromium prints exactly this line on stderr once its DevTools endpoint is listening. */
-const DEVTOOLS_LINE = /^DevTools listening on (ws:\/\/\S+)\s*$/m;
+export {
+  type BrowserLaneRuntime,
+  DEFAULT_LAUNCH_TIMEOUT_MS,
+  defaultBrowserLaneRuntime,
+} from "./browser/launch.ts";
 
 /** `readText` ceiling. The value crosses into a model prompt; an unbounded page must not. */
 const READ_TEXT_MAX_CHARS = 100_000;
-
-/** How long `close()` waits for a SIGTERMed browser to exit before escalating to SIGKILL. */
-const BROWSER_SIGTERM_GRACE_MS = 5_000;
-/** How long it then waits for the SIGKILL to land before returning anyway. */
-const BROWSER_SIGKILL_GRACE_MS = 2_000;
-
-/**
- * Trailing window of Chromium's stderr kept while scanning for the DevTools banner.
- *
- * The banner is one line and arrives within the first few hundred bytes, so a window this size
- * cannot lose it even if it is split across chunks (which it is — observed during bring-up).
- */
-const STDERR_SCAN_MAX_CHARS = 64_000;
-
-function waitForDevToolsUrl(child: ChildProcess, timeoutMs: number): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    let stderr = "";
-    let settled = false;
-    const onStderr = (chunk: Buffer | string): void => {
-      // Bounded: Chromium writes to stderr for its whole life (GPU warnings, DevTools chatter), and
-      // this handler stays attached until the banner arrives. Without a cap, a browser that never
-      // prints the line — or, before the detach below, one that ran for hours after printing it —
-      // accumulates every byte of that into one string. The banner is in the first few hundred
-      // bytes, so keeping a trailing window loses nothing and bounds the buffer.
-      stderr = (stderr + (typeof chunk === "string" ? chunk : chunk.toString("utf8"))).slice(
-        -STDERR_SCAN_MAX_CHARS,
-      );
-      const m = DEVTOOLS_LINE.exec(stderr);
-      const url = m?.[1];
-      if (url !== undefined) finish(() => resolve(url));
-    };
-    const finish = (fn: () => void): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      // DETACH. This handler exists only to find the DevTools banner; leaving it attached would
-      // keep appending Chromium's lifetime stderr to a string nothing reads again.
-      child.stderr?.off("data", onStderr);
-      fn();
-    };
-    const timer = setTimeout(() => {
-      finish(() =>
-        reject(
-          new Error(
-            `browser did not report a DevTools endpoint within ${timeoutMs}ms; stderr: ${stderr.slice(0, 2000)}`,
-          ),
-        ),
-      );
-    }, timeoutMs);
-
-    child.stderr?.on("data", onStderr);
-    child.once("error", (e) => {
-      finish(() => reject(e));
-    });
-    child.once("exit", (code) => {
-      // A browser that exits before printing its endpoint AND writes nothing to stderr is almost
-      // always Chromium's singleton lock. `[computer_use] browser_profile_dir` is ONE directory
-      // shared by every session (spec § 9, so a login survives across them), so a second CONCURRENT
-      // session finds the profile held and exits immediately and silently — verified against a real
-      // Chrome: exit code 21, empty stderr. The bare code tells an operator nothing, so the likely
-      // cause is named. It stays a HINT rather than a claim: Chromium's exit codes are not stable
-      // across versions, and other failures reach here the same way.
-      const hint =
-        stderr.trim() === ""
-          ? " and wrote nothing to stderr — most often another computer-use session already holds" +
-            " the shared browser profile directory, and only one browser-lane session can run at a time"
-          : `; stderr: ${stderr.slice(0, 2000)}`;
-      finish(() =>
-        reject(
-          new Error(
-            `browser exited with code ${String(code)} before reporting a DevTools endpoint${hint}`,
-          ),
-        ),
-      );
-    });
-  });
-}
-
-function openSocket(
-  runtime: BrowserLaneRuntime,
-  url: string,
-  timeoutMs: number,
-): Promise<CdpSocket> {
-  return new Promise<CdpSocket>((resolve, reject) => {
-    const socket = runtime.connect(url);
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(`timed out connecting to the browser's CDP endpoint after ${timeoutMs}ms`));
-    }, timeoutMs);
-    socket.addEventListener("open", () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(socket);
-    });
-    socket.addEventListener("error", () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error("failed to connect to the browser's CDP endpoint"));
-    });
-  });
-}
 
 function stringResult(result: Record<string, unknown>): string | null {
   const inner = result["result"];
@@ -221,68 +68,8 @@ export async function openBrowserLane(
   runtime.ensureProfileDir(opts.launch.profileDir);
 
   const child = runtime.spawnBrowser(opts.executablePath, opts.launch.argv);
+  const browser = watchBrowserProcess(child);
   let conn: CdpConnection | undefined;
-  let childExited = false;
-  child.once("exit", () => {
-    childExited = true;
-  });
-
-  /**
-   * Wait for the browser process to ACTUALLY exit, bounded.
-   *
-   * `close()` used to return the moment `child.kill()` had been *called*, which made it mean "a
-   * signal was sent", not "the browser is gone". That is not a distinction without a difference:
-   * `[computer_use] browser_profile_dir` is ONE directory shared by every session, and Chromium
-   * holds a `SingletonLock` on it for as long as the process lives. So closing a session and
-   * immediately opening another raced the dying process for the lock, and the new session died at
-   * launch with `Failed to create …/SingletonLock: File exists (17)` — reported to the owner as
-   * `ERR_CU_LAUNCH_FAILED`, with nothing in the message connecting it to the session they had just
-   * closed.
-   *
-   * Found by the macOS CI leg, not locally: Windows happened to win the race every time, so a
-   * green Windows run said nothing about it. That is the whole reason the cross-platform legs run
-   * the same suite.
-   *
-   * Bounded and best-effort on purpose — `close()` is called from `bestEffortCloseLane` on every
-   * terminal path, including ones that are already unwinding from a different failure, so it must
-   * not hang or throw. If the browser has not gone after SIGTERM it is SIGKILLed; if it still has
-   * not gone, `close()` returns anyway rather than blocking the gate forever.
-   */
-  const waitForChildExit = (timeoutMs: number): Promise<void> =>
-    new Promise<void>((resolve) => {
-      if (childExited) {
-        resolve();
-        return;
-      }
-      const done = (): void => {
-        clearTimeout(timer);
-        child.off("exit", done);
-        resolve();
-      };
-      const timer = setTimeout(done, timeoutMs);
-      child.once("exit", done);
-    });
-
-  const killBrowser = (signal?: NodeJS.Signals): void => {
-    try {
-      child.kill(signal);
-    } catch {
-      // Already gone. Nothing to recover, and this runs on paths that are already unwinding.
-    }
-  };
-
-  /**
-   * Signal, wait, escalate, wait — then give up rather than hang. Mirrors `exec-run.ts`'s own
-   * SIGTERM-then-SIGKILL shape. The waits are what make `close()` mean "the profile lock is
-   * released", which is the property a subsequent session depends on.
-   */
-  const shutDownBrowser = async (): Promise<void> => {
-    killBrowser();
-    await waitForChildExit(BROWSER_SIGTERM_GRACE_MS);
-    if (childExited) return;
-    killBrowser("SIGKILL");
-    await waitForChildExit(BROWSER_SIGKILL_GRACE_MS);
-  };
 
   try {
     const wsUrl = await waitForDevToolsUrl(child, runtime.launchTimeoutMs);
@@ -330,68 +117,7 @@ export async function openBrowserLane(
     await conn.send("Browser.setDownloadBehavior", { behavior: "deny" });
 
     const activeConn = conn;
-
-    /**
-     * The driver-side `LedgerableContext`: CDP's `Fetch` domain in the shape Task 8's appender
-     * expects. `Fetch.requestPaused` → one `LedgerableRoute`; `continue()`/`abort()` →
-     * `Fetch.continueRequest`/`Fetch.failRequest`.
-     *
-     * `resourceType()` returns the RAW CDP string (`"Document"`, `"XHR"`, …), NOT a value
-     * pre-mapped into `CuResourceType`. That is deliberate: the guard belongs at the appender's
-     * boundary (`browser-egress.ts`, via `toCuResourceType`), where an unrecognised protocol value
-     * fails closed into the gated branch and the raw string is preserved for the ledger row. A
-     * driver that mapped first would hand the appender a value that always looked recognised.
-     */
-    const cdpContext: LedgerableContext = {
-      route: async (_pattern, handler) => {
-        activeConn.on((e: CdpEvent) => {
-          if (e.method !== "Fetch.requestPaused" || e.sessionId !== sessionId) return;
-          const requestId = e.params["requestId"];
-          const request = e.params["request"];
-          if (typeof requestId !== "string" || typeof request !== "object" || request === null) {
-            return;
-          }
-          const url = (request as Record<string, unknown>)["url"];
-          const resourceType = e.params["resourceType"];
-          const route: LedgerableRoute = {
-            request: () => ({
-              url: () => (typeof url === "string" ? url : ""),
-              resourceType: () => (typeof resourceType === "string" ? resourceType : "Other"),
-            }),
-            // `LedgerableRoute` requires a Promise, but nothing here is awaited: `sendAndForget`
-            // is fire-and-forget by design (see its doc) and cannot throw — it returns early on a
-            // closed transport and swallows a failed send — so a settled Promise is the whole
-            // contract, with no rejection for an `async` wrapper to have preserved.
-            continue: () => {
-              activeConn.sendAndForget("Fetch.continueRequest", { requestId }, sessionId);
-              return Promise.resolve();
-            },
-            abort: () => {
-              activeConn.sendAndForget(
-                "Fetch.failRequest",
-                { requestId, errorReason: "BlockedByClient" },
-                sessionId,
-              );
-              return Promise.resolve();
-            },
-          };
-          void handler(route).catch(() => {
-            // The ONLY way here is the appender throwing `EgressAppendFailedError` — its verdict
-            // logic cannot otherwise reject. Fail closed in both dimensions: this request never
-            // proceeds, AND the transport is torn down so no LATER request can proceed unrecorded
-            // either. `isAlive()` then reports false and the gate terminates the session on its
-            // next action rather than letting it run on with a ledger that cannot record it.
-            activeConn.sendAndForget(
-              "Fetch.failRequest",
-              { requestId, errorReason: "BlockedByClient" },
-              sessionId,
-            );
-            activeConn.close();
-          });
-        });
-        await activeConn.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
-      },
-    };
+    const cdpContext = cdpRequestContext(activeConn, sessionId);
 
     // THE `browser` EGRESS CLASS'S PRODUCTION CALLER (I29). Every request the lane makes is routed
     // through the ledgering decorator BEFORE it is allowed to proceed, and an append failure aborts
@@ -555,13 +281,13 @@ export async function openBrowserLane(
         return Uint8Array.from(Buffer.from(data, "base64"));
       },
 
-      isAlive: () => !childExited && activeConn.isOpen(),
+      isAlive: () => !browser.hasExited() && activeConn.isOpen(),
 
       close: async () => {
         activeConn.close();
         // AWAITED: `close()` resolving must mean the browser is gone and its profile
-        // `SingletonLock` released, not merely that a signal was sent. See `waitForChildExit`.
-        await shutDownBrowser();
+        // `SingletonLock` released, not merely that a signal was sent. See `browser/shutdown.ts`.
+        await browser.shutDown();
       },
     };
 
@@ -576,7 +302,7 @@ export async function openBrowserLane(
     // rejects, or the very next `openSession` — which an owner is likely to attempt immediately,
     // having just been told the browser failed to start — races the dying process and fails the
     // same way, with an error naming a lock rather than the original cause.
-    await shutDownBrowser();
+    await browser.shutDown();
     throw e;
   }
 }
