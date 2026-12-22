@@ -53,8 +53,6 @@ import {
   type IacChild,
   type IacChildSpawner,
   iacChildFromProcess,
-  STOP_GRACE_MS,
-  STOP_KILL_WAIT_MS,
   stopChildren,
 } from "./iac-runner/iac-child.ts";
 import { loadIacCloudEnv } from "./iac-runner/iac-cloud-env.ts";
@@ -391,7 +389,7 @@ export class IacRunner implements IacHost {
 
   /**
    * Gateway stop (the mesh's `disconnect`): refuse new work, ask every live child to finish
-   * (SIGTERM), give it {@link STOP_GRACE_MS} to write its state, kill it hard, wait for the process to
+   * (SIGTERM), give it `STOP_GRACE_MS` to write its state, kill it hard, wait for the process to
    * be gone, then free every run whose children are gone. A child that will not die keeps its run
    * (and its directories): nothing is freed under a process that may still be writing. Never rejects.
    */
@@ -400,11 +398,7 @@ export class IacRunner implements IacHost {
     const live = [...this.liveChildren];
     // Awaited only with a child to stop: with none, the runs are released before `stop` yields.
     if (live.length > 0) {
-      await stopChildren(
-        live,
-        this.deps.stopGraceMs ?? STOP_GRACE_MS,
-        this.deps.stopKillWaitMs ?? STOP_KILL_WAIT_MS,
-      );
+      await stopChildren(live, this.deps.stopGraceMs, this.deps.stopKillWaitMs);
     }
     for (const run of this.runs.values()) {
       run.released = true;

@@ -223,8 +223,8 @@ export interface LiveIacChild {
  */
 export async function stopChildren(
   live: readonly LiveIacChild[],
-  graceMs: number,
-  killWaitMs: number,
+  graceMs: number = STOP_GRACE_MS,
+  killWaitMs: number = STOP_KILL_WAIT_MS,
 ): Promise<void> {
   const wait = async (ms: number): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
