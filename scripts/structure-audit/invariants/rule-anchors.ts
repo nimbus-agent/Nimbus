@@ -63,7 +63,8 @@ export const RULE_ANCHORS: readonly string[] = [
   // graph-entity-flat-coowned. Anchored on a file the rule SCANS, not on relationship-graph.ts:
   // that file is the rule's own skip target (GRAPH_ENTITY_FLAT_DEFINITION_SITE), so its presence
   // in the scanned set proves nothing about whether the rule can see anything. ownership-pass.ts
-  // is one of the two converted co-owned writers and is scanned normally.
+  // (with ownership-pass/root-pass.ts, which makes its writes) is one of the two converted co-owned
+  // writers and is scanned normally.
   "packages/gateway/src/ownership/ownership-pass.ts",
   // D23 — anchored on the confined-spawn primitive's own home, a file the rule SCANS (it is on the
   // allow-list, so it is read and then permitted) rather than on some file the rule skips. Without
