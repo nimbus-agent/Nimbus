@@ -1,4 +1,5 @@
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { runParsedShare } from "./share-approval.ts";
 
 /**
  * Render the provenance attribution chip for a received/forwarded share (spec §9.3).
@@ -258,7 +259,8 @@ export async function runShare(args: string[]): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  await withGatewayIpc((c) => runShareCommand(c, cmd));
+  // create and forward answer their own approval in this terminal (share-approval.ts).
+  await runParsedShare(cmd);
 }
 
 interface ReplayStepShape {
