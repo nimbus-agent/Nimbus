@@ -14,8 +14,8 @@ import type { ClientKind } from "./server/client-kind.ts";
 
 /**
  * `honeytoken.*` (Phase 12 Wave 4, I69): plant, list and forget decoys, and read and end their alerts. Served only
- * to the owner's `cli` and `ui`, on a connection that completed the key-file proof (`SECRET_IPC_METHODS`, checked in
- * `server.ts` before any routing). No reply holds a decoy's value.
+ * to the owner's `cli` and `ui`, on a connection that completed the key-file proof (`needsProvenConnection`, checked
+ * in `server.ts` before any routing). No reply holds a decoy's value.
  */
 
 export class HoneytokenRpcError extends Error {

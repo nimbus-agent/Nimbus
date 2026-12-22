@@ -2629,8 +2629,8 @@ The steering covers `gh pr merge`, `glab mr merge`, `terraform apply`, `kubectl 
 `kubectl rollout restart` and `aws lambda invoke` (each pointed at the matching `propose_action` type; scale and
 rollout restart for deployments only, since the door acts on nothing else) and tells
 the agent never to run `nimbus approvals`, `nimbus connector writes`, `nimbus captures`, `nimbus guard allow`,
-`nimbus guard reveal`, `nimbus guard show`, `nimbus guard uninstall`, `nimbus search`, `nimbus ask`, `nimbus query`,
-`nimbus people` or `nimbus data export` (and that every `nimbus` command prints your unmasked data, so it reads only
+`nimbus guard reveal`, `nimbus guard show`, `nimbus guard uninstall`, `nimbus honeytoken`, `nimbus search`, `nimbus ask`,
+`nimbus query`, `nimbus people` or `nimbus data export` (and that every `nimbus` command prints your unmasked data, so it reads only
 through the Nimbus MCP tools). The Claude Code hook (`nimbus agent hook claude-code`, run by Claude Code, not by you)
 denies those commands with the reason and makes no
 decision about anything else; it fails open when it cannot read its input, and it does not treat a separator inside
@@ -3194,6 +3194,27 @@ A mail send or draft that goes through Nimbus (Gmail, Outlook, Fastmail, IMAP, P
 A reply to a customer that quotes only their own records is an ordinary approval, and a plain recipient address alone never asks. A recipient Nimbus cannot read as an address is treated as not in any record, and a customer's address inside such a field, such as in a quoted name, asks too. While the fingerprints are out of date, or if the check fails, every such mail asks for the typed text and says it was not checked. The audit row records `guard_matches`: the count, or `unchecked`. Other mail is approved as before.
 
 Not checked: sending an existing Gmail draft (Nimbus sees only its id; the draft was checked if Nimbus created it), attachments, paraphrased text, and mail sent outside Nimbus. A record that holds two customers' addresses may go to either without the typed text.
+
+### `nimbus honeytoken`
+
+```bash
+nimbus honeytoken plant                       # a fake GitHub token and AWS key pair in ./.env.local
+nimbus honeytoken plant --file <path> --kind github|aws|both
+nimbus honeytoken list [--json]               # what is planted, where, and when it was last seen
+nimbus honeytoken alerts [--all] [--json]     # where one was seen; --all includes acknowledged alerts
+nimbus honeytoken ack <alert-id>              # end an alert (asks you; needs a terminal)
+nimbus honeytoken remove <id>                 # forget one and take its lines out of the file
+```
+
+A honeytoken is a fake credential that nothing legitimate uses, so one that turns up anywhere means something read the file it was planted in. The lines are named `GITHUB_TOKEN_BACKUP`, `AWS_ACCESS_KEY_ID_BACKUP` and `AWS_SECRET_ACCESS_KEY_BACKUP`, so tools that load the file do not pick them up as your real credentials. The gateway makes the values and writes them; no command prints one, and the index holds only a keyed hash.
+
+Planting is refused in a git repository unless git ignores the file, through a symbolic link, in a file over 1 MB, or where the file already sets one of the names. A new file is readable by you alone.
+
+Nimbus refuses, with the value left out of every record, any of these that contain a planted value: an action, code to run, a computer-use step, a generated tool's request, a request to the gateway or its HTTP API, a prompt or text for a remote model, a program's environment, and a commit checked by the [guard's hook](#nimbus-guard) (`nimbus guard allow` does not cover it). It takes the value out of log lines and out of what it sends to agents, and out of items synced from a cloud service before they are stored. Each sighting except the ones only taken out of an answer writes a `honeytoken.hit` audit row and an alert, with at most one desktop notification per planted credential in ten minutes. Open alerts come first in `nimbus status` and the morning briefing, and `nimbus doctor` warns, until you acknowledge them. If you do not know what used it, run [`nimbus panic`](#nimbus-panic).
+
+**What it does not see:** anything that does not pass through Nimbus. A credential that is copied and used elsewhere is not seen, unless it later shows up in something Nimbus indexes. A value that was split, or encoded in another way than percent-encoding or JSON escapes, is not recognised. The arguments and input of a program Nimbus starts are checked only where the list above covers them. Text that a connector's depth setting leaves out of the index is not searched.
+
+If the Vault loses the key the hashes were made with, detection is off: `nimbus status` and `nimbus doctor` say so, and planting is refused until the old ones are removed.
 
 ### `nimbus panic`
 

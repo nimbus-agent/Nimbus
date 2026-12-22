@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { processListeners } from "../locality/listener-registry.ts";
 import { startReadOnlyHttpServer } from "./http-server.ts";
 import { setupHttpServerTests } from "./testing/http-server.test-helpers.ts";
@@ -39,6 +40,20 @@ describe("startReadOnlyHttpServer — lifecycle and dispatcher arms", () => {
       headers: { host: `localhost:${handle.port}` },
     });
     expect(loopback.status).toBe(200);
+  });
+
+  it("refuses a request that holds a planted decoy, before routing (I69)", async () => {
+    const decoy = plantForTest();
+    try {
+      handle = startReadOnlyHttpServer(dbPath, 0);
+      const at = (path: string) => fetch(`http://127.0.0.1:${String(handle?.port)}${path}`);
+      const refused = await at(`/v1/items?q=${decoy.github}`);
+      expect([refused.status, await refused.json()]).toEqual([400, { error: "bad_request" }]);
+      expect(decoy.sightings()).toMatchObject([{ place: "http", detail: "GET /v1/items" }]);
+      expect((await at("/v1/health")).status).toBe(200);
+    } finally {
+      unplantForTest();
+    }
   });
 
   it("binds an OS-assigned port when port = 0", () => {

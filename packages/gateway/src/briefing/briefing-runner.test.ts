@@ -91,6 +91,21 @@ describe("runBriefing", () => {
     expect(toasts[0]?.title).toBe("Nimbus briefing");
   });
 
+  test("open honeytoken alerts are said before everything else (I69)", async () => {
+    const markdown = async (open: number): Promise<string> => {
+      const r = await runBriefing(deps({ openHoneytokenAlerts: () => open }), {
+        firedBy: "manual",
+        toast: false,
+      });
+      return store.get(r?.id ?? "")?.markdown ?? "";
+    };
+    expect((await markdown(0)).startsWith("# Morning briefing")).toBe(true);
+    expect((await markdown(1)).startsWith("**1 honeytoken alert:** a planted credential")).toBe(
+      true,
+    );
+    expect(await markdown(2)).toContain("**2 honeytoken alerts:**");
+  });
+
   test("a slot already taken inserts nothing, emits nothing and shows nothing", async () => {
     store.insertRun({
       firedAt: 1,

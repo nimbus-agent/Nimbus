@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { runStatus, runStatusImpl } from "./testing/status.test-helpers.ts";
 
 const out = captureOutput();
@@ -31,6 +32,23 @@ describe("runStatusImpl", () => {
     expect(out.stdout).toContain("Version: 1.2.3");
     expect(out.stdout).toContain("Uptime:  60s");
     expect(out.stdout).toContain(`Socket:  ${FAKE_SOCKET_PATH}`);
+  });
+
+  it("says an open honeytoken alert before everything else (I69)", async () => {
+    const client = {
+      call: async (method: string) =>
+        method === "honeytoken.status"
+          ? { detection: "on", planted: 1, openAlerts: 1 }
+          : { version: "1.2.3", uptime: 60_000 },
+    } as unknown as IPCClient;
+    await runStatusImpl(
+      client,
+      { pid: 1, socketPath: FAKE_SOCKET_PATH },
+      { wantDrift: false, verbose: false },
+    );
+    expect(out.stdout.split("\n")[0]).toStartWith(
+      "HONEYTOKEN ALERT: a planted credential was used",
+    );
   });
 
   it("prints agent limits when present", async () => {

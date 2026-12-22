@@ -103,6 +103,7 @@ describe("runDoctor — the order of the checks", () => {
     expect(mock.methods).toEqual([
       "gateway.ping",
       "config.validate",
+      "honeytoken.status",
       "diag.snapshot",
       "index.health",
       "oncall.pushedList",

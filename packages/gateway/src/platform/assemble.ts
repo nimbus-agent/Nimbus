@@ -323,8 +323,7 @@ export async function assemblePlatformServices(
   // A skipped pack is never fatal; it is reported here, in `diag.snapshot` and `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
   const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
-  // Before `reapAppContainersAtBoot` below, on purpose: on Windows this probes the helper with a throwaway
-  // AppContainer profile, and that reaper cleans it up on this same boot if the probe could not.
+  // Before `reapAppContainersAtBoot`: on Windows this makes a throwaway AppContainer profile that the reaper may have to clean.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);

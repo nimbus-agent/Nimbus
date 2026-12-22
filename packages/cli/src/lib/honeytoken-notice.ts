@@ -1,5 +1,4 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import { declareCliClientKind } from "./declare-client-kind.ts";
 
 /** What `nimbus status` and `nimbus doctor` say about planted decoys (I69). */
 export interface HoneytokenNotice {
@@ -13,7 +12,6 @@ export async function readHoneytokenNotice(
   client: Pick<IPCClient, "call">,
 ): Promise<HoneytokenNotice | null> {
   try {
-    await declareCliClientKind(client);
     const r: unknown = await client.call("honeytoken.status", {});
     if (typeof r !== "object" || r === null) return null;
     const { detection, planted, openAlerts } = r as Record<string, unknown>;

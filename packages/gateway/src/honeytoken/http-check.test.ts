@@ -8,7 +8,6 @@ import {
 } from "./testing/planted.test-helpers.ts";
 
 const URL_BASE = "http://127.0.0.1:1";
-const isText = (t: string | null): boolean => t?.startsWith("application/json") ?? false;
 
 let decoy: PlantedForTest;
 beforeEach(() => {
@@ -66,14 +65,14 @@ describe("a request", () => {
 
 test("an answer: a text body is redacted, another type and an empty one are passed on", async () => {
   const json = Response.json({ a: decoy.github }, { status: 201, headers: { "x-a": "b" } });
-  const out = await redactHttpResponse(json, isText);
+  const out = await redactHttpResponse(json);
   expect([out.status, out.headers.get("x-a"), await out.json()]).toEqual([
     201,
     "b",
     { a: "<honeytoken>" },
   ]);
   const image = new Response(decoy.github, { headers: { "content-type": "image/png" } });
-  expect(await redactHttpResponse(image, isText)).toBe(image);
+  expect(await redactHttpResponse(image)).toBe(image);
   const empty = new Response(null, { status: 204 });
-  expect(await redactHttpResponse(empty, isText)).toBe(empty);
+  expect(await redactHttpResponse(empty)).toBe(empty);
 });

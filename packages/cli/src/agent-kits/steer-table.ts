@@ -17,7 +17,7 @@
 import { AGENT_DOOR_BOUNDS } from "../lib/agent-door-bounds.ts";
 
 /** Bumped whenever a row is added, removed or retargeted: installed kits then read as drifted. */
-export const STEER_TABLE_VERSION = 3;
+export const STEER_TABLE_VERSION = 4;
 
 export interface SteerRow {
   /** The command's leading words, exactly. */
@@ -66,7 +66,8 @@ export const STEER_ROWS: readonly SteerRow[] = [
  * and `guard uninstall`, which would remove the commit hook: ruling R8) and the read commands that
  * return the owner's unmasked data (`guard show` names the record behind a blocked commit): a
  * shell `nimbus` talks to the gateway as `cli`, so
- * its results carry no stand-ins. A deny here reduces accident, not malice: an agent with a raw
+ * its results carry no stand-ins. Version 4 added `nimbus honeytoken` (I69), which lists the planted
+ * decoys and can remove them. A deny here reduces accident, not malice: an agent with a raw
  * shell can still run `git commit --no-verify` or delete the hook.
  */
 export const OWNER_COMMANDS: readonly (readonly string[])[] = [
@@ -77,6 +78,7 @@ export const OWNER_COMMANDS: readonly (readonly string[])[] = [
   ["nimbus", "guard", "reveal"],
   ["nimbus", "guard", "show"],
   ["nimbus", "guard", "uninstall"],
+  ["nimbus", "honeytoken"],
   ["nimbus", "search"],
   ["nimbus", "ask"],
   ["nimbus", "query"],

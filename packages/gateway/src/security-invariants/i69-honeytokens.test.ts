@@ -75,10 +75,12 @@ const egress = (): { destination: string; result_status: string }[] =>
     )
     .all();
 
-test("static D55 holds over the real tree", async () => {
-  const files: { relPath: string; contents: string }[] = [];
-  for await (const f of iterateSourceFiles()) files.push(f);
-  expect(checkHoneytokenSites(files)).toEqual([]);
+describe("I69 - every site looks for a planted decoy", () => {
+  test("static D55 holds over the real tree", async () => {
+    const files: { relPath: string; contents: string }[] = [];
+    for await (const f of iterateSourceFiles()) files.push(f);
+    expect(checkHoneytokenSites(files)).toEqual([]);
+  }, 30_000);
 });
 
 describe("the executor", () => {

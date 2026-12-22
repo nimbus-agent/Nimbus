@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { dbRun } from "../db/write.ts";
 import { noteGuardMetaWrite } from "../guard/guard-meta-generation.ts";
+import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import {
   GUARD_STAGED_MAX_BYTES,
   GUARD_STAGED_MAX_LINES,
@@ -40,6 +41,36 @@ async function check(added: unknown, d = commitDeps(db, "declined")): Promise<un
 }
 
 const clean = { allowed: true, matches: [], total: 0, truncated: false };
+
+describe("a planted decoy (I69)", () => {
+  afterEach(() => unplantForTest());
+
+  test("names its lines, not its value, and no allowance lets the commit through", async () => {
+    const decoy = plantForTest();
+    const d = commitDeps(db, "approved");
+    const send = (added: unknown, checkId?: string) =>
+      callCommit("guard.checkStaged", { repoGitDir: REPO, added, checkId }, d) as Promise<{
+        checkId: string;
+      }>;
+    const first = await send([
+      { file: "a.env", line: 1, text: "PORT=1" },
+      { file: "a.env", line: 2, text: `KEY=${decoy.github}` },
+    ]);
+    expect(first).toMatchObject({
+      allowed: false,
+      blocked: "honeytoken",
+      honeytokens: [{ file: "a.env", line: 2 }],
+    });
+    expect(JSON.stringify(first)).not.toContain(decoy.github);
+    // A later clean chunk of the same commit does not clear it.
+    await send([{ file: "b.ts", line: 1, text: "const x = 1;" }], first.checkId);
+    expect(
+      await callCommit("guard.consumeAllow", { repoGitDir: REPO, checkId: first.checkId }, d),
+    ).toEqual({ allowed: false, blocked: "honeytoken" });
+    expect(callCommit("guard.allowCommit", { repoGitDir: REPO }, d)).rejects.toThrow();
+    expect(decoy.sightings()).toMatchObject([{ place: "commit" }]);
+  });
+});
 
 describe("guard.checkStaged", () => {
   test("an added line with the customer's email is one email match, by file and line, never the value", async () => {

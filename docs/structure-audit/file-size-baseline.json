@@ -8,7 +8,7 @@
     "packages/cli/src/mcp/capture-tools.test.ts": 572,
     "packages/gateway/src/agents/_lib/briefing-build.test.ts": 639,
     "packages/gateway/src/agents/standup.test.ts": 608,
-    "packages/gateway/src/computer-use/cu-gate.ts": 938,
+    "packages/gateway/src/computer-use/cu-gate.ts": 937,
     "packages/gateway/src/connectors/connector-writes/agent-door-runtime.test.ts": 1323,
     "packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts": 960,
     "packages/gateway/src/connectors/connector-writes/agent-door-runtime.user-mcp.test.ts": 947,

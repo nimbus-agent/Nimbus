@@ -16,7 +16,7 @@ import {
 } from "../honeytoken/testing/planted.test-helpers.ts";
 import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 import { proofKeyFileName } from "../ipc/proof/ipc-proof-crypto.ts";
-import { SECRET_IPC_METHODS } from "../ipc/proof/secret-ipc-methods.ts";
+import { needsProvenConnection } from "../ipc/proof/secret-ipc-methods.ts";
 import { createIpcServer } from "../ipc/server/server.ts";
 import { declared, rpc } from "../ipc/testing/guard-masking.test-helpers.ts";
 import { proveConnection } from "../ipc/testing/prove-connection.test-helpers.ts";
@@ -95,13 +95,15 @@ describe("an answer that would hold a decoy", () => {
   });
 });
 
-test("honeytoken.* needs the proof, is refused over LAN, and ending an alert is the owner's alone", async () => {
-  const client = await declared(path, "cli");
-  for (const method of METHODS) {
-    expect(SECRET_IPC_METHODS.has(method)).toBe(true);
-    expect((await rpc(client, method, {}))["error"]).toBeDefined();
-    expect(() => checkLanMethodAllowed(method, { peerId: "p", writeAllowed: true })).toThrow();
-  }
-  expect(HITL_REQUIRED.has("honeytoken.acknowledge")).toBe(true);
-  expect(isOwnerOnlyActionType("honeytoken.acknowledge")).toBe(true);
+describe("I69 - at the socket", () => {
+  test("honeytoken.* needs the proof, is refused over LAN, and ending an alert is the owner's alone", async () => {
+    const client = await declared(path, "cli");
+    for (const method of METHODS) {
+      expect(needsProvenConnection(method)).toBe(true);
+      expect((await rpc(client, method, {}))["error"]).toBeDefined();
+      expect(() => checkLanMethodAllowed(method, { peerId: "p", writeAllowed: true })).toThrow();
+    }
+    expect(HITL_REQUIRED.has("honeytoken.acknowledge")).toBe(true);
+    expect(isOwnerOnlyActionType("honeytoken.acknowledge")).toBe(true);
+  });
 });

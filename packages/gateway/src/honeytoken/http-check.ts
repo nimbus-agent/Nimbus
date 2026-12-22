@@ -1,3 +1,4 @@
+import { isMaskedContentType } from "../guard/mask-boundaries.ts";
 import { honeytokensActive, redactHoneytokens } from "./match.ts";
 import { caughtHoneytoken } from "./report.ts";
 
@@ -51,13 +52,10 @@ export async function checkHttpRequest(req: Request): Promise<Request | Response
   });
 }
 
-/** `res` with every decoy in a text body replaced. `isText` says whether the content type is read as text. */
-export async function redactHttpResponse(
-  res: Response,
-  isText: (contentType: string | null) => boolean,
-): Promise<Response> {
-  if (!honeytokensActive() || res.body === null || !isText(res.headers.get("content-type")))
-    return res;
+/** `res` with every decoy in a text body replaced. */
+export async function redactHttpResponse(res: Response): Promise<Response> {
+  if (!honeytokensActive() || res.body === null) return res;
+  if (isMaskedContentType(res.headers.get("content-type")) === undefined) return res;
   const headers = new Headers(res.headers);
   headers.delete("content-length");
   return new Response(redactHoneytokens(await res.text()), {
@@ -65,4 +63,13 @@ export async function redactHttpResponse(
     statusText: res.statusText,
     headers,
   });
+}
+
+/** Runs `handle` on a request that holds no decoy, and takes any decoy out of its answer. */
+export async function withoutHoneytokenRequests(
+  req: Request,
+  handle: (checked: Request) => Promise<Response>,
+): Promise<Response> {
+  const checked = await checkHttpRequest(req);
+  return checked instanceof Response ? checked : redactHttpResponse(await handle(checked));
 }

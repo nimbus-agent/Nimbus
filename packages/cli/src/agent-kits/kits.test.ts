@@ -166,6 +166,7 @@ describe("claude-code", () => {
           "Bash(nimbus guard reveal *)",
           "Bash(nimbus guard show *)",
           "Bash(nimbus guard uninstall *)",
+          "Bash(nimbus honeytoken *)",
           "Bash(nimbus search *)",
           "Bash(nimbus ask *)",
           "Bash(nimbus query *)",

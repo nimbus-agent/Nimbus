@@ -73,8 +73,11 @@ describe("I67 - customer identifiers leave only to the owner's connections", () 
       src,
       /function outboundFor\(clientId: string, msg: JsonRpcOutbound\)[^{]*\{/,
     );
-    expect(outbound).toContain("if (isOwnerReadKind(clientKinds.get(clientId))) return msg;");
-    expect(outbound).toContain("maskOutbound(db, msg)");
+    // I69 comes first, for every connection that is not the owner's own proven one.
+    expect(outbound).toContain("const kind = clientKinds.get(clientId);");
+    expect(outbound).toContain("const shown = isOwner ? msg : redactHoneytokensIn(msg);");
+    expect(outbound).toContain("if (isOwnerReadKind(kind)) return shown;");
+    expect(outbound).toContain("maskOutbound(db, shown)");
     // Never an inline kind comparison.
     expect(outbound).not.toMatch(/"(cli|ui|editor|mcp|unknown)"/);
   });
@@ -89,7 +92,7 @@ describe("I67 - customer identifiers leave only to the owner's connections", () 
     expect(src.match(/Bun\.serve\(/g)).toHaveLength(1);
     const fetch = bodyOf(src, /\n {4}async fetch\(req: Request\): Promise<Response> \{/);
     expect(fetch.replace(/\s+/g, " ").trim()).toBe(
-      "{ return rejectNonLoopbackHost(req) ?? maskedHttpFetch(db, req, fetchUnmasked); }",
+      "{ return rejectNonLoopbackHost(req) ?? withoutHoneytokenRequests(req, (checked) => maskedHttpFetch(db, checked, fetchUnmasked)); }",
     );
     // The unmasked handler is defined once and handed only to maskedHttpFetch.
     expect(src.match(/\bfetchUnmasked\b/g)).toHaveLength(2);

@@ -6,7 +6,7 @@ import { maskOutbound } from "../../guard/mask-boundaries.ts";
 import { redactHoneytokensIn } from "../../honeytoken/match.ts";
 import { caughtHoneytoken } from "../../honeytoken/report.ts";
 import type { Updater } from "../../updater/updater.ts";
-import { isOwnerReadKind } from "../_lib/owner-kinds.ts";
+import { isOwnerReadKind, isOwnerWriteKind } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
@@ -29,7 +29,7 @@ import {
   defaultProofKeyPublisher,
   stderrProofLog,
 } from "../proof/ipc-proof-server.ts";
-import { SECRET_IPC_METHODS } from "../proof/secret-ipc-methods.ts";
+import { needsProvenConnection } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
@@ -189,14 +189,14 @@ export function createIpcServer(
    * (`unknown`) is masked, and one that declares `cli`/`ui`/`editor` is served as is from then on. With no
    * local index there are no fingerprints, and boot sets the guard context only from the index.
    */
-  function outboundFor(clientId: string, raw: JsonRpcOutbound): JsonRpcOutbound {
+  function outboundFor(clientId: string, msg: JsonRpcOutbound): JsonRpcOutbound {
     const kind = clientKinds.get(clientId);
     // I69: only the owner's own proven client may be shown a planted decoy (a local file they indexed).
-    const isOwner = (kind === "cli" || kind === "ui") && proof.isProven(clientId);
-    const msg = isOwner ? raw : redactHoneytokensIn(raw);
-    if (isOwnerReadKind(kind)) return msg;
+    const isOwner = isOwnerWriteKind(kind) && proof.isProven(clientId);
+    const shown = isOwner ? msg : redactHoneytokensIn(msg);
+    if (isOwnerReadKind(kind)) return shown;
     const db = options.localIndex?.rawDb;
-    return db === undefined ? msg : maskOutbound(db, msg);
+    return db === undefined ? shown : maskOutbound(db, shown);
   }
 
   function attachSession(write: SessionWrite): ClientSession {
@@ -288,7 +288,7 @@ export function createIpcServer(
 
     // I62: a secret-carrying method runs only on a connection that completed the key-file proof.
     // Before any routing, so no dispatcher below can be reached unproven.
-    if (SECRET_IPC_METHODS.has(method) && !proof.isProven(clientId)) {
+    if (needsProvenConnection(method) && !proof.isProven(clientId)) {
       throw channelUnproven();
     }
 
