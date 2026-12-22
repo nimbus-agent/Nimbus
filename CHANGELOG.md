@@ -2,6 +2,30 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.14.0](https://github.com/nimbus-agent/Nimbus/compare/v12.13.0...v12.14.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** the Kubecost budgets, with three writes behind your approval (connectors 0.32.0) ([#2498](https://github.com/nimbus-agent/Nimbus/issues/2498)) ([56a006d](https://github.com/nimbus-agent/Nimbus/commit/56a006dcd35a42004783ddd245814b276c4075ac))
+* **connectors:** the Vantage budgets, with three writes behind your approval (connectors 0.31.0) ([#2486](https://github.com/nimbus-agent/Nimbus/issues/2486)) ([765dc4d](https://github.com/nimbus-agent/Nimbus/commit/765dc4d1d5ef7aa83ecb4495a1f5475f3d5872a5))
+* **demo:** give incident debt something to list on the demo ([#2500](https://github.com/nimbus-agent/Nimbus/issues/2500)) ([5ef97b4](https://github.com/nimbus-agent/Nimbus/commit/5ef97b41cc3344c16785564c59b5cbcf14a8bbad))
+* **gateway:** a secret scan that acknowledges, can be cancelled and scoped ([#2495](https://github.com/nimbus-agent/Nimbus/issues/2495)) ([5358f3d](https://github.com/nimbus-agent/Nimbus/commit/5358f3da1a1e25f651f83908d8f152eece41a6c0))
+* **gateway:** approvals.changed, so a reader need not poll the queue ([#2490](https://github.com/nimbus-agent/Nimbus/issues/2490)) ([12f95c0](https://github.com/nimbus-agent/Nimbus/commit/12f95c0e6d724e88f229bc12eaf0917a4736ff37))
+* **gateway:** pre-review a local branch before its pull request is indexed ([#2494](https://github.com/nimbus-agent/Nimbus/issues/2494)) ([71668b6](https://github.com/nimbus-agent/Nimbus/commit/71668b6ee5ab4397f3b49b8876680fe7b615ecb5))
+* **gateway:** tour.plan takes a root, and quotes plain Windows paths ([#2485](https://github.com/nimbus-agent/Nimbus/issues/2485)) ([ae4c366](https://github.com/nimbus-agent/Nimbus/commit/ae4c36629f4987c12088d590d84206f23d633723))
+
+
+### Bug Fixes
+
+* **gateway:** name the [user] key as it is read, and let negotiate use it ([#2484](https://github.com/nimbus-agent/Nimbus/issues/2484)) ([81b66e0](https://github.com/nimbus-agent/Nimbus/commit/81b66e045de1aa7ccf0affe7aa09088cada91632))
+* **gateway:** the secret scan's results reach only the connection that asked ([#2491](https://github.com/nimbus-agent/Nimbus/issues/2491)) ([c7581cb](https://github.com/nimbus-agent/Nimbus/commit/c7581cb71c1ebc00d4f3e4087114be984f8d5d1d))
+
+
+### Performance Improvements
+
+* **gateway:** index item(author_id) (schema V120) ([#2488](https://github.com/nimbus-agent/Nimbus/issues/2488)) ([89bcb9a](https://github.com/nimbus-agent/Nimbus/commit/89bcb9a41516eb57245976068758b51f12b2cabf))
+
 ## [12.13.0](https://github.com/nimbus-agent/Nimbus/compare/v12.12.0...v12.13.0) (2026-12-22)
 
 
