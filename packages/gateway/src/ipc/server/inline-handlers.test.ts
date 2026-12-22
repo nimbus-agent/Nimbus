@@ -257,7 +257,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     const r = (await dispatchAgentInvoke(ctx, session, "client-1", {
       input: "hi",
@@ -270,7 +270,6 @@ describe("dispatchAgentInvoke", () => {
     expect(captured?.["sessionId"]).toBe("s1");
     expect(captured?.["agent"]).toBe("devops");
     expect(captured?.["stream"]).toBe(true);
-
     const sendChunk = captured?.["sendChunk"] as (text: string) => void;
     sendChunk("chunk-1");
     expect(notifications).toHaveLength(1);
@@ -309,7 +308,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     await dispatchAgentInvoke(ctx, session, "client-1", {
       input: "hi",
@@ -332,7 +331,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     await dispatchAgentInvoke(ctx, session, "client-1", { input: "hi", stream: true });
     const sendChunk = captured?.["sendChunk"] as (t: string) => void;
@@ -350,7 +349,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     await dispatchAgentInvoke(ctx, session, "client-1", {
       input: "hi",
@@ -448,6 +447,7 @@ describe("dispatchWorkflowRunRpc", () => {
         captured = c as WorkflowRunContext;
         return { runId: "r1", status: "done", dryRun: false, stepResults: [] };
       },
+      clientKind: "cli", // the owner's tokens pass as they come (a non-owner's are held, I67 F-1)
     });
     const { session, notifications } = makeSession();
     await dispatchWorkflowRunRpc(ctx, "client-1", session, {
