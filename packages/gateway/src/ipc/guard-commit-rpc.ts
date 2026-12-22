@@ -14,6 +14,7 @@ import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import { blocksOf, type GuardStagedLine, lineAt } from "./guard-commit-lines.ts";
 import {
+  evictOverLimit,
   GUARD_CHECK_TTL_MS,
   type GuardCommitState,
   type GuardMatchSet,
@@ -116,9 +117,16 @@ export type GuardCheckStagedResult =
       blocked: "rebuilding";
     };
 
+/** The most records one allowance may cover: more than the owner can read is not an approval (ruling R6). */
+export const GUARD_ALLOW_MAX_RECORDS = 200;
+export const GUARD_ALLOW_TOO_MANY = "too many records to review; split the commit";
+
 export type GuardAllowCommitResult =
   | { approved: true; expiresAt: number; recordCount: number }
-  | { approved: false; reason: Exclude<GuardApprovalOutcome, "approved"> };
+  | {
+      approved: false;
+      reason: Exclude<GuardApprovalOutcome, "approved"> | typeof GUARD_ALLOW_TOO_MANY;
+    };
 
 export interface GuardShowResult {
   service: string;
@@ -263,10 +271,10 @@ function pendingFor(deps: GuardCommitDeps, checkId: string, repoKey: string): Gu
 
 /** A new check of `repoKey` under a fresh random id; expired checks are forgotten first. */
 function startCheck(deps: GuardCommitDeps, repoKey: string): string {
-  const now = deps.now();
-  sweepExpiredChecks(deps.state, now);
   const checkId = randomUUID();
-  deps.state.pending.set(checkId, { repoKey, startedAt: now, keys: new Set(), records: new Map() });
+  const check = { repoKey, startedAt: deps.now(), keys: new Set<string>(), records: new Map() };
+  deps.state.pending.set(checkId, check);
+  evictOverLimit(deps.state, repoKey);
   return checkId;
 }
 
@@ -388,6 +396,10 @@ async function allowCommit(
       "ERR_GUARD_NOTHING_TO_ALLOW: no commit of this repository has been blocked since the gateway started; run git commit first",
     );
   }
+  // Refused before anyone is asked: the owner could not review the list (ruling R6).
+  if (set.records.size > GUARD_ALLOW_MAX_RECORDS) {
+    return { approved: false, reason: GUARD_ALLOW_TOO_MANY };
+  }
   const records = [...set.records].map(([itemId, service]) => `${itemId} (${service})`).sort();
   const outcome = await deps.approve({
     repository: repo.dir,
@@ -442,6 +454,7 @@ export async function dispatchGuardCommitRpc(
   if (deps === undefined) {
     throw new GuardRpcError(-32000, "ERR_GUARD_UNAVAILABLE: this gateway has no local index");
   }
+  sweepExpiredChecks(deps.state, deps.now()); // ruling R7: on every call
   if (method === "guard.checkStaged") return { kind: "hit", value: checkStaged(params, deps) };
   if (method === "guard.consumeAllow") return { kind: "hit", value: consumeAllow(params, deps) };
   if (method === "guard.allowCommit") {

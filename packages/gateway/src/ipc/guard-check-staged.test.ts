@@ -10,7 +10,7 @@ import {
   guardRepoKey,
   normalizeRepoGitDir,
 } from "./guard-commit-rpc.ts";
-import { GUARD_CHECK_TTL_MS } from "./guard-commit-state.ts";
+import { GUARD_CHECK_TTL_MS, GUARD_MAX_PENDING_PER_REPO } from "./guard-commit-state.ts";
 import {
   builtIndex,
   CUSTOMER_EMAIL,
@@ -199,6 +199,30 @@ describe("ruling R4: one check, one gateway-minted id", () => {
     expect(await chunk(a.checkId, later(GUARD_CHECK_TTL_MS - 1))).toMatchObject({ allowed: true });
     const e = await commitFailure(chunk(a.checkId, later(GUARD_CHECK_TTL_MS)));
     expect(e.message).toStartWith("ERR_GUARD_UNKNOWN_CHECK");
+  });
+
+  test("ruling R7: a 17th check of one repo forgets the oldest, whose id then fails closed", async () => {
+    expect(GUARD_MAX_PENDING_PER_REPO).toBe(16);
+    const ids: string[] = [];
+    for (let i = 0; i < 17; i++)
+      ids.push(((await chunk(undefined)) as { checkId: string }).checkId);
+    expect(commitState.pending.size).toBe(16);
+    const e = await commitFailure(chunk(ids[0]));
+    expect(e.message).toStartWith("ERR_GUARD_UNKNOWN_CHECK");
+    expect(await chunk(ids[1])).toMatchObject({ allowed: true });
+    // Another repository's checks are not counted against this one.
+    const other = REPO.replace("shop", "other");
+    const d = commitDeps(db, "declined");
+    await callCommit("guard.checkStaged", { repoGitDir: other, added: line }, d);
+    expect(await chunk(ids[1])).toMatchObject({ allowed: true });
+  });
+
+  test("ruling R7: every commit RPC sweeps expired checks, guard.show included", async () => {
+    await chunk(undefined);
+    expect(commitState.pending.size).toBe(1);
+    const later = commitDeps(db, "declined", [], { now: () => NOW + GUARD_CHECK_TTL_MS });
+    await callCommit("guard.show", { itemId: "zendesk:1" }, later);
+    expect(commitState.pending.size).toBe(0);
   });
 
   test("starting a check forgets the expired ones", async () => {

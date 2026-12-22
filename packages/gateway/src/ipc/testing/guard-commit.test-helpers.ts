@@ -1,5 +1,5 @@
 /**
- * Shared by `ipc/guard-check-staged.test.ts`, `ipc/guard-check-staged.allow.test.ts` and
+ * Shared by `ipc/guard-check-staged.test.ts`, `ipc/guard-check-staged.allow.test.ts`, `ipc/guard-check-staged.gate.test.ts` and
  * `security-invariants/i67-allow-human-only.test.ts`: an index whose guard fingerprints hold one customer
  * ticket (an email and a 12-word passage), built and current, and a direct caller of the commit-check RPCs.
  */
@@ -87,4 +87,24 @@ export function allowRows(db: Database): { repo_key: string; expires_at: number 
     repo_key: string;
     expires_at: number;
   }[];
+}
+
+/** Added lines holding the first customer's email, the second customer's, and nothing. */
+export const JANE = [{ file: "f.ts", line: 1, text: `"${CUSTOMER_EMAIL}"` }];
+export const BOB = [{ file: "g.ts", line: 4, text: '"bob@other-cust.com"' }];
+export const CLEAN = [{ file: "f.ts", line: 1, text: "nothing here" }];
+
+/**
+ * `builtIndex` plus a second customer record (`zendesk:2`, `bob@other-cust.com`), so a commit can carry a record
+ * the owner did not approve.
+ */
+export async function builtIndexWithTwoCustomers(): Promise<Database> {
+  const db = await builtIndex();
+  dbRun(
+    db,
+    "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('zendesk:2', 'zendesk', 'ticket', '2', 'Other', 'x', ?, 1, 1)",
+    [JSON.stringify({ requester_email: "bob@other-cust.com" })],
+  );
+  await rebuildGuardFingerprints(db, COMMIT_CTX, { liveContext: () => COMMIT_CTX, fresh: true });
+  return db;
 }
