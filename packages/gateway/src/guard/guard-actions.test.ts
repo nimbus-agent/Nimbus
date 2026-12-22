@@ -78,10 +78,14 @@ function auditRows(): { action_type: string; hitl_status: string; action_json: s
 const REVEAL = { type: "guard.reveal" as const, payload: { itemId: "zendesk:1", forMs: 60_000 } };
 
 describe("guard-confirm", () => {
-  test("guard.reveal is confirmed by typing exactly `reveal to agents`; no other type has a guard plan", () => {
-    expect(GUARD_CONFIRM_TEXT).toEqual({ "guard.reveal": "reveal to agents" });
+  test("guard.reveal and guard.allow are confirmed by typing their exact text; no other type has a guard plan", () => {
+    expect(GUARD_CONFIRM_TEXT).toEqual({
+      "guard.reveal": "reveal to agents",
+      "guard.allow": "allow this commit",
+    });
     expect(guardConfirmPlan("guard.reveal")).toEqual({ kind: "text", text: "reveal to agents" });
-    for (const t of ["guard.allow", "guard.status", "egress.prune", "toString", "__proto__"]) {
+    expect(guardConfirmPlan("guard.allow")).toEqual({ kind: "text", text: "allow this commit" });
+    for (const t of ["guard.allow.used", "guard.status", "egress.prune", "toString", "__proto__"]) {
       expect(guardConfirmPlan(t)).toBeUndefined();
     }
   });
