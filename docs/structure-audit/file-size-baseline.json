@@ -50,7 +50,7 @@
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 1072,
     "packages/gateway/src/connectors/linear-sync.ts": 526,
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
-    "packages/gateway/src/engine/executor.ts": 1891,
+    "packages/gateway/src/engine/executor.ts": 1887,
     "packages/gateway/src/engine/run-ask.ts": 827,
     "packages/gateway/src/extensions/approve-run.ts": 699,
     "packages/gateway/src/extensions/auto-update-init.ts": 788,
