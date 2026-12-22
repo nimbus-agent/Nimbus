@@ -1,6 +1,5 @@
 /** The request of `index.rebody`: its error, its parameters and how they are validated. */
 
-
 export class IndexRebodyRpcError extends Error {
   readonly rpcCode: number;
   constructor(rpcCode: number, message: string) {
