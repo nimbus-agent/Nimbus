@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797953932496,
+  "lastUpdate": 1797959236400,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "dd8682e7b5526a781326ea3e1724085a11d68108",
-          "message": "chore: release main (#1893)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.21.0</summary>\n\n##\n[10.21.0](https://github.com/nimbus-agent/Nimbus/compare/v10.20.0...v10.21.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** the model door shows a write's current state before you\napprove it ([#1891](https://github.com/nimbus-agent/Nimbus/issues/1891))\n([137e77c](https://github.com/nimbus-agent/Nimbus/commit/137e77c70f2c30bb705d5d06423fbf5ef4e45673))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T10:47:50+02:00",
-          "tree_id": "e9cad9e68d529165f84f041f935df5be53e07fae",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/dd8682e7b5526a781326ea3e1724085a11d68108"
-        },
-        "date": 1793869206035,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 283.35643474999705,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 287.03247674999875,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 201.27263044999964,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9ec588dd1fcd4212719354d9503469b25ce07a03",
+          "message": "refactor(gateway): split the on-call agent by step, and make the guards read split modules whole (#2520)\n\nTwo follow-ups to the earlier splits.\n\n**Guards that read only part of a split module.** After the engine,\nincident, metrics, agents and decisions splits, several security and\ncount checks still read only the entry file, so a violation in a module\nthe code had moved to would have passed. Each now reads the entry file\nwith its folder, and each was shown to fail on a planted violation.\n\n**The on-call agent, split by step.** `agents/oncall.ts` keeps the\nbuilder and the emitter. The refusals, the incident selection, the\nservice binding, the gap notes and the on-call-now lane are modules of\ntheir own. The episodic summariser uses the shared local-only helper. A\nfew comments and skill files now name the modules the code lives in.\n\n**Checks:** the 39 fast gates pass, and so do the invariant, agent,\nautomation and structure-audit tests (5,570 passed).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFmiwYjfmnvC9eKux7\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:01:06+02:00",
+          "tree_id": "9ef0344d4363e234050b7b72b879e64b8220c9c6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9ec588dd1fcd4212719354d9503469b25ce07a03"
+        },
+        "date": 1797959231354,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.15295530000202,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 200.01190819999974,
             "unit": "ms"
           }
         ]
