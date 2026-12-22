@@ -177,7 +177,7 @@ describe("runShareCreateInteractive", () => {
     expect(h.calls[0]).toEqual({ method: "session.declareKind", params: { kind: "cli" } });
     const create = h.calls.find((c) => c.method === "share.create");
     expect(create?.params).toMatchObject({ sink: { type: "file", path: resolve("rel.json") } });
-    expect(h.asked.length).toBe(1);
+    expect(h.asked).toHaveLength(1);
     expect(responds(h)).toEqual([{ requestId: "r1", approved: true }]);
     expect(h.out.join("")).toContain("Shared: h9");
   });
@@ -234,7 +234,7 @@ describe("runShareCreateInteractive", () => {
     const h = harness({ requests: [REQ], hang: true, result: { status: "rejected" } });
     await runShareCreateInteractive(h.deps, CREATE);
     await new Promise((r) => setTimeout(r, 10));
-    expect(h.asked.length).toBe(1);
+    expect(h.asked).toHaveLength(1);
     expect(responds(h)).toEqual([]);
     expect(h.out.join("")).toContain("Share rejected");
     expect(h.exit).toEqual([1]);
@@ -258,7 +258,7 @@ describe("runShareForwardInteractive", () => {
     });
     await runShareForwardInteractive(h.deps, "h1", "peer:bob");
     expect(h.calls[0]?.method).toBe("session.declareKind");
-    expect(h.asked.length).toBe(1);
+    expect(h.asked).toHaveLength(1);
     expect(responds(h)).toEqual([{ requestId: "r1", approved: true }]);
     expect(h.out.join("")).toContain("delivered h1");
   });
@@ -296,7 +296,7 @@ describe("review 2026-12-22", () => {
       answers: [true],
     });
     await runShareForwardInteractive(h.deps, "h1", "peer:bob");
-    expect(h.asked.length).toBe(1);
+    expect(h.asked).toHaveLength(1);
     expect(responds(h)).toEqual([{ requestId: "r1", approved: true }]);
   });
 

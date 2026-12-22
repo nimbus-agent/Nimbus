@@ -187,7 +187,7 @@ function storeStep(
  * Step 5: every namespace grant AND every team-vault grant (both let a peer act through this
  * gateway). Each store is revoked independently, so one failing never leaves the other open.
  */
-async function federationGrants(deps: PanicStepsDeps): Promise<PanicStepOutput> {
+function federationGrants(deps: PanicStepsDeps): PanicStepOutput {
   let count = 0;
   const errors: string[] = [];
   const restore: string[] = [];
@@ -284,7 +284,7 @@ export function buildPanicSteps(deps: PanicStepsDeps): PanicStep[] {
       "delegations",
       "Re-create the delegations you still want with `nimbus team delegate`.",
     ),
-    federation_grants: () => federationGrants(deps),
+    federation_grants: () => Promise.resolve(federationGrants(deps)),
     lan_pairings: storeStep(
       () => deps.lanPeers.removeAllLanPeers(),
       "LAN pairings",

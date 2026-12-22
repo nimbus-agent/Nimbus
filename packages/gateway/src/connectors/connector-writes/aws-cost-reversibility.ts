@@ -122,8 +122,7 @@ export function thresholdInputs(
   expr: unknown,
 ): { thresholdAbsolute?: number; thresholdPercent?: number } | undefined {
   if (expr === null || expr === undefined) return undefined;
-  const and = arrayAt(expr, ["And"]);
-  const leaves = and === undefined ? [expr] : and;
+  const leaves = arrayAt(expr, ["And"]) ?? [expr];
   if (leaves.length === 0 || leaves.length > 2) return undefined;
   const out: { thresholdAbsolute?: number; thresholdPercent?: number } = {};
   for (const e of leaves) {
@@ -184,39 +183,58 @@ const SUBSCRIPTION_CAPTURES: BeforeCaptures = {
 };
 
 /**
- * A subscription change's inverse. Subscribers are restored whole (the old emails, or the old topic),
- * and a threshold whole (both parts, as they were), whichever part of each the call set.
+ * The subscribers to restore, whole (the old emails, or the old topic): `{}` when the call set none
+ * or changed none, `null` when the ones it set cannot be restored.
+ */
+function restoreSubscribers(
+  input: Readonly<Record<string, unknown>>,
+  captured: Readonly<Record<string, string>>,
+): Record<string, unknown> | null {
+  if (input["emails"] === undefined && input["snsTopicArn"] === undefined) return {};
+  const emails = restored(captured, "emails");
+  const sns = restored(captured, "snsTopicArn");
+  if (emails === undefined && sns === undefined) return null;
+  if (same(emails, input["emails"]) && same(sns, input["snsTopicArn"])) return {};
+  return emails === undefined ? { snsTopicArn: sns } : { emails };
+}
+
+/**
+ * The threshold to restore, whole (both parts, as they were): `{}` when the call set none or changed
+ * none, `null` when the one it set cannot be restored.
+ */
+function restoreThreshold(
+  input: Readonly<Record<string, unknown>>,
+  captured: Readonly<Record<string, string>>,
+): Record<string, unknown> | null {
+  const { thresholdAbsolute, thresholdPercent } = input;
+  if (thresholdAbsolute === undefined && thresholdPercent === undefined) return {};
+  const abs = restored(captured, "thresholdAbsolute");
+  const pct = restored(captured, "thresholdPercent");
+  if (abs === undefined || pct === undefined) return null;
+  if (same(abs, thresholdAbsolute ?? null) && same(pct, thresholdPercent ?? null)) return {};
+  return {
+    ...(typeof abs === "number" ? { thresholdAbsolute: abs } : {}),
+    ...(typeof pct === "number" ? { thresholdPercent: pct } : {}),
+  };
+}
+
+/**
+ * A subscription change's inverse. Subscribers and a threshold are each restored whole, whichever
+ * part of them the call set.
  */
 function invertSubscription(
   input: Readonly<Record<string, unknown>>,
   captured: Readonly<Record<string, string>>,
 ): Record<string, unknown> | undefined {
-  const back = restoreFields(input, captured, ["name", "frequency", "monitorArns"]);
-  if (back === null) return undefined;
-  const setsSubscribers = input["emails"] !== undefined || input["snsTopicArn"] !== undefined;
-  if (setsSubscribers) {
-    const emails = restored(captured, "emails");
-    const sns = restored(captured, "snsTopicArn");
-    if (emails === undefined && sns === undefined) return undefined;
-    if (!same(emails, input["emails"]) || !same(sns, input["snsTopicArn"])) {
-      Object.assign(back, emails === undefined ? { snsTopicArn: sns } : { emails });
-    }
-  }
-  const setsThreshold =
-    input["thresholdAbsolute"] !== undefined || input["thresholdPercent"] !== undefined;
-  if (setsThreshold) {
-    const abs = restored(captured, "thresholdAbsolute");
-    const pct = restored(captured, "thresholdPercent");
-    if (abs === undefined || pct === undefined) return undefined;
-    if (
-      !same(abs, input["thresholdAbsolute"] ?? null) ||
-      !same(pct, input["thresholdPercent"] ?? null)
-    ) {
-      if (typeof abs === "number") back["thresholdAbsolute"] = abs;
-      if (typeof pct === "number") back["thresholdPercent"] = pct;
-    }
-  }
-  return inverseOf("subscriptionArn", input["subscriptionArn"], back);
+  const fields = restoreFields(input, captured, ["name", "frequency", "monitorArns"]);
+  const subscribers = restoreSubscribers(input, captured);
+  const threshold = restoreThreshold(input, captured);
+  if (fields === null || subscribers === null || threshold === null) return undefined;
+  return inverseOf("subscriptionArn", input["subscriptionArn"], {
+    ...fields,
+    ...subscribers,
+    ...threshold,
+  });
 }
 
 // ---- Cost-allocation tags ------------------------------------------------------------------------

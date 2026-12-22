@@ -16,7 +16,8 @@ import type { BeforeStateField } from "./types.ts";
 /** `now -> next` when the call sets a new value, else the current value. */
 export function changedTo(now: string | undefined, next: unknown): string | undefined {
   if (next === undefined || next === null) return now;
-  return `${now ?? "(unknown)"} -> ${String(next)}`;
+  const shown = typeof next === "string" ? next : JSON.stringify(next);
+  return `${now ?? "(unknown)"} -> ${shown}`;
 }
 
 export interface BudgetFieldOptions {

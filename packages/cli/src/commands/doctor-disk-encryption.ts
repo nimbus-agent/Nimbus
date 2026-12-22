@@ -65,7 +65,7 @@ function windowsScript(drive: string): string {
     "if ($admin) {",
     `  try { $v = Get-BitLockerVolume -MountPoint '${drive}'; "admin $($v.ProtectionStatus) $($v.VolumeStatus)" } catch { 'admin error' }`,
     "} else {",
-    `  $p = (New-Object -ComObject Shell.Application).NameSpace('${drive}\\').Self.ExtendedProperty('System.Volume.BitLockerProtection')`,
+    String.raw`  $p = (New-Object -ComObject Shell.Application).NameSpace('${drive}\').Self.ExtendedProperty('System.Volume.BitLockerProtection')`,
     '  "shell $p"',
     "}",
   ].join("\n");
@@ -126,7 +126,7 @@ function probeMac(dir: string, deps: DiskEncryptionDeps): DiskEncryptionVerdict 
     return { kind: "unknown", volume: dir, reason: "could not find its volume", check };
   }
   const info = deps.run(["diskutil", "info", mount]);
-  const fv = /^\s*FileVault:\s*(Yes|No)\s*$/m.exec(info.stdout)?.[1];
+  const fv = /^[ \t]*FileVault:[ \t]*(Yes|No)[ \t]*$/m.exec(info.stdout)?.[1];
   if (info.code === 0 && fv === "Yes") {
     return { kind: "encrypted", volume: mount, mechanism: "FileVault" };
   }
@@ -139,16 +139,18 @@ function probeMac(dir: string, deps: DiskEncryptionDeps): DiskEncryptionVerdict 
 /** Filesystems that can encrypt by themselves, where no `crypt` layer does not mean "not encrypted". */
 const SELF_ENCRYPTING_FS = new Set(["zfs", "ecryptfs", "bcachefs"]);
 
+/** A btrfs source carries its subvolume as a `[/@home]` suffix: the device without it. */
+function withoutSubvolume(source: string): string {
+  const open = source.endsWith("]") ? source.indexOf("[") : -1;
+  return open === -1 ? source : source.slice(0, open);
+}
+
 function probeLinux(dir: string, deps: DiskEncryptionDeps): DiskEncryptionVerdict {
   const check = "run `lsblk -o NAME,TYPE,MOUNTPOINTS`";
   const fm = deps.run(["findmnt", "-n", "-o", "SOURCE,FSTYPE", "--target", dir]);
   const parts = fm.stdout.trim().split(/\s+/);
   const fstype = parts.at(-1) ?? "";
-  // A btrfs source carries its subvolume as a `[/@home]` suffix.
-  const source = parts
-    .slice(0, -1)
-    .join(" ")
-    .replace(/\[[^\]]*\]$/, "");
+  const source = withoutSubvolume(parts.slice(0, -1).join(" "));
   if (fm.code !== 0 || source === "") {
     return { kind: "unknown", volume: dir, reason: "could not find its device", check };
   }

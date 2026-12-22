@@ -128,6 +128,15 @@ describe("macOS", () => {
     expect(probeDiskEncryption("/x", d).kind).toBe("not_encrypted");
   });
 
+  test("the FileVault line is read among the others, and its value only from the same line", () => {
+    const others = (line: string) =>
+      ok(`   Volume Name:               Data\n${line}\n   Read-Only Volume:          No\n`);
+    const yes = fake("darwin", { df, diskutil: others("   FileVault:                 Yes  ") });
+    expect(probeDiskEncryption("/x", yes).kind).toBe("encrypted");
+    const empty = fake("darwin", { df, diskutil: others("   FileVault:\n   Yes") });
+    expect(probeDiskEncryption("/x", empty).kind).toBe("unknown");
+  });
+
   test("a mount point with spaces is kept whole", () => {
     const spaced = ok(
       "Filesystem 512-blocks Used Available Capacity Mounted on\n/dev/disk4s1 1 1 1 1% /Volumes/My Disk\n",
@@ -157,9 +166,14 @@ describe("Linux", () => {
     });
   });
 
-  test("a btrfs subvolume suffix is stripped before lsblk", () => {
+  test.each([
+    ["[/@home]", "a subvolume"],
+    ["[/@snap[1]]", "a subvolume with brackets in its name"],
+    ["[/@home][/x]", "a subvolume with a bracketed part"],
+    ["", "no subvolume"],
+  ])("a btrfs source ending %p reaches lsblk as its device (%s)", (suffix) => {
     const d = fake("linux", {
-      findmnt: ok("/dev/nvme0n1p2[/@home] btrfs\n"),
+      findmnt: ok(`/dev/nvme0n1p2${suffix} btrfs\n`),
       lsblk: ok("part\ndisk\n"),
     });
     expect(probeDiskEncryption("/home/a", d).kind).toBe("not_encrypted");

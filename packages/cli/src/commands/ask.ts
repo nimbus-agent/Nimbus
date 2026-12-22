@@ -17,7 +17,7 @@ type AskResult = {
 /** A gateway answers an unknown `--agent` with its default agent; say so rather than let it pass. */
 export function unknownAgentNote(result: AskResult): string | undefined {
   const choice = result.agentChoice;
-  if (choice === undefined || choice.known !== false) return undefined;
+  if (choice?.known !== false) return undefined;
   const requested = stripControlChars(String(choice.requested));
   const answeredBy = stripControlChars(String(choice.answeredBy));
   return `note: there is no agent named "${requested}"; the default agent (${answeredBy}) answered. Known agents: nimbus, devops, research.\n`;
