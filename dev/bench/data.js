@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797923389154,
+  "lastUpdate": 1797924148054,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "518aae24bdc6020a181ecc67fdfc4b1c018def08",
-          "message": "feat(extensions): an owner-approved network grant may be narrower than the manifest (I52) (#1877)\n\nPhase 9.5 project 6, PR 7, the last PR of the quality layer, spec § 10.7\nand § 11. The owner can now run an installed extension with a NETWORK\ngrant narrower than its manifest declares. `nimbus extension audit`\noffers the narrowing from locally observed evidence. It is applied only\nthrough the existing, never-delegable `extension.run` approval, which\nshows the exact resulting network list. Nothing applies by itself (owner\nruling R2). This also closes project 6, on the owner's ruling of\n2026-11-03.\n\n## The rule, identical at spawn and at approval\n\n`checkStoredAgainstResolved` in `extensions/extension-run-grants.ts` is\nthe one check, used by `verified-extension.ts` step 8 and by\n`approve-run.ts`. A stored grant passes only when:\n- its file grants equal the re-resolved ones exactly;\n- every stored network entry is an exact string in the re-resolved\nmanifest network, in the same order, with no duplicates;\n- the stored JSON re-serialises to itself.\n\nEvery spawn's sandbox policy uses the re-resolved files with the checked\nstored network. A grant equal to the manifest is the special case of a\nsubset, so every existing grant keeps working.\n\nA stored grant can never be wider. Each of these is refused with\n`ERR_EXTENSION_RUN_CHANGED`, and each is tested:\n- a tampered row: an extra, reordered, duplicated or differently spelled\nhost, a changed file, or an extra key;\n- a manifest that later drops a kept entry.\n\n## Applying a narrowing\n\n- **The command:** `nimbus extension approve <id> --network <a,b|none>`,\nalso as `--network=…`. A repeated flag is refused, and `--network` on\nany other subcommand is refused.\n- Each entry is matched to a declared entry by its `parseNetworkEntry`\nkey, so `api.x.com` and `api.x.com:443` name the same entry.\n  - An undeclared entry is refused before the prompt.\n- **The prompt** shows `network` (the narrowed list), `declaredNetwork`\nand `networkNarrowed: true`.\n- **After the prompt** the grant is re-checked with the subset rule.\n- **Who can write it:** only `approve-run.ts`; D33(c) is unchanged.\n- The migration path cannot narrow: its deps type omits `network`, and a\nguard refuses it with `ERR_EXTENSION_RUN_NOT_MIGRATED`.\n  - A delegate is never consulted.\n- `extension.approveRun` is still refused over LAN and absent from the\nTauri allowlist.\n\n## The offer in `nimbus extension audit`\n\nThe offer comes only for what each sandbox actually enforces:\n\n| OS | What can be offered |\n|---|---|\n| Linux | remove declared `host:port` entries not seen used |\n| macOS | remove entries on ports no connection used; removing a host\nwhose port stays is never offered |\n| Windows | `no network`, only when no used and no unmatched connection\nwas ever seen |\n\n- **Evidence window:** network observed, at least 5 runs over at least 7\ndays, nothing dropped, observation not stopped, for the installed\nversion.\n- **Never widens:** the offer keeps what the evidence kept AND what is\napproved, and exists only when that is strictly smaller than the current\ngrant.\n- **Wording:** `Offer: narrow the network grant to … (… not seen in N\nrun(s) over D day(s) on this machine).`, then `If the extension does use\nit rarely, that feature will fail.`, then the exact `nimbus extension\napprove … --network …` command.\n- **Declared now comes from the verified installed manifest,** not the\ngrant. A narrowed grant shows `approved … (narrowed from what it\ndeclares)`. A host removed by narrowing that the child then tries is\n\"declared, not approved\", never an undeclared finding.\n- **Stale or corrupt grants:** a grant from an earlier version, or one\nthat cannot be parsed, is never reported as a narrowing.\n\n## Updates\n\nAn update's approval note adds `The earlier network narrowing is not\ncarried over: the new approval starts from everything the new version\ndeclares.`, only when the stored grant is narrower than the installed\nmanifest.\n\n## Invariants\n\n- **I52, new:** audit evidence only narrows. Observed evidence is local\nand never changes a grant by itself. A stored run grant is equal to or\nnarrower than its manifest: network a subset, files equal. Only the\nowner's `extension.run` approval writes a narrower one.\n  - It has no static rule of its own; it relies on D33(c).\n- Its docs, its tests, and the CLAUDE.md and GEMINI.md mirrors landed in\nthe same commit as the wiring.\n- **I43, amended:** stored file grants equal the re-resolved ones, and\nthe stored network is a subset of the re-resolved network.\n\n## Project 6 closes, owner ruling 2026-11-03\n\n- **Ticked:** the three remaining quality-layer rows. The registry web\npage and desktop marketplace tile move to a new open row, \"Marketplace\npage and desktop tile (later; a static page under option C)\".\n- **Cross-check row:** it is shipped, and the official registry\npublishes its first baseline with the next Readwise publish.\n- **Project 6 is marked ✅ 2026-11-03** in the roadmap, the CHANGELOG,\nCLAUDE.md and GEMINI.md. It took 12 PRs, counting\nnimbus-agent/nimbus-mcp-servers#62 and #63.\n\n## Verification\n\n- **Tests:** the extension, IPC, security-invariant and CLI tests with\n`--parallel` give 9765 pass. The one failure is the known `tui` Yoga\nerror. trust-store and registry-maintain, which time out only under\nparallel load, pass when run alone.\n- **The security block:** the I43 and I52 tests give 27 pass, including\na narrowed spawn checked through `prepareSpawn`'s actual sandbox policy.\n- **Red-proofs:** each guard was reverted once and a test failed. That\ncovers the subsequence, duplicates, files, canonical form, spawn grants,\nthe post-prompt re-check, the migration guard, the IPC shape, the CLI\nflags, the offer intersection, the update-note wiring, and the stale-\nand corrupt-grant cases.\n- **Gates:** `typecheck`, `typecheck:tests` (0 new), biome, complexity\n(nothing new over 15), `audit:invariants`, `audit:doc-refs`,\n`audit:status-drift` and `preflight:fast` all pass. New modules are at\n100% line coverage. No raw bidi characters were added.\n- **Reviews:** Antigravity reviewed the plan and its 10 findings were\napplied. Each of the three tasks had a task review. An adversarial\nsecurity review of the core tried to widen a grant and found no way. The\nfinal whole-branch review led to these fixes: stale and corrupt grants\nmisreported as narrowed, flag parsing, host sanitising in the output,\nand the complexity helper.\n\n## Not covered here\n\n- File grants are never narrowed; there is no evidence for them (R9).\n- The sync host's `canConfine` preflight keeps reading the stored grant.\nIt spawns nothing, and the spawn that follows re-verifies. This is\ndocumented.\n- The marketplace page and desktop tile, the new open row.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension owners can approve a narrower network grant—or no network\naccess—during approval. The CLI validates selections before prompting\nand displays approved entries.\n* Extension audits now show declared and approved network access and may\noffer evidence-based narrowing suggestions. Suggestions are\ninformational; owners apply them through approval.\n* Update approvals note when a previous network restriction will need to\nbe selected again.\n\n* **Bug Fixes**\n* Extension launches accept valid narrower network grants while\ncontinuing to verify file permissions and reject grants outside the\ncurrent manifest.\n\n* **Documentation**\n* Updated the security-invariant catalogue and project status to reflect\nI1–I52 and the completed quality layer.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-03T17:46:41Z",
-          "tree_id": "bbf262c8c10a9cba673ccc3b184d29e74d66b0b8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/518aae24bdc6020a181ecc67fdfc4b1c018def08"
-        },
-        "date": 1793728671471,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 288.45309235000207,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 289.4352515000028,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.28337969999922,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7581cb71c1ebc00d4f3e4087114be984f8d5d1d",
+          "message": "fix(gateway): the secret scan's results reach only the connection that asked (#2491)\n\n## What\n\n`security.scan` sent its progress and its result to **every** connection\n(`ctx.broadcastNotification`), and any connection could start or cancel\na scan. `security.scanDone` carries each finding's `context_snippet`,\n`item_id`, file line and blame, so an outside agent (`mcp`) or an\nundeclared socket got a map of where the owner's secrets sit.\n`agents.security` is already unicast for exactly this reason\n(`UNICAST_AGENT_METHODS`).\n\nThis is an Antigravity review finding, raised while reviewing the\ncancellable and scoped secret scan design (the next PR).\n\n- **Owner kinds only:** `security.scan` and `security.scanCancel` serve\n`cli`, `ui` and `editor` (`isOwnerReadKind`). Every other kind is\nrefused with `-32000 ERR_SECURITY_FORBIDDEN_CLIENT` before the index is\ntouched. The desktop renderer still can't call it (I7), and LAN is still\nrefused.\n- **Unicast:** progress, done and error go to the starting connection\nalone, via `SecurityScanOwners.notifierFor`\n(`ipc/server/dispatchers/security-scan-owner.ts`). A context with no\nper-client send drops them and never broadcasts them.\n- **Cancel:** only the starter may cancel its job. Anyone else gets `{\ncancelled: false }`, exactly as for an unknown job, so a job id says\nnothing to a non-owner.\n- **CLI:** `nimbus security scan` declares `cli` first, as `nimbus\naudit` did when its reads were gated.\n\n## Compatibility\n\nA client that never declares a kind can no longer scan. Both owner\nclients declare: the CLI (this PR) and the VS Code extension, which\ndeclares `editor`.\n\n## Tests\n\n- `security-scan-owner.test.ts`: the gate over every `ClientKind`;\nunicast; owner-only cancel; the end of a job forgetting its owner,\nincluding a job that ends before its id is recorded.\n- `security-scan-owner.ipc.test.ts` (real IPC server):\n- an editor's `scanDone` reaches that editor, and no other `cli`,\n`editor`, `mcp` or undeclared socket;\n  - `mcp` and undeclared sockets are refused both methods;\n  - a `cli` socket can't cancel another's job.\n- The dispatcher's existing security tests moved into\n`dispatchers-security.test.ts` with a `cli` caller, so\n`dispatchers-coverage.test.ts` and `dispatchers-chain.test.ts` shrink.\nThe file-size baseline was lowered.\n- The CLI scan tests now expect the declaration frame.\n- Local runs: gateway `src/ipc src/security-invariants src/security`\ngave 6,755 pass; CLI `security` gave 59 pass. Typecheck, lint,\n`audit:file-size` and `audit:status-drift` are clean.\n\n## Docs\n\n- `SECURITY-INVARIANTS.md`: a new I63 paragraph and its *Enforced by*,\nplus the I7 table row.\n- `architecture.md`: the `security.scan` IPC comment.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Behavior Changes**\n* Security scans are available to CLI, UI, and editor connections; other\nconnection types are denied access.\n* Scan progress, completion, and error notifications are sent only to\nthe connection that started the scan.\n* Only the initiating connection can cancel its scan. Attempts by\nanother connection return an unsuccessful cancellation result.\n* **Documentation**\n* Updated the security and architecture documentation to describe scan\naccess, notifications, and cancellation rules.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T07:16:46Z",
+          "tree_id": "c0f74add333acba481e71ec179d3f46589458d2a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c7581cb71c1ebc00d4f3e4087114be984f8d5d1d"
+        },
+        "date": 1797924143070,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 177.5108408,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 169.50739570000442,
             "unit": "ms"
           }
         ]
