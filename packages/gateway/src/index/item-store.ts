@@ -9,7 +9,7 @@ import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
 import {
   deleteGuardRowsForItems,
   deleteItemGuardRows,
-  markGuardStale,
+  markGuardStaleAndRepair,
   refreshItemFingerprints,
 } from "../guard/fingerprints.ts";
 import {
@@ -225,7 +225,7 @@ export function upsertIndexedItem(
     process.stderr.write(
       `nimbus: [guard] fingerprinting failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
     );
-    markGuardStale(db);
+    markGuardStaleAndRepair(db);
   }
 }
 
