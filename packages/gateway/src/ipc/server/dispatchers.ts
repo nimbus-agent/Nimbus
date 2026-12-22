@@ -74,6 +74,7 @@ export {
   tryDispatchRegistryRpc,
   tryDispatchTrustRpc,
 } from "./dispatchers/platform-rpcs.ts";
+export { cancelSecurityScansOf } from "./dispatchers/security-scan-owner.ts";
 export { tryDispatchServicesRpc } from "./dispatchers/services-rpcs.ts";
 export {
   tryDispatchAdminRpc,

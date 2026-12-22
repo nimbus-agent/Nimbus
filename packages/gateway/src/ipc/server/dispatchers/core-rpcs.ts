@@ -40,7 +40,7 @@ import {
 import { dispatchVoiceRpc, VoiceRpcError } from "../../voice-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
-import { requireSecurityScanCaller, SecurityScanOwners } from "./security-scan-owner.ts";
+import { requireSecurityScanCaller, securityScanOwners } from "./security-scan-owner.ts";
 
 export async function tryDispatchLlmRpc(
   ctx: ServerCtx,
@@ -218,8 +218,7 @@ export async function tryDispatchAuditRpc(
   return phase4RpcSkipped;
 }
 
-/** Which connection started each running secret scan (job ids are unique across servers). */
-const scanOwners = new SecurityScanOwners();
+const scanOwners = securityScanOwners;
 
 export async function tryDispatchSecurityRpc(
   ctx: ServerCtx,

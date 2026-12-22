@@ -99,6 +99,10 @@ export async function readDirConcat(relDirFromRepoRoot: string): Promise<string>
  * a shape exemption applies to every file in the scan. That is not hypothetical: exempting
  * `wrap-server-spec.ts`'s own env literal by its `{` shape also exempted every multi-line `env: {`
  * anywhere under lazy-mesh, including one spreading `process.env`.
+ *
+ * A `*.test-helpers.ts` file is test support like the tests it serves, so it is left out too. The
+ * `production-no-import-test-support` rule in `.dependency-cruiser.cjs` keeps that name from
+ * becoming a way around these checks: no production file may import one.
  */
 export async function readDirFiles(
   relDirFromRepoRoot: string,
@@ -107,7 +111,7 @@ export async function readDirFiles(
   const entries = await readdir(dir, { recursive: true });
   const tsFiles = entries
     .map((f) => f.replaceAll("\\", "/"))
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    .filter((f) => f.endsWith(".ts") && !/\.(?:test|test-helpers)\.ts$/.test(f));
   return Promise.all(
     tsFiles.map(async (rel) => ({ rel, contents: await readFile(resolve(dir, rel), "utf8") })),
   );

@@ -9,6 +9,8 @@
 // on that basis: the connectors left for nimbus-agent/nimbus-mcp-servers in #1347
 // (2026-08-27), and a separate repository cannot import this one's source at all.
 
+const TEST_SUPPORT = ["/testing/", "test-helpers\\.tsx?$", "-test-server\\.ts$"];
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -71,6 +73,18 @@ module.exports = {
       to: {
         path: "^packages/gateway/src/platform/(win32|darwin|linux)\\.ts$",
       },
+    },
+
+    // ─────────── Test support stays out of the product ───────────
+    {
+      // The static rules, the invariant tests and the coverage floor do not scan test support, so
+      // an import from production code would be a way around all three.
+      name: "production-no-import-test-support",
+      severity: "error",
+      comment:
+        "A `testing/` folder and a `*test-helpers.ts` or `*-test-server.ts` file are test support: only tests, and other test support, import them.",
+      from: { path: "^packages/", pathNot: [...TEST_SUPPORT, "/test/"] },
+      to: { path: TEST_SUPPORT },
     },
   ],
 

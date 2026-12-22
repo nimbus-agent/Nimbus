@@ -169,8 +169,8 @@ function serializeHealthSnapshot(
  * `IndexMetrics` and not added here never crosses the IPC seam, and nothing fails: the gateway
  * struct test still passes, the CLI still compiles, and the consumer-side line simply never
  * renders. `prFileCoverage` shipped exactly that way. The guard is the seam test
- * "diag.snapshot carries prFileCoverage across the IPC seam" in `diagnostics-rpc.test.ts`, which
- * asserts on the value this function returns rather than on a hand-built payload.
+ * "diag.snapshot carries prFileCoverage across the IPC seam" in
+ * `diagnostics-rpc.health-and-snapshot.test.ts`: it reads what this returns, not a hand-made value.
  */
 function serializeMetrics(db: Database): Record<string, unknown> {
   const m = collectIndexMetrics(db);

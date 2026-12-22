@@ -48,7 +48,7 @@ describe("I23 — ChatOps operational posts are bounded to originating / policy-
           await walk(resolve(d, ent.name), childRel);
           continue;
         }
-        if (!ent.name.endsWith(".ts") || ent.name.endsWith(".test.ts")) continue;
+        if (!ent.name.endsWith(".ts") || /\.(?:test|test-helpers)\.ts$/.test(ent.name)) continue;
         out.push({ rel: childRel, abs: resolve(d, ent.name) });
       }
     }
