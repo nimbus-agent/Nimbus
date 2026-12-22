@@ -521,12 +521,8 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
       expect(src, rel).not.toContain("buildRemediationExecutor");
       expect(src, rel).not.toContain("REMEDIATION_CATALOG");
     }
-    // The model door builds its tools from the write table by `origin: "model"` only; the engine sets neither.
-    // The engine is `remediation.ts` and the modules under `remediation/`.
-    const rem = [
-      await read("packages/gateway/src/incident/remediation.ts"),
-      await readDirConcat("packages/gateway/src/incident/remediation"),
-    ].join("\n");
+    // The model door builds its tools from the write table by `origin: "model"` only; no engine module sets either.
+    const rem = `${await read("packages/gateway/src/incident/remediation.ts")}\n${await readDirConcat("packages/gateway/src/incident/remediation")}`;
     expect(rem).not.toMatch(/origin\s*:/);
     expect(rem).not.toMatch(/proposer\s*:/);
     expect(rem).not.toMatch(/provenance\s*:/);
