@@ -7,24 +7,9 @@ import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { buildChatopsBoot, type ChatopsBootDeps } from "../chatops-boot.ts";
 import type { RunChatopsTool } from "../chatops-tool-runner.ts";
-import type { SocketLike } from "../transport/slack-socket-adapter.ts";
+import { FakeSocket, FakeVault } from "./chatops-boot-fakes.ts";
 
-export class FakeVault implements NimbusVault {
-  private readonly store = new Map<string, string>();
-  get(key: string): Promise<string | null> {
-    return Promise.resolve(this.store.get(key) ?? null);
-  }
-  set(key: string, value: string): Promise<void> {
-    this.store.set(key, value);
-    return Promise.resolve();
-  }
-  delete(_key: string): Promise<void> {
-    throw new Error("unused");
-  }
-  listKeys(_prefix?: string): Promise<string[]> {
-    throw new Error("unused");
-  }
-}
+export { FakeSocket, FakeVault };
 
 export const EMAILS: Record<string, string> = {
   U_BOB: "bob@acme.com",
@@ -66,22 +51,6 @@ export const POLICY: EnforcedPolicy = {
     ownership: new Map([["payment-service", "alice@acme.com"]]),
   },
 };
-
-export class FakeSocket implements SocketLike {
-  private msgCb: ((raw: string) => void) | undefined;
-  readonly sent: string[] = [];
-  onMessage(cb: (raw: string) => void): void {
-    this.msgCb = cb;
-  }
-  onClose(_cb: () => void): void {}
-  send(raw: string): void {
-    this.sent.push(raw);
-  }
-  close(): void {}
-  emit(frame: unknown): void {
-    this.msgCb?.(JSON.stringify(frame));
-  }
-}
 
 export async function until(cond: () => boolean, ms = 2000): Promise<void> {
   const start = Date.now();
