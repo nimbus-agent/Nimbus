@@ -13,9 +13,9 @@ import { API_ROOT, SERVICE_ID } from "./api.ts";
  * `per_page`).
  */
 export function prDiffstatUrl(repoFull: string, id: number, page: number): string {
-  const segments = repoFull.split("/");
-  const workspace = segments[0] ?? "";
-  const repoSlug = segments.slice(1).join("/");
+  // `split` always yields at least one part.
+  const [workspace, ...slug] = repoFull.split("/") as [string, ...string[]];
+  const repoSlug = slug.join("/");
   return `${API_ROOT}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(
     repoSlug,
   )}/pullrequests/${String(id)}/diffstat?pagelen=${String(PR_FILES_PAGE_SIZE)}&page=${String(page)}`;
