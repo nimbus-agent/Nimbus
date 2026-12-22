@@ -8,6 +8,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { oauthAccessToken } from "./oauth-access-token.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 import { mapZoomMeetingToItem } from "./zoom-meeting-mapping.ts";
 import { mapZoomTranscriptToItem, vttToPlainText } from "./zoom-transcript-mapping.ts";
@@ -443,17 +444,8 @@ export function createZoomSyncable(options: ZoomSyncableOptions): Syncable {
       const t0 = performance.now();
       await options.ensureZoomMcpRunning();
 
-      const raw = await ctx.getSecret("oauth");
-      if (raw === null || raw === "") {
-        return syncNoopResult(cursor, t0);
-      }
-      let token: string;
-      try {
-        token = await ctx.accessToken();
-      } catch {
-        return syncNoopResult(cursor, t0);
-      }
-      if (token === "") {
+      const token = await oauthAccessToken(ctx);
+      if (token === null) {
         return syncNoopResult(cursor, t0);
       }
 

@@ -2690,21 +2690,21 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 552
+      "line": 128
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "additions",
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 557
+      "line": 133
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 561
+      "line": 137
     },
     {
       "table": "item",
@@ -5544,50 +5544,6 @@
       "line": 112
     },
     {
-      "service": "filesystem",
-      "itemType": "git_commit",
-      "metadataKeys": [],
-      "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 271
-    },
-    {
-      "service": "filesystem",
-      "itemType": "dependency",
-      "metadataKeys": [
-        "packageName",
-        "version",
-        "kind",
-        "manifestPath",
-        "repoRoot"
-      ],
-      "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 312
-    },
-    {
-      "service": "filesystem",
-      "itemType": "media_av",
-      "metadataKeys": [
-        "path",
-        "sizeBytes",
-        "mimeType",
-        "mediaKind"
-      ],
-      "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 516
-    },
-    {
-      "service": "filesystem",
-      "itemType": "media_image",
-      "metadataKeys": [
-        "path",
-        "sizeBytes",
-        "mimeType",
-        "mediaKind"
-      ],
-      "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 516
-    },
-    {
       "service": "firebase",
       "itemType": "release",
       "metadataKeys": [
@@ -5709,38 +5665,6 @@
       "line": 162
     },
     {
-      "service": "github",
-      "itemType": "pr",
-      "metadataKeys": [
-        "draft",
-        "user",
-        "labels",
-        "mergeable",
-        "mergeable_state",
-        "mergeable_state_fetched_at_ms",
-        "merged_from_search",
-        "merge_commit_sha",
-        "additions",
-        "deletions",
-        "changed_files",
-        "commits"
-      ],
-      "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 344
-    },
-    {
-      "service": "github",
-      "itemType": "issue",
-      "metadataKeys": [
-        "number",
-        "repo",
-        "state",
-        "user"
-      ],
-      "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 386
-    },
-    {
       "service": "google_calendar",
       "itemType": "event",
       "metadataKeys": [
@@ -5753,37 +5677,6 @@
       ],
       "file": "packages/gateway/src/connectors/google-calendar-event-mapping.ts",
       "line": 145
-    },
-    {
-      "service": "google_drive",
-      "itemType": "folder",
-      "metadataKeys": [
-        "mimeType",
-        "size"
-      ],
-      "file": "packages/gateway/src/connectors/google-drive-sync.ts",
-      "line": 317
-    },
-    {
-      "service": "google_drive",
-      "itemType": "file",
-      "metadataKeys": [
-        "mimeType",
-        "size"
-      ],
-      "file": "packages/gateway/src/connectors/google-drive-sync.ts",
-      "line": 317
-    },
-    {
-      "service": "google_drive",
-      "itemType": "doc",
-      "metadataKeys": [
-        "mimeType",
-        "size",
-        "bodyFetch"
-      ],
-      "file": "packages/gateway/src/connectors/google-drive-sync.ts",
-      "line": 353
     },
     {
       "service": "google_meet",
@@ -5930,38 +5823,6 @@
       ],
       "file": "packages/gateway/src/connectors/intercom-conversation-mapping.ts",
       "line": 147
-    },
-    {
-      "service": "jenkins",
-      "itemType": "ci_run",
-      "metadataKeys": [
-        "jobName",
-        "buildNumber",
-        "result",
-        "building",
-        "duration_ms"
-      ],
-      "file": "packages/gateway/src/connectors/jenkins-sync.ts",
-      "line": 195
-    },
-    {
-      "service": "jira",
-      "itemType": "issue",
-      "metadataKeys": [
-        "jiraId",
-        "key",
-        "meta_v",
-        "status_category",
-        "issue_type",
-        "status",
-        "status_category_raw",
-        "created_at_ms",
-        "resolved_at_ms",
-        "due_at_ms",
-        "parent_key"
-      ],
-      "file": "packages/gateway/src/connectors/jira-sync.ts",
-      "line": 534
     },
     {
       "service": "jira",
@@ -6120,25 +5981,6 @@
       ],
       "file": "packages/gateway/src/connectors/linear-projects.ts",
       "line": 160
-    },
-    {
-      "service": "linear",
-      "itemType": "issue",
-      "metadataKeys": [
-        "linearId",
-        "identifier",
-        "meta_v",
-        "status",
-        "status_category_raw",
-        "status_category",
-        "created_at_ms",
-        "resolved_at_ms",
-        "due_at_ms",
-        "parent_key",
-        "project_id"
-      ],
-      "file": "packages/gateway/src/connectors/linear-sync.ts",
-      "line": 285
     },
     {
       "service": "localdb",
@@ -6379,7 +6221,7 @@
         "resolved_wikilink_ids"
       ],
       "file": "packages/gateway/src/connectors/obsidian-sync.ts",
-      "line": 80
+      "line": 62
     },
     {
       "service": "__UNRESOLVED__",
@@ -6437,7 +6279,7 @@
         "spec_version"
       ],
       "file": "packages/gateway/src/connectors/openapi-indexer-sync.ts",
-      "line": 66
+      "line": 49
     },
     {
       "service": "outlook",
@@ -7352,6 +7194,164 @@
       "line": 129
     },
     {
+      "service": "linear",
+      "itemType": "issue",
+      "metadataKeys": [
+        "linearId",
+        "identifier",
+        "meta_v",
+        "status",
+        "status_category_raw",
+        "status_category",
+        "created_at_ms",
+        "resolved_at_ms",
+        "due_at_ms",
+        "parent_key",
+        "project_id"
+      ],
+      "file": "packages/gateway/src/connectors/linear-sync/issue-row.ts",
+      "line": 116
+    },
+    {
+      "service": "jira",
+      "itemType": "issue",
+      "metadataKeys": [
+        "jiraId",
+        "key",
+        "meta_v",
+        "status_category",
+        "issue_type",
+        "status",
+        "status_category_raw",
+        "created_at_ms",
+        "resolved_at_ms",
+        "due_at_ms",
+        "parent_key"
+      ],
+      "file": "packages/gateway/src/connectors/jira-sync/issue-row.ts",
+      "line": 196
+    },
+    {
+      "service": "jenkins",
+      "itemType": "ci_run",
+      "metadataKeys": [
+        "jobName",
+        "buildNumber",
+        "result",
+        "building",
+        "duration_ms"
+      ],
+      "file": "packages/gateway/src/connectors/jenkins-sync/build-row.ts",
+      "line": 106
+    },
+    {
+      "service": "google_drive",
+      "itemType": "folder",
+      "metadataKeys": [
+        "mimeType",
+        "size"
+      ],
+      "file": "packages/gateway/src/connectors/google-drive-sync/file-rows.ts",
+      "line": 153
+    },
+    {
+      "service": "google_drive",
+      "itemType": "file",
+      "metadataKeys": [
+        "mimeType",
+        "size"
+      ],
+      "file": "packages/gateway/src/connectors/google-drive-sync/file-rows.ts",
+      "line": 153
+    },
+    {
+      "service": "google_drive",
+      "itemType": "doc",
+      "metadataKeys": [
+        "mimeType",
+        "size",
+        "bodyFetch"
+      ],
+      "file": "packages/gateway/src/connectors/google-drive-sync/file-rows.ts",
+      "line": 189
+    },
+    {
+      "service": "github",
+      "itemType": "issue",
+      "metadataKeys": [
+        "number",
+        "repo",
+        "state",
+        "user"
+      ],
+      "file": "packages/gateway/src/connectors/github-sync/issue-row.ts",
+      "line": 38
+    },
+    {
+      "service": "github",
+      "itemType": "pr",
+      "metadataKeys": [
+        "draft",
+        "user",
+        "labels",
+        "mergeable",
+        "mergeable_state",
+        "mergeable_state_fetched_at_ms",
+        "merged_from_search",
+        "merge_commit_sha",
+        "additions",
+        "deletions",
+        "changed_files",
+        "commits"
+      ],
+      "file": "packages/gateway/src/connectors/github-sync/pr-row.ts",
+      "line": 258
+    },
+    {
+      "service": "filesystem",
+      "itemType": "git_commit",
+      "metadataKeys": [],
+      "file": "packages/gateway/src/connectors/filesystem-v2-sync/history.ts",
+      "line": 52
+    },
+    {
+      "service": "filesystem",
+      "itemType": "media_av",
+      "metadataKeys": [
+        "path",
+        "sizeBytes",
+        "mimeType",
+        "mediaKind"
+      ],
+      "file": "packages/gateway/src/connectors/filesystem-v2-sync/media.ts",
+      "line": 178
+    },
+    {
+      "service": "filesystem",
+      "itemType": "media_image",
+      "metadataKeys": [
+        "path",
+        "sizeBytes",
+        "mimeType",
+        "mediaKind"
+      ],
+      "file": "packages/gateway/src/connectors/filesystem-v2-sync/media.ts",
+      "line": 178
+    },
+    {
+      "service": "filesystem",
+      "itemType": "dependency",
+      "metadataKeys": [
+        "packageName",
+        "version",
+        "kind",
+        "manifestPath",
+        "repoRoot"
+      ],
+      "file": "packages/gateway/src/connectors/filesystem-v2-sync/package-deps.ts",
+      "line": 102
+    },
+    {
       "service": "__UNRESOLVED__",
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
@@ -8030,7 +8030,7 @@
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 561,
+      "line": 137,
       "matchState": "unmatched"
     },
     {
@@ -8693,7 +8693,7 @@
     },
     {
       "file": "packages/gateway/src/connectors/zendesk-sync.ts",
-      "line": 72,
+      "line": 71,
       "value": "has_more"
     }
   ],

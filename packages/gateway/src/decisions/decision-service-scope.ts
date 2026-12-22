@@ -36,7 +36,7 @@ function normalize(s: string): string {
  * repos by LABEL lookup (`repoIdsForRepoLabel`, `type = 'repo'`), never by
  * walking an edge from a PR.
  *
- * So read what the connector actually wrote: `github-sync.ts:201` stores
+ * So read what the connector actually wrote: `github-sync/pr-row.ts` stores
  * `external_id` as `owner/repo#123`, and `graph-populator/entities.ts`'s `repoPathFromMetadata` reads
  * `metadata.repo` / `metadata.project`. Prefer the metadata field, fall back to
  * the external-id prefix.

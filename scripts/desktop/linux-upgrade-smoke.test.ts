@@ -350,6 +350,7 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
       "scripts/desktop/fetch-appimage-tools.sh",
       "scripts/ci/run-with-optional-dbus.sh",
       "scripts/package-linux-installers.ts",
+      "scripts/package-linux-installers/**",
       "scripts/release/rpm-spec.ts",
       "packages/cli/src/commands/doctor-bwrap.ts",
       ".github/actions/setup-rust-tauri/**",

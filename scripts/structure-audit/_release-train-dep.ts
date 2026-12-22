@@ -1,7 +1,7 @@
 /**
  * P2 Phase 2 — dependency-DAG readers. Pure functions only: every one takes
  * already-fetched text and returns a value, so the whole edge model is testable
- * without network. The impure fetch/gh callers live in check-release-staleness.ts.
+ * without network. The impure fetch/gh callers live beside check-release-staleness.ts.
  * See docs/infrastructure-roadmap.md § P2 (Phase 2 progress log).
  */
 

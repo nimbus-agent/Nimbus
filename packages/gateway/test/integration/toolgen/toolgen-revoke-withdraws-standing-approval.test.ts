@@ -27,7 +27,7 @@ import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
 
 /**
  * `nimbus tool revoke` is the WITHDRAWAL PATH for this codebase's first standing approval (I40).
- * The save prompt (`packages/cli/src/commands/tool.ts`'s `formatToolSaveApprovalPrompt`) tells the
+ * The save prompt (`formatToolSaveApprovalPrompt`, `packages/cli/src/commands/tool/approval.ts`) tells the
  * owner in as many words that an approved tool "will run, unattended, in every future gateway
  * session until you `nimbus tool revoke` it" — and that sentence is what obtains the consent, so
  * it has to be true.

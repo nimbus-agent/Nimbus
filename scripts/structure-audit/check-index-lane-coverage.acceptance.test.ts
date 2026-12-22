@@ -104,14 +104,22 @@ describe("lane census over the real tree", () => {
   test("premortem's pr-scoped opened_at_ms reads are matched by the PR contract, and dora's too", () => {
     // Every `pr` writer now emits `opened_at_ms` through `buildPrMetadata`, so the reads that were
     // once the per-type-scoping proof case are matched. Located by SQL text, not line number.
-    const premortemSrc =
-      files.find((f) => f.relPath.endsWith("agents/premortem/pr-timings.ts"))?.contents ?? "";
-    const readLines = premortemSrc
-      .split(/\r?\n/)
-      .flatMap((l, i) => (l.includes("json_extract(metadata, '$.opened_at_ms')") ? [i + 1] : []));
-    expect(readLines.length).toBeGreaterThanOrEqual(2);
-    const premortemUnmatched = unmatchedAt("opened_at_ms", "agents/premortem/pr-timings.ts");
-    for (const line of readLines) {
+    // Pre-mortem is `agents/premortem.ts` and the modules under `agents/premortem/`.
+    const premortemFiles = files.filter(
+      (f) => f.relPath.endsWith("agents/premortem.ts") || f.relPath.includes("/agents/premortem/"),
+    );
+    expect(premortemFiles.length).toBeGreaterThan(1);
+    const readSites = premortemFiles.flatMap((f) =>
+      f.contents
+        .split(/\r?\n/)
+        .flatMap((l, i) =>
+          l.includes("json_extract(metadata, '$.opened_at_ms')")
+            ? [{ file: f.relPath, line: i + 1 }]
+            : [],
+        ),
+    );
+    expect(readSites.length).toBeGreaterThanOrEqual(2);
+    for (const { file, line } of readSites) {
       // Collected first: "not unmatched" alone would pass vacuously if these reads stopped being
       // collected at all (final review M-6).
       expect(
@@ -120,21 +128,26 @@ describe("lane census over the real tree", () => {
             r.table === "item" &&
             r.kind === "metadata-key" &&
             r.value === "opened_at_ms" &&
-            r.file.endsWith("agents/premortem/pr-timings.ts") &&
+            r.file === file &&
             r.line === line,
         ),
+        `${file}:${line}`,
       ).toBe(true);
-      expect(premortemUnmatched.some((h) => h.line === line)).toBe(false);
+      expect(
+        unmatchedAt("opened_at_ms", file).some((h) => h.line === line),
+        `${file}:${line}`,
+      ).toBe(false);
     }
 
+    // DORA is `metrics/dora.ts` and the modules under `metrics/dora/`.
+    const isDora = (file: string): boolean =>
+      file.endsWith("metrics/dora.ts") || file.includes("/metrics/dora/");
     const doraUnmatched = census.unmatchedItemReads.filter(
-      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora/incident-metrics.ts"),
+      (r) => r.value === "opened_at_ms" && isDora(r.file),
     );
     expect(doraUnmatched).toHaveLength(0);
 
-    const doraReads = census.reads.filter(
-      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora/incident-metrics.ts"),
-    );
+    const doraReads = census.reads.filter((r) => r.value === "opened_at_ms" && isDora(r.file));
     expect(doraReads.length).toBeGreaterThan(0);
   });
 

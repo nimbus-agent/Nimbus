@@ -1,5 +1,6 @@
 import { type HuddleBrief, isHuddleBrief } from "../types/agents.ts";
 import { runAgentBriefCli } from "./_agent-brief-cli.ts";
+import { namespaceValue } from "./_parse-file-namespaces-args.ts";
 
 export type HuddleCliArgs = { sinceMs: number | undefined; json: boolean; namespaces: string[] };
 
@@ -20,11 +21,7 @@ export function parseHuddleArgs(args: string[]): HuddleCliArgs {
       sinceMs = v;
       i += 1;
     } else if (a === "--namespace") {
-      const v = args[i + 1];
-      if (typeof v !== "string" || v.trim().length === 0 || v.startsWith("--")) {
-        throw new Error("--namespace requires a value");
-      }
-      namespaces.push(v.trim());
+      namespaces.push(namespaceValue(args, i));
       i += 1;
     }
   }

@@ -4,7 +4,7 @@ import {
   RULE_ANCHORS,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { read, readDirConcat, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { isConnectorWriteToolId } from "../connectors/connector-write-registry.ts";
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
 import type { ConnectorWriteRow } from "../connectors/connector-writes/types.ts";
@@ -277,7 +277,12 @@ describe("I53 — a first-party connector write reaches the model only through t
       "engine/before-state.ts",
       "engine/executor.ts",
     ]);
-    const runner = stripComments(await read("packages/gateway/src/engine/before-state.ts"));
+    // The runner is `engine/before-state.ts` and the modules under `engine/before-state/`.
+    const runnerModules = await readDirConcat("packages/gateway/src/engine/before-state");
+    expect(runnerModules).not.toBe("");
+    const runner = stripComments(
+      `${await read("packages/gateway/src/engine/before-state.ts")}\n${runnerModules}`,
+    );
     // The ONE construction of the refusal (`refusalOf`), from the reader's own guard reason, or
     // (D1) the fixed Wave 4 text when no guard applies to a Wave 4 row.
     expect(runner.match(/status: "refused"/g)).toHaveLength(2); // the type's field, and the value

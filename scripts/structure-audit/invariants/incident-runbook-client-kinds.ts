@@ -233,14 +233,14 @@ export function checkRunbookConfinement(files: readonly FileEntry[]): Violation[
 // works. A reviewer on macOS or Linux cannot see it, and neither can the 3-OS matrix, whose
 // Windows leg runs tests from a shell that HAS a console.
 //
-// `blame-index-sync.ts` and `filesystem-v2-sync.ts` are exempted: they take `Bun.spawn` as an
+// `blame-index-sync.ts` and `filesystem-v2-sync/git.ts` are exempted: they take `Bun.spawn` as an
 // INJECTED default parameter (`spawn: SpawnFn = Bun.spawn`) rather than calling it inline, and
 // converting that seam is a wider change than this rule's subject. They spawn `git`, which is
 // equally affected — tracked separately rather than silently blessed.
 const D25_BUN_SPAWN_RE = /\bBun\s*\.\s*spawn\b/;
 const D25_BUN_SPAWN_ALLOWED: readonly string[] = [
   "packages/gateway/src/connectors/blame-index-sync.ts",
-  "packages/gateway/src/connectors/filesystem-v2-sync.ts",
+  "packages/gateway/src/connectors/filesystem-v2-sync/git.ts",
 ];
 
 export function checkConnectorSpawnIsHidden(files: readonly FileEntry[]): Violation[] {

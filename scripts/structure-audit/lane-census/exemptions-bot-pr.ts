@@ -8,11 +8,11 @@ import type { LaneExemption } from "./exemption-types.ts";
 
 /**
  * `bot_pr` is written by `botPrExtra` in connectors/github-bot-prs.ts and reaches `upsertPr` in
- * github-sync.ts as its `extra` argument: the census writer scan does not follow a parameter across
+ * github-sync/pr-row.ts as its `extra` argument: the census writer scan does not follow a parameter across
  * files. Absence is the ordinary state (every PR the bot-PR pass did not write).
  */
 const WRITER =
-  "bot_pr is written by botPrExtra in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its `extra` argument: the census writer scan does not follow a parameter across files. Absence is the ordinary state (every PR not written by the bot-PR pass).";
+  "bot_pr is written by botPrExtra in connectors/github-bot-prs.ts and reaches upsertPr in github-sync/pr-row.ts as its `extra` argument: the census writer scan does not follow a parameter across files. Absence is the ordinary state (every PR not written by the bot-PR pass).";
 
 function skipsBotPrs(file: string, reader: string): LaneExemption {
   return {
@@ -55,7 +55,7 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       key,
       category: "census-blind",
       reads,
-      reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+      reason: `${reader} reads ${key}, written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaching upsertPr in github-sync/pr-row.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
     }),
   ),
   // The deps-watch pass (Phase 12 slice 8, W2) selects its candidates on the same bot keys: `bot_pr` set and
@@ -71,7 +71,7 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       key,
       category: "census-blind",
       reads: 1,
-      reason: `${reader}; ${key} is written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
+      reason: `${reader}; ${key} is written by botPrExtra / the detail fetch in connectors/github-bot-prs.ts and reaches upsertPr in github-sync/pr-row.ts as its \`extra\` argument: the census writer scan does not follow a parameter across files.`,
     }),
   ),
   {

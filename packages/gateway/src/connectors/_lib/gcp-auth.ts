@@ -1,5 +1,6 @@
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import { spawnCapture } from "../../platform/spawn-capture.ts";
+import type { SyncContext } from "../../sync/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
 import { cliEnvFor } from "../local-auth/local-auth-env.ts";
@@ -49,6 +50,24 @@ export function gcloudAuthEnv(
 ): Record<string, string> {
   const passthrough = cliEnvFor("gcloud", env);
   return auth.kind === "key" ? { ...passthrough, ...gcloudKeyFileEnv(auth.credPath) } : passthrough;
+}
+
+/** The `gcp` service's credential and project id, which its companion services share. */
+export interface GcpProjectCreds {
+  readonly auth: GcpAuth;
+  readonly project: string;
+}
+
+export async function loadGcpProjectCreds(ctx: SyncContext): Promise<GcpProjectCreds | null> {
+  const auth = resolveGcpAuth(
+    await ctx.getSharedSecret("gcp", "credentials_json_path"),
+    await ctx.getSharedSecret("gcp", "auth_source"),
+  );
+  const project = (await ctx.getSharedSecret("gcp", "project_id"))?.trim() ?? "";
+  if (auth === null || project === "") {
+    return null;
+  }
+  return { auth, project };
 }
 
 /** GCP credentials AND a project id: what every `gcp` companion service needs to run a query. */
