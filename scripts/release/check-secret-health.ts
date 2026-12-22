@@ -49,16 +49,15 @@ if (import.meta.main) {
   }
   const rawThreshold = Number(process.env["THRESHOLD_DAYS"] ?? "21");
   const thresholdDays = Number.isFinite(rawThreshold) && rawThreshold >= 0 ? rawThreshold : 21;
+  // Listing the secrets takes a while; `now` below is read after it.
+  const inventory = await inventoryRows(process.env["AUDITOR_TOKEN"] ?? "");
   const { hardFailure } = await runSecretHealth({
     api: createGitHubApi({ token, repo }),
     now: new Date(),
     thresholdDays,
     pats: patChecks(process.env),
     certs: certChecks(process.env),
-    extraRows: [
-      ...workflowRows(process.env),
-      ...(await inventoryRows(process.env["AUDITOR_TOKEN"] ?? "")),
-    ],
+    extraRows: [...workflowRows(process.env), ...inventory],
   });
   // process.exit() after awaited I/O can truncate buffered stdout before it
   // flushes — a recurring defect class in this project (it previously caused
