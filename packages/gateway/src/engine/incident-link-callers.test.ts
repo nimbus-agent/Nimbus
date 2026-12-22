@@ -33,8 +33,16 @@ function walk(dir: string, out: string[] = []): string[] {
 const read = (rel: string): string => strip(readFileSync(join(SRC, rel), "utf8"));
 
 describe("4.3 the doors never build an action with an incident link", () => {
+  // The model door is `engine/connector-write-agent-tools.ts` and the modules of its folder.
+  const doorModules = walk(join(SRC, "engine", "connector-write-agent-tools")).map((f) =>
+    relative(SRC, f).split("\\").join("/"),
+  );
+  test("the model door's folder is found", () => {
+    expect(doorModules.length).toBeGreaterThan(0);
+  });
   for (const rel of [
     "engine/connector-write-agent-tools.ts",
+    ...doorModules,
     "ipc/capture-rpc.ts",
     "ipc/approvals-rpc.ts",
     "mcp-sink/capture-act.ts",
