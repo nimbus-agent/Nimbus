@@ -1,4 +1,4 @@
-import { WIZARD_BUTTON, WizardActions } from "../wizard-chrome";
+import { WizardActions } from "../wizard-chrome";
 import { looksLikeBip39Word } from "./import-error";
 import type { useImportRun } from "./useImportRun";
 
@@ -29,7 +29,11 @@ export function FileStep({
         <button type="button" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" onClick={onPick} className={WIZARD_BUTTON.primary}>
+        <button
+          type="button"
+          onClick={onPick}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
           Choose file…
         </button>
       </WizardActions>
@@ -129,7 +133,7 @@ export function AuthStep({
           type="button"
           disabled={!authValid}
           onClick={onNext}
-          className={`${WIZARD_BUTTON.primary} disabled:opacity-50`}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Next
         </button>
@@ -171,7 +175,7 @@ export function ConfirmStep({
           type="button"
           disabled={typedConfirm !== TYPED_CONFIRM_PHRASE}
           onClick={onConfirm}
-          className={`${WIZARD_BUTTON.danger} disabled:opacity-50`}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white disabled:opacity-50"
         >
           Replace my data
         </button>

@@ -1,12 +1,5 @@
 import type { ReactNode } from "react";
 
-/** The buttons of the backup, restore and delete dialogs. */
-export const WIZARD_BUTTON = {
-  primary: "px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]",
-  danger: "px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white",
-  outline: "px-3 py-1.5 rounded-md border border-[var(--color-border)]",
-} as const;
-
 export function WizardDialog({
   testId,
   children,

@@ -1,5 +1,5 @@
 import type { DataDeleteResult, DeletePreflightResult } from "../../../../ipc/types";
-import { WIZARD_BUTTON, WizardActions } from "../wizard-chrome";
+import { WizardActions } from "../wizard-chrome";
 
 export function PickServiceStep({
   service,
@@ -43,7 +43,7 @@ export function PickServiceStep({
           type="button"
           disabled={service === ""}
           onClick={onNext}
-          className={`${WIZARD_BUTTON.primary} disabled:opacity-50`}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Next
         </button>
@@ -89,7 +89,11 @@ export function PreviewStep({
         <button type="button" onClick={onBack}>
           Back
         </button>
-        <button type="button" onClick={onProceed} className={WIZARD_BUTTON.danger}>
+        <button
+          type="button"
+          onClick={onProceed}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white"
+        >
           Proceed
         </button>
       </WizardActions>
@@ -132,7 +136,7 @@ export function ConfirmStep({
           type="button"
           disabled={typedName !== service}
           onClick={onConfirm}
-          className={`${WIZARD_BUTTON.danger} disabled:opacity-50`}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white disabled:opacity-50"
         >
           Delete
         </button>
@@ -166,7 +170,11 @@ export function DeletedStep({
         )}
       </p>
       <WizardActions>
-        <button type="button" onClick={onClose} className={WIZARD_BUTTON.primary}>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
           Close
         </button>
       </WizardActions>
@@ -186,7 +194,11 @@ export function DeleteErrorStep({
       <h2 className="text-xl font-semibold">Delete failed</h2>
       <p className="text-sm">{errorMessage ?? "Delete failed — data unchanged."}</p>
       <WizardActions>
-        <button type="button" onClick={onClose} className={WIZARD_BUTTON.outline}>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-md border border-[var(--color-border)]"
+        >
           Close
         </button>
       </WizardActions>

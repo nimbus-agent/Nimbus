@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import { WIZARD_BUTTON, WizardActions } from "../wizard-chrome";
+import { WizardActions } from "../wizard-chrome";
 
 export function DoneStep({
   credentialsRestored,
@@ -53,7 +53,11 @@ export function RetryableErrorStep({
         <button type="button" onClick={onClose}>
           Close
         </button>
-        <button type="button" onClick={onRetry} className={WIZARD_BUTTON.primary}>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
           Retry
         </button>
       </WizardActions>
@@ -76,7 +80,11 @@ export function TerminalErrorStep({
       <h2 className="text-xl font-semibold">Restore failed</h2>
       <p className="text-sm">{errorCopy}</p>
       <WizardActions>
-        <button type="button" onClick={onClose} className={WIZARD_BUTTON.outline}>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-md border border-[var(--color-border)]"
+        >
           Close
         </button>
         {errorDeepLink !== null && (
@@ -88,7 +96,7 @@ export function TerminalErrorStep({
               // internal route); route errors go to the router's error boundary instead.
               void navigate(errorDeepLink);
             }}
-            className={WIZARD_BUTTON.primary}
+            className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
           >
             Go to Updates
           </button>

@@ -1,4 +1,4 @@
-import { WIZARD_BUTTON, WizardActions } from "../wizard-chrome";
+import { WizardActions } from "../wizard-chrome";
 import { todayYyyyMmDd } from "./backup-name";
 import type { usePassphrase } from "./usePassphrase";
 
@@ -28,7 +28,11 @@ export function ScopeStep({
         <button type="button" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" onClick={onNext} className={WIZARD_BUTTON.primary}>
+        <button
+          type="button"
+          onClick={onNext}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
           Next
         </button>
       </WizardActions>
@@ -84,7 +88,7 @@ export function PassphraseStep({
           type="button"
           disabled={!form.valid}
           onClick={onNext}
-          className={`${WIZARD_BUTTON.primary} disabled:opacity-50`}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Next
         </button>
@@ -111,7 +115,11 @@ export function DestinationStep({
         <button type="button" onClick={onBack}>
           Back
         </button>
-        <button type="button" onClick={onPick} className={WIZARD_BUTTON.primary}>
+        <button
+          type="button"
+          onClick={onPick}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
           Choose file…
         </button>
       </WizardActions>
@@ -138,7 +146,11 @@ export function OverwriteStep({
         <button type="button" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" onClick={onConfirm} className={WIZARD_BUTTON.danger}>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white"
+        >
           Overwrite
         </button>
       </WizardActions>

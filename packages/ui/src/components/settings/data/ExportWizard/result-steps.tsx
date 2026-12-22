@@ -1,5 +1,5 @@
 import type { DataExportResult } from "../../../../ipc/types";
-import { WIZARD_BUTTON, WizardActions } from "../wizard-chrome";
+import { WizardActions } from "../wizard-chrome";
 
 /**
  * macOS Vault recovery (#2348): the secrets the gateway left out because this build cannot read
@@ -84,7 +84,7 @@ export function SeedFirstTimeStep({
           type="button"
           disabled={!seedChecked}
           onClick={onClose}
-          className={`${WIZARD_BUTTON.primary} disabled:opacity-50`}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Done
         </button>
@@ -108,7 +108,11 @@ export function SeedReminderStep({
       </p>
       {result !== null && <SkippedSecretsNotice keys={result.skippedUnreadable} />}
       <WizardActions>
-        <button type="button" onClick={onClose} className={WIZARD_BUTTON.primary}>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
           Done
         </button>
       </WizardActions>
@@ -138,7 +142,11 @@ export function ExportErrorStep({
         )}
       </p>
       <WizardActions>
-        <button type="button" onClick={onClose} className={WIZARD_BUTTON.outline}>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-md border border-[var(--color-border)]"
+        >
           Close
         </button>
       </WizardActions>
