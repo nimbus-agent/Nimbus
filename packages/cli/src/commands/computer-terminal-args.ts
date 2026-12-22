@@ -1,5 +1,7 @@
 /** Argv parsing for `nimbus computer terminal` (split out of computer.ts to keep it from growing). */
 import { resolve } from "node:path";
+import { parseMaxActions, parseTimeoutMs } from "./computer-bounds-args.ts";
+
 export interface ParsedComputerTerminalArgs {
   readonly cwd: string;
   readonly shellId?: string;
@@ -38,22 +40,12 @@ export function parseComputerTerminalArgs(args: readonly string[]): ParsedComput
       case "--shell":
         shellId = next();
         break;
-      case "--max-actions": {
-        const n = Number.parseInt(next(), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new Error(`--max-actions must be a positive integer\n${TERMINAL_USAGE}`);
-        }
-        maxActions = n;
+      case "--max-actions":
+        maxActions = parseMaxActions(next(), TERMINAL_USAGE);
         break;
-      }
-      case "--timeout": {
-        const n = Number.parseInt(next(), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new Error(`--timeout must be a positive integer (seconds)\n${TERMINAL_USAGE}`);
-        }
-        maxWallClockMs = n * 1000;
+      case "--timeout":
+        maxWallClockMs = parseTimeoutMs(next(), TERMINAL_USAGE);
         break;
-      }
       default:
         throw new Error(`Unknown flag: ${flag}\n${TERMINAL_USAGE}`);
     }

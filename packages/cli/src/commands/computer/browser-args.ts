@@ -43,6 +43,8 @@ export function resolveOrigin(flag: string, raw: string): string {
   return url.origin;
 }
 
+import { parseMaxActions, parseTimeoutMs } from "../computer-bounds-args.ts";
+
 export interface ParsedComputerBrowserArgs {
   readonly navigateOrigins: string[];
   readonly scriptOrigins: string[];
@@ -82,22 +84,12 @@ export function parseComputerBrowserArgs(args: readonly string[]): ParsedCompute
       case "--script-origin":
         scriptOrigins.push(resolveOrigin("--script-origin", next()));
         break;
-      case "--max-actions": {
-        const n = Number.parseInt(next(), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new Error(`--max-actions must be a positive integer\n${BROWSER_USAGE}`);
-        }
-        maxActions = n;
+      case "--max-actions":
+        maxActions = parseMaxActions(next(), BROWSER_USAGE);
         break;
-      }
-      case "--timeout": {
-        const n = Number.parseInt(next(), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new Error(`--timeout must be a positive integer (seconds)\n${BROWSER_USAGE}`);
-        }
-        maxWallClockMs = n * 1000;
+      case "--timeout":
+        maxWallClockMs = parseTimeoutMs(next(), BROWSER_USAGE);
         break;
-      }
       default:
         throw new Error(`Unknown flag: ${flag}\n${BROWSER_USAGE}`);
     }
