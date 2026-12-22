@@ -176,7 +176,6 @@
     "packages/gateway/src/connectors/jsm-oncall.test.ts": 865,
     "packages/gateway/src/connectors/launchdarkly-sync.test.ts": 546,
     "packages/gateway/src/connectors/lazy-mesh/first-party-manifests.test.ts": 684,
-    "packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts": 839,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.kube.test.ts": 575,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.test.ts": 1339,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 1072,
