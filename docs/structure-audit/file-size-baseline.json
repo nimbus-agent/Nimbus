@@ -32,7 +32,6 @@
     "packages/gateway/src/agents/standup.test.ts": 608,
     "packages/gateway/src/agents/why.ts": 926,
     "packages/gateway/src/audit/agent-door-proof.ts": 1128,
-    "packages/gateway/src/auth/oauth-registry.ts": 675,
     "packages/gateway/src/computer-use/cu-gate.ts": 938,
     "packages/gateway/src/computer-use/cu-lanes/browser.ts": 582,
     "packages/gateway/src/connectors/bitbucket-sync.ts": 622,

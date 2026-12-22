@@ -10,7 +10,7 @@ export const VAULT_KEY_ALLOW_LIST = [
   "packages/gateway/src/auth/google-access-token.ts",
   "packages/gateway/src/auth/pkce.ts",
   "packages/gateway/src/auth/oauth-vault-tokens.ts",
-  "packages/gateway/src/auth/oauth-registry.ts",
+  "packages/gateway/src/auth/oauth-registry/providers.ts",
   "packages/gateway/src/auth/zoom-access-token.ts",
   "packages/gateway/src/embedding/create-embedding-runtime.ts",
   "packages/gateway/src/connectors/connector-secrets-manifest.ts",
