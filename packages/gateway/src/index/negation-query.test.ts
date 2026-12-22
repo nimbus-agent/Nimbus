@@ -72,7 +72,7 @@ function seedDeploymentWithIncident(db: Database, id: string): void {
 
 // `person` is a CO_OWNED_ENTITY_TYPE (`graph/relationship-graph.ts`), so `upsertGraphEntity`
 // refuses it at compile time (`NonCoOwnedType`). Raw INSERT here, mirroring
-// `index/negation-predicates.test.ts`'s and `ipc/people-rpc.test.ts`'s own person seed helpers.
+// the person seed helpers of the `index/negation-predicates` and `ipc/people-rpc` tests.
 function insertGraphEntity(db: Database, type: string, externalId: string, label: string): string {
   const id = `entity-${type}-${externalId}`;
   db.query(`INSERT INTO graph_entity (id, type, external_id, label) VALUES (?1, ?2, ?3, ?4)`).run(

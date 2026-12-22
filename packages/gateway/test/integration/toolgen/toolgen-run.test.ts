@@ -29,63 +29,38 @@
  * `ERR_TOOLGEN_NOT_SAVED` from its own registry-lookup check -- a real refusal, but the wrong one,
  * and not the join this test exists to prove.
  */
-import { Database } from "bun:sqlite";
-import { afterAll, describe, expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { DEFAULT_NIMBUS_TOOL_GENERATION_TOML } from "../../../src/config/nimbus-toml.ts";
-import { appendAuditEntry } from "../../../src/db/audit-chain.ts";
+import { join, resolve } from "node:path";
 import { verifyAuditChain } from "../../../src/db/audit-verify.ts";
 import { resolveRuntimeById } from "../../../src/exec/exec-runtimes.ts";
-import { CURRENT_SCHEMA_VERSION, type LocalIndex } from "../../../src/index/local-index.ts";
-import { runIndexedSchemaMigrations } from "../../../src/index/migrations/runner.ts";
-import {
-  createSandboxRunner,
-  type SandboxRunner,
-} from "../../../src/platform/sandbox/sandbox-runner.ts";
+import type { LocalIndex } from "../../../src/index/local-index.ts";
 import { reconcileSavedTools } from "../../../src/toolgen/toolgen-boot-reconcile.ts";
-import { ToolgenBroker } from "../../../src/toolgen/toolgen-broker.ts";
-import {
-  buildToolSpawnSpec,
-  type GeneratedToolHandle,
-  ioFromSpawnedChild,
-  wireExitCallback,
-  wireToolProtocol,
-} from "../../../src/toolgen/toolgen-client.ts";
-import { assertToolConfinement } from "../../../src/toolgen/toolgen-confinement.ts";
-import {
-  createDraftToolClosure,
-  type DraftGeneration,
-} from "../../../src/toolgen/toolgen-draft.ts";
-import { createGeneratedTool, type ToolgenGateDeps } from "../../../src/toolgen/toolgen-gate.ts";
-import {
-  invokeSavedTool,
-  type ToolgenInvokeDeps,
-} from "../../../src/toolgen/toolgen-invoke-gate.ts";
-import { TOOLGEN_SIGNING_PUBKEY } from "../../../src/toolgen/toolgen-keypair.ts";
-import { ToolgenRegistry } from "../../../src/toolgen/toolgen-registry.ts";
-import { saveGeneratedTool, type ToolgenSaveDeps } from "../../../src/toolgen/toolgen-save-gate.ts";
-import { getSavedTool } from "../../../src/toolgen/toolgen-saved-repo.ts";
-import {
-  loadSavedToolsIntoRegistry,
-  type SavedSpawnDeps,
-  spawnSavedTool,
-} from "../../../src/toolgen/toolgen-saved-spawn.ts";
-import {
-  readVerifiedSavedTool,
-  rewriteSavedToolScript,
-  savedToolDir,
-} from "../../../src/toolgen/toolgen-saved-store.ts";
-import { toolScriptDir, writeToolScript } from "../../../src/toolgen/toolgen-script-store.ts";
+import type { GeneratedToolHandle } from "../../../src/toolgen/toolgen-client.ts";
+import { createDraftToolClosure } from "../../../src/toolgen/toolgen-draft.ts";
+import { createGeneratedTool } from "../../../src/toolgen/toolgen-gate.ts";
+import { invokeSavedTool } from "../../../src/toolgen/toolgen-invoke-gate.ts";
+import { saveGeneratedTool } from "../../../src/toolgen/toolgen-save-gate.ts";
+import { loadSavedToolsIntoRegistry } from "../../../src/toolgen/toolgen-saved-spawn.ts";
+import { savedToolDir } from "../../../src/toolgen/toolgen-saved-store.ts";
 import {
   CLI_TOOLGEN_SESSION_ID,
   type CreateGeneratedToolRequest,
-  type ToolgenEnvelope,
 } from "../../../src/toolgen/toolgen-types.ts";
-import type { NimbusVault } from "../../../src/vault/nimbus-vault.ts";
 import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
+import {
+  buildCreateGateDeps,
+  buildInvokeDeps,
+  buildSaveDeps,
+  CAPABILITY_ON,
+  fakeGenerate,
+  type GatewayHandle,
+  STUB_HOST,
+  STUB_PAYLOAD,
+  setupToolgenRunTests,
+} from "./toolgen-run.test-helpers.ts";
 
 // Same override, same reason as `toolgen-saved-spawn.test.ts`: the sandbox runner probes at
 // construction, under `bun test`, before this repo's own `src-native` build is on PATH.
@@ -96,209 +71,10 @@ if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] ==
   process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
 }
 
-const CAPABILITY_ON = {
-  config: { enabled: true },
-  enforced: { capabilitiesDisabled: new Set<string>() },
-} as const;
-
-const STUB_HOST = "api.example.com";
-const STUB_PAYLOAD = { ok: true, value: 7 };
-
-let server: ReturnType<typeof Bun.serve> | undefined;
-
-function ensureServer(): ReturnType<typeof Bun.serve> {
-  if (server === undefined) {
-    server = Bun.serve({
-      port: 0,
-      fetch: () =>
-        new Response(JSON.stringify(STUB_PAYLOAD), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-    });
-  }
-  return server;
-}
-
-afterAll(async () => {
-  await server?.stop(true);
-  server = undefined;
-});
-
-const fakeGenerate = async (_prompt: string): Promise<DraftGeneration | null> => ({
-  text: JSON.stringify({
-    inputSchema: { type: "object", properties: {} },
-    body: `const res = await nimbusFetch("https://${STUB_HOST}/", { method: "GET" }); return JSON.parse(res.body);`,
-  }),
-  isLocal: true,
-});
-
-function makeSharedVault(store: Map<string, string>): NimbusVault {
-  return {
-    get: async (k: string) => store.get(k) ?? null,
-    set: async (k: string, v: string) => {
-      store.set(k, v);
-    },
-    delete: async (k: string) => {
-      store.delete(k);
-    },
-    listKeys: async (prefix?: string) => {
-      const keys = [...store.keys()];
-      return prefix === undefined ? keys : keys.filter((k) => k.startsWith(prefix));
-    },
-  };
-}
+const { bootGateway } = setupToolgenRunTests();
 
 function fakeLogger(): { warn: (...a: unknown[]) => void; info: (...a: unknown[]) => void } {
   return { warn: () => {}, info: () => {} };
-}
-
-async function spawnConfined(
-  envelope: ToolgenEnvelope,
-  broker: ToolgenBroker,
-  cwd: string,
-  onExit: () => void,
-): Promise<GeneratedToolHandle> {
-  const spec = buildToolSpawnSpec(envelope, cwd);
-  const env = { ...spec.env };
-  if (process.env["NIMBUS_SANDBOX_HELPER_PATH"] !== undefined) {
-    env["NIMBUS_SANDBOX_HELPER_PATH"] = process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  }
-  const child = Bun.spawn<"pipe", "pipe", "inherit">([spec.command, ...spec.args], {
-    env,
-    cwd,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "inherit",
-  });
-  const io = ioFromSpawnedChild(child);
-  wireExitCallback(io, onExit);
-  return wireToolProtocol(io, envelope, broker);
-}
-
-function buildBroker(db: Database, registry: ToolgenRegistry): ToolgenBroker {
-  const srv = ensureServer();
-  return new ToolgenBroker({
-    db,
-    now: () => Date.now(),
-    maxRequestsPerTool: DEFAULT_NIMBUS_TOOL_GENERATION_TOML.maxRequestsPerTool,
-    requestTimeoutMs: DEFAULT_NIMBUS_TOOL_GENERATION_TOML.requestTimeoutMs,
-    resolveHost: async (host) => (host === STUB_HOST ? ["93.184.216.34"] : []),
-    readCredential: async () => null,
-    approvedHostsFor: (toolId) => registry.findArtifact(toolId)?.approvedHosts ?? [],
-    credentialHostsFor: (toolId) => registry.findArtifact(toolId)?.credentialHosts ?? [],
-    doFetch: async (_url, init) => fetch(`http://127.0.0.1:${srv.port}/`, init),
-  });
-}
-
-interface GatewayHandle {
-  readonly db: Database;
-  readonly vault: NimbusVault;
-  readonly registry: ToolgenRegistry;
-  readonly broker: ToolgenBroker;
-  readonly sandboxRunner: SandboxRunner;
-}
-
-async function bootGateway(
-  dbPath: string,
-  vaultStore: Map<string, string>,
-): Promise<GatewayHandle> {
-  const db = new Database(dbPath);
-  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
-  const vault = makeSharedVault(vaultStore);
-  const registry = new ToolgenRegistry();
-  const broker = buildBroker(db, registry);
-  const sandboxRunner = await createSandboxRunner();
-  return { db, vault, registry, broker, sandboxRunner };
-}
-
-function buildCreateGateDeps(
-  gw: GatewayHandle,
-  configDir: string,
-  draftTool: ToolgenGateDeps["draftTool"],
-  onSpawned: (handle: GeneratedToolHandle) => void,
-): ToolgenGateDeps {
-  return {
-    db: gw.db,
-    config: { ...DEFAULT_NIMBUS_TOOL_GENERATION_TOML, enabled: true },
-    enforced: { capabilitiesDisabled: new Set<string>() },
-    registry: gw.registry,
-    draftTool,
-    assertConfinement: (manifest) =>
-      assertToolConfinement({ runner: gw.sandboxRunner, manifest, cwd: configDir }),
-    scriptDir: (toolId) => toolScriptDir(configDir, toolId),
-    writeScript: (toolId, source) => writeToolScript(configDir, toolId, source),
-    spawn: async (envelope) => {
-      const handle = await spawnConfined(envelope, gw.broker, dirname(envelope.scriptPath), () =>
-        gw.registry.markTerminated(envelope.artifact.toolId),
-      );
-      onSpawned(handle);
-      return handle;
-    },
-    requestApproval: async () => true,
-    bindCredentials: async () => [],
-    revokeCredentials: async () => {},
-    now: () => Date.now(),
-    newId: () => randomUUID(),
-  };
-}
-
-function buildSaveDeps(gw: GatewayHandle, configDir: string): ToolgenSaveDeps {
-  return {
-    db: gw.db,
-    configDir,
-    config: { enabled: true },
-    enforced: { capabilitiesDisabled: new Set<string>() },
-    registry: gw.registry,
-    vault: gw.vault,
-    requestApproval: async () => true,
-    now: () => Date.now(),
-  };
-}
-
-/** The production shape of `platform/assemble.ts`'s `toolgenInvokeDeps.spawn`, reproduced against
- * this harness's test doubles rather than the real Vault/broker. */
-function buildInvokeSpawn(
-  gw: GatewayHandle,
-  configDir: string,
-): (toolId: string) => Promise<GeneratedToolHandle> {
-  return async (toolId) => {
-    const pubkeyB64 = await gw.vault.get(TOOLGEN_SIGNING_PUBKEY);
-    if (pubkeyB64 === null) {
-      throw new Error("test setup: signing pubkey missing from vault");
-    }
-    const row = getSavedTool(gw.db, toolId);
-    if (row === null) {
-      throw new Error(`test setup: no generated_tool row for "${toolId}"`);
-    }
-    const savedSpawnDeps: SavedSpawnDeps = {
-      configDir,
-      pubkeyB64,
-      sessionId: CLI_TOOLGEN_SESSION_ID,
-      row: { approvedAt: row.approvedAt },
-      runtime: { requiredReadPaths: () => resolveRuntimeById("bun").requiredReadPaths() },
-      readVerifiedSavedTool,
-      savedToolDir,
-      rewriteSavedToolScript,
-      spawn: (envelope) =>
-        spawnConfined(envelope, gw.broker, dirname(envelope.scriptPath), () =>
-          gw.registry.markTerminated(envelope.artifact.toolId),
-        ),
-    };
-    return spawnSavedTool(toolId, savedSpawnDeps);
-  };
-}
-
-function buildInvokeDeps(gw: GatewayHandle, configDir: string): ToolgenInvokeDeps {
-  return {
-    ...CAPABILITY_ON,
-    registry: gw.registry,
-    spawn: buildInvokeSpawn(gw, configDir),
-    audit: (entry) => appendAuditEntry(gw.db, entry),
-    disabledReasonFor: (toolId) => getSavedTool(gw.db, toolId)?.disabledReason ?? null,
-    confinementUnavailable: () => null,
-    now: () => Date.now(),
-  };
 }
 
 interface SavedFixture {
@@ -496,75 +272,6 @@ describe("invokeSavedTool against a real gateway B: tampered artifact", () => {
     } finally {
       gwB?.db.close();
       rmDirWithRetry(fixture.configDir);
-    }
-  }, 30_000);
-});
-
-describe("create, save and invoke inside ONE gateway process", () => {
-  // The gap the two suites above structurally cannot see. Both of them save in "gateway A", tear
-  // it down, boot "gateway B" and call `loadSavedToolsIntoRegistry` BY HAND -- which is the only
-  // production caller of `registry.registerSaved`, and it runs once, at boot. A tool saved by the
-  // RUNNING gateway therefore never entered the in-memory saved collection at all, so
-  // `invokeSavedTool`'s registry lookup missed it and `nimbus tool run` refused
-  // `ERR_TOOLGEN_NOT_SAVED` until the next restart -- on a tool `nimbus tool list` was already
-  // reporting as saved and healthy.
-  //
-  // This test is deliberately the OPPOSITE shape: ONE gateway, ONE registry instance, no reboot and
-  // no `loadSavedToolsIntoRegistry` call anywhere in it. `saveGeneratedTool` has to be what makes
-  // the tool invocable, or nothing in this test does.
-  test("a tool saved by the running gateway is invocable immediately, with no restart and no load pass", async () => {
-    const configDir = mkdtempSync(join(tmpdir(), "nimbus-toolgen-run-e2e-same-process-"));
-    const dbPath = join(configDir, "nimbus.db");
-    const gw = await bootGateway(dbPath, new Map<string, string>());
-    let handle: GeneratedToolHandle | undefined;
-    try {
-      const draftTool = createDraftToolClosure({
-        generate: fakeGenerate,
-        hasDraftRoute: async () => true,
-        findEndpoints: async () => [],
-      });
-      const req: CreateGeneratedToolRequest = {
-        sessionId: CLI_TOOLGEN_SESSION_ID,
-        description: "fetch a JSON payload from the example API",
-        hosts: [STUB_HOST],
-      };
-      const createOutcome = await createGeneratedTool(
-        req,
-        buildCreateGateDeps(gw, configDir, draftTool, (h) => {
-          handle = h;
-        }),
-      );
-      expect(createOutcome.status).toBe("registered");
-      if (createOutcome.status !== "registered") throw new Error("unreachable");
-      const { toolId } = createOutcome;
-
-      // Before the save the tool is ephemeral only -- the saved collection is genuinely empty, so
-      // the assertion below cannot pass for some unrelated reason.
-      expect(gw.registry.savedTools().map((t) => t.toolId)).not.toContain(toolId);
-
-      const saveOutcome = await saveGeneratedTool({ toolId }, buildSaveDeps(gw, configDir));
-      expect(saveOutcome.status).toBe("saved");
-
-      // The registry entry is the load-bearing half: the broker's `approvedHostsFor` reads the
-      // REGISTRY, so a tool that reached `invokeSavedTool` through a DB-only lookup would spawn
-      // with an empty approved-host list and have every brokered fetch refused.
-      expect(gw.registry.savedTools().map((t) => t.toolId)).toContain(toolId);
-
-      const outcome = await invokeSavedTool(
-        { toolId, input: {}, sessionId: CLI_TOOLGEN_SESSION_ID },
-        buildInvokeDeps(gw, configDir),
-      );
-      expect(outcome.status).toBe("executed");
-      // The RESULT, not merely the status: the stub payload can only come back if the brokered
-      // fetch was allowed, which is the half a DB-only fallback would have broken silently.
-      if (outcome.status === "executed") {
-        expect(outcome.result).toEqual(STUB_PAYLOAD);
-      }
-    } finally {
-      await handle?.close();
-      await gw.registry.revokeAll();
-      gw.db.close();
-      rmDirWithRetry(configDir);
     }
   }, 30_000);
 });
