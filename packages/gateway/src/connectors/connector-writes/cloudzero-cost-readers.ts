@@ -80,12 +80,18 @@ export function monthsText(months: ReadonlyMap<string, unknown>): string {
     .join(", ");
 }
 
+/** An alert's switch; a reply that does not say reads `(unknown)`. */
+function switchText(on: unknown): string {
+  if (on === true) return "on";
+  return on === false ? "off" : "(unknown)";
+}
+
 /** `50% on, 100% off`, or `(none)`. */
 export function alertsText(alerts: ReadonlyMap<string, unknown>): string {
   if (alerts.size === 0) return "(none)";
   return [...alerts.entries()]
     .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([p, on]) => `${p}% ${on === true ? "on" : on === false ? "off" : "(unknown)"}`)
+    .map(([p, on]) => `${p}% ${switchText(on)}`)
     .join(", ");
 }
 
