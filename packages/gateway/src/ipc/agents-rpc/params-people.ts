@@ -14,7 +14,7 @@ import {
  * `agents.standup` takes only a window. There is deliberately no `--person`/`personId` parameter:
  * the brief is scoped to the LOCAL OWNER, resolved from local state, and a caller-supplied person
  * would turn a personal standup into `negotiate --person` — the dossier-builder shape that keeps
- * `agents.negotiate` off every external surface and out of the fleet. `[user] mePersonId` is the
+ * `agents.negotiate` off every external surface and out of the fleet. `[user] me_person_id` is the
  * one way to change who this is about, and it is owner-written config rather than a request field.
  */
 export function requireStandupParams(params: unknown): { sinceMs?: number } {
@@ -104,7 +104,7 @@ const MAX_INCIDENT_ID_LEN = 512;
  *
  * **The third shape is refused for an external caller, and that refusal is invariant `I36`'s
  * shape.** `agents.oncall` is externally permitted as a method, but its zero-parameter form
- * resolves `[user] mePersonId` / `git config user.email` / the OS username — so over HTTP, MCP or
+ * resolves `[user] me_person_id` / `git config user.email` / the OS username — so over HTTP, MCP or
  * ChatOps it is meaningless in one direction and leaky in the other: a bearer token cannot ask
  * about itself, and would receive the OWNER's active incident, assignees included. That is exactly
  * the concern that keeps `agents.standup` off every external surface entirely. The difference here

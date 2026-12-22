@@ -448,7 +448,7 @@ export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {
       ctx,
       "missing_user_identity",
       "Could not tell which person you are, so every active incident is listed unmarked.",
-      "Set `[user] mePersonId` in nimbus.toml or run `nimbus connector auth github`.",
+      "Set `[user] me_person_id` in nimbus.toml or run `nimbus connector auth github`.",
     );
   }
   const empty = detectEmptyIndex(input.db);

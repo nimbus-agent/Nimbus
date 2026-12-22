@@ -699,7 +699,7 @@ describe("standup queries against the real migrated schema", () => {
       // reads as a bug rather than as missing data — so it is normalised to absent.
       expect(selectPersonDisplayName(db, "person-blank")).toBeNull();
       expect(selectPersonDisplayName(db, "person-null")).toBeNull();
-      // No row at all: reachable via `[user] mePersonId`, which is taken verbatim.
+      // No row at all: reachable via `[user] me_person_id`, which is taken verbatim.
       expect(selectPersonDisplayName(db, "person-nonexistent")).toBeNull();
     } finally {
       db.close();
