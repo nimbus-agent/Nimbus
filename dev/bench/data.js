@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797929924724,
+  "lastUpdate": 1797930987884,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "42767caab96d8429e405229b34451473f7192df1",
-          "message": "feat(cli): scaffold an extension from an OpenAPI document (#1881)\n\nPhase 9.5 project 7, author onboarding, PR 3 of 4. `nimbus scaffold\nextension <name> --from-openapi <path|url> [--max-operations <n>]`\nwrites a working, installable extension with one MCP tool per OpenAPI\noperation. It declares the network hosts and credentials the tools need,\nand ships offline tests. Owner ruling R3 of 2026-11-04 applies: the\nscaffold produces an extension, not a first-party connector, so it\nwrites no sync handler. AsyncAPI is out of scope, because it describes\nmessage channels, not request/response tools.\n\n## How it works\n\nThree pure stages live under\n`packages/cli/src/commands/scaffold-openapi/`.\n\n- **Load:**\n- **Formats:** OpenAPI 3.0 or 3.1, as JSON or YAML. YAML aliases are\ncapped at 100.\n  - **URL fetch:**\n- https only, at most 5 redirects, each followed manually and each\nhttps;\n    - at most 10 MiB, in at most 30 s;\n    - URL queries are kept out of every message.\n- **Stated bounds:** the fetch runs in the CLI, so it is not in the\negress ledger and makes no air-gap check.\n- **Model:**\n  - **`$ref`:**\n    - only local refs, decoded in RFC 6901 order;\n    - only own properties are followed;\n    - `__proto__`, `constructor` and `prototype` are refused;\n- a run-wide budget of 1,000,000 nodes, which also counts string length.\n  - **Hosts:**\n- each operation uses the first usable https server of its own scope;\n- IP literals, `localhost`, `*.local` and `*.localhost` are skipped, as\nare servers with userinfo, a query or a fragment;\n    - only hosts that generated operations use are declared.\n- **Tool names:** capped so they fit `approve --model`, with collisions\nnumbered.\n  - **Input schemas:** built from the parameters plus a JSON body.\n  - **Dropped parameters, each with a warning:**\n- transport headers such as `Host`, `Cookie`, `Authorization` and\n`Proxy-*`, and header names that are not RFC 7230 tokens;\n    - any parameter that duplicates the operation's credential.\n- **Credentials:** apiKey, bearer and basic, declaring only those an\noperation uses. Credential names fit the 32-character rule, and env\nnames avoid the reserved set through registry-format's own\n`isReservedEnv`, which is now exported.\n- **Paths:** a template with a literal `.` or `..` segment, a space, a\nbackslash or a control character is skipped, because the URL parser\nwould rewrite it.\n- **Generate:**\n- **Data, not code:** the operation table is data,\n`src/operations.json`. Its size is capped at 50 MiB, and the cap is\nchecked incrementally.\n- **Fixed templates:** `src/request.ts`, `src/tools.ts` and\n`src/tools.test.ts` contain no text from the document.\n- **The README:** every document string is shown in a code span with\nbidi controls stripped, and it lists which hosts each credential is sent\nto.\n  - **Output:** printed lines are cleaned the same way.\n- **Refusals:** a refused input exits 2 and writes nothing. That covers\nan existing target directory, created non-recursively after planning.\n\n## What the generated request does\n\nThe generated extension runs with the owner's credentials, so the\nrequest code defends each step:\n\n- **Allowed destinations:** every URL goes through `checkedUrl`. It must\nbe https, to a host the table declares, and stay under the server's base\npath. The URL is joined as `<server>/<path>`, so a base path such as\n`/v1` is kept.\n- **Path values:** each is passed through `encodeURIComponent`. A `.` or\n`..` segment, including `%2e` forms, is refused before any request, and\na missing required parameter is refused too.\n- **The credential:**\n- it comes from the injected env, must be printable ASCII and is applied\nlast;\n  - `redirect: \"manual\"`, so it never follows a redirect;\n  - a returned `Location` shows only origin and path;\n- errors sent to the model carry only `RequestError` text, so a\ncredential value never reaches the model.\n- **Bodies:**\n- a required non-JSON body refuses the call, and an optional one is sent\nwithout a body;\n  - JSON bodies are capped at 10 MiB;\n- responses are read in a capped way and cut at 65,536 characters, never\nsplitting a surrogate pair.\n- **The MCP server:** the low-level `Server` with the tools capability\nserves the raw JSON schemas. The gateway already sanitises `ext_*` input\nschemas, as it does for `mcp_*`. Unknown tools, including `toString` and\n`__proto__`, are refused.\n- **No eval suite:** none is generated, because evals run with no\nnetwork (I49); the README points at `nimbus eval --record`. Each `ext_*`\ncall asks the owner (I42).\n\n## Also in this PR\n\n- The plain extension scaffold moved to `scaffold-extension.ts` to break\nan import cycle. It is re-exported, and its output is pinned\nbyte-identical by digests taken before the move.\n- Docs: `docs/cli-reference.md`, the extension author walkthrough, the\nroadmap row (ticked and rewritten), CHANGELOG, and the CLAUDE.md and\nGEMINI.md status lines.\n\n## Verification\n\n- **Tests:** 1066 across `registry-format`, `scaffold.test.ts` and\n`scaffold-openapi/`, with 0 failures.\n- The suite includes a generated project's own `bun test` and `bun\nbuild`, using the CLI's installed packages, with no `bun install` and no\nnetwork.\n  - Every security guard was proven red by reverting it once.\n- **Gates:** `preflight:fast`, `tsc` and `typecheck:tests` (0 new) pass,\nalong with the complexity lint (max 15, also run on the templates\nwritten out as files), `audit:boundaries`, `audit:doc-refs` and\n`audit:action-dist`.\n- **Smoke test:** a project generated from the fixture installs 92\npackages, its 3 tests pass, and `bun run build` writes a 0.55 MB bundle.\n\n## Reviews\n\n- Antigravity reviewed the plan, and all 11 findings were applied.\n- Each of the 4 tasks had its own review and fix round.\n- The whole-branch review found three real defects, now fixed:\n  - a credential echoed to the model through Bun's header error text;\n  - `Host`-class header parameters that bypassed the host check;\n  - `$ref`s to large strings that escaped the expansion budget.\n- Two follow-up reviews found path-template characters the URL parser\nrewrites (backslash, tab, LF, then a trailing space). Each is now\nrefused in both layers, and a direct test pins the base-path guard.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an extension scaffold option that generates tools from OpenAPI\n3.0 and 3.1 documents provided as a local file or HTTPS URL.\n* Generated extensions include operation details, required credentials\nand network permissions, plus a report of skipped operations and\nwarnings.\n  * Added a configurable operation limit; the default is 200.\n* **Documentation**\n* Updated the CLI reference, extension walkthrough, changelog, and\nproject status documentation with the new option and its limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T13:42:29Z",
-          "tree_id": "5a86f9dc80b42d3d6012e707d1c7014b86652ff7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/42767caab96d8429e405229b34451473f7192df1"
-        },
-        "date": 1793800242835,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 222.8663263499944,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 223.33027834999922,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 179.83402259999895,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5358f3da1a1e25f651f83908d8f152eece41a6c0",
+          "message": "feat(gateway): a secret scan that acknowledges, can be cancelled and scoped (#2495)\n\n## Why\n\nThe editor's *Scan the Index for Secrets…* warns that the Gateway pauses\nuntil the scan finishes, which is true on 12.7.4 and later. The scan\nruns in one synchronous pass, `cancel` does nothing, and the editor can\nonly scope it by connector. These are the Gateway asks from the\nextension's roadmap.\n\n## What\n\n**It acknowledges, then yields** (`ipc/security-rpc.ts`).\n- `security.scan` replies `{ jobId }` before scanning anything.\n- It then scans in ~25 ms slices over keyset pages of 500 rows, so other\nrequests and a `security.scanCancel` are served meanwhile.\n- A cancelled scan's result says `cancelled: true` and is audited as\n`security.scan_cancelled`.\n\n**One scan at a time, per index.** A second scan is refused with `-32000\nERR_SECURITY_SCAN_RUNNING`, since each scan holds the index for its\nwhole pass. The limit is keyed on the database, so two indexes in one\nprocess do not collide.\n\n**A gone connection's scan is cancelled.** `cancelSecurityScansOf`,\ncalled from the session's disconnect, cancels every scan that connection\nstarted (`SecurityScanOwners.jobsOf`, from #2491). No scan keeps holding\nthe index for a socket that is gone.\n\n**Scoped to a folder** (`security/scan-scope.ts`).\n- `root` takes an absolute folder or file. On Windows only a drive or\nUNC path is accepted, `\\\\?\\` is stripped, there is a 1,024-character cap\nand control characters are refused; anything else is `-32602`.\n- With a root, the scan keeps only `filesystem` items whose `repoRoot` +\n`file` lie inside it, case-folded on Windows. An absolute or escaping\n`file` is never counted as inside.\n- The total comes from a counting pass, the skipped-connector report is\nnarrowed to the root, and the result echoes `root`.\n\n**Each finding carries `line`:** its absolute file line, or `null`.\n\n**CLI:**\n- A cancelled scan exits 2 and never prints \"appears clean\".\n- The pretty output says \"Scoped to …\".\n\n## Design review\n\nThe design was reviewed by Antigravity. That review also found the\nbroadcast-to-every-connection leak fixed in #2491. Adopted from it:\n- keyset paging;\n- the cancelled audit type;\n- single flight;\n- the scoped total;\n- the narrowed skipped list;\n- win32 validation;\n- the CLI's cancelled handling.\n\nLeft as follow-ups, both documented in `architecture.md`:\n- `realpath`-canonicalising the root;\n- a result past the 1 MiB notification limit.\n\n## Tests\n\n- **`ipc/security-rpc-async.test.ts`:** the reply comes before scanning;\nit yields between slices; cancelling mid-scan; paging past one page;\nsingle flight, and that the limit is per index; scoping.\n- **`security/scan-scope.test.ts`:** 9 tests, covering win32 and POSIX\npaths and escapes.\n- **`security/scan.test.ts`:** `line`.\n- **`dispatchers/security-scan-owner.test.ts`:** `jobsOf`, and the hook\ncancels exactly that connection's jobs.\n- **`security-scan-owner.ipc.test.ts`:** over the real socket, an editor\nthat disconnects mid-scan leaves `security.scan_cancelled` in the audit\nlog. It is RED without the hook (`scan_completed`) and passed 5 runs out\nof 5 with it.\n- **CLI:** `security-cancelled.test.ts`, 63 pass.\n\nLocal runs:\n- 2,079 pass in `src/ipc/server`, `src/ipc/security-rpc` and\n`src/security*`. 7 whole-tree I57 static scans timed out at 5 s under\nthat load; run alone they pass, 203 out of 203.\n- Typecheck, lint, file-size and status-drift: clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T09:08:00Z",
+          "tree_id": "ee10cad07c20c9589dcdf2a2c3264ff7edc22e9a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5358f3da1a1e25f651f83908d8f152eece41a6c0"
+        },
+        "date": 1797930981220,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 218.27288170000102,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 219.9395583999998,
             "unit": "ms"
           }
         ]
