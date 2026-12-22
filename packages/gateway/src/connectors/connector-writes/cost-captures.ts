@@ -1,5 +1,5 @@
 // packages/gateway/src/connectors/connector-writes/cost-captures.ts
-// The capture helpers the AWS, Azure, GCP and Vantage cost reversibility modules share: a before
+// The capture helpers the cost vendors' reversibility modules share: a before
 // reader's value kept as JSON, or `none` when it cannot be restored through the tool, and read back.
 // A value that reads `none` as JSON (`"none"`) is never the sentinel. Imports nothing from the row
 // table.
