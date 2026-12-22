@@ -2116,7 +2116,7 @@ The two coordinator caps are resolved once at boot by `engine/agent-limits.ts` �
 
 The watcher engine evaluates post-sync conditions and fires configured automations. Each watcher has a `condition_type`, a `condition_json` payload carrying an optional `filter`, and an optional `graph_predicate_json` that narrows evaluation using the Phase 3 relationship graph substrate.
 
-`filter` has two independent dimensions, easy to conflate and conflated by an earlier version of this doc: `filter.service` matches the indexed item's `item.service` column — the syncable connector id (`pagerduty`, or a deployment's CI-provider slug like `github-actions`) — while `filter.affectedService` matches `graph_entity.metadata.affectedService`, the DORA `[ci.service.<id>]` / `[metrics.dora.<id>]` config id the event is actually *about*, written by `graph/graph-populator.ts`'s `syncTimelineEventGraph` for `incident` and `deployment` graph entities. The two compose (a watcher may set both; both must match), and only a `condition_type` whose kind carries a timeline entity — `incident_opened` and `deploy_failed` — supports `filter.affectedService`; see `watcher.create`'s validation below.
+`filter` has two independent dimensions, easy to conflate and conflated by an earlier version of this doc: `filter.service` matches the indexed item's `item.service` column — the syncable connector id (`pagerduty`, or a deployment's CI-provider slug like `github-actions`) — while `filter.affectedService` matches `graph_entity.metadata.affectedService`, the DORA `[ci.service.<id>]` / `[metrics.dora.<id>]` config id the event is actually *about*, written by `syncTimelineEventGraph` (`graph/graph-populator/incident-sync.ts`) for `incident` and `deployment` graph entities. The two compose (a watcher may set both; both must match), and only a `condition_type` whose kind carries a timeline entity — `incident_opened` and `deploy_failed` — supports `filter.affectedService`; see `watcher.create`'s validation below.
 
 | `condition_type` | Fires on | Coverage |
 | --- | --- | --- |
@@ -2723,7 +2723,7 @@ read-only enumerator sorted with
 |---|---|---|---|
 | `paths` | the ownership pass's OWN `graph_entity` nodes — `source_file` (`file:<root>:<rel>`) and `directory` (`dir:<root>:<rel>`), restricted to currently-configured roots | `ownership` → `path` = absolute `path.join(root, rel)` (`rel = ""` reaches the root itself) | `paths:<external_id>` |
 | `services` | the keys of `loadNimbusServiceConfigsFromConfigDir` — the SAME loader `ipc/agents-rpc.ts` resolves a `service` against | `oncall`, `changelog`, `ownership` → `service` | `services:<id>` |
-| `symbols` | DISTINCT `graph_entity.label` where `type = 'symbol'` (`"<name> — <file>"`, written by `graph/graph-populator.ts`'s `syncCodeSymbolGraph`, fed by the `code_symbol` items `connectors/filesystem-v2-sync.ts` emits) | `ghost`, `conflicts` → `file` (the exact label) | `symbols:<label>` |
+| `symbols` | DISTINCT `graph_entity.label` where `type = 'symbol'` (`"<name> — <file>"`, written by `syncCodeSymbolGraph` (`graph/graph-populator/code-sync.ts`), fed by the `code_symbol` items `connectors/filesystem-v2-sync.ts` emits) | `ghost`, `conflicts` → `file` (the exact label) | `symbols:<label>` |
 | `terms` | `glossary_term` where `status = 'consolidated'` | `glossary` → `term` = `display_term` | `terms:<term_key>` |
 
 `ownership` accepts two kinds; the job's `sweep` picks one.
@@ -3799,7 +3799,7 @@ or absent).
 text would send it to a remote embedder whenever an OpenAI key is set. Search finds the term through its
 local-only capture item instead, and accepting over an llm/snippet row that WAS projected unprojects that item
 in the same transaction. Accepted decisions and terms render with the I31-anchored disclosure "captured via MCP,
-accepted by the owner" (`agents/_lib/brief-disclosures.ts`).
+accepted by the owner" (`agents/_lib/brief-disclosures/provenance.ts`).
 
 **Rebuilds keep agent rows.** `decisions --rebuild` and `glossary --rebuild` delete every pass-written row but
 keep `'agent'` rows, since no pass can re-derive an owner-accepted one (revoke is how they go). Every glossary
