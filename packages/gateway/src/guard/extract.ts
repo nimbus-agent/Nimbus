@@ -72,8 +72,21 @@ function emailCandidates(text: string): Candidate[] {
   return out;
 }
 
-const overlaps = (s: Span, spans: readonly Span[]): boolean =>
-  spans.some((o) => s.start < o.end && o.start < s.end);
+/**
+ * True when `s` overlaps one of `spans`, which are sorted by start and never overlap each other (the email
+ * scanner's output), so their ends are sorted too: a binary search for the first span ending after `s` starts.
+ */
+function overlaps(s: Span, spans: readonly Span[]): boolean {
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((spans[mid]?.end ?? 0) <= s.start) lo = mid + 1;
+    else hi = mid;
+  }
+  const first = spans[lo];
+  return first !== undefined && first.start < s.end;
+}
 
 /** The whole run as one candidate, plus its last 10 digits when it is longer (a country code may be absent elsewhere). */
 function phoneRunCandidates(
@@ -103,29 +116,50 @@ function phoneRunCandidates(
   return out;
 }
 
+const digitCount = (groups: readonly RegExpMatchArray[]): number =>
+  groups.reduce((n, g) => n + g[0].length, 0);
+
+/**
+ * Whether the run's last group is dropped before a shorter prefix is tried: the run has more than 15 digits,
+ * or the group is 1-2 digits after a plain space ("415 555 0100 2 items" is a phone plus a quantity).
+ */
+function dropsLastGroup(run: string, groups: readonly RegExpMatchArray[], count: number): boolean {
+  const last = groups.at(-1);
+  const prev = groups.at(-2);
+  if (last === undefined) return false;
+  if (count > PHONE_MAX_DIGITS) return true;
+  const sepBefore =
+    prev === undefined ? "" : run.slice((prev.index ?? 0) + prev[0].length, last.index);
+  return last[0].length <= 2 && sepBefore === " ";
+}
+
+/** The run's candidates (`phoneRunCandidates`) when it has at most 15 digits and no email overlaps it. */
+function emitRun(
+  out: Candidate[],
+  runStart: number,
+  groups: readonly RegExpMatchArray[],
+  count: number,
+  emails: readonly Span[],
+): void {
+  const last = groups.at(-1);
+  if (last === undefined || count > PHONE_MAX_DIGITS) return;
+  const found = phoneRunCandidates(runStart, groups, last);
+  if (!overlaps(found[0] ?? { start: 0, end: 0 }, emails)) out.push(...found);
+}
+
+/**
+ * Emits each run whole, then shorter prefixes ending at a group boundary, while `dropsLastGroup` holds.
+ * Stated bound: a real number ending in a 1-2 digit group after a space is still emitted whole.
+ */
 function phoneCandidates(text: string, emails: readonly Span[]): Candidate[] {
   const out: Candidate[] = [];
   for (const m of text.matchAll(PHONE_RUN_RE)) {
     const groups = [...m[0].matchAll(/\d+/g)];
-    let count = groups.reduce((n, g) => n + g[0].length, 0);
-    // Emit the whole run, then shorter prefixes ending at a group boundary: a trailing group is dropped when
-    // the run has more than 15 digits, or when it is a 1-2 digit group after a plain space ("415 555 0100 2
-    // items" is a phone plus a quantity). Stated bound: a real number ending in such a group is still
-    // emitted whole.
+    let count = digitCount(groups);
     while (groups.length > 0 && count >= PHONE_MIN_DIGITS) {
-      const last = groups.at(-1);
-      const prev = groups.at(-2);
-      if (last === undefined) break;
-      if (count <= PHONE_MAX_DIGITS) {
-        const found = phoneRunCandidates(m.index, groups, last);
-        if (!overlaps(found[0] ?? { start: 0, end: 0 }, emails)) out.push(...found);
-      }
-      const sepBefore =
-        prev === undefined ? "" : m[0].slice(prev.index + prev[0].length, last.index);
-      if (count > PHONE_MAX_DIGITS || (last[0].length <= 2 && sepBefore === " ")) {
-        count -= last[0].length;
-        groups.pop();
-      } else break;
+      emitRun(out, m.index, groups, count, emails);
+      if (!dropsLastGroup(m[0], groups, count)) break;
+      count -= groups.pop()?.[0].length ?? 0;
     }
   }
   return out;

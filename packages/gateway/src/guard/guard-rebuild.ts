@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { dbRun } from "../db/write.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { GuardKind } from "./extract.ts";
 import {
   guardInputFromRow,
@@ -343,8 +344,7 @@ export function guardStatus(db: Database, own?: OwnDomains, now: number = Date.n
     stale: isOutOfDate(metaFrom(db)),
     markedItems: c.marked,
     fingerprints: { email: c.email, phone: c.phone, name: c.name, text: c.text },
-    ownDomains:
-      own === undefined ? [] : [...own.domains].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ownDomains: own === undefined ? [] : [...own.domains].sort(codeUnitCompare),
     reveals: reveals.n,
   };
 }

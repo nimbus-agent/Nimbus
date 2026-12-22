@@ -43,9 +43,8 @@ export function toJsonTree(
   if (Array.isArray(v)) {
     const arr: unknown[] = [];
     memo.set(v, arr);
-    v.forEach((item: unknown, i) => {
-      arr.push(toJsonTree(item, strings, String(i), memo));
-    });
+    // An index loop, not `forEach`: a hole is visited as `undefined` and serializes as `null` in its place.
+    for (let i = 0; i < v.length; i++) arr.push(toJsonTree(v[i], strings, String(i), memo));
     return arr;
   }
   const obj: Record<string, unknown> = {};

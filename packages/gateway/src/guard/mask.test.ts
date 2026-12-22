@@ -130,7 +130,9 @@ test("2,000 distinct emails cost at most 6 read-only statements", async () => {
     expect(out.emails.at(-1)).toBe("<customer-email-1>");
     expect(out.emails[0]).toBe("user0@example.com");
     expect(sql.length + prepared).toBeLessThanOrEqual(6);
-    expect(sql.filter((s) => s.includes("guard_fp")).length).toBe(4);
+    // Four hash lookups, plus the one reveal read (it joins guard_fp for the revealed values).
+    expect(sql.filter((s) => s.includes("guard_fp") && !s.includes("guard_reveal")).length).toBe(4);
+    expect(sql.filter((s) => s.includes("guard_reveal")).length).toBe(1);
     expect(sql.every((s) => s.trimStart().startsWith("SELECT"))).toBe(true);
     expect(changes()).toBe(before);
   } finally {
@@ -197,13 +199,37 @@ test("the freshness read is cached: a second call issues no guard_meta statement
   expect(both).toBe(first);
 });
 
-test("a value shared with an item that is not revealed stays masked", async () => {
+// Owner decision 2026-12-22 (b): a reveal shows the record's values everywhere they appear, until it ends.
+test("a revealed value is shown everywhere, also where another unrevealed record holds it", async () => {
   db.query(
     "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('stripe:9', 'stripe', 'invoice', '9', 'Invoice', '', ?, 1, 1)",
-  ).run(JSON.stringify({ email: "jane@cust.com" }));
+  ).run(JSON.stringify({ email: "jane@cust.com", customer_name: "Bob Stone" }));
   await build();
+  const value = ["jane@cust.com", "invoice for Jane Doe", "415-555-0100", "Bob Stone"];
   reveal(NOW + 1000);
-  expect(maskForAgent(db, CTX, "jane@cust.com", NOW)).toBe("<customer-email-1>");
+  // zendesk:1's email, name and phone show; stripe:9's own other value stays hidden.
+  expect(maskForAgent(db, CTX, value, NOW)).toEqual([
+    "jane@cust.com",
+    "invoice for Jane Doe",
+    "415-555-0100",
+    "<customer-name-1>",
+  ]);
+  // Once the reveal ends, every value is hidden again.
+  expect(maskForAgent(db, CTX, value, NOW + 1000)).toEqual([
+    "<customer-email-1>",
+    "invoice for <customer-name-1>",
+    "<customer-phone-1>",
+    "<customer-name-2>",
+  ]);
+});
+
+test("a revealed record's text runs are never exempted: only its email, phone and name values", async () => {
+  reveal(NOW + 1000);
+  const q = spyOn(db, "query");
+  maskForAgent(db, CTX, "jane@cust.com", NOW);
+  const sql = q.mock.calls.map((c) => String(c[0])).find((c) => c.includes("guard_reveal"));
+  q.mockRestore();
+  expect(sql).toContain("f.kind IN ('email', 'phone', 'name')");
 });
 
 test("shared and cyclic references are copied once; a Date becomes its JSON string", () => {
@@ -315,7 +341,8 @@ test("phones that share their last 10 digits but differ get different stand-ins"
     maskForAgent(
       db,
       CTX,
-      ["+44 20 7946 0958", "+1 207 946 0958", "2079460958", "+442079460958"],
+      // Last 10 digits after 2100 as an epoch time, so the bare number is not read as one (ruling F-4).
+      ["+44 41 7946 0958", "+1 417 946 0958", "4179460958", "+444179460958"],
       NOW,
     ),
   ).toEqual([
@@ -324,4 +351,62 @@ test("phones that share their last 10 digits but differ get different stand-ins"
     "<customer-phone-1>",
     "<customer-phone-1>",
   ]);
+});
+
+test("a sparse array keeps its holes as null, and later items keep their indices", () => {
+  // biome-ignore lint/suspicious/noSparseArray: the hole is the case under test.
+  const out = maskForAgent(db, CTX, ["Jane Doe", , "x"], NOW);
+  expect(out).toEqual(["<customer-name-1>", undefined, "x"]);
+  expect(JSON.stringify(out)).toBe('["<customer-name-1>",null,"x"]');
+});
+
+test("out of date: a phone in parentheses after a word is a phone, not an id", () => {
+  markGuardStale(db);
+  expect(maskForAgent(db, CTX, ["foo(5551234567)", "call(+1 555 123 4567)"], NOW)).toEqual([
+    // The run is sliced from its opening parenthesis (extract.ts), so the stand-in replaces it too.
+    "foo<customer-phone-1>)",
+    "call<customer-phone-1>)",
+  ]);
+});
+
+// Ruling F-4: numbers a machine wrote are not forced to phone stand-ins while out of date.
+test("out of date: IPv4 quads, decimals, Slack ts and epoch seconds or ms in 2001-2100 stay", () => {
+  markGuardStale(db);
+  const kept = [
+    "192.168.100.200",
+    "host 10.200.100.250 is up",
+    "1734876543.123456",
+    "thread_ts=1734876543.123456",
+    "12345678.9012",
+    "1734876543",
+    "at 1734876543210 ms",
+    "1000000000",
+    "1000000000000",
+    "4133980799",
+  ];
+  expect(maskForAgent(db, CTX, kept, NOW)).toEqual(kept);
+  // Outside 2001-2100, or not bare, they are still phones.
+  expect(
+    maskForAgent(db, CTX, ["4155550100", "4133980800", "+1734876543", "415.555.0100"], NOW),
+  ).toEqual([
+    "<customer-phone-1>",
+    "<customer-phone-2>",
+    "<customer-phone-3>",
+    "<customer-phone-1>",
+  ]);
+});
+
+test("up to date: a fingerprinted number is masked even when it looks like a machine number", async () => {
+  db.query(
+    "INSERT INTO item (id, service, type, external_id, title, body, metadata, modified_at, synced_at) VALUES ('crm:2', 'hubspot', 'contact', '2', 'C', '', ?, 1, 1)",
+  ).run(JSON.stringify({ phone: "1734876543" }));
+  await build();
+  expect(maskForAgent(db, CTX, "1734876543", NOW)).toBe("<customer-phone-1>");
+});
+
+test("nothing to mask: the copy is returned without a second walk", () => {
+  const v = { a: ["plain", 1], b: "text" };
+  const out = maskForAgent(db, CTX, v, NOW);
+  expect(out).toEqual(v);
+  expect(out).not.toBe(v);
 });

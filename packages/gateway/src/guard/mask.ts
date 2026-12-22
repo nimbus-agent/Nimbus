@@ -30,17 +30,69 @@ function isWholeName(c: Candidate, s: string): boolean {
 /**
  * Ruling T6-1: a phone candidate whose digit run is joined to an identifier token: a letter, `:`, `/`, `_`,
  * `#` or `=` right before its run, or right after it (or `.`/`-` then a letter on either side). Such a run
- * is an id (`zendesk:123456789`, `/tickets/1234567890`), not a phone written for a person.
+ * is an id (`zendesk:123456789`, `/tickets/1234567890`), not a phone written for a person. An opening `(`
+ * is a phone's own separator, so the character before it is a word boundary (`foo(5551234567)` is a phone).
  */
 function isInIdentifierToken(s: string, c: Candidate): boolean {
-  // Walk back over the run's own digits and separators, so a `.`/`-` before it is judged by what precedes
-  // it ("ticket-123456789" stops at the `t`) and a 10-digit suffix candidate by its whole run.
-  let i = c.start;
-  while (i > 0 && PHONE_TOKEN_CHAR.test(s.charAt(i - 1))) i--;
-  if (i > 0 && ID_JOINER.test(s.charAt(i - 1))) return true;
+  if (isJoinedBefore(s, c.start)) return true;
   const after = s.charAt(c.end);
   if (after !== "" && ID_JOINER.test(after)) return true;
   return (after === "." || after === "-") && LETTER.test(s.charAt(c.end + 1));
+}
+
+/**
+ * Walks back over the run's own digits and separators, so a `.`/`-` before it is judged by what precedes it
+ * ("ticket-123456789" stops at the `t`) and a 10-digit suffix candidate by its whole run; the walk stops at a
+ * `(`, which nothing before it joins.
+ */
+function isJoinedBefore(s: string, start: number): boolean {
+  if (s.charAt(start) === "(") return false;
+  let i = start;
+  while (i > 0) {
+    const ch = s.charAt(i - 1);
+    if (ch === "(") return false;
+    if (!PHONE_TOKEN_CHAR.test(ch)) break;
+    i--;
+  }
+  return i > 0 && ID_JOINER.test(s.charAt(i - 1));
+}
+
+/** 2001-01-01 and 2101-01-01, UTC, in epoch seconds: the years a bare epoch number is read as a time. */
+const EPOCH_FIRST_S = 978_307_200;
+const EPOCH_END_S = 4_133_980_800;
+const NUMERIC_CHAR = /[\d.]/;
+const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const DECIMAL_RE = /^\d+\.\d+$/;
+const BARE_DIGITS_RE = /^\d+$/;
+
+/** The run of digits and dots around the candidate, without leading or trailing dots (a sentence's full stop). */
+function numericToken(s: string, c: Candidate): string {
+  let a = c.start;
+  while (a > 0 && NUMERIC_CHAR.test(s.charAt(a - 1))) a--;
+  let b = c.end;
+  while (b < s.length && NUMERIC_CHAR.test(s.charAt(b))) b++;
+  while (a < b && s.charAt(a) === ".") a++;
+  while (b > a && s.charAt(b - 1) === ".") b--;
+  return s.slice(a, b);
+}
+
+/**
+ * Ruling F-4: a number a machine wrote, never forced to a stand-in while out of date (a fingerprint match
+ * still masks it): a dotted IPv4 quad, a `digits.digits` decimal or Slack `ts`, or a bare 10- or 13-digit
+ * epoch time (seconds or milliseconds) in the years 2001 to 2100.
+ */
+function isMachineNumber(s: string, c: Candidate): boolean {
+  const token = numericToken(s, c);
+  if (IPV4_RE.test(token) || DECIMAL_RE.test(token)) return true;
+  if (!BARE_DIGITS_RE.test(token) || (token.length !== 10 && token.length !== 13)) return false;
+  const seconds = Number(token) / (token.length === 13 ? 1000 : 1);
+  return seconds >= EPOCH_FIRST_S && seconds < EPOCH_END_S;
+}
+
+/** While out of date: a phone not in an id or a machine number, every email, and a whole-string name. */
+function isForcedWhileOutOfDate(c: Candidate, s: string): boolean {
+  if (c.kind === "phone") return !isInIdentifierToken(s, c) && !isMachineNumber(s, c);
+  return c.kind === "email" || isWholeName(c, s);
 }
 
 /** The earliest start wins, then the longest span; nothing inside a replacement is replaced. */
@@ -102,25 +154,26 @@ function replaceSpans(s: string, spans: readonly Candidate[], standIns: StandIns
   return out + s.slice(at);
 }
 
-/** Item ids with an unexpired reveal: one statement, run only when something matched. */
-function revealedItems(db: Database, now: number): Set<string> {
-  const rows = db.query("SELECT item_id FROM guard_reveal WHERE expires_at > ?").all(now) as {
-    item_id: string;
-  }[];
-  return new Set(rows.map((r) => r.item_id));
+/**
+ * Owner decision 2026-12-22 (b): the fingerprint keys (`kind:hex`) of the email, phone and name values of every
+ * item with an unexpired reveal. Such a value is shown wherever it appears, other records included, until the
+ * reveal ends. One statement, run only when something matched.
+ */
+function revealedKeys(db: Database, now: number): Set<string> {
+  const rows = db
+    .query(
+      `SELECT f.kind AS kind, f.hash AS hash FROM guard_fp f
+       JOIN guard_reveal r ON r.item_id = f.item_id
+       WHERE r.expires_at > ? AND f.kind IN ('email', 'phone', 'name')`,
+    )
+    .all(now) as { kind: string; hash: Uint8Array }[];
+  return new Set(rows.map((r) => `${r.kind}:${Buffer.from(r.hash).toString("hex")}`));
 }
 
 /**
  * The JSON `value` serializes to (`mask-json.ts`: `toJSON` applied, class instances by their own enumerable
- * properties), as a plain copy for a connection that is not the owner's. In every string, object keys
- * included, each email, phone and name candidate that matches a customer fingerprint of an item without an
- * unexpired reveal is replaced with `<customer-email-N>` / `<customer-phone-N>` / `<customer-name-N>`. While
- * the guard is out of date (`guardIsOutOfDate`, owner decision 2026-12-22), every email, every phone not
- * joined to an identifier token (ruling T6-1) and every string that is wholly a 2–3 capitalized-word name is
- * replaced; names inside prose still only by fingerprint, and no reveal exempts anything (ruling T6-2). The
- * owner's own addresses are never replaced, nor are text runs. Keys that mask to the same stand-in are kept
- * apart as `<stand-in>#2`, `#3`. Read-only: one meta read (cached), one lookup per 500 distinct hashes, and at
- * most one reveal read.
+ * properties), as a plain copy for a connection that is not the owner's, with `maskStringsForAgent` applied to
+ * every string and object key. Keys that mask to the same stand-in are kept apart as `<stand-in>#2`, `#3`.
  */
 export function maskForAgent(
   db: Database,
@@ -130,6 +183,28 @@ export function maskForAgent(
 ): unknown {
   const strings = new Set<string>();
   const tree = toJsonTree(value, strings);
+  const masked = maskStringsForAgent(db, ctx, strings, now);
+  // `tree` is already a fresh plain copy: with nothing masked it is returned as is.
+  return masked.size === 0 ? tree : replaceStrings(tree, masked);
+}
+
+/**
+ * The masked form of each of `strings` that changes (an unchanged string is absent). Each email, phone and
+ * name candidate that matches a customer fingerprint is replaced with `<customer-email-N>` /
+ * `<customer-phone-N>` / `<customer-name-N>`, unless an unexpired reveal of any item holds that same value
+ * (owner decision 2026-12-22 (b)). While the guard is out of date (`guardIsOutOfDate`, owner decision
+ * 2026-12-22), every email, every phone that is neither joined to an identifier token (ruling T6-1) nor a
+ * machine number (ruling F-4), and every string that is wholly a 2–3 capitalized-word name is replaced; names
+ * inside prose still only by fingerprint, and no reveal exempts anything (ruling F-3). The owner's own
+ * addresses are never replaced, nor are text runs. Stand-ins are numbered in the order of `strings`.
+ * Read-only: one meta read (cached), one lookup per 500 distinct hashes, and at most one reveal read.
+ */
+export function maskStringsForAgent(
+  db: Database,
+  ctx: GuardContext,
+  strings: Iterable<string>,
+  now: number,
+): Map<string, string> {
   const perString = new Map<string, HashedCandidate[]>();
   for (const s of strings) {
     const cands = identifierCandidates(ctx, s);
@@ -139,33 +214,26 @@ export function maskForAgent(
         cands.map((c) => hashCandidate(ctx, c)),
       );
   }
-  if (perString.size === 0) return replaceStrings(tree, new Map());
+  const masked = new Map<string, string>();
+  if (perString.size === 0) return masked;
 
   const outOfDate = guardIsOutOfDate(db, ctx.salt);
-  const forced = (c: Candidate, s: string): boolean => {
-    if (!outOfDate) return false;
-    if (c.kind === "phone") return !isInIdentifierToken(s, c);
-    return c.kind === "email" || isWholeName(c, s);
-  };
+  const forced = (c: Candidate, s: string): boolean => outOfDate && isForcedWhileOutOfDate(c, s);
   const toLookUp: HashedCandidate[] = [];
   for (const [s, cands] of perString) {
     for (const c of cands) if (!forced(c, s)) toLookUp.push(c);
   }
   const hits =
     toLookUp.length === 0 ? new Map<string, FingerprintHit[]>() : lookupFingerprints(db, toLookUp);
-  // Ruling T6-2: while out of date a reveal exempts nothing (a hit naming only the revealed item may also
-  // belong to an item whose rows are not rebuilt yet).
-  const revealed = outOfDate || hits.size === 0 ? new Set<string>() : revealedItems(db, now);
-  // A value shared with any item that is not revealed stays hidden.
-  const hidden = (c: HashedCandidate): boolean =>
-    (hits.get(c.key) ?? []).some((h) => !revealed.has(h.itemId));
+  // Ruling F-3: while out of date a reveal exempts nothing (the revealed item's rows may not be rebuilt yet).
+  const revealed = outOfDate || hits.size === 0 ? new Set<string>() : revealedKeys(db, now);
+  const hidden = (c: HashedCandidate): boolean => hits.has(c.key) && !revealed.has(c.key);
 
   const standIns = new StandIns();
-  const masked = new Map<string, string>();
   // Walk order (insertion order of `strings`) numbers the stand-ins.
   for (const [s, cands] of perString) {
     const chosen = resolveOverlaps(cands.filter((c) => forced(c, s) || hidden(c)));
     if (chosen.length > 0) masked.set(s, replaceSpans(s, chosen, standIns));
   }
-  return replaceStrings(tree, masked);
+  return masked;
 }
