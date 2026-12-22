@@ -32,15 +32,6 @@ async function hasMicrosoftOAuthVaultKey(vault: NimbusVault): Promise<boolean> {
   return value !== null && value.trim() !== "";
 }
 
-/**
- * Mirrors `bigquery-sync.ts` / `cloud-logging-sync.ts` / `vertex-ai-sync.ts`'s shared `loadCreds`
- * gate exactly: configured = (a key path OR `auth_source = "gcloud"`) AND `gcp.project_id` present.
- * `gcp.region` is an OPTIONAL non-secret config key (Vertex AI defaults to `us-central1` when
- * unset) and is deliberately NOT part of this check — a vault carrying only a region would not let
- * any of the three connectors' `loadCreds` produce usable credentials either.
- */
-const isGcpCredentialConfigured = hasUsableGcpCredentials;
-
 const nonBlank = (v: string | null | undefined): boolean => v != null && v.trim() !== "";
 
 /** Phase 8 S4c: `databricks_usage` reads the Databricks connector's host and token, both needed. */
@@ -181,8 +172,9 @@ function googleOAuthConfigured(
  *    per-service Microsoft resolver analogous to Google's, so this checks that literal key.
  *  - `github_actions`: `github.pat` — the same key `readConnectorSecret(vault, "github", "pat")`
  *    reads before any GitHub API call.
- *  - `bigquery`/`cloud_logging`/`vertex_ai`: `isGcpCredentialConfigured` — the shared
- *    `gcp.credentials_json_path` + `gcp.project_id` pair each connector's own `loadCreds` requires.
+ *  - `bigquery`/`cloud_logging`/`vertex_ai`: `hasUsableGcpCredentials`, the same
+ *    rule each connector's own `loadCreds` applies: (a key path OR `auth_source = "gcloud"`) AND
+ *    `gcp.project_id`. `gcp.region` is optional (Vertex AI defaults it) and deliberately not checked.
  *  - `athena`/`cloudwatch`/`sagemaker`: `hasUsableAwsCredentials` — the exact usable-combination
  *    formula `_lib/aws-cli.ts`'s `awsCredentialsExtra` gates its spawn on.
  *
@@ -217,17 +209,17 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   gitlab_billing: isGitlabPatConfigured,
   bitbucket_billing: isBitbucketConfigured,
   jenkins_billing: isJenkinsConfigured,
-  bigquery: isGcpCredentialConfigured,
-  cloud_logging: isGcpCredentialConfigured,
-  vertex_ai: isGcpCredentialConfigured,
+  bigquery: hasUsableGcpCredentials,
+  cloud_logging: hasUsableGcpCredentials,
+  vertex_ai: hasUsableGcpCredentials,
   athena: hasUsableAwsCredentials,
   // Phase 7 slice 11a: configured whenever AWS credentials exist; a missing `[cost.aws]` shows as a stated gap.
   aws_billing: hasUsableAwsCredentials,
   // Phase 7 slice 12a: configured whenever the Azure service principal exists; a missing `[cost.azure]` shows as a stated gap.
   azure_billing: hasAzureCredentials,
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.
-  gcp_billing: isGcpCredentialConfigured,
-  bigquery_jobs: isGcpCredentialConfigured,
+  gcp_billing: hasUsableGcpCredentials,
+  bigquery_jobs: hasUsableGcpCredentials,
   snowflake_usage: isSnowflakeKeyPairConfigured,
   databricks_usage: isDatabricksConfigured,
   snowflake: isSnowflakeMcpConfigured,
