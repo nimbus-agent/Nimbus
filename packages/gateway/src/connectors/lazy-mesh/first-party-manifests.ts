@@ -200,38 +200,8 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
 
   ...BUSINESS_FIRST_PARTY_MANIFESTS,
 
-  mendeley: baseManifest("com.nimbus.mendeley", {
-    network: ["api.mendeley.com"],
-    filesystem: { read: [], write: [] },
-  }),
-
   dependencytrack: baseManifest("com.nimbus.dependencytrack", {
     network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  elasticsearch: baseManifest("com.nimbus.elasticsearch", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  airflow: baseManifest("com.nimbus.airflow", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  prefect: baseManifest("com.nimbus.prefect", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  dagster: baseManifest("com.nimbus.dagster", {
-    network: [],
-    filesystem: { read: [], write: [] },
-  }),
-
-  ramp: baseManifest("com.nimbus.ramp", {
-    network: ["api.ramp.com"],
     filesystem: { read: [], write: [] },
   }),
 

@@ -54,4 +54,14 @@ export const BUSINESS_FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> =
     network: ["api.zotero.org"],
     filesystem: { read: [], write: [] },
   }),
+
+  ramp: baseManifest("com.nimbus.ramp", {
+    network: ["api.ramp.com"],
+    filesystem: { read: [], write: [] },
+  }),
+
+  mendeley: baseManifest("com.nimbus.mendeley", {
+    network: ["api.mendeley.com"],
+    filesystem: { read: [], write: [] },
+  }),
 };
