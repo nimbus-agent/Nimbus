@@ -13,6 +13,7 @@ export type FanoutCtx = {
   selfIdentity: BoxKeypair;
   store: KnownNamespaceStore;
   sendOverWire?: typeof sendFederatedOverWire;
+  /** Injectable clock for deterministic window tests; production omits it (defaults Date.now). */
   now?: () => number;
 };
 
