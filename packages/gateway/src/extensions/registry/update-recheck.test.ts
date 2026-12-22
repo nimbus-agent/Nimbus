@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { publisherKeyFingerprint, type RegistryVersionEntry } from "@nimbus-dev/registry-format";
+import {
+  parseRegistryIndex,
+  publisherKeyFingerprint,
+  type RegistryVersionEntry,
+} from "@nimbus-dev/registry-format";
 import { dbRun } from "../../db/write.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
@@ -32,11 +36,10 @@ beforeEach(async () => {
   const built = await buildMultiExtensionRegistry(tmp, { [DEP]: [{ version: "1.0.0" }] });
   rootKey = built.rootKey;
   publisherKey = built.publisherKey;
-  const index = JSON.parse(readFileSync(join(tmp, "index.json"), "utf8"));
-  listed = {
-    entry: index.extensions[DEP].versions["1.0.0"],
-    publisherId: index.extensions[DEP].publisher.id,
-  };
+  const extension = parseRegistryIndex(readFileSync(join(tmp, "index.json"))).extensions[DEP];
+  const entry = extension?.versions["1.0.0"];
+  if (extension === undefined || entry === undefined) throw new Error(`no ${DEP} in the index`);
+  listed = { entry, publisherId: extension.publisher.id };
 });
 
 afterEach(() => {

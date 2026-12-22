@@ -75,7 +75,9 @@ describe("startup verification order", () => {
 
   test("a row the hash check disables is never signature-checked", async () => {
     const { db, paths } = await stage(["ext-changed"]);
-    writeFileSync(join(paths.get("ext-changed") as string, "nimbus.extension.json"), "{}");
+    // The manifest stays valid and signed, and its key is not in the Vault: a signature pass that
+    // ran first would count this row and record `publisher_key_missing`.
+    writeFileSync(join(paths.get("ext-changed") as string, "dist", "index.js"), "changed");
 
     await verifyExtensionsBestEffort(db, logger, undefined, { vault: new MockVault() });
 
