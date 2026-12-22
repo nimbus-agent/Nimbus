@@ -3,6 +3,10 @@ import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availabi
 import { addSkipped, type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
 import { makeRouteId } from "./route-id.ts";
 import { isTransportFailure, throwWalkFailure } from "./route-walk-failure.ts";
+import { CONTEXT_OVERFLOW_THRESHOLD, fitPromptOrFallback } from "./router/context-fit.ts";
+import { baseOrderedRoutes, meetsCapabilityFloor, withPinFirst } from "./router/route-order.ts";
+import { routeReason } from "./router/route-reason.ts";
+import type { LlmRouterConfig, LlmTaskStatus, ResolvedSynthesisProvider } from "./router/types.ts";
 import type {
   LlmGenerateOptions,
   LlmGenerateResult,
@@ -12,76 +16,9 @@ import type {
   ProviderMeta,
 } from "./types.ts";
 
+export { midTruncate } from "./router/context-fit.ts";
+export type { LlmRouterConfig, LlmTaskStatus, ResolvedSynthesisProvider } from "./router/types.ts";
 export type { ProviderMeta } from "./types.ts";
-
-export type LlmRouterConfig = {
-  preferLocal: boolean;
-  localModel: string;
-  minReasoningParams: number;
-  enforceAirGap: boolean;
-  /**
-   * An explicit ordering of route ids (`"<provider>/<model>"`) to try first, before the
-   * preferLocal ordering. `platform/assemble.ts` warn-logs and DROPS an unresolvable entry before
-   * this config is built (a throw in the `[llm]` parser would revert the WHOLE section,
-   * `enforce_air_gap` included). Unnamed routes still follow — see `orderedRoutes`.
-   */
-  readonly routePriority?: readonly string[];
-  /**
-   * `[llm.tasks]` route pins: for a given task, always try this route id FIRST — ahead of
-   * `routePriority` and the `preferLocal` ordering alike. A pin REORDERS candidates; it never
-   * exempts one, so `eligibleRoutes`' air-gap exclusion and capability floor still apply to a
-   * pinned route exactly as to any other (a pin naming a remote route under `enforce_air_gap`
-   * must not resurrect it — that would turn a routing preference into a security hole). A pin
-   * naming a route id that is not currently registered, or that resolves but is unavailable,
-   * fails OPEN: the walk falls through to normal ordering rather than coming up empty, since a
-   * stale pin should degrade to a working answer, not an outage — the pin can only choose among
-   * routes that are already registered and already ledgered, so it cannot widen egress.
-   *
-   * `ReadonlyMap`: the constructor copies it into a private MUTABLE map for `setTaskPin`.
-   */
-  readonly taskPins?: ReadonlyMap<LlmTaskType, string>;
-};
-
-/**
- * The provider `resolveForSynthesis()` selected for an `[agents]` brief synthesis attempt, plus
- * whether it runs on this machine. `isLocal` is derived from the resolved route's
- * `provider.isLocal` — never from `prefersLocal()`/`config.preferLocal`, which express only a
- * preference — so a caller enforcing `[agents].synthesis = "local"` can refuse a resolved remote
- * provider rather than trust config intent.
- */
-export type ResolvedSynthesisProvider = {
-  readonly providerId: string;
-  readonly modelName: string;
-  readonly isLocal: boolean;
-};
-
-export type LlmTaskStatus = {
-  providerId: string;
-  modelName: string;
-  isAvailable: boolean;
-  reason: string;
-  // Populated only when the preferred provider is unavailable: the provider generate() would
-  // actually fall back to, so the status reflects real routing rather than just config intent.
-  fallback?: { providerId: string; modelName: string };
-};
-
-const CONTEXT_OVERFLOW_THRESHOLD = 0.85;
-const TOKENS_PER_CHAR = 4;
-
-export function midTruncate(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  const keep = Math.floor(maxChars / 2);
-  return `${text.slice(0, keep)}\n[...truncated...]\n${text.slice(-keep)}`;
-}
-
-// Orders routes local-first or remote-first per `preferLocal`, preserving each half's
-// relative (registration) order. Module-level, mirroring `midTruncate` above — no
-// per-instance state is involved.
-function byPreference(routes: readonly ModelRoute[], preferLocal: boolean): ModelRoute[] {
-  const local = routes.filter((r) => r.provider.isLocal);
-  const remote = routes.filter((r) => !r.provider.isLocal);
-  return preferLocal ? [...local, ...remote] : [...remote, ...local];
-}
 
 export class LlmRouter {
   private readonly routeMap = new Map<string, ModelRoute>();
@@ -237,7 +174,7 @@ export class LlmRouter {
   ): AsyncGenerator<ModelRoute> {
     for (const route of this.orderedRoutes(task, preferLocal)) {
       if (this.config.enforceAirGap && !route.provider.isLocal) continue;
-      if (!this.meetsCapabilityFloor(route, task)) continue;
+      if (!this.meetsFloor(route, task)) continue;
       if (await isAvailable(route)) yield route; // NOSONAR S9382: lazy priority walk - a route is probed only when the consumer pulls past the previous one
     }
   }
@@ -258,59 +195,17 @@ export class LlmRouter {
     return first.done === true ? undefined : first.value;
   }
 
-  // Orders every registered route for a task: this.taskPins' entry for `task` first (if it
-  // resolves to a registered route), then `config.routePriority` entries (in the order given,
-  // skipping any that no longer resolve to a registered route), then everything else ordered by
-  // `preferLocal`. The pin is applied as a reorder over the fully-computed base ordering — never
-  // a separate "insert unconditionally" branch — so a pin can promote a route already present in
-  // routePriority or the preferLocal tail without duplicating it, and so it never adds a route
-  // this task's caller has not already deemed eligible; `eligibleRoutes` filters (air-gap,
-  // capability floor, availability) are applied to the RESULT of this ordering, unchanged.
+  // The pin is a REORDER of the base ordering, so it adds no route the gates would not admit.
   private orderedRoutes(
     task: LlmTaskType,
     preferLocal: boolean = this.config.preferLocal,
   ): ModelRoute[] {
-    const base = this.baseOrderedRoutes(preferLocal);
-    const pinnedRouteId = this.taskPins.get(task);
-    if (pinnedRouteId === undefined) return base;
-    const pinnedIndex = base.findIndex((r) => r.routeId === pinnedRouteId);
-    // -1 (not registered / not in this ordering at all) and 0 (already first) both need no
-    // change — fail OPEN on the former by returning the untouched normal ordering, deliberately:
-    // a stale pin degrades to a working answer rather than an outage, and this method has no way
-    // to know here whether "not found" means unregistered or excluded by a filter applied later.
-    if (pinnedIndex <= 0) return base;
-    const pinned = base[pinnedIndex];
-    if (pinned === undefined) return base; // unreachable given the bounds check above; type-narrowing only
-    return [pinned, ...base.slice(0, pinnedIndex), ...base.slice(pinnedIndex + 1)];
+    const base = baseOrderedRoutes(this.routes(), this.config.routePriority, preferLocal);
+    return withPinFirst(base, this.taskPins.get(task));
   }
 
-  private baseOrderedRoutes(preferLocal: boolean): ModelRoute[] {
-    const all = this.routes();
-    const explicit = this.config.routePriority;
-    if (explicit !== undefined && explicit.length > 0) {
-      const byId = new Map(all.map((r) => [r.routeId, r]));
-      // Nothing throws for an unresolvable entry: `platform/assemble.ts` already warn-logged
-      // and dropped it (by name) before this router was constructed. Anything still missing
-      // here was unregistered at runtime, so skipping is correct.
-      const ordered = explicit
-        .map((id) => byId.get(id))
-        .filter((r): r is ModelRoute => r !== undefined);
-      const named = new Set(ordered.map((r) => r.routeId));
-      // The unnamed tail still honours preferLocal. Leaving it in registration order
-      // would make the fallback order depend on config-file ordering, which is
-      // arbitrary — and would quietly ignore prefer_local for exactly the routes the
-      // user did not think to rank. Appending them at all (rather than dropping) is
-      // deliberate: a route added to [llm.local.*] but forgotten in route_priority
-      // should still be reachable, not invisible.
-      return [
-        ...ordered,
-        ...byPreference(
-          all.filter((r) => !named.has(r.routeId)),
-          preferLocal,
-        ),
-      ];
-    }
-    return byPreference(all, preferLocal);
+  private meetsFloor(route: ModelRoute, task: LlmTaskType): boolean {
+    return meetsCapabilityFloor(route, task, this.config.minReasoningParams);
   }
 
   // Route-level availability: the daemon is reachable AND reports `route.modelName`.
@@ -373,7 +268,9 @@ export class LlmRouter {
 
     for await (const route of this.eligibleRoutes(opts.task, probeInto(skipped))) {
       const searched: SkippedRoute[] = [];
-      const adjusted = await this.fitPromptOrFallback(opts, route, probeInto(searched));
+      const adjusted = await fitPromptOrFallback(opts, route, this.config.enforceAirGap, (tokens) =>
+        this.findFallbackRoute(opts.task, tokens, probeInto(searched)),
+      );
       const target = adjusted.kind === "route" ? adjusted.route : route;
       if (adjusted.kind === "route") addSkipped(skipped, ...searched); // behind `route` otherwise
       if (attempted.has(target.routeId)) continue;
@@ -400,45 +297,6 @@ export class LlmRouter {
     throwWalkFailure(opts.task, attempted.size, skipped, lastError, this.airGapBlockedRoutes());
   }
 
-  private async fitPromptOrFallback(
-    opts: LlmGenerateOptions,
-    route: ModelRoute,
-    isAvailable: (route: ModelRoute) => Promise<boolean>,
-  ): Promise<
-    | { kind: "opts"; opts: LlmGenerateOptions }
-    | { kind: "route"; route: ModelRoute; opts: LlmGenerateOptions }
-  > {
-    const contextWindow = route.meta.contextWindow;
-    if (contextWindow === undefined) {
-      return { kind: "opts", opts };
-    }
-    const estimatedTokens = Math.ceil(opts.prompt.length / TOKENS_PER_CHAR);
-    const tokenLimit = Math.floor(contextWindow * CONTEXT_OVERFLOW_THRESHOLD);
-    if (estimatedTokens <= tokenLimit) {
-      return { kind: "opts", opts };
-    }
-    const truncated = {
-      ...opts,
-      prompt: midTruncate(opts.prompt, tokenLimit * TOKENS_PER_CHAR),
-    };
-    if (opts.task === "summarisation" || opts.task === "classification") {
-      return { kind: "opts", opts: truncated };
-    }
-    // Defensive, unreachable via `generate()` today (the walk already drops non-local routes under
-    // air-gap). Truncating a NON-local prompt would still send it off the machine, so that case is
-    // refused; a local overflowing route with no fitting fallback truncates instead (below).
-    if (this.config.enforceAirGap && !route.provider.isLocal) {
-      throw new Error(
-        `Prompt exceeds provider context window and air-gap mode prevents remote fallback`,
-      );
-    }
-    const fallback = await this.findFallbackRoute(opts.task, estimatedTokens, isAvailable);
-    if (fallback !== undefined) {
-      return { kind: "route", route: fallback, opts };
-    }
-    return { kind: "opts", opts: truncated };
-  }
-
   // The next route, in priority order, the overflowing prompt fits in. The SAME gates as the walk
   // (air-gap, capability floor, availability through a recording probe; `generate` discloses those
   // records only if this redirects) plus a context fit with the overflow check's threshold; no declared
@@ -450,7 +308,7 @@ export class LlmRouter {
   ): Promise<ModelRoute | undefined> {
     for (const candidate of this.orderedRoutes(task)) {
       if (this.config.enforceAirGap && !candidate.provider.isLocal) continue;
-      if (!this.meetsCapabilityFloor(candidate, task)) continue;
+      if (!this.meetsFloor(candidate, task)) continue;
       const window = candidate.meta.contextWindow;
       if (window !== undefined) {
         const limit = Math.floor(window * CONTEXT_OVERFLOW_THRESHOLD);
@@ -461,53 +319,13 @@ export class LlmRouter {
     return undefined;
   }
 
-  private meetsCapabilityFloor(route: ModelRoute, task: LlmTaskType): boolean {
-    if (task !== "reasoning" && task !== "agent_step") return true;
-    if (route.meta.parameterCount === undefined) return true;
-    return route.meta.parameterCount >= this.config.minReasoningParams;
-  }
-
-  private reasonFor(task: LlmTaskType, route: ModelRoute): string {
-    const isLocal = route.provider.isLocal;
-    if (this.config.enforceAirGap && isLocal) return "air-gap";
-    // A task pin can select a route the preferLocal branches below would otherwise mis-explain:
-    // e.g. `preferLocal: false` with a pin naming a LOCAL route falls through to
-    // "no-remote-provider" below, which is false — a remote route IS registered, it is simply
-    // outranked by the pin — and the mirror case (`preferLocal: true`, a remote pin) falls
-    // through to "no-local-provider"/"local-below-reasoning-floor", equally false. Checked
-    // before every preferLocal-derived branch so the pin, when it is the actual reason this
-    // route won, always wins over a guess based on `preferLocal` alone.
-    if (this.taskPins.get(task) === route.routeId) return "task-pin";
-    if (this.config.preferLocal && isLocal) return "prefer-local";
-    if (!this.config.preferLocal && !isLocal) return "prefer-remote";
-    // The preferred provider does not match the configured preference.
-    if (this.config.preferLocal && !isLocal) {
-      // A local provider may be registered but skipped because it falls below the reasoning
-      // capability floor — distinguish that from "no local provider registered at all".
-      return this.localProviderBelowFloor(task)
-        ? "local-below-reasoning-floor"
-        : "no-local-provider";
-    }
-    return "no-remote-provider";
-  }
-
-  // True when a local route is registered for this task but was excluded by the reasoning
-  // capability floor (only reasoning/agent_step carry a floor).
-  private localProviderBelowFloor(task: LlmTaskType): boolean {
-    for (const route of this.routes()) {
-      if (!route.provider.isLocal) continue;
-      if (!this.meetsCapabilityFloor(route, task)) return true;
-    }
-    return false;
-  }
-
   // Finds the highest-priority route for a task based on config (priority order, capability
   // floor, air-gap) WITHOUT calling isAvailable(). Used by getStatus() so that the status entry
   // reflects config intent; isAvailable() is then probed separately.
   private findPreferredRoute(task: LlmTaskType): ModelRoute | undefined {
     for (const route of this.orderedRoutes(task)) {
       if (this.config.enforceAirGap && !route.provider.isLocal) continue;
-      if (!this.meetsCapabilityFloor(route, task)) continue;
+      if (!this.meetsFloor(route, task)) continue;
       return route;
     }
     return undefined;
@@ -540,7 +358,11 @@ export class LlmRouter {
       providerId: preferred.provider.providerId,
       modelName: preferred.modelName,
       isAvailable: preferredAvailable,
-      reason: this.reasonFor(t, preferred),
+      reason: routeReason(t, preferred, {
+        config: this.config,
+        pinnedRouteId: this.taskPins.get(t),
+        routes: this.routes(),
+      }),
     };
     if (!preferredAvailable) {
       // The preferred provider is down; report the route generate() would actually fall

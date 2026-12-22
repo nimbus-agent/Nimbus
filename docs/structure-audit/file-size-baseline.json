@@ -101,7 +101,6 @@
     "packages/gateway/src/ipc/server/dispatchers-rethrow-and-miss.test.ts": 501,
     "packages/gateway/src/ipc/standing-rpc.ts": 531,
     "packages/gateway/src/ipc/toolgen-rpc.ts": 575,
-    "packages/gateway/src/llm/router.ts": 564,
     "packages/gateway/src/metrics/dora.ts": 598,
     "packages/gateway/src/metrics/service-identity.ts": 522,
     "packages/gateway/src/multimodal/media-pass.ts": 562,
