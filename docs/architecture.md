@@ -4338,7 +4338,14 @@ const streamReq: JSONRPCRequest = {
 //   (metrics/stats.ts + metrics/stats-buckets.ts); same handler file as metrics.dora
 // deploy.preflight    — pre-deploy index check (ipc/preflight-rpc.ts)
 // deployment.annotate — internal post-deploy annotation; NOT in the renderer allowlist (ipc/deployment-rpc.ts)
-// security.scan / security.scanCancel — long-running credential-hygiene scan job (returns {jobId});
+// security.scan { service?, extended?, root? } / security.scanCancel { jobId } — long-running credential-hygiene
+//   scan job: replies {jobId} before scanning anything, then scans in ~25 ms slices (keyset pages of 500
+//   rows), so other requests and a cancel are served meanwhile; one scan at a time (-32000
+//   ERR_SECURITY_SCAN_RUNNING); `root` (absolute folder or file; -32602 otherwise) keeps only filesystem
+//   items whose repoRoot + file lie inside it, and the result echoes it; a cancelled scan's result says
+//   `cancelled: true` and is audited as security.scan_cancelled; each finding carries `line` (its
+//   absolute file line, or null). The full result rides in security.scanDone; a result past the 1 MiB
+//   notification limit is dropped, a known limit (a follow-up caps it);
 //   emits security.scanProgress / security.scanDone / security.scanError to the STARTING connection only (never
 //   broadcast: the result carries each finding's context snippet); cli/ui/editor only (I63,
 //   ERR_SECURITY_FORBIDDEN_CLIENT), and only the starting connection may cancel its job; not Tauri (I7),

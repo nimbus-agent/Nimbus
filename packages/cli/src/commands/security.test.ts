@@ -265,9 +265,9 @@ const {
 
 /**
  * Wire a mock whose security.scan call returns {jobId} and emits the scan's events -- by default on
- * a later turn, AFTER the reply. `"before-reply"` is the order the real gateway produces: it runs
- * the scan synchronously inside the request (`LongRunningJobRegistry.start` over the synchronous
- * `runSecurityScan`), so progress and `scanDone` reach the wire ahead of the response naming the job.
+ * a later turn, AFTER the reply. `"before-reply"` is the order a gateway before 2026-12-22 produced:
+ * it ran the scan synchronously inside the request (`LongRunningJobRegistry.start` over a synchronous
+ * `runSecurityScan`), so progress and `scanDone` reached the wire ahead of the response naming the job.
  */
 function emittingFixture(
   mock: MockIpcClient,
