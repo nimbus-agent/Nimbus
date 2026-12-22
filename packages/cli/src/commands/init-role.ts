@@ -6,6 +6,7 @@
 // already knows.
 
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { asOptionalRecord } from "./as-record.ts";
 
 export type RoleAnswer =
   | {
@@ -73,12 +74,6 @@ type PackRow = {
   readonly visibleAgents: readonly string[];
 };
 
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function stringList(v: unknown): readonly string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
@@ -87,7 +82,7 @@ function rowsOf(v: unknown, installed: boolean): PackRow[] {
   if (!Array.isArray(v)) return [];
   const out: PackRow[] = [];
   for (const raw of v) {
-    const r = asRecord(raw);
+    const r = asOptionalRecord(raw);
     const id = r?.["id"];
     const name = r?.["name"];
     if (r === undefined || typeof id !== "string" || typeof name !== "string") continue;
@@ -106,7 +101,7 @@ function rowsOf(v: unknown, installed: boolean): PackRow[] {
 
 /** Installed packs first, then available, in list order, one row per id. */
 function packRows(packList: unknown): readonly PackRow[] {
-  const r = asRecord(packList);
+  const r = asOptionalRecord(packList);
   const all = [...rowsOf(r?.["installed"], true), ...rowsOf(r?.["available"], false)];
   return all.filter((row, i) => all.findIndex((x) => x.id === row.id) === i);
 }
@@ -158,17 +153,17 @@ export function connectorSuggestions(
   catalog: unknown,
   statuses: unknown,
 ): readonly ConnectorSuggestion[] {
-  const c = asRecord(catalog);
+  const c = asOptionalRecord(catalog);
   const byId = new Map<string, Record<string, unknown>>();
   for (const raw of Array.isArray(c?.["connectors"]) ? (c["connectors"] as unknown[]) : []) {
-    const r = asRecord(raw);
+    const r = asOptionalRecord(raw);
     if (r === undefined) continue;
     // An installed extension is suggested by its service id (`ext_*`), not its package id.
     for (const key of [r["id"], r["serviceId"]]) if (typeof key === "string") byId.set(key, r);
   }
   const connected = new Set<string>();
   for (const raw of Array.isArray(statuses) ? statuses : []) {
-    const r = asRecord(raw);
+    const r = asOptionalRecord(raw);
     const id = r?.["serviceId"];
     const health = r?.["healthState"];
     if (typeof id === "string" && typeof health === "string" && health !== "unauthenticated") {

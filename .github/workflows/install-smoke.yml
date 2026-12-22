@@ -6,6 +6,7 @@ on:
     paths:
       - "scripts/install/**"
       - "scripts/package-linux-installers.ts"
+      - "scripts/package-linux-installers/**"
       - "scripts/release/connector-handshake-smoke.ts"
       - ".github/workflows/install-smoke.yml"
       - ".github/workflows/release.yml"
@@ -56,7 +57,7 @@ jobs:
           # refs on a pull_request checkout, and `origin/main` can fail with
           # "ambiguous argument". Both SHAs are present because fetch-depth: 0.
           CHANGED=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
-          if echo "$CHANGED" | grep -qE '^(scripts/install/|scripts/package-linux-installers\.ts|scripts/release/connector-handshake-smoke\.ts|\.github/workflows/(install-smoke|release)\.yml)'; then
+          if echo "$CHANGED" | grep -qE '^(scripts/install/|scripts/package-linux-installers(\.ts|/)|scripts/release/connector-handshake-smoke\.ts|\.github/workflows/(install-smoke|release)\.yml)'; then
             echo "matrix=$FULL" >> "$GITHUB_OUTPUT"
           else
             echo 'matrix=["ubuntu-24.04"]' >> "$GITHUB_OUTPUT"
@@ -636,7 +637,7 @@ jobs:
           chmod +x "$PAYLOAD/bin/nimbus" "$PAYLOAD/bin/nimbus-gateway"
 
           # sqlite-vec sidecar — real archives ship one (release.yml's stage-macos-*/
-          # headless-bundle steps; scripts/package-linux-installers.ts's stageVec0()).
+          # headless-bundle steps; scripts/package-linux-installers/staging.ts's stageBinaries()).
           # Placed in $PAYLOAD/bin regardless of OS: the packing branch below packs the
           # Linux tarball FROM $PAYLOAD (bin/ prefix survives, matching the real
           # bin/vec0.so layout) but the macOS tarball FROM $PAYLOAD/bin (flattened to
