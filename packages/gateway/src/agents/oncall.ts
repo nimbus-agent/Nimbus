@@ -113,8 +113,8 @@ export class OncallIdentityUnresolvedError extends Error {
     super(
       "ERR_ONCALL_IDENTITY_UNRESOLVED: could not resolve which indexed person you are, so the " +
         "incidents assigned to you cannot be found. Nimbus tried `git config user.email` against " +
-        "indexed people, then your OS username against indexed GitHub logins. Set " +
-        "`[user] mePersonId` in nimbus.toml (find yours with `nimbus people list`), or pass " +
+        "indexed people; it does not guess from your OS username. Set " +
+        "`[user] me_person_id` in nimbus.toml (find yours with `nimbus people list`), or pass " +
         "`--service <name>` to skip identity entirely.",
     );
     this.name = "OncallIdentityUnresolvedError";
@@ -447,7 +447,7 @@ export type EmitOncallOpts = {
   readonly serviceId?: string;
   readonly chatLookbackMs?: number;
   readonly serviceConfigs: readonly ServiceConfig[];
-  /** `[user] mePersonId`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
+  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
   readonly mePersonIdOverride?: string;
   /** Injected in tests so no `git` subprocess runs; production passes nothing. */
   readonly runGit?: GitRunner;

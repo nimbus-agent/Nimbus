@@ -78,8 +78,8 @@ const USAGE =
   "  --json       print structured findings instead of the brief\n" +
   "\n" +
   "With neither --incident nor --service, briefs the newest active incident assigned to YOU,\n" +
-  "resolved from `git config user.email`, then your OS username. Pin it with `[user] me_person_id`\n" +
-  "in nimbus.toml. Refuses rather than printing an empty brief when nothing is assigned —\n" +
+  "resolved from `[user] me_person_id` in nimbus.toml, else `git config user.email`; it never\n" +
+  "guesses from your OS username. Refuses rather than printing an empty brief when nothing is assigned —\n" +
   "an empty on-call brief reads as `you are clear`, which is the one wrong answer that looks right.\n" +
   "\n" +
   ONCALL_NOW_USAGE +

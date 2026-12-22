@@ -54,8 +54,8 @@ const USAGE =
   "               brief's Markdown, never a re-render from findings\n" +
   "  --json       print structured findings instead of the brief\n" +
   "\n" +
-  "Reports YOUR activity only, resolved from `git config user.email`, then your OS\n" +
-  "username. Pin it with `[user] mePersonId` in nimbus.toml (ids: nimbus people list).\n" +
+  "Reports YOUR activity only, resolved from `[user] me_person_id` in nimbus.toml, else\n" +
+  "`git config user.email` (ids: nimbus people list). It never guesses from your OS username.\n" +
   "There is no flag to report on someone else.";
 
 export function parseStandupArgs(args: string[]): StandupCliArgs {

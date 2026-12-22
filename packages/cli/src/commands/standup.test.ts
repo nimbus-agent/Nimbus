@@ -109,7 +109,7 @@ describe("parseStandupArgs", () => {
     // The usage block is where a user learns WHY their standup is empty, so the resolution order
     // and the config escape hatch must both be in it.
     expect(() => parseStandupArgs(["--help"])).toThrow("git config user.email");
-    expect(() => parseStandupArgs(["-h"])).toThrow("[user] mePersonId");
+    expect(() => parseStandupArgs(["-h"])).toThrow("[user] me_person_id");
     expect(() => parseStandupArgs(["--help"])).toThrow("no flag to report on someone else");
   });
 
@@ -227,7 +227,7 @@ describe("fetchStandupBrief", () => {
     // CLI swallowed or reworded it, the user would see "exit 2" and have nothing to act on.
     const message =
       "ERR_STANDUP_IDENTITY_UNRESOLVED: could not resolve which indexed person you are. " +
-      "Set `[user] mePersonId` in nimbus.toml (find yours with `nimbus people list`).";
+      "Set `[user] me_person_id` in nimbus.toml (find yours with `nimbus people list`).";
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: {
@@ -244,7 +244,7 @@ describe("fetchStandupBrief", () => {
     expect((err as CliExit).code).toBe(2);
     const stderr = out.stderrChunks.join("");
     expect(stderr).toContain("ERR_STANDUP_IDENTITY_UNRESOLVED");
-    expect(stderr).toContain("[user] mePersonId");
+    expect(stderr).toContain("[user] me_person_id");
     expect(stderr).toContain("nimbus people list");
   });
 

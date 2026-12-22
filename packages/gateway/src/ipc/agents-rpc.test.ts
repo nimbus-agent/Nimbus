@@ -1592,3 +1592,20 @@ describe("agents.oncall — the external shape bound", () => {
     expect((out as AgentsRpcError).message).toContain("ERR_ONCALL_INCIDENT_NOT_FOUND");
   });
 });
+
+describe("dispatchAgentsRpc — agents.negotiate reads [user] me_person_id", () => {
+  test("the subject is the configured person, taken from the override", async () => {
+    const configDir = makeTmpConfigDir("person-negotiate-1");
+    const ctx = makeCtx(freshDb(), { configDir });
+    const out = await dispatchAgentsRpc("agents.negotiate", {}, ctx);
+    expect(out.kind).toBe("hit");
+    const deadline = Date.now() + 5_000;
+    let ready: unknown;
+    while (Date.now() < deadline && ready === undefined) {
+      ready = notifyCalls(ctx.notify).find((c) => c[0] === "negotiate.briefReady")?.[1];
+      if (ready === undefined) await new Promise((r) => setTimeout(r, 25));
+    }
+    const subject = (ready as { findings?: { subject?: unknown } } | undefined)?.findings?.subject;
+    expect(subject).toMatchObject({ personId: "person-negotiate-1", source: "override" });
+  });
+});

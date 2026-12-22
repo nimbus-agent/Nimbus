@@ -13,7 +13,7 @@ import { stripLineStructureChars } from "./text.ts";
  * it is whatever a Slack profile or Jira account claimed — so a newline in it would end the
  * preamble line and let the remainder render as a `## ` heading of its own, inside the exact
  * region the I31 disclosures live in. The person ID falls back the same way, since
- * `[user] mePersonId` reaches here verbatim (`self-person.ts` short-circuits on it without
+ * `[user] me_person_id` reaches here verbatim (`self-person.ts` short-circuits on it without
  * validation) and the RPC validator caps its length but rejects no control character.
  */
 function standupWhoLabel(identity: StandupBrief["identity"]): string {
@@ -34,7 +34,7 @@ function standupWhoLabel(identity: StandupBrief["identity"]): string {
  */
 const STANDUP_SOURCE_LABEL: Readonly<Record<StandupBrief["identity"]["source"], string>> =
   Object.freeze({
-    override: "pinned by `[user] mePersonId`",
+    override: "pinned by `[user] me_person_id`",
     git: "matched from `git config user.email`",
     os: "guessed from your OS username",
     unresolved: "unresolved",
