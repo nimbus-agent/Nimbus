@@ -178,6 +178,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   vantage: m("Vantage", "cloud", "A cloud cost management and reporting platform"),
   opencost: m("OpenCost", "cloud", "An open-source Kubernetes cost monitoring tool"),
   kubecost: m("Kubecost", "cloud", "A Kubernetes cost monitoring and allocation tool"),
+  cloudzero: m("CloudZero", "cloud", "A cloud cost management and unit economics platform"),
   azure: m("Microsoft Azure", "cloud", "Microsoft's cloud computing platform"),
   gcp: m("Google Cloud", "cloud", "Google's cloud computing platform"),
   iac: m(

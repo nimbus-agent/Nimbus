@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun } from "../db/write.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import {
   deterministicGraphEntityId,
   ensureGraphEntity,
@@ -159,18 +159,6 @@ function shaPrefixes(fullSha: string): string[] {
   return out;
 }
 
-function parseMeta(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Rebuilds the edges of every CI-annotated deployment whose recorded sha is a prefix of `fullSha`, skipping
  * a deployment that has no graph entity yet (its own sync will link it). One indexed select per call
@@ -194,7 +182,7 @@ function relinkDeploymentsBySha(db: Database, fullSha: string, now: number): voi
     if (exists === null) continue;
     linkDeploymentToChange(
       db,
-      { id: d.id, service: d.service, metadata: parseMeta(d.metadata) },
+      { id: d.id, service: d.service, metadata: parseJsonObject(d.metadata) ?? {} },
       entityId,
       now,
     );
