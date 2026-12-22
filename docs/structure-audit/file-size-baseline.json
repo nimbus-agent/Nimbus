@@ -35,7 +35,6 @@
     "packages/gateway/src/auth/oauth-registry.ts": 675,
     "packages/gateway/src/automation/workflow-runner.ts": 747,
     "packages/gateway/src/automation/workflow-steps.ts": 566,
-    "packages/gateway/src/chatops/chatops-boot.ts": 820,
     "packages/gateway/src/computer-use/cu-gate.ts": 938,
     "packages/gateway/src/computer-use/cu-lanes/browser.ts": 582,
     "packages/gateway/src/config/fleet-toml.ts": 557,
