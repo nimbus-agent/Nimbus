@@ -103,3 +103,34 @@ export function phase3AddKubecostMcp(
 ): Promise<void> {
   return addK8sCostMcp("kubecost", "KUBECOST", vault, servers, sandboxCwd);
 }
+
+/**
+ * CloudZero (connectors 0.33.0, tools only: owner ruling 2026-12-22, no syncable): ten reads and five
+ * writes (HITL rows in `connector-writes/cloudzero-cost-rows.ts`). A blank `cloudzero.api_key`
+ * registers nothing. The optional `cloudzero.test_key` reaches the child only when stored, through
+ * `extensionProcessEnv` (I1), and turns on CloudZero's isolated test mode for views, budgets and
+ * insights. The child is sandboxed to the fixed host `api.cloudzero.com` by `wrapServerSpec` (I15,
+ * static D10): a vendor constant, no wildcard and no owner-configured entry.
+ */
+export async function phase3AddCloudzeroMcp(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+): Promise<void> {
+  const key = (await readConnectorSecret(vault, "cloudzero", "api_key"))?.trim() ?? "";
+  if (key === "") {
+    return;
+  }
+  const testKey = (await readConnectorSecret(vault, "cloudzero", "test_key"))?.trim() ?? "";
+  servers["cloudzero"] = wrapServerSpec(
+    {
+      ...connectorSpawn("cloudzero"),
+      env: extensionProcessEnv({
+        CLOUDZERO_API_KEY: key,
+        ...(testKey === "" ? {} : { CLOUDZERO_TEST_KEY: testKey }),
+      }),
+    },
+    manifestForFirstParty("cloudzero"),
+    sandboxCwd,
+  );
+}

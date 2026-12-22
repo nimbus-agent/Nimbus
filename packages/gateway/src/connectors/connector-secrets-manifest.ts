@@ -132,6 +132,9 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   // (`namespace` or `controller`) are optional.
   opencost: ["opencost.url", "opencost.token", "opencost.cluster", "opencost.aggregate"],
   kubecost: ["kubecost.url", "kubecost.token", "kubecost.cluster", "kubecost.aggregate"],
+  // CloudZero (connectors 0.33.0, tools only): the API key, and an optional test key that runs the
+  // view, budget and insight requests in CloudZero's isolated test mode.
+  cloudzero: ["cloudzero.api_key", "cloudzero.test_key"],
   zoom: ["zoom.oauth"],
   hubspot: ["hubspot.oauth"],
   miro: ["miro.oauth"],
@@ -304,6 +307,8 @@ export const OPTIONAL_SECRET_KEYS: Partial<Record<ConnectorServiceId, readonly s
   // Only the URL makes OpenCost or Kubecost "configured".
   opencost: ["opencost.token", "opencost.cluster", "opencost.aggregate"],
   kubecost: ["kubecost.token", "kubecost.cluster", "kubecost.aggregate"],
+  // Only the API key makes CloudZero "configured"; the test key selects its test mode.
+  cloudzero: ["cloudzero.test_key"],
   // The MCP connector needs the account plus a token; the key pair is `snowflake_usage`'s (Phase 8 S4b).
   snowflake: ["snowflake.user", "snowflake.private_key"],
   // Absent means `us` (Phase 8 S5a-4b).
