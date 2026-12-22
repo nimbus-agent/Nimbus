@@ -8,8 +8,7 @@
  * The action package may not import the gateway, so this proof lives here (design § 8; Ruling R17).
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   parseRegistryIndex,
@@ -31,7 +30,11 @@ import type { ExtensionInstallApprovalRequest } from "../../src/extensions/insta
 import { installFromRegistry } from "../../src/extensions/registry/install-from-registry.ts";
 import { insertRegistry } from "../../src/extensions/registry/registry-store.ts";
 import { MockVault } from "../../src/vault/mock.ts";
-import { cleanupExtensionTestDirs, setupFreshExtensionDb } from "../fixtures/extension.ts";
+import {
+  cleanupExtensionTestDirs,
+  makeExtensionTestDir,
+  setupFreshExtensionDb,
+} from "../fixtures/extension.ts";
 import { assertInstalled } from "../helpers/assert-installed.ts";
 
 // Builds repositories, runs the action in a subprocess and installs: far over bun's 5 s default.
@@ -78,14 +81,11 @@ let tmp: string;
 let repo: RegistryRepo;
 
 beforeEach(async () => {
-  tmp = mkdtempSync(join(tmpdir(), "nimbus-registry-action-sign-"));
+  tmp = makeExtensionTestDir("nimbus-registry-action-sign-");
   repo = await makeRegistryRepo(join(tmp, "reg"));
 });
 
-afterEach(() => {
-  rmSync(tmp, { recursive: true, force: true });
-  cleanupExtensionTestDirs();
-});
+afterEach(cleanupExtensionTestDirs);
 
 /** Run the action's entry point the way the runner does: mode and inputs in the environment. */
 async function runAction(

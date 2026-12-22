@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "pino";
 
@@ -70,7 +69,7 @@ describe("T2 PR 4 — dependency lifecycle (end-to-end in-process)", () => {
     const fresh = setupFreshExtensionDb();
     db = fresh.db;
     extensionsDir = fresh.extensionsDir;
-    workDir = mkdtempSync(join(tmpdir(), "nimbus-dep-lifecycle-e2e-"));
+    workDir = makeExtensionTestDir("nimbus-dep-lifecycle-e2e-");
     sourceDir = join(workDir, "sources");
     mkdirSync(sourceDir, { recursive: true });
     _resetMissingDependencyRegistry();
@@ -78,7 +77,6 @@ describe("T2 PR 4 — dependency lifecycle (end-to-end in-process)", () => {
 
   afterEach(() => {
     db.close();
-    rmSync(workDir, { recursive: true, force: true });
     cleanupExtensionTestDirs();
   });
 

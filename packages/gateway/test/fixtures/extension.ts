@@ -23,14 +23,22 @@ export function makeExtensionTestDir(prefix: string): string {
   return dir;
 }
 
-/** Removes every directory this fixture made. Call it from `afterEach`. */
+/**
+ * Removes every directory this fixture made. Call it from `afterEach`, where Bun reports a throw
+ * beside the test's own failure. Each directory is tried (with retries) before the ones that could
+ * not be removed are reported, once.
+ */
 export function cleanupExtensionTestDirs(): void {
+  const failures: unknown[] = [];
   for (const dir of testDirs.splice(0)) {
     try {
       rmDirWithRetry(dir);
-    } catch {
-      // Best-effort: a held handle must not replace the test's own outcome.
+    } catch (e) {
+      failures.push(e);
     }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, `test directories left behind: ${failures.join("; ")}`);
   }
 }
 

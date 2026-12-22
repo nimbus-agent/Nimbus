@@ -1,15 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import type { Server } from "bun";
@@ -27,13 +18,13 @@ import { insertRegistry } from "../../../src/extensions/registry/registry-store.
 import { computeExtensionTreeDigest } from "../../../src/extensions/tree-digest.ts";
 import { verifyOneExtensionStrict } from "../../../src/extensions/verify-extensions.ts";
 import { generateEd25519Keypair } from "../../../src/extensions/verify-signature.ts";
-import {
-  prevVersionDir,
-  prevVersionsDir,
-  removeExtensionVersionStore,
-} from "../../../src/extensions/version-store.ts";
+import { prevVersionDir, prevVersionsDir } from "../../../src/extensions/version-store.ts";
 import { MockVault } from "../../../src/vault/mock.ts";
-import { cleanupExtensionTestDirs, setupFreshExtensionDb } from "../../fixtures/extension.ts";
+import {
+  cleanupExtensionTestDirs,
+  makeExtensionTestDir,
+  setupFreshExtensionDb,
+} from "../../fixtures/extension.ts";
 import { planNothing } from "../../helpers/empty-update-plan.ts";
 
 /** Serves a registry FOLDER over real loopback HTTP, so every request is a ledgered remote one. */
@@ -75,14 +66,13 @@ let tmpRoot: string;
 let stopServer: (() => void) | undefined;
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "nimbus-au-roundtrip-"));
+  tmpRoot = makeExtensionTestDir("nimbus-au-roundtrip-");
   _resetAutoUpdateMutexForTests();
 });
 
 afterEach(() => {
   stopServer?.();
   stopServer = undefined;
-  rmSync(tmpRoot, { recursive: true, force: true });
   cleanupExtensionTestDirs();
 });
 
@@ -183,8 +173,6 @@ describe("Extension auto-update — integration roundtrip (T2 PR 3 Task 22)", ()
       ]);
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, extensionId);
-      cleanupExtensionTestDirs();
     }
   });
 
@@ -295,8 +283,6 @@ describe("Extension auto-update — integration roundtrip (T2 PR 3 Task 22)", ()
       if (row !== undefined) expect(verifyOneExtensionStrict(row)).toBe(true);
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, "ext-pub-1");
-      cleanupExtensionTestDirs();
     }
   });
 
@@ -368,8 +354,6 @@ describe("Extension auto-update — integration roundtrip (T2 PR 3 Task 22)", ()
       await first;
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, "ext-pub-1");
-      cleanupExtensionTestDirs();
     }
   });
 
@@ -437,8 +421,6 @@ describe("Extension auto-update — integration roundtrip (T2 PR 3 Task 22)", ()
       expect(auditRow).toBeDefined();
     } finally {
       db.close();
-      removeExtensionVersionStore(extensionsDir, "ext-pub-1");
-      cleanupExtensionTestDirs();
     }
   });
 });
