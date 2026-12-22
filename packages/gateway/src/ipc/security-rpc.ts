@@ -216,6 +216,145 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** The yields of one scan: `pause` yields when the slice is spent and says whether to stop. */
+function scanPacer(opts: RunSecurityScanOptions, signal: AbortSignal | undefined) {
+  const sliceMs = opts.sliceMs ?? DEFAULT_SLICE_MS;
+  let sliceStart = Date.now();
+  const aborted = (): boolean => signal?.aborted === true;
+  const pause = async (): Promise<boolean> => {
+    if (Date.now() - sliceStart >= sliceMs) {
+      await yieldToEventLoop();
+      opts.onSlice?.();
+      sliceStart = Date.now();
+    }
+    return aborted();
+  };
+  return { aborted, pause };
+}
+
+/** What one scan reads: the folder it is scoped to, the query filter, and the one connector it covers. */
+interface ScanPlan {
+  readonly scope: ScanScope | undefined;
+  readonly filter: ScanFilter;
+  /** A folder holds only filesystem items: a scan scoped to one and to another service matches nothing. */
+  readonly empty: boolean;
+  /** The only connector whose metadata-only depth is reported; `undefined` reports every one. */
+  readonly only: string | undefined;
+}
+
+function scanPlan(opts: RunSecurityScanOptions): ScanPlan {
+  const scope =
+    opts.root === undefined
+      ? undefined
+      : scanScopeFor(opts.root, opts.pathApi === undefined ? path : path[opts.pathApi]);
+  const service = opts.service === "" ? undefined : opts.service;
+  const filter: ScanFilter = {
+    ...(opts.service === undefined ? {} : { service: opts.service }),
+    ...(scope === undefined ? {} : { scope }),
+  };
+  if (scope === undefined) return { scope, filter, empty: false, only: service };
+  return {
+    scope,
+    filter,
+    empty: service !== undefined && service !== SCOPED_SERVICE,
+    only: SCOPED_SERVICE,
+  };
+}
+
+/** The configured pattern tier and allowlist mute, with indexed blame. */
+function scanRules(db: Database, opts: RunSecurityScanOptions) {
+  const sec =
+    opts.configDir === undefined
+      ? DEFAULT_NIMBUS_SECURITY_TOML
+      : loadNimbusSecurityFromConfigDir(opts.configDir);
+  const allowlist = new Set(sec.allowlistFingerprints);
+  const extended = opts.extended ?? sec.extendedPatterns;
+  return {
+    patterns: effectivePatterns(extended),
+    options: { allowlist, resolveBlame: blameResolverFor(db) },
+  };
+}
+
+type ScanPacer = ReturnType<typeof scanPacer>;
+
+/** How many items a folder scan will read, a page at a time; `cancelled` when it stopped early. */
+async function countInScope(
+  db: Database,
+  filter: ScanFilter,
+  scope: ScanScope,
+  pacer: ScanPacer,
+): Promise<{ total: number; cancelled: boolean }> {
+  let total = 0;
+  let cancelled = pacer.aborted();
+  for (let after = 0; !cancelled; ) {
+    const page = scannablePage(db, filter, after);
+    if (page.length === 0) break;
+    for (const row of page) if (scope.contains(row.service, row.metadata)) total += 1;
+    after = page.at(-1)?.rid ?? after;
+    cancelled = await pacer.pause();
+  }
+  return { total, cancelled };
+}
+
+interface ScanProgressSink {
+  readonly total: number;
+  readonly report: ((payload: Record<string, unknown>) => void) | undefined;
+}
+
+/** Runs the patterns over every planned row, starting from `cancelled` and stopping when told to. */
+async function scanRows(
+  db: Database,
+  plan: ScanPlan,
+  opts: RunSecurityScanOptions,
+  pacer: ScanPacer,
+  progress: ScanProgressSink,
+  cancelled: boolean,
+) {
+  const rules = scanRules(db, opts);
+  const out = {
+    findings: [] as SecurityFinding[],
+    items_scanned: 0,
+    muted_count: 0,
+    cancelled,
+  };
+  for (let after = 0; !out.cancelled && !plan.empty; ) {
+    const page = scannablePage(db, plan.filter, after);
+    if (page.length === 0) break;
+    for (const row of page) {
+      after = row.rid;
+      if (plan.scope !== undefined && !plan.scope.contains(row.service, row.metadata)) continue;
+      const r = scanItemsForSecrets([toScanItem(row)], rules.patterns, opts.nowMs, rules.options);
+      out.findings.push(...r.findings);
+      out.muted_count += r.muted_count;
+      out.items_scanned += r.items_scanned;
+      if (progress.report !== undefined && out.items_scanned % PROGRESS_EVERY === 0) {
+        progress.report({ scanned: out.items_scanned, total: progress.total });
+      }
+      out.cancelled = await pacer.pause();
+      if (out.cancelled) break;
+    }
+  }
+  return out;
+}
+
+function appendScanAudit(db: Database, value: SecurityScanResult, scoped: boolean): void {
+  appendAuditEntry(db, {
+    actionType: value.cancelled ? "security.scan_cancelled" : "security.scan_completed",
+    hitlStatus: "not_required",
+    actionJson: JSON.stringify({
+      scanned_at_ms: value.scanned_at_ms,
+      items_scanned: value.items_scanned,
+      items_skipped_depth: value.items_skipped_depth,
+      findings_count: value.findings_count,
+      muted_count: value.muted_count,
+      skipped_connectors_count: value.skipped_connectors.length,
+      cancelled: value.cancelled,
+      scoped,
+    }),
+    timestamp: value.scanned_at_ms,
+  });
+}
+
 /**
  * The scan core. It yields before any work (so `security.scan` replies first) and then whenever a
  * slice of `sliceMs` has passed, checking for cancellation after each yield; reads the index in keyset
@@ -230,111 +369,38 @@ export async function runSecurityScan(
   signal?: AbortSignal,
 ): Promise<SecurityScanResult> {
   await yieldToEventLoop();
-  const sliceMs = opts.sliceMs ?? DEFAULT_SLICE_MS;
-  let sliceStart = Date.now();
-  const aborted = (): boolean => signal?.aborted === true;
-  /** Yields when the slice is spent; true when the scan should stop. */
-  const pause = async (): Promise<boolean> => {
-    if (Date.now() - sliceStart >= sliceMs) {
-      await yieldToEventLoop();
-      opts.onSlice?.();
-      sliceStart = Date.now();
-    }
-    return aborted();
-  };
+  const pacer = scanPacer(opts, signal);
+  const plan = scanPlan(opts);
+  const { skipped_connectors, items_skipped_depth } = loadSkippedDepth(db, plan.only);
 
-  const sec =
-    opts.configDir === undefined
-      ? DEFAULT_NIMBUS_SECURITY_TOML
-      : loadNimbusSecurityFromConfigDir(opts.configDir);
-  const allowlist = new Set(sec.allowlistFingerprints);
-  const extended = opts.extended ?? sec.extendedPatterns;
-  const patterns = effectivePatterns(extended);
-  const resolveBlame = blameResolverFor(db);
-  const scope =
-    opts.root === undefined
-      ? undefined
-      : scanScopeFor(opts.root, opts.pathApi === undefined ? path : path[opts.pathApi]);
-  const filter: ScanFilter = {
-    ...(opts.service === undefined ? {} : { service: opts.service }),
-    ...(scope === undefined ? {} : { scope }),
-  };
-  // A folder holds only filesystem items: a scan scoped to one and to another service matches nothing.
-  const empty =
-    scope !== undefined &&
-    opts.service !== undefined &&
-    opts.service !== "" &&
-    opts.service !== SCOPED_SERVICE;
-  const only =
-    scope !== undefined ? SCOPED_SERVICE : opts.service === "" ? undefined : opts.service;
-  const { skipped_connectors, items_skipped_depth } = loadSkippedDepth(db, only);
+  let counted = { total: 0, cancelled: pacer.aborted() };
+  if (plan.scope === undefined) counted.total = countScannableItems(db, opts.service);
+  else if (!plan.empty) counted = await countInScope(db, plan.filter, plan.scope, pacer);
+  const { total } = counted;
 
-  let cancelled = aborted();
-  let total = 0;
-  if (scope === undefined) total = countScannableItems(db, opts.service);
-  else if (!empty) {
-    for (let after = 0; !cancelled; ) {
-      const page = scannablePage(db, filter, after);
-      if (page.length === 0) break;
-      for (const row of page) if (scope.contains(row.service, row.metadata)) total += 1;
-      after = page.at(-1)?.rid ?? after;
-      cancelled = await pause();
-    }
-  }
-
-  const findings: SecurityFinding[] = [];
-  let items_scanned = 0;
-  let muted_count = 0;
-  for (let after = 0; !cancelled && !empty; ) {
-    const page = scannablePage(db, filter, after);
-    if (page.length === 0) break;
-    for (const row of page) {
-      after = row.rid;
-      if (scope !== undefined && !scope.contains(row.service, row.metadata)) continue;
-      const r = scanItemsForSecrets([toScanItem(row)], patterns, opts.nowMs, {
-        allowlist,
-        resolveBlame,
-      });
-      findings.push(...r.findings);
-      muted_count += r.muted_count;
-      items_scanned += r.items_scanned;
-      if (progress !== undefined && items_scanned % PROGRESS_EVERY === 0) {
-        progress({ scanned: items_scanned, total });
-      }
-      cancelled = await pause();
-      if (cancelled) break;
-    }
-  }
+  const scanned = await scanRows(
+    db,
+    plan,
+    opts,
+    pacer,
+    { total, report: progress },
+    counted.cancelled,
+  );
 
   const value: SecurityScanResult = {
     scanned_at_ms: opts.nowMs,
-    items_scanned,
+    items_scanned: scanned.items_scanned,
     items_skipped_depth,
-    findings_count: findings.length,
-    muted_count,
-    findings,
+    findings_count: scanned.findings.length,
+    muted_count: scanned.muted_count,
+    findings: scanned.findings,
     skipped_connectors,
-    cancelled,
-    ...(scope === undefined ? {} : { root: scope.root }),
+    cancelled: scanned.cancelled,
+    ...(plan.scope === undefined ? {} : { root: plan.scope.root }),
   };
+  appendScanAudit(db, value, plan.scope !== undefined);
 
-  appendAuditEntry(db, {
-    actionType: cancelled ? "security.scan_cancelled" : "security.scan_completed",
-    hitlStatus: "not_required",
-    actionJson: JSON.stringify({
-      scanned_at_ms: value.scanned_at_ms,
-      items_scanned: value.items_scanned,
-      items_skipped_depth: value.items_skipped_depth,
-      findings_count: value.findings_count,
-      muted_count: value.muted_count,
-      skipped_connectors_count: skipped_connectors.length,
-      cancelled,
-      scoped: scope !== undefined,
-    }),
-    timestamp: opts.nowMs,
-  });
-
-  if (progress !== undefined) progress({ scanned: items_scanned, total });
+  if (progress !== undefined) progress({ scanned: scanned.items_scanned, total });
   return value;
 }
 
