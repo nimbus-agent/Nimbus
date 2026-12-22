@@ -95,8 +95,9 @@ describe("classifyBrowserAction — the model cannot influence the verdict", () 
   // interface (and it doesn't even set `submitsForm`, so it was already asserting the fixture's
   // shape, not the interface's). The real guard — an ALLOWLIST scan of the interface declaration
   // itself, red-proved against a new field under three different disguises — lives in
-  // `i35-computer-use-envelope.test.ts`'s "the classifier takes no model-supplied field" (I35 describe
-  // block); deleted here rather than left standing beside it under a near-identical name.
+  // `i35-computer-use-envelope.terminal-and-browser-lanes.test.ts`'s "the classifier takes no
+  // model-supplied field" (I35 describe block); deleted here rather than left standing beside it
+  // under a near-identical name.
   test("a submit control classifies actuating regardless of any description passed alongside", () => {
     const i = { ...input({ node: node({ tagName: "BUTTON", isSubmitControl: true }) }) };
     // Even if a caller smuggles a description onto the object, it changes nothing.

@@ -319,7 +319,7 @@ describe.skipIf(!VEC_AVAILABLE)("metadata_only reindex — defensive branch cove
   // loop) succeeds cleanly — isolating the assertion to OUR OWN per-chunk
   // delete's error handling rather than the trigger's. vec_items_384 is then
   // reshaped into a WITHOUT ROWID table (the same technique
-  // db/repair.test.ts uses for its "vec_items_384 is WITHOUT ROWID" fixture),
+  // db/repair.error-outcomes.test.ts uses for its "vec_items_384 is WITHOUT ROWID" fixture),
   // so `DELETE FROM vec_items_384 WHERE rowid = ?` throws a genuine SQLite
   // error — "no such column: rowid" — that does not match "no such table" and
   // must not be swallowed.

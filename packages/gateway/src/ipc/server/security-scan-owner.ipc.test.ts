@@ -110,3 +110,32 @@ test("a cli connection cannot cancel a job it did not start", async () => {
   const r = await rpc(cli, "security.scanCancel", { jobId: "secscan_1_someone-else" });
   expect(r["result"]).toEqual({ cancelled: false });
 });
+
+test("a connection that goes away has its scan cancelled", async () => {
+  const path = await boot();
+  const db = dbs[dbs.length - 1] as Database;
+  for (let i = 0; i < 10_000; i++) {
+    db.run(
+      `INSERT INTO item (id, service, type, external_id, title, body_preview, url, canonical_url,
+         modified_at, author_id, metadata, synced_at, pinned)
+       VALUES (?, 'filesystem', 'code_symbol', ?, 't', 'nothing', NULL, NULL, 1, NULL, '{}', 1, 0)`,
+      [`filesystem:${String(i)}`, String(i)],
+    );
+  }
+  const editor = await connectAs(path, "editor");
+  const reply = await rpc(editor, "security.scan", {});
+  expect((reply["result"] as { jobId: string }).jobId).toMatch(/^secscan/);
+  editor.socket.destroy();
+  const deadline = Date.now() + 10_000;
+  let types: string[] = [];
+  while (Date.now() < deadline) {
+    types = (
+      db
+        .query("SELECT action_type FROM audit_log WHERE action_type LIKE 'security.scan_%'")
+        .all() as { action_type: string }[]
+    ).map((r) => r.action_type);
+    if (types.length > 0) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  expect(types).toEqual(["security.scan_cancelled"]);
+});

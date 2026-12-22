@@ -274,6 +274,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "vantage.budget.create",
   "vantage.budget.update",
   "vantage.budget.delete",
+  "kubecost.budget.create",
+  "kubecost.budget.update",
+  "kubecost.budget.delete",
   "iac.terraform.apply",
   "iac.terraform.destroy",
   "iac.terraform.apply_refresh_only",
@@ -720,10 +723,7 @@ export interface ExecuteOptions {
   readonly prepareToolUnlisted?: boolean;
 }
 
-/**
- * The write table a test substitutes (the constructor's last parameter, D42(c)): the rows the gate
- * looks writes up in, and the declared prepare tools. Production never passes one.
- */
+/** A test's write table (the constructor's last parameter, D42(c)); production never passes one. */
 export interface WriteTable {
   readonly rows: readonly ConnectorWriteRow[];
   readonly prepareToolIds: ReadonlySet<string>;

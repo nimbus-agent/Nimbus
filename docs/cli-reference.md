@@ -208,7 +208,10 @@ What plain `nimbus demo` does, in order:
 2. Starts the demo gateway and seeds it once over the CLI-only, LAN-forbidden `demo.seed` IPC
    method, writing the corpus through the same production write APIs a real connector sync would
    use (`upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment`, plus the
-   ownership/glossary/decisions extraction passes) — never hand-crafted rows.
+   ownership/glossary/decisions extraction passes) — never hand-crafted rows. The seeded workspace is
+   also made a real git repository whose history matches the corpus, and two older incident stories
+   are assembled so `nimbus --demo incident debt` has symbols to list (with no git installed it says
+   the workspace is not a repository instead).
 3. Restarts the demo gateway, so every config-time read (`me`, filesystem roots, the DORA service
    bindings) sees the `nimbus.toml` the seeder just wrote — a live gateway does not re-read those at
    runtime.
@@ -2895,6 +2898,11 @@ makes the command exit `1` when any non-muted finding remains (for CI gates).
 `--extended` additionally runs the low-confidence pattern tier
 (`[security].extended_patterns`) — combine it with `--fail-on-finding` only with a
 well-maintained `[[security.allowlist]]`, or CI will flag false positives.
+
+**Cancelled scans.** A scan cancelled from the connection that started it (the VS Code
+extension can) reports only the items it reached, says so, and exits `2` — never `0`,
+with or without `--fail-on-finding`. Only one scan runs at a time; a second is refused
+with `ERR_SECURITY_SCAN_RUNNING`.
 
 **Muting false positives.** Each finding prints a `fingerprint`; add it under
 `[[security.allowlist]]` in `nimbus.toml` to mute it on future scans.

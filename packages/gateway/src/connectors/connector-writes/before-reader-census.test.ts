@@ -7,7 +7,7 @@ import { beforeReaderProblems } from "./before-reader.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 
 describe("BeforeStateReader (spec § 5.4): the production census", () => {
-  test("the rows with readers are exactly the 118 (seven B1 comments, the Bitbucket PR comment, nine B2 issue writes, the ten 0.19.0 issue, label and review writes, the 0.20.0 Google Calendar update, five B3 page writes, the B4a Drive create, the B4b Obsidian append, the eight C1 file, PR and incident writes, the four C2 branch, PR and MR rows with a reader, the five C3 flag and alert rows, the three 0.22.0 Unleash and Split flag rows, the 28 D1 Wave 4 rows and the 0.20.0 Google Calendar delete, the seven D3b deploy and mobile rows, the two D3c Kubernetes rows, the SA2 Gmail archive, and the four 0.25.0 security triage rows, and the seven 0.28.0 AWS cost rows with a reader, and the five 0.29.0 Azure cost rows with a reader, and the six 0.30.0 GCP cost rows with a reader, and the 0.31.0 Vantage budget update and delete), and every reader passes", () => {
+  test("the rows with readers are exactly the 120 (seven B1 comments, the Bitbucket PR comment, nine B2 issue writes, the ten 0.19.0 issue, label and review writes, the 0.20.0 Google Calendar update, five B3 page writes, the B4a Drive create, the B4b Obsidian append, the eight C1 file, PR and incident writes, the four C2 branch, PR and MR rows with a reader, the five C3 flag and alert rows, the three 0.22.0 Unleash and Split flag rows, the 28 D1 Wave 4 rows and the 0.20.0 Google Calendar delete, the seven D3b deploy and mobile rows, the two D3c Kubernetes rows, the SA2 Gmail archive, and the four 0.25.0 security triage rows, and the seven 0.28.0 AWS cost rows with a reader, and the five 0.29.0 Azure cost rows with a reader, and the six 0.30.0 GCP cost rows with a reader, and the 0.31.0 Vantage budget update and delete, and the 0.32.0 Kubecost budget update and delete), and every reader passes", () => {
     const withReader = CONNECTOR_WRITE_ROWS.filter((r) => r.before !== undefined)
       .map((r) => r.toolId)
       .sort((a, b) => a.localeCompare(b));
@@ -107,6 +107,9 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
         // Connectors 0.31.0: the Vantage budget update and delete.
         "vantage_budget_delete",
         "vantage_budget_update",
+        // Connectors 0.32.0: the Kubecost budget update and delete.
+        "kubecost_budget_delete",
+        "kubecost_budget_update",
         "bitbucket_pr_merge",
         "circleci_job_cancel",
         "circleci_pipeline_trigger",
@@ -143,7 +146,7 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
         "gitguardian_incident_set_status",
       ].sort((a, b) => a.localeCompare(b)),
     );
-    expect(withReader).toHaveLength(118);
+    expect(withReader).toHaveLength(120);
     for (const r of CONNECTOR_WRITE_ROWS) expect(beforeReaderProblems(r)).toEqual([]);
   });
 
