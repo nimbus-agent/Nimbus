@@ -419,7 +419,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
-## Customer-data guard (Phase 12 Wave 5, slices 1–2)
+## Customer-data guard (Phase 12 Wave 5, slices 1–3)
 
 | File | Purpose |
 |---|---|
@@ -436,7 +436,9 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/mask-boundaries.ts` | `maskOutbound` (IPC, set per session in `ipc/server/server.ts` `attachSession`, applied in `ipc/session.ts` `writeOutbound`), `maskHttpResponse` (`ipc/http-server.ts` `fetch`) |
 | `packages/gateway/src/guard/{stand-in-format,stand-ins}.ts` | `STAND_IN_RE` + `formatStandIn` (leaf); `containsStandIn` + `STAND_IN_REFUSAL` (executor `runGateChecks`, `modelWriteRefusal`) |
 | `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s and `guard.allow`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
-| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]` |
+| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]`; dispatches the slice 3 subcommands |
+| `packages/cli/src/commands/guard-hook.ts` | `nimbus guard install\|uninstall`: the pre-commit hook text (`GUARD_HOOK_SCRIPT`), the chained hook, the `core.hooksPath` refusal |
+| `packages/cli/src/commands/guard-staged.ts` | `nimbus guard check-staged\|allow\|show`: the staged-diff reader (added lines, merge parents), chunking, the fail-closed check flow |
 
 ## `nimbus panic` (Phase 12 Wave 5)
 
