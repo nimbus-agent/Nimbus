@@ -125,12 +125,12 @@ describe("lane census over the real tree", () => {
     }
 
     const doraUnmatched = census.unmatchedItemReads.filter(
-      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora.ts"),
+      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora/incident-metrics.ts"),
     );
     expect(doraUnmatched).toHaveLength(0);
 
     const doraReads = census.reads.filter(
-      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora.ts"),
+      (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora/incident-metrics.ts"),
     );
     expect(doraReads.length).toBeGreaterThan(0);
   });
