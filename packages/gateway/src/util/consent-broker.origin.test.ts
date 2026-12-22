@@ -20,7 +20,7 @@ const B: ConsentOrigin = { clientId: "b", kind: "editor" };
 
 function onlyId(b: ConsentBroker<{ readonly n: number }>): string {
   const ids = b.pendingIds();
-  expect(ids.length).toBe(1);
+  expect(ids).toHaveLength(1);
   return ids[0] ?? "";
 }
 
@@ -33,7 +33,7 @@ describe("ConsentBroker origin", () => {
     b.setTargetedSend((method, params, origin) => sent.push({ method, params, origin }) > 0);
     void b.requestVerdictFrom({ n: 1 }, 60_000, A);
     expect(broadcast).toEqual([]);
-    expect(sent.length).toBe(1);
+    expect(sent).toHaveLength(1);
     expect(sent[0]?.method).toBe("x.approvalRequest");
     expect(sent[0]?.origin).toEqual(A);
     expect(sent[0]?.params).toMatchObject({ n: 1, requestId: onlyId(b) });
@@ -97,12 +97,12 @@ describe("ConsentBroker origin", () => {
     void b.requestVerdictFrom({ n: 3 }, 60_000, undefined);
     expect(b.denyFrom("a")).toBe(1);
     expect(await fromA).toBe("denied");
-    expect(b.pendingIds().length).toBe(2);
+    expect(b.pendingIds()).toHaveLength(2);
     expect(b.denyFrom("a")).toBe(0);
     expect(await Promise.race([fromB, Promise.resolve("still pending")])).toBe("still pending");
     expect(b.denyFrom("b")).toBe(1);
     expect(await fromB).toBe("denied");
-    expect(b.pendingIds().length).toBe(1);
+    expect(b.pendingIds()).toHaveLength(1);
   });
 });
 

@@ -174,12 +174,12 @@ export function revokePeer(deps: RevokePeerDeps, query: string): RevokePeerResul
 }
 
 /** Route `team.revokePeer`. Order: the method, the CONNECTION's kind, the wiring, the params. */
-export async function dispatchTeamRevokePeerRpc(
+export function dispatchTeamRevokePeerRpc(
   method: string,
   params: unknown,
   callerKind: ClientKind,
   depsFor: () => RevokePeerDeps | undefined,
-): Promise<RpcMissOrHit<RevokePeerResult>> {
+): RpcMissOrHit<RevokePeerResult> {
   if (method !== "team.revokePeer") return { kind: "miss" };
   if (!isOwnerWriteKind(callerKind)) {
     throw new TeamRevokePeerError(

@@ -104,7 +104,7 @@ export function parseDepsWatchSummary(raw: string | null): DepsWatchSummary | nu
   if (!Array.isArray(packages) || !Array.isArray(factors)) return null;
   if (!packages.every((p): p is string => typeof p === "string")) return null;
   const read = factors.map(readFactor);
-  if (read.some((f) => f === null)) return null;
+  if (read.includes(null)) return null;
   return { packages, factors: read as DepsWatchSummaryFactor[] };
 }
 

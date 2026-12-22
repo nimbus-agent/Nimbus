@@ -866,6 +866,37 @@ async function jiraAlertsIfDue(
   }
 }
 
+/** Reads every page of `jql` and indexes each issue; `maxUpdatedIso` is empty when none had an `updated`. A failing request throws. */
+async function jiraSyncIssues(
+  ctx: SyncContext,
+  creds: JiraVaultCreds,
+  jql: string,
+  syncTime: number,
+): Promise<{ upserted: number; bytesTransferred: number; maxUpdatedIso: string }> {
+  const maxUpdatedIso = { value: "" };
+  let token: string | undefined;
+  let upserted = 0;
+  let bytesTransferred = 0;
+  do {
+    const fetched = await jiraFetchSearchPage({
+      ctx,
+      creds,
+      jql,
+      ...(token === undefined ? {} : { nextPageToken: token }),
+      pageSize: 50,
+    });
+    bytesTransferred += fetched.text.length;
+    for (const issue of fetched.issues) {
+      const row = asRecord(issue);
+      if (row === undefined) continue;
+      const { baseUrl } = creds;
+      if (jiraIndexOneIssue({ ctx, issue: row, syncTime, baseUrl, maxUpdatedIso })) upserted += 1;
+    }
+    token = jiraNextPageToken(fetched, token);
+  } while (token !== undefined);
+  return { upserted, bytesTransferred, maxUpdatedIso: maxUpdatedIso.value };
+}
+
 export function createJiraSyncable(options: JiraSyncableOptions): Syncable {
   const initialSyncDepthDays = 30;
   return {
@@ -886,52 +917,13 @@ export function createJiraSyncable(options: JiraSyncableOptions): Syncable {
 
       await ctx.rateLimiter.acquire("jira");
 
-      let token: string | undefined;
-      const pageSize = 50;
-      let upserted = 0;
-      let bytesTransferred = 0;
-      const maxUpdatedIso = { value: "" };
       const syncTime = Date.now();
-
-      for (;;) {
-        const fetched = await jiraFetchSearchPage({
-          ctx,
-          creds,
-          jql,
-          ...(token === undefined ? {} : { nextPageToken: token }),
-          pageSize,
-        });
-        const { issues, text } = fetched;
-        bytesTransferred += text.length;
-
-        for (const issue of issues) {
-          const row = asRecord(issue);
-          if (row === undefined) {
-            continue;
-          }
-          if (
-            jiraIndexOneIssue({
-              ctx,
-              issue: row,
-              syncTime,
-              baseUrl: creds.baseUrl,
-              maxUpdatedIso,
-            })
-          ) {
-            upserted += 1;
-          }
-        }
-
-        token = jiraNextPageToken(fetched, token);
-        if (token === undefined) {
-          break;
-        }
-      }
+      const pass = await jiraSyncIssues(ctx, creds, jql, syncTime);
 
       const nextFloor =
-        maxUpdatedIso.value === ""
+        pass.maxUpdatedIso === ""
           ? (prev?.floorJql ?? null)
-          : isoToJqlExclusiveFloor(maxUpdatedIso.value);
+          : isoToJqlExclusiveFloor(pass.maxUpdatedIso);
       const snapAt = await jiraSnapshotIfDue(ctx, creds, prev?.snapAt, syncTime, options);
       const oncall = await jiraOncallIfDue(ctx, creds, prev ?? {});
       // The alert pass reuses a cloud id the shift pass resolved in this run, and owns only its own keys.
@@ -944,7 +936,7 @@ export function createJiraSyncable(options: JiraSyncableOptions): Syncable {
         ...alerts,
       });
 
-      return syncPassCursorSuccess(t0, bytesTransferred, nextCursor, upserted);
+      return syncPassCursorSuccess(t0, pass.bytesTransferred, nextCursor, pass.upserted);
     },
   };
 }

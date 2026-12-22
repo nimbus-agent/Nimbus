@@ -118,7 +118,7 @@ export class Analysis extends AnalysisResolve {
   calleeTakesRegistrarAt(f: File, open: number, index: number): boolean {
     const s = f.p.blank;
     const end = skipWsBack(s, open - 1) + 1;
-    const callee = new RegExp(`(?<![\\w$.])(${IDENT})$`).exec(
+    const callee = new RegExp(String.raw`(?<![\w$.])(${IDENT})$`).exec(
       s.slice(Math.max(0, end - 80), end),
     )?.[1];
     if (callee === undefined) return false;

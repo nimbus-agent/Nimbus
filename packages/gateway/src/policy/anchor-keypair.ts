@@ -77,6 +77,107 @@ async function restoreVaultValue(
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** What the machine held before the rotation: what a failure puts back. */
+interface AnchorBefore {
+  readonly priv: string | null;
+  readonly pub: string | null;
+  readonly pinRow: ReturnType<PolicyStore["loadAnchorPin"]>;
+  readonly persisted: PersistedPolicy | undefined;
+}
+
+/** The policy in force signed with the new seed, and its parse as verified under the new pubkey. */
+interface ResignedPolicy {
+  readonly copy: PersistedPolicy;
+  readonly parsed: NonNullable<ReturnType<typeof verifyCandidate>>;
+}
+
+/** Which policy-store writes the rotation has made, so a failure undoes only those. */
+interface AnchorMoved {
+  persisted: boolean;
+  pin: boolean;
+}
+
+/** `null` when the policy could not be signed or its new signature does not verify. */
+function resignInForce(
+  persisted: PersistedPolicy,
+  pair: { readonly priv: string; readonly pub: string },
+  resign: NonNullable<RotateAnchorDeps["resign"]>,
+): ResignedPolicy | null {
+  const sig = resign(persisted.toml, pair.priv);
+  if (sig === null) return null;
+  const parsed = verifyCandidate(persisted.toml, sig, pair.pub);
+  return parsed === null ? null : { copy: { ...persisted, sig }, parsed };
+}
+
+/** Overwrite the privkey, then the pubkey; throws unless both read back as the pair written. */
+async function storeNewPair(
+  vault: NimbusVault,
+  pair: { readonly priv: string; readonly pub: string },
+): Promise<void> {
+  await vault.set(POLICY_SIGNING_PRIVKEY, pair.priv);
+  await vault.set(POLICY_SIGNING_PUBKEY, pair.pub);
+  const priv = await vault.get(POLICY_SIGNING_PRIVKEY);
+  const pub = await vault.get(POLICY_SIGNING_PUBKEY);
+  if (priv !== pair.priv || pub !== pair.pub || !isMatchingKeypair(priv, pub)) {
+    throw new Error("the stored anchor keypair did not read back as the pair written");
+  }
+}
+
+/**
+ * Persist the re-signed policy and pin the new pubkey, unless the pin is frozen. Synchronous from the
+ * freeze check through the re-pin (no await), so a freeze set during the Vault writes is never
+ * cleared by `pinAnchorPubkey`.
+ */
+function movePolicyAndPin(
+  deps: RotateAnchorDeps,
+  newPub: string,
+  resigned: ResignedPolicy | undefined,
+  moved: AnchorMoved,
+): void {
+  const { store, gate, nowMs } = deps;
+  if (store.isFrozen()) return;
+  if (resigned !== undefined) {
+    store.persist(resigned.copy);
+    moved.persisted = true;
+  }
+  store.pinAnchorPubkey(newPub, "manual", nowMs);
+  moved.pin = true;
+  if (resigned !== undefined) {
+    gate.applyVerified(resigned.parsed, resigned.copy, gate.status().pendingRestart);
+  }
+}
+
+/** Put back everything the rotation moved. Each part is tried on its own; the failures are returned. */
+async function undoRotation(
+  deps: RotateAnchorDeps,
+  before: AnchorBefore,
+  moved: AnchorMoved,
+): Promise<string[]> {
+  const { vault, store } = deps;
+  const { persisted, pinRow } = before;
+  const problems: string[] = [];
+  const undo = async (what: string, fn: () => unknown): Promise<void> => {
+    try {
+      await fn();
+    } catch (e) {
+      problems.push(`restoring ${what} failed: ${errText(e)}`);
+    }
+  };
+  await undo("the anchor privkey", () =>
+    restoreVaultValue(vault, POLICY_SIGNING_PRIVKEY, before.priv),
+  );
+  await undo("the anchor pubkey", () =>
+    restoreVaultValue(vault, POLICY_SIGNING_PUBKEY, before.pub),
+  );
+  if (moved.persisted && persisted !== undefined) {
+    await undo("the persisted policy", () => store.persist(persisted));
+  }
+  if (moved.pin && pinRow !== undefined) {
+    await undo("the anchor pin", () => store.restoreAnchorPin(pinRow));
+  }
+  return problems;
+}
+
 /**
  * Rotate the policy anchor keypair (`nimbus panic`). `nothing_to_do` when the Vault holds no anchor
  * keypair (this machine is not an anchor).
@@ -97,75 +198,36 @@ const errText = (e: unknown): string => (e instanceof Error ? e.message : String
  * `failed`.
  */
 export async function rotateAnchorKeypair(deps: RotateAnchorDeps): Promise<RotateAnchorResult> {
-  const { vault, store, gate, nowMs } = deps;
-  const oldPriv = await vault.get(POLICY_SIGNING_PRIVKEY);
-  const oldPub = await vault.get(POLICY_SIGNING_PUBKEY);
-  if (oldPriv === null && oldPub === null) return { outcome: "nothing_to_do" };
+  const { vault, store } = deps;
+  const priv = await vault.get(POLICY_SIGNING_PRIVKEY);
+  const pub = await vault.get(POLICY_SIGNING_PUBKEY);
+  if (priv === null && pub === null) return { outcome: "nothing_to_do" };
 
-  const oldPinRow = store.loadAnchorPin();
-  const persisted = store.load();
-  const selfGoverned = oldPub !== null && oldPinRow?.pubkey === oldPub && !store.isFrozen();
-
+  const before: AnchorBefore = {
+    priv,
+    pub,
+    pinRow: store.loadAnchorPin(),
+    persisted: store.load(),
+  };
+  const selfGoverned = pub !== null && before.pinRow?.pubkey === pub && !store.isFrozen();
   const kp = generateEd25519Keypair();
-  const newPriv = encodeBase64(kp.privkey);
-  const newPub = encodeBase64(kp.pubkey);
+  const pair = { priv: encodeBase64(kp.privkey), pub: encodeBase64(kp.pubkey) };
 
   // Re-sign first: a failure here has written nothing.
-  let resigned:
-    | { copy: PersistedPolicy; parsed: NonNullable<ReturnType<typeof verifyCandidate>> }
-    | undefined;
-  if (selfGoverned && persisted !== undefined) {
-    const sig = (deps.resign ?? defaultResign)(persisted.toml, newPriv);
-    const parsed = sig === null ? null : verifyCandidate(persisted.toml, sig, newPub);
-    if (sig === null || parsed === null) {
-      return { outcome: "failed", error: "could not re-sign the policy in force with the new key" };
-    }
-    resigned = { copy: { ...persisted, sig }, parsed };
+  const inForce = selfGoverned ? before.persisted : undefined;
+  const resigned =
+    inForce === undefined ? undefined : resignInForce(inForce, pair, deps.resign ?? defaultResign);
+  if (resigned === null) {
+    return { outcome: "failed", error: "could not re-sign the policy in force with the new key" };
   }
 
-  let pinMoved = false;
-  let persistedMoved = false;
+  const moved: AnchorMoved = { persisted: false, pin: false };
   try {
-    await vault.set(POLICY_SIGNING_PRIVKEY, newPriv);
-    await vault.set(POLICY_SIGNING_PUBKEY, newPub);
-    const readPriv = await vault.get(POLICY_SIGNING_PRIVKEY);
-    const readPub = await vault.get(POLICY_SIGNING_PUBKEY);
-    if (readPriv !== newPriv || readPub !== newPub || !isMatchingKeypair(readPriv, readPub)) {
-      throw new Error("the stored anchor keypair did not read back as the pair written");
-    }
-    // Re-read the freeze here: synchronous from this check through the re-pin (no await), so a
-    // freeze set during the Vault writes above is never cleared by `pinAnchorPubkey`.
-    if (selfGoverned && !store.isFrozen()) {
-      if (resigned !== undefined) {
-        store.persist(resigned.copy);
-        persistedMoved = true;
-      }
-      store.pinAnchorPubkey(newPub, "manual", nowMs);
-      pinMoved = true;
-      if (resigned !== undefined) {
-        gate.applyVerified(resigned.parsed, resigned.copy, gate.status().pendingRestart);
-      }
-    }
+    await storeNewPair(vault, pair);
+    if (selfGoverned) movePolicyAndPin(deps, pair.pub, resigned, moved);
     return { outcome: "done" };
   } catch (e) {
-    const problems = [errText(e)];
-    const undo = async (what: string, fn: () => unknown): Promise<void> => {
-      try {
-        await fn();
-      } catch (u) {
-        problems.push(`restoring ${what} failed: ${errText(u)}`);
-      }
-    };
-    await undo("the anchor privkey", () =>
-      restoreVaultValue(vault, POLICY_SIGNING_PRIVKEY, oldPriv),
-    );
-    await undo("the anchor pubkey", () => restoreVaultValue(vault, POLICY_SIGNING_PUBKEY, oldPub));
-    if (persistedMoved && persisted !== undefined) {
-      await undo("the persisted policy", () => store.persist(persisted));
-    }
-    if (pinMoved && oldPinRow !== undefined) {
-      await undo("the anchor pin", () => store.restoreAnchorPin(oldPinRow));
-    }
-    return { outcome: "failed", error: problems.join("; ") };
+    const problems = await undoRotation(deps, before, moved);
+    return { outcome: "failed", error: [errText(e), ...problems].join("; ") };
   }
 }

@@ -196,7 +196,7 @@ function connectorAndOauthEntries(keys: ReadonlySet<string>): RotationEntry[] {
 async function toolgenEntries(vault: NimbusVault): Promise<RotationEntry[]> {
   const creds = await listToolCredentials(vault);
   return creds
-    .sort((a, b) => compareText(a.toolId, b.toolId) || compareText(a.host, b.host))
+    .toSorted((a, b) => compareText(a.toolId, b.toolId) || compareText(a.host, b.host))
     .map(({ toolId, host }) => ({
       source: "toolgen",
       service: toolId,

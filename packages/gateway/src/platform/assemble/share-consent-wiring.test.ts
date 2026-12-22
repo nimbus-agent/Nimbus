@@ -108,10 +108,10 @@ describe("share consent wiring", () => {
     });
     deps.onClientDisconnected("A");
     expect(await fromA).toBe(false);
-    expect(broker.pendingIds().length).toBe(1);
+    expect(broker.pendingIds()).toHaveLength(1);
     deps.onClientDisconnected("B");
     expect(await fromB).toBe(false);
-    expect(ipc.sent.length).toBe(2);
+    expect(ipc.sent).toHaveLength(2);
   });
 });
 

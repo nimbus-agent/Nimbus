@@ -68,6 +68,13 @@ export type RenderedShareApproval =
     }
   | { readonly ok: false };
 
+/** Where the prompt says the share goes: the named destination, or what this sink does instead. */
+function destinationLine(destination: unknown, sinkName: string): string {
+  if (typeof destination === "string") return cleanLine(destination);
+  if (sinkName === "file") return "no file is written (the share is stored on this machine)";
+  return "unknown";
+}
+
 /** Checks a `share.approvalRequest` and renders the prompt the owner is shown. */
 export function renderShareApproval(params: unknown): RenderedShareApproval {
   if (typeof params !== "object" || params === null) return { ok: false };
@@ -84,18 +91,12 @@ export function renderShareApproval(params: unknown): RenderedShareApproval {
   }
   const sinkName = typeof sink === "string" ? cleanLine(sink) : "unknown";
   const categories = stringArrayOrEmpty(p["redactionSet"]).map(cleanLine);
-  const where =
-    typeof destination === "string"
-      ? cleanLine(destination)
-      : sinkName === "file"
-        ? "no file is written (the share is stored on this machine)"
-        : "unknown";
   const head = forward
     ? `Forward share ${cleanLine(String(contentHash))} to another Nimbus?`
     : `Share this ${cleanLine(kind)} from session ${cleanLine(sessionId)}?`;
   const text = [
     head,
-    `  Destination (${sinkName}): ${where}`,
+    `  Destination (${sinkName}): ${destinationLine(destination, sinkName)}`,
     `  Redacted: ${categories.length === 0 ? "nothing" : categories.join(", ")}`,
     "  Preview:",
     previewText(p["preview"]),
