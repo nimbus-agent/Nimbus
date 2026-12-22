@@ -30,17 +30,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  sandboxAvailable,
-  startTestGateway,
-  TinyIpcClient,
-  WIN_BUILT_HELPER,
-} from "./tool-run.e2e.test-helpers.ts";
+import { sandboxAvailable, startTestGateway, TinyIpcClient } from "./tool-run.e2e.test-helpers.ts";
 
 const IS_CI = process.env["CI"] === "true";
-if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined) {
-  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_BUILT_HELPER;
-}
 
 /**
  * One loud, named failure when CI cannot confine, matching `exec-e2e.test.ts`'s identical

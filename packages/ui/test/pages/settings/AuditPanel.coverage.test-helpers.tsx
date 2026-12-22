@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { type RenderResult, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect } from "vitest";
 import { AuditPanel } from "../../../src/pages/settings/AuditPanel";
@@ -20,7 +20,7 @@ export const DEFAULT_FILTER = {
   untilMs: null,
 } as const;
 
-export function renderAt(url = "/settings/audit") {
+export function renderAt(url = "/settings/audit"): RenderResult {
   return render(
     <MemoryRouter initialEntries={[url]}>
       <AuditPanel />

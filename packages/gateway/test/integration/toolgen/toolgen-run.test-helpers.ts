@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterAll } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { DEFAULT_NIMBUS_TOOL_GENERATION_TOML } from "../../../src/config/nimbus-toml.ts";
 import { appendAuditEntry } from "../../../src/db/audit-chain.ts";
 import { resolveRuntimeById } from "../../../src/exec/exec-runtimes.ts";
@@ -37,6 +37,16 @@ import {
   type ToolgenEnvelope,
 } from "../../../src/toolgen/toolgen-types.ts";
 import type { NimbusVault } from "../../../src/vault/nimbus-vault.ts";
+
+// Same override, same reason as `toolgen-saved-spawn.test.ts`: the sandbox runner probes at
+// construction, under `bun test`, before this repo's own `src-native` build is on PATH.
+// It sits here, not in a test file, so every file of this suite gets it before the first runner.
+const WIN_HELPER =
+  process.env["NIMBUS_SANDBOX_HELPER_PATH"] ??
+  resolve(import.meta.dir, "../../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe");
+if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined) {
+  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
+}
 
 export const CAPABILITY_ON = {
   config: { enabled: true },

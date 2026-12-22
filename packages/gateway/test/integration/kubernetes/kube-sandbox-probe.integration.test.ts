@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync } from "node:fs";
 import type { SandboxRunner } from "../../../src/platform/sandbox/sandbox-runner.ts";
 import {
   IS_WIN,
@@ -10,13 +9,9 @@ import {
   RUNNER,
   SKIP_NOTE,
   setupKubeSandboxProbeIntegrationTests,
-  WIN_HELPER,
 } from "./kube-sandbox-probe.integration.test-helpers.ts";
 
 const IS_LINUX = process.platform === "linux";
-if (IS_WIN && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined && existsSync(WIN_HELPER)) {
-  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
-}
 console.log(`[probe] kubectl: ${String(KUBECTL)} -> ${String(KUBECTL_REAL)}`);
 
 const fixture = setupKubeSandboxProbeIntegrationTests();

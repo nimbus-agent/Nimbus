@@ -17,6 +17,9 @@ export const WIN_BUILT_HELPER = join(
   import.meta.dir,
   "../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe",
 );
+if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined) {
+  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_BUILT_HELPER;
+}
 
 export const sandboxAvailable = await (async () => {
   try {

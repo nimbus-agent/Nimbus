@@ -33,7 +33,7 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { verifyAuditChain } from "../../../src/db/audit-verify.ts";
 import { resolveRuntimeById } from "../../../src/exec/exec-runtimes.ts";
 import type { LocalIndex } from "../../../src/index/local-index.ts";
@@ -61,15 +61,6 @@ import {
   STUB_PAYLOAD,
   setupToolgenRunTests,
 } from "./toolgen-run.test-helpers.ts";
-
-// Same override, same reason as `toolgen-saved-spawn.test.ts`: the sandbox runner probes at
-// construction, under `bun test`, before this repo's own `src-native` build is on PATH.
-const WIN_HELPER =
-  process.env["NIMBUS_SANDBOX_HELPER_PATH"] ??
-  resolve(import.meta.dir, "../../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe");
-if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined) {
-  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
-}
 
 const { bootGateway } = setupToolgenRunTests();
 

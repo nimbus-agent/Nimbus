@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DEFAULT_NIMBUS_TOOL_GENERATION_TOML } from "../../../src/config/nimbus-toml.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../../src/index/migrations/runner.ts";
@@ -36,6 +36,15 @@ import type {
   ToolgenEnvelope,
 } from "../../../src/toolgen/toolgen-types.ts";
 import type { NimbusVault } from "../../../src/vault/nimbus-vault.ts";
+
+// The Windows sandbox-helper override (why: `toolgen-saved-spawn.test.ts`). It sits here, not in a
+// test file, so every file of this suite gets it before the first `createSandboxRunner()` call.
+const WIN_HELPER =
+  process.env["NIMBUS_SANDBOX_HELPER_PATH"] ??
+  resolve(import.meta.dir, "../../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe");
+if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined) {
+  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
+}
 
 /**
  * The capability ENABLED, as both boot passes now require. `[tool_generation] enabled` and the

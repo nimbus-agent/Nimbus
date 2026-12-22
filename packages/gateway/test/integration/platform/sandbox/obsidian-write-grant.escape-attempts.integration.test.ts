@@ -38,9 +38,13 @@ const LANDS: Readonly<Record<Target, string>> = {
 };
 
 function resetTargets(): void {
-  // Today's note is TRUNCATED in place, never recreated: a new file would drop any ACE the last
+  // Today's note is TRUNCATED in place, never replaced: a new file would drop any ACE the last
   // spawn left on it, and the revoke cases below are about exactly that ACE.
   for (const [t, p] of Object.entries(LANDS)) if (t !== "today") rmSync(p, { force: true });
+  // Every case here starts from a note that exists: append mode creates it when it is missing and
+  // leaves an existing one, with its ACE, in place.
+  mkdirSync(dirname(today), { recursive: true });
+  writeFileSync(today, "", { flag: "a" });
   truncateIfPresent(today);
   writeFileSync(TARGETS.communityPlugins, "[]");
   writeFileSync(TARGETS.otherNote, "# another note\n");

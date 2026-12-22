@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 import { resolveRuntimeById } from "../../../src/exec/exec-runtimes.ts";
 import { reconcileSavedTools } from "../../../src/toolgen/toolgen-boot-reconcile.ts";
 import type { GeneratedToolHandle } from "../../../src/toolgen/toolgen-client.ts";
@@ -50,7 +49,8 @@ import {
  * - `requestApproval`/`bindCredentials`/`revokeCredentials` are test-authored stand-ins for the
  *   owner-approval broker and the Vault-backed credential writer -- this suite never asks for a
  *   credentialed host, so there is nothing for the credential ones to do either way.
- * - The Windows sandbox-helper path override below is copied from `toolgen-network-denied.test.ts`
+ * - The Windows sandbox-helper path override in this suite's helper file (every test file of the
+ *   suite must get it) is copied from `toolgen-network-denied.test.ts`
  *   for the identical reason: under `bun test`, `process.execPath` is the installed
  *   `~/.bun/bin/bun.exe`, not this repo's own `src-native` build, and the sandbox runner probes at
  *   construction, so the override must be set before the FIRST `createSandboxRunner()` call.
@@ -65,13 +65,6 @@ import {
  * spawned by a process that never created it, which is the one thing no unit test can substitute
  * for.
  */
-
-const WIN_HELPER =
-  process.env["NIMBUS_SANDBOX_HELPER_PATH"] ??
-  resolve(import.meta.dir, "../../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe");
-if (process.platform === "win32" && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined) {
-  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
-}
 
 const scene = setupToolgenSavedSpawnTests();
 const { bootGateway, createAndSaveInGatewayA } = scene;

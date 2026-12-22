@@ -49,9 +49,12 @@ import {
  */
 
 export const IS_WIN = process.platform === "win32";
-export const WIN_HELPER =
+const WIN_HELPER =
   process.env["NIMBUS_SANDBOX_HELPER_PATH"] ??
   resolve(import.meta.dir, "../../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe");
+if (IS_WIN && process.env["NIMBUS_SANDBOX_HELPER_PATH"] === undefined && existsSync(WIN_HELPER)) {
+  process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_HELPER;
+}
 
 export const KUBECTL = Bun.which("kubectl");
 
