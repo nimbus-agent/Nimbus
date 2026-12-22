@@ -1,5 +1,3 @@
-/** Wire shapes of the `incident.*` reads. Read-only. */
-
 /** Wire shapes of `incident.list` / `incident.get` / `incident.timeline` (gateway `ipc/incident-rpc.ts`). Read-only. */
 export interface IncidentSummary {
   readonly id: string;

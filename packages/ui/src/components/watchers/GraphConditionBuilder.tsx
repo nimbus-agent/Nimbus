@@ -1,3 +1,5 @@
+/** The graph predicate fields, with a debounced count of what they match now. */
+
 import { useEffect, useRef, useState } from "react";
 import { createIpcClient } from "../../ipc/client";
 import type { CandidateRelation, GraphRelationKind } from "../../ipc/types";

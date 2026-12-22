@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * `packages/ui/src/components/watchers/condition-types.ts` duplicates the gateway's condition-type list rather than
- * importing it: `packages/ui` may reach the Gateway over IPC only and must never import Gateway
- * source. Nothing else detects the two lists drifting apart — a drift means the Create Watcher
+ * `packages/ui/src/components/watchers/condition-types.ts` duplicates the gateway's condition-type
+ * list rather than importing it: `packages/ui` may reach the Gateway over IPC only and must never
+ * import Gateway source. Nothing else detects the two lists drifting apart — a drift means the Create Watcher
  * dialog offers a `conditionType` the gateway's `watcher.create` rejects with `-32602`, or hides
  * one it would accept.
  *

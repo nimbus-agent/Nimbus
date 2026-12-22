@@ -1,3 +1,5 @@
+/** The date in the backup file name the wizard proposes. */
+
 export function todayYyyyMmDd(): string {
   const d = new Date();
   const y = d.getFullYear();

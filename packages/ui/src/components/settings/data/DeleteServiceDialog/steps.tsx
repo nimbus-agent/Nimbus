@@ -1,3 +1,5 @@
+/** What each step of the delete-service dialog shows. */
+
 import type { DataDeleteResult, DeletePreflightResult } from "../../../../ipc/types";
 import { WizardActions } from "../wizard-chrome";
 

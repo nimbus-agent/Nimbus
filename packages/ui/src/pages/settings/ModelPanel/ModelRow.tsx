@@ -1,3 +1,5 @@
+/** One installed model: load or unload it, or make it a task type's default. */
+
 import type { LlmModelInfo, LlmTaskType } from "../../../ipc/types";
 
 const TASK_OPTIONS: ReadonlyArray<{ value: "" | LlmTaskType; label: string }> = [

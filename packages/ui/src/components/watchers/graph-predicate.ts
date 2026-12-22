@@ -1,3 +1,5 @@
+/** The graph predicate a watcher may carry, and the JSON the gateway takes for it. */
+
 import type { GraphRelationKind } from "../../ipc/types";
 
 export interface GraphPredicateFields {

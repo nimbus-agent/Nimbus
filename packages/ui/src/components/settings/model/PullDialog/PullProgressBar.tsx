@@ -1,3 +1,5 @@
+/** The progress of the running pull, or that it has gone quiet. */
+
 import type { ReactNode } from "react";
 import type { LlmPullProgressPayload } from "../../../../ipc/types";
 import { pullPercent } from "../../../../lib/pull-percent";

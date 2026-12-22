@@ -1,6 +1,4 @@
 /** Wire shapes of `captures.list` / `captures.get` (gateway `mcp-sink/capture-gate.ts`). */
-
-/** Wire shapes of `captures.list` / `captures.get` (gateway `mcp-sink/capture-gate.ts`). */
 export type CaptureKind = "note" | "decision" | "term" | "link" | "action";
 
 export type CaptureState =

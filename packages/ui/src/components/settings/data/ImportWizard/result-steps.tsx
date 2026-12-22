@@ -1,3 +1,5 @@
+/** What the restore wizard shows once the import ran. */
+
 import { useNavigate } from "react-router";
 import { WizardActions } from "../wizard-chrome";
 

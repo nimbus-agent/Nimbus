@@ -1,3 +1,5 @@
+/** The restore wizard's steps before the import: the file, how to unlock it and the typed confirmation. */
+
 import { WizardActions } from "../wizard-chrome";
 import { looksLikeBip39Word } from "./import-error";
 import type { useImportRun } from "./useImportRun";
@@ -48,7 +50,16 @@ export function AuthStep({
   onNext,
 }: {
   readonly fileName: string;
-  readonly run: ReturnType<typeof useImportRun>;
+  readonly run: Pick<
+    ReturnType<typeof useImportRun>,
+    | "authMethod"
+    | "setAuthMethod"
+    | "passphrase"
+    | "setPassphrase"
+    | "seedWords"
+    | "setSeedWords"
+    | "authValid"
+  >;
   readonly onBack: () => void;
   readonly onNext: () => void;
 }) {

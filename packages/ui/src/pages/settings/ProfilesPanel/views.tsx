@@ -1,3 +1,5 @@
+/** The profile list and the dialog that creates a profile. */
+
 import type { ProfileSummary } from "../../../ipc/types";
 import { DEFAULT_PROFILE, type useProfiles } from "./useProfiles";
 

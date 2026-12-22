@@ -1,3 +1,5 @@
+/** The backup wizard's steps up to the export: scope, passphrase, destination and overwrite. */
+
 import { WizardActions } from "../wizard-chrome";
 import { todayYyyyMmDd } from "./backup-name";
 import type { usePassphrase } from "./usePassphrase";

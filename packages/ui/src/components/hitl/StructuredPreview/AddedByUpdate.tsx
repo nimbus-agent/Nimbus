@@ -1,8 +1,7 @@
-import type { Permissions } from "./auto-update-payload";
 /** What an update installs beside the new version, and the connectors the owner must connect. */
 
 import type { ReactNode } from "react";
-import type { AddedPackageView, AutoUpdatePayload } from "./auto-update-payload";
+import type { AddedPackageView, AutoUpdatePayload, Permissions } from "./auto-update-payload";
 
 /**
  * The CLI plan text's publisher words: `publisher <id> (<16-char fingerprint>…), verified` (or

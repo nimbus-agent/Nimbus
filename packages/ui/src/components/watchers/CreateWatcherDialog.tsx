@@ -1,3 +1,5 @@
+/** The Create Watcher form's fields. */
+
 import { FormDialog } from "../chrome/FormDialog";
 import { ACTION_TYPES, CONDITION_TYPES, type ConditionType } from "./condition-types";
 import { GraphConditionBuilder } from "./GraphConditionBuilder";

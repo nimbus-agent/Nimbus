@@ -1,3 +1,5 @@
+/** One watcher of the list, with its history drawer under it. */
+
 import type { WatcherSummary } from "../../ipc/types";
 import { WatcherHistoryDrawer } from "./WatcherHistoryDrawer";
 

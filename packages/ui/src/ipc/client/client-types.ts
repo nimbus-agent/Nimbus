@@ -1,3 +1,5 @@
+/** Every method the renderer's IPC client offers. */
+
 import type {
   AuditEntry,
   AuditExportRow,

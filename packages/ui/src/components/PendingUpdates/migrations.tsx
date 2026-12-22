@@ -59,10 +59,6 @@ export function useMigrations(offline: boolean, pollIntervalMs: number) {
   // bridge's NO_TIMEOUT_METHODS), so `keeping` is the pending state for as long as that takes. The
   // params are `{ id }` and nothing else (I46): the desktop never names a package, a registry or a
   // permission. A refusal arrives as an already-redacted error message.
-  // `migration.accept` blocks until the owner answers the `extension.migrate` prompt (it is in the
-  // bridge's NO_TIMEOUT_METHODS), so `keeping` is the pending state for as long as that takes. The
-  // params are `{ id }` and nothing else (I46): the desktop never names a package, a registry or a
-  // permission. A refusal arrives as an already-redacted error message.
   async function handleKeep(id: string): Promise<void> {
     setMigrationError(null);
     setKeeping(id);

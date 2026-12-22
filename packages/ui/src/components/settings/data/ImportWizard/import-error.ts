@@ -1,3 +1,5 @@
+/** What a failed `data.import` means to the owner, and the shape check of a recovery-seed word. */
+
 import type { DataImportVersionIncompatibleData } from "../../../../ipc/types";
 import { JsonRpcError } from "../../../../ipc/types";
 

@@ -1,3 +1,5 @@
+/** What the backup wizard shows once the export ran: the recovery seed, the reminder or the failure. */
+
 import type { DataExportResult } from "../../../../ipc/types";
 import { WizardActions } from "../wizard-chrome";
 

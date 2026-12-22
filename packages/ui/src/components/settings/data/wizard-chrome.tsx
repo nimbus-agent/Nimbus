@@ -1,3 +1,5 @@
+/** The dialog frame, button row and progress bar the data dialogs share. */
+
 import type { ReactNode } from "react";
 
 export function WizardDialog({
