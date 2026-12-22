@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import { loadGcpProjectCreds, runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
+import { runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
 import { runGcloudCommand } from "./_lib/gcloud-runner.ts";
-import type { GcpAuth } from "./_lib/gcp-auth.ts";
+import { type GcpAuth, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { mapCloudLoggingSinkToItem } from "./cloud-logging-sink-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 

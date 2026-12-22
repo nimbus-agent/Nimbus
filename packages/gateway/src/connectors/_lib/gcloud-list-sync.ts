@@ -4,25 +4,6 @@
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
 import { runSinglePassCliShellSync, type SyncUpsertRow } from "./cli-shell-sync.ts";
-import { type GcpAuth, resolveGcpAuth } from "./gcp-auth.ts";
-
-/** The `gcp` service's credential and project id, which its companion services share. */
-export interface GcpProjectCreds {
-  readonly auth: GcpAuth;
-  readonly project: string;
-}
-
-export async function loadGcpProjectCreds(ctx: SyncContext): Promise<GcpProjectCreds | null> {
-  const auth = resolveGcpAuth(
-    await ctx.getSharedSecret("gcp", "credentials_json_path"),
-    await ctx.getSharedSecret("gcp", "auth_source"),
-  );
-  const project = (await ctx.getSharedSecret("gcp", "project_id"))?.trim() ?? "";
-  if (auth === null || project === "") {
-    return null;
-  }
-  return { auth, project };
-}
 
 function arrayPage(text: string, cap: number): unknown[] {
   try {

@@ -1,8 +1,8 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { isSafeCliArg } from "./_lib/cli-shell-sync.ts";
-import { loadGcpProjectCreds, runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
+import { runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
 import { runGcloudCommand } from "./_lib/gcloud-runner.ts";
-import type { GcpAuth } from "./_lib/gcp-auth.ts";
+import { type GcpAuth, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { mapVertexAiModelToItem } from "./vertex-ai-model-mapping.ts";
 

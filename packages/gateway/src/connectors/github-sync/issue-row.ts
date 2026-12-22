@@ -6,6 +6,7 @@ import { githubIssueDepthMetadata, githubIssueExternalId } from "../github-issue
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 import { modifiedMsFromGithubTimestamps } from "./row-basics.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "github";
 
 export function upsertFromIssue(

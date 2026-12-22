@@ -5,8 +5,7 @@ import {
 } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { loadGcpProjectCreds } from "./_lib/gcloud-list-sync.ts";
-import { type GcpAuth, gcloudPrintAccessToken } from "./_lib/gcp-auth.ts";
+import { type GcpAuth, gcloudPrintAccessToken, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { mapBigqueryTableToItem } from "./bigquery-table-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";

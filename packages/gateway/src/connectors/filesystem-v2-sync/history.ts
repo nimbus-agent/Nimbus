@@ -5,6 +5,7 @@ import { buildGitCommitMetadata } from "../git-commit-meta.ts";
 import { gitLogRecords } from "./git.ts";
 import { isGitRepo } from "./roots.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "filesystem";
 
 /**

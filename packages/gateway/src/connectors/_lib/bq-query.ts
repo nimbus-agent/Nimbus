@@ -60,10 +60,6 @@ function errorReasons(body: unknown): { reasons: string[]; message: string } {
   return { reasons, message: typeof e["message"] === "string" ? e["message"] : "" };
 }
 
-function penalise(ctx: SyncContext, call: BqCall, res: Response): void {
-  penaliseForRetryAfter(ctx, call.limiter, res);
-}
-
 /** Maps one failing HTTP answer to its outcome (no write in any of them). */
 function failureOf(
   ctx: SyncContext,
@@ -78,7 +74,7 @@ function failureOf(
     return { kind: "gap", reason: call.gaps.bytes };
   }
   if (res.status === 429 || has("rateLimitExceeded", "quotaExceeded", "RESOURCE_EXHAUSTED")) {
-    penalise(ctx, call, res);
+    penaliseForRetryAfter(ctx, call.limiter, res);
     return { kind: "retry" };
   }
   if (res.status === 401 || res.status === 403) return { kind: "gap", reason: call.gaps.access };

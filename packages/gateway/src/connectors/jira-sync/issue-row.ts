@@ -4,6 +4,7 @@ import type { SyncContext } from "../../sync/types.ts";
 import { asRecord, stringField } from "../atlassian-api-sync-helpers.ts";
 import { msFromIso, normalizeJiraStatusCategory, TICKET_META_VERSION } from "../ticket-depth.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "jira";
 
 function maxIso(a: string, b: string): string {

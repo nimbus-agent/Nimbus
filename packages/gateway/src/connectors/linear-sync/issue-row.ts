@@ -5,6 +5,7 @@ import type { SyncContext } from "../../sync/types.ts";
 import { msFromIso, normalizeLinearStateType, TICKET_META_VERSION } from "../ticket-depth.ts";
 import { asRecord, stringField } from "../unknown-record.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "linear";
 
 function maxIso(a: string, b: string): string {

@@ -57,10 +57,6 @@ function isRateLimited(res: Response): boolean {
   );
 }
 
-function penalise(ctx: SyncContext, limiter: Provider, res: Response): void {
-  penaliseForRetryAfter(ctx, limiter, res);
-}
-
 /** The gap for a month that held rows the mapper could not read (the month is kept as it was). */
 export function unreadableRowsGap(vendor: AiCostVendor, month: string, rows: number): string {
   return `${String(rows)} ${rows === 1 ? "row" : "rows"} of ${vendor.provider}'s ${month} cost report could not be read; that month was not updated`;
@@ -135,7 +131,7 @@ async function fetchPage(
     return { kind: "retry" };
   }
   if (isRateLimited(res) && (res.status === 429 || res.status === 403)) {
-    penalise(ctx, vendor.limiter, res);
+    penaliseForRetryAfter(ctx, vendor.limiter, res);
     return { kind: "retry" };
   }
   return statusOutcome(vendor, res) ?? parsePage(text);

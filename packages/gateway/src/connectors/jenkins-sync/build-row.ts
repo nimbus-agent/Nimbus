@@ -6,6 +6,7 @@ import { buildCiRunMetadata, normalizeJenkinsResult } from "../ci-run-meta.ts";
 import { storedRunIsUnfinished } from "../ci-run-refresh.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "jenkins";
 
 function buildTitle(

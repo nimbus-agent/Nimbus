@@ -1,4 +1,5 @@
-// The one place a recorded state-machine transition is announced to clients.
+// How a recorded state-machine transition is announced to clients. The `configured` flag flip
+// announces its own (`configured.ts`).
 
 import { emitConnectorHealthChanged } from "../../ipc/gateway-events.ts";
 import type { ConnectorHealthState } from "./types.ts";

@@ -61,7 +61,7 @@ export function transitionHealth(
   // AFTER the transaction, deliberately. Emitting from inside `appendHistory` would publish before
   // commit — a rollback would leave clients told of a transition that never happened — and would
   // let a throwing subscriber roll the transaction back. `appendHistory` stays the single place
-  // every transition is RECORDED; `announceTransition` is the single place one is ANNOUNCED.
+  // every transition is RECORDED; `announceTransition` is where one of these is ANNOUNCED.
   announceTransition({
     connectorId,
     fromState,

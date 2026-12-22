@@ -10,6 +10,7 @@ import type { MediaModality } from "../../multimodal/media-types.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { isExcluded, readDirectoryDirentsOrUndefined } from "../filesystem-v2-code-files.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "filesystem";
 
 export interface FoundMediaFile {

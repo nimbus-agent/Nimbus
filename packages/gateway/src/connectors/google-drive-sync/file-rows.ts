@@ -7,6 +7,7 @@ import { fetchGoogleText, GoogleHttpError } from "../google-sync-shared.ts";
 import type { DriveChange } from "./api.ts";
 import type { DriveFile, DriveFileOwner } from "./base.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "google_drive";
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";

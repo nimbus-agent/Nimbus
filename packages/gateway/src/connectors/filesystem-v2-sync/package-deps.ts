@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import type { SyncContext } from "../../sync/types.ts";
 import { isExcluded } from "../filesystem-v2-code-files.ts";
 
+// Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "filesystem";
 
 function listPackageJsonFiles(

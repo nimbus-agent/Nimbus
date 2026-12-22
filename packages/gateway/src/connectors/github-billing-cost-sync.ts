@@ -53,10 +53,6 @@ type OrgOutcome = CostMonthOutcome;
 const isRateLimited = (res: Response): boolean =>
   res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null;
 
-function penalise(ctx: SyncContext, res: Response): void {
-  penaliseForRetryAfter(ctx, "github", res);
-}
-
 async function syncOrgMonth(
   ctx: SyncContext,
   fetchFn: typeof fetchSameOriginOnly,
@@ -76,7 +72,7 @@ async function syncOrgMonth(
   const res = await fetchFn(u.toString(), { headers });
   const text = await res.text();
   if (res.status === 429 || (res.status === 403 && isRateLimited(res))) {
-    penalise(ctx, res);
+    penaliseForRetryAfter(ctx, "github", res);
     return { kind: "retry" };
   }
   if (res.status === 403 || res.status === 404) {
