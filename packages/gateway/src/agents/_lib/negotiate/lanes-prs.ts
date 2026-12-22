@@ -137,8 +137,9 @@ export function laneAuthoredPrs(
  * `CASE` form returns all 4 with the two unreadable ones landing in `otherOrUnknown`.
  * Do not "simplify" this back into the WHERE clause.
  *
- * No `item(author_id)` index: `item` narrows hard first on `service`/`type` before this
- * unindexed filter runs, which is deliberate for a personal index — see spec § 4/Task 2 brief.
+ * `item` narrows hard first on `service`/`type` before this filter runs. Since V120 there is a
+ * partial `item(author_id)` index (`index/item-author-v120-sql.ts`), which the planner may choose
+ * instead; either way the result is the same.
  */
 export function laneReviewedPrs(
   db: Database,
