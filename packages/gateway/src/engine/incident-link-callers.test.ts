@@ -41,6 +41,8 @@ describe("4.3 the doors never build an action with an incident link", () => {
     "automation/workflow-write-step.ts",
     "engine/user-mcp-agent-tools.ts",
     "chatops/chatops-boot.ts",
+    // Where the ChatOps door builds its action.
+    "chatops/chatops-boot/router-factory.ts",
   ]) {
     test(`${rel} names no incident link`, () => {
       expect(read(rel)).not.toMatch(/\bincident\s*:|\.incident\b|incidentLink|IncidentLink/);
