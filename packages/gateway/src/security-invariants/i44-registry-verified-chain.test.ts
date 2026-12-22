@@ -359,7 +359,7 @@ describe("I44 — registry-sourced extension code arrives only through the verif
     expect(fn).not.toMatch(forbidden);
     expect(file).not.toMatch(forbidden);
     // The RPC door refreshes the trust feed (I48) BEFORE the clone, and hands it no Vault or gate.
-    const rpc = stripComments(await read("packages/gateway/src/ipc/registry-rpc.ts"));
+    const rpc = stripComments(await read("packages/gateway/src/ipc/registry-rpc/clone-source.ts"));
     const doorAt = rpc.indexOf("async function handleCloneSource(");
     expect(doorAt).toBeGreaterThan(-1);
     const door = rpc.slice(doorAt, rpc.indexOf("\n}\n", doorAt));

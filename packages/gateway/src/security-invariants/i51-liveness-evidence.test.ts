@@ -226,7 +226,7 @@ describe("I51 — liveness and baseline evidence is inert", () => {
     only(/\breadRegistryLiveness\b/, [
       "extensions/registry/registry-liveness.ts",
       "extensions/registry/install-from-registry.ts",
-      "ipc/registry-rpc.ts",
+      "ipc/registry-rpc/info.ts",
     ]);
     only(/\breadVersionBaseline\b/, ["extensions/registry/version-evidence.ts"]);
     only(/\breadLivenessEntry\b/, ["extensions/registry/registry-liveness.ts"]);
