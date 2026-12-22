@@ -58,6 +58,25 @@ function gapForPeer(row: LanPeerRow, err: unknown): GapNote {
   return { category: "missing_connector", detail: `peer ${who}: ${msg}` };
 }
 
+/** One RPC to one paired, addressable peer, over its pinned link. */
+function callPeer(
+  deps: PeerFanoutDeps,
+  row: LanPeerRow,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<unknown> {
+  const send = deps.sendOverWire ?? sendFederatedOverWire;
+  return send({
+    host: row.host_ip as string,
+    port: row.host_port as number,
+    selfKp: deps.selfIdentity,
+    peerPubkey: row.peer_pubkey,
+    method,
+    params,
+    link: lanLinkFor(row, deps.index),
+  });
+}
+
 /** Bounded-parallel map: at most FANOUT_CONCURRENCY in-flight; never rejects (errors map to gaps). */
 async function runPool<T>(
   rows: LanPeerRow[],
@@ -84,7 +103,6 @@ export async function fanOutQuery(
   deps: PeerFanoutDeps,
   req: { namespace: string; purpose: string; types?: readonly string[] },
 ): Promise<PeerFanoutOutcome<PeerQueryResult>> {
-  const send = deps.sendOverWire ?? sendFederatedOverWire;
   const nowMs = (deps.now ?? Date.now)();
   const body: Record<string, unknown> = { namespace: req.namespace, purpose: req.purpose };
   if (req.types !== undefined) body["types"] = [...req.types];
@@ -94,15 +112,11 @@ export async function fanOutQuery(
     async (row) => {
       const who = row.display_name ?? row.peer_id;
       try {
-        const result = (await send({
-          host: row.host_ip as string,
-          port: row.host_port as number,
-          selfKp: deps.selfIdentity,
-          peerPubkey: row.peer_pubkey,
-          method: "federation.query",
-          params: body,
-          link: lanLinkFor(row, deps.index),
-        })) as { kind?: string; response?: { items?: readonly FederatedItem[] }; error?: string };
+        const result = (await callPeer(deps, row, "federation.query", body)) as {
+          kind?: string;
+          response?: { items?: readonly FederatedItem[] };
+          error?: string;
+        };
         if (result.kind === "error") {
           if (result.error === "no_grant") deps.store.prune(row.peer_id, req.namespace);
           return {
@@ -133,19 +147,13 @@ export async function fanOutExpertise(
   deps: PeerFanoutDeps,
   req: { query: string; purpose: string },
 ): Promise<PeerFanoutOutcome<PeerExpertiseResult>> {
-  const send = deps.sendOverWire ?? sendFederatedOverWire;
   const { perPeer, gaps } = await runPool<PeerExpertiseResult>(
     reachablePeers(deps.index),
     async (row) => {
       try {
-        const result = (await send({
-          host: row.host_ip as string,
-          port: row.host_port as number,
-          selfKp: deps.selfIdentity,
-          peerPubkey: row.peer_pubkey,
-          method: "federation.expertise",
-          params: { query: req.query, purpose: req.purpose },
-          link: lanLinkFor(row, deps.index),
+        const result = (await callPeer(deps, row, "federation.expertise", {
+          query: req.query,
+          purpose: req.purpose,
         })) as { kind?: string; rank?: ExpertiseRank };
         // Defensive: treat a gated/error envelope as rank "none" (consistent with fanOutQuery).
         if ((result as { kind?: string }).kind === "error") {
@@ -222,7 +230,6 @@ export async function fanOutProbe(
   deps: PeerFanoutDeps,
   req: { resourceRef: string; purpose: string },
 ): Promise<PeerFanoutOutcome<PeerProbeResult>> {
-  const send = deps.sendOverWire ?? sendFederatedOverWire;
   // ONE read, partitioned: rows are fresh objects per query, so membership is never tested by
   // identity against a second read.
   const paired = deps.index.listLanPeers();
@@ -236,14 +243,9 @@ export async function fanOutProbe(
   const { perPeer, gaps } = await runPool<PeerProbeResult>(addressable, async (row) => {
     const who = row.display_name ?? row.peer_id;
     try {
-      const result: unknown = await send({
-        host: row.host_ip as string,
-        port: row.host_port as number,
-        selfKp: deps.selfIdentity,
-        peerPubkey: row.peer_pubkey,
-        method: "federation.probe",
-        params: { resourceRef: req.resourceRef, purpose: req.purpose },
-        link: lanLinkFor(row, deps.index),
+      const result: unknown = await callPeer(deps, row, "federation.probe", {
+        resourceRef: req.resourceRef,
+        purpose: req.purpose,
       });
       const answer = probeAnswer(result);
       if ("problem" in answer) {
@@ -274,24 +276,15 @@ export async function fanOutPreflight(
   deps: PeerFanoutDeps,
   req: { namespace: string; ref: string; changedSurface: readonly string[]; purpose: string },
 ): Promise<PeerFanoutOutcome<PeerPreflightResult>> {
-  const send = deps.sendOverWire ?? sendFederatedOverWire;
   const { perPeer, gaps } = await runPool<PeerPreflightResult>(
     reachablePeers(deps.index),
     async (row) => {
       try {
-        const r = (await send({
-          host: row.host_ip as string,
-          port: row.host_port as number,
-          selfKp: deps.selfIdentity,
-          peerPubkey: row.peer_pubkey,
-          method: "federation.preflight",
-          params: {
-            namespace: req.namespace,
-            ref: req.ref,
-            changedSurface: [...req.changedSurface],
-            purpose: req.purpose,
-          },
-          link: lanLinkFor(row, deps.index),
+        const r = (await callPeer(deps, row, "federation.preflight", {
+          namespace: req.namespace,
+          ref: req.ref,
+          changedSurface: [...req.changedSurface],
+          purpose: req.purpose,
         })) as { kind?: string; passed?: boolean; summary?: string; error?: string };
         if (r.kind === "ok") {
           return {

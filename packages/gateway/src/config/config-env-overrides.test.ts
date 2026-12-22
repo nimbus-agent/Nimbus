@@ -53,16 +53,23 @@ describe("CONFIG_ENV_OVERRIDES", () => {
   ]);
 
   test("every NIMBUS_ variable a config loader names is declared", () => {
-    const files = readdirSync(here)
+    // Recursive: a split loader (`nimbus-toml/`, `fleet-toml/`) keeps its modules one folder down.
+    const entries = readdirSync(here, { recursive: true, encoding: "utf8" })
+      .map((f) => f.replaceAll("\\", "/"))
       .filter(
-        (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "config-env-overrides.ts",
-      )
-      .map((f) => join(here, f));
-    // The per-section loaders of `nimbus-toml.ts` live one folder down.
-    const sectionFiles = readdirSync(join(here, "nimbus-toml"))
-      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-      .map((f) => join(here, "nimbus-toml", f));
-    const found = namedEnvVars([...files, ...sectionFiles, ...OVERRIDING_FILES]);
+        (f) =>
+          f.endsWith(".ts") &&
+          !/\.(?:test|test-helpers)\.ts$/.test(f) &&
+          f !== "config-env-overrides.ts",
+      );
+    for (const folder of ["nimbus-toml/", "fleet-toml/"]) {
+      expect(
+        entries.some((f) => f.startsWith(folder)),
+        folder,
+      ).toBe(true);
+    }
+    const files = entries.map((f) => join(here, f));
+    const found = namedEnvVars([...files, ...OVERRIDING_FILES]);
     for (const v of found) {
       if (NOT_CONFIG_KEYS.has(v) || v.startsWith("NIMBUS_OAUTH_")) found.delete(v);
     }

@@ -3,49 +3,22 @@ import { afterEach, beforeEach } from "bun:test";
 import type { PlannedAction } from "../../engine/types.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
-import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import type { ChatopsChannelBinding } from "../../policy/types.ts";
-import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { ChatopsBoot } from "../chatops-boot.ts";
 import { buildChatopsBoot, type ChatopsBootDeps } from "../chatops-boot.ts";
 import type { RunChatopsTool } from "../chatops-tool-runner.ts";
 import type { ScimMatch } from "../identity-mapper.ts";
+import {
+  BOB_AND_ALICE,
+  enforcedWith,
+  FakeVault,
+  recordingAudit,
+  recordingDispatcher,
+} from "./chatops-boot-fakes.ts";
 
-export class FakeVault implements NimbusVault {
-  private readonly store = new Map<string, string>();
-  get(key: string): Promise<string | null> {
-    return Promise.resolve(this.store.get(key) ?? null);
-  }
-  set(key: string, value: string): Promise<void> {
-    this.store.set(key, value);
-    return Promise.resolve();
-  }
-  delete(_key: string): Promise<void> {
-    throw new Error("delete must not be called by this boot path");
-  }
-  listKeys(_prefix?: string): Promise<string[]> {
-    throw new Error("listKeys must not be called by this boot path");
-  }
-}
+export { enforcedWith as policyWith, FakeVault };
 
 export const CHANNEL = "19:conv-pay";
-
-export function policyWith(channels: Record<string, ChatopsChannelBinding>): EnforcedPolicy {
-  return {
-    retentionDays: 30,
-    retentionMinDays: 0,
-    hitlRequired: new Set<string>(),
-    quorum: new Map(),
-    capabilitiesDisabled: new Set(),
-    chatops: {
-      channels: new Map(Object.entries(channels)),
-      ownership: new Map([
-        ["payment-service", "alice@acme.com"],
-        ["*", "oncall@acme.com"],
-      ]),
-    },
-  };
-}
 
 export const DEFAULT_CHANNELS: Record<string, ChatopsChannelBinding> = {
   [CHANNEL]: { namespace: "project:pay", unmapped: "refuse", notify: [] },
@@ -111,16 +84,10 @@ export function setupChatopsBootCoverageTests() {
     const audits: Harness["audits"] = [];
     const dispatched: PlannedAction[] = [];
     const logs: string[] = [];
-    const scim = new Map<string, ScimMatch>([
-      [
-        "bob@acme.com",
-        { externalId: "ext-bob", email: "bob@acme.com", active: true, issuer: "idp" },
-      ],
-      [
-        "alice@acme.com",
-        { externalId: "ext-alice", email: "alice@acme.com", active: true, issuer: "idp" },
-      ],
-    ]);
+    // Copies: a test may deprovision an entry mid-flow.
+    const scim = new Map<string, ScimMatch>(
+      Object.entries(BOB_AND_ALICE).map(([email, match]) => [email, { ...match }]),
+    );
     const emails = new Map<string, string>([
       ["T_BOB", "bob@acme.com"],
       ["T_ALICE", "alice@acme.com"],
@@ -156,7 +123,7 @@ export function setupChatopsBootCoverageTests() {
         identityCacheTtlSeconds: 900,
         teamsBotAppId: "bot-app",
       },
-      policyGate: { enforced: () => policyWith(channels ?? DEFAULT_CHANNELS) },
+      policyGate: { enforced: () => enforcedWith(channels ?? DEFAULT_CHANNELS) },
       identity: {
         findScimByEmail: (email) => scim.get(email),
         isOperatorValid: () => true,
@@ -164,20 +131,8 @@ export function setupChatopsBootCoverageTests() {
       runTool,
       db,
       vault: new FakeVault(),
-      audit: {
-        recordAudit: (e) =>
-          audits.push({
-            actionType: e.actionType,
-            hitlStatus: e.hitlStatus,
-            actionJson: e.actionJson,
-          }),
-      },
-      dispatcher: {
-        dispatch: (action) => {
-          dispatched.push(action);
-          return Promise.resolve({ rolledBack: true });
-        },
-      },
+      audit: recordingAudit(audits),
+      dispatcher: recordingDispatcher(dispatched),
       egressSink: { append: () => {} },
       validateTeamsJwt: () => Promise.resolve(true),
       log: (m) => logs.push(m),

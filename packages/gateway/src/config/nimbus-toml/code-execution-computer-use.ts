@@ -1,4 +1,10 @@
-import { parseBool, parseIntDec, parseString, parseStringArray } from "../toml-primitives.ts";
+import {
+  assignPositiveInt,
+  parseBool,
+  parseIntDec,
+  parseString,
+  parseStringArray,
+} from "../toml-primitives.ts";
 import { forEachSectionEntry, loadTomlSection, loadTomlSectionFromConfig } from "./shared.ts";
 
 /**
@@ -160,10 +166,6 @@ function applyNimbusComputerUseKey(
   key: string,
   valRaw: string,
 ): void {
-  const positive = (assign: (n: number) => void): void => {
-    const n = parseIntDec(valRaw);
-    if (n !== undefined && n > 0) assign(n);
-  };
   switch (key) {
     case "enabled":
       out.enabled = valRaw.trim().toLowerCase() === "true";
@@ -172,12 +174,12 @@ function applyNimbusComputerUseKey(
       out.allowedLanes = parseAllowedLanes(valRaw);
       break;
     case "max_actions":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.maxActions = n;
       });
       break;
     case "max_wall_clock_ms":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.maxWallClockMs = n;
       });
       break;
@@ -185,12 +187,12 @@ function applyNimbusComputerUseKey(
       out.browserProfileDir = parseString(valRaw);
       break;
     case "snapshot_max_bytes":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.snapshotMaxBytes = n;
       });
       break;
     case "snapshot_retention_days":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.snapshotRetentionDays = n;
       });
       break;

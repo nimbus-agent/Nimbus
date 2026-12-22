@@ -13,7 +13,7 @@ import { DAY, MINUTE } from "./types.ts";
  * - `schedule.ts`: incidents 300 and 220 days ago, last commit 220 days ago. Listed by the defaults
  *   (`since` 365, `untouched` 180); outside the 90-day window above.
  *
- * Kept apart from `acme.ts`, which is over the file-size cap. Pull-request numbers and incident ids stay clear of
+ * Kept apart from `acme.ts`. Pull-request numbers and incident ids stay clear of
  * the background's (301–336) and the story's (412, 415).
  */
 

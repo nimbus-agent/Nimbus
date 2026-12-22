@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ACME_TOUR_STEPS, buildAcmeCorpus, PAGE_FOLLOW_UPS, PAGING_INCIDENT } from "./acme.ts";
@@ -13,7 +13,16 @@ function soleArg(kind: (typeof ACME_TOUR_STEPS)[number]["kind"]): string {
 }
 
 const corpus = buildAcmeCorpus();
-const SOURCE = readFileSync(join(import.meta.dir, "acme.ts"), "utf8");
+const PARTS = join(import.meta.dir, "acme");
+/** `acme.ts` and every module the corpus is split into, as one text. */
+const SOURCE = [
+  join(import.meta.dir, "acme.ts"),
+  ...readdirSync(PARTS)
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .map((f) => join(PARTS, f)),
+]
+  .map((f) => readFileSync(f, "utf8"))
+  .join("\n");
 const allItems = [
   ...corpus.issues,
   ...corpus.pullRequests,
@@ -39,7 +48,10 @@ describe("acme corpus hygiene", () => {
     for (const i of allItems) {
       if (i.url !== undefined) expect(new URL(i.url).hostname.endsWith(".example")).toBe(true);
     }
-    for (const m of SOURCE.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+    const written = [...SOURCE.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)];
+    // The scan must have something to judge, or a moved corpus passes unread.
+    expect(written.length).toBeGreaterThan(0);
+    for (const m of written) {
       expect(m[1]?.endsWith(".example")).toBe(true);
     }
   });
