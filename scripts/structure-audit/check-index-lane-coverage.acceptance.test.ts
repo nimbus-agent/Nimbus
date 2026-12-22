@@ -50,19 +50,22 @@ describe("lane census over the real tree", () => {
   // Fixed by PR A2: the lane now reads the filesystem connector's `git_commit` rows. This case
   // MUST still fail if a read of the never-written `commit` item type is reintroduced in
   // expert.ts, so it asserts on the reads actually collected, not merely on an empty list.
+  // The expert agent is `agents/expert.ts` and the lanes under `agents/expert/`.
+  const isExpert = (file: string): boolean =>
+    file.endsWith("agents/expert.ts") || file.includes("agents/expert/");
   test("expert.ts reads no dead commit item type; its git_commit read matches the filesystem writer", () => {
-    expect(unmatchedAt("commit", "agents/expert.ts")).toHaveLength(0);
+    const unmatchedInExpert = (value: string) =>
+      census.unmatchedItemReads.filter((r) => r.value === value && isExpert(r.file));
+    expect(unmatchedInExpert("commit")).toHaveLength(0);
     expect(
-      census.reads.some(
-        (r) => r.table === "item" && r.value === "commit" && r.file.endsWith("agents/expert.ts"),
-      ),
+      census.reads.some((r) => r.table === "item" && r.value === "commit" && isExpert(r.file)),
     ).toBe(false);
 
     const gitCommitReads = census.reads.filter(
-      (r) => r.table === "item" && r.value === "git_commit" && r.file.endsWith("agents/expert.ts"),
+      (r) => r.table === "item" && r.value === "git_commit" && isExpert(r.file),
     );
     expect(gitCommitReads.length).toBeGreaterThan(0);
-    expect(unmatchedAt("git_commit", "agents/expert.ts")).toHaveLength(0);
+    expect(unmatchedInExpert("git_commit")).toHaveLength(0);
     // ...because a writer exists (a vacuous "matched" would pass with no writer at all).
     expect(
       census.writes.some((w) => w.service === "filesystem" && w.itemType === "git_commit"),

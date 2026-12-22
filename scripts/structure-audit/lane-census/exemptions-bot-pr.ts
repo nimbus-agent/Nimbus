@@ -35,7 +35,7 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     "agents/premortem/pr-timings.ts",
     "repoPrDurations (the pre-mortem's repo-wide baseline)",
   ),
-  skipsBotPrs("agents/expert.ts", "subPrAuthored (the expert's pr_authored lane)"),
+  skipsBotPrs("agents/expert/authorship-lanes.ts", "subPrAuthored (the expert's pr_authored lane)"),
   // `nimbus deps update` (Phase 12 slice 7) reads the bot keys themselves: the open and merged scans select on
   // `bot_pr` (two SQL reads), slice 8's per-package merged scan for `nimbus deps audit-history` a third, and `toPrRow` reads `bot_pr`, `bot_pr_kind`, `dependency_bumps` and `head_sha`.
   ...(

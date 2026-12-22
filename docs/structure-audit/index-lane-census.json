@@ -2856,153 +2856,6 @@
     {
       "table": "graph_entity",
       "kind": "type",
-      "value": "person",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 296
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "opened",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 299
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 337
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "resolves",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 340
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "git_commit",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 373
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "git_commit",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 391
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 428
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "bot_pr",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 429
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "person",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 480
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 482
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "reviewed",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 484
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "person",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 509
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 511
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "reviewed",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 513
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "person",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 552
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 554
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "resolves",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 556
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "message",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 597
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "posted",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 598
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "person",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 599
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "message",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 601
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
       "value": "source_file",
       "file": "packages/gateway/src/agents/impact.ts",
       "line": 136
@@ -3249,211 +3102,211 @@
       "table": "item",
       "kind": "type",
       "value": "event",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 172
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 146
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "start_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 178
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 152
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "end_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 179
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 153
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "start_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 180
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 154
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "end_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 181
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "ci_run",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 256
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 285
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "issue",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 393
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "email",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 539
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 155
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 92
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 66
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "self_response",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 94
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 68
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "start_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 97
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 71
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "end_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 99
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 73
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "all_day",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 102
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 76
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "attendee_count",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 105
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 79
     },
     {
       "table": "item",
-      "kind": "metadata-key",
-      "value": "repo",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 263
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "branch",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 265
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "conclusion",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 267
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "state",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 297
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "repo",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 300
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "branch",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 302
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "number",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 304
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "state",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 334
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "status_category",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 337
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "due_at_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 344
+      "kind": "type",
+      "value": "email",
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 103
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "labelIds",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 485
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 49
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "threadId",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 489
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 53
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "from",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 491
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 55
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "is_read",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 514
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 78
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "receivedDateTime",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 521
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 85
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 46
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 75
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 183
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 53
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 55
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "conclusion",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 57
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 87
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 90
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 92
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 94
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 124
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "status_category",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 127
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "due_at_ms",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 134
     },
     {
       "table": "item",
@@ -4144,111 +3997,6 @@
     {
       "table": "graph_entity",
       "kind": "type",
-      "value": "person",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 131
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 132
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 136
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "assigned",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 134
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "resolves",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 134
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 156
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 167
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 186
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 218
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "pagerduty_service_id",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 220
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 344
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merge_commit_sha",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 347
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "ci_run",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 383
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "incident",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 489
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "pagerduty_service_id",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 492
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/_lib/pr-subject.ts",
       "line": 52
@@ -4350,6 +4098,111 @@
       "value": "excerptStartLine",
       "file": "packages/gateway/src/agents/_lib/why-subject.ts",
       "line": 87
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
+      "line": 123
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merge_commit_sha",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
+      "line": 126
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
+      "line": 162
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
+      "line": 268
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "pagerduty_service_id",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
+      "line": 271
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 34
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 35
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 39
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "assigned",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 37
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "resolves",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 37
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 59
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 70
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 89
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 121
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "pagerduty_service_id",
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-selection.ts",
+      "line": 123
     },
     {
       "table": "graph_entity",
@@ -5050,6 +4903,153 @@
       "value": "merged_at",
       "file": "packages/gateway/src/agents/premortem/pr-timings.ts",
       "line": 162
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 57
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "opened",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 60
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 98
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "resolves",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 101
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "git_commit",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 134
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "git_commit",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 152
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 189
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 190
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 53
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 55
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "reviewed",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 57
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 82
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 84
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "reviewed",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 86
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 125
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 127
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "resolves",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 129
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "message",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 170
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "posted",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 171
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 172
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "message",
+      "file": "packages/gateway/src/agents/expert/involvement-lanes.ts",
+      "line": 174
     }
   ],
   "writes": [
@@ -8146,14 +8146,6 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "bot_pr",
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 429,
-      "matchState": "unmatched"
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/standup-queries.ts",
       "line": 378,
@@ -8166,40 +8158,40 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "start_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 178,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 152,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "end_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 179,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 153,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "start_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 180,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 154,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "end_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 181,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 155,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 92,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 66,
       "matchState": "partial",
       "partialCoverage": [
         "apple"
@@ -8209,8 +8201,8 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "self_response",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 94,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 68,
       "matchState": "partial",
       "partialCoverage": [
         "apple"
@@ -8220,24 +8212,24 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "start_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 97,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 71,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "end_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 99,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 73,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "all_day",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 102,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 76,
       "matchState": "partial",
       "partialCoverage": [
         "apple"
@@ -8247,8 +8239,8 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "attendee_count",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 105,
+      "file": "packages/gateway/src/agents/_lib/briefing-calendar.ts",
+      "line": 79,
       "matchState": "partial",
       "partialCoverage": [
         "apple"
@@ -8257,9 +8249,17 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "is_read",
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 78,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "repo",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 263,
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 53,
       "matchState": "partial",
       "partialCoverage": [
         "circleci",
@@ -8271,8 +8271,8 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "branch",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 265,
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 55,
       "matchState": "partial",
       "partialCoverage": [
         "circleci",
@@ -8284,21 +8284,13 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "due_at_ms",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 344,
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 134,
       "matchState": "partial",
       "partialCoverage": [
         "jira",
         "linear"
       ]
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "is_read",
-      "file": "packages/gateway/src/agents/_lib/briefing-queries.ts",
-      "line": 514,
-      "matchState": "unmatched"
     },
     {
       "table": "item",
@@ -8406,8 +8398,8 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "merge_commit_sha",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries.ts",
-      "line": 347,
+      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
+      "line": 126,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -8513,6 +8505,14 @@
         "github",
         "gitlab"
       ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 190,
+      "matchState": "unmatched"
     }
   ],
   "ambiguousReadCount": 10,
@@ -8630,10 +8630,6 @@
       "line": 143
     },
     {
-      "file": "packages/gateway/src/agents/expert.ts",
-      "line": 269
-    },
-    {
       "file": "packages/gateway/src/agents/ownership.ts",
       "line": 206
     },
@@ -8668,6 +8664,10 @@
     {
       "file": "packages/gateway/src/agents/why/resolve-arms.ts",
       "line": 115
+    },
+    {
+      "file": "packages/gateway/src/agents/expert/authorship-lanes.ts",
+      "line": 30
     }
   ],
   "nonItemReads": [

@@ -28,7 +28,7 @@ export const AGENTS_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "annotateDeployment in deployment/annotate.ts writes the deployment item's metadata (run_id among it) as an inline JSON.stringify object inside a db.transaction, a shape the writer scan does not trace; selectDeploys reads it only after deployment_items.ci_run_external_id, and a deploy with neither shows no run id.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/oncall-queries.ts",
+    file: "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
     key: "merge_commit_sha",
     category: "disclosed",
     reads: 1,
