@@ -8,7 +8,8 @@ import {
   dueInstant,
 } from "../../briefing/briefing-due.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
-import { type Meta, numOf, parseMeta, strOf } from "./briefing-meta.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
+import { type Meta, numOf, strOf } from "./briefing-meta.ts";
 import type { BriefingDay } from "./briefing-types.ts";
 
 const CI_SCAN_CAP = 5_000;
@@ -47,7 +48,7 @@ function ciConclusions(db: Database): Map<string, string> {
     .all(CI_SCAN_CAP) as Array<{ metadata: string | null }>;
   const out = new Map<string, string>();
   for (const r of rows) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) continue;
     // lane-census: scope=ci_run
     const repo = strOf(meta["repo"]);
@@ -78,7 +79,7 @@ function listOpenPrs(
     .all(relation) as PrRow[];
   const out: PrEntry[] = [];
   for (const r of rows) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) {
       acc.unreadable += 1;
       continue;
@@ -197,7 +198,7 @@ export function selectTickets(
       s.rows += 1;
       s.capturedAtMs = Math.max(s.capturedAtMs ?? 0, r.captured_at);
     }
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) {
       unreadable += 1;
       continue;

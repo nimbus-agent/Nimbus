@@ -3,7 +3,8 @@
 import type { Database } from "bun:sqlite";
 import { eventOnDay } from "../../briefing/briefing-day.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
-import { numOf, parseMeta, strOf } from "./briefing-meta.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
+import { numOf, strOf } from "./briefing-meta.ts";
 import type { BriefingDay } from "./briefing-types.ts";
 import { selectActiveAssignedIncidents, selectAllActiveIncidents } from "./oncall-queries.ts";
 import type { OncallIncident } from "./oncall-types.ts";
@@ -60,7 +61,7 @@ function eventEntry(
   day: BriefingDay,
   gatewayZone: string,
 ): CalendarEntry | "notime" | null {
-  const meta = parseMeta(r.metadata);
+  const meta = parseJsonObject(r.metadata);
   if (meta === null) return null;
   // lane-census: scope=event service=apple,google_calendar,outlook
   const status = (strOf(meta["status"]) ?? "").toLowerCase();
@@ -168,7 +169,7 @@ export function selectCalendarDay(
     const e = eventEntry(r, day, gatewayZone);
     if (e === "notime") noTimeCount += 1;
     else if (e === null) {
-      if (parseMeta(r.metadata) === null) unreadable += 1;
+      if (parseJsonObject(r.metadata) === null) unreadable += 1;
     } else entries.push(e);
   }
   const merged = flagOverlaps(mergeAcrossServices(entries).sort(byStartThenId));

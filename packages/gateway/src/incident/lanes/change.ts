@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-
 import {
   selectChangeForDeployment,
   selectCiRunForDeployment,
@@ -7,6 +6,7 @@ import {
 } from "../../agents/_lib/oncall-queries.ts";
 import { deterministicGraphEntityId } from "../../graph/relationship-graph.ts";
 import { distinctPrServiceColumns, type ServiceConfig } from "../../metrics/dora-config.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
 import type {
   ChangeLane,
   CiView,
@@ -36,18 +36,6 @@ type ItemMeta = {
   metadata: string | null;
 };
 
-function parseMeta(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -59,7 +47,7 @@ function itemById(db: Database, id: string): ItemMeta | null {
 }
 
 function prViewFromItem(item: ItemMeta, rule: PrView["rule"]): PrView {
-  const meta = parseMeta(item.metadata);
+  const meta = parseJsonObject(item.metadata) ?? {};
   // lane-census: scope=pr service=github
   return {
     id: item.id,
@@ -75,7 +63,7 @@ function prViewFromItem(item: ItemMeta, rule: PrView["rule"]): PrView {
 }
 
 function ciViewFromItem(item: ItemMeta, rule: CiView["rule"]): CiView {
-  const meta = parseMeta(item.metadata);
+  const meta = parseJsonObject(item.metadata) ?? {};
   // lane-census: scope=ci_run service=github_actions
   const conclusion = meta["conclusion"];
   return {

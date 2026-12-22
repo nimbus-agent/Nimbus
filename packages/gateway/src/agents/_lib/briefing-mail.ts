@@ -2,7 +2,8 @@
 
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
-import { type Meta, parseMeta, strOf } from "./briefing-meta.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
+import { type Meta, strOf } from "./briefing-meta.ts";
 
 const MAIL_SCAN_CAP = 5_000;
 const MAIL_WINDOW_MS = 7 * 86_400_000;
@@ -109,7 +110,7 @@ export function selectUnreadMail(db: Database, nowMs: number): MailResult {
   const scanned = capped ? rows.slice(0, MAIL_SCAN_CAP) : rows;
   const acc: MailAcc = { gmail: new Map(), outlook: [], predate: 0, unreadable: 0 };
   for (const r of scanned) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) acc.unreadable += 1;
     else if (r.service === "gmail") addGmail(acc, r, meta);
     else addOutlook(acc, r, meta, sinceMs);
