@@ -85,7 +85,6 @@
     "packages/gateway/src/fleet/fleet-digest-extractors.ts": 579,
     "packages/gateway/src/fleet/fleet-digest.ts": 764,
     "packages/gateway/src/fleet/fleet-scheduler.ts": 639,
-    "packages/gateway/src/gateway-main.ts": 558,
     "packages/gateway/src/glossary/glossary-extract.ts": 762,
     "packages/gateway/src/glossary/glossary-store.ts": 978,
     "packages/gateway/src/graph/graph-populator.ts": 1248,
