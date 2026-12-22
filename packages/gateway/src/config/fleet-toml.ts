@@ -5,7 +5,7 @@ import {
   type FleetJobsResolved,
   resolveFleetJobs,
 } from "./fleet-toml/resolve-jobs.ts";
-import { DEFAULT_FLEET_CONFIG, type NimbusFleetToml } from "./fleet-toml/types.ts";
+import { DEFAULT_FLEET_CONFIG, type NimbusFleetToml } from "./fleet-toml/schema.ts";
 import {
   fallbackMessage,
   getLayeredConfig,
@@ -35,7 +35,7 @@ export {
   type NimbusFleetToml,
   SWEEP_KINDS,
   type SweepKind,
-} from "./fleet-toml/types.ts";
+} from "./fleet-toml/schema.ts";
 
 export type NimbusFleetLoad = { config: NimbusFleetToml } & FleetJobsResolved;
 

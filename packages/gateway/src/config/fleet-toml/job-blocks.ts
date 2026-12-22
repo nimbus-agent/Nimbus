@@ -16,7 +16,7 @@ import {
   type NimbusFleetJobToml,
   SWEEP_KINDS,
   type SweepKind,
-} from "./types.ts";
+} from "./schema.ts";
 
 /** A sweep's per-run cap ceiling — refused above, never clamped (the `media allow-remote --limit` posture). */
 export const MAX_SWEEP_SUBJECTS = 500;

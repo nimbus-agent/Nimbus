@@ -7,7 +7,7 @@ import {
   splitKeyValue,
   stripComment,
 } from "../toml-primitives.ts";
-import { DEFAULT_FLEET_CONFIG, FleetConfigError, type NimbusFleetToml } from "./types.ts";
+import { DEFAULT_FLEET_CONFIG, FleetConfigError, type NimbusFleetToml } from "./schema.ts";
 
 /** `since_ms` → `sinceMs`. Flat keys only: the parser has no inline-table support. */
 export function camel(key: string): string {

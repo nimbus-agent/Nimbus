@@ -8,7 +8,7 @@ import {
   readJobDraft,
   validateJobDraft,
 } from "./job-blocks.ts";
-import { FleetConfigError, type NimbusFleetJobToml } from "./types.ts";
+import { FleetConfigError, type NimbusFleetJobToml } from "./schema.ts";
 
 export type FleetJobOrigin = { readonly layer: LayerRef; readonly replaces: readonly LayerRef[] };
 export type FleetDisabledJob = {
