@@ -131,8 +131,10 @@ test("2,000 distinct emails cost at most 6 read-only statements", async () => {
     expect(out.emails[0]).toBe("user0@example.com");
     expect(sql.length + prepared).toBeLessThanOrEqual(6);
     // Four hash lookups, plus the one reveal read (it joins guard_fp for the revealed values).
-    expect(sql.filter((s) => s.includes("guard_fp") && !s.includes("guard_reveal")).length).toBe(4);
-    expect(sql.filter((s) => s.includes("guard_reveal")).length).toBe(1);
+    expect(sql.filter((s) => s.includes("guard_fp") && !s.includes("guard_reveal"))).toHaveLength(
+      4,
+    );
+    expect(sql.filter((s) => s.includes("guard_reveal"))).toHaveLength(1);
     expect(sql.every((s) => s.trimStart().startsWith("SELECT"))).toBe(true);
     expect(changes()).toBe(before);
   } finally {

@@ -21,10 +21,29 @@ function jsonView(value: unknown, key: string): unknown {
     if (typeof toJson === "function")
       v = (toJson as (this: unknown, k: string) => unknown).call(v, key);
   }
-  if (v instanceof String || v instanceof Number || v instanceof Boolean || v instanceof BigInt) {
-    return v.valueOf();
+  return typeof v === "object" && v !== null ? unboxed(v) : v;
+}
+
+const BOX_VALUE_OF: readonly ((this: unknown) => unknown)[] = [
+  String.prototype.valueOf,
+  Number.prototype.valueOf,
+  Boolean.prototype.valueOf,
+  BigInt.prototype.valueOf,
+];
+
+/**
+ * A boxed String, Number, Boolean or BigInt as its primitive; anything else as is. Each `valueOf` checks the
+ * internal slot, so only a real box is unwrapped, as `JSON.stringify` does.
+ */
+function unboxed(obj: object): unknown {
+  for (const unwrap of BOX_VALUE_OF) {
+    try {
+      return unwrap.call(obj);
+    } catch {
+      // not this kind of box
+    }
   }
-  return v;
+  return obj;
 }
 
 /** What `JSON.stringify` leaves out of an object and writes as `null` in an array: nothing is sent for it. */

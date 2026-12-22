@@ -188,7 +188,7 @@ export function heldOrJob(
 export const GUARD_REVEAL_DEFAULT_MS = 3_600_000;
 export const GUARD_REVEAL_MAX_MS = 86_400_000;
 
-const REVEAL_METHODS = ["guard.reveal", "guard.revealList", "guard.revealRevoke"];
+const REVEAL_METHODS = new Set(["guard.reveal", "guard.revealList", "guard.revealRevoke"]);
 
 export interface GuardRevealDeps {
   db: Database;
@@ -358,7 +358,7 @@ export async function dispatchGuardRevealRpc(
   callerKind: ClientKind,
   depsFor: () => GuardRevealDeps | undefined,
 ): Promise<RpcMissOrHit<GuardRevealResult | { reveals: GuardRevealRow[] } | { revoked: boolean }>> {
-  if (!REVEAL_METHODS.includes(method)) return { kind: "miss" };
+  if (!REVEAL_METHODS.has(method)) return { kind: "miss" };
   if (!isOwnerWriteKind(callerKind)) throw refuse(method);
   const deps = depsFor();
   if (deps === undefined) {

@@ -73,9 +73,11 @@ export async function bootGuardContext(
   setGuardContext(ctx);
   // A stale mark at runtime starts a background rebuild (M-11); none starts after shutdown.
   setGuardStaleRepair(() => repairInBackground(db, ctx, tuning, log));
-  sidecarStops.push(() => setGuardStaleRepair(undefined));
-  // Aborts whichever rebuild holds the flag (this boot's, a repair's or a later `guard.rebuild`) at shutdown.
-  sidecarStops.push(() => abortActiveGuardRebuild());
+  // The second aborts whichever rebuild holds the flag (this boot's, a repair's or a later `guard.rebuild`) at shutdown.
+  sidecarStops.push(
+    () => setGuardStaleRepair(undefined),
+    () => abortActiveGuardRebuild(),
+  );
   const stop = guardNeedsRebuild(db, salt) ? tryBeginGuardRebuild() : undefined;
   if (stop !== undefined) {
     let finished = false;
