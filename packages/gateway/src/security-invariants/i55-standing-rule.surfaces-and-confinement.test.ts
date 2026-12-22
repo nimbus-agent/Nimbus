@@ -4,7 +4,7 @@ import {
   RULE_ANCHORS,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { read, readDirFiles, readTauriBridge } from "../../test/helpers/security-invariants.ts";
 import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
 import { NOW as i55Now } from "../connectors/connector-writes/standing-fixtures.test-helpers.ts";
 import { baseScenario as i55BaseScenario } from "../connectors/connector-writes/standing-scenarios.test-helpers.ts";
@@ -144,7 +144,7 @@ describe("I55 — a standing rule approves a write only inside approvalPhase, fo
   });
 
   test("the renderer allowlist names standing list/show/fires/pause/revoke and neither create nor resume", async () => {
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     for (const m of ["fires", "list", "pause", "revoke", "show"]) {
       expect(rust).toMatch(new RegExp(`^\\s*"standing\\.${m}",\\s*$`, "m"));
     }

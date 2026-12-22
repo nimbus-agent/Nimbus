@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments, stripStringLiterals } from "../../../../scripts/structure-audit/lib.ts";
-import { grepRepo, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  grepRepo,
+  read,
+  readDirFiles,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 
 describe("I28 — MCP content enters only through the capture gate, in a fixed order", () => {
   test("AD7a: a proposer label's source is display only: named by the modules that store, show or report it, and compared by none of the gate's steps (I28, D-AD-13)", async () => {
@@ -98,7 +103,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
   test("both namespaces are LAN-forbidden; only the two owner reads reach the Tauri allowlist", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures"/);
-    const tauri = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const tauri = await readTauriBridge();
     // Every `"capture(s).x",` ENTRY line in the Rust file: the read-only desktop Captures page
     // (2026-10-16) reaches captures.list/get; no owner verb and no MCP-client method ever does.
     const entries = [...tauri.matchAll(/^\s*"(captures?\.[A-Za-z]+)",\s*$/gm)].map((m) => m[1]);
@@ -108,7 +113,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
   test("AD2: approvals is LAN-forbidden by namespace and is on no Tauri allowlist entry line", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures",[\s\S]*?"approvals"/);
-    const tauri = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const tauri = await readTauriBridge();
     // Entry lines only: the Rust negative test asserts these names without a trailing comma line.
     expect([
       ...tauri.matchAll(/^\s*"(approvals\.[A-Za-z]+|capture\.mine|capture\.describe)",\s*$/gm),

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { fileURLToPath } from "node:url";
+import { readTauriBridge } from "../../test/helpers/security-invariants.ts";
 import { DEFAULT_INCIDENT_CONFIG } from "../config/incident-toml.ts";
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
 import { configMap } from "../incident/__fixtures__/index-writers.ts";
@@ -255,9 +255,7 @@ describe("IC5a: remediate, undo, proposals and the advisory switch", () => {
   });
 
   test("the IC5a actions stay off the renderer (I7; proposals is the IC10b read); the LAN refusal is pinned per method in lan-rpc.test.ts", async () => {
-    const rust = await Bun.file(
-      fileURLToPath(new URL("../../../ui/src-tauri/src/gateway_bridge.rs", import.meta.url)),
-    ).text();
+    const rust = await readTauriBridge();
     for (const m of ["remediate", "dryRun", "undo", "advisory", "advisorySet"]) {
       expect(rust.split(`"incident.${m}"`).length - 1, m).toBe(1);
       // Named once, inside the incident negative list (each entry asserted `!is_method_allowed`).

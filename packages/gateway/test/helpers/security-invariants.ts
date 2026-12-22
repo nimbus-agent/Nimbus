@@ -80,6 +80,21 @@ export async function read(relPathFromRepoRoot: string): Promise<string> {
   return readFile(resolve(REPO_ROOT, relPathFromRepoRoot), "utf8");
 }
 
+const TAURI_BRIDGE = "packages/ui/src-tauri/src/gateway_bridge.rs";
+
+/**
+ * The Tauri bridge followed by every test module it declares (`#[path = "..."]`), for a pin that
+ * reads both the lists and the Rust assertions on them. Throws when it declares none, so a pin on an
+ * assertion can never pass on the production file alone.
+ */
+export async function readTauriBridge(): Promise<string> {
+  const bridge = await read(TAURI_BRIDGE);
+  const modules = [...bridge.matchAll(/^#\[path = "(gateway_bridge[a-z_]*_tests\.rs)"\]/gm)];
+  if (modules.length === 0) throw new Error(`no test module declared in ${TAURI_BRIDGE}`);
+  const tests = await Promise.all(modules.map((m) => read(`packages/ui/src-tauri/src/${m[1]}`)));
+  return [bridge, ...tests].join("\n");
+}
+
 /**
  * Concatenate the PRODUCTION TypeScript under a directory, recursively.
  *

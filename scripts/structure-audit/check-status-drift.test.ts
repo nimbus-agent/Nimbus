@@ -277,7 +277,7 @@ describe("ceiling ranges", () => {
 });
 
 describe("auditStatusDrift — the I7 allowlist count in the tauri-allowlist skill", () => {
-  const RS = "packages/ui/src-tauri/src/gateway_bridge.rs";
+  const RS = "packages/ui/src-tauri/src/gateway_bridge_tests.rs";
   const SKILL = ".claude/commands/nimbus-tauri-allowlist.md";
   const rs = (n: number): string =>
     `#[test]\nfn allowlist_exact_size() {\n    assert_eq!(ALLOWED_METHODS.len(), ${String(n)});\n}\n`;
@@ -299,7 +299,7 @@ describe("auditStatusDrift — the I7 allowlist count in the tauri-allowlist ski
     const result = auditStatusDrift(makeRepo(inSync({ [RS]: rs(107), [SKILL]: skill(105, 107) })));
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([
-      `${SKILL}: "Currently N entries" says 105 — gateway_bridge.rs asserts 107`,
+      `${SKILL}: "Currently N entries" says 105 — gateway_bridge_tests.rs asserts 107`,
     ]);
   });
 
@@ -307,7 +307,7 @@ describe("auditStatusDrift — the I7 allowlist count in the tauri-allowlist ski
     const result = auditStatusDrift(makeRepo(inSync({ [RS]: rs(107), [SKILL]: skill(107, 103) })));
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([
-      `${SKILL}: \`ALLOWED_METHODS.len() == N\` says 103 — gateway_bridge.rs asserts 107`,
+      `${SKILL}: \`ALLOWED_METHODS.len() == N\` says 103 — gateway_bridge_tests.rs asserts 107`,
     ]);
   });
 
