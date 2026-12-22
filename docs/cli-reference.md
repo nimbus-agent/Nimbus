@@ -165,7 +165,7 @@ must gate on ledger health should use `nimbus egress verify`, not `nimbus wow`'s
 
 **The proof line is a time window, not attribution.** The window is exactly `{since: plan.t0, until: locality.t1}` — `t0` is the gateway's own clock when `tour.plan` ran, `t1` is its clock when `locality.report` ran, and both are gateway-side values, never `Date.now()` computed in the CLI. It answers "how much left this machine, gateway-wide, while the tour was running" — **not** "how much this tour's own three commands sent." A concurrent sync, a background fleet run, or another client's `nimbus ask` during the same window would show up on the same line, and the panel does not (and cannot) separate them out. `nimbus prove --sign`, `nimbus egress` and `nimbus egress verify` — named at the foot of the panel — are how to inspect the same window (or a different one) in full.
 
-**IPC:** `tour.plan(params: { steps?: 1..6 })` and `locality.report(params: {})`. Both are **CLI-only**: the `tour` and `locality` namespaces are `FORBIDDEN_OVER_LAN` (I5) and neither method is in the Tauri `ALLOWED_METHODS` (I7). Read-only, no HITL, no new egress class — the panel's own proof line is produced by the existing `egress.proveWindow` method, not a new one.
+**IPC:** `tour.plan(params: { steps?: 1..6, root?: string })` and `locality.report(params: {})`. `nimbus wow` never sends `root`; the VS Code extension sends its open folder to tour that folder (see `docs/architecture.md`). Both are **local-only**: the `tour` and `locality` namespaces are `FORBIDDEN_OVER_LAN` (I5) and neither method is in the Tauri `ALLOWED_METHODS` (I7). Read-only, no HITL, no new egress class — the panel's own proof line is produced by the existing `egress.proveWindow` method, not a new one.
 
 **Three residuals of the locality panel, stated rather than hidden:**
 
@@ -177,7 +177,7 @@ must gate on ledger health should use `nimbus egress verify`, not `nimbus wow`'s
 - **`oauth_callback` is transient.** It is registered only for the lifetime of an in-flight OAuth authorization (`auth/pkce.ts`) and unregistered the moment that flow ends, so it will essentially never appear on a `nimbus wow` panel — its absence means no OAuth flow was in progress at that instant, not that the mechanism is broken.
 - **Only the Windows named-pipe `ipc` probe reads the server's real state** (`netServer.listening`, live on every call), so an unrequested fault there is reflected immediately. Every other probe — the POSIX `ipc` socket included — reflects registration bookkeeping rather than a liveness check: `http`, `metrics` and `oauth_callback` each return a fixed object for as long as they stay registered; `lan` and `mdns` read only their own `this.instance` / `this.bonjour` field, which nothing but that listener's own deliberate `stop()` clears. In every one of these cases, a listener reports open until its stop path unregisters it — a fault that closes the underlying socket without going through `stop()` is invisible to the panel on all of them.
 
-**Identity for the `standup` step is resolved exactly as [`nimbus standup`](#nimbus-standup) resolves it** — `[user] mePersonId`, then `git config user.email`; **never** the OS username tier `resolveSelfPerson` also supports, since `nimbus standup` itself never reaches it in production. `nimbus wow` and `nimbus standup` cannot disagree about who "me" is.
+**Identity for the `standup` step is resolved exactly as [`nimbus standup`](#nimbus-standup) resolves it** — `[user] me_person_id`, then `git config user.email`; **never** the OS username tier `resolveSelfPerson` also supports, since `nimbus standup` itself never reaches it in production. `nimbus wow` and `nimbus standup` cannot disagree about who "me" is.
 
 ---
 
@@ -1132,7 +1132,7 @@ nimbus changelog --json
 
 ### `nimbus standup`
 
-The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, via `git config user.email` matched against indexed canonical emails, then your OS username matched against indexed GitHub logins, or `[user] mePersonId` in `nimbus.toml` to pin it. There is no flag to run it for someone else.
+The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
 
 ```bash
 nimbus standup
@@ -1151,7 +1151,7 @@ nimbus standup --json
 
 **Output (Markdown):** `# Standup`, a preamble stating the window, who the brief is about and how that identity was decided, then `## Pull requests active`, `## Pull requests merged`, `## Reviews given`, `## Tickets opened`, `## Incidents responded to` and `## Slack activity` — each rendered even when empty (`_None in this window._`), because a missing heading and an empty one say different things — followed by the reserved `## Gaps` section. Entry timestamps carry the **time**, not just the date: over a 24-hour window a date-only stamp would render every entry identically.
 
-**An unresolvable identity REFUSES rather than printing an empty standup.** Every lane keys on the resolved person, so with no identity the brief would be six empty sections — indistinguishable from a quiet day, and a false claim about your work in output meant to be pasted into a channel. `nimbus standup` exits non-zero with `ERR_STANDUP_IDENTITY_UNRESOLVED` and names the fix (`nimbus people list` to find your id, then `[user] mePersonId`).
+**An unresolvable identity REFUSES rather than printing an empty standup.** Every lane keys on the resolved person, so with no identity the brief would be six empty sections — indistinguishable from a quiet day, and a false claim about your work in output meant to be pasted into a channel. `nimbus standup` exits non-zero with `ERR_STANDUP_IDENTITY_UNRESOLVED` and names the fix (`nimbus people list` to find your id, then `[user] me_person_id`).
 
 **Three things it cannot tell you, and says so unconditionally in `## Gaps`:**
 
@@ -4425,7 +4425,7 @@ nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 | `mlflow` | `mlflow.host`, `mlflow.token` |
 | `openai_billing` | `openai_billing.admin_key` (an OpenAI organization admin key; see [OpenAI and Anthropic costs](#openai-and-anthropic-costs-openai_billing-anthropic_billing)) |
 | `anthropic_billing` | `anthropic_billing.admin_key` (an Anthropic Admin API key of a Claude Console organization) |
-| `vantage` | `vantage.api_token` (required; a Read-scope token is enough), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
+| `vantage` | `vantage.api_token` (required; a Read-scope token is enough for the sync and the reads, and the budget writes need the Write scope), `vantage.cost_report_token`, `vantage.workspace_token`, `vantage.group_by` (optional; see `[finops]`) |
 | `opencost` | `opencost.url` (required), `opencost.token`, `opencost.cluster`, `opencost.aggregate` (optional; see `[finops]`) |
 | `kubecost` | `kubecost.url` (required), `kubecost.token`, `kubecost.cluster`, `kubecost.aggregate` (optional; see `[finops]`) |
 | `vercel` | `vercel.token`, `vercel.team_id` |

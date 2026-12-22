@@ -406,7 +406,7 @@ export function selectPersonExists(db: Database, personId: string): boolean {
  * conflated, because the HEADER's need is identical in both cases: fall back to the person id.
  * Anything that must tell the two apart calls {@link selectPersonExists} instead.
  *
- * An absent row is reachable: `resolveSelfPerson` returns the `[user] mePersonId` override
+ * An absent row is reachable: `resolveSelfPerson` returns the `[user] me_person_id` override
  * VERBATIM without checking that it names a real person (`self-person.ts` short-circuits on it
  * before either lookup). A brief headed by a raw person id is the honest rendering of that;
  * inventing a name from the id would not be.

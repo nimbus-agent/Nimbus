@@ -214,3 +214,29 @@ function nameParts(name: string): string[] {
 export function isSensitiveFieldName(name: string): boolean {
   return nameParts(name).some((p) => SENSITIVE_WORDS.has(p));
 }
+
+/**
+ * The confirm placeholders, by row, whose name holds a credential word but whose value is an object
+ * identifier the vendor issues, never a credential. Vantage names every object by a "token"
+ * (`bdgt_…` for a budget), and the owner ruled (connectors 0.31.0) that a budget update or delete is
+ * confirmed on the budget's whole token, as every other cloud's budget write is on its whole name.
+ * The connector's schema takes the value only as `[A-Za-z0-9_-]{1,64}` (`tokenArg`), which
+ * `vantage-cost-rows.test.ts` pins against the installed source. Keyed by tool id, so the exemption
+ * reaches no other row and no other field; a field the row's preview marks secret is refused anyway.
+ */
+export const IDENTIFIER_PLACEHOLDERS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  vantage_budget_update: Object.freeze(["budgetToken"]),
+  vantage_budget_delete: Object.freeze(["budgetToken"]),
+});
+
+/**
+ * Whether a confirm placeholder of row `toolId` looks like a credential: {@link isSensitiveFieldName},
+ * unless {@link IDENTIFIER_PLACEHOLDERS} names that exact field for that exact row.
+ */
+export function isCredentialLikePlaceholder(toolId: string, name: string): boolean {
+  if (!isSensitiveFieldName(name)) return false;
+  const exempt = Object.hasOwn(IDENTIFIER_PLACEHOLDERS, toolId)
+    ? IDENTIFIER_PLACEHOLDERS[toolId]
+    : undefined;
+  return exempt === undefined || !exempt.includes(name);
+}

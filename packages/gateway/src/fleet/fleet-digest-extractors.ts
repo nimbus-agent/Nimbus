@@ -404,7 +404,7 @@ const changelog: FleetDigestExtractor = (f) => {
  *
  * **`identity.personId` is deliberately NOT a metric and not a key.** A digest reports what
  * CHANGED between two runs, and the id changing is not activity — it means the resolver landed on
- * a different person (a `[user] mePersonId` edit, a newly-indexed git email), at which point every
+ * a different person (a `[user] me_person_id` edit, a newly-indexed git email), at which point every
  * count moving is explained by that and not by anything the owner did. Folding it in as a metric
  * would digest a re-resolution as a day's work; leaving it out keeps the diff about activity. The
  * `agent changed` outcome already covers the structural case this most resembles.

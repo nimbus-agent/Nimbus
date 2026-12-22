@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
@@ -297,6 +298,8 @@ async function runSecurityScan(parsed: SecurityArgs): Promise<void> {
   await client.connect();
   let result: SecurityScanResult | undefined;
   try {
+    // The scan is served only to the owner's own surfaces, on a connection that declared its kind.
+    await declareCliClientKind(client);
     const params: Record<string, unknown> = {};
     if (parsed.service !== undefined) params["service"] = parsed.service;
     if (parsed.extended) params["extended"] = true;

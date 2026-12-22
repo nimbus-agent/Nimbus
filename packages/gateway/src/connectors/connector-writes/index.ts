@@ -22,6 +22,7 @@ import { SECURITY_ROWS } from "./security.ts";
 import { TICKETS_ROWS } from "./tickets.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 import { UNLEASH_SPLIT_ROWS } from "./unleash-split-rows.ts";
+import { VANTAGE_COST_ROWS } from "./vantage-cost-rows.ts";
 import { VCS_CI_ROWS } from "./vcs-ci.ts";
 import { WAREHOUSE_BI_ROWS } from "./warehouse-bi.ts";
 
@@ -43,6 +44,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...AWS_COST_ROWS,
   ...AZURE_COST_ROWS,
   ...GCP_COST_ROWS,
+  ...VANTAGE_COST_ROWS,
   ...DEPLOY_MOBILE_ROWS,
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,

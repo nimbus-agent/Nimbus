@@ -1,7 +1,17 @@
 import type { Database } from "bun:sqlite";
+import platformPath from "node:path";
 import type { GitRunner } from "../agents/_lib/self-person.ts";
 import { resolveSelfPerson } from "../agents/_lib/self-person.ts";
 import { buildTourPlan } from "../agents/_lib/tour-plan.ts";
+import {
+  isWithin,
+  type PathApi,
+  parseTourRoot,
+  scopeRoots,
+  TOUR_ROOT_NOT_CONFIGURED,
+  TourRootInvalidError,
+  type TourScope,
+} from "../agents/_lib/tour-scope.ts";
 import type { TourSelectorCtx } from "../agents/_lib/tour-selectors.ts";
 import {
   TOUR_STEPS_DEFAULT,
@@ -24,6 +34,7 @@ export class TourRpcError extends Error {
   constructor(
     readonly rpcCode: number,
     message: string,
+    readonly rpcData?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "TourRpcError";
@@ -39,6 +50,39 @@ export type TourRpcContext = {
    *  a fixture's expectations; production passes nothing. */
   readonly runGit?: GitRunner;
 };
+
+/** `root` absent = the whole index; present, it must be an absolute path (`parseTourRoot`). */
+function requireRoot(params: unknown, p: PathApi): string | undefined {
+  if (params === null || typeof params !== "object" || Array.isArray(params)) return undefined;
+  try {
+    return parseTourRoot((params as Record<string, unknown>)["root"], p);
+  } catch (e) {
+    if (e instanceof TourRootInvalidError) throw new TourRpcError(-32602, e.message);
+    throw e;
+  }
+}
+
+/**
+ * Narrows the selector context to `root`. Refuses — rather than returning a plan whose two
+ * folder steps silently skip — when the folder lies outside every configured root, so the caller
+ * can say so and offer the whole-index tour instead.
+ */
+function applyScope(sc: TourSelectorCtx, root: string, p: PathApi): TourSelectorCtx {
+  const whyRoots = scopeRoots(sc.fsRoots, root, p);
+  const owned = scopeRoots(sc.ownershipRoots, root, p).map((s) => s.root);
+  if (whyRoots.length === 0 && owned.length === 0) {
+    throw new TourRpcError(-32602, "tour.plan: root is not inside a configured root", {
+      code: TOUR_ROOT_NOT_CONFIGURED,
+    });
+  }
+  const scope: TourScope = {
+    root,
+    whyRoots,
+    within: (absPath) => isWithin(root, absPath, p),
+    caseFold: p.sep === "\\",
+  };
+  return { ...sc, ownershipRoots: owned, scope };
+}
 
 /** Defaults to {@link TOUR_STEPS_DEFAULT} when absent; refuses (never clamps) outside 1..6. */
 function requireSteps(params: unknown): number {
@@ -116,14 +160,21 @@ export function buildSelectorCtx(ctx: TourRpcContext): TourSelectorCtx {
 
 async function handleTourPlan(params: unknown, ctx: TourRpcContext): Promise<TourPlan> {
   const steps = requireSteps(params);
-  const selectorCtx = buildSelectorCtx(ctx);
-  if (ctx.configDir === undefined) return buildTourPlan(selectorCtx, { steps, demo: ctx.demo });
-  const v = visibleAgentNames(getLayeredConfig(ctx.configDir).snapshot());
-  return buildTourPlan(selectorCtx, {
-    steps,
-    demo: ctx.demo,
-    visible: { set: v.visible, basis: v.basis, userHidden: v.userHidden },
-  });
+  const root = requireRoot(params, platformPath);
+  const base = buildSelectorCtx(ctx);
+  const selectorCtx = root === undefined ? base : applyScope(base, root, platformPath);
+  const plan =
+    ctx.configDir === undefined
+      ? await buildTourPlan(selectorCtx, { steps, demo: ctx.demo })
+      : await buildTourPlan(selectorCtx, {
+          steps,
+          demo: ctx.demo,
+          visible: (() => {
+            const v = visibleAgentNames(getLayeredConfig(ctx.configDir).snapshot());
+            return { set: v.visible, basis: v.basis, userHidden: v.userHidden };
+          })(),
+        });
+  return root === undefined ? plan : { ...plan, root };
 }
 
 export async function dispatchTourRpc(

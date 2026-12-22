@@ -1,0 +1,55 @@
+---
+title: Vantage
+description: Index Vantage cost and recommendations, read budgets and cost anomaly alerts, and create, change or delete budgets behind HITL.
+---
+
+The Vantage connector reads cost data, active cost-saving recommendations, budgets and cost anomaly alerts from the Vantage API v2 (`https://api.vantage.sh/v2`), and indexes the daily cost and the recommendations into the local SQLite index for `nimbus cost`. Since connectors 0.31.0 it also creates, changes and deletes budgets, behind the Gateway HITL gate. Authentication is a Vantage API token.
+
+---
+
+## What's indexed
+
+- **Service id:** `vantage`
+- **Item types:** `vantage:cost_allocation`, `vantage:cost_recommendation`
+
+Every 6 hours the sync reads 45 days of daily cost on its first run, then from three days before the last success, and the active recommendations. Budgets and anomaly alerts are not indexed; read them live with the tools below.
+
+## Authenticate
+
+```bash
+nimbus vault set vantage.api_token
+```
+
+Stored in the Vault as `vantage.api_token` and injected at spawn as `VANTAGE_API_TOKEN`; the optional `vantage.cost_report_token`, `vantage.workspace_token` and `vantage.group_by` are injected as `VANTAGE_COST_REPORT_TOKEN`, `VANTAGE_WORKSPACE_TOKEN` and `VANTAGE_GROUP_BY`. The MCP server sends `Authorization: Bearer <token>` to the fixed host `api.vantage.sh`; there is no override.
+
+A token with the **Read** scope is enough for the sync and the read tools. The budget writes need a token with the **Write** scope, and Vantage refuses them with a 403 otherwise. A Read-scope token is how you keep Nimbus from changing anything in Vantage.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `vantage_cost_list` | Daily cost rows, one page per call, grouped by `vantage.group_by`, the saved cost report's groupings, or provider, service and account. |
+| `vantage_recommendation_list` | Vantage's active cost-saving recommendations. |
+| `vantage_cost_get` | One saved cost report definition, by token. |
+| `vantage_search` | Substring search over the first 1,000 active recommendations. |
+| `vantage_budget_list` | The budgets, in the stored workspace when one is set (connectors 0.31.0). |
+| `vantage_budget_get` | One budget, by its token (`bdgt_…`), with its periods and the actual spend in the current period. |
+| `vantage_anomaly_alert_list` | Cost anomaly alerts, by time, provider, service or cost report. |
+| `vantage_anomaly_alert_get` | One cost anomaly alert, by its token. |
+
+## Write tools (HITL-gated)
+
+Every tool below requires interactive consent through the Gateway HITL gate before it executes.
+
+| Tool | Purpose |
+|---|---|
+| `vantage_budget_create` | Create a budget in a workspace, with one to sixty periods and an optional cadence. |
+| `vantage_budget_update` | Change a budget's name, cost report or periods (new periods replace the whole list). |
+| `vantage_budget_delete` | Delete a budget, with its periods and performance history. |
+
+All three are Wave 4 writes. An update or delete is approved by typing the budget's whole token (`vantage/delete budget bdgt_…`), since the token is the only thing that tells two budgets apart; a create, by typing its name, since Vantage issues the token only once the budget exists. The create is never offered to the model: there is nothing to show you before it runs, so making a budget stays your own action. The update and delete are offered after `nimbus connector writes enable vantage --wave 4` and your approval of each by name, and before either runs you see the budget as it stands: its name, workspace, cost report, current limit, cadence, actual spend and every period. A budget update can be undone through Nimbus by another update that restores the old name, cost report and periods, except when the budget had no cost report (an update cannot clear one), when an old period had no amount, or when the old periods are too many to record (about eight). A delete cannot be undone: a budget made again gets a new token and starts with no history.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)

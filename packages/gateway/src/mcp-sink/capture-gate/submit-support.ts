@@ -1,6 +1,7 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
 import type { CaptureCapability } from "../capture-capability.ts";
+import { reportActionQueueChanged } from "../capture-queue-changed.ts";
 import {
   type ActionBasis,
   CaptureError,
@@ -124,13 +125,15 @@ export type SubmitResult = {
   expiresAt?: number;
 };
 
-/** The count-only hook: after commit, and a failing toast never fails a submit. */
+/** The count-only hooks: after commit, and a failing toast or event never fails a submit. */
 export function notifyActionProposed(deps: CaptureGateDeps, now: number): void {
   try {
     deps.onActionProposed?.(deps.store.countPendingActions(now));
   } catch {
     // a missed notification loses nothing: `nimbus approvals` and `nimbus doctor` show the queue
   }
+  // Read at a fresh `now()`: the submit awaited since `now` was taken.
+  reportActionQueueChanged(deps);
 }
 
 /**

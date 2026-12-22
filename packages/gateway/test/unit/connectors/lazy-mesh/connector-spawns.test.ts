@@ -1,35 +1,12 @@
-// This is the CANONICAL test for connector-spawns.ts. It mocks the per-provider
-// OAuth access-token resolvers via process-global `mock.module` and is therefore
-// safe under the combined `bun test packages/gateway` run (the push-matrix "Unit +
-// Coverage" job) — it never depends on the real resolver's return value, with ONE
-// deliberate exception: no test file mocks Zoom's resolver, so the `ensureZoomMcp`
-// block at the end drives the real one, offline, from an unexpired stored token. A
-// `mock.module` of zoom-access-token.ts anywhere would make that block order-dependent.
+// The canonical test for connector-spawns.ts.
 //
-// NOTE: the Google and Microsoft token functions are now injected (`FAKE_GOOGLE_TOKEN`,
-// `FAKE_MICROSOFT_TOKEN`), not `mock.module`d, so the Google half of this history no longer
-// applies; the other mocks below still do.
-//
-// Do NOT add a sibling real-resolver test (e.g. a src-tree connector-spawns.test.ts
-// that drives ensure*Mcp through the REAL getValid*AccessToken). `mock.module` is
-// process-global, so this file's mocks (and slack-sync.test.ts's slack mock) leak
-// into any real-resolver twin in the same process and make ensureSlackMcp spawn
-// despite an absent/malformed token — green on the src-only PR gate, red on the
-// combined push run. TWO such twins have now been removed for exactly this reason.
-//
-// The second was `src/connectors/lazy-mesh/google-spawn-isolation.test.ts` (F11), and it is
-// worth recording HOW it failed, because "green on the src-only gate, red on the combined
-// run" undersells it: the combined run was green on Ubuntu and Windows too, and red ONLY on
-// macOS. `bun test` executes files in filesystem-walk order, and it takes a mocking file
-// loading BEFORE the real-resolver twin to break it. On Linux/Windows the twin happened to
-// run first and saw the real module; on macOS `test/unit/connectors/google-drive-sync.test.ts`
-// — which also `mock.module`s google-access-token.ts — ran first, so the twin's malformed
-// vault payload resolved to a fake token and Drive spawned anyway. A leaked mock is not a
-// flake: it was 100% reproducible on macOS and 0% anywhere else. Its assertions live in
-// "ensureGoogleDriveMcp — a dead credential is isolated to its own service" below, driven by
-// THIS file's own mock, which is re-installed at this file's load and so cannot be outraced.
+// Each spawner that needs an access token takes the token getter as a parameter, and this file
+// passes a fake. Do not `mock.module` a token module instead, here or in any other test: that
+// replaces it for every file sharing the process, for good. It broke unrelated tests twice, and
+// only where the file order put this one first: a second spawn test on macOS, and on Linux
+// (2026-12-22) the connector sync tests, which then sent this file's fake tokens to their servers.
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -48,6 +25,7 @@ import {
   parseSandboxPolicy,
   SANDBOX_POLICY_ENV,
 } from "../../../../src/platform/sandbox/sandbox-policy.ts";
+import { storedOAuthPayload } from "../../../../src/testing/bun-test-support.ts";
 import { createMockVault } from "../../../../src/vault/mock.ts";
 
 /** The sandbox allowlist a captured spawn will actually run under, parsed the way the wrapper does. */
@@ -69,6 +47,11 @@ type CapturedClientArgs = {
 };
 
 const capturedClients: CapturedClientArgs[] = [];
+
+const realMastraMcp = { ...(await import("@mastra/mcp")) };
+afterAll(() => {
+  mock.module("@mastra/mcp", () => realMastraMcp);
+});
 
 mock.module("@mastra/mcp", () => ({
   MCPClient: class MockMCPClient {
@@ -131,113 +114,25 @@ const FAKE_MICROSOFT_TOKEN = async (): Promise<string> => "fake-microsoft-access
 process.env.NIMBUS_WORKDAY_TENANT_HOST = "https://acme.workday.com";
 process.env.NIMBUS_WORKDAY_TENANT = "acme";
 
-type AuthBehaviour = "ok" | "empty" | "throw";
-const authBehaviour: {
-  slack: AuthBehaviour;
-  notion: AuthBehaviour;
-  mendeley: AuthBehaviour;
-  workday: AuthBehaviour;
-} = {
-  slack: "ok",
-  notion: "ok",
-  mendeley: "ok",
-  workday: "ok",
+/** The three ways a token getter can end: a token, an empty one, or a refresh that failed. */
+const tokenOf = (token: string) => async (): Promise<string> => token;
+const emptyToken = tokenOf("");
+const failingToken = async (): Promise<string> => {
+  throw new Error("test-injected-failure");
 };
 
-mock.module("../../../../src/auth/slack-access-token.ts", () => ({
-  getValidSlackAccessToken: async (): Promise<string> => {
-    if (authBehaviour.slack === "throw") throw new Error("test-injected-failure");
-    if (authBehaviour.slack === "empty") return "";
-    return "fake-slack-user-token";
-  },
-}));
-mock.module("../../../../src/auth/notion-access-token.ts", () => ({
-  getValidNotionAccessToken: async (): Promise<string> => {
-    if (authBehaviour.notion === "throw") throw new Error("test-injected-failure");
-    if (authBehaviour.notion === "empty") return "";
-    return "fake-notion-access-token";
-  },
-}));
-mock.module("../../../../src/auth/mendeley-access-token.ts", () => ({
-  getValidMendeleyAccessToken: async (): Promise<string> => {
-    if (authBehaviour.mendeley === "throw") throw new Error("test-injected-failure");
-    if (authBehaviour.mendeley === "empty") return "";
-    return "fake-mendeley-access-token";
-  },
-}));
-mock.module("../../../../src/auth/workday-access-token.ts", () => ({
-  getValidWorkdayAccessToken: async (): Promise<string> => {
-    if (authBehaviour.workday === "throw") throw new Error("test-injected-failure");
-    if (authBehaviour.workday === "empty") return "";
-    return "fake-workday-access-token";
-  },
-}));
+const slackToken = tokenOf("fake-slack-user-token");
+const notionToken = tokenOf("fake-notion-access-token");
+const mendeleyToken = tokenOf("fake-mendeley-access-token");
+const hubspotToken = tokenOf("fake-hubspot-access-token");
+const miroToken = tokenOf("fake-miro-access-token");
+const canvaToken = tokenOf("fake-canva-access-token");
+const figmaToken = tokenOf("fake-figma-access-token");
+const salesforceToken = tokenOf("fake-salesforce-access-token");
+const workdayToken = tokenOf("fake-workday-access-token");
 
-// Tier-2 dedicated-spawn OAuth helpers. Each returns a fake token unless the
-// per-provider behaviour is flipped to "empty" (resolves to "") or "throw".
-const oauthBehaviour: Record<"hubspot" | "miro" | "canva" | "figma" | "salesforce", AuthBehaviour> =
-  {
-    hubspot: "ok",
-    miro: "ok",
-    canva: "ok",
-    figma: "ok",
-    salesforce: "ok",
-  };
-
-function resolveOauthToken(provider: keyof typeof oauthBehaviour, token: string): string {
-  if (oauthBehaviour[provider] === "throw") throw new Error("test-injected-failure");
-  if (oauthBehaviour[provider] === "empty") return "";
-  return token;
-}
-
-mock.module("../../../../src/auth/hubspot-access-token.ts", () => ({
-  getValidHubspotAccessToken: async (): Promise<string> =>
-    resolveOauthToken("hubspot", "fake-hubspot-access-token"),
-}));
-mock.module("../../../../src/auth/miro-access-token.ts", () => ({
-  getValidMiroAccessToken: async (): Promise<string> =>
-    resolveOauthToken("miro", "fake-miro-access-token"),
-}));
-mock.module("../../../../src/auth/canva-access-token.ts", () => ({
-  getValidCanvaAccessToken: async (): Promise<string> =>
-    resolveOauthToken("canva", "fake-canva-access-token"),
-}));
-mock.module("../../../../src/auth/figma-access-token.ts", () => ({
-  getValidFigmaAccessToken: async (): Promise<string> =>
-    resolveOauthToken("figma", "fake-figma-access-token"),
-}));
-/**
- * What the Salesforce spawn handed the auth resolver. `ensureSalesforceMcp` passes
- * `getValidSalesforceAuth` two capability callbacks — a token getter bound to its vault, and a
- * reader for the stored `salesforce.oauth` payload — so this mock DRIVES both, the way the real
- * resolver does, instead of ignoring them.
- *
- * `getValidSalesforceAccessToken` must be exported here as well: connector-spawns.ts imports it
- * for that token getter, and a factory that omits an imported name makes this file fail to LINK
- * when it runs on its own ("Export named ... not found"). The combined run only hid that because
- * another file had already loaded the real module.
- */
-const salesforceSeen: { tokenVaults: unknown[]; rawPayloads: (string | null)[] } = {
-  tokenVaults: [],
-  rawPayloads: [],
-};
-let salesforceInstanceUrl = "https://acme.my.salesforce.com";
-
-mock.module("../../../../src/auth/salesforce-access-token.ts", () => ({
-  getValidSalesforceAccessToken: async (vault: unknown): Promise<string> => {
-    salesforceSeen.tokenVaults.push(vault);
-    return resolveOauthToken("salesforce", "fake-salesforce-access-token");
-  },
-  getValidSalesforceAuth: async (
-    accessTokenFor: () => Promise<string>,
-    rawOAuthPayload: () => Promise<string | null>,
-  ): Promise<{ accessToken: string; instanceUrl: string }> => {
-    const accessToken = await accessTokenFor();
-    salesforceSeen.rawPayloads.push(await rawOAuthPayload());
-    if (oauthBehaviour.salesforce === "empty") return { accessToken: "", instanceUrl: "" };
-    return { accessToken, instanceUrl: salesforceInstanceUrl };
-  },
-}));
+const storedOAuth = (extra: Record<string, unknown> = {}): string =>
+  storedOAuthPayload("stored-access-token", extra);
 
 const {
   ensureAppleMcp,
@@ -340,18 +235,6 @@ afterEach(() => {
 beforeEach(() => {
   capturedClients.length = 0;
   googleTokenFailure.clear();
-  authBehaviour.slack = "ok";
-  authBehaviour.notion = "ok";
-  authBehaviour.mendeley = "ok";
-  authBehaviour.workday = "ok";
-  oauthBehaviour.hubspot = "ok";
-  oauthBehaviour.miro = "ok";
-  oauthBehaviour.canva = "ok";
-  oauthBehaviour.figma = "ok";
-  oauthBehaviour.salesforce = "ok";
-  salesforceSeen.tokenVaults.length = 0;
-  salesforceSeen.rawPayloads.length = 0;
-  salesforceInstanceUrl = "https://acme.my.salesforce.com";
   process.env.NIMBUS_TEST_LEAK_CANARY = "should-not-appear";
 });
 
@@ -978,32 +861,30 @@ describe("ensureKubernetesMcp", () => {
 
 describe("ensureSlackMcp", () => {
   test("getValidSlackAccessToken returns empty → no spawn", async () => {
-    authBehaviour.slack = "empty";
     const { ctx, calls } = makeCtx();
-    await ensureSlackMcp(ctx);
+    await ensureSlackMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
 
   test("valid token → spawn with scoped env", async () => {
     const { ctx } = makeCtx();
-    await ensureSlackMcp(ctx);
+    await ensureSlackMcp(ctx, slackToken);
     const env = capturedClients[0]?.servers["slack"]?.env;
     expect(env?.["SLACK_USER_ACCESS_TOKEN"]).toBe("fake-slack-user-token");
     expectNoProcessEnvLeak(env ?? {});
   });
 
   test("auth helper throws → no spawn (swallowed by try/catch)", async () => {
-    authBehaviour.slack = "throw";
     const { ctx, calls } = makeCtx();
-    await ensureSlackMcp(ctx);
+    await ensureSlackMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
 
   test("already running → no double-spawn", async () => {
     const { ctx } = makeCtx({ existingClient: true });
-    await ensureSlackMcp(ctx);
+    await ensureSlackMcp(ctx, slackToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1011,33 +892,31 @@ describe("ensureSlackMcp", () => {
 describe("ensureNotionMcp", () => {
   test("missing notion.oauth raw → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureNotionMcp(ctx);
+    await ensureNotionMcp(ctx, notionToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("oauth raw present, getValidNotionAccessToken succeeds → spawn", async () => {
     const { ctx, vault } = makeCtx();
     await vault.set("notion.oauth", '{"access_token":"raw"}');
-    await ensureNotionMcp(ctx);
+    await ensureNotionMcp(ctx, notionToken);
     const env = capturedClients[0]?.servers["notion"]?.env;
     expect(env?.["NOTION_ACCESS_TOKEN"]).toBe("fake-notion-access-token");
     expectNoProcessEnvLeak(env ?? {});
   });
 
   test("auth helper throws → no spawn (swallowed by try/catch)", async () => {
-    authBehaviour.notion = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("notion.oauth", '{"access_token":"raw"}');
-    await ensureNotionMcp(ctx);
+    await ensureNotionMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
 
   test("auth helper returns empty string → no spawn", async () => {
-    authBehaviour.notion = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("notion.oauth", '{"access_token":"raw"}');
-    await ensureNotionMcp(ctx);
+    await ensureNotionMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
@@ -1045,7 +924,7 @@ describe("ensureNotionMcp", () => {
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("notion.oauth", '{"access_token":"raw"}');
-    await ensureNotionMcp(ctx);
+    await ensureNotionMcp(ctx, notionToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1053,33 +932,31 @@ describe("ensureNotionMcp", () => {
 describe("ensureMendeleyMcp", () => {
   test("missing mendeley.oauth raw → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureMendeleyMcp(ctx);
+    await ensureMendeleyMcp(ctx, mendeleyToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("oauth raw present, getValidMendeleyAccessToken succeeds → spawn", async () => {
     const { ctx, vault } = makeCtx();
     await vault.set("mendeley.oauth", '{"access_token":"raw"}');
-    await ensureMendeleyMcp(ctx);
+    await ensureMendeleyMcp(ctx, mendeleyToken);
     const env = capturedClients[0]?.servers["mendeley"]?.env;
     expect(env?.["MENDELEY_ACCESS_TOKEN"]).toBe("fake-mendeley-access-token");
     expectNoProcessEnvLeak(env ?? {});
   });
 
   test("auth helper throws → no spawn (swallowed by try/catch)", async () => {
-    authBehaviour.mendeley = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("mendeley.oauth", '{"access_token":"raw"}');
-    await ensureMendeleyMcp(ctx);
+    await ensureMendeleyMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
 
   test("auth helper returns empty string → no spawn", async () => {
-    authBehaviour.mendeley = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("mendeley.oauth", '{"access_token":"raw"}');
-    await ensureMendeleyMcp(ctx);
+    await ensureMendeleyMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
@@ -1087,7 +964,7 @@ describe("ensureMendeleyMcp", () => {
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("mendeley.oauth", '{"access_token":"raw"}');
-    await ensureMendeleyMcp(ctx);
+    await ensureMendeleyMcp(ctx, mendeleyToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1448,7 +1325,7 @@ describe("ensurePhase3BundleMcp", () => {
 describe("ensureHubspotMcp (Tier-2 OAuth dedicated spawn)", () => {
   test("missing hubspot.oauth → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureHubspotMcp(ctx);
+    await ensureHubspotMcp(ctx, hubspotToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
@@ -1456,7 +1333,7 @@ describe("ensureHubspotMcp (Tier-2 OAuth dedicated spawn)", () => {
   test("oauth present + valid token → spawn hubspot with scoped env + sandbox wrap", async () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("hubspot.oauth", '{"access_token":"raw"}');
-    await ensureHubspotMcp(ctx);
+    await ensureHubspotMcp(ctx, hubspotToken);
 
     expect(calls.setLazyClient).toHaveLength(1);
     expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.hubspot);
@@ -1475,26 +1352,24 @@ describe("ensureHubspotMcp (Tier-2 OAuth dedicated spawn)", () => {
   });
 
   test("auth helper throws → no spawn (swallowed)", async () => {
-    oauthBehaviour.hubspot = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("hubspot.oauth", '{"access_token":"raw"}');
-    await ensureHubspotMcp(ctx);
+    await ensureHubspotMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
 
   test("auth helper returns empty string → no spawn", async () => {
-    oauthBehaviour.hubspot = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("hubspot.oauth", '{"access_token":"raw"}');
-    await ensureHubspotMcp(ctx);
+    await ensureHubspotMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("hubspot.oauth", '{"access_token":"raw"}');
-    await ensureHubspotMcp(ctx);
+    await ensureHubspotMcp(ctx, hubspotToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1502,14 +1377,14 @@ describe("ensureHubspotMcp (Tier-2 OAuth dedicated spawn)", () => {
 describe("ensureMiroMcp (Tier-2 OAuth dedicated spawn)", () => {
   test("missing miro.oauth → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureMiroMcp(ctx);
+    await ensureMiroMcp(ctx, miroToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("oauth present + valid token → spawn miro with scoped env", async () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("miro.oauth", '{"access_token":"raw"}');
-    await ensureMiroMcp(ctx);
+    await ensureMiroMcp(ctx, miroToken);
     expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.miro);
     const spec = capturedClients[0]?.servers["miro"];
     expect(spec?.args[4]).toBe("__nimbus-connector");
@@ -1519,25 +1394,23 @@ describe("ensureMiroMcp (Tier-2 OAuth dedicated spawn)", () => {
   });
 
   test("auth helper throws → no spawn (swallowed)", async () => {
-    oauthBehaviour.miro = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("miro.oauth", '{"access_token":"raw"}');
-    await ensureMiroMcp(ctx);
+    await ensureMiroMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("empty token → no spawn", async () => {
-    oauthBehaviour.miro = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("miro.oauth", '{"access_token":"raw"}');
-    await ensureMiroMcp(ctx);
+    await ensureMiroMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("miro.oauth", '{"access_token":"raw"}');
-    await ensureMiroMcp(ctx);
+    await ensureMiroMcp(ctx, miroToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1545,14 +1418,14 @@ describe("ensureMiroMcp (Tier-2 OAuth dedicated spawn)", () => {
 describe("ensureCanvaMcp (Tier-2 OAuth dedicated spawn)", () => {
   test("missing canva.oauth → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureCanvaMcp(ctx);
+    await ensureCanvaMcp(ctx, canvaToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("oauth present + valid token → spawn canva with scoped env", async () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("canva.oauth", '{"access_token":"raw"}');
-    await ensureCanvaMcp(ctx);
+    await ensureCanvaMcp(ctx, canvaToken);
     expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.canva);
     const spec = capturedClients[0]?.servers["canva"];
     expect(spec?.args[4]).toBe("__nimbus-connector");
@@ -1562,25 +1435,23 @@ describe("ensureCanvaMcp (Tier-2 OAuth dedicated spawn)", () => {
   });
 
   test("auth helper throws → no spawn (swallowed)", async () => {
-    oauthBehaviour.canva = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("canva.oauth", '{"access_token":"raw"}');
-    await ensureCanvaMcp(ctx);
+    await ensureCanvaMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("empty token → no spawn", async () => {
-    oauthBehaviour.canva = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("canva.oauth", '{"access_token":"raw"}');
-    await ensureCanvaMcp(ctx);
+    await ensureCanvaMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("canva.oauth", '{"access_token":"raw"}');
-    await ensureCanvaMcp(ctx);
+    await ensureCanvaMcp(ctx, canvaToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1589,14 +1460,14 @@ describe("ensureFigmaMcp (Tier-2 OAuth dedicated spawn, two-key)", () => {
   test("missing figma.oauth → no spawn", async () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("figma.team_id", "team-123");
-    await ensureFigmaMcp(ctx);
+    await ensureFigmaMcp(ctx, figmaToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("oauth present but missing figma.team_id → no spawn (two-key gate)", async () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("figma.oauth", '{"access_token":"raw"}');
-    await ensureFigmaMcp(ctx);
+    await ensureFigmaMcp(ctx, figmaToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
@@ -1604,7 +1475,7 @@ describe("ensureFigmaMcp (Tier-2 OAuth dedicated spawn, two-key)", () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("figma.oauth", '{"access_token":"raw"}');
     await vault.set("figma.team_id", "  team-123  ");
-    await ensureFigmaMcp(ctx);
+    await ensureFigmaMcp(ctx, figmaToken);
     expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.figma);
     const spec = capturedClients[0]?.servers["figma"];
     expect(spec?.args[4]).toBe("__nimbus-connector");
@@ -1615,20 +1486,18 @@ describe("ensureFigmaMcp (Tier-2 OAuth dedicated spawn, two-key)", () => {
   });
 
   test("auth helper throws → no spawn (swallowed)", async () => {
-    oauthBehaviour.figma = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("figma.oauth", '{"access_token":"raw"}');
     await vault.set("figma.team_id", "team-123");
-    await ensureFigmaMcp(ctx);
+    await ensureFigmaMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("empty token → no spawn", async () => {
-    oauthBehaviour.figma = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("figma.oauth", '{"access_token":"raw"}');
     await vault.set("figma.team_id", "team-123");
-    await ensureFigmaMcp(ctx);
+    await ensureFigmaMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
@@ -1636,7 +1505,7 @@ describe("ensureFigmaMcp (Tier-2 OAuth dedicated spawn, two-key)", () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("figma.oauth", '{"access_token":"raw"}');
     await vault.set("figma.team_id", "team-123");
-    await ensureFigmaMcp(ctx);
+    await ensureFigmaMcp(ctx, figmaToken);
     expect(capturedClients).toHaveLength(0);
   });
 });
@@ -1644,14 +1513,17 @@ describe("ensureFigmaMcp (Tier-2 OAuth dedicated spawn, two-key)", () => {
 describe("ensureSalesforceMcp (Tier-2 OAuth + per-tenant instance host)", () => {
   test("missing salesforce.oauth → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureSalesforceMcp(ctx);
+    await ensureSalesforceMcp(ctx, salesforceToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("oauth + valid auth → spawn salesforce with token + instance_url env", async () => {
     const { ctx, calls, vault } = makeCtx();
-    await vault.set("salesforce.oauth", '{"access_token":"raw","instance_url":"x"}');
-    await ensureSalesforceMcp(ctx);
+    await vault.set(
+      "salesforce.oauth",
+      storedOAuth({ instanceUrl: "https://acme.my.salesforce.com" }),
+    );
+    await ensureSalesforceMcp(ctx, salesforceToken);
     expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.salesforce);
     const spec = capturedClients[0]?.servers["salesforce"];
     expect(spec?.args[4]).toBe("__nimbus-connector");
@@ -1664,50 +1536,60 @@ describe("ensureSalesforceMcp (Tier-2 OAuth + per-tenant instance host)", () => 
   });
 
   test("auth helper throws → no spawn (swallowed)", async () => {
-    oauthBehaviour.salesforce = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("salesforce.oauth", '{"access_token":"raw"}');
-    await ensureSalesforceMcp(ctx);
+    await ensureSalesforceMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
-  test("empty access token / instance url → no spawn", async () => {
-    oauthBehaviour.salesforce = "empty";
+  test("empty access token → no spawn", async () => {
     const { ctx, calls, vault } = makeCtx();
-    await vault.set("salesforce.oauth", '{"access_token":"raw"}');
-    await ensureSalesforceMcp(ctx);
+    await vault.set(
+      "salesforce.oauth",
+      storedOAuth({ instanceUrl: "https://acme.my.salesforce.com" }),
+    );
+    await ensureSalesforceMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("salesforce.oauth", '{"access_token":"raw"}');
-    await ensureSalesforceMcp(ctx);
+    await ensureSalesforceMcp(ctx, salesforceToken);
     expect(capturedClients).toHaveLength(0);
   });
 
-  test("the resolver gets a token getter bound to this vault and the stored salesforce.oauth payload", async () => {
+  test("a stored payload without an instance URL → no spawn, though the token is good", async () => {
+    const { ctx, calls, vault } = makeCtx();
+    await vault.set("salesforce.oauth", storedOAuth());
+    await ensureSalesforceMcp(ctx, salesforceToken);
+    expect(calls.setLazyClient).toHaveLength(0);
+  });
+
+  test("the token getter is asked once, for this vault, and its token wins over the stored one", async () => {
     const { ctx, vault } = makeCtx();
-    const stored = '{"access_token":"raw","instance_url":"https://acme.my.salesforce.com"}';
-    await vault.set("salesforce.oauth", stored);
+    await vault.set(
+      "salesforce.oauth",
+      storedOAuth({ instanceUrl: "https://acme.my.salesforce.com" }),
+    );
+    const askedFor: unknown[] = [];
 
-    await ensureSalesforceMcp(ctx);
+    await ensureSalesforceMcp(ctx, async (v) => {
+      askedFor.push(v);
+      return "refreshed-access-token";
+    });
 
-    expect(salesforceSeen.tokenVaults).toHaveLength(1);
-    expect(salesforceSeen.tokenVaults[0]).toBe(vault);
-    expect(salesforceSeen.rawPayloads).toEqual([stored]);
-    // The env token is the one the getter produced, not anything read from the payload.
+    expect(askedFor).toEqual([vault]);
     expect(capturedClients[0]?.servers["salesforce"]?.env["SALESFORCE_ACCESS_TOKEN"]).toBe(
-      "fake-salesforce-access-token",
+      "refreshed-access-token",
     );
   });
 
   test("an instance URL whose host cannot be parsed spawns without widening the allowlist", async () => {
-    salesforceInstanceUrl = "not a url";
     const { ctx, vault } = makeCtx();
-    await vault.set("salesforce.oauth", '{"access_token":"raw"}');
+    await vault.set("salesforce.oauth", storedOAuth({ instanceUrl: "not a url" }));
 
-    await ensureSalesforceMcp(ctx);
+    await ensureSalesforceMcp(ctx, salesforceToken);
 
     expect(capturedClients[0]?.servers["salesforce"]?.env["SALESFORCE_INSTANCE_URL"]).toBe(
       "not a url",
@@ -1728,7 +1610,7 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
 
   test("missing workday.oauth → no spawn", async () => {
     const { ctx, calls } = makeCtx();
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, workdayToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
     expect(calls.bumpToolsEpoch).toBe(0);
@@ -1737,7 +1619,7 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
   test("oauth present + valid token → spawn workday with scoped env + tenant host in manifest", async () => {
     const { ctx, calls, vault } = makeCtx();
     await vault.set("workday.oauth", '{"access_token":"raw"}');
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, workdayToken);
 
     expect(calls.setLazyClient).toHaveLength(1);
     expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.workday);
@@ -1761,19 +1643,17 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
   });
 
   test("auth helper throws → no spawn (swallowed by try/catch)", async () => {
-    authBehaviour.workday = "throw";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("workday.oauth", '{"access_token":"raw"}');
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, failingToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
 
   test("auth helper returns empty string → no spawn", async () => {
-    authBehaviour.workday = "empty";
     const { ctx, calls, vault } = makeCtx();
     await vault.set("workday.oauth", '{"access_token":"raw"}');
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, emptyToken);
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
   });
@@ -1781,7 +1661,7 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
     await vault.set("workday.oauth", '{"access_token":"raw"}');
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, workdayToken);
     expect(capturedClients).toHaveLength(0);
   });
 
@@ -1798,7 +1678,7 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
     const { ctx, calls, vault } = makeCtx();
     await vault.set("workday.oauth", '{"access_token":"raw"}');
 
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, workdayToken);
 
     expect(calls.setLazyClient).toHaveLength(0);
     expect(capturedClients).toHaveLength(0);
@@ -1809,7 +1689,7 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
     const { ctx, vault } = makeCtx();
     await vault.set("workday.oauth", '{"access_token":"raw"}');
 
-    await ensureWorkdayMcp(ctx);
+    await ensureWorkdayMcp(ctx, workdayToken);
 
     expect(capturedClients[0]?.servers["workday"]?.env["WORKDAY_TENANT_HOST"]).toBe("not a url");
     expect(spawnedNetworkHosts("workday")).toEqual([]);
@@ -1817,20 +1697,13 @@ describe("ensureWorkdayMcp (Tier-2 OAuth + per-tenant host sandbox allowlisting)
 });
 
 /**
- * Zoom's resolver is deliberately NOT mocked in this file, so these run the REAL
- * `getValidZoomAccessToken`. That is deterministic and offline: a stored token that does not
- * expire for an hour is returned as-is, before any refresh — no token endpoint, no client id. A
- * payload the resolver cannot parse makes it throw, which is the swallowed-failure path. (The
- * resolver rejects an empty access token while parsing, so the spawn's own empty-token guard is
- * unreachable through it.)
+ * These run the REAL `getValidZoomAccessToken`, the spawner's default, except where a test passes
+ * another getter. That is deterministic and offline: a stored token that does not expire for an
+ * hour is returned as it is, before any refresh, and a payload the resolver cannot parse makes it
+ * throw.
  */
 describe("ensureZoomMcp", () => {
-  const unexpiredPayload = (): string =>
-    JSON.stringify({
-      accessToken: "zoom-access-token",
-      refreshToken: "zoom-refresh-token",
-      expiresAt: Date.now() + 3_600_000,
-    });
+  const unexpiredPayload = (): string => storedOAuth({ accessToken: "zoom-access-token" });
 
   test.each([
     ["absent", null],
@@ -1857,6 +1730,13 @@ describe("ensureZoomMcp", () => {
     expect(env?.["ZOOM_TOKEN"]).toBe("zoom-access-token");
     expectNoProcessEnvLeak(env ?? {});
     expect(spawnedNetworkHosts("zoom")).toEqual(["api.zoom.us", "zoom.us"]);
+  });
+
+  test("a getter that yields an empty token → no spawn", async () => {
+    const { ctx, calls, vault } = makeCtx();
+    await vault.set("zoom.oauth", unexpiredPayload());
+    await ensureZoomMcp(ctx, emptyToken);
+    expect(calls.setLazyClient).toHaveLength(0);
   });
 
   test("a stored payload the resolver cannot read → no spawn (swallowed, not thrown)", async () => {

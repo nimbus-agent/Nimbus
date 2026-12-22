@@ -132,7 +132,7 @@ const AGENTS_METHOD_PREFIX = "agents.";
  * `agents.standup` — excluded because it is OWNER-SCOPED BY CONSTRUCTION, which makes it the one
  * entry here whose reasoning is about what the brief IS rather than what a caller could do with
  * it. Every section is the local owner's own activity, resolved from local state — `git config
- * user.email`, the OS username, `[user] mePersonId` — and `requireStandupParams` accepts no
+ * user.email`, the OS username, `[user] me_person_id` — and `requireStandupParams` accepts no
  * person parameter at all. On the CLI and the Tauri renderer that is exactly right: the caller
  * IS the owner. Over HTTP it is meaningless in one direction and leaky in the other — a bearer
  * token cannot ask about itself, so it would receive the OWNER's day, which is `negotiate

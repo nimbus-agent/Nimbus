@@ -2,6 +2,19 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.13.0](https://github.com/nimbus-agent/Nimbus/compare/v12.12.0...v12.13.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** the GCP cost tools, with seven writes behind your approval (connectors 0.30.1) ([#2475](https://github.com/nimbus-agent/Nimbus/issues/2475)) ([6dc20de](https://github.com/nimbus-agent/Nimbus/commit/6dc20dedc834c79c83200d1b99e8d153e4c7b080))
+* **guard:** record salted fingerprints of customer data (customer-data guard, slice 1) ([#2477](https://github.com/nimbus-agent/Nimbus/issues/2477)) ([26736c3](https://github.com/nimbus-agent/Nimbus/commit/26736c37fb95d1b997c848d89b75d721a73844a2))
+
+
+### Bug Fixes
+
+* **gateway:** share consent reaches its caller; incident proposals list without storing ([#2483](https://github.com/nimbus-agent/Nimbus/issues/2483)) ([a38250a](https://github.com/nimbus-agent/Nimbus/commit/a38250a80aaccd7d06d929abf4826c308fc69f41))
+
 ## [12.12.0](https://github.com/nimbus-agent/Nimbus/compare/v12.11.0...v12.12.0) (2026-12-21)
 
 

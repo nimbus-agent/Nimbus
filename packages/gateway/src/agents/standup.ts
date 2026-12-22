@@ -51,7 +51,7 @@ export class StandupIdentityUnresolvedError extends Error {
     super(
       "ERR_STANDUP_IDENTITY_UNRESOLVED: could not resolve which indexed person you are, so no " +
         "activity can be attributed. Nimbus tried `git config user.email` against indexed " +
-        "people, then your OS username against indexed GitHub logins. Set `[user] mePersonId` " +
+        "people; it does not guess from your OS username. Set `[user] me_person_id` " +
         'in nimbus.toml (find yours with `nimbus people list`), or run `git config user.email "…"` ' +
         "with the address your commits use.",
     );
@@ -149,7 +149,7 @@ function substrateGaps(): GapNote[] {
         "was resolved and says nothing about the other.",
       remediation:
         "Check `nimbus people list` for a second record that is also you, and pin the one you " +
-        "want with `[user] mePersonId` in nimbus.toml.",
+        "want with `[user] me_person_id` in nimbus.toml.",
     },
     {
       category: "missing_relation_emit",
@@ -199,7 +199,7 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
         "below is empty because nothing can match it, not because nothing happened.",
       remediation:
         identity.source === "override"
-          ? "`[user] mePersonId` in nimbus.toml is used verbatim and is never checked against " +
+          ? "`[user] me_person_id` in nimbus.toml is used verbatim and is never checked against " +
             "the index. Confirm the id with `nimbus people list`."
           : "Check that your connectors have synced and that your account appears in " +
             "`nimbus people list`.",
@@ -214,7 +214,7 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
         "heuristic: where a colleague's GitHub login equals your OS username, this standup is " +
         "about them.",
       remediation:
-        "Set `[user] mePersonId` in nimbus.toml, or set `git config user.email` to the address " +
+        "Set `[user] me_person_id` in nimbus.toml, or set `git config user.email` to the address " +
         "your commits use.",
     });
   }
@@ -344,7 +344,7 @@ export type EmitStandupOpts = {
   readonly sessionId: string;
   /** A lookback DURATION — see `BuildStandupArgs.lookbackMs`. */
   readonly lookbackMs: number;
-  /** `[user] mePersonId`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
+  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
   readonly mePersonIdOverride?: string;
   /** Injected in tests so no `git` subprocess runs; production passes nothing. */
   readonly runGit?: GitRunner;
@@ -357,11 +357,13 @@ export type EmitStandupOpts = {
 /**
  * Resolve who the owner is, then build and emit the brief.
  *
- * Identity resolution is `resolveSelfPerson` UNCHANGED (`_lib/self-person.ts`): the
- * `[user] mePersonId` override, else `git config user.email` matched against indexed canonical
- * emails, else the OS username matched against indexed GitHub logins. Reused rather than
- * reimplemented so `nimbus standup` and `nimbus catchup` can never disagree about who "me" is —
- * the failure that would produce is two briefs about two different people with nothing saying so.
+ * Identity resolution is `resolveSelfPerson` (`_lib/self-person.ts`) with only two of its tiers:
+ * the `[user] me_person_id` override, else `git config user.email` matched against indexed
+ * canonical emails. Production passes no OS username, so the third tier (the OS username against
+ * indexed GitHub logins) never runs here: the standup ends at a refusal rather than a guess, which
+ * is what `FLEET_ELIGIBILITY["agents.standup"]` relies on. `catchup` and `negotiate` do feed that
+ * third tier, so on a machine resolved only by the OS username they can name someone the standup
+ * refuses to — never two different people, since the first two tiers are shared.
  *
  * Resolution happens BEFORE `emitBriefWithSynthesis`, so a refusal is a JSON-RPC error the CLI
  * exits on rather than a `standup.briefError` notification carrying an empty brief.

@@ -125,7 +125,6 @@ import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
 import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
 import { newCaptureId } from "../mcp-sink/capture-id.ts";
 import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
-import { proposalsWaitingToast } from "../mcp-sink/capture-toast.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { createPackLayerStore, packSkipLogLines } from "../packs/pack-layer-store.ts";
 import { ensureAnchorKeypair } from "../policy/anchor-keypair.ts";
@@ -190,6 +189,7 @@ import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
+import { captureQueueHooks } from "./assemble/approvals-changed-wiring.ts";
 import {
   appendBootMarkerOrWarn,
   assignIfPresent,
@@ -510,6 +510,7 @@ export async function assemblePlatformServices(
     isServiceConfigured,
     now: () => Date.now(),
   });
+  const queueHooks = captureQueueHooks((t, b) => void showIgnoringFailure(notifications, t, b));
   const captureGate: CaptureGateDeps = {
     db,
     store: captureStore,
@@ -518,11 +519,7 @@ export async function assemblePlatformServices(
     refusals: new CaptureRefusalCounter(),
     newId: newCaptureId,
     now: () => Date.now(),
-    // Agent door AD2: a count-only toast (a number and fixed text, never a request-derived string).
-    onActionProposed: (pending) => {
-      const t = proposalsWaitingToast(pending);
-      void showIgnoringFailure(notifications, t.title, t.body);
-    },
+    ...queueHooks.hooks,
     classifyAction: agentDoor.verdict,
     isServiceConfigured,
     listProposableActionTypes: agentDoor.acceptedTypes,
@@ -1802,6 +1799,7 @@ export async function assemblePlatformServices(
   }
 
   const ipc = createIpcServer(ipcOpts);
+  queueHooks.bindIpc(ipc);
 
   // I27 (Slice 8): the share-publish approval prompt reaches the connection that raised it (a forward:
   // `cli` connections); they answer through share.approvalRespond. UNCONDITIONAL (NOT federation-gated)
