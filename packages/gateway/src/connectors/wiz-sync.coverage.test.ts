@@ -12,7 +12,6 @@ import {
   createStubVault,
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
-import { decodeNimbusJsonCursorPayload } from "./nimbus-json-cursor.ts";
 import { createWizSyncable } from "./wiz-sync.ts";
 
 const DEFAULT_AUTH = "https://auth.app.wiz.io/oauth/token";
@@ -39,13 +38,6 @@ function ctxFor(db: Database) {
   );
 }
 
-function isPass1(cursor: string | null): boolean {
-  const p = decodeNimbusJsonCursorPayload(cursor ?? "", "nimbus-wiz1:") as
-    | { pass?: unknown }
-    | undefined;
-  return p?.pass === 1;
-}
-
 describe("endpoints", () => {
   test("with no api_url or auth_url configured, it authenticates and queries Wiz's default endpoints", async () => {
     mock.respond("POST", DEFAULT_AUTH, { access_token: "tok" });
@@ -56,9 +48,10 @@ describe("endpoints", () => {
 
     const r = await createWizSyncable(ENSURE).sync(ctxFor(db), null);
 
-    expect(mock.calls.map((c) => c.url)).toEqual([DEFAULT_AUTH, DEFAULT_API]);
+    expect(mock.calls.map((c) => c.url)).toEqual([DEFAULT_AUTH, DEFAULT_API, DEFAULT_API]);
     expect(mock.calls[1]?.headers["authorization"]).toBe("Bearer tok");
-    expect(r.itemsUpserted).toBe(1);
+    // The same answer to both walks.
+    expect(r.itemsUpserted).toBe(2);
     db.close();
   });
 
@@ -81,19 +74,18 @@ describe("endpoints", () => {
 
     await createWizSyncable(ENSURE).sync(ctx, null);
 
-    expect(mock.calls.map((c) => c.url)).toEqual([auth, api]);
+    expect(mock.calls.map((c) => c.url)).toEqual([auth, api, api]);
     db.close();
   });
 
-  test("a token response that is not JSON ends the pass before any issues query", async () => {
+  test("a token response that is not JSON fails the sync before any issues query", async () => {
     mock.respondWithText("POST", DEFAULT_AUTH, "<html>gateway timeout</html>");
     const db = createMemoryIndexDb();
 
-    const r = await createWizSyncable(ENSURE).sync(ctxFor(db), null);
+    const run = createWizSyncable(ENSURE).sync(ctxFor(db), null);
 
+    await expect(run).rejects.toThrow("wiz: the login answer could not be read");
     expect(mock.calls.map((c) => c.url)).toEqual([DEFAULT_AUTH]);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.hasMore).toBe(false);
     db.close();
   });
 });
@@ -108,16 +100,15 @@ describe("issues query", () => {
       "a body that is not JSON",
       (m: StubFetch) => m.respondWithText("POST", DEFAULT_API, "not json"),
     ],
-  ])("%s ends the cycle with nothing indexed and a pass-1 cursor", async (_label, stub) => {
+  ])("%s fails the sync", async (_label, stub) => {
     mock.respond("POST", DEFAULT_AUTH, { access_token: "tok" });
     stub(mock);
     const db = createMemoryIndexDb();
 
-    const r = await createWizSyncable(ENSURE).sync(ctxFor(db), null);
-
+    await expect(createWizSyncable(ENSURE).sync(ctxFor(db), null)).rejects.toThrow(
+      "wiz: the issues",
+    );
     expect(mock.calls.map((c) => c.url)).toEqual([DEFAULT_AUTH, DEFAULT_API]);
-    expect(r.itemsUpserted).toBe(0);
-    expect(isPass1(r.cursor)).toBe(true);
     db.close();
   });
 
@@ -132,17 +123,16 @@ describe("issues query", () => {
       },
     ],
   ])(
-    "an envelope with %s indexes nothing and asks for no further page",
+    "an envelope with %s fails the sync: it is not an empty list of issues",
     async (_label, envelope) => {
       mock.respond("POST", DEFAULT_AUTH, { access_token: "tok" });
       mock.respond("POST", DEFAULT_API, envelope);
       const db = createMemoryIndexDb();
 
-      const r = await createWizSyncable(ENSURE).sync(ctxFor(db), null);
-
+      await expect(createWizSyncable(ENSURE).sync(ctxFor(db), null)).rejects.toThrow(
+        "no list of issues",
+      );
       expect(mock.calls.filter((c) => c.url === DEFAULT_API)).toHaveLength(1);
-      expect(r.itemsUpserted).toBe(0);
-      expect(isPass1(r.cursor)).toBe(true);
       db.close();
     },
   );
