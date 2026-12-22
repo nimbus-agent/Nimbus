@@ -9,6 +9,7 @@ import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { MockVault } from "../../vault/mock.ts";
 import type { UpdatePlan } from "../auto-update-types.ts";
 import { buildMultiExtensionRegistry } from "./__fixtures__/build-test-registry.ts";
+import { installUpdateDependencies } from "./install-from-registry.ts";
 import type { InstallFromRegistryDeps } from "./install-types.ts";
 import type { VerifiedDependency } from "./registry-dependency-fetcher.ts";
 import { insertRegistry, type RegistryRow } from "./registry-store.ts";
@@ -150,5 +151,19 @@ describe("recheckApprovedPackages", () => {
     await expect(
       recheckApprovedPackages(deps(503), plan(verified(reg)), undefined),
     ).rejects.toThrow(/^download_failed: /);
+  });
+});
+
+describe("installUpdateDependencies", () => {
+  test("refuses a plan the approval did not list before it re-checks or stages any package", async () => {
+    // The dependency has no verified manifest either, so a later step would refuse differently.
+    const approved = { ...plan(undefined), addedPackages: [] };
+    await expect(
+      installUpdateDependencies(
+        deps(),
+        { id: ROOT, toVersion: "2.0.0", channel: "stable" },
+        approved,
+      ),
+    ).rejects.toThrow("but the approval listed nothing");
   });
 });
