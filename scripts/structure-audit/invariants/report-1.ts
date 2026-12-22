@@ -175,7 +175,7 @@ export function reportRulesPart1(files: readonly FileEntry[], mode: Mode): numbe
     const v = checkShareConsentBrokerConfinement(files);
     for (const e of v) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D21 createShare called outside the gate/share-rpc sites, or the share consent wiring does not use the origin-aware shareConsent broker (requestFrom / respondIf / denyFrom) — bypasses I27: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D21 createShare called outside the gate/share-rpc sites, the share consent wiring does not use the origin-aware shareConsent broker (requestFrom / respondIf / denyFrom), or the share broker is made to broadcast (setBroadcast / request / requestVerdict) — bypasses I27: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

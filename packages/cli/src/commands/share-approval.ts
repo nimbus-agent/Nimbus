@@ -35,6 +35,11 @@ function clean(s: string): string {
   return s.replaceAll(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");
 }
 
+/** A one-line field: also no newline or tab, so it cannot add or fake a line of the prompt. */
+function cleanLine(s: string): string {
+  return clean(s).replaceAll(/[\n\t]/g, " ");
+}
+
 function previewText(preview: unknown): string {
   let text: string;
   if (typeof preview === "string") text = preview;
@@ -59,6 +64,7 @@ export type RenderedShareApproval =
       readonly sessionId: string;
       readonly kind: string;
       readonly contentHash: string | null;
+      readonly destination: string | null;
     }
   | { readonly ok: false };
 
@@ -76,17 +82,17 @@ export function renderShareApproval(params: unknown): RenderedShareApproval {
   if (forward ? typeof contentHash !== "string" || contentHash === "" : sessionId === "") {
     return { ok: false };
   }
-  const sinkName = typeof sink === "string" ? clean(sink) : "unknown";
-  const categories = stringArrayOrEmpty(p["redactionSet"]).map(clean);
+  const sinkName = typeof sink === "string" ? cleanLine(sink) : "unknown";
+  const categories = stringArrayOrEmpty(p["redactionSet"]).map(cleanLine);
   const where =
     typeof destination === "string"
-      ? clean(destination)
+      ? cleanLine(destination)
       : sinkName === "file"
         ? "no file is written (the share is stored on this machine)"
         : "unknown";
   const head = forward
-    ? `Forward share ${clean(String(contentHash))} to another Nimbus?`
-    : `Share this ${clean(kind)} from session ${clean(sessionId)}?`;
+    ? `Forward share ${cleanLine(String(contentHash))} to another Nimbus?`
+    : `Share this ${cleanLine(kind)} from session ${cleanLine(sessionId)}?`;
   const text = [
     head,
     `  Destination (${sinkName}): ${where}`,
@@ -97,10 +103,11 @@ export function renderShareApproval(params: unknown): RenderedShareApproval {
   return {
     ok: true,
     text,
-    requestId: clean(requestId),
+    requestId: cleanLine(requestId),
     sessionId,
     kind,
     contentHash: forward ? String(contentHash) : null,
+    destination: typeof destination === "string" ? destination : null,
   };
 }
 
@@ -216,7 +223,9 @@ export async function runShareForwardInteractive(
 ): Promise<void> {
   const r = (await raiseAndAnswer(
     deps,
-    (req) => req.kind === "forward" && req.contentHash === contentHash,
+    // The share AND the recipient: a forward of the same share elsewhere is not this command's request.
+    (req) =>
+      req.kind === "forward" && req.contentHash === contentHash && req.destination === peerId,
     (c) => c.call("federation.shareForward", { contentHash, recipient: peerId }),
   )) as { status: string; delivered?: boolean };
   if (r.status === "rejected") {

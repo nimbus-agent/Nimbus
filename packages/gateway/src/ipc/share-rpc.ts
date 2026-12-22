@@ -168,8 +168,10 @@ function requireString(params: unknown, key: string): string {
  * drive-relative `C:x` still depends on the process's current drive or directory).
  */
 export function isAbsoluteSharePath(p: string, platform: NodeJS.Platform): boolean {
-  if (platform === "win32") return /^[A-Za-z]:[\\/]/.test(p) || /^[\\/]{2}[^\\/]/.test(p);
-  return p.startsWith("/");
+  if (platform !== "win32") return p.startsWith("/");
+  // A device (`\\.\`) or verbatim (`\\?\`) path could name a pipe or device; only `\\?\X:\` is allowed.
+  if (/^[\\/]{2}[.?][\\/]/.test(p)) return /^\\\\\?\\[A-Za-z]:\\/.test(p);
+  return /^[A-Za-z]:[\\/]/.test(p) || /^[\\/]{2}[^\\/]/.test(p);
 }
 
 /** Parse the caller's `sink` selector into a {@link ShareSink} + (for the file sink) a target path. */

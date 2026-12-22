@@ -85,11 +85,12 @@ function buildCtx(opts: { answer: boolean }): { ctx: ShareCallCtx; broker: Share
       turns: [{ role: "user" as const, text: "leak alice@corp.com please", timestamp: 1 }],
       toolCalls: [],
     }),
-    requestApproval: (sessionId, kind, sink, preview, redactionSet) =>
-      broker.request({ sessionId, kind, preview, redactionSet, sink }, 60_000),
+    requestApproval: (sessionId, kind, sink, preview, redactionSet, { destination }) =>
+      broker.request({ sessionId, kind, preview, redactionSet, sink, destination }, 60_000),
     recordAudit: (entry) => appendAuditEntry(db, entry),
     respondApproval: (requestId, approved) => broker.respond(requestId, approved),
     httpSink: { url: "" },
+    listReplayTools: async () => ({}),
   };
   return { ctx, broker };
 }

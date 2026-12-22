@@ -49,3 +49,26 @@ describe("D21 — the share consent wiring", () => {
     expect(good).toHaveLength(0);
   });
 });
+
+describe("D21 — the share broker never broadcasts (review 2026-12-22)", () => {
+  test("shareConsent.setBroadcast, .request and .requestVerdict are refused outside tests", () => {
+    for (const code of [
+      "shareConsent.setBroadcast((m, p) => ipc.broadcast(m, p));",
+      "await shareConsent.request(input, ttl);",
+      "await shareConsent.requestVerdict(input, ttl);",
+    ]) {
+      const v = checkShareConsentBrokerConfinement([
+        { relPath: "packages/gateway/src/platform/somewhere.ts", contents: code },
+      ]);
+      expect(
+        v.map((x) => x.rule),
+        code,
+      ).toEqual(["D21-share-consent-broadcast"]);
+    }
+    const ok = checkShareConsentBrokerConfinement([
+      { relPath: "packages/gateway/src/x.ts", contents: "shareConsent.requestFrom(i, t, o);" },
+      { relPath: "packages/gateway/src/x.test.ts", contents: "shareConsent.request(i, t);" },
+    ]);
+    expect(ok).toEqual([]);
+  });
+});

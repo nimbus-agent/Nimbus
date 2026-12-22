@@ -8,6 +8,7 @@ const brokers: ConsentBroker<{ readonly n: number }>[] = [];
 function broker(): ConsentBroker<{ readonly n: number }> {
   const b = new ConsentBroker<{ readonly n: number }>("x.approvalRequest");
   brokers.push(b);
+  b.setTargetedSend(() => true); // delivered; a test that watches the send sets its own
   return b;
 }
 afterEach(() => {
@@ -29,7 +30,7 @@ describe("ConsentBroker origin", () => {
     const broadcast: unknown[] = [];
     const sent: Array<{ method: string; params: unknown; origin: ConsentOrigin | undefined }> = [];
     b.setBroadcast((method, params) => broadcast.push({ method, params }));
-    b.setTargetedSend((method, params, origin) => sent.push({ method, params, origin }));
+    b.setTargetedSend((method, params, origin) => sent.push({ method, params, origin }) > 0);
     void b.requestVerdictFrom({ n: 1 }, 60_000, A);
     expect(broadcast).toEqual([]);
     expect(sent.length).toBe(1);
@@ -102,5 +103,22 @@ describe("ConsentBroker origin", () => {
     expect(b.denyFrom("b")).toBe(1);
     expect(await fromB).toBe("denied");
     expect(b.pendingIds().length).toBe(1);
+  });
+});
+
+describe("ConsentBroker origin fails closed (review 2026-12-22)", () => {
+  test("a request the targeted send could not deliver is denied at once", async () => {
+    const b = broker();
+    b.setTargetedSend(() => false);
+    expect(await b.requestVerdictFrom({ n: 1 }, 60_000, A)).toBe("denied");
+    expect(b.pendingIds()).toEqual([]);
+  });
+
+  test("with no targeted send set, an origin-aware request is denied, never broadcast", async () => {
+    const b = new ConsentBroker<{ readonly n: number }>("x.approvalRequest");
+    const broadcast: unknown[] = [];
+    b.setBroadcast((m) => broadcast.push(m));
+    expect(await b.requestVerdictFrom({ n: 1 }, 60_000, A)).toBe("denied");
+    expect(broadcast).toEqual([]);
   });
 });

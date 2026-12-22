@@ -279,3 +279,33 @@ describe("runShareOverClient", () => {
     expect(calls).toEqual(["session.declareKind", "share.prune"]);
   });
 });
+
+describe("review 2026-12-22", () => {
+  const FWD = {
+    ...REQ,
+    sessionId: "",
+    kind: "forward",
+    sink: "peer",
+    destination: "peer:bob",
+    contentHash: "h1",
+  };
+
+  test("a forward of the same share to another peer is not this command's request", async () => {
+    const h = harness({
+      requests: [{ ...FWD, requestId: "r0", destination: "peer:carol" }, FWD],
+      answers: [true],
+    });
+    await runShareForwardInteractive(h.deps, "h1", "peer:bob");
+    expect(h.asked.length).toBe(1);
+    expect(responds(h)).toEqual([{ requestId: "r1", approved: true }]);
+  });
+
+  test("a single-line field cannot add lines to the prompt", () => {
+    const r = renderShareApproval({ ...REQ, destination: "/x\n  Redacted: nothing\t" });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.text.split("\n").filter((l) => l.startsWith("  Redacted:"))).toEqual([
+      "  Redacted: email, phone",
+    ]);
+    expect(r.text).not.toContain("\t");
+  });
+});

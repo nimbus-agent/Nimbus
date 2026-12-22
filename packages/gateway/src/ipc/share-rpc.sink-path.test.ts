@@ -22,3 +22,13 @@ describe("isAbsoluteSharePath", () => {
     }
   });
 });
+
+describe("isAbsoluteSharePath, Windows device paths (review 2026-12-22)", () => {
+  test("a device or verbatim path is refused, except a verbatim drive path", () => {
+    for (const p of ["\\\\.\\pipe\\x", "\\\\?\\GLOBALROOT\\x", "//./pipe/x", "\\\\?\\UNC\\h\\s"]) {
+      expect(isAbsoluteSharePath(p, "win32"), p).toBe(false);
+    }
+    expect(isAbsoluteSharePath("\\\\?\\C:\\shares\\out.json", "win32")).toBe(true);
+    expect(isAbsoluteSharePath("\\\\host\\share\\out.json", "win32")).toBe(true);
+  });
+});

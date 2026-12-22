@@ -15,12 +15,16 @@ export interface ShareConsentIpc {
   notifyKind(kind: "cli", method: string, params: Record<string, unknown>): number;
 }
 
-/** Send each share request to its origin connection, or with no origin to `cli` connections. */
+/**
+ * Send each share request to its origin connection, or to `cli` connections when there is no origin or
+ * the origin is the desktop (`ui`), which shows no share prompt. A request delivered to no connection
+ * is denied at once by the broker.
+ */
 export function bindShareConsentSend(broker: ShareConsentBroker, ipc: ShareConsentIpc): void {
   broker.setTargetedSend((method, params, origin) => {
     const p = params as Record<string, unknown>;
-    if (origin === undefined) ipc.notifyKind("cli", method, p);
-    else ipc.notify(origin.clientId, method, p);
+    if (origin === undefined || origin.kind === "ui") return ipc.notifyKind("cli", method, p) > 0;
+    return ipc.notify(origin.clientId, method, p);
   });
 }
 

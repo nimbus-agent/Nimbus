@@ -114,3 +114,21 @@ describe("share consent wiring", () => {
     expect(ipc.sent.length).toBe(2);
   });
 });
+
+describe("share consent wiring, desktop requests (review 2026-12-22)", () => {
+  test("a request the desktop (ui) raised goes to cli connections, never back to ui", () => {
+    const { broker, ipc } = setup();
+    void shareApprovalDeps(broker, 60_000).requestApproval(
+      "s1",
+      "transcript",
+      "file",
+      PREVIEW,
+      [],
+      {
+        destination: null,
+        origin: { clientId: "D", kind: "ui" },
+      },
+    );
+    expect(ipc.sent.map((s) => s.to)).toEqual(["kind:cli"]);
+  });
+});

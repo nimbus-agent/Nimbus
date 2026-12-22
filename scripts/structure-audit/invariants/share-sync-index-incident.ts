@@ -40,10 +40,26 @@ const D21_CONSENT_WIRING: ReadonlyMap<string, readonly RegExp[]> = new Map([
   ],
 ]);
 
+// The share broker never broadcasts: its requests go only through the origin-aware targeted send, so a
+// preview never reaches another connection (an outside agent included). Its broadcast methods may not be
+// named outside tests.
+const D21_SHARE_BROADCAST_RE = /\bshareConsent\s*\.\s*(?:setBroadcast|request|requestVerdict)\s*\(/;
+
 export function checkShareConsentBrokerConfinement(files: readonly FileEntry[]): Violation[] {
   const out: Violation[] = [];
   for (const f of files) {
     if (f.relPath.endsWith(".test.ts")) continue;
+    const plain = stripComments(f.contents).split("\n");
+    for (let i = 0; i < plain.length; i++) {
+      if (D21_SHARE_BROADCAST_RE.test(plain[i] ?? "")) {
+        out.push({
+          rule: "D21-share-consent-broadcast",
+          file: f.relPath,
+          line: i + 1,
+          snippet: (f.contents.split("\n")[i] ?? "").trim(),
+        });
+      }
+    }
     // (B) the wiring must feed the origin-aware owner broker, not an arbitrary approval thunk.
     const required = D21_CONSENT_WIRING.get(f.relPath);
     if (required !== undefined) {

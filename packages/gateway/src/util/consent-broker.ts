@@ -10,12 +10,12 @@ export interface ConsentOrigin {
   readonly kind: string;
 }
 
-/** Sends a request to the connections that may answer it, chosen from its origin. */
+/** Sends a request to the connections that may answer it, chosen from its origin; false: it reached none. */
 export type ConsentTargetedSend = (
   method: string,
   params: unknown,
   origin: ConsentOrigin | undefined,
-) => void;
+) => boolean;
 
 interface Pending {
   resolve: (verdict: ApprovalVerdict) => void;
@@ -43,7 +43,7 @@ export class ConsentBroker<TInput extends object> {
     this.broadcast = fn;
   }
 
-  /** The send {@link requestVerdictFrom} uses; unset, it falls back to the broadcast. */
+  /** The send {@link requestVerdictFrom} uses; unset, its requests are denied, never broadcast. */
   setTargetedSend(fn: ConsentTargetedSend): void {
     this.targetedSend = fn;
   }
@@ -54,7 +54,10 @@ export class ConsentBroker<TInput extends object> {
 
   /** Like {@link request}, but a TTL expiry is `no_answer`, not a denial (OR-P2-NOTTY). */
   requestVerdict(input: TInput, ttlMs: number): Promise<ApprovalVerdict> {
-    return this.raise(input, ttlMs, undefined, (m, p) => this.broadcast(m, p));
+    return this.raise(input, ttlMs, undefined, (m, p) => {
+      this.broadcast(m, p);
+      return true;
+    });
   }
 
   /** Like {@link request}, from the connection `origin` (undefined: no connection raised it). */
@@ -73,16 +76,16 @@ export class ConsentBroker<TInput extends object> {
     origin: ConsentOrigin | undefined,
   ): Promise<ApprovalVerdict> {
     const send = this.targetedSend;
-    return this.raise(input, ttlMs, origin, (m, p) =>
-      send === undefined ? this.broadcast(m, p) : send(m, p, origin),
-    );
+    // Fail closed: a request nobody could see is denied at once, and never falls back to the broadcast.
+    if (send === undefined) return Promise.resolve("denied");
+    return this.raise(input, ttlMs, origin, (m, p) => send(m, p, origin));
   }
 
   private raise(
     input: TInput,
     ttlMs: number,
     origin: ConsentOrigin | undefined,
-    send: (method: string, params: unknown) => void,
+    send: (method: string, params: unknown) => boolean,
   ): Promise<ApprovalVerdict> {
     const requestId = randomUUID();
     return new Promise<ApprovalVerdict>((resolve) => {
@@ -95,7 +98,10 @@ export class ConsentBroker<TInput extends object> {
         resolve("no_answer");
       }, ttlMs);
       this.pending.set(requestId, { resolve, timer, origin });
-      send(this.requestMethod, { requestId, ...input });
+      if (send(this.requestMethod, { requestId, ...input }) === false) {
+        this.respond(requestId, false); // delivered to no one: no one can answer it
+        return;
+      }
       // The consent hop: a fixed-text OS toast whose only variable is a label derived from
       // `requestMethod`, never from `input`. A no-op until wiring sets a notifier; never throws.
       notifyApprovalPending({ source: "broker", method: this.requestMethod });
