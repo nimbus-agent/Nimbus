@@ -98,12 +98,12 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
 
   test("source: per-host reaches a child only through spawnBehindForwarder, openForwarderSession and buildForwarderArgv", async () => {
     const linux = stripComments(await read(`${SANDBOX}/linux.ts`));
-    const forwarder = stripComments(await read(`${SANDBOX}/linux-forwarder.ts`));
+    const session = stripComments(await read(`${SANDBOX}/linux-forwarder/session.ts`));
     expect(linux).toMatch(
       /mode === "per-host" && HELPER_PATH !== null\) \{\s*assertForwarderReady\(helper, probe\);\s*return spawnBehindForwarder\(/,
     );
     expect(bodyOf(linux, "spawnBehindForwarder")).toContain("openForwarderSession(");
-    expect(bodyOf(forwarder, "openForwarderSession")).toContain("buildForwarderArgv(");
+    expect(bodyOf(session, "openForwarderSession")).toContain("buildForwarderArgv(");
     // The plain-bwrap path never names the per-host mode.
     expect(bodyOf(linux, "spawnWithoutForwarder")).not.toContain("per-host");
     // A per-host buildBwrapArgv (the one that emits --share-net) is built only as the INNER flags.
@@ -121,8 +121,8 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     const argv = stripComments(await read(`${SANDBOX}/linux/bwrap-argv.ts`));
     expect([...argv.matchAll(/--share-net/g)]).toHaveLength(1);
     expect(bodyOf(argv, "buildBwrapArgv")).toContain('"--share-net"');
-    const forwarder = stripComments(await read(`${SANDBOX}/linux-forwarder.ts`));
-    const outerBuilder = bodyOf(forwarder, "buildForwarderArgv");
+    const view = stripComments(await read(`${SANDBOX}/linux-forwarder/outer-view.ts`));
+    const outerBuilder = bodyOf(view, "buildForwarderArgv");
     expect(outerBuilder).toContain('"--unshare-net"');
     expect(outerBuilder.indexOf('"--unshare-net"')).toBeLessThan(outerBuilder.indexOf("--ro-bind"));
   });
@@ -184,7 +184,7 @@ describe("I50 — on Linux a sandboxed child's only network path is the forwarde
     expect(mentions).toEqual([
       "connectors/lazy-mesh/first-party-manifests.ts",
       "extensions/manifest.ts",
-      "platform/sandbox/linux-forwarder.ts",
+      "platform/sandbox/linux-forwarder/session.ts",
       "platform/sandbox/linux.ts",
       "platform/sandbox/net-forward-host/entry-plan.ts",
       "platform/sandbox/sandbox-policy.ts",
