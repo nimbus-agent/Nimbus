@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797924148054,
+  "lastUpdate": 1797926681563,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0b6f888c6b31631e4af5b67e7645993b9c3c1d7f",
-          "message": "chore: release main (#1867)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.18.0</summary>\n\n##\n[10.18.0](https://github.com/nimbus-agent/Nimbus/compare/v10.17.0...v10.18.0)\n(2026-11-03)\n\n\n### Features\n\n* **eval:** record a golden suite from a package's own replies\n([#1866](https://github.com/nimbus-agent/Nimbus/issues/1866))\n([eb03531](https://github.com/nimbus-agent/Nimbus/commit/eb03531d4cbbe56610710949892451b16e1c0a6b))\n* **extensions:** an owner-approved network grant may be narrower than\nthe manifest (I52)\n([#1877](https://github.com/nimbus-agent/Nimbus/issues/1877))\n([518aae2](https://github.com/nimbus-agent/Nimbus/commit/518aae24bdc6020a181ecc67fdfc4b1c018def08))\n* **extensions:** observe an extension's network on Linux, and nimbus\nextension audit\n([#1872](https://github.com/nimbus-agent/Nimbus/issues/1872))\n([1e26967](https://github.com/nimbus-agent/Nimbus/commit/1e26967b4278ddd4f77ed5ee21e99b8f8d147aea))\n* **extensions:** observe an extension's network on Windows and macOS\n([#1873](https://github.com/nimbus-agent/Nimbus/issues/1873))\n([be0cc28](https://github.com/nimbus-agent/Nimbus/commit/be0cc28072e1aeac504b30fe4b79ce90e590b486))\n* **extensions:** warn when an extension's observed network goes beyond\nwhat it declared\n([#1875](https://github.com/nimbus-agent/Nimbus/issues/1875))\n([cfd928c](https://github.com/nimbus-agent/Nimbus/commit/cfd928c93374a1ad6f8aa3a378229e9ec43918bb))\n\n\n### Bug Fixes\n\n* **deps:** clear the postcss-selector-parser advisory and recheck katex\n([#1871](https://github.com/nimbus-agent/Nimbus/issues/1871))\n([8ed853b](https://github.com/nimbus-agent/Nimbus/commit/8ed853bf6f295d72b7de2cb5ce4fb46200768437))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-03T17:54:07Z",
-          "tree_id": "1d867b01034797473ca50ba6c4823446e9477cde",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0b6f888c6b31631e4af5b67e7645993b9c3c1d7f"
-        },
-        "date": 1793729367213,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.8955022499986,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.8064351499943,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 169.50739570000442,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72334c532a3f7dff2ff0104650c7445b89cf9b8d",
+          "message": "test(gateway): stop the spawn tests from faking tokens for every other test (#2493)\n\nFixes the connector sync tests that fail at random on the Linux unit shards (figma, canva, salesforce so far; miro and hubspot can fail the same way).\n\n**Cause.** `connector-spawns.test.ts` replaced nine token modules with `mock.module`. That replacement holds for every test file in the same process, and CI's Linux shards share processes. A sync test that ran after it in the same worker sent `Bearer fake-canva-access-token` where it expects its own token. Loading that file first reproduces all five failures, including Salesforce making a request when it should make none.\n\n**Fix**\n\n- The spawners take the token getter as a parameter. The Google and Microsoft ones already did, for the same reason.\n- The Slack tests store a valid OAuth payload and use the real getter, so they need no fake.\n- The two tests that replace `@mastra/mcp` now put it back.\n- A new test, `scripts/structure-audit/module-mocks.test.ts`, lists the seven gateway tests that still replace a module and fails when another one starts to.\n\nSix of the spawners (Notion, Mendeley, Zoom, HubSpot, Miro, Canva) had identical bodies, so they now share one function. `connector-spawns.ts` goes from 1,440 to 1,287 lines, with every line and branch covered. Nothing changes in what gets started, or with which variables.\n\n**Checked:** the failing file order now passes. The mesh, team vault, ChatOps and connector suites pass, and so do the 39 fast gates.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-22T07:58:55Z",
+          "tree_id": "fe8da4a49f1a86d263114e1a4db5c9ab61fad5bd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/72334c532a3f7dff2ff0104650c7445b89cf9b8d"
+        },
+        "date": 1797926676468,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 161.30342085000012,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 164.47980184999543,
             "unit": "ms"
           }
         ]
