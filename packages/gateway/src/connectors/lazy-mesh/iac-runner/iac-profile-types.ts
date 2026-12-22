@@ -39,5 +39,5 @@ export interface IacProfileRequest {
 export interface IacProfile {
   readonly manifest: ExtensionManifest;
   /** The non-credential environment of the child. */
-  readonly env: Record<string, string>;
+  readonly env: Readonly<Record<string, string>>;
 }

@@ -398,11 +398,14 @@ export class IacRunner implements IacHost {
   async stop(): Promise<void> {
     this.stopped = true;
     const live = [...this.liveChildren];
-    await stopChildren(
-      live,
-      this.deps.stopGraceMs ?? STOP_GRACE_MS,
-      this.deps.stopKillWaitMs ?? STOP_KILL_WAIT_MS,
-    );
+    // Awaited only with a child to stop: with none, the runs are released before `stop` yields.
+    if (live.length > 0) {
+      await stopChildren(
+        live,
+        this.deps.stopGraceMs ?? STOP_GRACE_MS,
+        this.deps.stopKillWaitMs ?? STOP_KILL_WAIT_MS,
+      );
+    }
     for (const run of this.runs.values()) {
       run.released = true;
       this.maybeFree(run);

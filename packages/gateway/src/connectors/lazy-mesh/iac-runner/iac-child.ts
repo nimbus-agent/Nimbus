@@ -244,7 +244,7 @@ export async function stopChildren(
     l.child.closeInput();
     l.child.kill(false);
   }
-  if (live.length > 0 && !(await wait(graceMs))) {
+  if (!(await wait(graceMs))) {
     for (const l of live) l.child.kill(true);
     await wait(killWaitMs);
   }
