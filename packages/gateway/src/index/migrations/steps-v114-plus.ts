@@ -14,6 +14,7 @@ import {
   SECURITY_FINDING_V116_SQL,
 } from "../security-finding-v116-sql.ts";
 import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session-meta-v115-sql.ts";
+import { SUPPLY_CHAIN_V122_DESCRIPTION, SUPPLY_CHAIN_V122_SQL } from "../supply-chain-v122-sql.ts";
 import { migrateIndexedV117ToV118 } from "./column-steps.ts";
 import { type IndexedSchemaStep, simpleStep } from "./step-helpers.ts";
 
@@ -28,4 +29,5 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(118, 119, GUARD_V119_DESCRIPTION, GUARD_V119_SQL),
   simpleStep(119, 120, ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL),
   simpleStep(120, 121, HONEYTOKEN_V121_DESCRIPTION, HONEYTOKEN_V121_SQL),
+  simpleStep(121, 122, SUPPLY_CHAIN_V122_DESCRIPTION, SUPPLY_CHAIN_V122_SQL),
 ];
