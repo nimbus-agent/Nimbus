@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-registry
 //
 // Every first-party connector entrypoint, as a lazy dynamic import. The imports are static enough
-// for the bundler to retain all 100 in the compiled gateway binary, and lazy enough that
+// for the bundler to retain all 101 in the compiled gateway binary, and lazy enough that
 // only the requested connector is ever evaluated.
 
 export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -20,6 +20,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   circleci: () => import("@nimbus-dev/connectors/circleci"),
   "cloud-logging": () => import("@nimbus-dev/connectors/cloud-logging"),
   cloudwatch: () => import("@nimbus-dev/connectors/cloudwatch"),
+  cloudzero: () => import("@nimbus-dev/connectors/cloudzero"),
   codemagic: () => import("@nimbus-dev/connectors/codemagic"),
   confluence: () => import("@nimbus-dev/connectors/confluence"),
   dagster: () => import("@nimbus-dev/connectors/dagster"),

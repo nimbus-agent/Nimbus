@@ -10,16 +10,11 @@
  * this stays the single source of the harness.
  */
 
-import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { materializeMigratedDb } from "../index/migrated-db-template.ts";
+import type { Database } from "bun:sqlite";
 import type { ReadOnlyHttpServerHandle } from "../ipc/http-server.ts";
 import { startReadOnlyHttpServer } from "../ipc/http-server.ts";
 import { createSeededTokenVault } from "../ipc/test-token-vault.ts";
-import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
-import { runQuietly } from "../testing/harness-teardown.ts";
+import { createHttpHarness } from "../testing/http-harness.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { IndexHit, IndexSearch } from "./brief-registry.ts";
 import { buildRegistry } from "./brief-registry.ts";
@@ -127,23 +122,8 @@ function bootBriefTestServer(opts?: BriefTestServerOptions): BriefTestServer {
   const llm = opts?.llm ?? null;
   const search = opts?.hits === undefined ? null : makeIndexSearch(opts.hits);
 
-  const tmpDir = mkdtempSync(join(tmpdir(), "nimbus-brief-e2e-"));
-  const dbPath = join(tmpDir, "nimbus.db");
-
-  // Materialize a migrated database at `dbPath` and hold no handle on it: the server opens its
-  // own readonly + writable handles, so a lingering setup connection would be a second writer.
-  // This copies a template migrated once per process rather than replaying every migration per
-  // harness — `materializeMigratedDb` closes its builder connection before copying, so the file
-  // it leaves is complete and unowned, which is exactly what the old migrate-then-close did.
-  materializeMigratedDb(dbPath);
-
-  // A separate writable handle, held only by this harness, for `save` (saveBriefReport) and for
-  // the `db` field callers use to assert on saved items — distinct from the server's own handles.
-  ensureFullSqlite();
-  const db = new Database(dbPath, { create: false, readwrite: true });
-
-  let clockMs = Date.now();
-  const nowMs = (): number => clockMs;
+  const harness = createHttpHarness("nimbus-brief-e2e-");
+  const { dbPath, db, nowMs } = harness;
 
   const vault = makeInMemoryVault(opts?.tokensJson);
   const controller = new BriefRunController({
@@ -171,16 +151,8 @@ function bootBriefTestServer(opts?: BriefTestServerOptions): BriefTestServer {
     port: handle.port,
     token: KNOWN_TOKEN,
     db,
-    advance(ms: number): void {
-      clockMs += ms;
-    },
-    stop(): void {
-      runQuietly([
-        () => handle.stop(),
-        () => db.close(),
-        () => rmSync(tmpDir, { recursive: true, force: true }),
-      ]);
-    },
+    advance: (ms: number): void => harness.advance(ms),
+    stop: (): void => harness.stop(handle),
   };
 }
 
