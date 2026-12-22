@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
+import { dbRun } from "../../db/write.ts";
 import { correlate, readDeployments, readDue } from "./deploys-and-due.ts";
 import type { Tracked } from "./tracked-items.ts";
 import type { HandoffDeployment, HandoffServiceBinding, HandoffWindow } from "./types.ts";
@@ -26,12 +27,14 @@ function db(): Database {
 
 /** A deployment row and the item it annotates. */
 function deployment(d: Database, id: string, serviceId: string, startedAtMs: number): void {
-  d.run(
+  dbRun(
+    d,
     `INSERT INTO item (id, service, type, external_id, title, url, modified_at, author_id, metadata, synced_at)
      VALUES (?, 'github_actions', 'ci_run', ?, ?, NULL, ?, NULL, NULL, ?)`,
     [id, id, `Deploy ${id}`, startedAtMs, NOW],
   );
-  d.run(
+  dbRun(
+    d,
     `INSERT INTO deployment_items
        (id, provider, nimbus_service_id, environment, sha, ref, started_at_ms, finished_at_ms,
         conclusion, workflow_url, ci_run_external_id, created_at)
@@ -140,12 +143,14 @@ describe("correlate", () => {
 
 describe("readDue", () => {
   const put = (d: Database, id: string, metadata: string | null): void => {
-    d.run(
+    dbRun(
+      d,
       `INSERT INTO item (id, service, type, external_id, title, url, modified_at, author_id, metadata, synced_at)
        VALUES (?, 'github', 'issue', ?, ?, NULL, ?, NULL, ?, ?)`,
       [id, id, id, NOW, metadata, NOW],
     );
-    d.run(
+    dbRun(
+      d,
       "INSERT INTO work_snapshot (service, relation, item_id, captured_at) VALUES ('github', 'assigned', ?, ?)",
       [id, NOW],
     );

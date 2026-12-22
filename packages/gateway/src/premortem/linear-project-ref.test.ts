@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
+import { dbRun } from "../db/write.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { resolveLinearProject } from "./linear-project-ref.ts";
 
@@ -14,7 +15,8 @@ function dbWith(projects: readonly Project[]): Database {
   const d = openMigratedMemoryDb();
   dbs.push(d);
   for (const p of projects) {
-    d.run(
+    dbRun(
+      d,
       `INSERT INTO item (id, service, type, external_id, title, url, modified_at, author_id, metadata, synced_at)
        VALUES (?, 'linear', 'project', ?, ?, ?, 0, NULL, ?, 0)`,
       [

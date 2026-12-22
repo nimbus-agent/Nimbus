@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
+import { dbRun } from "../../db/write.ts";
 import {
   HOUR,
   resolverFor,
@@ -43,8 +44,8 @@ function laneOf(d: Database) {
 describe("lane 2, change, over an index that is not complete", () => {
   test("a link to an item the index no longer holds is passed over", () => {
     const d = linkedDeployment();
-    d.run("PRAGMA foreign_keys = OFF");
-    d.run("DELETE FROM item WHERE type IN ('pr', 'ci_run')");
+    dbRun(d, "PRAGMA foreign_keys = OFF");
+    dbRun(d, "DELETE FROM item WHERE type IN ('pr', 'ci_run')");
     const r = laneOf(d);
     expect(r.lane.deployment).not.toBeNull();
     expect(r.lane.pr).toBeNull();
@@ -53,8 +54,8 @@ describe("lane 2, change, over an index that is not complete", () => {
 
   test("missing or unreadable metadata gives unknown values, never a guess", () => {
     const d = linkedDeployment();
-    d.run("UPDATE item SET metadata = '{}' WHERE type = 'ci_run'");
-    d.run("UPDATE item SET metadata = '[1,2]' WHERE type = 'pr'");
+    dbRun(d, "UPDATE item SET metadata = '{}' WHERE type = 'ci_run'");
+    dbRun(d, "UPDATE item SET metadata = '[1,2]' WHERE type = 'pr'");
     const r = laneOf(d);
     expect(r.lane.pr).toMatchObject({
       rule: "graph:deployed+merged_as",
@@ -68,12 +69,13 @@ describe("lane 2, change, over an index that is not complete", () => {
 
   test("both routes to the pull request and the CI run give the same facts", () => {
     const d = linkedDeployment();
-    d.run("UPDATE item SET title = 'Two' || char(10) || 'lines' WHERE type IN ('pr', 'ci_run')");
-    d.run(
+    dbRun(d, "UPDATE item SET title = 'Two' || char(10) || 'lines' WHERE type IN ('pr', 'ci_run')");
+    dbRun(
+      d,
       "UPDATE deployment_items SET ci_run_external_id = 'github_actions:acme/payment-service#run-7412'",
     );
     const graph = laneOf(d).lane;
-    d.run("DELETE FROM graph_relation WHERE type IN ('deployed','built_by','merged_as')");
+    dbRun(d, "DELETE FROM graph_relation WHERE type IN ('deployed','built_by','merged_as')");
     const sql = laneOf(d).lane;
     expect(graph.pr).not.toBeNull();
     expect(graph.ci).not.toBeNull();
@@ -85,8 +87,8 @@ describe("lane 2, change, over an index that is not complete", () => {
 
   test("a deployment with no recorded commit says so, whatever the forge", () => {
     const d = linkedDeployment();
-    d.run("DELETE FROM graph_relation WHERE type IN ('deployed','built_by','merged_as')");
-    d.run("UPDATE deployment_items SET sha = ''");
+    dbRun(d, "DELETE FROM graph_relation WHERE type IN ('deployed','built_by','merged_as')");
+    dbRun(d, "UPDATE deployment_items SET sha = ''");
     const r = laneOf(d);
     expect(r.lane.pr).toBeNull();
     expect(r.gaps.map((g) => g.detail)).toContain(
