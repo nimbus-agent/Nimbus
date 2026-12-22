@@ -1,7 +1,9 @@
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -16,7 +18,8 @@ import type { RunTool } from "../lib/run-git.ts";
  * which blocks a commit whose staged added lines hold customer data the guard knows. `--commit` (ruling R14,
  * a deviation from the plan's hook text) is what ends the check and spends an allowance; without it the
  * command is a dry run, so running it by hand never uses up the owner's allowance. An existing `pre-commit` is
- * kept as `pre-commit.nimbus-chained` and run after the check; `uninstall` puts it back.
+ * kept as `pre-commit.nimbus-chained` and run before the check, so what it stages is checked too; `uninstall`
+ * puts it back.
  *
  * Local only: neither command talks to the gateway.
  */
@@ -28,7 +31,7 @@ export const GUARD_HOOK_MARKER =
 /** The name an existing hook is kept under while ours is installed. */
 export const CHAINED_HOOK = "pre-commit.nimbus-chained";
 
-/** The one line a hand-managed hook (husky, a shared hooks dir) adds to run the check. */
+/** The line a hand-managed hook (husky, a shared hooks dir) ends with to run the check. */
 export const GUARD_HOOK_LINE = "nimbus guard check-staged --commit || exit 1";
 
 /**
@@ -42,10 +45,10 @@ export const GUARD_HOOK_SCRIPT = [
   '  echo "nimbus is not on PATH; install Nimbus or add it to PATH, or skip this check with git commit --no-verify" >&2',
   "  exit 1",
   "fi",
-  GUARD_HOOK_LINE,
   `if [ -x "$(dirname "$0")/${CHAINED_HOOK}" ]; then`,
-  `  exec "$(dirname "$0")/${CHAINED_HOOK}" "$@"`,
+  `  "$(dirname "$0")/${CHAINED_HOOK}" "$@" || exit $?`,
   "fi",
+  GUARD_HOOK_LINE,
   "",
 ].join("\n");
 
@@ -57,6 +60,8 @@ export interface GuardHookIo {
 export interface GuardHookDeps {
   readonly run: RunTool;
   readonly io: GuardHookIo;
+  /** Test seam: how the new hook file is made executable. */
+  readonly makeExecutable?: (path: string) => void;
 }
 
 /** One git command's trimmed stdout, or `undefined` (with its stderr printed) when it failed. */
@@ -98,7 +103,7 @@ async function hooksDirOf(deps: GuardHookDeps, repo: string): Promise<string | u
     !isInside(resolve(repo, common), dir)
   ) {
     deps.io.err(
-      `nimbus guard: core.hooksPath points outside the repository's git dir, so the hook is yours to manage there.\nadd this line to ${join(dir, "pre-commit")}: ${GUARD_HOOK_LINE}\n`,
+      `nimbus guard: core.hooksPath points outside the repository's git dir, so the hook is yours to manage there.\nadd this as the last line of ${join(dir, "pre-commit")}: ${GUARD_HOOK_LINE}\n`,
     );
     return undefined;
   }
@@ -120,15 +125,33 @@ function readHook(path: string): string | undefined {
 
 const isOurs = (path: string): boolean => readHook(path)?.includes(GUARD_HOOK_MARKER) === true;
 
-/** Creates the hook file; `false` when something is already there, which is never overwritten. */
-export function createHookFile(path: string): boolean {
+/**
+ * Creates the hook file; `false` when something is already there, which is never overwritten. A file that could
+ * not be finished is removed again.
+ */
+export function createHookFile(
+  path: string,
+  // The umask may have narrowed the mode the file is created with.
+  makeExecutable: (path: string) => void = (p) => chmodSync(p, 0o755),
+): boolean {
+  let fd: number;
   try {
-    writeFileSync(path, GUARD_HOOK_SCRIPT, { encoding: "utf8", mode: 0o755, flag: "wx" });
+    fd = openSync(path, "wx", 0o755);
   } catch (err) {
     if (errorCode(err) === "EEXIST") return false;
     throw err;
   }
-  chmodSync(path, 0o755); // the umask may have narrowed the mode option
+  try {
+    try {
+      writeFileSync(fd, GUARD_HOOK_SCRIPT, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    makeExecutable(path);
+  } catch (err) {
+    rmSync(path, { force: true });
+    throw err;
+  }
   return true;
 }
 
@@ -151,14 +174,24 @@ export async function installGuardHook(repo: string, deps: GuardHookDeps): Promi
       return 1;
     }
     renameSync(hook, chained);
-    deps.io.out(`Kept your pre-commit hook as ${chained}; it runs after the check.\n`);
   }
   mkdirSync(dir, { recursive: true });
-  if (!createHookFile(hook)) {
+  let created: boolean;
+  try {
+    created = createHookFile(hook, deps.makeExecutable);
+  } catch (err) {
+    if (current !== undefined && !existsSync(hook)) renameSync(chained, hook);
+    throw err;
+  }
+  if (!created) {
+    const kept = current === undefined ? "" : ` Your earlier hook is now ${chained}.`;
     deps.io.err(
-      `nimbus guard: ${hook} appeared while installing, or is a broken link; it was left as it is. Check it and run install again\n`,
+      `nimbus guard: ${hook} appeared while installing, or is a broken link; it was left as it is.${kept} Check it and run install again\n`,
     );
     return 1;
+  }
+  if (current !== undefined) {
+    deps.io.out(`Kept your pre-commit hook as ${chained}; it runs before the check.\n`);
   }
   deps.io.out(
     `Installed the customer-data guard's pre-commit hook in ${dir}. A commit whose staged additions hold customer data is blocked; \`nimbus guard uninstall\` removes the hook.\n`,

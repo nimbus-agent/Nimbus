@@ -76,10 +76,11 @@ function unquotePath(s: string): string | undefined {
   const bytes: number[] = [];
   const body = s.slice(1, -1);
   for (let i = 0; i < body.length; i++) {
-    const ch = body[i] ?? "";
+    const ch = String.fromCodePoint(body.codePointAt(i) ?? 0);
     if (ch === '"') return undefined;
     if (ch !== "\\") {
       bytes.push(...new TextEncoder().encode(ch));
+      i += ch.length - 1; // a character above U+FFFF is two code units
       continue;
     }
     const oct = /^[0-7]{3}/.exec(body.slice(i + 1));
@@ -203,6 +204,9 @@ function escapedBytes(ch: string): number {
 
 const serialized = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), "utf8");
 
+/** What one entry adds to a call: itself and its comma. */
+const entrySize = (l: StagedLine): number => serialized(l) + 1;
+
 /**
  * `text` cut into pieces of at most `max` serialized bytes, never inside a character; each piece after the
  * first starts `overlap` characters before the previous one ended (ruling R10).
@@ -263,14 +267,20 @@ function restart(s: ChunkState, entries: StagedLine[], sizes: number[]): void {
 const isFull = (s: ChunkState, size: number, lim: ChunkLimits): boolean =>
   s.cur.length > 0 && (s.cur.length >= lim.maxLines || s.bytes + size > lim.maxBytes);
 
+/** An entry with only the last `PIECE_OVERLAP_CHARS` characters of its text (the overlap of ruling R10). */
+const endOf = (l: StagedLine): StagedLine => ({
+  ...l,
+  text: Array.from(l.text).slice(-PIECE_OVERLAP_CHARS).join(""),
+});
+
 /**
- * Where the next chunk starts within `s.cur` when a run that alone fills a chunk is cut before `e`: its last
- * few lines (at most `RUN_OVERLAP_LINES` and `RUN_OVERLAP_BYTES`) when `e` continues it, else nothing. The tail
- * is sent again only when it and `e` fit one call.
+ * What the next chunk starts with when a run that alone fills a chunk is cut before `e`: its last few lines (at
+ * most `RUN_OVERLAP_LINES` and `RUN_OVERLAP_BYTES`, then the end of the line that did not fit) when `e`
+ * continues it, else nothing. The tail is sent again only when it and `e` fit one call.
  */
-function overlapStart(s: ChunkState, e: StagedLine, size: number, lim: ChunkLimits): number {
+function overlapTail(s: ChunkState, e: StagedLine, size: number, lim: ChunkLimits): StagedLine[] {
   const last = s.cur.at(-1);
-  if (last === undefined || !continues(last, e)) return s.cur.length;
+  if (last === undefined || !continues(last, e)) return [];
   let t = s.cur.length;
   let tailBytes = 0;
   while (
@@ -281,7 +291,14 @@ function overlapStart(s: ChunkState, e: StagedLine, size: number, lim: ChunkLimi
     t -= 1;
     tailBytes += s.sizes[t] ?? 0;
   }
-  return tailBytes + size > lim.maxBytes || s.cur.length - t + 1 > lim.maxLines ? s.cur.length : t;
+  const tail = s.cur.slice(t);
+  const tooLong = s.cur[t - 1];
+  if (tooLong !== undefined && tail.length < RUN_OVERLAP_LINES) {
+    const end = endOf(tooLong);
+    tail.unshift(end);
+    tailBytes += entrySize(end);
+  }
+  return tailBytes + size > lim.maxBytes || tail.length + 1 > lim.maxLines ? [] : tail;
 }
 
 /**
@@ -295,8 +312,8 @@ function cutChunk(s: ChunkState, e: StagedLine, size: number, lim: ChunkLimits):
     restart(s, s.cur.slice(k), s.sizes.slice(k));
     return true;
   }
-  const t = overlapStart(s, e, size, lim);
-  restart(s, s.cur.slice(t), s.sizes.slice(t));
+  const tail = overlapTail(s, e, size, lim);
+  restart(s, tail, tail.map(entrySize));
   return false;
 }
 
@@ -318,7 +335,7 @@ export function chunkAdded(
   for (const l of lines) {
     for (const text of piecesOf(l.text, Math.min(PIECE_BYTES, lim.maxBytes / 2))) {
       const e = { file: l.file, line: l.line, text };
-      const size = serialized(e) + 1;
+      const size = entrySize(e);
       let cut = isFull(s, size, lim);
       while (cut) cut = cutChunk(s, e, size, lim) && isFull(s, size, lim);
       s.cur.push(e);

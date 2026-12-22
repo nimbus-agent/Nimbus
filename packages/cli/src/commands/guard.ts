@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
@@ -337,7 +338,7 @@ function runRepoSub(
   deps: StagedCommandDeps,
   cwd: string,
 ): Promise<number> {
-  const repo = parsed.repo ?? cwd;
+  const repo = resolve(cwd, parsed.repo ?? "."); // git is run in it AND given it as `-C`
   if (parsed.sub === "install") return installGuardHook(repo, deps);
   if (parsed.sub === "uninstall") return uninstallGuardHook(repo, deps);
   if (parsed.sub === "check-staged") return runCheckStaged(repo, deps, parsed.commit);

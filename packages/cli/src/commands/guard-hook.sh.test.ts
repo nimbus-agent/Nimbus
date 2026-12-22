@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { runTool } from "../lib/run-git.ts";
@@ -98,26 +98,35 @@ describe.skipIf(SH === null)("the pre-commit hook under sh", () => {
   );
 
   test(
-    "the chained hook runs after a clean check, and not after a block",
+    "the chained hook runs first, what it stages is checked, and its failure stops the commit",
     () => {
       const hooks = join(repo, ".git", "hooks");
-      const ran = join(repo, "chained-ran");
-      writeFileSync(
-        join(hooks, "pre-commit.nimbus-chained"),
-        `#!/bin/sh\ntouch "${shPath(ran)}"\n`,
-      );
+      const chain = (...lines: string[]) =>
+        writeFileSync(
+          join(hooks, "pre-commit.nimbus-chained"),
+          ["#!/bin/sh", ...lines, ""].join("\n"),
+        );
+      chain(`echo '${EMAIL}' > made.txt`, "git add made.txt");
       chmodSync(join(hooks, "pre-commit.nimbus-chained"), 0o755);
-
-      writeFileSync(join(repo, "notes.txt"), `${EMAIL}\n`);
-      git(repo, "add", "notes.txt");
-      expect(commit("-m", "leak").code).not.toBe(0);
-      expect(existsSync(ran)).toBe(false);
 
       writeFileSync(join(repo, "notes.txt"), "fine\n");
       git(repo, "add", "notes.txt");
+      const leak = commit("-m", "leak");
+      expect(leak.code).not.toBe(0);
+      expect(leak.err).toContain("made.txt:1 email");
+
+      chain("echo 'fine too' > made.txt", "git add made.txt");
       const clean = commit("-m", "clean");
       expect(clean.code, clean.err).toBe(0);
-      expect(existsSync(ran)).toBe(true);
+      expect(git(repo, "show", "HEAD:made.txt").trim()).toBe("fine too");
+
+      writeFileSync(join(repo, "notes.txt"), `${EMAIL}\n`);
+      git(repo, "add", "notes.txt");
+      chain("echo 'lint failed' >&2", "exit 3");
+      const failed = commit("-m", "failed");
+      expect(failed.code).not.toBe(0);
+      expect(failed.err).toContain("lint failed");
+      expect(failed.err).not.toContain("notes.txt");
     },
     GIT_TIMEOUT_MS,
   );

@@ -82,6 +82,13 @@ describe("parseAddedLines", () => {
   });
 });
 
+test("a quoted path keeps a character above U+FFFF and its escapes", () => {
+  const diff = (header: string) => `diff --git a/x b/x\n+++ ${header}\n@@ -0,0 +1 @@\n+hello\n`;
+  expect(parseAddedLines(diff('"b/😀\\"é\\303\\251😀.txt"'))).toEqual([
+    { file: '😀"éé😀.txt', line: 1, text: "hello" },
+  ]);
+});
+
 describe("piecesOf and chunkAdded", () => {
   const line = (n: number, text: string, file = "f"): StagedLine => ({ file, line: n, text });
 
@@ -119,6 +126,35 @@ describe("piecesOf and chunkAdded", () => {
     expect(chunks.map((c) => c.length)).toEqual([10, 10]);
     expect(chunks[1]?.[0]?.line).toBe(3);
     expect(chunks.flat().at(-1)?.line).toBe(12);
+  });
+
+  test("a value that starts on an oversized line and wraps over a cut is whole in one chunk", () => {
+    const wide = `${"z".repeat(17_000)} alpha beta gamma delta`;
+    const lines = [
+      ...Array.from({ length: 4999 }, (_, i) => line(i + 1, "x")),
+      line(5000, wide),
+      line(5001, "epsilon zeta eta theta"),
+    ];
+    const chunks = chunkAdded(lines);
+    expect(chunks.map((c) => c.length)).toEqual([5000, 2]);
+    expect(chunks[1]?.map((l) => l.line)).toEqual([5000, 5001]);
+    expect(chunks[1]?.map((l) => l.text).join("\n")).toEndWith(
+      "alpha beta gamma delta\nepsilon zeta eta theta",
+    );
+    expect(chunks[1]?.[0]?.text).toHaveLength(PIECE_OVERLAP_CHARS);
+  });
+
+  test("the end of an oversized line is sent again before the shorter lines after it", () => {
+    const lines = [
+      ...Array.from({ length: 4997 }, (_, i) => line(i + 1, "x")),
+      line(4998, `${"z".repeat(17_000)} alpha`),
+      line(4999, "beta"),
+      line(5000, "gamma"),
+      line(5001, "delta"),
+    ];
+    const last = chunkAdded(lines).at(-1);
+    expect(last?.map((l) => l.line)).toEqual([4998, 4999, 5000, 5001]);
+    expect(last?.map((l) => l.text).join(" ")).toEndWith("z alpha beta gamma delta");
   });
 
   test("every request stays under 256 KiB as sent, long paths and escaped text included", () => {

@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { runTool } from "../lib/run-git.ts";
 import { type GuardClient, runGuard, runGuardWithClient } from "./guard.ts";
-import { CHAINED_HOOK, createHookFile, GUARD_HOOK_SCRIPT } from "./guard-hook.ts";
+import { CHAINED_HOOK, createHookFile, GUARD_HOOK_SCRIPT, installGuardHook } from "./guard-hook.ts";
 import { captureIo, git, initRepo, isolateGit } from "./testing/guard-git.test-helpers.ts";
 
 /** `nimbus guard install` / `uninstall` through `runGuard`, on throwaway repositories with real git. */
@@ -18,10 +18,10 @@ if ! command -v nimbus >/dev/null 2>&1; then
   echo "nimbus is not on PATH; install Nimbus or add it to PATH, or skip this check with git commit --no-verify" >&2
   exit 1
 fi
-nimbus guard check-staged --commit || exit 1
 if [ -x "$(dirname "$0")/pre-commit.nimbus-chained" ]; then
-  exec "$(dirname "$0")/pre-commit.nimbus-chained" "$@"
+  "$(dirname "$0")/pre-commit.nimbus-chained" "$@" || exit $?
 fi
+nimbus guard check-staged --commit || exit 1
 `;
 
 let restoreGit: () => void;
@@ -59,6 +59,42 @@ describe("nimbus guard install", () => {
     expect(createHookFile(hookPath())).toBe(false);
     expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho theirs\n");
   });
+
+  test(
+    "a hook that cannot be finished is removed, and the earlier one put back",
+    async () => {
+      mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+      writeFileSync(hookPath(), "#!/bin/sh\necho mine\n");
+      const fail = () => {
+        throw new Error("disk full");
+      };
+      const o = captureIo();
+      const deps = { run: runTool, io: o.io, makeExecutable: fail };
+      await expect(installGuardHook(repo, deps)).rejects.toThrow("disk full");
+      expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho mine\n");
+      expect(existsSync(chainedPath())).toBe(false);
+
+      rmSync(hookPath());
+      await expect(installGuardHook(repo, deps)).rejects.toThrow("disk full");
+      expect(existsSync(hookPath())).toBe(false);
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
+    "a relative --repo is read from the current directory",
+    async () => {
+      const o = captureIo();
+      await runGuard(["install", "--repo", basename(repo)], {
+        io: o.io,
+        runGit: runTool,
+        cwd: dirname(repo),
+      });
+      expect(process.exitCode ?? 0, o.err()).toBe(0);
+      expect(readFileSync(hookPath(), "utf8")).toBe(EXPECTED_HOOK);
+    },
+    GIT_TIMEOUT_MS,
+  );
 
   test("a failure other than an existing file is not hidden", () => {
     expect(() => createHookFile(join(repo, "no-such-dir", "pre-commit"))).toThrow("ENOENT");
@@ -146,7 +182,7 @@ describe("nimbus guard install", () => {
       const r = await guard("install", "--repo", repo);
       expect(r.code).toBe(1);
       expect(r.err).toContain(
-        `add this line to ${join(repo, ".husky", "pre-commit")}: nimbus guard check-staged --commit || exit 1`,
+        `add this as the last line of ${join(repo, ".husky", "pre-commit")}: nimbus guard check-staged --commit || exit 1`,
       );
       expect(existsSync(join(repo, ".husky", "pre-commit"))).toBe(false);
       expect(existsSync(hookPath())).toBe(false);

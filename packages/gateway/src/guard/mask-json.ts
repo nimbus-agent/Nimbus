@@ -1,3 +1,5 @@
+import { types } from "node:util";
+
 /**
  * The JSON side of `maskForAgent`: what is masked is what goes on the wire. `toJsonTree` turns any value into
  * the plain tree `JSON.stringify` would serialize (`toJSON` called with its key, boxed primitives unboxed, every
@@ -32,10 +34,11 @@ const BOX_VALUE_OF: readonly ((this: unknown) => unknown)[] = [
 ];
 
 /**
- * A boxed String, Number, Boolean or BigInt as its primitive; anything else as is. Each `valueOf` checks the
- * internal slot, so only a real box is unwrapped, as `JSON.stringify` does.
+ * A boxed String, Number, Boolean or BigInt as its primitive; anything else as is. `isBoxedPrimitive` and each
+ * `valueOf` check the internal slot, so only a real box is unwrapped, as `JSON.stringify` does.
  */
 function unboxed(obj: object): unknown {
+  if (!types.isBoxedPrimitive(obj)) return obj;
   for (const unwrap of BOX_VALUE_OF) {
     try {
       return unwrap.call(obj);
