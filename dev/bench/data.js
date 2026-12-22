@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797971551804,
+  "lastUpdate": 1797974263642,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "28bd0bffeef3a316bf7627714612395d2a43c362",
-          "message": "chore: release main (#1904)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.26.0</summary>\n\n##\n[10.26.0](https://github.com/nimbus-agent/Nimbus/compare/v10.25.0...v10.26.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** the model can propose email drafts and page writes, each\nbehind your approval\n([#1903](https://github.com/nimbus-agent/Nimbus/issues/1903))\n([c14431b](https://github.com/nimbus-agent/Nimbus/commit/c14431b00706b23a086f8cc6941914debc4c9d06))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T19:01:42+02:00",
-          "tree_id": "e15db747e509541658d07292359316fecb7beaa6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/28bd0bffeef3a316bf7627714612395d2a43c362"
-        },
-        "date": 1793898624004,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 195.45512800000142,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 192.15267684999418,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 226.24327604999743,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4cc9effac61cd4bf3e120bd8e13ebc63bbb57ff",
+          "message": "chore: release main (#2525)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.15.1</summary>\n\n##\n[12.15.1](https://github.com/nimbus-agent/Nimbus/compare/v12.15.0...v12.15.1)\n(2026-12-22)\n\n\n### Bug Fixes\n\n* remove leaked temp directories from gateway test suites\n([#2237](https://github.com/nimbus-agent/Nimbus/issues/2237))\n([6ae0395](https://github.com/nimbus-agent/Nimbus/commit/6ae039557091b404b4dc79e065a64dfe2dd4abb9))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-22T21:10:22Z",
+          "tree_id": "9cbdff269208b78fc14757faf9b624cb42881ce5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e4cc9effac61cd4bf3e120bd8e13ebc63bbb57ff"
+        },
+        "date": 1797974258668,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.6784378000022,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.9661610499981,
             "unit": "ms"
           }
         ]
