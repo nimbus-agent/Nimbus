@@ -1192,7 +1192,7 @@
       "kind": "metadata-key",
       "value": "environments",
       "file": "packages/gateway/src/ipc/flags-rpc.ts",
-      "line": 116
+      "line": 96
     },
     {
       "table": "item",
@@ -1205,15 +1205,15 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "repoRoot",
-      "file": "packages/gateway/src/ipc/security-rpc.ts",
-      "line": 155
+      "file": "packages/gateway/src/ipc/security-rpc/scan.ts",
+      "line": 127
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "file",
-      "file": "packages/gateway/src/ipc/security-rpc.ts",
-      "line": 157
+      "file": "packages/gateway/src/ipc/security-rpc/scan.ts",
+      "line": 129
     },
     {
       "table": "item",

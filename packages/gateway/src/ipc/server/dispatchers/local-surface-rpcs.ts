@@ -1,8 +1,5 @@
 import pino from "pino";
 import { asRecord } from "../../../connectors/unknown-record.ts";
-import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../../engine/types.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../../index/local-index.ts";
 import { processListeners } from "../../../locality/listener-registry.ts";
 import { activePackSuggestedConnectors } from "../../../packs/pack-install.ts";
@@ -25,6 +22,7 @@ import { dispatchProfileRpc, ProfileRpcError } from "../../profile-rpc.ts";
 import { secretResult } from "../../proof/secret-result.ts";
 import { dispatchTourRpc, TourRpcError } from "../../tour-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
+import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
 export async function tryDispatchIndexDemoSymbolRpc(
@@ -294,23 +292,11 @@ export async function tryDispatchDataRpc(
   if (!method.startsWith("data.")) return phase4RpcSkipped;
   try {
     const rpcPlatform = dataRpcPlatform(process.platform);
-    const stubDispatcher: ConnectorDispatcher = {
-      dispatch(): Promise<unknown> {
-        return Promise.reject(new Error("IPC-native gate does not dispatch to MCP"));
-      },
-    };
-    // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
+    const index = ctx.options.localIndex;
     const toolExecutor =
-      ctx.options.localIndex === undefined
+      index === undefined
         ? undefined
-        : new ToolExecutor(
-            bindConsentChannel(ctx.consentImpl, clientId),
-            ctx.options.localIndex,
-            stubDispatcher,
-            undefined,
-            NULL_EGRESS_SINK,
-            ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
-          );
+        : buildGateOnlyExecutor(ctx, index, clientId, "IPC-native gate does not dispatch to MCP");
     const out = await dispatchDataRpc(method, params, {
       index: ctx.options.localIndex,
       vault: ctx.options.vault,

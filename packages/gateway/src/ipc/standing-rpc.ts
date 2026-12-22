@@ -23,106 +23,44 @@ import { guardRequiresPresence, guardRuleLines } from "../automation/workflow-gu
 import { readImportSource } from "../automation/workflow-import-store.ts";
 import { parseWorkflowSteps, workflowStepsSha256 } from "../automation/workflow-steps.ts";
 import type { OwnerApproval } from "../engine/owner-only-approval.ts";
-import type { PlannedAction } from "../engine/types.ts";
 import { STANDING_APPROVALS_DISABLED_MESSAGE } from "../standing/standing-rule-capability.ts";
 import { deriveRule, GUARD_ABSENCE_REASON } from "../standing/standing-rule-derive.ts";
 import {
-  getRule,
   insertRule,
-  listFires,
   listRules,
   pauseRule,
   resumeRule,
   revokeRule,
-  ruleState,
 } from "../standing/standing-rule-store.ts";
 import {
   type RuleTextInput,
   renderRuleText,
   StandingRuleError,
-  windowLabel,
 } from "../standing/standing-rule-text.ts";
 import type { StandingRule } from "../standing/standing-rule-types.ts";
 import {
   dismissSuggestion,
-  getSuggestion,
   listSuggestions,
   markAccepted,
   markStale,
-  type StandingSuggestion,
 } from "../standing/standing-suggestion-store.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
-import type { ClientKind } from "./server/client-kind.ts";
-import { RpcMethodError } from "./server/rpc-error.ts";
+import type { RpcMethodError } from "./server/rpc-error.ts";
+import {
+  ERR,
+  idOf,
+  recordOf,
+  requireRule,
+  requireSuggestion,
+  type StandingRpcCtx,
+  suggestionIdOf,
+} from "./standing-rpc/context.ts";
+import { currentWorkflowOf, firesOf, suggestionView, viewOf } from "./standing-rpc/views.ts";
+
+export type { StandingRpcCtx } from "./standing-rpc/context.ts";
 
 export type { OwnerApproval };
-
-export interface StandingRpcCtx {
-  readonly db: Database;
-  /** The connection's declared kind (`ctx.getClientKind(clientId)`), never a param. */
-  readonly callerKind: ClientKind;
-  /** The live org policy verdict (absent accessor = off, fail closed). */
-  readonly policyAllows: () => boolean;
-  /** Asks the LOCAL owner (no delegation); human answers only. */
-  readonly askOwner: (action: PlannedAction) => Promise<OwnerApproval>;
-  /** Writes an audit row for a narrowing (pause / revoke). */
-  readonly recordNarrowing: (actionType: string, actionJson: string) => void;
-  /** Whether an action type is in the executor's frozen HITL set (the eligibility check reads it). */
-  readonly frozenHitl: (actionType: string) => boolean;
-  readonly now?: () => number;
-}
-
-const ERR = (code: string, message: string): RpcMethodError =>
-  new RpcMethodError(-32001, message, { code });
-
-function recordOf(params: unknown): Record<string, unknown> {
-  return typeof params === "object" && params !== null && !Array.isArray(params)
-    ? (params as Record<string, unknown>)
-    : {};
-}
-
-function idOf(params: unknown): string {
-  const id = recordOf(params)["id"];
-  if (typeof id !== "string" || !/^sr_[0-9a-f]{16}$/.test(id)) {
-    throw ERR("ERR_STANDING_BAD_ID", "id must be a rule id such as sr_0123456789abcdef");
-  }
-  return id;
-}
-
-/** What `list` and `show` return for one rule: the stored row plus its current state. */
-function viewOf(db: Database, rule: StandingRule, now: number): Record<string, unknown> {
-  const wf = db.query("SELECT name FROM workflow WHERE id = ?").get(rule.workflowId) as
-    | { name: string }
-    | null
-    | undefined;
-  return {
-    id: rule.id,
-    state: ruleState(rule, now),
-    workflowId: rule.workflowId,
-    workflowName: wf?.name ?? null,
-    workflowSha256: rule.workflowSha256,
-    stepIndex: rule.stepIndex,
-    actionType: rule.actionType,
-    toolId: rule.toolId,
-    scope: rule.scope,
-    window: rule.window === undefined ? null : { ...rule.window, label: windowLabel(rule.window) },
-    createdAt: rule.createdAt,
-    expiresAt: rule.expiresAt,
-    maxActions: rule.maxActions,
-    actionsUsed: rule.actionsUsed,
-    lastFiredAt: rule.lastFiredAt ?? null,
-    pausedAt: rule.pausedAt ?? null,
-    revokedAt: rule.revokedAt ?? null,
-    approvalAuditId: rule.approvalAuditId,
-  };
-}
-
-function requireRule(db: Database, id: string): StandingRule {
-  const rule = getRule(db, id);
-  if (rule === undefined) throw ERR("ERR_STANDING_NOT_FOUND", "no such rule");
-  return rule;
-}
 
 /** `create` and `resume` widen: local CLI only, and only while org policy allows. */
 function requireWidening(ctx: StandingRpcCtx): void {
@@ -284,59 +222,6 @@ function commitFromSuggestion(
   return out;
 }
 
-function suggestionIdOf(raw: unknown): string {
-  if (typeof raw !== "string" || !/^ss_[0-9a-f]{16}$/.test(raw)) {
-    throw ERR("ERR_STANDING_BAD_ID", "id must be a suggestion id such as ss_0123456789abcdef");
-  }
-  return raw;
-}
-
-type CurrentWorkflow = {
-  readonly name: string;
-  readonly steps: ReturnType<typeof parseWorkflowSteps>;
-  readonly sha: string;
-};
-
-/** The stored workflow a suggestion names, as it is now; `undefined` when it is gone or does not parse. */
-function currentWorkflowOf(db: Database, workflowId: string): CurrentWorkflow | undefined {
-  const row = db.query("SELECT name, steps_json FROM workflow WHERE id = ?").get(workflowId) as {
-    name: string;
-    steps_json: string;
-  } | null;
-  if (row === null) return undefined;
-  try {
-    const steps = parseWorkflowSteps(row.steps_json);
-    return { name: row.name, steps, sha: workflowStepsSha256(steps) };
-  } catch {
-    return undefined;
-  }
-}
-
-/** One open suggestion for the owner; `undefined` when its workflow changed or is gone (it is stale). */
-function suggestionView(db: Database, s: StandingSuggestion): Record<string, unknown> | undefined {
-  const wf = currentWorkflowOf(db, s.workflowId);
-  if (wf === undefined || !sha256HexEqualConstantTime(wf.sha, s.workflowSha256)) return undefined;
-  const step = wf.steps[s.stepIndex];
-  return {
-    id: s.id,
-    workflowId: s.workflowId,
-    workflowName: wf.name,
-    workflowSha256: s.workflowSha256,
-    stepIndex: s.stepIndex,
-    stepLabel: step?.label ?? `step-${String(s.stepIndex + 1)}`,
-    toolId: step?.kind === "write" ? step.tool : null,
-    streak: s.streak,
-    createdAt: s.createdAt,
-    status: s.status,
-  };
-}
-
-function requireSuggestion(db: Database, id: string): StandingSuggestion {
-  const s = getSuggestion(db, id);
-  if (s === undefined) throw ERR("ERR_STANDING_NOT_FOUND", "no such suggestion");
-  return s;
-}
-
 /** `create { fromSuggestion }`: the suggestion names the workflow and step; the rest is `createFromRequest`. */
 async function createFromSuggestion(
   ctx: StandingRpcCtx,
@@ -368,15 +253,6 @@ async function createFromSuggestion(
     },
     { id: s.id, streak: s.streak },
   );
-}
-
-function dismissOne(ctx: StandingRpcCtx, params: unknown): Record<string, unknown> {
-  const s = requireSuggestion(ctx.db, suggestionIdOf(recordOf(params)["id"]));
-  const changed = dismissSuggestion(ctx.db, s.id, (ctx.now ?? Date.now)());
-  if (changed) {
-    ctx.recordNarrowing("standing.suggestion.dismiss", JSON.stringify({ suggestionId: s.id }));
-  }
-  return { id: s.id, changed };
 }
 
 /**
@@ -449,6 +325,15 @@ async function resumeOne(ctx: StandingRpcCtx, params: unknown): Promise<Record<s
   return viewOf(ctx.db, requireRule(ctx.db, rule.id), now);
 }
 
+function dismissOne(ctx: StandingRpcCtx, params: unknown): Record<string, unknown> {
+  const s = requireSuggestion(ctx.db, suggestionIdOf(recordOf(params)["id"]));
+  const changed = dismissSuggestion(ctx.db, s.id, (ctx.now ?? Date.now)());
+  if (changed) {
+    ctx.recordNarrowing("standing.suggestion.dismiss", JSON.stringify({ suggestionId: s.id }));
+  }
+  return { id: s.id, changed };
+}
+
 function narrow(
   ctx: StandingRpcCtx,
   params: unknown,
@@ -462,41 +347,6 @@ function narrow(
     ctx.recordNarrowing(`standing.rule.${verb}`, JSON.stringify({ ruleId: rule.id }));
   }
   return { ...viewOf(ctx.db, requireRule(ctx.db, rule.id), now), changed };
-}
-
-type AuditRef = { id: number; timestamp: number; rowHash: string };
-
-/** The standing-approved audit rows, by the fire id their `action_json` names (truncation-safe). */
-function auditRowsByFire(db: Database): Map<string, AuditRef> {
-  const rows = db
-    .query(
-      "SELECT id, timestamp, row_hash AS rowHash, action_json AS actionJson FROM audit_log WHERE hitl_status = 'standing_approved'",
-    )
-    .all() as Array<AuditRef & { actionJson: string }>;
-  const out = new Map<string, AuditRef>();
-  for (const r of rows) {
-    const m = /"fireId":"(sf_[0-9a-f]{16})"/.exec(r.actionJson);
-    if (m?.[1] !== undefined)
-      out.set(m[1], { id: r.id, timestamp: r.timestamp, rowHash: r.rowHash });
-  }
-  return out;
-}
-
-function firesOf(ctx: StandingRpcCtx, params: unknown): Record<string, unknown> {
-  const raw = recordOf(params)["id"];
-  const ruleId = raw === undefined ? undefined : idOf(params);
-  if (ruleId !== undefined) requireRule(ctx.db, ruleId);
-  const audits = auditRowsByFire(ctx.db);
-  return {
-    fires: listFires(ctx.db, ruleId).map((f) => {
-      const a = audits.get(f.fireId);
-      return {
-        ...f,
-        // A fire with no audit row is shown as such, never silently dropped.
-        audit: a ?? null,
-      };
-    }),
-  };
 }
 
 export async function dispatchStandingRpc(

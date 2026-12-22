@@ -1,13 +1,12 @@
 import { asRecord } from "../../connectors/unknown-record.ts";
-import { NULL_EGRESS_SINK } from "../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../engine/types.ts";
+import type { ToolExecutor } from "../../engine/executor.ts";
 import { validateVaultKeyOrThrow } from "../../vault/key-format.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "../../vault/unreadable-ledger.ts";
 import { unreadableItemMessage } from "../../vault/vault-recovery-messages.ts";
 import { secretResult } from "../proof/secret-result.ts";
 import type { ServerCtx } from "./context.ts";
+import { buildGateOnlyExecutor } from "./gate-only-executor.ts";
 import { RpcMethodError } from "./rpc-error.ts";
 
 function assertWellFormedVaultKey(key: string): void {
@@ -107,23 +106,11 @@ export async function rpcVaultOrMethodNotFound(
   params: unknown,
   clientId: string,
 ): Promise<unknown> {
-  const stubDispatcher: ConnectorDispatcher = {
-    dispatch(): Promise<unknown> {
-      return Promise.reject(new Error("IPC-native gate does not dispatch to MCP"));
-    },
-  };
-  // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
+  const index = ctx.options.localIndex;
   const toolExecutor =
-    ctx.options.localIndex === undefined
+    index === undefined
       ? undefined
-      : new ToolExecutor(
-          bindConsentChannel(ctx.consentImpl, clientId),
-          ctx.options.localIndex,
-          stubDispatcher,
-          undefined,
-          NULL_EGRESS_SINK,
-          ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
-        );
+      : buildGateOnlyExecutor(ctx, index, clientId, "IPC-native gate does not dispatch to MCP");
   const vaultOutcome = await dispatchVaultGated(
     ctx.options.vault,
     toolExecutor,

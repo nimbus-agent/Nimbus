@@ -122,8 +122,12 @@ describe("one scan at a time", () => {
   test("the limit is per index: a scan of another index is not refused", async () => {
     const a = await dispatchSecurityRpc("security.scan", {}, { db: openSeededInMemoryDb(32) });
     const b = await dispatchSecurityRpc("security.scan", {}, { db: openSeededInMemoryDb(32) });
-    await awaitSecurityScanJob((a as { value: { jobId: string } }).value.jobId);
-    await awaitSecurityScanJob((b as { value: { jobId: string } }).value.jobId);
+    const first = (a as { value: { jobId: string } }).value.jobId;
+    const second = (b as { value: { jobId: string } }).value.jobId;
+    expect(b).toMatchObject({ kind: "hit" });
+    expect(second).not.toBe(first);
+    await awaitSecurityScanJob(first);
+    await awaitSecurityScanJob(second);
   });
 });
 

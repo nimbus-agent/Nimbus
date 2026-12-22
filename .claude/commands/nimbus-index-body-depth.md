@@ -182,7 +182,7 @@ one.
 
 **Two eligibility reasons, reported separately.** A row is recoverable when `body_complete = 0`
 **OR** its service's `metadata.meta_v` is below the version that service must carry —
-`REBODY_META_TARGETS` (a type-scoped list) in `ipc/index-rebody-rpc.ts`. Service-wide today:
+`REBODY_META_TARGETS` (a type-scoped list) in `ipc/index-rebody-rpc/eligibility.ts`. Service-wide today:
 `jira` and `linear` at `TICKET_META_VERSION` (`connectors/ticket-depth.ts`) and `pagerduty` at
 `PAGERDUTY_INCIDENT_META_VERSION`; type-scoped: `pr` on `github`/`bitbucket`/`gitlab` at
 `PR_META_VERSION` (`connectors/pr-meta.ts`) and `git_commit` on `filesystem` at

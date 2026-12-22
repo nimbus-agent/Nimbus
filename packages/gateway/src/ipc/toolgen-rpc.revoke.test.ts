@@ -40,7 +40,7 @@ describe("toolgen RPC", () => {
 
   // This is the defect Task 5 exists to close. `toolgen.revoke` used to drop only the live child
   // and the on-disk script -- the Vault binding outlived both, keyed to a toolId nothing would
-  // ever call again. Reverting the `revokeCredentialsForTool` call in `toolgen-rpc.ts`'s handler
+  // ever call again. Reverting the `revokeCredentialsForTool` call in `toolgen-rpc/withdraw.ts`
   // reproduces the failure this test proves is fixed.
   test("toolgen.revoke deletes the Vault credential, not just the child and the script", async () => {
     const ctx = makeCtx();

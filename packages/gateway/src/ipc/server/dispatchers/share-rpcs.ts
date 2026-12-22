@@ -1,6 +1,3 @@
-import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../../engine/types.ts";
 import { buildStatus } from "../../admin-status-rpc.ts";
 import { dispatchClipRpc } from "../../clip-rpc.ts";
 import { CONSENT_TIMED_OUT_MESSAGE } from "../../consent.ts";
@@ -15,6 +12,7 @@ import { dispatchOwnershipRpc } from "../../ownership-rpc.ts";
 import { dispatchPremortemRpc, PremortemRpcError } from "../../premortem-rpc.ts";
 import { dispatchShareRpc, ShareRpcError } from "../../share-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
+import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
 export async function tryDispatchShareRpc(
@@ -183,19 +181,11 @@ function makePruneApproval(
   return async (beforeTs) => {
     const index = ctx.options.localIndex;
     if (index === undefined) return false;
-    const stubDispatcher: ConnectorDispatcher = {
-      dispatch(): Promise<unknown> {
-        return Promise.reject(new Error("egress prune gate does not dispatch to MCP"));
-      },
-    };
-    // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
-    const executor = new ToolExecutor(
-      bindConsentChannel(ctx.consentImpl, clientId),
+    const executor = buildGateOnlyExecutor(
+      ctx,
       index,
-      stubDispatcher,
-      undefined,
-      NULL_EGRESS_SINK,
-      ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
+      clientId,
+      "egress prune gate does not dispatch to MCP",
     );
     const gate = await executor.gate({ type: "egress.prune", payload: { beforeTs } });
     if (gate === "proceed") return true;
