@@ -15,7 +15,7 @@ function toDurations(rows: readonly PrDurationRow[]): number[] {
  * The service vocabulary this whole module compares against.
  *
  * `services` come from `epic-services.ts`, which reads the PR GRAPH ENTITY's
- * `metadata.repo` — and `graph-populator.ts` fills that from the item's
+ * `metadata.repo` — and `graph-populator/entities.ts` fills that from the item's
  * `repo ?? project` (`repoPathFromMetadata`). So the population every query
  * here selects must be derived the same way. Every current PR writer emits the
  * canonical `metadata.repo` (GitLab merge-request items too since index lane A1, which

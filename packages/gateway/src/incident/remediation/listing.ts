@@ -1,6 +1,6 @@
 /**
- * Listing a record's proposals: finding the record, and storing what derives from it. Inert over the
- * index: the row table stays with `../remediation.ts`, which hands in how to derive and how to show one.
+ * Listing a record's proposals: finding the record, and storing what derives from it. The write rows
+ * stay with `../remediation.ts`, which hands in how to derive a proposal and how to show one.
  */
 import type { Database } from "bun:sqlite";
 import { resolveIncidentRef } from "../incident-id.ts";

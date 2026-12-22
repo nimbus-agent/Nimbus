@@ -62,7 +62,7 @@ export function makeConfigServiceIdResolver(
  * one of THAT epic's own services, during THAT epic's own window
  * (`createdAtMs` .. `resolvedAtMs`). `measured` — how many cohort members
  * were ACTUALLY queried (a resolvable service AND a usable window). Reuses
- * the `correlates_with` edge `graph/graph-populator.ts`'s
+ * the `correlates_with` edge `graph/graph-populator/incident-sync.ts`'s
  * `syncTimelineEventGraph` already writes (deployment --correlates_with-->
  * incident, keyed on `metadata.affectedService`) — no second correlation
  * rule.
