@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-22: infrastructure runs can get their AWS credential from HashiCorp Vault (Phase 12 Wave 5, just-in-time credentials, slice 2, the last; I68 and D54 widened; no schema change, no HITL type, no IPC method, no Tauri allowlist change).**
+  What changed: with `[iac] aws_vault_path` and `vault_addr` in `nimbus.toml`, each Terraform and CloudFormation child gets a fresh AWS credential from HashiCorp Vault's AWS secrets engine, and no AWS key needs to be stored in Nimbus. A credential made for one run (an `iam_user` role) is revoked as soon as that run is over; one that could not be revoked stays on record, is tried again, also after a restart, and is counted in the next approval.
+  Stated bounds: a credential the gateway never learned of lives until HashiCorp Vault ends its lease (32 days by default: set a short one); HashiCorp Vault's STS role types cannot be revoked; AWS infrastructure runs only.
+  Who must act: nobody. To use it, see the setup steps in the [cli-reference](./cli-reference.md), the token's policy included.
 - **2026-12-22: infrastructure runs can use a temporary AWS credential (Phase 12 Wave 5, just-in-time credentials, slice 1; invariant I68, static D54; new `credential` egress class; no schema change, no HITL type, no IPC method, no Tauri allowlist change).**
   What changed: with `[iac] aws_role_arn` in `nimbus.toml`, each Terraform and CloudFormation child gets its own AWS STS session from that role instead of the stored AWS key. The session lasts as long as the run may take, one hour at most. The approval names the role, the request is in the egress ledger before it is made, and every failure refuses the run: nothing falls back to the stored key.
   Also: a CloudFormation call whose sandbox profile cannot be built no longer leaves its scratch folder behind.

@@ -2,14 +2,12 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { read } from "../../test/helpers/security-invariants.ts";
-import type { IacAwsRole } from "../config/iac-aws-role.ts";
+import type { IacAwsSource } from "../config/iac-aws-source.ts";
 import { writeConnectorSecret } from "../connectors/connector-vault.ts";
 import { IAC_TOOL_TIMEOUTS_MS } from "../connectors/connector-writes/iac-limits.ts";
-import {
-  type IacAwsJit,
-  sessionSecondsFor,
-  stsHostFor,
-} from "../connectors/lazy-mesh/iac-runner/iac-jit-aws.ts";
+import type { IacAwsJit } from "../connectors/lazy-mesh/iac-runner/iac-aws-credentials.ts";
+import { stsHostFor } from "../connectors/lazy-mesh/iac-runner/iac-jit-aws.ts";
+import { sessionSecondsFor } from "../connectors/lazy-mesh/iac-runner/iac-jit-session.ts";
 import {
   IAC_RUNNER_REFUSALS,
   IAC_TOOL_PROFILE,
@@ -84,13 +82,13 @@ function answer(n: number, over: Record<string, unknown> = {}): SpawnCaptureResu
 
 function make(
   opts: {
-    role?: IacAwsRole;
+    source?: IacAwsSource;
     reply?: (n: number) => SpawnCaptureResult;
     over?: Partial<IacRunnerDeps>;
   } = {},
 ) {
   const awsJit: IacAwsJit = {
-    role: opts.role ?? { kind: "role", arn: ROLE },
+    source: opts.source ?? { kind: "role", arn: ROLE },
     db,
     now: () => NOW,
     run: async (argv: readonly string[], o: SpawnCaptureOptions = {}) => {
@@ -203,8 +201,8 @@ describe("I68 - an infrastructure child gets a temporary AWS credential, never t
   });
 
   test("an invalid role refuses before the owner is asked, and in the call itself", async () => {
-    const { r, children } = make({ role: { kind: "invalid" } });
-    const reason: string = IAC_RUNNER_REFUSALS.jitInvalidRole;
+    const { r, children } = make({ source: { kind: "invalid" } });
+    const reason: string = IAC_RUNNER_REFUSALS.jitInvalidSource;
     const refused = { ok: false as const, reason };
     expect(await r.preflight("iac_terraform_apply", T.PLAN_INPUT)).toEqual(refused);
     expect(await r.preflight("iac_cloudformation_deploy", {})).toEqual(refused);
@@ -217,7 +215,7 @@ describe("I68 - an infrastructure child gets a temporary AWS credential, never t
 
   test("no region, a region of another partition, or no aws command refuses in the preflight", async () => {
     const reason = async (over: Partial<IacRunnerDeps> = {}, arn = ROLE) => {
-      const out = await make({ role: { kind: "role", arn }, over }).r.preflight(
+      const out = await make({ source: { kind: "role", arn }, over }).r.preflight(
         "iac_terraform_apply",
         T.PLAN_INPUT,
       );
@@ -306,7 +304,7 @@ describe("I68 - an infrastructure child gets a temporary AWS credential, never t
   });
 
   test("without a role the stored credential is used and AWS is asked nothing", async () => {
-    const { r, children } = make({ role: { kind: "off" } });
+    const { r, children } = make({ source: { kind: "off" } });
     await r.execute("iac_cloudformation_stack_get", cfnRead);
     expect(children[0]?.spec.env["AWS_ACCESS_KEY_ID"]).toBe(STORED[0]);
     expect(asked).toEqual([]);
@@ -318,7 +316,7 @@ describe("I68 - an infrastructure child gets a temporary AWS credential, never t
     for (const [tool, kind] of Object.entries(IAC_TOOL_PROFILE)) {
       if (kind === "show") continue;
       const budget = IAC_TOOL_TIMEOUTS_MS[tool] ?? 0;
-      const seconds = sessionSecondsFor(tool, budget);
+      const seconds = sessionSecondsFor({ toolId: tool, budgetMs: budget });
       expect(seconds * 1000).toBeGreaterThan(budget + 60_000);
       expect(seconds).toBeLessThanOrEqual(3600);
     }

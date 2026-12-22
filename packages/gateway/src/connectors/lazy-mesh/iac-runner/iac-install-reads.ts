@@ -7,7 +7,7 @@ import { dirname, win32 } from "node:path";
 import { isSameOrInside, pathApiFor, pathsOverlap } from "../../../util/path-overlap.ts";
 
 /** The CLIs an iac or kube child runs. */
-export type IacBinary = "terraform" | "aws" | "kubectl";
+export type IacBinary = "terraform" | "aws" | "kubectl" | "vault";
 
 /** Where `name` really is on this machine's `PATH`; `undefined` when it is not installed. */
 export function findIacBinary(name: IacBinary): string | undefined {

@@ -187,7 +187,7 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     const v = checkIacAwsCredentialConfinement(files);
     for (const e of v) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D54 an iac child's AWS credential read or minted outside connectors/lazy-mesh/iac-runner/iac-jit-aws.ts (rule ${e.rule}); I68 regression: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D54 an iac child's AWS credential or the HashiCorp Vault token read, or a credential request ledgered, outside connectors/lazy-mesh/iac-runner/iac-jit-{aws,vault}.ts (rule ${e.rule}); I68 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

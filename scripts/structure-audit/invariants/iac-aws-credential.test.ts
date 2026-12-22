@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { iterateSourceFiles } from "../lib.ts";
 import type { FileEntry } from "./_shared.ts";
-import { checkIacAwsCredentialConfinement, IAC_AWS_SOURCE } from "./iac-aws-credential.ts";
+import {
+  checkIacAwsCredentialConfinement,
+  IAC_AWS_SOURCE,
+  IAC_VAULT_SOURCE,
+} from "./iac-aws-credential.ts";
 import { RULE_ANCHORS } from "./rule-anchors.ts";
 
 const MESH = "packages/gateway/src/connectors/lazy-mesh/";
@@ -25,18 +29,29 @@ describe("D54 - an iac child's AWS credential comes from one module", () => {
     }
   });
 
-  test("the appender is named by its module and the source alone", () => {
+  test("the appender is named by its module and the two sources alone", () => {
     const code = "recordCredentialEgress(db, args);";
     expect(rules(`${MESH}mesh.ts`, code)).toEqual(["credential-appender-confined"]);
     expect(rules(IAC_AWS_SOURCE, code)).toEqual([]);
+    expect(rules(IAC_VAULT_SOURCE, code)).toEqual([]);
     expect(rules("packages/gateway/src/egress/credential-egress.ts", code)).toEqual([]);
   });
 
-  test("the real tree is clean, and the source is in the scan", async () => {
+  test("the HashiCorp Vault token is read by its source alone, which reads no stored AWS key", () => {
+    const code = 'const t = await vault.get("hashicorp_vault.token");';
+    expect(rules(`${MESH}iac-runner.ts`, code)).toEqual(["hashicorp-token-confined"]);
+    expect(rules("packages/gateway/src/ipc/x.ts", code)).toEqual(["hashicorp-token-confined"]);
+    expect(rules(IAC_VAULT_SOURCE, code)).toEqual([]);
+    expect(rules(IAC_VAULT_SOURCE, "loadAwsCreds(vault)")).toHaveLength(1);
+  });
+
+  test("the real tree is clean, and the sources are in the scan", async () => {
     const files: FileEntry[] = [];
     for await (const f of iterateSourceFiles()) files.push(f);
-    expect(files.some((f) => f.relPath === IAC_AWS_SOURCE)).toBe(true);
-    expect(RULE_ANCHORS).toContain(IAC_AWS_SOURCE);
+    for (const source of [IAC_AWS_SOURCE, IAC_VAULT_SOURCE]) {
+      expect(files.some((f) => f.relPath === source)).toBe(true);
+      expect(RULE_ANCHORS).toContain(source);
+    }
     expect(checkIacAwsCredentialConfinement(files)).toEqual([]);
   });
 });
