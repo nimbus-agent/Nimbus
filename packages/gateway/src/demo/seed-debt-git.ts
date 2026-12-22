@@ -3,7 +3,6 @@ import { devNull } from "node:os";
 import { dirname, join } from "node:path";
 
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
-import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /**
  * Makes the demo workspace a real git repository whose history matches the corpus, so `incident.debt` — which
@@ -91,7 +90,9 @@ export function fileAsOf(
 
 /** Commits in time order, ties by id, so the replay is the same on every run. */
 export function replayOrder(commits: readonly ReplayCommit[]): ReplayCommit[] {
-  return [...commits].sort((a, b) => a.timeMs - b.timeMs || codeUnitCompare(a.id, b.id));
+  return [...commits].sort((a, b) =>
+    a.timeMs !== b.timeMs ? a.timeMs - b.timeMs : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
 }
 
 /**

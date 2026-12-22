@@ -56,8 +56,8 @@ When adding a warehouse/BI connector, add a mapper test that asserts the absence
 
 **Key convergence — the heart of cross-warehouse lineage.** Every connector routes its table identifiers through `normalizeDataModelKey(raw)` in `packages/gateway/src/connectors/data-model-key.ts` (strips quotes/brackets, lower-cases, dot-joins; returns `null` if nothing usable survives). Tableau's `upstreamDataModelKeys`, Looker's `derivedFromKeys`, and Monte Carlo's `monitoredDataModelKeys` must all normalize to the **same** canonical key (e.g. `analytics.public.revenue`) as Snowflake's `dataModelKey` — otherwise the edge points at a phantom node and the graph silently fails to connect. When a link is missing, check normalization first.
 
-**Populators** — `packages/gateway/src/graph/graph-populator/data-sync.ts`:
-`syncDataModelGraph` (`derived_from`), `syncDashboardGraph` (`upstream_refs`), `syncDataQualityTestGraph` (`monitors`), dispatched by `syncGraphFromIndexedItem` (`graph/graph-populator.ts`) on `row.type`.
+**Populators** — `packages/gateway/src/graph/graph-populator.ts`:
+`syncDataModelGraph` (`derived_from`), `syncDashboardGraph` (`upstream_refs`), `syncDataQualityTestGraph` (`monitors`), dispatched by `syncGraphFromIndexedItem` on `row.type`.
 
 ## The ~6 type-coupled registration sites
 
