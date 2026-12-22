@@ -1,9 +1,7 @@
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
-import { readGatewayState } from "../lib/gateway-process.ts";
-import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { readLine } from "../lib/read-line.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { ownerCommandIo } from "./owner-command-io.ts";
 import type { PanicClient } from "./panic.ts";
 
 /**
@@ -161,17 +159,5 @@ export async function runRevokePeerWithIo(
 }
 
 export async function runTeamRevokePeer(argv: string[]): Promise<void> {
-  const paths = getCliPlatformPaths();
-  await runRevokePeerWithIo(argv, {
-    isTty: process.stdin.isTTY === true && process.stdout.isTTY === true,
-    ask: (q) => readLine(q),
-    out: (s) => process.stdout.write(s),
-    err: (s) => process.stderr.write(s),
-    setExitCode: (code) => {
-      process.exitCode = code;
-    },
-    readState: () => readGatewayState(paths),
-    makeClient: (socketPath) => new ProvingIpcClient(socketPath),
-    demo: paths.demo === true,
-  });
+  await runRevokePeerWithIo(argv, { ...ownerCommandIo(), ask: (q) => readLine(q) });
 }

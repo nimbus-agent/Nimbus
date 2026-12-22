@@ -10,20 +10,18 @@ import {
   MAX_EVAL_REPLY_BYTES,
   MAX_EVAL_SUITE_FILE_BYTES,
 } from "./caps.ts";
-import { RegistryError } from "./errors.ts";
 import { type EvalReply, jsonDeepEqual, judgeCase } from "./eval-score.ts";
 import {
-  assertKeys,
-  checkString,
   decodeSuite,
   type EvalCase,
   type EvalExpect,
   isPlainObject,
   jsonDepth,
   NAME_MAX,
+  parseCaseHead,
+  parseEnvelope,
   parseEvalSuite,
-  parseInput,
-  TOOL_MAX,
+  refuse,
 } from "./eval-suite.ts";
 
 export const EVAL_RECORD_INPUTS_FORMAT = 1;
@@ -39,19 +37,10 @@ export type EvalRecordInputs = {
   readonly cases: readonly EvalRecordInput[];
 };
 
-function refuse(file: string, why: string): never {
-  throw new RegistryError("ERR_REGISTRY_EVAL_SUITE_INVALID", `${file}: ${why}`);
-}
-
-function parseInputCase(file: string, index: number, raw: unknown, seen: Set<string>) {
-  const where = `cases[${index}]`;
-  if (!isPlainObject(raw)) refuse(file, `${where}: case must be an object`);
-  assertKeys(file, where, raw, ["name", "tool", "input"]);
-  const name = checkString(file, `${where}.name`, raw.name, NAME_MAX);
-  if (seen.has(name)) refuse(file, `${where}: duplicate case name "${name}"`);
-  seen.add(name);
-  const tool = checkString(file, `${where}.tool`, raw.tool, TOOL_MAX);
-  return { name, tool, input: parseInput(file, where, raw.input) };
+function parseInputCase(file: string, index: number, value: unknown, seen: Set<string>) {
+  const keys = ["name", "tool", "input"];
+  const { name, tool, input } = parseCaseHead(file, index, value, seen, keys);
+  return { name, tool, input };
 }
 
 /** Parse the inputs file: a suite with no `expect`, under the same rules and caps. */
@@ -62,20 +51,10 @@ export function parseEvalRecordInputs(file: string, bytes: Uint8Array): EvalReco
   // Windows PowerShell 5.1 writes a BOM by default; one is stripped here (suites still refuse it).
   const hasBom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const raw = decodeSuite(file, hasBom ? bytes.subarray(3) : bytes, "inputs file");
-  if (!isPlainObject(raw)) refuse(file, "inputs file must be a JSON object");
-  assertKeys(file, "inputs", raw, ["format", "name", "cases"]);
-  if (raw.format !== EVAL_RECORD_INPUTS_FORMAT) {
-    refuse(file, `format must be ${EVAL_RECORD_INPUTS_FORMAT}`);
-  }
-  const name = checkString(file, "name", raw.name, NAME_MAX);
-  if (!Array.isArray(raw.cases) || raw.cases.length === 0) {
-    refuse(file, "cases must be a non-empty array");
-  }
-  if (raw.cases.length > MAX_EVAL_CASES) {
-    refuse(file, `${raw.cases.length} cases; at most ${MAX_EVAL_CASES} are allowed`);
-  }
+  const kind = { subject: "inputs file", where: "inputs", format: EVAL_RECORD_INPUTS_FORMAT };
+  const { name, cases } = parseEnvelope(file, raw, kind);
   const seen = new Set<string>();
-  return { name, cases: raw.cases.map((c, i) => parseInputCase(file, i, c, seen)) };
+  return { name, cases: cases.map((c, i) => parseInputCase(file, i, c, seen)) };
 }
 
 export const EVAL_RECORD_SKIP_REASONS = [

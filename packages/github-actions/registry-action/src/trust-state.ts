@@ -19,7 +19,7 @@ import {
   verifyTrustFeedPinned,
 } from "../../../registry-format/src/index.ts";
 import type * as gitTree from "./git-tree.ts";
-import { PAGES_REF } from "./registry-state.ts";
+import { hasFile, PAGES_REF } from "./registry-state.ts";
 
 type Git = typeof gitTree;
 
@@ -30,10 +30,6 @@ export const FEED_SOURCE_DIRS = [FEED_PUBLISHERS_DIR, FEED_REQUESTS_DIR, FEED_ST
 
 export const FEED_NOT_INITIALISED =
   "gh-pages has no trust.json: initialise the feed with `nimbus trust maintain init --github` and push its site first";
-
-function hasFile(git: Git, ref: string, path: string, cwd: string): boolean {
-  return git.listTreeEntries(ref, path, { cwd }).some((e) => e.path === path);
-}
 
 /** `gh-pages:trust.json`, parsed and verified against its OWN root key. */
 export async function readVerifiedFeed(git: Git, cwd: string): Promise<TrustFeed> {
