@@ -81,7 +81,6 @@
     "packages/gateway/src/extensions/verify-extensions.test.ts": 1848,
     "packages/gateway/src/extensions/verify-extensions.ts": 594,
     "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
-    "packages/gateway/src/fleet/fleet-scheduler.ts": 639,
     "packages/gateway/src/gateway-main.ts": 558,
     "packages/gateway/src/glossary/glossary-extract.ts": 762,
     "packages/gateway/src/glossary/glossary-store.ts": 978,

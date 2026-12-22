@@ -1,16 +1,25 @@
-import type {
-  FleetJobSweepToml,
-  NimbusFleetJobToml,
-  NimbusFleetToml,
-} from "../config/fleet-toml.ts";
-import type { HostActivity, HostActivityProbe } from "../platform/host-activity.ts";
-import type { AdmissionVerdict } from "./fleet-admission.ts";
-import { admitFleetRun } from "./fleet-admission.ts";
-import type { FleetInvoker } from "./fleet-invoker.ts";
-import type { FleetJobState, FleetRunOutcome, FleetStore } from "./fleet-store.ts";
-import type { FleetSweepEnumerate, SweepSubject } from "./fleet-sweep-enumerators.ts";
-import { sweepParamFor } from "./fleet-sweep-support.ts";
-import { selectSweepWindow } from "./fleet-sweep-window.ts";
+import type { NimbusFleetJobToml } from "../config/fleet-toml.ts";
+import {
+  FleetDisabledError,
+  FleetJobNotFoundError,
+  FleetReloadingError,
+  type FleetRunOptions,
+  type FleetRunSummary,
+  type FleetSchedulerDeps,
+} from "./fleet-scheduler/contract.ts";
+import { admitProbe, type RunTally, runJobsInScope } from "./fleet-scheduler/job-walk.ts";
+import type { FleetRunOutcome } from "./fleet-store.ts";
+
+export {
+  FleetDisabledError,
+  FleetJobNotFoundError,
+  FleetReloadingError,
+  type FleetRunBudget,
+  type FleetRunOptions,
+  type FleetRunSummary,
+  type FleetSchedulerDeps,
+} from "./fleet-scheduler/contract.ts";
+export { isJobDue } from "./fleet-scheduler/job-walk.ts";
 
 /**
  * The `AI_V2_CAPABILITIES` member (`policy/types.ts`) an org policy disables to turn the fleet off
@@ -19,160 +28,7 @@ import { selectSweepWindow } from "./fleet-sweep-window.ts";
  */
 export const FLEET_CAPABILITY = "agent_fleet";
 
-/** The local `[fleet] enabled` kill-switch, or the org-policy lockoff (I22). */
-export class FleetDisabledError extends Error {}
-
-/**
- * A `jobName` that matches nothing. Deliberately NOT a `FleetDisabledError`: nothing is disabled,
- * the caller mistyped, and a consumer mapping errors to exit codes or RPC codes needs to tell
- * "the owner turned this off" apart from "that job does not exist".
- */
-export class FleetJobNotFoundError extends Error {}
-
-/**
- * Thrown by `runOnce` on a scheduler that has been `retire()`d: its config is being replaced, so a
- * new run belongs to the successor. Distinct from `deferred`, which means "try the same scheduler
- * again later" — a retired one never will.
- */
-export class FleetReloadingError extends Error {
-  constructor(message = "fleet is reloading its config; try again") {
-    super(message);
-    this.name = "FleetReloadingError";
-  }
-}
-
-export interface FleetRunSummary {
-  /** `null` when no `fleet_run` row was opened — the run was refused before any work began. */
-  readonly runId: string | null;
-  readonly outcome: FleetRunOutcome;
-  readonly jobsAttempted: number;
-  readonly jobsCompleted: number;
-  /**
-   * In scope and did not run, having NOT been classified as not-due — the yield and abandon cases.
-   *
-   * A job that was simply not scheduled yet is NOT counted here; it is `jobsSkippedNotDue`. The
-   * two are different facts and a human acts differently on each: "the fleet was stopped before it
-   * got to 2 jobs" is a reason to look at the machine, "2 jobs are not due yet" is the scheduler
-   * working exactly as configured. Folding them together makes every ordinary tick on a
-   * daily-interval fleet look like a run that gave up — a disclosure failure wearing the shape of
-   * a smaller number, which is precisely what this counter exists to avoid.
-   *
-   * NOTE FOR AN AGGREGATOR: on a `deferred` run this is `jobs.length`, every time. A deferred run
-   * is refused BEFORE any job is assessed for dueness, so no job can be classified as not-due and
-   * every job in scope genuinely did not run — `jobs.length` is the honest number, not a fallback.
-   * The consequence is that this field is not directly comparable across a deferred run and a
-   * completed one: averaging the two averages two different meanings. Nothing in this codebase
-   * aggregates these rows today; whoever first does must bucket by `outcome`.
-   */
-  readonly jobsUnattempted: number;
-  /** In scope but outside its `interval_seconds` or inside its backoff. Not a failure. */
-  readonly jobsSkippedNotDue: number;
-  /** Units of brief production selected this run: 1 per due config-named job, the window per sweep. */
-  readonly subjectsInScope: number;
-  readonly subjectsAttempted: number;
-  readonly subjectsCompleted: number;
-}
-
-/**
- * `jobName?: string | undefined` rather than `jobName?: string`, because the repo compiles with
- * `exactOptionalPropertyTypes: true` and the RPC caller forwards an optional param straight
- * through (`{ jobName: params.job }`, where `params.job` may legitimately be undefined). The
- * alternative is every caller rebuilding the object conditionally to express "no job named".
- */
-export interface FleetRunOptions {
-  readonly force?: boolean | undefined;
-  readonly jobName?: string | undefined;
-}
-
-/**
- * The budget surface the SCHEDULER needs: reset it at the run boundary, then report what the run
- * had and what it spent.
- *
- * Deliberately a STRUCTURAL SUBSET of `FleetRemoteBudget` rather than that type itself, the same
- * technique `SynthesisRouter` uses over `LlmRouter`. `consume()` is the INVOKER's capability —
- * spending is what the wrapped synthesis router does behind I38's two doors — and a scheduler able
- * to spend the fleet's remote budget is a capability nothing needs and no reader would expect. A
- * real `FleetRemoteBudget` satisfies this by structure, so production passes the one instance and
- * the narrowing costs nothing.
- */
-export interface FleetRunBudget {
-  reset(): void;
-  spent(): number;
-  remaining(): number;
-}
-
-export interface FleetSchedulerDeps {
-  readonly store: FleetStore;
-  readonly jobs: readonly NimbusFleetJobToml[];
-  readonly config: NimbusFleetToml;
-  /** `EnforcedPolicy.capabilitiesDisabled.has("agent_fleet")`, resolved by the caller (I22). */
-  readonly capabilityDisabled: boolean;
-  readonly hostActivity: HostActivity;
-  readonly invoke: FleetInvoker;
-  readonly now: () => number;
-  /**
-   * The SAME `FleetRemoteBudget` instance the invoker caps against (I38) — production passes the
-   * one object `platform/assemble.ts` constructs, so the run boundary this scheduler owns and the
-   * spending the invoker does are the same accounting.
-   *
-   * REQUIRED, and that is the point. It was optional, this call site did not pass it, and both
-   * `fleet_run.remote_calls_made` and `remote_call_budget` then recorded numbers that were wrong on
-   * every production run. An optional dep whose absence produces a silently wrong PERSISTED value
-   * needs a compile error, not a test — the same reasoning `closeRun`'s parameters are required
-   * for. A scheduler with no budget to account against is not a thing this type admits: an
-   * `allow_remote = false` fleet still has a budget, it is just clamped to 0.
-   */
-  readonly remoteBudget: FleetRunBudget;
-  /**
-   * Enumerates a sweep job's subjects (spec § 5). REQUIRED: a scheduler that could not enumerate would
-   * silently run no sweep at all, the optional-dep shape PR 1 already paid for once.
-   */
-  readonly enumerate: FleetSweepEnumerate;
-  /** Test seam only. Production leaves it at `DEFAULT_TICK_MS`. */
-  readonly tickMs?: number | undefined;
-}
-
 export const DEFAULT_TICK_MS = 60_000;
-
-/**
- * Whether a job is due: past its backoff, and at least `interval_seconds` since its last SUCCESS.
- *
- * Keyed on `lastSuccessAt`, not `lastAttemptAt`: a job that failed should be retried when its
- * backoff expires, not held off for a full interval on top. A job that has never succeeded is due.
- *
- * Without this the 60-second tick reruns every job every minute — a daily job producing 60 briefs
- * an hour all night, and `interval_seconds` parsed by the config layer and read by nothing.
- */
-export function isJobDue(
-  job: NimbusFleetJobToml,
-  state: FleetJobState | undefined,
-  now: number,
-): boolean {
-  if (state?.backoffUntil != null && state.backoffUntil > now) return false;
-  if (state?.lastSuccessAt == null) return true;
-  return now - state.lastSuccessAt >= job.intervalSeconds * 1000;
-}
-
-/** ONE mutable record every exit reads — see `execute`'s `close`. */
-interface RunTally {
-  attempted: number;
-  completed: number;
-  skippedNotDue: number;
-  subjectsInScope: number;
-  subjectsAttempted: number;
-  subjectsCompleted: number;
-}
-
-type SweepJobResult = "succeeded" | "failed" | "yielded";
-
-/** What every job's turn within ONE run shares: its open row, the expiry, the tally, the flags. */
-interface JobWalk {
-  readonly runId: string;
-  readonly expiresAt: number;
-  readonly tally: RunTally;
-  readonly force: boolean;
-  readonly namedJob: boolean;
-}
 
 export class FleetScheduler {
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -290,234 +146,6 @@ export class FleetScheduler {
     }
   }
 
-  private admit(probe: HostActivityProbe): AdmissionVerdict {
-    return admitFleetRun(probe, {
-      requireAcPower: this.deps.config.requireAcPower,
-      minIdleSeconds: this.deps.config.minIdleSeconds,
-    });
-  }
-
-  /**
-   * Re-probe BETWEEN jobs, not only at the start. Stopping at a boundary rather than mid-brief is
-   * why the boundary exists: a half-written brief is worse than an absent one. The first job of a
-   * run is exempt — `execute` already probed for it — and `--force` skips the check entirely.
-   */
-  private async stillAdmitted(attempted: number, force: boolean): Promise<boolean> {
-    if (attempted === 0 || force) return true;
-    const again = await this.deps.hostActivity.probe();
-    return this.admit(again).admitted;
-  }
-
-  /**
-   * One job's turn. Returns whether it COMPLETED — a failure is isolated, not fatal: a run that
-   * aborted on the first bad config line would let one stale entry silence every other brief
-   * indefinitely, and overnight nobody notices.
-   */
-  private async runOneJob(
-    job: NimbusFleetJobToml,
-    runId: string,
-    expiresAt: number,
-  ): Promise<boolean> {
-    const outcome = await this.deps.invoke(job);
-    if (outcome.status !== "done") {
-      this.deps.store.recordJobFailure(job.name, this.deps.now(), outcome.error);
-      return false;
-    }
-    this.deps.store.recordBrief({
-      runId,
-      jobId: job.name,
-      subjectKey: job.name,
-      agentMethod: `agents.${job.agent}`,
-      briefMarkdown: outcome.briefMarkdown,
-      findingsJson: outcome.findingsJson,
-      synthesisJson: outcome.synthesisJson,
-      createdAt: this.deps.now(),
-      expiresAt,
-    });
-    this.deps.store.recordJobSuccess(job.name, this.deps.now());
-    return true;
-  }
-
-  /**
-   * Enumerate, persist what was found, and select this run's window. `null` means enumeration
-   * failed and the failure is already recorded (backoff).
-   */
-  private enumerateWindow(
-    job: NimbusFleetJobToml,
-    sweep: FleetJobSweepToml,
-  ): SweepSubject[] | null {
-    const param = sweepParamFor(job.agent, sweep.kind);
-    if (param === null) {
-      // Unreachable after `checkFleetJob`; recorded rather than thrown so a config that
-      // bypassed validation fails one job, not the run.
-      this.deps.store.recordJobFailure(
-        job.name,
-        this.deps.now(),
-        `agent ${job.agent} cannot sweep ${sweep.kind}`,
-      );
-      return null;
-    }
-    let found: ReturnType<FleetSweepEnumerate>;
-    try {
-      found = this.deps.enumerate({ kind: sweep.kind, param, pathPrefix: sweep.pathPrefix });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      this.deps.store.recordJobFailure(
-        job.name,
-        this.deps.now(),
-        `sweep enumeration failed: ${msg}`,
-      );
-      return null;
-    }
-    this.deps.store.recordSweepEnumeration(job.name, {
-      kind: sweep.kind,
-      subjectsTotal: found.subjects.length,
-      emptyReason: found.emptyReason,
-    });
-    const cursor = this.deps.store.loadSweepState(job.name)?.cursor ?? null;
-    const byKey = new Map(found.subjects.map((s) => [s.key, s]));
-    return selectSweepWindow([...byKey.keys()], cursor, sweep.maxSubjects).flatMap((k) => {
-      const s = byKey.get(k);
-      return s === undefined ? [] : [s];
-    });
-  }
-
-  /** One subject's turn. Unlike `runOneJob`, a failure is NOT a job failure — the window decides that. */
-  private async runSweepSubject(
-    job: NimbusFleetJobToml,
-    subject: SweepSubject,
-    runId: string,
-    expiresAt: number,
-  ): Promise<string | null> {
-    const outcome = await this.deps.invoke({
-      ...job,
-      params: { ...job.params, ...subject.params },
-    });
-    if (outcome.status !== "done") return outcome.error;
-    this.deps.store.recordBrief({
-      runId,
-      jobId: job.name,
-      subjectKey: subject.key,
-      agentMethod: `agents.${job.agent}`,
-      briefMarkdown: outcome.briefMarkdown,
-      findingsJson: outcome.findingsJson,
-      synthesisJson: outcome.synthesisJson,
-      createdAt: this.deps.now(),
-      expiresAt,
-    });
-    return null;
-  }
-
-  /**
-   * A sweep job's turn (spec § 7). The cursor advances after EVERY subject, success or failure, so
-   * one broken subject cannot pin the rotation. A yield records no success, so the job stays due and
-   * resumes from the cursor. The first subject is not re-probed: `runJobsInScope` probed at the job
-   * boundary.
-   */
-  private async runSweepJob(
-    job: NimbusFleetJobToml,
-    sweep: FleetJobSweepToml,
-    runId: string,
-    expiresAt: number,
-    tally: RunTally,
-    force: boolean,
-  ): Promise<SweepJobResult> {
-    const window = this.enumerateWindow(job, sweep);
-    if (window === null) return "failed";
-    if (window.length === 0) {
-      this.deps.store.recordJobSuccess(job.name, this.deps.now());
-      return "succeeded";
-    }
-    tally.subjectsInScope += window.length;
-    let succeeded = 0;
-    let firstError: string | null = null;
-    for (const [i, subject] of window.entries()) {
-      if (i > 0 && !(await this.stillAdmitted(tally.subjectsAttempted, force))) return "yielded";
-      tally.subjectsAttempted += 1;
-      const error = await this.runSweepSubject(job, subject, runId, expiresAt); // NOSONAR S9382: one agent run at a time on idle local hardware (the sequential-invoker contract), with admission re-probed between subjects and the rotation cursor advanced after each
-      if (error === null) {
-        succeeded += 1;
-        tally.subjectsCompleted += 1;
-      } else {
-        firstError ??= error;
-      }
-      this.deps.store.advanceSweepCursor(job.name, sweep.kind, subject.key);
-    }
-    if (succeeded > 0) {
-      this.deps.store.recordJobSuccess(job.name, this.deps.now());
-      return "succeeded";
-    }
-    this.deps.store.recordJobFailure(
-      job.name,
-      this.deps.now(),
-      `all ${String(window.length)} sweep subjects failed; first: ${firstError ?? "unknown"}`,
-    );
-    return "failed";
-  }
-
-  /**
-   * The job walk: every job in scope, in order. Each job passes the same two gates in the same
-   * order — host admission, then the schedule — before it gets its turn. Returns `"yielded"` the
-   * moment a unit boundary loses admission or a sweep yields part-way, `"completed"` once every job
-   * has been seen. It never closes the run row: `execute` does, for every outcome.
-   */
-  private async runJobsInScope(
-    jobs: readonly NimbusFleetJobToml[],
-    walk: JobWalk,
-  ): Promise<"yielded" | "completed"> {
-    const { tally } = walk;
-    for (const job of jobs) {
-      // Keyed on SUBJECTS attempted: one counter across both job kinds, so admission is re-checked
-      // at every unit boundary (a config-named job is one unit).
-      if (!(await this.stillAdmitted(tally.subjectsAttempted, walk.force))) return "yielded";
-
-      // Due check AND backoff, both inside `isJobDue`. NAMING a job (not `--force`) is what
-      // overrides the schedule: an owner asking for one job by name has made the decision this
-      // check exists to make on their behalf. It overrides neither the capability, nor
-      // eligibility, nor I38's budget. `--force` deliberately does NOT reach here — its scope is
-      // host admission, and a scheduled tick passes neither flag.
-      if (
-        !walk.namedJob &&
-        !isJobDue(job, this.deps.store.loadJobState(job.name), this.deps.now())
-      ) {
-        tally.skippedNotDue += 1;
-        continue;
-      }
-
-      tally.attempted += 1;
-      if ((await this.runDueJob(job, walk)) === "yielded") return "yielded";
-    }
-    return "completed";
-  }
-
-  /**
-   * One due job's turn, after both gates passed. A config-named job is exactly ONE unit of brief
-   * production; a sweep job walks its window and is the only kind that can YIELD part-way.
-   */
-  private async runDueJob(job: NimbusFleetJobToml, walk: JobWalk): Promise<"yielded" | "ran"> {
-    const { tally } = walk;
-    if (job.sweep === null) {
-      tally.subjectsInScope += 1;
-      tally.subjectsAttempted += 1;
-      if (await this.runOneJob(job, walk.runId, walk.expiresAt)) {
-        tally.completed += 1;
-        tally.subjectsCompleted += 1;
-      }
-      return "ran";
-    }
-    const result = await this.runSweepJob(
-      job,
-      job.sweep,
-      walk.runId,
-      walk.expiresAt,
-      tally,
-      walk.force,
-    );
-    if (result === "yielded") return "yielded";
-    if (result === "succeeded") tally.completed += 1;
-    return "ran";
-  }
-
   private async execute(
     jobs: readonly NimbusFleetJobToml[],
     force: boolean,
@@ -529,7 +157,7 @@ export class FleetScheduler {
     namedJob: boolean,
   ): Promise<FleetRunSummary> {
     const probe = await this.deps.hostActivity.probe();
-    const admitted = this.admit(probe).admitted;
+    const admitted = admitProbe(this.deps, probe).admitted;
 
     // The run boundary. `[fleet] remote_call_budget` is PER RUN, and one instance is shared with
     // the invoker for this scheduler generation's lifetime (a config reload builds a new one), so
@@ -614,7 +242,13 @@ export class FleetScheduler {
       // The job walk reports how it ended; the row is closed HERE, inside this `try`, exactly as
       // when the walk was inlined — so a `close("yielded")` that throws still reaches the `failed`
       // path below, and `close("completed")` stays outside it.
-      const walked = await this.runJobsInScope(jobs, { runId, expiresAt, tally, force, namedJob });
+      const walked = await runJobsInScope(this.deps, jobs, {
+        runId,
+        expiresAt,
+        tally,
+        force,
+        namedJob,
+      });
       if (walked === "yielded") return close("yielded");
     } catch (err) {
       // The invoker CONTRACT returns `{ status: "failed" }` rather than throwing, so reaching here
