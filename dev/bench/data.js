@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797905397340,
+  "lastUpdate": 1797908440197,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "90515ccbb2c4d74aa5db31cfe17d9c0dcf44e669",
-          "message": "chore: release main (#1863)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.17.0</summary>\n\n##\n[10.17.0](https://github.com/nimbus-agent/Nimbus/compare/v10.16.0...v10.17.0)\n(2026-11-02)\n\n\n### Features\n\n* **gateway:** index Metabase saved questions\n([#1856](https://github.com/nimbus-agent/Nimbus/issues/1856))\n([878766d](https://github.com/nimbus-agent/Nimbus/commit/878766d65391e94c2fc1f3b636bdb93e230d0ee6))\n* **registry:** publish a signed liveness.json from a scheduled, keyless\ncheck ([#1862](https://github.com/nimbus-agent/Nimbus/issues/1862))\n([caf8a0a](https://github.com/nimbus-agent/Nimbus/commit/caf8a0a51ded491d651b1637b1ed4e95524f6598))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-02T21:00:50+02:00",
-          "tree_id": "f700f12c0f9600905afd1a7434df17d4d00449fd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/90515ccbb2c4d74aa5db31cfe17d9c0dcf44e669"
-        },
-        "date": 1793646721979,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 294.77398214999704,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 291.1856792499915,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.4730054500007,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a38250a80aaccd7d06d929abf4826c308fc69f41",
+          "message": "fix(gateway): share consent reaches its caller; incident proposals list without storing (#2483)\n\n## Summary\n\nA share's owner approval now reaches the terminal that asked for it, and\nonly the owner's surfaces can start or answer one. `incident.proposals`\ncan list without storing, which the editor always gets. Both follow the\nowner rulings of 2026-12-21.\n\n**Why:** `share.*` had no connection-kind check. `share.approvalRequest`\nwas broadcast to every connection, outside agents included, and no\ncommand listened for it. As a result, `nimbus share create` waited out\nthe 120 s prompt and came back rejected. Listing incident proposals also\nstored them as a side effect, so the editor's read wrote on the Gateway\n(I63).\n\n### Share consent (I27, I63)\n- **Kind gates** (`owner-kinds.ts`, `share-rpc.ts`):\n- `share.create` serves `cli`, `ui` and `editor`. `share.prune` serves\nthe owner-write kinds.\n- `share.approvalRespond` answers any request from `cli` and `ui`, but\nonly the request its own connection raised from `editor`.\n- Every other kind gets `-32000 ERR_SHARE_FORBIDDEN_CLIENT` before\nanything is collected.\n- An answer a connection may not give reads `{ matched: false }`, the\nsame as an unknown id.\n- **Targeted send** (`ConsentBroker.requestFrom` / `respondIf` /\n`denyFrom`, and `platform/assemble/share-consent-wiring.ts`):\n- A request goes only to its origin connection. A forward, or a request\nthe desktop raised, goes to `cli` connections only.\n- A request that reaches no connection, or whose origin disconnects, is\ndenied at once.\n- The share broker never broadcasts. A missing targeted send fails\nclosed.\n  - The request names its destination.\n- **CLI** (`share-approval.ts`):\n- `nimbus share create` and `forward` prompt in their own terminal, one\nprompt at a time.\n- Control and format characters are stripped. One-line fields cannot add\nlines. The preview is cut at 2,000 characters.\n  - Only an explicit yes approves.\n- With no terminal, the command prints `approve it with: nimbus share\napprove <id>`.\n  - A forward matches its share and its recipient.\n- `--out` is resolved against the CLI's directory. Every share\nsubcommand declares `cli`.\n- **File sink:** an absolute path only. The Gateway refuses relative,\ndrive-relative and rooted-driveless paths, and Windows device and\nverbatim paths except `\\\\?\\X:\\`.\n- **D21:** checks the new wiring file. It also refuses\n`shareConsent.setBroadcast` / `.request` / `.requestVerdict` outside\ntests.\n- **Forward timeout:** a forward now waits the 120 s owner prompt\nwindow, rather than the federation consent timeout plus 5 s.\n\n### `incident.proposals { store }`\n- `store` is a boolean. Anything else is `-32602`.\n- `store: false` runs `remediation.preview`, which derives and lists and\nwrites nothing:\n- the stored proposals, with a lapsed `proposed` one reading `expired`;\n- the unstored drafts under `derived`, with the ids storing them would\nuse.\n- An `editor` connection never stores. `cli` and `ui` behave as before\nunless they pass `store: false`.\n- Size limits: the result types moved to `incident/proposals-preview.ts`\nand the parameter parsing to `ipc/incident-proposals-params.ts`. Both\nhost files shrank below their baselines.\n\n### Not in this PR\n- The exec, toolgen and computer-use brokers still broadcast.\n- `federation.shareForward` still has no kind gate.\n- The client release that types these methods, and the editor surfaces.\n\n### Process\n- **Design:** spec and plan in `docs/superpowers/`, both reviewed by\nAntigravity.\n- **Final review:** a fresh whole-branch review found one Important and\nsix Minor issues. All are fixed with failing-first tests, except one\ndeferred minor: the old non-interactive create and forward paths in\n`share.ts` are still reachable from a test.\n\n## Test plan\n- [x] `bun run preflight:fast` passes, after the rebase onto main.\n- [x] CLI suite: 7,466 pass, 0 fail.\n- [x] Gateway suite: 45,079 pass, 10 fail.\n- Nine toolgen failures also fail on `origin/main` on this Windows\nmachine.\n- `eval-role-listing` passes when run alone, so it is a test-order\nfailure. None of the failing files are touched here.\n- [x] Real-socket test (`share-consent-wiring.ipc.test.ts`):\n- a request reaches its creator only, and a forward reaches `cli` only;\n  - an editor's answer to another editor's request is unmatched;\n- a creator disconnecting mid-approval leaves nothing stored, and a late\nanswer is unmatched.\n- It fails when the wiring is made to broadcast or to skip the\ndisconnect denial.\n- [x] Share e2e and integration tests pass with a declared `cli`\nconnection.\n- [x] The I27 and I63 invariant tests gain the new cases.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T02:49:53Z",
+          "tree_id": "8de7d83e173b9eb782900885225184568f7e6fd9",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a38250a80aaccd7d06d929abf4826c308fc69f41"
+        },
+        "date": 1797908433718,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 282.1788608000035,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 282.5040024999973,
             "unit": "ms"
           }
         ]
