@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797929559010,
+  "lastUpdate": 1797929924724,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6012e3f8df688852c21062af81c3ba8cf905511c",
-          "message": "feat(extensions): nimbus extension clone writes an editable copy of a published extension (#1880)\n\nPhase 9.5 project 7, author onboarding, PR 2 of 4. `nimbus extension\nclone <id>` puts an editable copy of a published registry package in a\nnew folder. The package is fetched through the same verified chain as\ninstall, and the original publisher's key and signature are removed. The\ncopy is ready to install unsigned, or to sign with the author's own key.\nOwner rulings R2, R5 and R6 of 2026-11-04 apply.\n\n## Gateway: `registry.cloneSource`\n\n- **Shared verified chain:** install's verified steps are extracted into\n`fetchVerifiedPackageBytes`:\n  - the pinned root and sequence;\n  - the index hashes;\n  - the I16 signature against the index-named key;\n  - the I48 blocks, checked before any manifest request.\n- **Install is unchanged:** it keeps its order. The installed-id refusal\ncomes first, then the shared chain, then the publisher-key decision,\nthen extraction.\n- **The clone door:** `handleCloneSource` refreshes the trust feed\nfirst, as install does. Then `cloneRegistrySource` runs the shared chain\nand nothing else:\n- no installed-id refusal, because cloning an installed extension is\nnormal;\n- no publisher-key decision and no stored key, per ruling R5, because\nnothing it produces is installed or run under that publisher;\n  - no extension row and no approval.\n- **Shared writes:** the two writes the shared fetch already makes stay.\nThe registry sequence advances, and egress ledger rows are appended.\n- **Hand-off:** the archive is staged at\n`<dataDir>/registry-clone-staging/c-*/package.tgz`, because IPC lines\nare capped at 1 MiB and packages may be 50 MiB. Each clone sweeps\nentries older than one hour, and only real directories are removed.\n- **Reach:** the method is in the `registry` namespace, so it is refused\nover LAN with that whole namespace and is not renderer-callable. Neither\nlist changed.\n- **I44:** amended under the triple rule, with the wiring, the doc\nentry, the CLAUDE.md and GEMINI.md lines and the tests in one commit.\nEach new guard and source pin was proven red by reverting it once.\n\n## CLI: `nimbus extension clone <id> [--registry <name>] [--version <v>]\n[--into <dir>] [--publisher <id>] [--json]`\n\n- **The target folder:** `--into` defaults to `./<name>`. It must not\nexist, and its parent must, both checked before any request. It is\ncreated with a non-recursive mkdir, and any failure after that removes\nit.\n- **The staged path:** it is shape-checked before it is read or removed.\nThe archive's sha256 must match before anything is written. Every copied\nfile must resolve strictly inside both roots.\n- **The manifest:** `signature` and `publisher` are removed. With\n`--publisher`:\n  - the id and publisher are rewritten;\n- any `funding` is dropped, because a fork should not send sponsors to\nthe original author;\n  - the next step printed is to sign the copy.\n- **`CLONED_FROM.md`:** written with the original id, version, registry,\npublisher fingerprint and verified-publisher badge.\n- **License, ruling R6:** clone never refuses. It warns when the license\nis absent, malformed, or names an id outside a baked 43-id OSI list.\n- **Output:** every printed string is cleaned. A package carries built\n`dist/`, not source, so clone points at the manifest's `repository` when\nit declares one.\n\n## Tests\n\n- **Clone and the gateway:**\n  - `clone-source.test.ts`;\n- the `registry.cloneSource` RPC tests, including a takedown known only\nto the trust feed;\n  - the I44 and I48 invariant tests and pins.\n- **The CLI:** `extension-clone.test.ts` has 53 tests.\n`extension-clone.ts` coverage is 96.6% of lines and 91.1% of branches.\n- **End to end:** `registry-acceptance.e2e.test.ts` runs \"an author's\nclone of a published extension installs from its path and is approved to\nrun\" against a real gateway. Its stated bounds:\n- the copy step is reproduced in the test, because the gateway test tree\nmay not import CLI source;\n  - only an unsigned copy is covered;\n  - it stops at a ready run grant.\n- **Gates:** 1979 tests across the affected suites pass.\n`preflight:fast`, `typecheck:tests` (0 new), `audit:invariants`,\n`audit:boundaries`, `audit:doc-refs` and `audit:action-dist` all pass.\n\n## Reviews\n\n- Antigravity reviewed the plan; 6 of its 7 findings were applied. The\nseventh, that the RPC drops error codes, was false, but checking it\nexposed a wrong error prefix in the plan.\n- Every task had its own review. The fix rounds added the trust-feed\nrefresh, the \"new directory only\" rule, proof of the cleanup path, a\ncontainment check and a manifest-id check.\n- The whole-branch review found no security defects. It asked for the\nend-to-end proof behind the roadmap's acceptance criterion, which is now\nadded and cited.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Added `nimbus extension clone` to copy a verified published extension\ninto a new editable local directory without installing it.\n- Supports registry and version selection, optional publisher identity\nchanges, and JSON output. Clones include provenance information; license\nissues generate warnings rather than blocking the copy.\n- **Documentation**\n- Added command guidance and updated project and security documentation\nto describe cloning and its verification behavior.\n- **Tests**\n- Added coverage for cloning, validation, verification, error handling,\nand staging cleanup.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T10:51:39Z",
-          "tree_id": "f71b3b6c0e09b8381d5f0da8c72909d9d19b0645",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6012e3f8df688852c21062af81c3ba8cf905511c"
-        },
-        "date": 1793789859643,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 190.2583182000013,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.49639405000235,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 265.56803569999863,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9e9a575d68964ace27bd84f987707ce043a3e5e3",
+          "message": "refactor: clear the open Sonar findings in the gateway and CLI (#2492)\n\nClears 37 of the 41 Sonar issues open on `main`. The other four are in `packages/gateway/src/guard/`, which the customer-data guard work is changing now.\n\n**Split by phase (S3776).** The order of the checks stays readable at the call site in each:\n\n- `policy/anchor-keypair.ts`: `rotateAnchorKeypair` is now read the old state, re-sign, store the new pair, move the policy and pin, undo on failure. The freeze check through the re-pin is still one synchronous function with no `await`.\n- `connector-writes/aws-cost-reversibility.ts`: subscribers and threshold are each restored whole by their own function.\n- `ipc/jsonrpc.ts`: the id check is its own function.\n- `connectors/jira-sync.ts`: the page loop is `jiraSyncIssues` (the file shrinks from 950 to 942 lines).\n- `connectors/testing/cost-kit-test-helpers.ts`: tag parsing and column sorting are separate.\n\n**One result changes.** `nimbus doctor` cuts a btrfs source at its first bracket. A subvolume whose own name has brackets (`/dev/sda2[/@snap[1]]`) used to reach `lsblk` uncut and end in \"could not tell\"; it is now read as its device. Tests cover it, along with the FileVault line being read only from its own line.\n\nThe rest are single-line rewrites (`String.raw`, `toHaveLength`, `??`, `includes`, `toSorted`, renamed `catch` variables). `team.revokePeer`'s handler is no longer `async`, since nothing in it waits; its one caller already runs it inside a `try`.\n\n**Checked locally:** 39 fast pre-push gates, and the test files of every touched area (8,300 tests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-22T10:46:07+02:00",
+          "tree_id": "45a9208c96099dc2e4894da7b999c9d8b9871e38",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9e9a575d68964ace27bd84f987707ce043a3e5e3"
+        },
+        "date": 1797929919641,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 180.096932450006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 179.83402259999895,
             "unit": "ms"
           }
         ]
