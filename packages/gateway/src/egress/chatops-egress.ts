@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { hashChannelId } from "../chatops/channel-salt.ts";
 import { toWireText } from "../chatops/escape-outbound.ts";
 import type { ChatCard, ChatPlatform } from "../chatops/types.ts";
+import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
 import { redactEgressSummary } from "./egress-record.ts";
 import { EgressAppendFailedError } from "./model-egress.ts";
@@ -62,15 +63,21 @@ const METHOD_FOR: Readonly<Record<ChatPostKind, string>> = Object.freeze({
  *
  * The caller must pass `buildConnectorPost(...)` DIRECTLY as `raw` and never bind it to a name —
  * an unwrapped `post` in scope is a bypass waiting for the next consumer. D17 enforces this.
+ *
+ * `panicLatch` (I23, `nimbus panic`): the one gate every ChatOps post shares. Once the gateway's
+ * latch is tripped, every post refuses with `panic_latched` BEFORE its ledger row and before the
+ * connector is reached — the bot credentials may be on a stolen laptop. Absent means never tripped.
  */
 export function buildLedgeredChatPosts(
   db: Database,
   raw: ChatPost,
   saltB64: string,
   now: () => number = Date.now,
+  panicLatch?: PanicLatch,
 ): Readonly<Record<ChatPostKind, ChatPost>> {
   const wrap = (kind: ChatPostKind): ChatPost => {
     return async (platform, channelId, text, card): Promise<void> => {
+      assertNotPanicLatched(panicLatch);
       // Escaped HERE, before the append: the row must count the bytes that actually leave, and
       // this is the one decorator every post passes through (D17).
       const wire = toWireText(platform, text);
@@ -94,8 +101,9 @@ export function buildLedgeredChatPosts(
           resultStatus: "authorized",
         });
       } catch (err) {
-        // Diagnostic context only (never security-relevant): `chatops-boot.ts`'s `handleMessage`
-        // catches this at the message seam and logs it at `error` per design §13.1 — naming the
+        // Diagnostic context only (never security-relevant): `handleMessage`
+        // (`chatops/chatops-boot/message-handler.ts`) catches this at the message seam and logs
+        // it at `error` per design §13.1 — naming the
         // kind and the UNHASHED channel id (the log is not the ledger; different retention, and
         // an operator debugging a boot log needs the id, not its hash) without having to guess
         // which of the several posts a message can trigger actually failed.
@@ -124,14 +132,17 @@ export function buildLedgeredChatPosts(
  * (`chatops.confirmModal`, destination `slack`, the salted hash of the card's channel, the serialised
  * view's byte length) BEFORE the `views.open` call, and a failed append aborts the open. The caller
  * passes `buildConnectorViewsOpen(...)` DIRECTLY as `raw`, never bound to a name (static D17).
+ * A tripped `panicLatch` refuses the open with `panic_latched` before the row (as the posts above).
  */
 export function buildLedgeredConfirmModal(
   db: Database,
   raw: RawConfirmModalOpen,
   saltB64: string,
   now: () => number = Date.now,
+  panicLatch?: PanicLatch,
 ): ConfirmModalOpen {
   return async (channelId, triggerId, view): Promise<void> => {
+    assertNotPanicLatched(panicLatch);
     try {
       appendEgressEntry(db, {
         timestamp: now(),

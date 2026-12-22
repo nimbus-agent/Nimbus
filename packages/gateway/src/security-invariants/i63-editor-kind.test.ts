@@ -198,7 +198,7 @@ describe("I63 — a declared editor connection is served owner reads and refused
     }
   });
 
-  test("incident.proposals never revives for editor", async () => {
+  test("incident.proposals never stores or revives for editor, even with store: true", async () => {
     const db = new Database(":memory:");
     dbs.push(db);
     LocalIndex.ensureSchema(db);
@@ -208,7 +208,11 @@ describe("I63 — a declared editor connection is served owner reads and refused
     const ctx = incidentCtx(db, { remediation: h.svc });
     const ask = (kind: "editor" | "cli", params: unknown) =>
       dispatchIncidentRpc("incident.proposals", params, ctx, { kind, clientId: "c1" });
-    await ask("editor", { id: h.recordId });
+    const table = () =>
+      db.query("SELECT COUNT(*) AS n, MAX(updated_at_ms) AS m FROM incident_proposal").get();
+    const before = table();
+    await ask("editor", { id: h.recordId, store: true });
+    expect(table()).toEqual(before);
     expect(getProposal(db, rbId)?.status).toBe("denied");
     const e = await ask("editor", { id: h.recordId, revive: true }).then(
       () => null,

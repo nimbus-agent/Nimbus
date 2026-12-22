@@ -68,8 +68,21 @@ start `nimbus mcp-server` can pass any name.
 `kubectl scale` and `kubectl rollout restart` are steered for deployments only (`deployment/web`, `deploy web`):
 the door has no action for a StatefulSet or a DaemonSet, so those commands are left alone.
 
-Three commands are yours alone, and every kit tells the agent never to run them: `nimbus approvals`,
-`nimbus connector writes` and `nimbus captures`.
+These commands are yours alone, and every kit tells the agent never to run them: `nimbus approvals`,
+`nimbus connector writes`, `nimbus captures`, `nimbus guard allow`, `nimbus guard reveal`, `nimbus guard show`,
+`nimbus guard uninstall`, `nimbus search`, `nimbus ask`, `nimbus query`, `nimbus people` and `nimbus data export`.
+
+The last nine came with the customer-data guard (kit version 2; `nimbus guard show` and `nimbus guard uninstall` in version 3). An agent reading through the Nimbus MCP server sees
+`<customer-email-1>`-style stand-ins in place of the customer identifiers the guard knows, but `nimbus` run in a shell talks to the
+gateway as you, so `nimbus search`, `nimbus ask`, `nimbus query`, `nimbus people` and `nimbus data export` (the whole
+index) would hand it the unmasked values, `nimbus guard show` names the record behind a blocked commit, and
+`nimbus guard reveal` is your override. The list is not complete: every
+`nimbus` command prints your unmasked data, and each kit's instructions say so and tell the agent to read only through
+the Nimbus MCP tools. `nimbus guard allow` is the commit hook's override: it lets one blocked commit through once
+you type the approval, and `nimbus guard uninstall` would remove the hook (which an agent with a shell can still do
+by hand, or skip with `git commit --no-verify`). A kit installed before version 3 reads as drifted
+in `nimbus agent status`; run `nimbus agent install <kit>` again to add the new denials. Like every rule here, these
+reduce accidents only: an agent can still reach the same data another way.
 
 An agent can propose one of these actions only after you approved it for agents by name
 (`nimbus connector writes enable <service> --door agent --approve <tool>`). Until then the agent is told not to run
@@ -83,11 +96,11 @@ That holds for every kit below. The kits reduce accidents; they do not stop an a
 
 ## Claude Code
 
-Steering: a **hook** that Claude Code runs before each shell command, plus deny rules for the three owner commands.
+Steering: a **hook** that Claude Code runs before each shell command, plus deny rules for the owner commands.
 
 | Scope | What is written |
 | --- | --- |
-| `user` (default) | `~/.claude/settings.json`: a `PreToolUse` hook that runs `nimbus agent hook claude-code`, and three `permissions.deny` rules. The MCP server is a command you run: `claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code` |
+| `user` (default) | `~/.claude/settings.json`: a `PreToolUse` hook that runs `nimbus agent hook claude-code`, and one `permissions.deny` rule per owner command. The MCP server is a command you run: `claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code` |
 | `project` | `.mcp.json` (the server) and `.claude/settings.json` (the hook and the deny rules) |
 
 The hook denies a command from the table above with the action type to propose instead, and stays silent for
@@ -97,7 +110,7 @@ own permission flow applies. It reads a command line the way Claude Code's own r
 here-document that starts with one of the commands is. `nimbus agent status` shows the user-scope server as `manual`, because Nimbus does not
 read the file Claude Code keeps it in.
 
-To remove: delete the `PreToolUse` entry whose command ends `agent hook claude-code`, the three
+To remove: delete the `PreToolUse` entry whose command ends `agent hook claude-code`, the
 `Bash(nimbus ...)` deny rules, and the `nimbus` server (`claude mcp remove nimbus`, or the `nimbus` key in `.mcp.json`).
 
 ## Codex

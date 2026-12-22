@@ -83,3 +83,38 @@ export const AUDIT_LOG_TOOL_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>>
   fleet: false,
   push: false,
 };
+
+/**
+ * The kinds that may START a share (`share.create`, I27): the owner's surfaces, `cli`, `ui` and
+ * `editor`. A share finishes only on an owner's answer, and no other kind may answer
+ * ({@link SHARE_ANSWER_BY_KIND}), so another kind's share could only wait out its prompt. TOTAL over
+ * `ClientKind`.
+ */
+export const SHARE_CREATE_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  cli: true,
+  ui: true,
+  editor: true,
+  unknown: false,
+  mcp: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
+
+/**
+ * Which share requests a kind may ANSWER (`share.approvalRespond`, I27; owner ruling 2026-12-21):
+ * `cli` and `ui` any request; `editor` only a request its own connection raised (`"own"`), I63's one
+ * approval carve-out for the editor; every other kind none. TOTAL over `ClientKind`.
+ */
+export const SHARE_ANSWER_BY_KIND: Readonly<Record<ClientKind, "any" | "own" | "none">> = {
+  cli: "any",
+  ui: "any",
+  editor: "own",
+  unknown: "none",
+  mcp: "none",
+  http: "none",
+  chatops: "none",
+  fleet: "none",
+  push: "none",
+};

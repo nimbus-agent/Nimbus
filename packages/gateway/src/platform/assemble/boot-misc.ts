@@ -4,12 +4,27 @@ import { startAuditShipper } from "../../audit/audit-shipper.ts";
 import { reconcileOrphanedSessions } from "../../computer-use/cu-boot-reconcile.ts";
 import { loadNimbusMcpSinkFromConfigDir } from "../../config/mcp-sink-toml.ts";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
+import { loadDependsOnMap } from "../../config/service-configs.ts";
 import { appendBootMarker } from "../../egress/egress-boot-marker.ts";
 import type { CoverageVector } from "../../egress/egress-coverage.ts";
 import { runPendingRegraph } from "../../graph/regraph-once.ts";
 import { reconcileActionsAtBoot } from "../../mcp-sink/capture-act.ts";
 import { CaptureStore, FINISHED_RETENTION_MS } from "../../mcp-sink/capture-store.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
+
+/**
+ * IC5a: the services' `depends_on` map for the remediation's blast radius. A malformed block degrades to an empty
+ * map here (the listing must still work); the incident IPC context calls `loadDependsOnMap` itself, so it throws.
+ */
+export function loadDependsOnMapOrEmpty(
+  configDir: string | undefined,
+): ReturnType<typeof loadDependsOnMap> {
+  try {
+    return loadDependsOnMap(configDir);
+  } catch {
+    return new Map();
+  }
+}
 
 /**
  * M-1: `loadNimbusServiceConfigsFromConfigDir` throws on any malformed
@@ -145,6 +160,7 @@ export function pushSchedulerMeshStops(
     readonly decisionsRefresher: Stoppable;
     readonly ownershipRefresher: Stoppable;
     readonly premortemRefresher: Stoppable;
+    readonly depsWatchRefresher: Stoppable;
     /** The live `[oncall.push] enabled` reader's timer must not outlive shutdown. */
     readonly oncallPush: Stoppable;
     readonly trivyShutdown: Stoppable;
@@ -155,6 +171,7 @@ export function pushSchedulerMeshStops(
     s.decisionsRefresher,
     s.ownershipRefresher,
     s.premortemRefresher,
+    s.depsWatchRefresher,
     s.oncallPush,
     s.trivyShutdown,
   ]);

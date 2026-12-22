@@ -1,12 +1,45 @@
 import type { Socket } from "bun";
+import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import type { BoxKeypair } from "./lan-crypto.ts";
+import { outboundPairHandshake as pairHandshake } from "./lan-pair-client.ts";
 import { createInitiatorHandshake, MAX_RECORD_FRAME } from "./lan-session.ts";
 import { DEFAULT_TIMEOUT_MS, flushWriter, makeFrameReader, writeFrame } from "./lan-wire.ts";
 
-/** The production outbound pair handshake (PeerPairing DI default): Noise XXpsk0, FS2. */
-export { outboundPairHandshake } from "./lan-pair-client.ts";
 export { buildFrame, MAX_HANDSHAKE_FRAME } from "./lan-wire.ts";
 export { makeFrameReader, writeFrame };
+
+/**
+ * The gateway's panic latch, as seen by the outbound client (`nimbus panic`, step 1). This module is
+ * the one place an outbound LAN session is opened (`createInitiatorHandshake`, and the pair
+ * initiator through {@link outboundPairHandshake}; `panic/panic-latch.test.ts` holds both single),
+ * and every holder of the identity keypair (peer fan-out, delegated requests, federation RPCs, the
+ * agents fan-out, share delivery, pairing) reaches the wire only through it. So binding the latch
+ * here makes each of them refuse once panic has run, whatever keypair it captured at boot.
+ *
+ * Module-level because the senders are plain functions handed around as DI defaults. Production
+ * assembly binds the one gateway latch (`platform/assemble/panic-latch-boot.ts`); unbound means
+ * never tripped.
+ */
+let outboundPanicLatch: PanicLatch | undefined;
+
+/** Bind the outbound panic latch; returns an unbind (it clears only if `latch` is still bound). */
+export function bindOutboundPanicLatch(latch: PanicLatch): () => void {
+  outboundPanicLatch = latch;
+  return () => {
+    if (outboundPanicLatch === latch) outboundPanicLatch = undefined;
+  };
+}
+
+/**
+ * The production outbound pair handshake (PeerPairing DI default): Noise XXpsk0, FS2. Refused with
+ * `panic_latched` once the bound panic latch is tripped, before any socket opens.
+ */
+export async function outboundPairHandshake(
+  ...args: Parameters<typeof pairHandshake>
+): Promise<Uint8Array> {
+  assertNotPanicLatched(outboundPanicLatch);
+  return pairHandshake(...args);
+}
 
 /**
  * The link policy for one peer (LAN forward secrecy, invariant I56). Built by
@@ -69,6 +102,9 @@ function exchangeV2(
       if (session === undefined) {
         session = handshake.finish(frame);
         onHandshake();
+        // A panic that landed while the handshake was in flight: send no request (the catch in
+        // `data` settles the call with `panic_latched` and closes the socket).
+        assertNotPanicLatched(outboundPanicLatch);
         for (const record of session.sealMessage(request)) writeFrame(socket, record);
         return false;
       }
@@ -142,6 +178,7 @@ export type SendFederatedOverWireOptions = {
  * text, both of which tell the owner to upgrade it.
  */
 export async function sendFederatedOverWire(opts: SendFederatedOverWireOptions): Promise<unknown> {
+  assertNotPanicLatched(outboundPanicLatch);
   const { host, port, selfKp, peerPubkey, method, params, link } = opts;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const request = new TextEncoder().encode(JSON.stringify({ id: 1, method, params }));

@@ -230,7 +230,7 @@ Seven `release`-environment secrets feed every macOS signing step (Phase 9 slice
 - `APPLE_DEVELOPER_ID_INSTALLER` — `Developer ID Installer: … (TEAMID)` common name.
 - `APPLE_NOTARY_ID` — the Apple ID e-mail used for notarization.
 - `APPLE_NOTARY_PASSWORD` — an **app-specific password** for that Apple ID
-  (<https://appleid.apple.com> → Sign-In and Security → App-Specific Passwords).
+  (<https://account.apple.com> → Sign-In and Security → App-Specific Passwords).
 
 ---
 

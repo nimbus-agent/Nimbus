@@ -1,6 +1,6 @@
 import nacl from "tweetnacl";
 import { decodeBase64, encodeBase64 } from "../util/base64.ts";
-import { ensureVaultEd25519Keypair } from "../util/ed25519.ts";
+import { ensureVaultEd25519Keypair, rotateVaultEd25519Keypair } from "../util/ed25519.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 /**
@@ -64,6 +64,22 @@ export function ensureToolgenKeypair(
   vault: NimbusVault,
 ): Promise<{ privkeyB64: string; pubkeyB64: string }> {
   return ensureVaultEd25519Keypair(vault, TOOLGEN_SIGNING_PRIVKEY, TOOLGEN_SIGNING_PUBKEY);
+}
+
+/**
+ * Replace the toolgen signing pair with a fresh one, whatever is stored (`nimbus panic`). Every
+ * saved tool signed with the old pair then fails its verify against the Vault's current key
+ * (`pubkey_rotated`) and stays refused until the owner re-approves it, which re-signs it; a tool
+ * planted later and signed with a stolen seed does not run. Returns whether a pair was stored before
+ * (a fresh pair is written either way).
+ */
+export async function rotateToolgenKeypair(vault: NimbusVault): Promise<boolean> {
+  const { hadPair } = await rotateVaultEd25519Keypair(
+    vault,
+    TOOLGEN_SIGNING_PRIVKEY,
+    TOOLGEN_SIGNING_PUBKEY,
+  );
+  return hadPair;
 }
 
 /**

@@ -33,9 +33,9 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reason:
       "judgeStatsig reads the `statsig`/`feature_flag` items; their writer is createStatsigSyncable in connectors/statsig-sync.ts, which builds the metadata in flagRow and passes the item type as a variable (`type: r.type`), a shape the writer scan does not resolve.",
   },
-  // ── sync/repo-file-capabilities.ts (Phase 8 S1b) ─────────────────────────────────────────
+  // ── servicecatalog/github-watched-repos.ts (Phase 8 S1b; moved out of sync/repo-file-capabilities.ts in Phase 12 S7) ──
   {
-    file: "packages/gateway/src/sync/repo-file-capabilities.ts",
+    file: "packages/gateway/src/servicecatalog/github-watched-repos.ts",
     key: "service",
     category: "census-blind",
     reads: 1,
@@ -141,7 +141,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── graph/ ───────────────────────────────────────────────────────────────────────────────
   {
-    file: "packages/gateway/src/graph/graph-populator.ts",
+    file: "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
     key: "number",
     category: "by-design",
     reads: 1,
@@ -149,7 +149,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "findIssueEntityIds matches an issue by metadata number+repo only as a FALLBACK after the exact external-id lookup (findIssueByIndexedExternalId) misses. The fallback query's only type predicate is on the graph_entity alias (e.type = 'issue'), so the item metadata read is unscoped regardless of writer visibility; GitHub and GitLab issue rows both carry number and repo (the GitLab writer takes its type from GitlabItemShape, which the census cannot see either). A miss links no issue, never a wrong one.",
   },
   {
-    file: "packages/gateway/src/graph/graph-populator.ts",
+    file: "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
     key: "repo",
     category: "by-design",
     reads: 1,
@@ -193,7 +193,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── metrics/ ─────────────────────────────────────────────────────────────────────────────
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
     key: "project",
     category: "legacy",
     reads: 1,
@@ -201,7 +201,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "repoLikeMatchesUrn's GitLab arm reads project OR repo; project only matters for GitLab ci_run rows written before A1. Since A1, connectors/_lib/gitlab/pipelines.ts also writes repo with the same projectPath, so the repo operand already matches every current GitLab ci_run and pr row.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "head_sha",
     category: "disclosed",
     reads: 1,
@@ -209,14 +209,14 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Jenkins writes no head_sha, so ciRunHeadSha returns null and no PR merge commit can match that deploy; prLeadTime then marks the PR approximate and leadTimeGap reports approximate_lead_time.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "headSha",
     category: "legacy",
     reads: 1,
     reason: "raw pre-A1 key, read only when `meta_v` is absent (`ciRunHeadSha`)",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "labels",
     category: "disclosed",
     reads: 2,
@@ -224,7 +224,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Only GitHub writes a labels array; when excludePrLabels is set and a PR carries none, prLeadTime sets labelsUnknown and leadTimeGap reports pr_labels_unavailable.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merged_at",
     category: "disclosed",
     reads: 1,
@@ -232,7 +232,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Bitbucket never records a merge time (GitLab only inside the synced window); prLeadTime sets mergeTimeUnknown for a merged PR without one and leadTimeGap reports incomplete_merge_data.",
   },
   {
-    file: "packages/gateway/src/metrics/dora.ts",
+    file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merge_commit_sha",
     category: "disclosed",
     reads: 1,
@@ -245,7 +245,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "by-design",
     reads: 2,
     reason:
-      "Prefect deployment definitions and PagerDuty incidents never carry a repo, so repoMetadataMatchesUrn never binds them by repo: buildServiceIdentityResolver tries nimbus_service_id and pagerduty_service_id first (an incident binds on pagerduty_service_id) and otherwise returns unknown, which graph/graph-populator.ts resolveAffectedService resolves from metadata.service.",
+      "Prefect deployment definitions and PagerDuty incidents never carry a repo, so repoMetadataMatchesUrn never binds them by repo: buildServiceIdentityResolver tries nimbus_service_id and pagerduty_service_id first (an incident binds on pagerduty_service_id) and otherwise returns unknown, which graph/graph-populator/timeline-correlation.ts resolveAffectedService resolves from metadata.service.",
   },
   // ── graph/ ───────────────────────────────────────────────────────────────────────────────
   {
@@ -288,7 +288,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "disclosed",
     reads: 2,
     reason:
-      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync/build-row.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
   },
   {
     file: "packages/gateway/src/index/resolve-by-ref.ts",
@@ -296,7 +296,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "disclosed",
     reads: 4,
     reason:
-      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync/build-row.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
   },
   {
     file: "packages/gateway/src/preflight/preflight.ts",
@@ -339,7 +339,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Reads the mapped row's own end_ms (not an SQL read) to drop an event outside the sync window. Its writer is normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-calendar.ts",
     key: "status",
     category: "census-blind",
     reads: 1,
@@ -347,7 +347,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Google Calendar and Outlook write status through normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from google-calendar-event-mapping.ts and outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files, so only iCloud's direct write is seen. selectCalendarDay (the morning briefing) reads it from all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-calendar.ts",
     key: "self_response",
     category: "census-blind",
     reads: 1,
@@ -355,7 +355,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Google Calendar and Outlook write self_response through normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from google-calendar-event-mapping.ts and outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files, so only iCloud's direct write is seen. selectCalendarDay (the morning briefing) reads it from all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-calendar.ts",
     key: "start_ms",
     category: "census-blind",
     reads: 3,
@@ -363,7 +363,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Google Calendar and Outlook write start_ms through normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from google-calendar-event-mapping.ts and outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files, so only iCloud's direct write is seen. selectCalendarDay (the morning briefing) reads it from all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-calendar.ts",
     key: "end_ms",
     category: "census-blind",
     reads: 3,
@@ -371,7 +371,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Google Calendar and Outlook write end_ms through normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from google-calendar-event-mapping.ts and outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files, so only iCloud's direct write is seen. selectCalendarDay (the morning briefing) reads it from all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-calendar.ts",
     key: "all_day",
     category: "census-blind",
     reads: 1,
@@ -379,7 +379,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Google Calendar and Outlook write all_day through normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from google-calendar-event-mapping.ts and outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files, so only iCloud's direct write is seen. selectCalendarDay (the morning briefing) reads it from all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-calendar.ts",
     key: "attendee_count",
     category: "census-blind",
     reads: 1,
@@ -427,7 +427,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Google Calendar and Outlook write all_day through normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts, called from google-calendar-event-mapping.ts and outlook-calendar-mapping.ts: the census writer scan does not follow a spread across files, so only iCloud's direct write is seen. readBusyBlocks (federated free/busy, I17 (b)) reads it from all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-work.ts",
     key: "repo",
     category: "by-design",
     reads: 1,
@@ -435,7 +435,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "selectReviews shows a CI state for an authored PR only when the newest ci_run carries BOTH repo and branch; a ci_run from a service that writes neither (Jenkins) simply cannot be matched, and the briefing says so ('n PRs have no branch recorded' covers the PR side).",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-work.ts",
     key: "branch",
     category: "by-design",
     reads: 1,
@@ -443,15 +443,15 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "selectReviews shows a CI state for an authored PR only when the newest ci_run carries BOTH repo and branch; a ci_run from a service that writes neither (Jenkins) simply cannot be matched. A PR row with no branch is counted and disclosed.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-work.ts",
     key: "due_at_ms",
     category: "census-blind",
     reads: 1,
     reason:
-      "GitHub writes due_at_ms (a milestone due_on) through githubIssueDepthMetadata, spread into the issue metadata in github-sync.ts: the census writer scan does not follow that spread, so only Jira and Linear's direct writes are seen. ticketDueAt (the morning briefing) reads it for all three.",
+      "GitHub writes due_at_ms (a milestone due_on) through githubIssueDepthMetadata, spread into the issue metadata in github-sync/issue-row.ts: the census writer scan does not follow that spread, so only Jira and Linear's direct writes are seen. ticketDueAt (the morning briefing) reads it for all three.",
   },
   {
-    file: "packages/gateway/src/agents/_lib/briefing-queries.ts",
+    file: "packages/gateway/src/agents/_lib/briefing-mail.ts",
     key: "is_read",
     category: "census-blind",
     reads: 1,

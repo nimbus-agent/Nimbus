@@ -6,6 +6,7 @@ import {
   phase3AddAzureMcp,
   phase3AddBigeyeMcp,
   phase3AddBitriseMcp,
+  phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
   phase3AddFirebaseMcp,
   phase3AddFlagsmithMcp,
@@ -55,6 +56,7 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   vantage: phase3AddVantageMcp,
   opencost: phase3AddOpencostMcp,
   kubecost: phase3AddKubecostMcp,
+  cloudzero: phase3AddCloudzeroMcp,
   argocd: phase3AddArgocdMcp,
   flux: phase3AddFluxMcp,
   launchdarkly: phase3AddLaunchdarklyMcp,
@@ -127,6 +129,28 @@ export interface FirstPartyListingEntry {
   configured(): Promise<boolean>;
   /** Ensures exactly {@link slot}; never another slot. */
   ensure(): Promise<void>;
+}
+
+/** The services whose server runs on a mesh slot of its own, outside the per-service table above. */
+const OWN_SLOT_SERVICES: ReadonlySet<string> = new Set([
+  "mendeley",
+  "workday",
+  "zoom",
+  "hubspot",
+  "miro",
+  "canva",
+  "figma",
+  "salesforce",
+]);
+
+/**
+ * Whether `service` may run inside the phase 3 bundle: every service that has no slot of its own.
+ * The bundle (`buildPhase3Servers`) holds more services than {@link PHASE3_LISTING_ADDERS} lists, so
+ * the listing table cannot answer this; a service outside the bundle that is matched here only costs
+ * a needless respawn.
+ */
+export function isPhase3BundleService(service: string): boolean {
+  return !Object.hasOwn(WAVE2_LISTING, service) && !OWN_SLOT_SERVICES.has(service);
 }
 
 /**

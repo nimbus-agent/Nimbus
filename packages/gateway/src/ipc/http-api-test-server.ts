@@ -39,6 +39,22 @@ export type ClipTestServer = {
 };
 
 /**
+ * A migrated database in a fresh temp dir. Migrate + close, then reopen writable — the server opens its
+ * own readonly + (conditionally) writable handles on `dbPath`, so the setup connection must not linger
+ * (same pattern as agent-runs/agent-test-server.ts / briefs/brief-test-server.ts).
+ */
+function openServerDb(prefix: string): { tmpDir: string; dbPath: string; db: Database } {
+  const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  const dbPath = join(tmpDir, "nimbus.db");
+  ensureFullSqlite();
+  const setupDb = new Database(dbPath);
+  applyWritablePragmas(setupDb);
+  runIndexedSchemaMigrations(setupDb, CURRENT_SCHEMA_VERSION);
+  setupDb.close();
+  return { tmpDir, dbPath, db: new Database(dbPath, { create: false, readwrite: true }) };
+}
+
+/**
  * Boots a real server with exactly one clip token minted with `scopes`. `extraOpts` passes
  * straight through to `startReadOnlyHttpServer` for anything beyond `clipsVault` (e.g. the
  * `fetchItem` closure `POST /v1/items/fetch`'s own test wires in for its write seam, shared
@@ -48,18 +64,7 @@ export async function startServerWithClipToken(
   scopes: readonly ApiScope[],
   extraOpts: Partial<ReadOnlyHttpServerOptions> = {},
 ): Promise<ClipTestServer> {
-  const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), "nimbus-http-api-e2e-")));
-  const dbPath = join(tmpDir, "nimbus.db");
-
-  // Migrate + close, then reopen writable — the server opens its own readonly + (conditionally)
-  // writable handles on `dbPath`, so the setup connection must not linger (same pattern as
-  // agent-runs/agent-test-server.ts / briefs/brief-test-server.ts).
-  ensureFullSqlite();
-  const setupDb = new Database(dbPath);
-  applyWritablePragmas(setupDb);
-  runIndexedSchemaMigrations(setupDb, CURRENT_SCHEMA_VERSION);
-  setupDb.close();
-  const db = new Database(dbPath, { create: false, readwrite: true });
+  const { tmpDir, dbPath, db } = openServerDb("nimbus-http-api-e2e-");
 
   const token = generateClipToken();
   const vault = makeInMemoryVault();
@@ -99,14 +104,7 @@ export function startServerWithoutClipsVault(
   // Nothing to await (no vault to mint into), but it keeps `startServerWithClipToken`'s Promise
   // shape so the two stay interchangeable; `Promise.try` still turns a boot failure into a rejection.
   return Promise.try(() => {
-    const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), "nimbus-http-api-e2e-unmounted-")));
-    const dbPath = join(tmpDir, "nimbus.db");
-    ensureFullSqlite();
-    const setupDb = new Database(dbPath);
-    applyWritablePragmas(setupDb);
-    runIndexedSchemaMigrations(setupDb, CURRENT_SCHEMA_VERSION);
-    setupDb.close();
-    const db = new Database(dbPath, { create: false, readwrite: true });
+    const { tmpDir, dbPath, db } = openServerDb("nimbus-http-api-e2e-unmounted-");
 
     const handle: ReadOnlyHttpServerHandle = startReadOnlyHttpServer(dbPath, 0, { ...extraOpts });
 

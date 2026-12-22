@@ -102,6 +102,13 @@ export {
   parseNimbusGithubToml,
 } from "./nimbus-toml/github.ts";
 export {
+  DEFAULT_NIMBUS_GUARD_TOML,
+  loadNimbusGuardFromConfigDir,
+  type NimbusGuardToml,
+  parseGuardToml,
+  parseNimbusGuardToml,
+} from "./nimbus-toml/guard.ts";
+export {
   DEFAULT_NIMBUS_LAN_TOML,
   loadNimbusLanFromConfigDir,
   loadNimbusLanFromPath,

@@ -93,7 +93,7 @@ payload, but nothing in `packages/gateway/src` emits the first two. A depth or t
 `AgentCoordinator.run` throw a typed `AgentLimitError` (message prefix `ERR_AGENT_LIMIT_REACHED:`,
 surfacing as `<agent>.briefError` — no notification and no JSON-RPC error code), and consent
 reaches the acting client as a unicast `consent.request`, answered with `consent.respond`. The TUI
-still subscribes to `agent.hitlBatch` (`packages/cli/src/tui/App.tsx`), so that listener never fires.
+still subscribes to `agent.hitlBatch` (`packages/cli/src/tui/use-gateway-events.ts`), so that listener never fires.
 
 ---
 
@@ -295,7 +295,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 ### `agents.*` — Built-in read-only agents (Phase 5 T3 → Spine S1)
 
-**Twenty methods are registered** — the nineteen built-in agents plus `agents.whyPeek` — not three. `AGENTS_RPC_HANDLERS` in `packages/gateway/src/ipc/agents-rpc.ts` is the authoritative list; re-read it before assuming an agent is missing. Each returns immediately and emits a `<agent>.briefReady { sessionId, brief }` notification with a Markdown brief (note the prefix is the **agent** name, not `agents.` — `expert.briefReady`, not `agents.expert.briefReady`). All are read-only apart from the bounded exceptions their rows name (`janitor`'s `--cleanup` proposal and `preflight`'s per-owner approvals sit behind HITL gates; `premortem` writes disabled watcher proposals). `agents.whyPeek` is the one exception to the notification contract: it answers synchronously in the response. Thirteen of the twenty are named by the external surfaces (HTTP, ChatOps; the MCP server's agent tools are a fixed list): `EXTERNAL_EXCLUDED_AGENT_METHODS` withholds `preflight`, `premortem`, `negotiate`, `changelog`, `standup`, `security` and `whyPeek` from them. That is a per-surface exclusion, not a caller-kind gate: the socket dispatches the other six to a connection of any declared kind. `agents.security` is the exception: its handler serves only a `cli` or `ui` connection (`ERR_AGENT_FORBIDDEN_CLIENT` for every other kind, before any work), it is refused over LAN, and its notifications go to the calling session alone (a context with no per-client send drops them, never broadcasts).
+**Twenty-one methods are registered** — the twenty built-in agents plus `agents.whyPeek` — not three. `AGENTS_RPC_HANDLERS` in `packages/gateway/src/ipc/agents-rpc.ts` is the authoritative list; re-read it before assuming an agent is missing. Each returns immediately and emits a `<agent>.briefReady { sessionId, brief }` notification with a Markdown brief (note the prefix is the **agent** name, not `agents.` — `expert.briefReady`, not `agents.expert.briefReady`). All are read-only apart from the bounded exceptions their rows name (`janitor`'s `--cleanup` proposal and `preflight`'s per-owner approvals sit behind HITL gates; `premortem` writes disabled watcher proposals). `agents.whyPeek` is the one exception to the notification contract: it answers synchronously in the response. Thirteen of the twenty are named by the external surfaces (HTTP, ChatOps; the MCP server's agent tools are a fixed list): `EXTERNAL_EXCLUDED_AGENT_METHODS` withholds `preflight`, `premortem`, `negotiate`, `changelog`, `standup`, `security`, `depsUpdate` and `whyPeek` from them. That is a per-surface exclusion, not a caller-kind gate: the socket dispatches the other six to a connection of any declared kind. `agents.security` and `agents.depsUpdate` are the exceptions: each handler serves only a `cli` or `ui` connection (`ERR_AGENT_FORBIDDEN_CLIENT` for every other kind, before any work), each is refused over LAN, and their notifications go to the calling session alone (`UNICAST_AGENT_METHODS`; a context with no per-client send drops them, never broadcasts). `agents.depsUpdate` is also the one agent that reads outside the index: at most five `github.deps.read` searches per run (I66), none with `offline: true` or on a demo gateway.
 
 | Method | Type | Description |
 |---|---|---|
@@ -338,6 +338,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.changelog` | request | v0.1.1 — Markdown changelog assembled from the local index over a window |
 | `agents.standup` | request | v0.1.1 — the owner's own activity over a window (default `24h`); owner-scoped, so externally excluded |
 | `agents.security` | request | Phase 12 — ranked open scanner findings of a service, repo, team or the index; local socket only (externally excluded, refused over LAN); emits `security.briefReady` |
+| `agents.depsUpdate` | request | Phase 12 slice 7 — each open dependency-bot PR scored, with at most five `github.deps.read` upstream searches (I66); params `{ pkg?, service?, offline? }`; `cli`/`ui` callers only, local socket only (externally excluded, refused over LAN, unicast), fleet `excluded_side_effects`; emits `depsUpdate.briefReady` / `depsUpdate.briefError` |
 | `agents.oncall` | request | v0.1.1 — one incident and the change around it; an external caller must name `--incident` or `--service` |
 
 **The read agent is not the whole surface.** `glossary` and `decisions` each own a *second*, write-class namespace that drives their extraction pass — see below. Do not add a pass-driving method to `agents.*`; that namespace is renderer-exposed and read-only by construction.
@@ -390,10 +391,23 @@ Registered in `packages/gateway/src/ipc/index-rebody-rpc.ts`, catalogued in `doc
 |---|---|---|
 | `policy.show` | request | Current `PolicyState`. **Renderer-callable** |
 | `policy.verify` | request | Signature + anchor-pin verification |
-| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`) |
+| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`); refused over LAN (the whole `policy` namespace is in `FORBIDDEN_OVER_LAN`) |
+| `policy.freeze` | request | Freeze the pinned anchor (V118): the last valid policy stays, every update is refused until a NEW key is pinned; audited. Owner-write kinds (`cli`, `ui`), `FORBIDDEN_OVER_LAN`, not in the Tauri allowlist (`ipc/policy-freeze-rpc.ts`) |
 | `team.purge` | request | GDPR right-to-erasure orchestration — registered in `policy-rpc.ts` despite the `team.` prefix |
 
 Enforcement always reads the resolved `EnforcedPolicy` from `policy-gate.ts`, never raw policy TOML (`I22` / `D16`).
+
+---
+
+### `panic.*` and `team.revokePeer` — the emergency revoke (Phase 12 Wave 5)
+
+| Method | Type | Description |
+|---|---|---|
+| `panic.plan` | request | `{}` → the panic card (`PanicInventory`: per-step counts, peers, `policyAnchor`, `selfFingerprint`, rotation list). Changes nothing, writes no audit row |
+| `panic.run` | request | `{ confirm: "panic" }` → `PanicResult` (run id, eight step outcomes, counts, peers, `anyFailed`, `summaryAudited`, restore, rotation, notes). Audits `panic.<step>` and `panic.run`. Single-flight (`ERR_PANIC_RUNNING`); `DEMO_REFUSED_METHODS` |
+| `team.revokePeer` | request | `{ peer: fingerprint\|name }` → `{ peerId, name, grantsRevoked, teamVaultGrantsRevoked, delegationsRevoked, pairingRemoved, policyAnchorPinned }`; one transaction, then a `team.revokePeer` audit row. `DEMO_REFUSED_METHODS` |
+
+All three serve only owner-write kinds (`isOwnerWriteKind`: `cli`, `ui`) on the connection's declared kind, checked first (`editor` is refused even `panic.plan`, which names every credential and peer). The `panic` namespace and `team.*` are in `FORBIDDEN_OVER_LAN`; none is in the Tauri `ALLOWED_METHODS`, on HTTP, or a model/agent tool. Routed by `ipc/server/dispatchers/panic-rpcs.ts`.
 
 ---
 
@@ -443,6 +457,7 @@ Team-vault secrets are **consumed** only via `federation/invoke-gate.ts` `answer
 |---|---|---|
 | `security.scan` | request | Local secret scan over already-indexed content. CLI-only — `FORBIDDEN_OVER_LAN` (`I5`), NOT in the Tauri allowlist (`I7`), not on the HTTP API |
 | `security.triage` | request | Phase 12 slice 5 (`ipc/security-triage-rpc.ts`, routed by `tryDispatchSecurityTriageRpc` in `ipc/server/dispatchers/core-rpcs.ts` with the connection id). Params `{ finding, verb, reason?, resolution?, revoked?, note? }` (strict; unknown keys -32602) → `{ outcome: executed\|rejected\|refused, finding, actionType, reason?, partial? }`. Resolves the finding from the index, maps the verb to one of the four triage rows' exact input, and runs it through the owner-only security triage executor (before-read in the prompt; a person's yes on THIS connection; no delegate, no standing rule). `cli`/`ui` only (`ERR_SECURITY_FORBIDDEN_CLIENT`, I63); `ERR_SECURITY_TRIAGE_UNAVAILABLE` while the executor is unbound; `ERR_SECURITY_TRIAGE_FAILED` for a tool error. LAN-forbidden (namespace, I5), `DEMO_REFUSED_METHODS` (I41), not Tauri (I7), HTTP or MCP |
+| `deps.auditHistory` | request | Phase 12 slice 8 (`ipc/deps-rpc.ts`, routed by `tryDispatchDepsRpc` in `ipc/server/dispatchers/deps-rpcs.ts` via `PHASE4_PLATFORM_DISPATCHERS`). Params `{ pkg: string (1..214 after trim), service? }` (unknown or ambiguous service -32602) → the typed history plus `markdown` (rendered in the gateway). A read of the local index: each version of a package per repository from merged bump PRs and the local manifest's `item_history`, with incidents within 7 days after each arrival. Owner kinds only (I63), LAN-forbidden (the `deps` namespace, I5), not Tauri (I7), HTTP or MCP; served on a demo gateway |
 
 ---
 

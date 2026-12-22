@@ -5,7 +5,12 @@
 // row has a before reader, and (c) every key `fromBefore` names is a key that reader's `captures` supplies;
 // `applyReversibility` throws at load otherwise (the same fail-at-load discipline as `withBefore`). Each entry
 // has a proof test (`reversibility.test.ts`) that builds the inverse from a recorded reply.
+import { AWS_COST_REVERSIBILITY } from "./aws-cost-reversibility.ts";
+import { AZURE_COST_REVERSIBILITY } from "./azure-cost-reversibility.ts";
 import { beforeReplyJson, boolAt, stringAt } from "./before-select.ts";
+import { CLOUDZERO_COST_REVERSIBILITY } from "./cloudzero-cost-reversibility.ts";
+import { GCP_COST_REVERSIBILITY } from "./gcp-cost-reversibility.ts";
+import { KUBECOST_COST_REVERSIBILITY } from "./kubecost-cost-reversibility.ts";
 import { SECURITY_REVERSIBILITY } from "./security-reversibility.ts";
 import type {
   BeforeCaptures,
@@ -22,6 +27,7 @@ import {
   unleashToggleDecl,
   unleashToggleWhyNot,
 } from "./unleash-split-reversibility.ts";
+import { VANTAGE_COST_REVERSIBILITY } from "./vantage-cost-reversibility.ts";
 
 const asText = (v: unknown): string | undefined =>
   typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : undefined;
@@ -148,9 +154,9 @@ const irreversible = (reason: string): ReversibilityEntry => ({
 const NO_UNDO = "it cannot be undone through Nimbus";
 
 /**
- * The classification. Reversible: the thirteen rows whose before reader supplies what the inverse needs
+ * The classification. Reversible: the twenty-seven rows whose before reader supplies what the inverse needs
  * (the Unleash toggle only conditionally, see `unleash-split-reversibility.ts`; the four security
- * triage rows are in `security-reversibility.ts`).
+ * triage rows are in `security-reversibility.ts`, the four AWS cost rows in `aws-cost-reversibility.ts`, the four Azure cost rows in `azure-cost-reversibility.ts`, the GCP budget update in `gcp-cost-reversibility.ts`, the Vantage budget update in `vantage-cost-reversibility.ts`, the Kubecost budget update in `kubecost-cost-reversibility.ts`, the CloudZero budget update and the two status writes in `cloudzero-cost-reversibility.ts`).
  * Irreversible: a write whose effect Nimbus cannot reverse (a resolve, a merge, a delete, a trigger, an
  * invoke). Every other row is `unknown` (no entry).
  */
@@ -311,6 +317,12 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
     "no tool removes what an init wrote (.terraform/ and the lock file are removed by hand), and the provider and module code it fetched has already been downloaded",
   ),
   ...SECURITY_REVERSIBILITY,
+  ...AWS_COST_REVERSIBILITY,
+  ...AZURE_COST_REVERSIBILITY,
+  ...GCP_COST_REVERSIBILITY,
+  ...VANTAGE_COST_REVERSIBILITY,
+  ...KUBECOST_COST_REVERSIBILITY,
+  ...CLOUDZERO_COST_REVERSIBILITY,
 });
 
 /** The problems of one REVERSIBLE entry: its row needs a before reader, its inverse a row, its keys a capture. */

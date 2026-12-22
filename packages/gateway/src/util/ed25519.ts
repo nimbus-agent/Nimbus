@@ -12,7 +12,7 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import nacl from "tweetnacl";
-import type { VaultReader, VaultWriter } from "../vault/nimbus-vault.ts";
+import type { VaultDeleter, VaultReader, VaultWriter } from "../vault/nimbus-vault.ts";
 import { decodeBase64, encodeBase64 } from "./base64.ts";
 
 /**
@@ -46,7 +46,7 @@ function isValidB64Len(b64: string, len: number): boolean {
  * privkey from one keypair next to a pubkey from another), which would sign with a seed whose
  * signatures the published pubkey then fails to verify.
  */
-function isMatchingKeypair(privkeyB64: string, pubkeyB64: string): boolean {
+export function isMatchingKeypair(privkeyB64: string, pubkeyB64: string): boolean {
   try {
     const derivedPub = nacl.sign.keyPair.fromSeed(decodeBase64(privkeyB64)).publicKey;
     return encodeBase64(derivedPub) === pubkeyB64;
@@ -74,9 +74,9 @@ function isMatchingKeypair(privkeyB64: string, pubkeyB64: string): boolean {
  * keys live in `toolgen/toolgen-keypair.ts` (I40). Only the first of those homes is enforced: the
  * toolgen file is on the D11 vault-key allow-list, but D11's literal scan is built from the
  * connector keyspace and does not flag a `toolgen.signing.*` literal anywhere else, and D29(c)
- * matches only the composed `toolgen.<toolId>.<hostSlug>` form. Not used by
- * `policy/anchor-keypair.ts` (I22), whose resolver reuses a stored pair WITHOUT the consistency
- * check — a different rule, not a copy of this one.
+ * matches only the composed `toolgen.<toolId>.<hostSlug>` form. The policy anchor
+ * (`policy/anchor-keypair.ts`, I22) resolves through this too, so a crash between its two Vault
+ * writes can never leave a mismatched pair that boot silently reuses.
  */
 export async function ensureVaultEd25519Keypair(
   vault: VaultReader & VaultWriter,
@@ -102,4 +102,54 @@ export async function ensureVaultEd25519Keypair(
   await vault.set(privKeyName, privkeyB64);
   await vault.set(pubKeyName, pubkeyB64);
   return { privkeyB64, pubkeyB64 };
+}
+
+/**
+ * Replace the Ed25519 pair under `privKeyName` / `pubKeyName` with a fresh one, whatever is stored
+ * (`nimbus panic`: the stored pair may be a stolen copy, so `ensureVaultEd25519Keypair`, which keeps
+ * a valid pair, cannot rotate).
+ *
+ * Writes the PUBLIC key first, then the seed, reads both back and checks the public key derives
+ * from the seed. The order matters because verifiers read only the public key (the toolgen boot
+ * verify, for one): written seed-first, a failed public-key write would leave the old public key in
+ * place and tools signed with the stolen seed would still verify. Here, any failure after the
+ * public-key write deletes the public key before throwing, so verification fails closed (no key,
+ * nothing verifies) instead of accepting the old seed. Nothing is restored: the old pair is the one
+ * being retired, and `ensureVaultEd25519Keypair` regenerates an incomplete pair on next use.
+ *
+ * Returns the old public key (safe to surface, `null` when none was stored) and never a seed.
+ * `hadPair` is true when either half was stored, so a lone leftover public key counts as a pair
+ * rotated.
+ */
+export async function rotateVaultEd25519Keypair(
+  vault: VaultReader & VaultWriter & VaultDeleter,
+  privKeyName: string,
+  pubKeyName: string,
+): Promise<{ oldPubkeyB64: string | null; hadPair: boolean }> {
+  const oldPriv = await vault.get(privKeyName);
+  const oldPub = await vault.get(pubKeyName);
+  const kp = generateEd25519Keypair();
+  const privkeyB64 = encodeBase64(kp.privkey);
+  const pubkeyB64 = encodeBase64(kp.pubkey);
+  await vault.set(pubKeyName, pubkeyB64);
+  try {
+    await vault.set(privKeyName, privkeyB64);
+    const readPriv = await vault.get(privKeyName);
+    const readPub = await vault.get(pubKeyName);
+    if (readPriv !== privkeyB64 || readPub !== pubkeyB64 || !isMatchingKeypair(readPriv, readPub)) {
+      throw new Error(`the rotated keypair under "${pubKeyName}" did not read back as written`);
+    }
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    try {
+      await vault.delete(pubKeyName);
+    } catch (error_) {
+      const del = error_ instanceof Error ? error_.message : String(error_);
+      throw new Error(`${why}; deleting "${pubKeyName}" to fail closed also failed: ${del}`, {
+        cause: e,
+      });
+    }
+    throw e;
+  }
+  return { oldPubkeyB64: oldPub, hadPair: oldPriv !== null || oldPub !== null };
 }

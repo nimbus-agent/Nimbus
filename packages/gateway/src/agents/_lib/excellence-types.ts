@@ -83,6 +83,28 @@ export type IncidentRow =
   /** Every incident source the service binds is unsynced: no count is honest. */
   | { readonly id: string; readonly kind: "unsynced"; readonly sources: readonly string[] };
 
+/**
+ * Phase 12 slice 9: the open security findings of one declared service, display-only (nothing else in
+ * the brief reads it). `counts` is over the deduplicated open groups (`listFindingGroups`) on the
+ * service's forge repos: `oldestCritical` is null when none is critical, `shared` names the OTHER
+ * declared services claiming one of those repos, and `uncoveredRepos` lists the repos with no finding
+ * of any status (never folded into a 0). `no_repos`: the service binds no forge repository.
+ * `no_scanner_data`: none of its repos has a finding of any status, so the index cannot tell "no
+ * scanner" from "a scanner that found nothing": never a 0.
+ */
+export type SecurityLaneRow =
+  | {
+      readonly id: string;
+      readonly kind: "counts";
+      readonly critical: number;
+      readonly high: number;
+      readonly oldestCritical: { readonly firstSeenMs: number; readonly label: string } | null;
+      readonly shared: readonly string[];
+      readonly uncoveredRepos: readonly string[];
+    }
+  | { readonly id: string; readonly kind: "no_repos" }
+  | { readonly id: string; readonly kind: "no_scanner_data" };
+
 export type ExcellenceBrief = {
   readonly kind: "excellence";
   readonly agentVersion: 1;
@@ -100,6 +122,8 @@ export type ExcellenceBrief = {
   readonly dora: Lane<readonly DoraServiceRow[]>;
   readonly flags: Lane<FlagsSummary>;
   readonly incidents: Lane<readonly IncidentRow[]>;
+  /** Filled only for the owner's local CLI (owner ruling X1); withheld for every other caller. */
+  readonly security: Lane<readonly SecurityLaneRow[]>;
 };
 
 export type ExcellenceInput = {

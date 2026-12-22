@@ -1,17 +1,17 @@
 // Rows are written by the REAL mapper, rollup and upsert (spec section 5.1).
+
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { initLayeredConfig, resetLayeredConfigsForTests } from "../config/layered-config.ts";
 import {
-  costAllocationItem,
-  mapVantageCostRow,
-  mapVantageRecommendationToItem,
-} from "../connectors/vantage-cost-mapping.ts";
+  mapRawVantageCostRow,
+  mapRawVantageRecommendation,
+} from "../connectors/testing/cost-kit-test-helpers.ts";
+import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import type { CostAnomalyResult } from "../finops/cost-anomaly-query.ts";
 import { type CostPoint, DAY_MS } from "../finops/cost-item-contract.ts";
 import { rollUpCostPoints } from "../finops/cost-rollup.ts";
@@ -52,7 +52,7 @@ function indexSpike(): void {
   }));
   const ctx = { scopeId: "default", groupBy: ["service"] as readonly string[] };
   const points = rows
-    .map((r) => mapVantageCostRow(r, ctx))
+    .map((r) => mapRawVantageCostRow(r, ctx))
     .filter((p): p is CostPoint => p !== null);
   for (const r of rollUpCostPoints(points, {
     service: "vantage",
@@ -125,7 +125,7 @@ async function callWaste(params: unknown): Promise<CostWasteResult> {
 describe("cost.waste", () => {
   test("an empty index is no_data, and waste is reported from indexed recommendations", async () => {
     expect((await callWaste(undefined)).status).toBe("no_data");
-    const item = mapVantageRecommendationToItem(
+    const item = mapRawVantageRecommendation(
       { token: "r1", type: "unattached_volume", potential_savings: "12", currency_code: "USD" },
       { syncedAt: SYNCED },
     );

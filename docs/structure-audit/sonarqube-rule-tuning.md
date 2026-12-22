@@ -297,7 +297,7 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/connectors/athena-sync.ts` `sync` | `typescript:S9382` | one `aws` CLI child process at a time - each walk paginates on the previous page's NextToken, and Promise.all would spawn up to MAX_DATABASES_PER_CATALOG walks at once |
 | `gateway/src/connectors/bigquery-sync.ts` `upsertTablesPage` | `typescript:S9382` | entries share `state` - the MAX_TABLES_PER_DATASET count (with its break) and the MAX_TABLE_DETAIL describe budget are spent in table order |
 | `gateway/src/connectors/bigquery-sync.ts` `sync` | `typescript:S9382` | one dataset at a time - each walk paginates on the previous page token and spends up to MAX_TABLE_DETAIL describes; Promise.all would start up to MAX_DATASETS walks against the shared BigQuery rate limiter |
-| `gateway/src/connectors/bitbucket-sync.ts` `resumeActiveRepoPagination` | `typescript:S9382` | paginated - each request needs the previous page's `next` URL |
+| `gateway/src/connectors/bitbucket-sync/phases.ts` `readPullRequestPages` | `typescript:S9382` | paginated - each request needs the previous page's `next` URL |
 | `gateway/src/connectors/blame-index-sync.ts` `blameRootFull` | `typescript:S9382` | one `git blame` subprocess at a time by design (see MAX_BLAME_FILES) - Promise.all would spawn up to MAX_BLAME_FILES at once |
 | `gateway/src/connectors/blame-index-sync.ts` `blameRootIncremental` | `typescript:S9382` | one `git blame` subprocess at a time by design (see MAX_BLAME_FILES), and each change's prune/re-blame lands in `git diff` order |
 | `gateway/src/connectors/blame-index-sync.ts` `sync` | `typescript:S9382` | one git subprocess at a time across ALL roots (see MAX_BLAME_FILES) - concurrent roots would multiply the spawns |
@@ -309,20 +309,20 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/connectors/data-profile-sync.ts` `sync` | `typescript:S9382` | one file in memory at a time - a text file is read whole up to MAX_TEXT_BYTES, and Promise.all would hold up to MAX_FILES of them |
 | `gateway/src/connectors/dbt-sync.ts` `sync` | `typescript:S9382` | one account at a time through the shared dbt Cloud rate limiter - each account paginates its own job list (up to MAX_PAGES_PER_ACCOUNT) and the account list is uncapped |
 | `gateway/src/connectors/figma-sync.ts` `sync` | `typescript:S9382` | projects share one MAX_FILES budget - a project is fetched only while the earlier ones left budget (the break above), and up to MAX_PROJECTS would otherwise burst at once |
-| `gateway/src/connectors/filesystem-v2-sync.ts` `syncFilesystemCodeSymbolsForRoot` | `typescript:S9382` | one `git blame` subprocess at a time (one per indexed file of the root), and this file's mtime is recorded below only once its blame has landed |
+| `gateway/src/connectors/filesystem-v2-symbols.ts` `syncFilesystemCodeSymbolsForRoot` | `typescript:S9382` | one `git blame` subprocess at a time (one per indexed file of the root), and this file's mtime is recorded below only once its blame has landed |
 | `gateway/src/connectors/filesystem-v2-sync.ts` `sync` | `typescript:S9382` | one root at a time - each root's pass spawns git subprocesses (`git log`, a `git blame` per changed file), so concurrent roots would multiply the spawns and interleave the index writes |
 | `gateway/src/connectors/firebase-sync.ts` `sync` | `typescript:S9382` | one app at a time through the shared Firebase rate limiter - `app_ids` is an uncapped owner-supplied list, so Promise.all would be an unbounded burst |
 | `gateway/src/connectors/flagsmith-sync.ts` `sync` | `typescript:S9382` | one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped |
 | `gateway/src/connectors/github-actions-sync.ts` `sync` | `typescript:S9382` | one repo at a time through the shared GitHub rate limiter - the list is every indexed repo (uncapped), and a rate-limit 403's penalty from one response must throttle the next request |
-| `gateway/src/connectors/github-sync.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - a 401 or a rate limit (both throw below) must stop the pass before the next request is sent |
-| `gateway/src/connectors/github-sync.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - this response's 401/rate-limit check decides whether the next request is sent at all |
-| `gateway/src/connectors/github-sync.ts` `enrichPrDetail` | `typescript:S9382` | reads this iteration's own response body, inside the deliberately sequential pass above |
+| `gateway/src/connectors/github-sync/pr-enrich.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - a 401 or a rate limit (both throw below) must stop the pass before the next request is sent |
+| `gateway/src/connectors/github-sync/pr-enrich.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - this response's 401/rate-limit check decides whether the next request is sent at all |
+| `gateway/src/connectors/github-sync/pr-enrich.ts` `enrichPrDetail` | `typescript:S9382` | reads this iteration's own response body, inside the deliberately sequential pass above |
 | `gateway/src/connectors/google-meet-sync.ts` `sync` | `typescript:S9382` | fail-fast by design - a dead token (UnauthenticatedError, rethrown) must stop the page before the next of up to PAGE_SIZE roster requests is sent |
 | `gateway/src/connectors/great-expectations-sync.ts` `sync` | `typescript:S9382` | one artefact in memory at a time - readFile loads each file whole before the MAX_FILE_BYTES check, and Promise.all would hold up to MAX_FILES of them |
-| `gateway/src/connectors/jenkins-sync.ts` `runJenkinsSyncAfterAuth` | `typescript:S9382` | bounded concurrency by design - each chunk's jobs run concurrently and chunks run one after another, so the Jenkins server never sees more than CHUNK_SIZE requests at once |
+| `gateway/src/connectors/jenkins-sync/job-builds.ts` `runJenkinsSyncAfterAuth` | `typescript:S9382` | bounded concurrency by design - each chunk's jobs run concurrently and chunks run one after another, so the Jenkins server never sees more than CHUNK_SIZE requests at once |
 | `gateway/src/connectors/launchdarkly-sync.ts` `sync` | `typescript:S9382` | one project at a time through the shared LaunchDarkly rate limiter - each project paginates its flags (until a short page) and the project list is uncapped |
-| `gateway/src/connectors/lazy-mesh/connector-spawns.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a throwing Vault read aborts the bundle before any later service's token refresh starts |
-| `gateway/src/connectors/lazy-mesh/connector-spawns.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a failed refresh records this service's warning and health transition (history row + connector.healthChanged) in bundle order, not completion order |
+| `gateway/src/connectors/lazy-mesh/connector-spawns/suite-bundles.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a throwing Vault read aborts the bundle before any later service's token refresh starts |
+| `gateway/src/connectors/lazy-mesh/connector-spawns/suite-bundles.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a failed refresh records this service's warning and health transition (history row + connector.healthChanged) in bundle order, not completion order |
 | `gateway/src/connectors/lazy-mesh/mesh/tool-merge.ts` `collectUserMcpToolMap` | `typescript:S9382` | a user slot's first listing spawns its user-configured server; the user-MCP count is uncapped, so they start one at a time, not as a burst of sandboxed spawns |
 | `gateway/src/connectors/localdb-sync.ts` `sync` | `typescript:S9382` | one file in memory at a time - readFile loads each file whole before the MAX_FILE_BYTES check, and Promise.all would hold up to MAX_FILES of them |
 | `gateway/src/connectors/mercury-sync.ts` `syncTransactions` | `typescript:S9382` | accounts share one MAX_TRANSACTION_PAGES budget in `state` - each account may only use the pages the earlier ones left (the break above) |
@@ -410,14 +410,14 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/chatops/chatops-service.ts` `ChatopsService.start` | `typescript:S9382` | fail-fast — a transport that fails to start aborts start() before any later transport goes live |
 | `gateway/src/chatops/chatops-tool-runner.ts` `buildChatopsToolRunner` (a callback inside it) | `typescript:S9382` | fail-closed (I19 pattern) — the first missing bot secret aborts before any later secret is read |
 | `gateway/src/chatops/reply-dispatcher.ts` `ReplyDispatcher.send` | `typescript:S9382` | I23/I29 — each post appends its own egress row first; posts go out in order and a failure stops later channels |
-| `gateway/src/decisions/decision-extract.ts` `runModelQueue` | `typescript:S9382` | one LOCAL-model call per row - a local runtime queues concurrent requests while each provider fetch's fixed 120 s timeout keeps running, so a burst turns into timed-out attempts |
+| `gateway/src/decisions/decision-extract/extraction-queue.ts` `runModelQueue` | `typescript:S9382` | one LOCAL-model call per row - a local runtime queues concurrent requests while each provider fetch's fixed 120 s timeout keeps running, so a burst turns into timed-out attempts |
 | `gateway/src/embedding/backfill-gate.ts` `gate` | `typescript:S9382` | power poll - each pass re-probes only after the previous wait, and the waiting IS the pause |
 | `gateway/src/embedding/pipeline.ts` `runWorker` | `typescript:S9382` | bounded pool - a worker takes its next item only after the last settles, which is what caps in-flight embeds at `limit` |
 | `gateway/src/embedding/pipeline.ts` `SqliteEmbeddingPipeline.backfillAll` | `typescript:S9382` | drain loop - each page is the items still un-embedded, so it exists only after the previous batch is written |
 | `gateway/src/embedding/pipeline.ts` `SqliteEmbeddingPipeline.backfillForRoutingKeys` | `typescript:S9382` | drain loop - each page is the items still un-embedded, so it exists only after the previous batch is written |
 | `gateway/src/federation/peer-fanout.ts` `pump` | `typescript:S9382` | pool lane - one peer at a time per lane is what caps in-flight peers at FANOUT_CONCURRENCY |
 | `gateway/src/fleet/fleet-scheduler.ts` `FleetScheduler.runSweepJob` | `typescript:S9382` | one agent run at a time on idle local hardware (the sequential-invoker contract), with admission re-probed between subjects and the rotation cursor advanced after each |
-| `gateway/src/glossary/glossary-extract.ts` `consolidatePhase` | `typescript:S9382` | deliberately sequential (see the doc above) - concurrent calls multiply resident model memory on a local Ollama, and each term re-checks the abort signal and reports ordered progress |
+| `gateway/src/glossary/glossary-extract/consolidation-phase.ts` `consolidatePhase` | `typescript:S9382` | deliberately sequential (see the doc above) - concurrent calls multiply resident model memory on a local Ollama, and each term re-checks the abort signal and reports ordered progress |
 | `gateway/src/identity/oidc-device-flow.ts` `pollDeviceToken` | `typescript:S9382` | RFC 8628 device-code polling — the next token request must wait the IdP-mandated interval after this response |
 | `gateway/src/llm/router.ts` `LlmRouter.eligibleRoutes` | `typescript:S9382` | lazy priority walk - a route is probed only when the consumer pulls past the previous one |
 | `gateway/src/multimodal/cloud-bytes.ts` `fetchWithRetry` | `typescript:S9382` | retry backoff - the next attempt may only start once this 429/503 wait has elapsed |
@@ -447,7 +447,7 @@ concurrency cap of its own. Then delete the marker and its row together.
 | Site | Rule | Why it stays sequential |
 |---|---|---|
 | `cli/src/commands/connector-detect.ts` `runConnectorDetect` | `typescript:S9382` | each finding prompts the owner (the pick, then the gateway's HITL consent) — prompts on one terminal must not interleave |
-| `cli/src/commands/init.ts` `awaitGatewayState` | `typescript:S9382` | bounded poll — each sleep paces the next state read, and the loop ends on the first read that finds the state |
+| `cli/src/commands/init/real-deps.ts` `awaitGatewayState` | `typescript:S9382` | bounded poll — each sleep paces the next state read, and the loop ends on the first read that finds the state |
 | `cli/src/commands/repl-core.ts` `runRepl` | `typescript:S9382` | interactive REPL — the next line is read only after this turn's reply has printed |
 | `cli/src/commands/start.ts` `waitForGatewayReady` | `typescript:S9382` | readiness poll — each probe must wait out the interval after the previous one, and the early returns end it |
 | `cli/src/lib/run-tour.ts` `runTour` | `typescript:S9382` | steps print to stdout in order, and each one's process.exitCode save/restore needs it finished before the next starts |
@@ -474,14 +474,14 @@ line ABOVE the reported await (and were therefore ignored) were moved onto the r
   prompt.
 - `typescript:S1313` (20): the literal is the point: the registry action's private, loopback and
   reserved-range blocklist (`host-probe.ts`), and the public probe address the Linux forwarder's
-  first-party address rule requires (`linux-forwarder.ts`).
+  first-party address rule requires (`linux-forwarder/start-probe.ts`).
 - `typescript:S3776` (2): `engine/executor.ts` `runGateChecks` and `mcp-sink/capture-act.ts`
   `acceptAction` are ordered security gates whose order of checks is pinned by static D42(b)/D43
   and by the I28 test "acceptAction claims BEFORE execute"; splitting either failed those pins.
 
 | File | Rule | Findings |
 |---|---|---|
-| `gateway/src/platform/sandbox/linux-forwarder.ts` | `typescript:S1313` | 1 |
+| `gateway/src/platform/sandbox/linux-forwarder/start-probe.ts` | `typescript:S1313` | 1 |
 | `github-actions/registry-action/src/host-probe.ts` | `typescript:S1313` | 18 |
 | `gateway/src/engine/executor.ts` | `typescript:S3776` | 1 |
 | `gateway/src/mcp-sink/capture-act.ts` | `typescript:S3776` | 1 |
@@ -525,7 +525,7 @@ as an issue comment.
   `typescript:S9382` loops in `github-sync.ts`, `google-drive-sync.ts` (3), `same-origin-fetch.ts`,
   `extensions/eval/eval-runtime.ts` (2), `extensions/installed-eval.ts` (2),
   `extensions/registry/__fixtures__/build-test-registry.ts` and `platform/sandbox/net-forward-host.ts`;
-  `typescript:S1313` in `platform/sandbox/linux-forwarder.ts`; and `typescript:S3776` on
+  `typescript:S1313` in `platform/sandbox/linux-forwarder/start-probe.ts`; and `typescript:S3776` on
   `engine/executor.ts` `runGateChecks` and `mcp-sink/capture-act.ts` `acceptAction`.
 - **`typescript:S9382` (13), sequential by design** under the 2026-10-03 rule: the per-server listing
   of `extensions/eval/eval-role.ts` (2, one server at a time, fail fast), the user-MCP grant revocations

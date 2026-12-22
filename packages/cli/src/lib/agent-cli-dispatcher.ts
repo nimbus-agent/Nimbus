@@ -7,6 +7,7 @@ import {
   renderAgentBrief,
 } from "./agent-brief-render.ts";
 import { CliExit } from "./cli-exit.ts";
+import { declareCliClientKind } from "./declare-client-kind.ts";
 import { disconnectQuietly } from "./disconnect-quietly.ts";
 import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
@@ -24,6 +25,15 @@ type AgentBriefRequest<B> = {
   callParams: Record<string, unknown>;
   /** Runtime guard validating the `findings` payload of `<agentName>.briefReady`. */
   guard: (x: unknown) => x is B;
+  /**
+   * Declare this connection as the owner's CLI (`session.declareKind { kind: "cli" }`) as its first
+   * frame, before the `agents.*` call. Opt-in per command, for the briefs the gateway serves (or fills)
+   * only for a local owner caller (`cli`/`ui`): `nimbus security` and `nimbus deps update` (refused for
+   * any other kind) and `nimbus excellence` (its security lane); every other agent-brief connection
+   * stays undeclared. Best-effort, as `declareCliClientKind` is: an older
+   * gateway or a failed declare leaves the connection `unknown`, and the lane withheld.
+   */
+  declareCli?: boolean;
 };
 
 /**
@@ -63,6 +73,7 @@ async function withAgentBrief<B, R>(
     // socket or setup failure still hits the stderr + exit(2) path and the
     // finally disconnect, rather than escaping uncaught.
     await client.connect();
+    if (req.declareCli === true) await declareCliClientKind(client);
     registerInteractiveCliIpcHandlers(client);
     pending = awaitAgentBrief(client, req.agentName, req.guard);
     // Watch the result FROM CREATION, as `runAgentBriefCli` does (F30). Nothing else is attached to
@@ -105,6 +116,8 @@ export function runAgentCli<B extends { gaps: readonly { category: string }[] }>
   callParams: Record<string, unknown>;
   guard: (x: unknown) => x is B;
   json: boolean;
+  /** See {@link AgentBriefRequest}'s `declareCli`. */
+  declareCli?: boolean;
 }): Promise<void> {
   return withAgentBrief(opts, ({ brief, findings }, demo) => {
     renderAgentBrief(brief, findings, opts.json, demo);
@@ -118,15 +131,24 @@ export function runAgentCli<B extends { gaps: readonly { category: string }[] }>
  * `{ brief, findings }` — demo-safe commands in the Markdown only (`briefTextFor`); `findings`, the
  * `--json` output, is untouched. Same exit codes as {@link runAgentCli}: `CliExit(1)` when no
  * gateway is running, `CliExit(2)` after printing the error for any later failure, a failed
- * connect included.
+ * connect included. `opts.declareCli` declares the connection `cli` first (see
+ * {@link AgentBriefRequest}).
  */
 export function fetchAgentBrief<B>(
   agentName: string,
   callParams: Record<string, unknown>,
   guard: (x: unknown) => x is B,
+  opts: { declareCli?: boolean } = {},
 ): Promise<AgentBriefResult<B>> {
-  return withAgentBrief(
-    { agentName, ipcMethod: `agents.${agentName}`, callParams, guard },
-    (result, demo) => ({ ...result, brief: briefTextFor(result.brief, { demo }) }),
-  );
+  const req: AgentBriefRequest<B> = {
+    agentName,
+    ipcMethod: `agents.${agentName}`,
+    callParams,
+    guard,
+  };
+  if (opts.declareCli === true) req.declareCli = true;
+  return withAgentBrief(req, (result, demo) => ({
+    ...result,
+    brief: briefTextFor(result.brief, { demo }),
+  }));
 }

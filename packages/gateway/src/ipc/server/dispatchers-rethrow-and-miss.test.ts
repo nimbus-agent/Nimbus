@@ -102,7 +102,7 @@ function makeCtx(overrides: Partial<CreateIpcServerOptions> = {}): ServerCtx {
     broadcastNotification: () => {},
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
-    getClientKind: () => "unknown",
+    getClientKind: () => "cli",
   };
 }
 
@@ -149,9 +149,9 @@ describe("a non-domain error propagates unchanged — never remapped to an RPC c
       (ctx) => tryDispatchAgentsRpc(ctx, "agents.why", { topic: "x" }, "c1"),
     ],
     [
-      "security.scanCancel",
+      "security.scan",
       (boom) => ({ localIndex: deadIndex(boom) }),
-      (ctx) => tryDispatchSecurityRpc(ctx, "security.scanCancel", { jobId: "j" }),
+      (ctx) => tryDispatchSecurityRpc(ctx, "security.scan", {}, "c1"),
     ],
     [
       "metrics.dora",

@@ -22,6 +22,29 @@ const DEMO_SYMBOL_SQL = `SELECT json_extract(e.metadata, '$.file') AS file,
         ORDER BY length(e.label) ASC, e.id ASC
         LIMIT 1`;
 
+// lane-census: scope=code_symbol service=filesystem
+const DEMO_SYMBOL_UNDER_SQL = `SELECT json_extract(e.metadata, '$.file') AS file,
+              json_extract(e.metadata, '$.name') AS name,
+              CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) AS start_line
+         FROM graph_entity e
+         JOIN item i ON i.id = e.external_id
+        WHERE e.type = 'symbol'
+          AND json_extract(e.metadata, '$.file') IS NOT NULL
+          AND json_extract(e.metadata, '$.repoRoot') IN (?, ?)
+          AND CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) > 0
+          AND substr(CASE WHEN ? THEN lower(json_extract(e.metadata, '$.file'))
+                          ELSE json_extract(e.metadata, '$.file') END, 1, length(?) + 1) = ? || '/'
+        ORDER BY length(e.label) ASC, e.id ASC
+        LIMIT 1`;
+
+/** Narrows the pick to files under `under` (root-relative, `/`-separated, as `$.file` is stored).
+ * `caseFold` (win32) compares ASCII case-insensitively, since a folder the editor names may differ
+ * in case from the spelling the indexer stored. */
+export interface DemoSymbolScope {
+  readonly under: string;
+  readonly caseFold: boolean;
+}
+
 /**
  * Pick a symbol to show off `nimbus why` after a first sync.
  *
@@ -46,10 +69,31 @@ const DEMO_SYMBOL_SQL = `SELECT json_extract(e.metadata, '$.file') AS file,
  * feeds a cosmetic suggestion line, and a missing-table error must not fail the
  * command that prints it.
  */
-export function pickDemoSymbol(db: Database, repoRoot: string): DemoSymbol | null {
+export function pickDemoSymbol(
+  db: Database,
+  repoRoot: string,
+  scope?: DemoSymbolScope,
+): DemoSymbol | null {
   let row: DemoSymbolRow | null;
   try {
-    row = db.query(DEMO_SYMBOL_SQL).get(resolve(repoRoot), repoRoot) as DemoSymbolRow | null;
+    if (scope === undefined) {
+      row = db.query(DEMO_SYMBOL_SQL).get(resolve(repoRoot), repoRoot) as DemoSymbolRow | null;
+    } else {
+      // ASCII only, exactly as SQLite's `lower()` folds — a JS `toLowerCase` would also fold
+      // non-ASCII letters that `lower()` leaves alone, and the two sides would never meet.
+      const under = scope.caseFold
+        ? scope.under.replaceAll(/[A-Z]/g, (c) => c.toLowerCase())
+        : scope.under;
+      row = db
+        .query(DEMO_SYMBOL_UNDER_SQL)
+        .get(
+          resolve(repoRoot),
+          repoRoot,
+          scope.caseFold ? 1 : 0,
+          under,
+          under,
+        ) as DemoSymbolRow | null;
+    }
   } catch {
     return null;
   }

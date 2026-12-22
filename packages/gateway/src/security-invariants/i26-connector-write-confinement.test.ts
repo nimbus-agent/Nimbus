@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { freshEgressDb, read } from "../../test/helpers/security-invariants.ts";
+import { freshEgressDb, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { CHATOPS_POST_TOOL_IDS } from "../chatops/transport/connector-post.ts";
 import {
   isConnectorWriteOrPrepareToolId,
@@ -18,7 +18,11 @@ describe("I26 — every connector write row is confined to the local I2 path; fe
   test("answerFederatedInvoke is wired with the union write-or-prepare predicate in federation-rpc.ts", async () => {
     const src = await read("packages/gateway/src/ipc/federation-rpc.ts");
     expect(src).toMatch(/isWriteForbiddenToolId:\s*isConnectorWriteOrPrepareToolId\s*,/);
-    expect(src).not.toContain("isWriteForbiddenToolId: isConnectorWriteToolId");
+    const split = await readDirFiles("packages/gateway/src/ipc/federation-rpc");
+    expect(split.length).toBeGreaterThan(0);
+    for (const text of [src, ...split.map((f) => f.contents)]) {
+      expect(text).not.toContain("isWriteForbiddenToolId: isConnectorWriteToolId");
+    }
   });
 
   test("a federated peer naming a PREPARE tool (bare or namespaced) is refused write_forbidden and never runs (I54, D1c)", async () => {
@@ -203,7 +207,7 @@ describe("I26 — every connector write row is confined to the local I2 path; fe
   });
 
   test("every connector write row is HITL-gated via its action type (local path)", () => {
-    expect(CONNECTOR_WRITE_ROWS).toHaveLength(148);
+    expect(CONNECTOR_WRITE_ROWS).toHaveLength(182);
     expect(CONNECTOR_WRITE_ROWS.filter((r) => !HITL_REQUIRED.has(r.actionType))).toEqual([]);
   });
 

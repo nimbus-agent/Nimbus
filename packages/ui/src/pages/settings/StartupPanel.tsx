@@ -1,25 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
+import { useShellValue } from "../../hooks/useShellValue";
 
 export function StartupPanel() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    error,
+    setError,
+    load,
+  } = useShellValue<boolean>("autostart_get");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setEnabled(await invoke<boolean>("autostart_get"));
-      setError(null);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
-
-  useEffect(() => {
-    load().catch(() => undefined);
-  }, [load]);
 
   const onToggle = async (next: boolean) => {
     setBusy(true);

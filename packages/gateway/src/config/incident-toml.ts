@@ -5,6 +5,7 @@ import {
 } from "./layered-config.ts";
 import {
   isTableHeader,
+  lowerDeduped,
   parseBool,
   parseIntDec,
   parseStringArray,
@@ -57,18 +58,6 @@ export const DEFAULT_INCIDENT_CONFIG: NimbusIncidentToml = Object.freeze({
 });
 
 type IncidentDraft = { -readonly [K in keyof NimbusIncidentToml]: NimbusIncidentToml[K] };
-
-function lowerDeduped(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of values) {
-    const lower = v.trim().toLowerCase();
-    if (lower === "" || seen.has(lower)) continue;
-    seen.add(lower);
-    out.push(lower);
-  }
-  return out;
-}
 
 function boundedOrDefault(
   key: string,

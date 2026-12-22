@@ -17,6 +17,9 @@
  * reached by reflection, are outside the scan (see the helper's module comment).
  */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
 import {
   CONNECTOR_CODE_EXECUTION_TOOL_IDS,
@@ -35,6 +38,37 @@ import {
 const SCAN = scanProcessSpawningConnectors(
   readConnectorPackageSources(installedConnectorsPackageRoot()),
 );
+
+/**
+ * The Azure reads of connectors 0.29.0 that call the ARM REST API over HTTPS rather than `az`. They are
+ * reviewed reads (so a before-state read and a share replay may use them), unlike every other read of
+ * the four `az` / `gcloud` connectors.
+ */
+const AZURE_REST_READS = [
+  "azure_advisor_cost_recommendation_list",
+  "azure_advisor_recommendation_get",
+  "azure_budget_get",
+  "azure_budget_list",
+  "azure_cost_list",
+] as const;
+
+/**
+ * The GCP reads of connectors 0.30.0 that call Google's REST APIs over HTTPS rather than `gcloud`.
+ * Reviewed reads for the same reason as {@link AZURE_REST_READS}.
+ */
+const GCP_REST_READS = [
+  "gcp_budget_get",
+  "gcp_budget_list",
+  "gcp_cost_list",
+  "gcp_cost_recommendation_list",
+  "gcp_recommendation_get",
+] as const;
+
+/** The REST reads of a `.cmd`-wrapper connector, which are exempt from its read refusal. */
+const REST_READS: Readonly<Record<string, readonly string[]>> = {
+  azure: AZURE_REST_READS,
+  gcp: GCP_REST_READS,
+};
 
 /**
  * The review: every connector whose source can start a process, and each of its READ tools that
@@ -56,17 +90,25 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
   },
   aws: {
     reads: [
+      "aws_budget_get",
+      "aws_budget_list",
+      "aws_cost_allocation_tag_list",
+      "aws_cost_anomaly_list",
+      "aws_cost_anomaly_monitor_list",
+      "aws_cost_anomaly_subscription_list",
+      "aws_cost_list",
+      "aws_cost_recommendation_list",
       "aws_ec2_instance_get",
       "aws_ecs_service_get",
       "aws_ecs_service_list",
       "aws_lambda_get",
       "aws_lambda_list",
     ],
-    why: "fixed `aws` subcommands; the caller values (`--cluster`, `--services`, `--instance-ids`, `--function-name`) are flag values, the instance id additionally matching `^i-[0-9a-f]{8,17}$` and the function a Lambda name or function ARN (`awsCliArg`, so no `file://` or `@=` value) (aws → native .exe)",
+    why: "fixed `aws` subcommands; the caller values (`--cluster`, `--services`, `--instance-ids`, `--function-name`) are flag values, the instance id additionally matching `^i-[0-9a-f]{8,17}$` and the function a Lambda name or function ARN (`awsCliArg`, so no `file://` or `@=` value) (aws → native .exe). Connectors 0.28.0 cost reads (`aws ce`, `aws budgets`, `aws cost-optimization-hub`): a budget name, a monitor ARN (matching the `anomalymonitor` ARN form), a page cursor and the status/type enums are flag values through `awsCliArg`; group-by keys, service names, resource types, regions and account ids go into a JSON document the connector writes to a scratch file it names itself, never into argv",
   },
   azure: {
-    reads: [],
-    why: "its reads invoke `az`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (azure_app_service_list, unguarded subscriptionId/resourceGroup), so all reads are refused as code execution",
+    reads: [...AZURE_REST_READS],
+    why: "its original reads invoke `az`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (azure_app_service_list, unguarded subscriptionId/resourceGroup), so those are refused as code execution. Connectors 0.29.0 cost reads (reviewed 2026-12-21): the five ARM REST reads below send their values as an encoded URL path (`encodedPath`, each segment `encodeURIComponent`-encoded after a per-value schema) and a JSON body to management.azure.com over HTTPS; the only process the cost tools start is `az account get-access-token` with a fixed argv and no caller value (`arm.ts` `defaultAzToken`), checked by the test `the Azure cost reads never put a caller value into an argv`",
   },
   bigquery: {
     reads: ["bigquery_get", "bigquery_list", "bigquery_search"],
@@ -81,8 +123,8 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
     why: "fixed `aws logs` calls; every caller value is an isSafeCliArg-guarded flag value (aws → native .exe)",
   },
   gcp: {
-    reads: [],
-    why: "its reads invoke `gcloud`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (gcp_cloud_run_service_list's projectId/region in `--flag=value`), so all reads are refused as code execution",
+    reads: [...GCP_REST_READS],
+    why: "its original reads invoke `gcloud`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (gcp_cloud_run_service_list's projectId/region in `--flag=value`), so those are refused as code execution; the five cost reads of connectors 0.30.0 call Google's REST APIs, and the one process they can start (`gcloud config config-helper --format=json`, for a token) has an argv of literals",
   },
   iac: {
     reads: [
@@ -193,17 +235,74 @@ describe("I26 code-execution sync guard — the installed connectors package", (
     // argv change inside one cannot silently reopen the vector.
     const stillAnswerable: string[] = [];
     for (const id of CMD_WRAPPER_CONNECTORS) {
-      expect(REVIEWED_PROCESS_CONNECTORS[id]?.reads, id).toEqual([]);
+      expect(REVIEWED_PROCESS_CONNECTORS[id]?.reads, id).toEqual([...(REST_READS[id] ?? [])]);
       const derived = SCAN.connectors.find((c) => c.id === id);
       expect(derived, `${id} is no longer process-capable in the census`).toBeDefined();
       for (const tool of derived?.toolIds ?? []) {
-        if (verdict(id, tool) === "reviewed read" || verdict(id, tool) === "UNCLASSIFIED") {
+        const restRead = (REST_READS[id] ?? []).includes(tool);
+        if (
+          !restRead &&
+          (verdict(id, tool) === "reviewed read" || verdict(id, tool) === "UNCLASSIFIED")
+        ) {
           stillAnswerable.push(`${id}: ${tool} (${verdict(id, tool)})`);
         }
       }
     }
     expect(stillAnswerable).toEqual([]);
   });
+
+  // `az` and `gcloud` are `.cmd` wrappers on Windows: a value in their argv could escape its slot.
+  // A connector's REST reads are exempt from the refusal only while no code of theirs starts a
+  // process with a value. The scanned modules build and send the REST calls and never import the
+  // process helpers; the one process they can cause is the token request, whose argv is all literals.
+  const REST_READ_MODULES: readonly {
+    id: string;
+    modules: readonly string[];
+    tokenModule: string;
+    tokenWord: string;
+  }[] = [
+    {
+      id: "azure",
+      modules: ["cost-tools.ts", "advisor.ts", "budgets.ts", "cost-query.ts", "arm-paths.ts"],
+      tokenModule: "arm.ts",
+      tokenWord: '"get-access-token"',
+    },
+    {
+      id: "gcp",
+      modules: [
+        "cost-tools.ts",
+        "billing-export.ts",
+        "budgets.ts",
+        "recommender.ts",
+        "gcp-paths.ts",
+      ],
+      tokenModule: "google-api.ts",
+      tokenWord: '"config-helper"',
+    },
+  ];
+  for (const { id, modules, tokenModule, tokenWord } of REST_READ_MODULES) {
+    test(`the ${id} REST reads never put a caller value into an argv`, () => {
+      expect(Object.keys(REST_READS)).toContain(id);
+      const dir = join(installedConnectorsPackageRoot(), "connectors", id, "src");
+      const read = (f: string) => stripComments(readFileSync(join(dir, f), "utf8"));
+      for (const f of modules) {
+        expect(read(f), f).not.toMatch(
+          /run-cli-json|runCli|azJson|gcloudJson|Bun\.spawn|child_process|spawn\(/,
+        );
+      }
+      const token = read(tokenModule);
+      expect(token.match(/runCliJsonThrowing\(/g)?.length).toBe(1); // the one token call
+      const call = /return runCliJsonThrowing\(\s*\[([^\]]*)\]/.exec(token)?.[1] ?? "";
+      // Every element of the argv is a string literal: nothing a caller chooses.
+      expect(
+        call
+          .split(",")
+          .map((x) => x.trim())
+          .filter((x) => x !== ""),
+      ).toSatisfy((xs: string[]) => xs.every((x) => /^"[A-Za-z0-9:./ =-]*"$/.test(x)));
+      expect(call).toContain(tokenWord);
+    });
+  }
 
   test("no code-executing tool is read-only to share replay, the other door a caller names tools through", () => {
     // `share.replay` runs the tool ids an untrusted share file names, gated by a NAME-based read

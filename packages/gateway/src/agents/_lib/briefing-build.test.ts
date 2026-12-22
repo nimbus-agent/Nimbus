@@ -187,7 +187,8 @@ describe("buildMorningBriefing", () => {
       metadata: { threadId: "T", labelIds: ["UNREAD"], from: "Ann <ann@x>" },
     });
     const b = buildMorningBriefing(input({ readUnreadChat: reader() }));
-    expect(b.counts).toEqual({
+    expect([b.counts.staleFlags, b.counts.riskyDepPrs]).toEqual([0, 0]);
+    expect(b.counts).toMatchObject({
       meetings: 2,
       onCallShifts: 1,
       incidents: 0,
@@ -195,7 +196,6 @@ describe("buildMorningBriefing", () => {
       ticketsDue: 1,
       unreadMail: 1,
       unreadChat: 1,
-      staleFlags: 0,
     });
     const byName = Object.fromEntries(b.sections.map((s) => [s.section, s]));
     expect(byName["calendar"]?.rows).toHaveLength(2);

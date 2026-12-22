@@ -502,7 +502,7 @@ describe("emitStandupBrief identity resolution", () => {
       const message = err instanceof Error ? err.message : String(err);
       expect(message).toContain("ERR_STANDUP_IDENTITY_UNRESOLVED");
       expect(message).toContain("git config user.email");
-      expect(message).toContain("[user] mePersonId");
+      expect(message).toContain("[user] me_person_id");
       expect(message).toContain("nimbus people list");
     } finally {
       db.close();

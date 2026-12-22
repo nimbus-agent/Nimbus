@@ -1,0 +1,291 @@
+import { describe, expect, jest, test } from "bun:test";
+import {
+  CANCEL_HINT_DURATION_MS,
+  DOUBLE_CTRL_C_WINDOW_MS,
+  RECONNECT_BACKOFF_MS,
+} from "./constants.ts";
+import { type StubClientOptions, StubIpcClient } from "./test-helpers/stub-client.ts";
+import {
+  BASE_RESULTS,
+  flush,
+  type RenderedApp,
+  setupAppLifecycleTests,
+} from "./testing/App.lifecycle.test-helpers.tsx";
+
+const CANCEL_HINT = "Press again within 2s to exit";
+const DISCONNECTED_BANNER = "Gateway disconnected";
+
+const { renderApp } = setupAppLifecycleTests();
+
+/** A stub whose `connect()` follows a script — the reconnect loop's only gateway touch-point. */
+class ScriptedConnectStub extends StubIpcClient {
+  connectCalls = 0;
+  private readonly script: ReadonlyArray<() => Promise<void>>;
+
+  constructor(options: StubClientOptions, script: ReadonlyArray<() => Promise<void>> = []) {
+    super(options);
+    this.script = script;
+  }
+
+  override connect(): Promise<void> {
+    const step = this.script[this.connectCalls];
+    this.connectCalls += 1;
+    return step === undefined ? Promise.resolve() : step();
+  }
+}
+
+/** A gateway whose every `engine.askStream` dies with a transport error. */
+function droppingStub(script: ReadonlyArray<() => Promise<void>> = []): ScriptedConnectStub {
+  return new ScriptedConnectStub(
+    { results: BASE_RESULTS, errors: { "engine.askStream": new Error("ECONNRESET") } },
+    script,
+  );
+}
+
+/** A gateway whose `engine.askStream` rejects with a bare string rather than an Error. */
+class NonErrorRejectingStub extends StubIpcClient {
+  override call<T>(method: string, params?: unknown): Promise<T> {
+    if (method === "engine.askStream") {
+      this.calls.push({ method, params });
+      return Promise.reject("socket hang up");
+    }
+    return super.call<T>(method, params);
+  }
+}
+
+describe("failure arms of submit, stream and consent", () => {
+  test("a non-Error submit rejection is logged as its text and drops to the disconnected state", async () => {
+    const app = renderApp(new NonErrorRejectingStub({ results: BASE_RESULTS }));
+    await flush();
+    app.type("hello\r");
+    await flush();
+    expect(app.logs.filter((l) => l.fields["event"] === "tui.submit.error")).toEqual([
+      {
+        level: "debug",
+        fields: { event: "tui.submit.error", err: "socket hang up" },
+        msg: "submit failed",
+      },
+    ]);
+    expect(app.frame()).toContain(DISCONNECTED_BANNER);
+  });
+
+  test("a stream error after partial output keeps the partial text, marked as an error", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const app = renderApp(stub);
+    await flush();
+    app.type("question\r");
+    await flush();
+    stub.emit("engine.streamToken", { streamId: "s-test", text: "partial answer" });
+    stub.emit("engine.streamError", { streamId: "s-test", error: "upstream reset" });
+    await flush();
+    const frame = app.frame();
+    expect(frame).toContain("❌ partial answer");
+    // Recorded once, as an error — not also as an ordinary reply line.
+    expect(frame.split("\n").filter((l) => l.includes("partial answer"))).toHaveLength(1);
+    expect(frame).toContain("nimbus>");
+  });
+
+  test("a failing consent.respond after the last decision is logged; the outcome still renders", async () => {
+    const stub = new StubIpcClient({
+      results: BASE_RESULTS,
+      errors: { "consent.respond": new Error("gateway went away") },
+    });
+    const app = renderApp(stub);
+    await flush();
+    stub.emit("agent.hitlBatch", {
+      batchId: "b-1",
+      requests: [{ actionId: "a-1", action: "github.merge_pr", params: { num: 7 } }],
+    });
+    await flush();
+    app.type("a");
+    await flush();
+    expect(stub.calls.filter((c) => c.method === "consent.respond")).toHaveLength(1);
+    expect(app.logs.filter((l) => l.fields["event"] === "tui.consent.error")).toEqual([
+      {
+        level: "debug",
+        fields: { event: "tui.consent.error", err: "Error: gateway went away" },
+        msg: "consent failed",
+      },
+    ]);
+    expect(app.frame()).toContain("✓ approved all");
+    expect(app.frame()).not.toContain("consent required");
+  });
+
+  test("'q' rejects everything and exits even when that consent.respond fails", async () => {
+    const stub = new StubIpcClient({
+      results: BASE_RESULTS,
+      errors: { "consent.respond": new Error("gateway went away") },
+    });
+    const app = renderApp(stub);
+    await flush();
+    stub.emit("agent.hitlBatch", {
+      batchId: "b-q",
+      requests: [
+        { actionId: "a-1", action: "act1", params: {} },
+        { actionId: "a-2", action: "act2", params: {} },
+      ],
+    });
+    await flush();
+    app.type("q");
+    await flush();
+    expect(app.exits()).toBe(1);
+    expect(stub.calls.filter((c) => c.method === "consent.respond")).toEqual([
+      {
+        method: "consent.respond",
+        params: {
+          batchId: "b-q",
+          decisions: [
+            { actionId: "a-1", approved: false },
+            { actionId: "a-2", approved: false },
+          ],
+        },
+      },
+    ]);
+  });
+});
+
+describe("Ctrl+C", () => {
+  test("the press-again hint clears after CANCEL_HINT_DURATION_MS", async () => {
+    const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }));
+    await flush();
+    jest.useFakeTimers();
+    app.type("\x03");
+    await flush();
+    expect(app.frame()).toContain(CANCEL_HINT);
+    jest.advanceTimersByTime(CANCEL_HINT_DURATION_MS - 1);
+    await flush();
+    expect(app.frame()).toContain(CANCEL_HINT);
+    jest.advanceTimersByTime(1);
+    await flush();
+    expect(app.frame()).not.toContain(CANCEL_HINT);
+    expect(app.exits()).toBe(0);
+  });
+
+  test("Ctrl+C mid-stream abandons that stream: its late tokens and its end are ignored", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const app = renderApp(stub);
+    await flush();
+    jest.useFakeTimers();
+    app.type("long question\r");
+    await flush();
+    stub.emit("engine.streamToken", { streamId: "s-test", text: "partial" });
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(app.frame()).toContain("canceled by user");
+
+    // The gateway is not told (no engine.cancelStream), so it keeps sending — and is not listened to.
+    stub.emit("engine.streamToken", { streamId: "s-test", text: " LATE-TOKEN" });
+    stub.emit("engine.streamDone", { streamId: "s-test" });
+    await flush();
+    const frame = app.frame();
+    expect(frame).not.toContain("LATE-TOKEN");
+    // What arrived before the cancel is kept, once.
+    expect(frame.split("\n").filter((l) => l.includes("partial"))).toHaveLength(1);
+    expect(app.exits()).toBe(0);
+  });
+
+  test("only a second press inside DOUBLE_CTRL_C_WINDOW_MS exits", async () => {
+    const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }));
+    await flush();
+    jest.useFakeTimers();
+    app.type("\x03");
+    jest.advanceTimersByTime(DOUBLE_CTRL_C_WINDOW_MS);
+    app.type("\x03");
+    await flush();
+    // Exactly at the window's edge is too late: it counts as a fresh first press.
+    expect(app.exits()).toBe(0);
+    expect(app.frame()).toContain(CANCEL_HINT);
+    jest.advanceTimersByTime(DOUBLE_CTRL_C_WINDOW_MS - 1);
+    app.type("\x03");
+    await flush();
+    expect(app.exits()).toBe(1);
+  });
+});
+
+describe("reconnect loop", () => {
+  const [FIRST_BACKOFF_MS, SECOND_BACKOFF_MS] = RECONNECT_BACKOFF_MS;
+
+  /** Mount, then lose the gateway on a submit — with fake timers already in charge. */
+  async function disconnectedApp(stub: ScriptedConnectStub): Promise<RenderedApp> {
+    const app = renderApp(stub);
+    await flush();
+    jest.useFakeTimers();
+    app.type("hi\r");
+    await flush();
+    expect(app.frame()).toContain(DISCONNECTED_BANNER);
+    return app;
+  }
+
+  test("reconnects once the first backoff step elapses — not before — and clears the banner", async () => {
+    const stub = droppingStub();
+    const app = await disconnectedApp(stub);
+    jest.advanceTimersByTime(FIRST_BACKOFF_MS - 1);
+    await flush();
+    expect(stub.connectCalls).toBe(0);
+    jest.advanceTimersByTime(1);
+    await flush();
+    expect(stub.connectCalls).toBe(1);
+    expect(app.frame()).not.toContain(DISCONNECTED_BANNER);
+    expect(app.frame()).toContain("nimbus>");
+  });
+
+  test("a failed attempt retries on the next, longer step; a later drop starts from the first step again", async () => {
+    const stub = droppingStub([() => Promise.reject(new Error("ECONNREFUSED"))]);
+    const app = await disconnectedApp(stub);
+    jest.advanceTimersByTime(FIRST_BACKOFF_MS);
+    await flush();
+    expect(stub.connectCalls).toBe(1);
+    expect(app.frame()).toContain(DISCONNECTED_BANNER);
+
+    jest.advanceTimersByTime(SECOND_BACKOFF_MS - 1);
+    await flush();
+    expect(stub.connectCalls).toBe(1);
+    jest.advanceTimersByTime(1);
+    await flush();
+    expect(stub.connectCalls).toBe(2);
+    expect(app.frame()).not.toContain(DISCONNECTED_BANNER);
+
+    // Reconnected: the backoff resets, so the next drop waits the FIRST step, not the third.
+    app.type("again\r");
+    await flush();
+    expect(app.frame()).toContain(DISCONNECTED_BANNER);
+    jest.advanceTimersByTime(FIRST_BACKOFF_MS);
+    await flush();
+    expect(stub.connectCalls).toBe(3);
+    expect(app.frame()).not.toContain(DISCONNECTED_BANNER);
+  });
+
+  test("unmounting during a backoff wait cancels the pending attempt", async () => {
+    const stub = droppingStub();
+    const app = await disconnectedApp(stub);
+    app.unmount();
+    jest.advanceTimersByTime(RECONNECT_BACKOFF_MS.reduce((a, b) => a + b, 0));
+    await flush();
+    expect(stub.connectCalls).toBe(0);
+  });
+
+  test("a connect that fails after unmount schedules no further attempt", async () => {
+    let failConnect: (reason: Error) => void = () => undefined;
+    const stub = droppingStub([
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          failConnect = reject;
+        }),
+    ]);
+    const app = await disconnectedApp(stub);
+    jest.advanceTimersByTime(FIRST_BACKOFF_MS);
+    await flush();
+    expect(stub.connectCalls).toBe(1);
+
+    app.unmount();
+    failConnect(new Error("ECONNREFUSED"));
+    await flush();
+    // No retry timer was even armed …
+    expect(jest.getTimerCount()).toBe(0);
+    // … so however long we wait, nothing reconnects.
+    jest.advanceTimersByTime(RECONNECT_BACKOFF_MS.reduce((a, b) => a + b, 0));
+    await flush();
+    expect(stub.connectCalls).toBe(1);
+  });
+});

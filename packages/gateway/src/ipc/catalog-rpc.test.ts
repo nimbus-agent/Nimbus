@@ -26,12 +26,12 @@ function setup(files: Record<string, string> = {}): { db: Database; configDir: s
 }
 
 describe("dispatchCatalogRpc", () => {
-  test("catalog.list returns 19 agents and every builtin connector", () => {
+  test("catalog.list returns 20 agents and every builtin connector", () => {
     const ctx = setup();
     initLayeredConfig(ctx.configDir);
     const out = dispatchCatalogRpc("catalog.list", {}, ctx);
     if (out.kind !== "hit") throw new Error("expected a hit");
-    expect(out.value.agents).toHaveLength(19);
+    expect(out.value.agents).toHaveLength(20);
     expect(out.value.agents.every((a) => a.visible)).toBe(true);
     const builtins = out.value.connectors.filter((c) => c.kind === "builtin").map((c) => c.id);
     expect([...builtins].sort()).toEqual(Object.keys(CONNECTOR_CATALOG_META).sort());

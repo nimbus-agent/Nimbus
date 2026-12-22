@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync, unlinkSync } from "node:fs";
 import type net from "node:net";
 import { platform } from "node:os";
+import { maskOutbound } from "../../guard/mask-boundaries.ts";
 import type { Updater } from "../../updater/updater.ts";
+import { isOwnerReadKind } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
@@ -16,6 +18,7 @@ import {
   isRequest,
   type JsonRpcId,
   type JsonRpcNotification,
+  type JsonRpcOutbound,
   type JsonRpcRequest,
 } from "../jsonrpc.ts";
 import { channelUnproven } from "../proof/channel-unproven.ts";
@@ -43,6 +46,7 @@ import {
 } from "./context.ts";
 import { demoRefusal } from "./demo-gate.ts";
 import {
+  cancelSecurityScansOf,
   tryDispatchAutomationRpc,
   tryDispatchConnectorRpc,
   tryDispatchDiagnosticsRpc,
@@ -148,8 +152,13 @@ export function createIpcServer(
     let sent = 0;
     for (const [clientId, session] of sessions) {
       if (clientKinds.get(clientId) !== kind) continue;
-      session.writeNotification({ jsonrpc: "2.0", method, params });
-      sent += 1;
+      // One dying socket must not stop the send to the rest of that kind.
+      try {
+        session.writeNotification({ jsonrpc: "2.0", method, params });
+        sent += 1;
+      } catch {
+        // that connection is going away; its close handler cleans up
+      }
     }
     return sent;
   }
@@ -173,15 +182,39 @@ export function createIpcServer(
     getClientKind: (clientId: string) => clientKinds.get(clientId),
   };
 
+  /**
+   * I67: the kind is read when the frame is written, so a connection that has not declared an owner kind
+   * (`unknown`) is masked, and one that declares `cli`/`ui`/`editor` is served as is from then on. With no
+   * local index there are no fingerprints, and boot sets the guard context only from the index.
+   */
+  function outboundFor(clientId: string, msg: JsonRpcOutbound): JsonRpcOutbound {
+    if (isOwnerReadKind(clientKinds.get(clientId))) return msg;
+    const db = options.localIndex?.rawDb;
+    return db === undefined ? msg : maskOutbound(db, msg);
+  }
+
   function attachSession(write: SessionWrite): ClientSession {
     const clientId = randomUUID();
-    const session = new ClientSession(clientId, write, handleRpc, (cid) => {
-      sessions.delete(cid);
-      clientKinds.forget(cid);
-      proof.forget(cid);
-      consentImpl.onClientDisconnect(cid);
-      options.onClientDisconnected?.(cid);
-    });
+    const session = new ClientSession(
+      clientId,
+      write,
+      handleRpc,
+      (cid) => {
+        sessions.delete(cid);
+        clientKinds.forget(cid);
+        proof.forget(cid);
+        consentImpl.onClientDisconnect(cid);
+        cancelSecurityScansOf(cid);
+        options.onClientDisconnected?.(cid);
+      },
+      // The method name is the gateway's own; the notification's content is never logged.
+      (method, reason) => {
+        const why = reason === "frame-limit" ? "over the frame limit" : "that could not be masked";
+        process.stderr.write(`ipc: a ${method} notification ${why} was not sent\n`);
+      },
+    );
+    // I67: every outbound frame of this session passes through `outboundFor`, from its first byte.
+    session.setOutboundTransform((msg) => outboundFor(clientId, msg));
     sessions.set(clientId, session);
     options.onClientConnected?.(clientId);
     return session;
@@ -411,10 +444,10 @@ export function createIpcServer(
       broadcastNotification(method, params);
     },
     notify(clientId: string, method: string, params: Record<string, unknown>): boolean {
-      const session = sessions.get(clientId);
-      if (session === undefined) return false;
-      session.writeNotification({ jsonrpc: "2.0", method, params });
-      return true;
+      return notifyClient(clientId, method, params);
+    },
+    notifyKind(kind: ClientKind, method: string, params: Record<string, unknown>): number {
+      return notifyClientsOfKind(kind, method, params);
     },
     async start(): Promise<void> {
       // The key is staged before the bind and moved into place right after it (design §5.1): a

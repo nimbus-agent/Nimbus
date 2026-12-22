@@ -1,6 +1,7 @@
 // scripts/lib/run-gate-with-work-check.ts
 import { delimiter, join } from "node:path";
 import { assertDidWork } from "./assert-work.ts";
+import { writeAll } from "./write-all.ts";
 
 // Only `lint:markdown` is load-bearing here: markdownlint-cli2 exits 0 after linting nothing, so
 // the count is the only evidence it did work. biome exits non-zero on 0 files, which the exit-code
@@ -26,7 +27,7 @@ const env = { ...process.env, PATH: `${binDir}${delimiter}${process.env["PATH"] 
 
 const p = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe", env });
 const out = `${p.stdout.toString()}${p.stderr.toString()}`;
-process.stdout.write(out);
+writeAll(out);
 
 if (p.exitCode !== 0) process.exit(p.exitCode ?? 1);
 

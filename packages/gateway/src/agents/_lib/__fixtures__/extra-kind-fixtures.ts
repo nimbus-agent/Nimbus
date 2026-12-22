@@ -1,9 +1,10 @@
 // Fixtures for the brief kinds the reserved-sections coverage test does not build inline: the
-// incident record kinds, the excellence brief (Phase 8 S6) and the security brief (Phase 12).
+// incident record kinds, the excellence brief (Phase 8 S6), the security brief and the deps-update brief (Phase 12).
 
 import { buildRecordKindFixtures } from "../../../incident/__fixtures__/data-brief.ts";
 import type { ExcellenceBrief } from "../excellence-types.ts";
 import type { SecurityBrief, SecurityFindingLine } from "../security-types.ts";
+import { buildDepsUpdateFixture } from "./deps-brief-fixture.ts";
 
 const EXCELLENCE: ExcellenceBrief = {
   kind: "excellence",
@@ -17,6 +18,7 @@ const EXCELLENCE: ExcellenceBrief = {
   dora: { ok: true, value: [] },
   flags: { ok: true, value: { kind: "unbound" } },
   incidents: { ok: false, reason: "no incident data" },
+  security: { ok: true, value: [{ id: "pay", kind: "no_scanner_data" }] },
 };
 
 export const SECURITY_LINE: SecurityFindingLine = {
@@ -78,5 +80,10 @@ export function buildSecurityFixture(over: Partial<SecurityBrief> = {}): Securit
 }
 
 export function buildExtraKindFixtures() {
-  return { ...buildRecordKindFixtures(), excellence: EXCELLENCE, security: buildSecurityFixture() };
+  return {
+    ...buildRecordKindFixtures(),
+    excellence: EXCELLENCE,
+    security: buildSecurityFixture(),
+    deps_update: buildDepsUpdateFixture(),
+  };
 }

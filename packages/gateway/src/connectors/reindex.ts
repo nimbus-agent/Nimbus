@@ -1,5 +1,6 @@
 import { dbRun, escapeIdentifier } from "../db/write.ts";
 import { SUPPORTED_EMBEDDING_DIMS } from "../embedding/routing.ts";
+import { refreshStoredItemFingerprints } from "../guard/fingerprints.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 
 export type ReindexDepth = "metadata_only" | "summary" | "full";
@@ -70,6 +71,11 @@ export function reindexConnector(input: ReindexInput): ReindexResult {
         `UPDATE item SET body = NULL, body_preview = NULL, body_complete = 0 WHERE service = ?`,
         [input.service],
       );
+      // The body-derived fingerprints go with the bodies (title and metadata still count).
+      refreshStoredItemFingerprints(
+        input.index.rawDb,
+        items.map((i) => i.id),
+      );
       for (const item of items) {
         // Read each chunk's OWN vec_rowid + dims before the chunk row is gone.
         // vec_rowid is a table-wide monotonic counter (embedding/pipeline.ts)
@@ -128,9 +134,9 @@ export function reindexConnector(input: ReindexInput): ReindexResult {
       // exclusively to `metadata_only` / `summary`. The row therefore recorded a consent decision
       // that never happened, inside the verified audit chain — the S1-F5 / chain C6 shape.
       //
-      // `not_required` is the accurate value, following `ipc/federation-rpc.ts:543-546`: the
-      // operation is owner-initiated and administrative, so no consent was sought and none was
-      // given. If this path is ever gated, the value must come from `gate()`, not from here.
+      // `not_required` is the accurate value, as in `federation.requestApproval`: the operation is
+      // owner-initiated and administrative, so no consent was sought and none was given. If this
+      // path is ever gated, the value must come from `gate()`, not from here.
       input.index.recordAudit({
         actionType: "data.minimization.prune",
         hitlStatus: "not_required",

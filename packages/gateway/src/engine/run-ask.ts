@@ -14,6 +14,7 @@ import type { PlatformPaths } from "../platform/paths.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { createStandingRuleDeps } from "../standing/standing-rule-capability.ts";
 import type { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
+import type { EngineAgentName } from "./agent-choice.ts";
 import {
   agentRequestContext,
   type ComputerUseBinding,
@@ -37,7 +38,11 @@ import { createOwnerOnlyAsk } from "./owner-only-approval.ts";
 import { type PlanResult, planFromIntent } from "./planner.ts";
 import type { ClassifiedIntent } from "./router.ts";
 import { classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
-import { conversationalAgentParams, noteConversationalOutcome } from "./run-ask/conversational.ts";
+import {
+  conversationalAgentParams,
+  noteConversationalOutcome,
+  shouldBuildLocalContext,
+} from "./run-ask/conversational.ts";
 import type { RunAskResult } from "./run-ask/empty-index.ts";
 import { countIndexedItems, emptyIndexGuidanceIfNeeded } from "./run-ask/empty-index.ts";
 import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
@@ -91,6 +96,8 @@ export type RunAskParams = {
   egressSink: EgressSink;
   sendChunk: (text: string) => void;
   conversationalAgent?: Agent;
+  /** The engine agent `conversationalAgent` is; the local router answers as it too (engine/agent-choice.ts). */
+  agentName?: EngineAgentName;
   llmRouter?: LlmRouter;
   /**
    * Devil's-advocate mode (`nimbus ask --devil`). Forces the conversational route — the mode
@@ -346,16 +353,6 @@ async function answerConversationally(
   };
 }
 
-function shouldBuildLocalContext(p: RunAskParams): boolean {
-  if (p.llmRouter === undefined) {
-    return false;
-  }
-  if (p.conversationalAgent === undefined) {
-    return true;
-  }
-  return p.llmRouter.prefersLocal();
-}
-
 function shouldAnswerFromLocalIndexedContext(p: RunAskParams): boolean {
   return (
     p.llmRouter?.prefersLocal() === true &&
@@ -394,7 +391,7 @@ function newTurnExecutor(
 }
 
 /** The shared construction behind every executor here: the same arguments, on the consent channel named. */
-function newExecutorOnChannel(
+export function newExecutorOnChannel(
   p: Omit<ExecutorBuildParams, "clientId" | "consentCoordinator" | "localIndex">,
   consent: ConsentChannel,
   delegation: ExecutorDelegationDep | undefined,
@@ -609,7 +606,7 @@ export function buildIacAcceptExecutor(p: ExecutorBuildParams): ToolExecutor {
 }
 
 /** A consent channel that is never answered by a person: every request is denied, nobody is asked. */
-const NEVER_ASKED_CONSENT: ConsentChannel = {
+export const NEVER_ASKED_CONSENT: ConsentChannel = {
   requestApproval: () => Promise.resolve({ approved: false, answerSource: "none" }),
 };
 

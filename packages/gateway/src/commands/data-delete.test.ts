@@ -46,6 +46,25 @@ describe("data delete", () => {
     idx = newIndex();
   });
 
+  test("deletion removes the service's guard fingerprints and reveals only", async () => {
+    seed(idx, "stripe", 1);
+    seed(idx, "other", 1);
+    for (const id of ["stripe-0", "other-0"]) {
+      idx.rawDb.run("INSERT INTO guard_fp (hash, kind, item_id) VALUES (x'01', 'email', ?)", [id]);
+      idx.rawDb.run(
+        "INSERT INTO guard_reveal (item_id, expires_at, revealed_at) VALUES (?, 9, 1)",
+        [id],
+      );
+    }
+    await runDataDelete({ service: "stripe", dryRun: false, vault, index: idx });
+    const ids = (t: string) =>
+      (idx.rawDb.query(`SELECT item_id FROM ${t}`).all() as { item_id: string }[]).map(
+        (r) => r.item_id,
+      );
+    expect(ids("guard_fp")).toEqual(["other-0"]);
+    expect(ids("guard_reveal")).toEqual(["other-0"]);
+  });
+
   test("deletion removes the service's Slack read markers; a dry run keeps them", async () => {
     const marker = { channelId: "C1", channelKind: "im", lastReadTs: "1700000000.000001" } as const;
     setChatReadMarkerRows(idx.rawDb, "slack", [marker], undefined, 1);

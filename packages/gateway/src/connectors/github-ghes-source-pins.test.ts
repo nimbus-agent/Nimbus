@@ -36,10 +36,17 @@ function codeOnly(text: string): string {
     .join("\n");
 }
 
+/** The modules above that are split: their folder must hold sources, or a rename would hide them. */
+const SPLIT_MODULES = new Set(["connectors/github-sync.ts"]);
+
+/** One source file's code. A module split into a folder of its own name is read whole. */
 function read(rel: string): string {
   const hit = SOURCES.find((s) => s.rel === rel);
   if (hit === undefined) throw new Error(`missing source ${rel}`);
-  return codeOnly(hit.text);
+  const folder = `${rel.slice(0, -".ts".length)}/`;
+  const parts = SOURCES.filter((s) => s.rel.startsWith(folder));
+  if (SPLIT_MODULES.has(rel) && parts.length === 0) throw new Error(`no sources under ${folder}`);
+  return [hit, ...parts].map((s) => codeOnly(s.text)).join("\n");
 }
 
 /** The text of one top-level function, from its `export function <name>` to the next `\n}\n`. */
@@ -56,7 +63,7 @@ describe("GHES source pins", () => {
       "connectors/github-sync.ts",
       "connectors/github-actions-sync.ts",
       "connectors/github-billing-cost-sync.ts",
-      "connectors/lazy-mesh/connector-spawns.ts",
+      "connectors/lazy-mesh/connector-spawns/code-hosting.ts",
     ]) {
       const code = read(rel);
       expect(code).toContain("readGithubCredentialPair(");
@@ -66,11 +73,16 @@ describe("GHES source pins", () => {
     expect(sync).not.toMatch(/getSecret\(\s*["']pat["']/);
     const actions = read("connectors/github-actions-sync.ts");
     expect(actions).not.toMatch(/getSharedSecret\(\s*["']github["'],\s*["']pat["']/);
-    const spawns = functionBody(
-      read("connectors/lazy-mesh/connector-spawns.ts"),
-      "ensureGithubMcp",
+    // Every mesh spawner file, not only the one that holds the GitHub spawn today.
+    const spawners = SOURCES.filter((s) =>
+      /^connectors\/lazy-mesh\/connector-spawns(\.ts$|\/)/.test(s.rel),
     );
-    expect(spawns).not.toMatch(/readConnectorSecret\([^)]*["']github["'],\s*["']pat["']/);
+    expect(spawners.length).toBeGreaterThanOrEqual(10);
+    for (const s of spawners) {
+      const code = codeOnly(s.text);
+      expect(code, s.rel).not.toContain("resolveGithubBase(");
+      expect(code, s.rel).not.toMatch(/readConnectorSecret\([^)]*["']github["'],\s*["']pat["']/);
+    }
   });
 
   test("no non-test source lists GitHub repos through the UNFILTERED capability", () => {

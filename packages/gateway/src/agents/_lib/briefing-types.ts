@@ -26,6 +26,8 @@ export type BriefingCounts = {
   readonly unreadChat: number;
   /** Stale feature flags (Phase 8 S2a). */
   readonly staleFlags: number;
+  /** Alerted open dependency-bot PRs since the last good briefing (Phase 12 slice 8). */
+  readonly riskyDepPrs: number;
 };
 
 /** One piece of a row. `text` is builder-authored; `link` and `plain` are indexed (untrusted) text. */

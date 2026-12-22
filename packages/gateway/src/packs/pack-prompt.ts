@@ -7,7 +7,7 @@ import type { RolePackManifest } from "@nimbus-dev/registry-format";
 import { packCostSummary } from "../config/pack-cost-check.ts";
 import { checkPackFragment } from "../config/pack-settable.ts";
 import { routesRemotely } from "../glossary/glossary-visibility.ts";
-import { FORMAT_INVISIBLE_RANGES } from "../util/invisible-text.ts";
+import { escapeCodePoint, FORMAT_INVISIBLE_RANGES } from "../util/invisible-text.ts";
 import type { PackSource } from "./pack-record.ts";
 
 const LF = 0x0a;
@@ -16,11 +16,6 @@ const TAB = 0x09;
 function isHidden(cp: number): boolean {
   if (cp < 0x20) return cp !== LF && cp !== TAB;
   return FORMAT_INVISIBLE_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
-}
-
-function escapeCodePoint(cp: number): string {
-  const hex = cp.toString(16).toUpperCase();
-  return cp > 0xffff ? String.raw`\u{${hex}}` : String.raw`\u${hex.padStart(4, "0")}`;
 }
 
 /** C0 controls except LF/TAB, DEL and every format-invisible range, shown as `\uXXXX` / `\u{X}`. */

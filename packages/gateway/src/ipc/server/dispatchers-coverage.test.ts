@@ -33,7 +33,6 @@ import { DeploymentRpcError } from "../deployment-rpc.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
 import { HitlRpcError } from "../hitl-rpc.ts";
 import type { PairingWindow } from "../lan-pairing.ts";
-import { SecurityRpcError } from "../security-rpc.ts";
 import { TeamVaultRpcError } from "../teamvault-rpc.ts";
 import {
   diagnosticsRpcSkipped,
@@ -63,7 +62,6 @@ import {
   tryDispatchPreflightRpc,
   tryDispatchProfileRpc,
   tryDispatchReindexRpc,
-  tryDispatchSecurityRpc,
   tryDispatchSessionRpc,
   tryDispatchTeamVaultRpc,
   tryDispatchUpdaterRpc,
@@ -264,80 +262,6 @@ describe("tryDispatchAuditRpc — miss path returns phase4RpcSkipped", () => {
     // audit.verify with a valid index should succeed (covers the hit path, not the miss)
     const out = await tryDispatchAuditRpc(ctx, "audit.verify", {}, "c1");
     expect(out).toBeDefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Security RPC — full body coverage  (lines 186-203)
-// BRDAs: line=186 b1, line=187 b2, line=196 b0/b1, line=198 b0/b1, line=200 b0/b1
-// ---------------------------------------------------------------------------
-describe("tryDispatchSecurityRpc", () => {
-  test("security.scan with localIndex and no configDir succeeds (configDir undefined spread → {})", async () => {
-    const db = trackedDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
-    // security.scan starts a long-running job and returns { jobId }
-    const out = (await tryDispatchSecurityRpc(ctx, "security.scan", {})) as Record<string, unknown>;
-    expect(out).toBeDefined();
-    expect(typeof out["jobId"]).toBe("string");
-  });
-
-  test("security.scan with localIndex and configDir (configDir spread hit)", async () => {
-    const db = trackedDb();
-    const localIndex = new LocalIndex(db);
-    const tmp = mkdtempSync(join(tmpdir(), "nimbus-sec-"));
-    const ctx = makeCtx({ localIndex, configDir: tmp });
-    const out = (await tryDispatchSecurityRpc(ctx, "security.scan", {})) as Record<string, unknown>;
-    expect(typeof out["jobId"]).toBe("string");
-  });
-
-  test("security.scanCancel with localIndex dispatches (hit path)", async () => {
-    const db = trackedDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
-    // scanCancel for a non-existent job should return a result or throw a typed error
-    try {
-      const out = await tryDispatchSecurityRpc(ctx, "security.scanCancel", { jobId: "nope" });
-      expect(out).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
-  });
-
-  test("SecurityRpcError from inner dispatch is remapped to RpcMethodError", async () => {
-    // Use a fake localIndex that throws SecurityRpcError from getDatabase()
-    const db = trackedDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
-    // Provide params that make security-rpc throw a SecurityRpcError
-    // Passing an invalid service param that produces SecurityRpcError
-    const badCtx = {
-      ...ctx,
-      options: {
-        ...ctx.options,
-        localIndex: {
-          getDatabase(): Database {
-            throw new SecurityRpcError(-32602, "fake security error");
-          },
-        } as unknown as LocalIndex,
-      },
-    };
-    let caught: unknown;
-    try {
-      await tryDispatchSecurityRpc(badCtx, "security.scan", {});
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught).toBeInstanceOf(RpcMethodError);
-    if (caught instanceof RpcMethodError) {
-      expect(caught.rpcCode).toBe(-32602);
-    }
-  });
-
-  test("skips when method is security.scan but localIndex is undefined", async () => {
-    const ctx = makeCtx();
-    const out = await tryDispatchSecurityRpc(ctx, "security.scan", {});
-    expect(out).toBe(phase4RpcSkipped);
   });
 });
 

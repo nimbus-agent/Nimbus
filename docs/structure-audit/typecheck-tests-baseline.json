@@ -228,14 +228,14 @@
     "packages/gateway/test/integration/preflight/preflight-real-db.test.ts": {
       "TS2769": 1
     },
-    "packages/gateway/test/integration/share/share-create-denied.integration.test.ts": {
-      "TS2741": 1
-    },
     "packages/gateway/test/integration/teamvault/two-gateway-invoke.integration.test.ts": {
       "TS6133": 1
     },
+    "packages/gateway/test/unit/auth/pkce.authorization-flow.test.ts": {
+      "TS2769": 4
+    },
     "packages/gateway/test/unit/auth/pkce.test.ts": {
-      "TS2769": 10
+      "TS2769": 6
     },
     "packages/gateway/test/unit/connectors/athena-table-mapping.test.ts": {
       "TS4111": 8
@@ -252,20 +252,26 @@
     "packages/gateway/test/unit/connectors/bigquery-table-mapping.test.ts": {
       "TS4111": 8
     },
+    "packages/gateway/test/unit/connectors/bitbucket-sync.phase-machine.test.ts": {
+      "TS2532": 4
+    },
     "packages/gateway/test/unit/connectors/bitbucket-sync.test.ts": {
-      "TS2532": 12
+      "TS2532": 8
     },
     "packages/gateway/test/unit/connectors/canva-design-mapping.test.ts": {
       "TS2698": 2
     },
-    "packages/gateway/test/unit/connectors/circleci-sync.test.ts": {
+    "packages/gateway/test/unit/connectors/circleci-sync.pipelines.test.ts": {
       "TS4111": 3
     },
     "packages/gateway/test/unit/connectors/data-profile-mapping.test.ts": {
       "TS4111": 3
     },
+    "packages/gateway/test/unit/connectors/discord-sync.indexing-and-phases.test.ts": {
+      "TS2532": 4
+    },
     "packages/gateway/test/unit/connectors/discord-sync.test.ts": {
-      "TS2532": 6
+      "TS2532": 2
     },
     "packages/gateway/test/unit/connectors/elasticsearch-index-mapping.test.ts": {
       "TS4111": 19
@@ -280,7 +286,7 @@
     "packages/gateway/test/unit/connectors/gcp-sync.test.ts": {
       "TS4111": 1
     },
-    "packages/gateway/test/unit/connectors/github-actions-sync.test.ts": {
+    "packages/gateway/test/unit/connectors/github-actions-sync.run-indexing.test.ts": {
       "TS4111": 8
     },
     "packages/gateway/test/unit/connectors/github-sync-mergeable.test.ts": {
@@ -289,12 +295,20 @@
     "packages/gateway/test/unit/connectors/github-sync-pr-metadata.test.ts": {
       "TS4111": 11
     },
+    "packages/gateway/test/unit/connectors/github-sync.event-filtering.test.ts": {
+      "TS2532": 1
+    },
+    "packages/gateway/test/unit/connectors/github-sync.item-indexing.test.ts": {
+      "TS2532": 4
+    },
     "packages/gateway/test/unit/connectors/github-sync.test.ts": {
-      "TS2532": 15
+      "TS2532": 10
+    },
+    "packages/gateway/test/unit/connectors/gitlab-sync.indexing.test.ts": {
+      "TS2741": 1
     },
     "packages/gateway/test/unit/connectors/gitlab-sync.test.ts": {
-      "TS2532": 14,
-      "TS2741": 1
+      "TS2532": 14
     },
     "packages/gateway/test/unit/connectors/great-expectations-result-mapping.test.ts": {
       "TS4111": 10
@@ -309,9 +323,11 @@
       "TS2379": 1,
       "TS4111": 8
     },
-    "packages/gateway/test/unit/connectors/jenkins-sync.test.ts": {
-      "TS2532": 2,
+    "packages/gateway/test/unit/connectors/jenkins-sync.build-indexing.test.ts": {
       "TS4111": 5
+    },
+    "packages/gateway/test/unit/connectors/jenkins-sync.test.ts": {
+      "TS2532": 2
     },
     "packages/gateway/test/unit/connectors/kubernetes-sync.test.ts": {
       "TS4111": 3
@@ -319,7 +335,7 @@
     "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": {
       "TS4111": 4
     },
-    "packages/gateway/test/unit/connectors/lazy-mesh/credential-orchestration.test.ts": {
+    "packages/gateway/test/unit/connectors/lazy-mesh/credential-orchestration.test-helpers.ts": {
       "TS2739": 1
     },
     "packages/gateway/test/unit/connectors/localdb-query-mapping.test.ts": {
@@ -356,11 +372,26 @@
       "TS2345": 1,
       "TS4111": 4
     },
+    "packages/gateway/test/unit/ipc/connector-rpc-handlers/auth.api-tokens.test.ts": {
+      "TS4111": 6
+    },
+    "packages/gateway/test/unit/ipc/connector-rpc-handlers/auth.chat-and-atlassian.test.ts": {
+      "TS4111": 8
+    },
+    "packages/gateway/test/unit/ipc/connector-rpc-handlers/auth.cloud-providers.test.ts": {
+      "TS4111": 9
+    },
+    "packages/gateway/test/unit/ipc/connector-rpc-handlers/auth.observability.test.ts": {
+      "TS4111": 2
+    },
     "packages/gateway/test/unit/ipc/connector-rpc-handlers/auth.test.ts": {
-      "TS4111": 30
+      "TS4111": 5
+    },
+    "packages/gateway/test/unit/preflight/preflight.ci-and-merge-checks.test.ts": {
+      "TS4111": 5
     },
     "packages/gateway/test/unit/preflight/preflight.test.ts": {
-      "TS4111": 7
+      "TS4111": 2
     },
     "packages/gateway/test/unit/sync/connectivity-guard.test.ts": {
       "TS2578": 5

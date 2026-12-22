@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
-import { reachRunner, read } from "../../test/helpers/security-invariants.ts";
+import { reachRunner, readTauriBridge } from "../../test/helpers/security-invariants.ts";
 import { listExtensions } from "../automation/extension-store.ts";
 import { transitionHealth } from "../connectors/health.ts";
 import type { ContinuityEntry } from "../extensions/continuity/continuity-table.ts";
@@ -36,7 +36,6 @@ import type { NimbusVault } from "../vault/nimbus-vault.ts";
  * fixture's legacy id is not a bundled connector (the engine skips a bundled one entirely).
  */
 describe("I46 — a renderer can create an extension run grant only through migration.accept, by id, under the baked whitelist", () => {
-  const BRIDGE = "packages/ui/src-tauri/src/gateway_bridge.rs";
   const EXT = "com.example.reader";
   const LEGACY = "fixture_reader";
   const LEGACY_KEY = "fixture_reader.token";
@@ -204,7 +203,7 @@ describe("I46 — a renderer can create an extension run grant only through migr
   // ---- the renderer surface ------------------------------------------------------------------
 
   test("the bridge exposes migration.list and migration.accept, and no other migration or install verb", async () => {
-    const rust = await read(BRIDGE);
+    const rust = await readTauriBridge();
     expect(rust).toMatch(/^\s*"migration\.list",\s*$/m);
     expect(rust).toMatch(/^\s*"migration\.accept",\s*$/m);
     const start = rust.indexOf("pub const ALLOWED_METHODS: &[&str] = &[");

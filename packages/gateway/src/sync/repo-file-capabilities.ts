@@ -2,12 +2,15 @@
 // Kept out of `sync-capabilities.ts`, which spreads them in. Only the GitHub and GitLab syncs may use
 // them, each only for repositories of its own provider. The bound repositories are read from the
 // declared-service items (`servicecatalog/declared-projection.ts` stores each service's repo URNs),
-// so no config is read for those. `githubWatchedRepos` also reads `[github] watch_repos`.
+// so no config is read for those. `githubWatchedRepos` also reads `[github] watch_repos`, through the
+// uncapped `listAllWatchedGithubRepos` (`servicecatalog/github-watched-repos.ts`), and caps it here.
 
 import type { Database } from "bun:sqlite";
-import { loadNimbusGithubFromConfigDir } from "../config/nimbus-toml.ts";
-import { compareCodeUnits } from "../security/findings/normalize.ts";
-import { isValidRepoId, REPO_FILE_REFRESH_MS } from "../servicecatalog/repo-file-fetch.ts";
+import {
+  boundRepoUrns,
+  listAllWatchedGithubRepos,
+} from "../servicecatalog/github-watched-repos.ts";
+import { REPO_FILE_REFRESH_MS } from "../servicecatalog/repo-file-fetch.ts";
 import {
   lastFetchedAt,
   pruneRepoFilesExcept,
@@ -36,62 +39,15 @@ export interface RepoFileSyncCapabilities {
   githubWatchedRepos(): { readonly repos: readonly string[]; readonly dropped: number };
 }
 
-/** Every repo URN a declared service binds, from the `service` items' `metadata.repos`. */
-function boundRepoUrns(db: Database): Set<string> {
-  const rows = db
-    .query("SELECT metadata FROM item WHERE service = 'nimbus' AND type = 'service'")
-    .all() as { metadata: string | null }[];
-  const out = new Set<string>();
-  for (const r of rows) {
-    if (r.metadata === null) continue;
-    try {
-      const repos = (JSON.parse(r.metadata) as Record<string, unknown>)["repos"];
-      if (Array.isArray(repos)) for (const u of repos) if (typeof u === "string") out.add(u);
-    } catch {
-      // An unreadable row binds nothing.
-    }
-  }
-  return out;
-}
-
-/** The repo URNs of the catalog's `Component` entities (`metadata.repos`, written as `github:owner/repo`). */
-function catalogComponentRepoUrns(db: Database): string[] {
-  const rows = db
-    .query("SELECT metadata FROM item WHERE service = 'backstage' AND type = 'catalog_entity'")
-    .all() as { metadata: string | null }[];
-  const out: string[] = [];
-  for (const r of rows) {
-    if (r.metadata === null) continue;
-    try {
-      const m = JSON.parse(r.metadata) as Record<string, unknown>;
-      if (m["kind"] !== "Component" || !Array.isArray(m["repos"])) continue;
-      for (const u of m["repos"]) if (typeof u === "string") out.push(u);
-    } catch {
-      // An unreadable row names no repo.
-    }
-  }
-  return out;
-}
-
+/** The sync's capped view of {@link listAllWatchedGithubRepos}: the first 50, the rest counted as `dropped`. */
 function watchedGithubRepos(
   db: Database,
   configDir: string | undefined,
 ): { repos: string[]; dropped: number } {
-  const ids: string[] = [];
-  for (const urn of [...boundRepoUrns(db), ...catalogComponentRepoUrns(db)]) {
-    if (urn.startsWith("github:")) ids.push(urn.slice("github:".length));
-  }
-  if (configDir !== undefined) ids.push(...loadNimbusGithubFromConfigDir(configDir).watchRepos);
-  const byKey = new Map<string, string>();
-  for (const id of ids) {
-    if (!isValidRepoId("github", id)) continue;
-    const key = id.toLowerCase();
-    if (!byKey.has(key)) byKey.set(key, id);
-  }
-  const sorted = [...byKey.entries()].toSorted(([a], [b]) => compareCodeUnits(a, b));
+  const all = listAllWatchedGithubRepos(db, configDir);
   return {
-    repos: sorted.slice(0, GITHUB_WATCHED_REPOS_CAP).map(([, id]) => id),
-    dropped: Math.max(0, sorted.length - GITHUB_WATCHED_REPOS_CAP),
+    repos: all.slice(0, GITHUB_WATCHED_REPOS_CAP),
+    dropped: Math.max(0, all.length - GITHUB_WATCHED_REPOS_CAP),
   };
 }
 

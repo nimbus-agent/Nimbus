@@ -1,3 +1,4 @@
+import { reportCallFailure } from "../lib/status-call.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 
 /**
@@ -182,9 +183,6 @@ export async function runCostWasteWith(
     }
     return render(r, sink);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (a.json) sink.out(`${JSON.stringify({ error: msg })}\n`);
-    else sink.err(`${clean(msg)}\n`);
-    return 1;
+    return reportCallFailure(e, a.json, sink, clean);
   }
 }

@@ -203,7 +203,7 @@ export function buildNotTouchingSql(pathGlob: string): {
  * Since Phase 10 IC2 the edge also points at error issues and data-quality tests, which are not a
  * "downstream incident"; counting them would stop listing a deploy followed only by a noisy error group.
  *
- * The bridge is required: `syncTimelineEventGraph` (`graph/graph-populator.ts:854`) upserts the
+ * The bridge is required: `syncTimelineEventGraph` (`graph/graph-populator/incident-sync.ts`) upserts the
  * deployment's graph entity as `{ type: "deployment", externalId: row.id }`, so the item's id is
  * the entity's EXTERNAL id, never its primary key. Joining `graph_relation.from_id = item.id`
  * would match nothing and silently return every deployment as "clean" — the exact false positive
@@ -235,7 +235,7 @@ export function buildNoDownstreamIncidentSql(): {
 /**
  * People with no outgoing `reviewed` edge newer than `sinceMs`.
  *
- * Same bridge: `graph-populator.ts:341-349` upserts the person entity as
+ * Same bridge: `graph/graph-populator/collaboration-sync.ts` upserts the person entity as
  * `{ type: "person", externalId: row.authorId }` and emits `reviewed` FROM it, and `row.authorId`
  * is the `person.id`. Unlike the deployment predicate this one DOES filter on `created_at`,
  * because `--since` is meant to bound the review window and that is the timestamp available.

@@ -4,6 +4,7 @@ import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.
 import { KnownNamespaceStore } from "../../index/known-namespace-store.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import type { DepsReadExecutorSlot } from "../../platform/deps-read-executor-slot.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
 import type { sendFederatedOverWire } from "../lan-client.ts";
 import type { BoxKeypair } from "../lan-crypto.ts";
@@ -21,6 +22,12 @@ export class AgentsRpcError extends Error {
 export type AgentsRpcContext = {
   db: Database;
   runner?: SynthesisRunner;
+  /**
+   * True when `runner` was built `localOnly` (no remote model). Set by the socket dispatcher for an
+   * owner-caller `agents.excellence` brief; the excellence handler fills the security lane only when
+   * there is no runner or this is true (Phase 12 slice 9, X2).
+   */
+  runnerLocalOnly?: boolean;
   notify: (method: string, params: unknown) => void;
   configDir?: string;
   index?: LocalIndex;
@@ -34,6 +41,13 @@ export type AgentsRpcContext = {
    * (`agents/_lib/brief-latency.ts`). A duration only. Absent records nothing.
    */
   agentLatencyRecorder?: AgentLatencyRecorder;
+  /**
+   * The deps-update upstream read (I66): bound on a gateway that is not demo-rooted. Absent or unbound, the
+   * deps-update brief makes no upstream call and says so.
+   */
+  depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
+  /** True on a demo-rooted gateway (I41): the deps-update brief makes no upstream call. */
+  demo?: boolean;
 };
 
 /** Zero keypair used as a degraded-path fallback when federation is not configured. */
@@ -52,6 +66,7 @@ export function newSessionId(
     | "oncall"
     | "excellence"
     | "security"
+    | "deps"
     | "ghost"
     | "glossary"
     | "conflicts"

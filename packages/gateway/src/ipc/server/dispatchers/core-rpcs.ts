@@ -6,14 +6,12 @@ import {
 } from "../../../config/nimbus-toml.ts";
 import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
-import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../../engine/types.ts";
 import { NamespaceStore } from "../../../federation/namespace-store.ts";
 import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
 import { appendPreflightAudit, defaultRunCommand } from "../../../federation/preflight-gate.ts";
 import { writeScimBearer } from "../../../identity/identity-vault.ts";
 import { isOperatorValid } from "../../../identity/verifier.ts";
+import { excellenceCarriesSecurity } from "../../_lib/excellence-security-caller.ts";
 import { AgentsRpcError, dispatchAgentsRpc } from "../../agents-rpc.ts";
 import { AuditRpcError, dispatchAuditRpc } from "../../audit-rpc.ts";
 import { dispatchFederationRpc, FederationRpcError } from "../../federation-rpc.ts";
@@ -38,7 +36,9 @@ import {
 } from "../../updater-rpc.ts";
 import { dispatchVoiceRpc, VoiceRpcError } from "../../voice-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
+import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
 import { RpcMethodError } from "../rpc-error.ts";
+import { requireSecurityScanCaller, securityScanOwners } from "./security-scan-owner.ts";
 
 export async function tryDispatchLlmRpc(
   ctx: ServerCtx,
@@ -74,7 +74,10 @@ export async function tryDispatchLlmRpc(
  * desktop renderer relay and the editor included) would otherwise receive a ranked map of the
  * owner's exploitable weaknesses that only the caller asked for.
  */
-const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set(["agents.security"]);
+const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set([
+  "agents.security",
+  "agents.depsUpdate",
+]);
 
 export async function tryDispatchAgentsRpc(
   ctx: ServerCtx,
@@ -87,6 +90,9 @@ export async function tryDispatchAgentsRpc(
   }
   try {
     const db = ctx.options.localIndex.getDatabase();
+    const caller = { clientId, kind: ctx.getClientKind(clientId) };
+    // An excellence brief with a filled security lane (owner caller, X1) is unicast (X1b) and local-only (X2).
+    const ownerSecurity = excellenceCarriesSecurity(method, caller);
     // The SAME factory `agent-runs/agent-http-invoke.ts` calls for the HTTP path — see its doc
     // comment for why that makes a socket brief and an HTTP brief the same answer to the same
     // question, under every `[agents].synthesis` mode.
@@ -95,12 +101,13 @@ export async function tryDispatchAgentsRpc(
       db,
       router: ctx.options.llmRegistry?.llmRouter,
       method,
+      localOnly: ownerSecurity,
     });
     const out = await dispatchAgentsRpc(method, params, {
       db,
       notify: (m, p) => {
         const payload = p as Record<string, unknown>;
-        if (UNICAST_AGENT_METHODS.has(method)) {
+        if (UNICAST_AGENT_METHODS.has(method) || ownerSecurity) {
           // Fail closed: a context with no per-client send DROPS the brief, never broadcasts it.
           ctx.notifyClient?.(clientId, m, payload);
           return;
@@ -112,11 +119,14 @@ export async function tryDispatchAgentsRpc(
       ...(ctx.options.federationIdentity === undefined
         ? {}
         : { selfIdentity: ctx.options.federationIdentity }),
-      caller: { clientId, kind: ctx.getClientKind(clientId) },
+      caller,
       ...(runner === undefined ? {} : { runner }),
+      runnerLocalOnly: ownerSecurity,
       ...(ctx.options.agentLatencyRecorder === undefined
         ? {}
         : { agentLatencyRecorder: ctx.options.agentLatencyRecorder }),
+      ...(ctx.options.depsRead === undefined ? {} : { depsRead: ctx.options.depsRead }),
+      ...(ctx.options.demo === true ? { demo: true } : {}),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {
@@ -206,10 +216,13 @@ export async function tryDispatchAuditRpc(
   return phase4RpcSkipped;
 }
 
+const scanOwners = securityScanOwners;
+
 export async function tryDispatchSecurityRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (
     (method !== "security.scan" && method !== "security.scanCancel") ||
@@ -217,12 +230,22 @@ export async function tryDispatchSecurityRpc(
   ) {
     return phase4RpcSkipped;
   }
+  requireSecurityScanCaller(method, ctx.getClientKind(clientId));
+  const jobId = (params as { jobId?: unknown } | null)?.jobId;
+  if (
+    method === "security.scanCancel" &&
+    typeof jobId === "string" &&
+    !scanOwners.mayCancel(jobId, clientId)
+  )
+    return { cancelled: false };
   try {
     const out = await dispatchSecurityRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
-      notify: (m, p) => ctx.broadcastNotification(m, p),
+      notify: scanOwners.notifierFor(clientId, ctx.notifyClient),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
     });
+    if (out.kind === "hit" && method === "security.scan")
+      scanOwners.record((out.value as { jobId: string }).jobId, clientId);
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof SecurityRpcError) throw new RpcMethodError(e.rpcCode, e.message);
@@ -357,17 +380,11 @@ export async function tryDispatchTeamVaultRpc(
   if (index === undefined) return phase4RpcSkipped;
   // I2: HITL-gate the secret-writing methods before any vault write (mirrors dispatchVaultGated).
   if (method === "teamvault.put" || method === "teamvault.delete") {
-    const stubDispatcher: ConnectorDispatcher = {
-      dispatch: () => Promise.reject(new Error("team-vault gate does not dispatch to MCP")),
-    };
-    // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
-    const toolExecutor = new ToolExecutor(
-      bindConsentChannel(ctx.consentImpl, clientId),
+    const toolExecutor = buildGateOnlyExecutor(
+      ctx,
       index,
-      stubDispatcher,
-      undefined,
-      NULL_EGRESS_SINK,
-      ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
+      clientId,
+      "team-vault gate does not dispatch to MCP",
     );
     const rec = asRecord(params);
     const entry = rec !== undefined && typeof rec["entry"] === "string" ? rec["entry"] : "";

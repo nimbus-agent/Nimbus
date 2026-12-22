@@ -25,3 +25,12 @@ export function shiftFlag(args: string[], flag: string): string | undefined {
   args.splice(i, 2);
   return v;
 }
+
+/** The value following `flag`, without removing either from `args`. */
+export function flagValueAfter(args: readonly string[], flag: string): string | undefined {
+  const i = args.indexOf(flag);
+  if (i < 0 || i + 1 >= args.length) {
+    return undefined;
+  }
+  return args[i + 1];
+}

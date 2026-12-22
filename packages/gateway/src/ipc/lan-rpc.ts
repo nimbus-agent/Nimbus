@@ -79,6 +79,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `services.list` / `services.show` (Phase 8 S1d-1): the owner's service catalog (declared services, catalog-info
   // owners, CODEOWNERS), from the local index. CLI-only; a peer has no reason to enumerate the owner's services.
   "services",
+  // `deps.auditHistory` (Phase 12 slice 8): the owner's package version history per repository, with the incidents
+  // that followed each version, from the local index. The whole namespace: a peer has no reason to read it.
+  "deps",
   // `items.resolve` / `items.fetch` (Phase 8.5) - the WHOLE namespace: resolve reveals what the owner's index holds,
   // and fetch makes a credentialed outbound call with the owner's connector tokens. Owner surfaces only.
   "items",
@@ -132,6 +135,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   // Phase 12 slice 2: a full-method entry (the `agents` namespace stays admitted). A ranked map of
   // exploitable weaknesses is exfiltration-class, for the reason the `security` namespace is.
   "agents.security",
+  // Phase 12 slice 7: live GitHub searches on the owner's token (I66) and a map of the owner's importing files.
+  "agents.depsUpdate",
   "connector.addMcp", // full method — arbitrary command execution over network
   // CLI-only: lists/calls an owner-registered user MCP (I42)
   "connector.userMcpTools",
@@ -258,8 +263,21 @@ const FORBIDDEN_OVER_LAN = new Set([
   // free/busy prompt: admitting it over the wire would let a paired peer approve its own request. The answering
   // method itself, `federation.freeBusy`, is admitted and goes through the gate in `federation/free-busy-gate.ts`.
   "scheduling",
-  "team", // team.auditMerged — local-only asker entrypoint (fans out federation.auditExport); not answerable over LAN
+  "team", // team.auditMerged (local-only asker; fans out federation.auditExport) and team.revokePeer (owner write); never over LAN
   "teamvault", // teamvault.put/delete/grant/revoke/list — secret + RBAC management, never over LAN
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `policy.freeze` stops this peer trusting
+  // a possibly stolen anchor, and `policy.trust`/`sign`/`refetch` decide which anchor is trusted: a
+  // paired peer (possibly the suspect laptop itself) must do none of them. Nothing dispatches
+  // `policy.*` over the LAN today (the LAN server answers federation methods only), so the forbid
+  // costs nothing and keeps a future LAN dispatcher from admitting them by default.
+  "policy",
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `panic.run` stops the LAN listener and
+  // rotates the identity key a paired peer (possibly the stolen laptop) authenticates with, and
+  // `panic.plan` names every peer and credential; the owner's CLI and desktop only.
+  "panic",
+  // Customer-data guard (Phase 12 Wave 5) - the WHOLE namespace. `guard.rebuild` rewrites every fingerprint
+  // and `guard.status` describes what the owner holds about customers: the owner's CLI and desktop only.
+  "guard",
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

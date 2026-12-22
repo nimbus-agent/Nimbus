@@ -254,7 +254,7 @@ const DEFS: readonly AgentToolDef[] = [
     tool: "getServiceExcellence",
     agent: "excellence",
     description:
-      "How the declared services are doing, read from the local index: the top 3 by recent change (merged PRs + deploys) with a DORA snapshot each, stale feature flags and open incidents. Pass `service` for one declared service or `team` for the services an owner owns (not both); `windowDays` is 1..90 (default 30). Every metric that cannot be measured says why instead of showing 0.",
+      "How the declared services are doing, read from the local index: the top 3 by recent change (merged PRs + deploys) with a DORA snapshot each, stale feature flags and open incidents. The security lane (open critical/high finding counts) is filled only for the owner's local CLI; here it is always withheld, and the brief says so. Pass `service` for one declared service or `team` for the services an owner owns (not both); `windowDays` is 1..90 (default 30). Every metric that cannot be measured says why instead of showing 0.",
     schema: {
       service: z.string().min(1).max(MAX_SERVICE_LEN).optional(),
       team: z.string().min(1).max(256).optional(),

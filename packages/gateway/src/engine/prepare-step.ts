@@ -21,7 +21,6 @@
  * both levels before it writes the gateway's own values.
  */
 
-import { beforeReplyJson } from "../connectors/connector-writes/before-select.ts";
 import { type PreviewDiff, renderUnifiedDiff } from "../connectors/connector-writes/diff.ts";
 import { IAC_LIMITS } from "../connectors/connector-writes/iac-limits.ts";
 import {
@@ -40,15 +39,20 @@ import {
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import type { SettleContext, SettledWrite } from "./bound-write-capabilities.ts";
 import { type CfnOrphan, deriveCfnOrphan } from "./iac-orphan.ts";
+import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step/refusals.ts";
+import { boundValues, replyJson, shownFacts } from "./prepare-step/reply-values.ts";
 import { serviceOf } from "./service-of.ts";
 import { extractToolInput } from "./tool-input.ts";
 import type { ActionResult, PlannedAction } from "./types.ts";
 
+export {
+  PREPARE_HITL_REFUSAL,
+  PREPARE_REFUSALS,
+  PrepareRefusedError,
+} from "./prepare-step/refusals.ts";
+
 /** The one spelling of the prepare action-type suffix (D42(a): confined to this module and its guards). */
 const PREPARE_SUFFIX = ".write.prepare";
-
-/** The audit reason `gate()` records when it refuses a prepare type that would need approval. */
-export const PREPARE_HITL_REFUSAL = "policy requires approval";
 
 /** `<service>.write.prepare`: the step's action type, so `serviceOf` names the connector (I29). */
 function prepareActionType(service: string): string {
@@ -57,44 +61,6 @@ function prepareActionType(service: string): string {
 
 export function isPrepareActionType(actionType: string): boolean {
   return actionType.endsWith(PREPARE_SUFFIX);
-}
-
-/** Every reason the step can refuse a write: fixed text, never an error message or a value. */
-export const PREPARE_REFUSALS = Object.freeze({
-  callerBound: "prepare: the request carries a field only the gateway may set",
-  notObject: "prepare: the input is not an object",
-  inputTooLarge: "prepare: the input is too large",
-  toolNotAllowed: "prepare: the row names a tool that is not a declared prepare tool",
-  toolUnavailable: "prepare: the prepare tool is unavailable",
-  argsFailed: "prepare: the input cannot name a target",
-  refused: "prepare: the gate refused the prepare read",
-  timeout: "prepare: the prepare read timed out",
-  failed: "prepare: the prepare read failed",
-  replyTooLarge: "prepare: the prepare reply is too large",
-  unbound: "prepare: the prepare reply does not carry a required value",
-  unshowable: "prepare: the prepare reply cannot be shown",
-  diffTooLarge: "prepare: the change is too large to show in full",
-  nothingToCommit: "prepare: the change would change nothing",
-  nothingToApply: "prepare: the plan would change nothing",
-  notRefreshOnly: "prepare: the plan changes infrastructure, so it cannot be accepted as drift",
-  settleFailed: "prepare: the plan could not be fixed and shown",
-  capabilityMissing: "prepare: this connection cannot fix and show the plan",
-});
-
-/** Thrown by {@link runPrepareStep}; `gate()` records it as a rejection with this fixed reason. */
-export class PrepareRefusedError extends Error {
-  override readonly name = "PrepareRefusedError";
-  readonly reason: string;
-  /**
-   * A CloudFormation change set the prepare child created before this refusal, derived and validated
-   * by the gateway from the reply (`deriveCfnOrphan`); the executor discards it. Absent whenever the
-   * gateway cannot prove one exists.
-   */
-  orphan?: CfnOrphan | undefined;
-  constructor(reason: string) {
-    super(reason);
-    this.reason = reason;
-  }
 }
 
 /** What the step needs from the executor that runs it: its own gate and its own dispatcher. */
@@ -267,44 +233,6 @@ async function raceWithBudget(
   }
 }
 
-function boundValues(bound: BoundWrite, reply: unknown): Record<string, string> | undefined {
-  const entries: Array<readonly [string, string]> = [];
-  for (const b of bound.binds) {
-    let v: unknown;
-    try {
-      v = b.from(reply);
-    } catch {
-      return undefined;
-    }
-    if (typeof v !== "string" || v === "") return undefined;
-    entries.push([b.field, v]);
-  }
-  return Object.fromEntries(entries);
-}
-
-function shownFacts(
-  bound: BoundWrite,
-  reply: unknown,
-): { fields: BeforeStateField[]; notShown: number } | undefined {
-  let raw: unknown;
-  try {
-    raw = bound.prepare.select(reply);
-  } catch {
-    return undefined;
-  }
-  // An empty selection would let a bound write reach approval showing nothing (I54): unshowable.
-  if (!Array.isArray(raw) || raw.length === 0) return undefined;
-  const all: BeforeStateField[] = [];
-  for (const entry of raw as unknown[]) {
-    if (!isPlainObject(entry)) return undefined;
-    const { label, value } = entry;
-    if (typeof label !== "string" || typeof value !== "string") return undefined;
-    all.push({ label: sanitisePreviewText(label), value: sanitisePreviewText(value) });
-  }
-  const fields = all.slice(0, BEFORE_STATE_MAX_FIELDS);
-  return { fields, notShown: all.length - fields.length };
-}
-
 function prepareArgs(
   bound: BoundWrite,
   input: Readonly<Record<string, unknown>>,
@@ -393,19 +321,6 @@ async function settledPrepare(
     ...(settled.plan === undefined ? {} : { plan: settled.plan }),
     cleanup: settled.cleanup,
   };
-}
-
-/**
- * A settler reads the reply as JSON, whatever the dispatcher handed back: an MCP `CallToolResult`
- * (its first text part, under the 4 MiB cap) is unwrapped, a plain object is used as is, and
- * anything else is refused as unshowable. The settler never sees the envelope.
- */
-function replyJson(reply: unknown): unknown {
-  try {
-    return beforeReplyJson(reply);
-  } catch {
-    throw new PrepareRefusedError(PREPARE_REFUSALS.unshowable);
-  }
 }
 
 const REAL_TIMERS: Timers = {

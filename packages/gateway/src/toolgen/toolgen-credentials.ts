@@ -24,6 +24,44 @@ export function toolCredentialKey(toolId: string, host: string): string {
   return `toolgen.${toolId}.${slug}`;
 }
 
+/** Inverse of the host slug in {@link toolCredentialKey}; `null` for text that slug cannot produce. */
+function unslugHost(slug: string): string | null {
+  let out = "";
+  for (let i = 0; i < slug.length; i++) {
+    const c = slug[i];
+    if (c !== "_") {
+      out += c;
+      continue;
+    }
+    const next = slug[++i];
+    if (next === "u") out += "_";
+    else if (next === "d") out += "-";
+    else if (next === "p") out += ".";
+    else return null;
+  }
+  return out;
+}
+
+/**
+ * Every stored per-host tool credential, by tool id and host, without reading a value (the
+ * `nimbus panic` rotation list). The signing pair is not a tool credential and is never listed.
+ */
+export async function listToolCredentials(
+  vault: VaultLister,
+): Promise<{ toolId: string; host: string }[]> {
+  const out: { toolId: string; host: string }[] = [];
+  for (const key of await vault.listKeys("toolgen.")) {
+    if (key.startsWith(TOOLGEN_SIGNING_KEY_PREFIX)) continue;
+    const rest = key.slice("toolgen.".length);
+    const dot = rest.indexOf(".");
+    if (dot <= 0) continue;
+    const host = unslugHost(rest.slice(dot + 1));
+    if (host === null || host === "") continue;
+    out.push({ toolId: rest.slice(0, dot), host });
+  }
+  return out;
+}
+
 function parseBinding(raw: string): ToolCredentialBinding | null {
   let parsed: unknown;
   try {

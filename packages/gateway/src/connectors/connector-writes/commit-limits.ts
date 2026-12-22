@@ -7,6 +7,8 @@
 // `consent.request` frame (diff, message, paths, the prompt copy) stays under the IPC line cap is
 // measured, not assumed: `ipc/consent-diff-frame.test.ts` builds the worst combined frame.
 
+import { isPlainObject } from "./plain-object.ts";
+
 /** The three caps (and their backstops) of a commit the gateway will prepare and show. */
 export const COMMIT_LIMITS = Object.freeze({
   /** Files in one commit. */
@@ -95,15 +97,9 @@ export function isSafeCommitPathGateway(path: string): boolean {
   return path.split("/").every((seg) => seg !== "." && seg !== ".." && !isGitSpelling(seg));
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
-
 /** `{path, content}` and nothing else. */
 function isCommitFile(v: unknown): v is { path: string; content: string } {
-  if (!isRecord(v)) return false;
+  if (!isPlainObject(v)) return false;
   const keys = Object.keys(v);
   return (
     keys.length === 2 &&
@@ -140,7 +136,7 @@ export function commitSizeRefusal(input: Readonly<Record<string, unknown>>): str
   if (!Array.isArray(files)) return undefined;
   let bytes = 0;
   for (const f of files as unknown[]) {
-    const content: unknown = isRecord(f) ? f["content"] : undefined;
+    const content: unknown = isPlainObject(f) ? f["content"] : undefined;
     if (typeof content === "string") bytes += utf8Length(content);
     if (bytes > COMMIT_LIMITS.maxNewContentBytes) return COMMIT_INPUT_REFUSALS.contentTooLarge;
   }
@@ -156,7 +152,7 @@ export function commitInputRefusal(
   input: Readonly<Record<string, unknown>>,
   allowedKeys: readonly string[] = [...GITHUB_COMMIT_KEYS, ...GITLAB_COMMIT_KEYS],
 ): string | undefined {
-  if (!isRecord(input)) return COMMIT_INPUT_REFUSALS.filesInvalid;
+  if (!isPlainObject(input)) return COMMIT_INPUT_REFUSALS.filesInvalid;
   if (Object.keys(input).some((k) => !allowedKeys.includes(k))) {
     return COMMIT_INPUT_REFUSALS.fieldNotTaken;
   }

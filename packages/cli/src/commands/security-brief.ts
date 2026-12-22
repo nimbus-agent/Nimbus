@@ -126,7 +126,8 @@ export function securityBriefParams(a: SecurityBriefArgs): Record<string, unknow
 }
 
 export function fetchSecurityBrief(params: Record<string, unknown>) {
-  return fetchAgentBrief("security", params, isSecurityBriefLike);
+  // `agents.security` serves only a `cli`/`ui` connection, so the brief connection declares itself first.
+  return fetchAgentBrief("security", params, isSecurityBriefLike, { declareCli: true });
 }
 
 /** Testability seam (no `mock.module`). */

@@ -31,6 +31,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/incident/remediation.ts", // D46(c) -- the one builder of an engine-proposed action; the D46(a) carve-out
   "packages/gateway/src/incident/finding-store.ts", // D46(f) -- the one writer of the IC8 finding and baseline tables
   "packages/gateway/src/investigation/investigation-live.ts", // D46(h) -- the one live investigation read (owner ruling 9)
+  "packages/gateway/src/agents/_lib/deps-upstream.ts", // D53 -- the one builder of the deps-update upstream read (I66)
   "packages/gateway/src/runbook/runbook-run.ts", // D46(g) -- the one builder of a runbook step (IC6)
   "packages/gateway/src/incident-update/update-send.ts", // D46(e) -- the owner's incident update post, a linked owner action (IC9b)
   "packages/gateway/src/finops/cost-series.ts", // D48 — FinOps cost code is inert
@@ -62,7 +63,8 @@ export const RULE_ANCHORS: readonly string[] = [
   // graph-entity-flat-coowned. Anchored on a file the rule SCANS, not on relationship-graph.ts:
   // that file is the rule's own skip target (GRAPH_ENTITY_FLAT_DEFINITION_SITE), so its presence
   // in the scanned set proves nothing about whether the rule can see anything. ownership-pass.ts
-  // is one of the two converted co-owned writers and is scanned normally.
+  // (with ownership-pass/root-pass.ts, which makes its writes) is one of the two converted co-owned
+  // writers and is scanned normally.
   "packages/gateway/src/ownership/ownership-pass.ts",
   // D23 — anchored on the confined-spawn primitive's own home, a file the rule SCANS (it is on the
   // allow-list, so it is read and then permitted) rather than on some file the rule skips. Without

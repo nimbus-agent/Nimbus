@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
@@ -91,6 +92,10 @@ export interface SecurityScanResult {
   readonly muted_count?: number;
   readonly findings: readonly SecurityFinding[];
   readonly skipped_connectors: readonly SkippedConnector[];
+  /** True when the scan was cancelled: the counts and findings cover only what it reached. */
+  readonly cancelled?: boolean;
+  /** The folder the scan was scoped to, when it was. */
+  readonly root?: string;
 }
 
 function isSecurityScanResult(value: unknown): value is SecurityScanResult {
@@ -115,68 +120,112 @@ function formatIso(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Exit 1 when --fail-on-finding is set and at least one (non-muted) finding remains. */
-export function decideExitCode(findingsCount: number, failOnFinding: boolean): number {
+/**
+ * Exit 1 when --fail-on-finding is set and at least one (non-muted) finding remains; exit 2 when the
+ * scan was cancelled, since it covered only part of the index and must never pass a CI gate as clean.
+ */
+export function decideExitCode(
+  findingsCount: number,
+  failOnFinding: boolean,
+  cancelled = false,
+): number {
+  if (cancelled) return 2;
   return failOnFinding && findingsCount > 0 ? 1 : 0;
 }
 
-export function formatScanPretty(result: SecurityScanResult, options: RenderOptions): string {
-  const useColor = options.tty && !options.noColor;
-  const yellow = (s: string): string => (useColor ? `\x1b[33m${s}\x1b[0m` : s);
-  const red = (s: string): string => (useColor ? `\x1b[31m${s}\x1b[0m` : s);
-  const dim = (s: string): string => (useColor ? `\x1b[2m${s}\x1b[0m` : s);
+interface Paint {
+  readonly yellow: (s: string) => string;
+  readonly red: (s: string) => string;
+  readonly dim: (s: string) => string;
+}
 
-  const lines: string[] = [];
-  lines.push(
+function paintFor(options: RenderOptions): Paint {
+  const useColor = options.tty && !options.noColor;
+  const wrap =
+    (code: number) =>
+    (s: string): string =>
+      useColor ? `\x1b[${String(code)}m${s}\x1b[0m` : s;
+  return { yellow: wrap(33), red: wrap(31), dim: wrap(2) };
+}
+
+/** What the scan covered: its counts, its scope, and everything it did not look at or left out. */
+function coverageLines(result: SecurityScanResult, paint: Paint): string[] {
+  const lines = [
     "Nimbus security scan",
     `Scanned ${String(result.items_scanned)} items, ${String(result.findings_count)} findings.`,
-  );
+  ];
+  if (result.root !== undefined) lines.push(`Scoped to ${result.root}.`);
+  if (result.cancelled === true) {
+    lines.push(
+      paint.yellow(
+        "The scan was cancelled: these counts and findings cover only the items it reached.",
+      ),
+    );
+  }
   const muted = result.muted_count ?? 0;
   if (muted > 0) {
-    lines.push(dim(`${String(muted)} finding(s) muted by [security.allowlist].`));
+    lines.push(paint.dim(`${String(muted)} finding(s) muted by [security.allowlist].`));
   }
   if (result.items_skipped_depth > 0) {
     const skipped = result.skipped_connectors.map((s) => s.service).join(", ");
     lines.push(
-      yellow(
+      paint.yellow(
         `Skipped ${String(result.items_skipped_depth)} items from connectors at metadata_only depth: ${skipped}.`,
       ),
     );
   }
   lines.push("");
+  return lines;
+}
+
+/** One finding's row, then who introduced it and how to mute it, when known. */
+function findingLines(f: SecurityFinding, paint: Paint): string[] {
+  const date = formatIso(f.modified_at_ms);
+  const lines = [
+    `  ${f.item_id.padEnd(40)}  ${paint.red(f.pattern_name.padEnd(24))}  ${f.match_redacted.padEnd(14)}  ${date}`,
+  ];
+  if (f.blame != null) {
+    const who = f.blame.author_email ?? f.blame.author_name ?? "unknown";
+    const when = f.blame.author_time_ms == null ? "?" : formatIso(f.blame.author_time_ms);
+    lines.push(
+      paint.dim(`      introduced by ${who} @ ${when} (${f.blame.commit_sha.slice(0, 12)})`),
+    );
+  }
+  if (f.fingerprint !== undefined) {
+    lines.push(
+      paint.dim(`      fingerprint: ${f.fingerprint}  (add to [[security.allowlist]] to mute)`),
+    );
+  }
+  return lines;
+}
+
+/** A finding in code with no blame: the filesystem sync that attributes it has not run. */
+function lacksBlame(f: SecurityFinding): boolean {
+  return f.blame == null && f.type === "code_symbol";
+}
+
+export function formatScanPretty(result: SecurityScanResult, options: RenderOptions): string {
+  const paint = paintFor(options);
+  const lines = coverageLines(result, paint);
 
   if (result.findings_count === 0) {
-    lines.push("0 findings. Index appears clean for the v1 pattern set.");
+    lines.push(
+      result.cancelled === true
+        ? "0 findings in the items scanned before the cancel."
+        : "0 findings. Index appears clean for the v1 pattern set.",
+    );
     return lines.join("\n");
   }
 
-  lines.push("Findings:");
-  let gitFindingMissingBlame = false;
-  for (const f of result.findings) {
-    const date = formatIso(f.modified_at_ms);
-    lines.push(
-      `  ${f.item_id.padEnd(40)}  ${red(f.pattern_name.padEnd(24))}  ${f.match_redacted.padEnd(14)}  ${date}`,
-    );
-    if (f.blame != null) {
-      const who = f.blame.author_email ?? f.blame.author_name ?? "unknown";
-      const when = f.blame.author_time_ms == null ? "?" : formatIso(f.blame.author_time_ms);
-      lines.push(dim(`      introduced by ${who} @ ${when} (${f.blame.commit_sha.slice(0, 12)})`));
-    } else if (f.type === "code_symbol") {
-      gitFindingMissingBlame = true;
-    }
-    if (f.fingerprint !== undefined) {
-      lines.push(
-        dim(`      fingerprint: ${f.fingerprint}  (add to [[security.allowlist]] to mute)`),
-      );
-    }
-  }
   lines.push(
+    "Findings:",
+    ...result.findings.flatMap((f) => findingLines(f, paint)),
     "",
     `${String(result.findings_count)} findings. Review the locations above and rotate credentials if real.`,
   );
-  if (gitFindingMissingBlame) {
+  if (result.findings.some(lacksBlame)) {
     lines.push(
-      dim("Tip: run `nimbus connector sync filesystem` to populate git-blame attribution."),
+      paint.dim("Tip: run `nimbus connector sync filesystem` to populate git-blame attribution."),
     );
   }
   return lines.join("\n");
@@ -224,10 +273,10 @@ function streamScan(
 ): Promise<SecurityScanResult> {
   return new Promise<SecurityScanResult>((resolve, reject) => {
     let jobId: string | undefined;
-    // The gateway runs the scan synchronously inside `security.scan`, so its progress and its
-    // `scanDone` reach the wire BEFORE the response that names the job. An event seen before
-    // `jobId` is known is held and replayed once it is: dropping it would leave this promise
-    // unresolved forever (the race `index-cmd.ts`'s `streamJob` documents for its own jobs).
+    // A gateway before 2026-12-22 ran the scan synchronously inside `security.scan`, so its progress
+    // and its `scanDone` reached the wire BEFORE the response that names the job. An event seen
+    // before `jobId` is known is held and replayed once it is: dropping it would leave this promise
+    // unresolved forever (the race `lib/stream-job.ts`'s `streamJob` documents for its own jobs).
     const early: Array<() => void> = [];
     const whenJobKnown = (handle: () => void): void => {
       if (jobId === undefined) early.push(handle);
@@ -297,6 +346,8 @@ async function runSecurityScan(parsed: SecurityArgs): Promise<void> {
   await client.connect();
   let result: SecurityScanResult | undefined;
   try {
+    // The scan is served only to the owner's own surfaces, on a connection that declared its kind.
+    await declareCliClientKind(client);
     const params: Record<string, unknown> = {};
     if (parsed.service !== undefined) params["service"] = parsed.service;
     if (parsed.extended) params["extended"] = true;
@@ -311,7 +362,11 @@ async function runSecurityScan(parsed: SecurityArgs): Promise<void> {
   }
   // Outside the try so the CI exit code is never swallowed by the catch.
   if (result === undefined) return;
-  const code = decideExitCode(result.findings_count, parsed.failOnFinding);
+  const code = decideExitCode(
+    result.findings_count,
+    parsed.failOnFinding,
+    result.cancelled === true,
+  );
   if (code !== 0) process.exit(code);
 }
 

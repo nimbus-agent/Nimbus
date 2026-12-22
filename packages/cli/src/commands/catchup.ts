@@ -1,4 +1,5 @@
 import { runAgentCli } from "../lib/agent-cli-dispatcher.ts";
+import { parseServiceFlag } from "../lib/parse-service-flag.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 import { isCatchupBrief } from "../types/agents.ts";
 
@@ -18,13 +19,6 @@ function parseSinceFlag(raw: string | undefined): number {
     throw new Error("--since must be at most 90 days (e.g. 90d, 12w)");
   }
   return sinceMs;
-}
-
-function parseServiceFlag(raw: string | undefined): string {
-  if (typeof raw !== "string" || raw.trim().length === 0) {
-    throw new Error("--service requires a non-empty value");
-  }
-  return raw.trim();
 }
 
 export function parseCatchupArgs(args: string[]): CatchupCliArgs {

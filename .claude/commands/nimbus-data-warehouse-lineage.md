@@ -56,8 +56,8 @@ When adding a warehouse/BI connector, add a mapper test that asserts the absence
 
 **Key convergence — the heart of cross-warehouse lineage.** Every connector routes its table identifiers through `normalizeDataModelKey(raw)` in `packages/gateway/src/connectors/data-model-key.ts` (strips quotes/brackets, lower-cases, dot-joins; returns `null` if nothing usable survives). Tableau's `upstreamDataModelKeys`, Looker's `derivedFromKeys`, and Monte Carlo's `monitoredDataModelKeys` must all normalize to the **same** canonical key (e.g. `analytics.public.revenue`) as Snowflake's `dataModelKey` — otherwise the edge points at a phantom node and the graph silently fails to connect. When a link is missing, check normalization first.
 
-**Populators** — `packages/gateway/src/graph/graph-populator.ts`:
-`syncDataModelGraph` (`derived_from`), `syncDashboardGraph` (`upstream_refs`), `syncDataQualityTestGraph` (`monitors`), dispatched by `syncGraphFromIndexedItem` on `row.type`.
+**Populators** — `packages/gateway/src/graph/graph-populator/data-sync.ts`:
+`syncDataModelGraph` (`derived_from`), `syncDashboardGraph` (`upstream_refs`), `syncDataQualityTestGraph` (`monitors`), dispatched by `syncGraphFromIndexedItem` (`graph/graph-populator.ts`) on `row.type`.
 
 ## The ~6 type-coupled registration sites
 
@@ -65,7 +65,7 @@ A new warehouse/BI connector must land all of these in one PR (a `bun test` pass
 
 1. `packages/gateway/src/connectors/connector-catalog.ts` — add the catalog id.
 2. `packages/gateway/src/connectors/connector-secrets-manifest.ts` — add the `CONNECTOR_VAULT_SECRET_KEYS` entry (gates the static vault-key allow-list audit).
-3. `packages/gateway/src/platform/assemble-sync-registrations.ts` — `syncScheduler.register(create<Name>Syncable({...}))`.
+3. `packages/gateway/src/platform/assemble-sync-registrations-data-platform.ts` — `syncScheduler.register(create<Name>Syncable({...}))`.
 4. `packages/gateway/src/connectors/lazy-mesh/phase3-config.ts` — `phase3Add<Name>Mcp(...)` (spawns the MCP server when its creds are present).
 5. `packages/gateway/src/graph/relationship-graph.ts` — `ITEM_LINKED_ENTITY_TYPES` must include the item type(s) you emit (`data_model` / `dashboard` / `data_quality_test` already present).
 6. `packages/gateway/src/graph/graph-populator.ts` — only if you introduce a **new** item type / edge type; the three existing types already dispatch.

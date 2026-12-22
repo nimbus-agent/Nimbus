@@ -1,5 +1,6 @@
 import { dateKeyInZone, dayRange } from "../../briefing/briefing-day.ts";
 import { type OncallShiftView, queryOncallNow } from "../../index/oncall-now-query.ts";
+import { depsSection } from "./briefing-deps-section.ts";
 import { FLAGS_CAP, flagsSection } from "./briefing-flags-section.ts";
 import {
   type CalendarEntry,
@@ -66,6 +67,7 @@ export const EMPTY_COUNTS: BriefingCounts = {
   unreadMail: 0,
   unreadChat: 0,
   staleFlags: 0,
+  riskyDepPrs: 0,
 };
 
 // ---- calendar ----------------------------------------------------------------------------------
@@ -427,6 +429,7 @@ const BUILDERS: Readonly<Record<BriefingSectionBlock["section"], (ctx: Ctx) => S
   mail: mailSection,
   chat: chatSection,
   flags: flagsSection,
+  deps: depsSection,
 };
 
 export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {
@@ -445,7 +448,7 @@ export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {
       ctx,
       "missing_user_identity",
       "Could not tell which person you are, so every active incident is listed unmarked.",
-      "Set `[user] mePersonId` in nimbus.toml or run `nimbus connector auth github`.",
+      "Set `[user] me_person_id` in nimbus.toml or run `nimbus connector auth github`.",
     );
   }
   const empty = detectEmptyIndex(input.db);

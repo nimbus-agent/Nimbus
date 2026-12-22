@@ -134,14 +134,31 @@ describe("removeGatewayStateFile", () => {
 
   test("deletes the gateway.json when present", () => {
     const paths = makePaths(dir);
-    writeFileSync(gatewayStateFilePath(paths), "{}");
+    writeFileSync(gatewayStateFilePath(paths), JSON.stringify({ pid: 4242, socketPath: "s" }));
     expect(existsSync(gatewayStateFilePath(paths))).toBe(true);
-    removeGatewayStateFile(paths);
+    removeGatewayStateFile(paths, 4242);
     expect(existsSync(gatewayStateFilePath(paths))).toBe(false);
   });
 
   test("silently no-ops when the file is absent", () => {
     const paths = makePaths(dir);
-    expect(() => removeGatewayStateFile(paths)).not.toThrow();
+    expect(() => removeGatewayStateFile(paths, 4242)).not.toThrow();
+  });
+
+  // Another launcher's gateway can bind the socket first and write its own state; a gateway that
+  // lost that race and is then stopped must not delete the winner's file (seen 2026-12-15).
+  test("leaves a file that names another gateway's pid", () => {
+    const paths = makePaths(dir);
+    const winner = `${JSON.stringify({ pid: 7, socketPath: "s" })}\n`;
+    writeFileSync(gatewayStateFilePath(paths), winner);
+    removeGatewayStateFile(paths, 4242);
+    expect(readFileSync(gatewayStateFilePath(paths), "utf8")).toBe(winner);
+  });
+
+  test("leaves a file it cannot read as a state file", () => {
+    const paths = makePaths(dir);
+    writeFileSync(gatewayStateFilePath(paths), "not json");
+    removeGatewayStateFile(paths, 4242);
+    expect(existsSync(gatewayStateFilePath(paths))).toBe(true);
   });
 });

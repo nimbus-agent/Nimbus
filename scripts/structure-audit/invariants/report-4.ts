@@ -5,6 +5,7 @@ import { CO_OWNED_ENTITY_TYPES } from "../../../packages/gateway/src/graph/relat
 import type { FileEntry, Mode } from "./_shared.ts";
 import { checkClipFetchAppenderConfinement } from "./clip-fetch-egress.ts";
 import { checkCostLineConfinement } from "./cost-line.ts";
+import { checkDepsReadConfinement } from "./deps-read.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
 import { checkIacCostAppenderConfinement } from "./iac-cost-egress.ts";
@@ -168,6 +169,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D24 repo_file written outside its store (rule repo-file-confined) - only servicecatalog/repo-file-store.ts writes it, reached from sync through sync/repo-file-capabilities.ts: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkDepsReadConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D53 the deps-update upstream read built, spelled or wired outside engine/deps-read.ts, agents/_lib/deps-upstream.ts and its executor wiring, the reader reaching the network itself, or the deps-watch pass (agents/_lib/deps-watch*.ts) naming the reader or importing chatops/connectors/egress/federation/share or a network module (rule ${e.rule}); I66 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

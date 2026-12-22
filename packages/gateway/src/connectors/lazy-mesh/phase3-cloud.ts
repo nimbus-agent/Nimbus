@@ -21,6 +21,12 @@ function wrap(spec: ServerSpec, serviceId: string, sandboxCwd: string): ServerSp
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), sandboxCwd);
 }
 
+/** The fixed hosts of the aws cost tools, whatever the stored region. */
+export const AWS_COST_HOSTS: readonly string[] = Object.freeze([
+  "ce.us-east-1.amazonaws.com",
+  "cost-optimization-hub.us-east-1.amazonaws.com",
+  "budgets.amazonaws.com",
+]);
 export async function phase3AddAwsMcp(
   vault: NimbusVault,
   servers: Record<string, ServerSpec>,
@@ -30,10 +36,12 @@ export async function phase3AddAwsMcp(
   if (!creds.ok) {
     return;
   }
-  // The aws tools call ECS, Lambda and EC2 through the CLI, always at their regional endpoints.
+  // The aws tools call ECS, Lambda and EC2 through the CLI, always at their regional endpoints. The
+  // cost tools (connectors 0.28.0) call Cost Explorer and Cost Optimization Hub, which have one
+  // endpoint each, in us-east-1 (the connector pins `--region us-east-1`), and Budgets, which is global.
   const awsManifest = manifestWithExtraNetworkHosts(
     "aws",
-    awsRegionalHosts(creds.region, ["ecs", "lambda", "ec2"]),
+    [...awsRegionalHosts(creds.region, ["ecs", "lambda", "ec2"]), ...AWS_COST_HOSTS],
     { ownerConfigured: [] }, // a region template; the host name is built in code
   );
   servers["aws"] = wrapServerSpec(
@@ -45,6 +53,17 @@ export async function phase3AddAwsMcp(
     sandboxCwd,
   );
 }
+
+/**
+ * The fixed hosts of the gcp cost tools (connectors 0.30.0): the BigQuery billing export, Cloud
+ * Billing budgets and Recommender, each global. The token exchange is `oauth2.googleapis.com`,
+ * already in the gcp manifest.
+ */
+export const GCP_COST_HOSTS: readonly string[] = Object.freeze([
+  "bigquery.googleapis.com",
+  "billingbudgets.googleapis.com",
+  "recommender.googleapis.com",
+]);
 
 export async function phase3AddAzureMcp(
   vault: NimbusVault,
@@ -86,7 +105,7 @@ export async function phase3AddGcpMcp(
   if (region !== "" && !isSafeRegion(region)) warnRegionRefused("gcp");
   const gcpManifest = manifestWithExtraNetworkHosts(
     "gcp",
-    isSafeRegion(region) ? [`${region}-run.googleapis.com`] : [],
+    [...(isSafeRegion(region) ? [`${region}-run.googleapis.com`] : []), ...GCP_COST_HOSTS],
     { ownerConfigured: [] }, // a region template; the host name is built in code
   );
   servers["gcp"] = wrapServerSpec(
@@ -99,28 +118,81 @@ export async function phase3AddGcpMcp(
   );
 }
 
+/**
+ * A metadata-only connector over the `aws` CLI, on the existing AWS credentials, with the configured
+ * region's endpoint added to its network list. The RFC-1123 validator rejects a wildcard such as
+ * `athena.*.amazonaws.com`, so the concrete per-region host is added here (sts.amazonaws.com is the
+ * fixed base).
+ */
+async function addAwsRegionalServer(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+  serviceId: "athena" | "cloudwatch" | "sagemaker",
+  hostPrefix: string,
+): Promise<void> {
+  const creds = await loadAwsCreds(vault, serviceId);
+  if (!creds.ok) {
+    return;
+  }
+  const manifest = manifestWithExtraNetworkHosts(
+    serviceId,
+    awsRegionalHosts(creds.region, [hostPrefix]),
+    { ownerConfigured: [] }, // a region template; the host name is built in code
+  );
+  servers[serviceId] = wrapServerSpec(
+    {
+      ...connectorSpawn(serviceId),
+      env: extensionProcessEnv(creds.env),
+    },
+    manifest,
+    sandboxCwd,
+  );
+}
+
+/**
+ * A metadata-only connector over `gcloud`, on the existing GCP credentials, told the stored project
+ * in the variable it reads.
+ */
+async function addGcpProjectServer(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+  spec: {
+    readonly serviceId: string;
+    readonly script: string;
+    readonly projectVariable: string;
+  },
+): Promise<void> {
+  const auth = await loadGcpAuthFromVault(vault);
+  if (auth === null) {
+    return;
+  }
+  const projectId = (await readConnectorSecret(vault, "gcp", "project_id"))?.trim() ?? "";
+  servers[spec.serviceId] = wrap(
+    {
+      ...connectorSpawn(spec.script),
+      env: extensionProcessEnv({
+        ...gcloudAuthEnv(auth),
+        ...(projectId === "" ? {} : { [spec.projectVariable]: projectId }),
+      }),
+    },
+    spec.serviceId,
+    sandboxCwd,
+  );
+}
+
 export async function phase3AddBigqueryMcp(
   vault: NimbusVault,
   servers: Record<string, ServerSpec>,
   sandboxCwd: string,
 ): Promise<void> {
   // BigQuery (Tier-3, metadata-only) reuses the existing GCP credentials.
-  const auth = await loadGcpAuthFromVault(vault);
-  if (auth === null) {
-    return;
-  }
-  const projectId = (await readConnectorSecret(vault, "gcp", "project_id"))?.trim() ?? "";
-  servers["bigquery"] = wrap(
-    {
-      ...connectorSpawn("bigquery"),
-      env: extensionProcessEnv({
-        ...gcloudAuthEnv(auth),
-        ...(projectId === "" ? {} : { BIGQUERY_PROJECT: projectId }),
-      }),
-    },
-    "bigquery",
-    sandboxCwd,
-  );
+  await addGcpProjectServer(vault, servers, sandboxCwd, {
+    serviceId: "bigquery",
+    script: "bigquery",
+    projectVariable: "BIGQUERY_PROJECT",
+  });
 }
 
 export async function phase3AddAthenaMcp(
@@ -128,27 +200,7 @@ export async function phase3AddAthenaMcp(
   servers: Record<string, ServerSpec>,
   sandboxCwd: string,
 ): Promise<void> {
-  // Athena (Tier-3, metadata-only) reuses the existing AWS credentials.
-  const creds = await loadAwsCreds(vault, "athena");
-  if (!creds.ok) {
-    return;
-  }
-  // Add the regional Athena endpoint host for the configured region — the
-  // RFC-1123 validator rejects the `athena.*.amazonaws.com` wildcard, so the
-  // concrete per-region host is added here (sts.amazonaws.com is the fixed base).
-  const athenaManifest = manifestWithExtraNetworkHosts(
-    "athena",
-    awsRegionalHosts(creds.region, ["athena"]),
-    { ownerConfigured: [] }, // a region template; the host name is built in code
-  );
-  servers["athena"] = wrapServerSpec(
-    {
-      ...connectorSpawn("athena"),
-      env: extensionProcessEnv(creds.env),
-    },
-    athenaManifest,
-    sandboxCwd,
-  );
+  await addAwsRegionalServer(vault, servers, sandboxCwd, "athena", "athena");
 }
 
 export async function phase3AddCloudwatchMcp(
@@ -156,27 +208,7 @@ export async function phase3AddCloudwatchMcp(
   servers: Record<string, ServerSpec>,
   sandboxCwd: string,
 ): Promise<void> {
-  // CloudWatch (Tier-3, metadata-only) reuses the existing AWS credentials.
-  const creds = await loadAwsCreds(vault, "cloudwatch");
-  if (!creds.ok) {
-    return;
-  }
-  // Add the regional CloudWatch Logs endpoint host for the configured region —
-  // the RFC-1123 validator rejects the `logs.*.amazonaws.com` wildcard, so the
-  // concrete per-region host is added here (sts.amazonaws.com is the fixed base).
-  const cloudwatchManifest = manifestWithExtraNetworkHosts(
-    "cloudwatch",
-    awsRegionalHosts(creds.region, ["logs"]),
-    { ownerConfigured: [] }, // a region template; the host name is built in code
-  );
-  servers["cloudwatch"] = wrapServerSpec(
-    {
-      ...connectorSpawn("cloudwatch"),
-      env: extensionProcessEnv(creds.env),
-    },
-    cloudwatchManifest,
-    sandboxCwd,
-  );
+  await addAwsRegionalServer(vault, servers, sandboxCwd, "cloudwatch", "logs");
 }
 
 export async function phase3AddSagemakerMcp(
@@ -184,28 +216,7 @@ export async function phase3AddSagemakerMcp(
   servers: Record<string, ServerSpec>,
   sandboxCwd: string,
 ): Promise<void> {
-  // SageMaker (Tier-3, metadata-only) reuses the existing AWS credentials.
-  const creds = await loadAwsCreds(vault, "sagemaker");
-  if (!creds.ok) {
-    return;
-  }
-  // Add the regional SageMaker endpoint host for the configured region — the
-  // RFC-1123 validator rejects the `api.sagemaker.*.amazonaws.com` wildcard, so
-  // the concrete per-region host is added here (sts.amazonaws.com is the fixed
-  // base).
-  const sagemakerManifest = manifestWithExtraNetworkHosts(
-    "sagemaker",
-    awsRegionalHosts(creds.region, ["api.sagemaker"]),
-    { ownerConfigured: [] }, // a region template; the host name is built in code
-  );
-  servers["sagemaker"] = wrapServerSpec(
-    {
-      ...connectorSpawn("sagemaker"),
-      env: extensionProcessEnv(creds.env),
-    },
-    sagemakerManifest,
-    sandboxCwd,
-  );
+  await addAwsRegionalServer(vault, servers, sandboxCwd, "sagemaker", "api.sagemaker");
 }
 
 export async function phase3AddCloudLoggingMcp(
@@ -213,24 +224,12 @@ export async function phase3AddCloudLoggingMcp(
   servers: Record<string, ServerSpec>,
   sandboxCwd: string,
 ): Promise<void> {
-  // Cloud Logging (Tier-3, metadata-only) reuses the existing GCP credentials —
-  // mirror phase3AddBigqueryMcp's gcp cred gate.
-  const auth = await loadGcpAuthFromVault(vault);
-  if (auth === null) {
-    return;
-  }
-  const projectId = (await readConnectorSecret(vault, "gcp", "project_id"))?.trim() ?? "";
-  servers["cloud_logging"] = wrap(
-    {
-      ...connectorSpawn("cloud-logging"),
-      env: extensionProcessEnv({
-        ...gcloudAuthEnv(auth),
-        ...(projectId === "" ? {} : { GOOGLE_CLOUD_PROJECT: projectId }),
-      }),
-    },
-    "cloud_logging",
-    sandboxCwd,
-  );
+  // Cloud Logging (Tier-3, metadata-only) reuses the existing GCP credentials.
+  await addGcpProjectServer(vault, servers, sandboxCwd, {
+    serviceId: "cloud_logging",
+    script: "cloud-logging",
+    projectVariable: "GOOGLE_CLOUD_PROJECT",
+  });
 }
 
 export async function phase3AddVertexAiMcp(

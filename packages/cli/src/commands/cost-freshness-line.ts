@@ -41,3 +41,27 @@ export function costFreshnessLine(f: CostFreshnessRow): string {
   const gap = f.gap === undefined ? "" : `  Not synced: ${clean(f.gap)}\n`;
   return `${line}${unpricedLine(f)}${gap}`;
 }
+
+/**
+ * What a cost view says when there is nothing to show: the gateway refused the `[cost]` config, or no
+ * cost data is imported. Returns true after saying it.
+ */
+export function refusedWithoutCostData(
+  view: {
+    readonly configError: string | null;
+    readonly empty: boolean;
+    readonly freshness?: readonly CostFreshnessRow[] | undefined;
+  },
+  err: (s: string) => void,
+): boolean {
+  if (view.configError !== null) {
+    const detail = stripControlChars(view.configError).slice(0, 200);
+    err(`The [cost] config is refused, so no rule applies: ${detail}\n`);
+    return true;
+  }
+  if (view.empty) {
+    err(noCostDataText(view.freshness));
+    return true;
+  }
+  return false;
+}

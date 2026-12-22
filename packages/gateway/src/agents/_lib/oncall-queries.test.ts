@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
-import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import {
   readPagerdutySyncFreshness,
   selectActiveAssignedIncidents,
@@ -13,59 +12,17 @@ import {
   selectPriorIncidents,
   selectServiceMessages,
 } from "./oncall-queries.ts";
+import {
+  DAY,
+  db,
+  HOUR,
+  insertDeployment,
+  insertItem,
+  NOW,
+} from "./testing/oncall-queries.test-helpers.ts";
 
-const NOW = 1_800_000_000_000;
-const HOUR = 3_600_000;
-const DAY = 86_400_000;
 const ME = "person-me";
 const PD_SVC = "PSERVICE1";
-
-/**
- * The REAL migrated schema, never a hand-written `CREATE TABLE item`.
- *
- * Three of these lanes JOIN tables a hand-written `item`-only schema would not have —
- * `graph_entity`/`graph_relation` for assignment, `deployment_items` for the deploy lane, and
- * `item_fts` for chatter — so on a fake schema the "empty index yields nothing" tests would pass
- * as caught SQLite errors and prove nothing. `index health`'s roadmap row records exactly this
- * failure: a query written against the LEGACY `items` table's columns would have thrown at
- * runtime while its unit tests stayed green.
- */
-function db(): Database {
-  return createMemoryIndexDb();
-}
-
-function insertItem(
-  d: Database,
-  row: {
-    id: string;
-    type: string;
-    service?: string;
-    title?: string;
-    body?: string | null;
-    url?: string | null;
-    modifiedAt?: number;
-    authorId?: string | null;
-    meta?: unknown;
-  },
-): void {
-  d.run(
-    `INSERT INTO item (id, service, type, external_id, title, body, url, modified_at, author_id, metadata, synced_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.id,
-      row.service ?? "pagerduty",
-      row.type,
-      row.id,
-      row.title ?? row.id,
-      row.body ?? null,
-      row.url ?? null,
-      row.modifiedAt ?? NOW - HOUR,
-      row.authorId === undefined ? null : row.authorId,
-      row.meta === undefined ? null : JSON.stringify(row.meta),
-      NOW,
-    ],
-  );
-}
 
 function insertIncident(
   d: Database,
@@ -119,43 +76,6 @@ function assign(d: Database, personId: string, incidentItemId: string, type = "a
   d.run(
     `INSERT OR IGNORE INTO graph_relation (from_id, to_id, type, created_at) VALUES (?, ?, ?, ?)`,
     [`p:${personId}`, `i:${incidentItemId}`, type, NOW],
-  );
-}
-
-function insertDeployment(
-  d: Database,
-  row: {
-    id: string;
-    serviceId?: string;
-    environment?: string;
-    sha?: string;
-    startedAtMs: number;
-    conclusion?: string;
-    ciRunExternalId?: string | null;
-  },
-): void {
-  insertItem(d, {
-    id: row.id,
-    type: "ci_run",
-    service: "github_actions",
-    title: `Deploy ${row.id}`,
-  });
-  d.run(
-    `INSERT INTO deployment_items
-       (id, provider, nimbus_service_id, environment, sha, ref, started_at_ms, finished_at_ms,
-        conclusion, workflow_url, ci_run_external_id, created_at)
-     VALUES (?, 'github-actions', ?, ?, ?, 'refs/heads/main', ?, ?, ?, NULL, ?, ?)`,
-    [
-      row.id,
-      row.serviceId ?? "checkout",
-      row.environment ?? "prod",
-      row.sha ?? "sha-default",
-      row.startedAtMs,
-      row.startedAtMs + 60_000,
-      row.conclusion ?? "success",
-      row.ciRunExternalId === undefined ? null : row.ciRunExternalId,
-      NOW,
-    ],
   );
 }
 
@@ -308,144 +228,6 @@ describe("readPagerdutySyncFreshness", () => {
       ageMs: 2 * HOUR,
       reason: null,
     });
-  });
-});
-
-describe("selectLastDeploymentBefore", () => {
-  test("picks the newest deploy that started STRICTLY before the incident opened", () => {
-    const d = db();
-    insertDeployment(d, { id: "dep-old", startedAtMs: NOW - 5 * HOUR });
-    insertDeployment(d, { id: "dep-near", startedAtMs: NOW - 3 * HOUR });
-    insertDeployment(d, { id: "dep-after", startedAtMs: NOW - 1 * HOUR });
-    const got = selectLastDeploymentBefore(d, "checkout", ["prod"], NOW - 2 * HOUR);
-    expect(got?.id).toBe("dep-near");
-  });
-
-  test("a deploy that started at the exact open instant does not count as BEFORE", () => {
-    const d = db();
-    insertDeployment(d, { id: "dep-exact", startedAtMs: NOW - 2 * HOUR });
-    expect(selectLastDeploymentBefore(d, "checkout", ["prod"], NOW - 2 * HOUR)).toBeNull();
-  });
-
-  test("scopes to the service and the configured environments", () => {
-    const d = db();
-    insertDeployment(d, { id: "dep-other-svc", serviceId: "billing", startedAtMs: NOW - 3 * HOUR });
-    insertDeployment(d, { id: "dep-staging", environment: "staging", startedAtMs: NOW - 3 * HOUR });
-    expect(selectLastDeploymentBefore(d, "checkout", ["prod"], NOW)).toBeNull();
-  });
-
-  test("returns null when nothing precedes the incident", () => {
-    expect(selectLastDeploymentBefore(db(), "checkout", ["prod"], NOW)).toBeNull();
-  });
-});
-
-describe("selectChangeForDeployment", () => {
-  test("matches the PR whose merge_commit_sha is the deployed sha", () => {
-    const d = db();
-    insertItem(d, {
-      id: "pr-42",
-      type: "pr",
-      service: "github",
-      title: "Fix checkout timeout",
-      meta: {
-        merged: true,
-        merged_at: NOW - 4 * HOUR,
-        merge_commit_sha: "abc123",
-        additions: 12,
-        deletions: 3,
-        changed_files: 2,
-      },
-    });
-    const got = selectChangeForDeployment(d, "abc123", ["github"]);
-    expect(got?.id).toBe("pr-42");
-    expect(got?.additions).toBe(12);
-    expect(got?.changedFiles).toBe(2);
-  });
-
-  test("a PR on a forge that writes no merge_commit_sha cannot be matched", () => {
-    const d = db();
-    insertItem(d, {
-      id: "mr-7",
-      type: "pr",
-      service: "gitlab",
-      meta: { merged: true, state: "merged" },
-    });
-    expect(selectChangeForDeployment(d, "abc123", ["gitlab"])).toBeNull();
-  });
-
-  test("returns null when the sha matches nothing", () => {
-    expect(selectChangeForDeployment(db(), "nosuchsha", ["github"])).toBeNull();
-  });
-});
-
-describe("selectCiRunForDeployment", () => {
-  test("resolves the ci_run item by its external id", () => {
-    const d = db();
-    insertItem(d, {
-      id: "run-9",
-      type: "ci_run",
-      service: "github_actions",
-      title: "Deploy prod",
-      meta: { conclusion: "failure" },
-    });
-    const got = selectCiRunForDeployment(d, "run-9");
-    expect(got?.id).toBe("run-9");
-    expect(got?.conclusion).toBe("failure");
-  });
-
-  test("a null external id yields null rather than an unscoped query", () => {
-    expect(selectCiRunForDeployment(db(), null)).toBeNull();
-  });
-});
-
-describe("selectServiceMessages", () => {
-  test("matches chat messages naming the service inside the window", () => {
-    const d = db();
-    insertItem(d, {
-      id: "msg-1",
-      type: "message",
-      service: "slack",
-      title: "checkout is throwing 500s",
-      body: "checkout is throwing 500s",
-      modifiedAt: NOW - HOUR,
-    });
-    insertItem(d, {
-      id: "msg-2",
-      type: "message",
-      service: "slack",
-      title: "lunch?",
-      body: "lunch?",
-      modifiedAt: NOW - HOUR,
-    });
-    const got = selectServiceMessages(d, { fromMs: NOW - DAY, toMs: NOW }, "checkout");
-    expect(got.map((m) => m.id)).toEqual(["msg-1"]);
-  });
-
-  test("excludes messages outside the window", () => {
-    const d = db();
-    insertItem(d, {
-      id: "msg-old",
-      type: "message",
-      service: "slack",
-      title: "checkout was down",
-      body: "checkout was down",
-      modifiedAt: NOW - 3 * DAY,
-    });
-    expect(selectServiceMessages(d, { fromMs: NOW - DAY, toMs: NOW }, "checkout")).toEqual([]);
-  });
-
-  test("a service name with FTS syntax in it does not blow up the query", () => {
-    const d = db();
-    insertItem(d, { id: "msg-1", type: "message", service: "slack", title: "hi", body: "hi" });
-    expect(() =>
-      selectServiceMessages(d, { fromMs: NOW - DAY, toMs: NOW }, 'checkout OR "x'),
-    ).not.toThrow();
-  });
-
-  test("an empty service name matches nothing rather than everything", () => {
-    const d = db();
-    insertItem(d, { id: "msg-1", type: "message", service: "slack", title: "hi", body: "hi" });
-    expect(selectServiceMessages(d, { fromMs: NOW - DAY, toMs: NOW }, "")).toEqual([]);
   });
 });
 

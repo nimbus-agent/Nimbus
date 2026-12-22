@@ -13,7 +13,7 @@ import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-j
 const PREFIX = "nimbus-jra1:";
 const MIN = 60_000;
 
-type Req = { jql: string; startAt: number; maxResults: number; fields: unknown };
+type Req = { jql: string; nextPageToken?: string; maxResults: number; fields: unknown };
 
 function issue(key: string, due?: string): Record<string, unknown> {
   return {
@@ -82,14 +82,20 @@ function fakeFetch(opts: {
     opts.reqs.push(req);
     if (req.jql === JIRA_SNAPSHOT_JQL) return opts.snap(req);
     const inc = opts.inc ?? [];
-    return new Response(JSON.stringify({ issues: inc, startAt: 0, total: inc.length }), {
-      status: 200,
-    });
+    return new Response(JSON.stringify({ issues: inc, isLast: true }), { status: 200 });
   }) as unknown as typeof fetch;
 }
 
-const page = (issues: Array<Record<string, unknown>>, total = issues.length): Response =>
-  new Response(JSON.stringify({ issues, startAt: 0, total }), { status: 200 });
+/** A search page; `next` is the token for a following page, absent on the last one. */
+const page = (issues: Array<Record<string, unknown>>, next?: string): Response =>
+  new Response(
+    JSON.stringify(
+      next === undefined
+        ? { issues, isLast: true }
+        : { issues, nextPageToken: next, isLast: false },
+    ),
+    { status: 200 },
+  );
 
 const syncable = (minutes?: number) =>
   createJiraSyncable({
@@ -113,7 +119,7 @@ describeWithFetchRestore("jira my-open-work snapshot", () => {
       "assignee = currentUser() AND statusCategory != Done ORDER BY duedate ASC",
     );
     expect(snap.maxResults).toBe(100);
-    expect(snap.startAt).toBe(0);
+    expect(snap).not.toHaveProperty("nextPageToken");
     expect(snap.fields).toEqual(inc.fields);
     expect(snapRows(db)).toEqual(["A-1", "A-2"]);
     const meta = db.query("SELECT metadata FROM item WHERE external_id = 'A-1'").get() as {
@@ -185,7 +191,9 @@ describeWithFetchRestore("jira my-open-work snapshot", () => {
       reqs,
       snap: (req) => {
         if (!fail) return page([issue("A-1")]);
-        return req.startAt === 0 ? page(hundred, 250) : new Response("x", { status: 502 });
+        return req.nextPageToken === undefined
+          ? page(hundred, "p1")
+          : new Response("x", { status: 502 });
       },
     });
     await syncable().sync(ctx, null);
@@ -207,23 +215,25 @@ describeWithFetchRestore("jira my-open-work snapshot", () => {
     expect(snapRows(db)).toEqual([]);
   });
 
-  test("the cap is 3 pages of 100: 450 reported stores 300, logs capped, never asks for a 4th page", async () => {
+  test("the cap is 3 pages of 100: stores 300, logs capped, never asks for a 4th page", async () => {
     const { db, ctx, logs } = setup();
     const reqs: Req[] = [];
     globalThis.fetch = fakeFetch({
       reqs,
-      snap: (req) =>
-        page(
-          Array.from({ length: 100 }, (_, i) => issue(`C-${String(req.startAt + i)}`)),
-          450,
-        ),
+      snap: (req) => {
+        const n = req.nextPageToken === undefined ? 0 : Number(req.nextPageToken.slice(1));
+        return page(
+          Array.from({ length: 100 }, (_, i) => issue(`C-${String(n * 100 + i)}`)),
+          `p${String(n + 1)}`,
+        );
+      },
     });
     await syncable().sync(ctx, null);
     const snapReqs = reqs.filter((r) => r.jql === JIRA_SNAPSHOT_JQL);
-    expect(snapReqs.map((r) => r.startAt)).toEqual([0, 100, 200]);
+    expect(snapReqs.map((r) => r.nextPageToken)).toEqual([undefined, "p1", "p2"]);
     expect(snapRows(db)).toHaveLength(300);
     const info = logs.find((l) => l.level === "info" && l.obj["relation"] === "assigned");
-    expect(info?.obj).toMatchObject({ snapshot_capped: true, total: 450, stored: 300 });
+    expect(info?.obj).toMatchObject({ snapshot_capped: true, stored: 300 });
   });
 
   test("an old cursor without snapAt decodes and triggers a snapshot; snapAt round-trips", async () => {

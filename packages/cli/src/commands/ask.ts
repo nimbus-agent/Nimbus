@@ -1,10 +1,28 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { appendSessionTurn } from "../lib/append-session-turn.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handlers.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+
+/** The `agent.invoke` reply this command reads. `agentChoice` is absent from an older gateway. */
+type AskResult = {
+  reply: string;
+  asOfMs?: number;
+  agentChoice?: { requested: string; answeredBy: string; known: boolean };
+};
+
+/** A gateway answers an unknown `--agent` with its default agent; say so rather than let it pass. */
+export function unknownAgentNote(result: AskResult): string | undefined {
+  const choice = result.agentChoice;
+  if (choice?.known !== false) return undefined;
+  const requested = stripControlChars(String(choice.requested));
+  const answeredBy = stripControlChars(String(choice.answeredBy));
+  return `note: there is no agent named "${requested}"; the default agent (${answeredBy}) answered. Known agents: nimbus, devops, research.\n`;
+}
 
 type AskArgs = {
   rest: string[];
@@ -174,30 +192,6 @@ function reportNoLlmGuidanceOrRethrow(e: unknown): void {
   process.exitCode = 1;
 }
 
-/**
- * Record the turn in the session: the question always, the reply only when it has text. The reply
- * is read only AFTER the question is recorded.
- */
-async function appendSessionTurn(
-  client: IPCClient,
-  sessionId: string,
-  query: string,
-  result: { reply: string },
-): Promise<void> {
-  await client.call("session.append", {
-    sessionId,
-    chunkText: query,
-    role: "user",
-  });
-  if (typeof result.reply === "string" && result.reply.trim() !== "") {
-    await client.call("session.append", {
-      sessionId,
-      chunkText: result.reply.slice(0, 8000),
-      role: "assistant",
-    });
-  }
-}
-
 export async function runAsk(args: string[]): Promise<void> {
   const parsed = parseAskArgs(args);
   const query = parsed.rest.join(" ").trim();
@@ -245,9 +239,9 @@ export async function runAsk(args: string[]): Promise<void> {
     }
 
     const invokeParams = buildInvokeParams(query, parsed);
-    let result: { reply: string; asOfMs?: number };
+    let result: AskResult;
     try {
-      result = await client.call<{ reply: string; asOfMs?: number }>("agent.invoke", invokeParams);
+      result = await client.call<AskResult>("agent.invoke", invokeParams);
     } catch (e) {
       reportNoLlmGuidanceOrRethrow(e);
       return;
@@ -275,6 +269,8 @@ export async function runAsk(args: string[]): Promise<void> {
     ) {
       process.stdout.write(`\n${result.reply}\n`);
     }
+    const agentNote = unknownAgentNote(result);
+    if (agentNote !== undefined) process.stderr.write(agentNote);
     if (parsed.sessionId !== undefined) {
       await appendSessionTurn(client, parsed.sessionId, query, result);
     }

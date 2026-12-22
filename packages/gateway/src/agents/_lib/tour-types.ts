@@ -43,6 +43,12 @@ export interface TourPlan {
   readonly more: readonly TourStep[];
   readonly skipped: readonly TourSkip[];
   readonly t0: number;
+  /**
+   * The folder `tour.plan({ root })` scoped `why` and `owners` to, resolved. Present ONLY when the
+   * plan was scoped: a Gateway that predates the parameter ignores it and sends no `root`, so a
+   * caller must not describe an unscoped plan as being about its folder.
+   */
+  readonly root?: string;
 }
 
 /** `--steps` is refused outside this range, never clamped, in both the CLI parser and the gateway handler. */

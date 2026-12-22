@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-
 import {
   type ConfidenceInput,
   computeConfidence,
@@ -9,6 +8,7 @@ import { loadDecisionCandidates } from "../decisions/decision-extract.ts";
 import { matchesService, type ServiceMatchRoute } from "../decisions/decision-service-scope.ts";
 import { countByStatus, listDecisions, readPassState } from "../decisions/decision-store.ts";
 import { DECISIONS_DEFAULT_WINDOW_MS, type DecisionRecord } from "../decisions/decision-types.ts";
+import { serviceTypeOf } from "../decisions/item-service-type.ts";
 import { AgentCoordinator, type SubTask } from "../engine/coordinator.ts";
 import type { SourceMapping } from "../sources/source-mapping.ts";
 import type { DecisionsBrief, DecisionsEntry, DecisionsInput } from "./_lib/decisions-types.ts";
@@ -38,14 +38,6 @@ export type DecisionsContext = {
 };
 
 const DEFAULT_LIMIT = 50;
-
-function serviceTypeOf(db: Database, itemId: string): string {
-  const r = db.query("SELECT service, type FROM item WHERE id = ?").get(itemId) as {
-    service: string;
-    type: string;
-  } | null;
-  return r === null ? "unknown:unknown" : `${r.service}:${r.type}`;
-}
 
 /**
  * The inputs a row is re-scored from, shared by `--explain` and the stale-score check so the two

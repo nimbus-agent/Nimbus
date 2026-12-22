@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { errorResponse, isRequest, JsonRpcParseError, parseJsonRpcLine } from "./jsonrpc.ts";
+import {
+  encodeWithinLimit,
+  errorResponse,
+  IPC_MAX_LINE_BYTES,
+  isRequest,
+  JsonRpcParseError,
+  MAX_ID_BYTES,
+  parseJsonRpcLine,
+} from "./jsonrpc.ts";
 
 /**
  * `parseJsonRpcLine` is the first thing every IPC line meets, so each refusal must name ITS cause:
@@ -95,5 +103,35 @@ describe("errorResponse", () => {
       id: null,
       error: { code: -32602, message: "bad", data: { field: "x" } },
     });
+  });
+});
+
+describe("a string id is bounded, so an oversized reply's replacement always fits one frame", () => {
+  const line = (id: string) => JSON.stringify({ jsonrpc: "2.0", method: "m", id });
+  const encodedBytes = (id: string) => Buffer.byteLength(JSON.stringify(id), "utf8");
+
+  test("an id whose encoding is exactly MAX_ID_BYTES is accepted", () => {
+    const id = "a".repeat(MAX_ID_BYTES - 2);
+    expect(encodedBytes(id)).toBe(MAX_ID_BYTES);
+    expect(parseJsonRpcLine(line(id))).toMatchObject({ id });
+  });
+
+  test("one byte more is refused before dispatch", () => {
+    const id = "a".repeat(MAX_ID_BYTES - 1);
+    expect(() => parseJsonRpcLine(line(id))).toThrow(JsonRpcParseError);
+  });
+
+  test("the bound counts the id as encoded: escaped characters take their escaped size", () => {
+    const id = "\u0001".repeat(Math.ceil(MAX_ID_BYTES / 6));
+    expect(id.length).toBeLessThan(MAX_ID_BYTES);
+    expect(() => parseJsonRpcLine(line(id))).toThrow(JsonRpcParseError);
+  });
+
+  test("the largest accepted id still gets a replacement error within the frame limit", () => {
+    const id = "a".repeat(MAX_ID_BYTES - 2);
+    const huge = { jsonrpc: "2.0" as const, id, result: "x".repeat(IPC_MAX_LINE_BYTES) };
+    const out = encodeWithinLimit(huge) ?? "";
+    expect(Buffer.byteLength(out.trimEnd(), "utf8")).toBeLessThanOrEqual(IPC_MAX_LINE_BYTES);
+    expect(JSON.parse(out)).toMatchObject({ id, error: { data: { code: "ERR_REPLY_TOO_LARGE" } } });
   });
 });

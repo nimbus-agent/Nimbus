@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { layeredConfigText } from "./layered-config.ts";
 import {
   isTableHeader,
+  lowerDeduped,
   parseBool,
   parseIntDec,
   parseString,
@@ -44,18 +45,6 @@ export const DEFAULT_ONCALL_PUSH_CONFIG: NimbusOncallPushToml = Object.freeze({
   retentionDays: 90,
   sources: Object.freeze(["pagerduty"]) as readonly string[],
 });
-
-function lowerDeduped(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of values) {
-    const lower = v.trim().toLowerCase();
-    if (lower === "" || seen.has(lower)) continue;
-    seen.add(lower);
-    out.push(lower);
-  }
-  return out;
-}
 
 /** The parsed config while its section is still being read. */
 type OncallPushDraft = { -readonly [K in keyof NimbusOncallPushToml]: NimbusOncallPushToml[K] };

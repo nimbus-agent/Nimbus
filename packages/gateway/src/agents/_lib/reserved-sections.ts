@@ -15,6 +15,9 @@ import {
 import { INCIDENT_FRESHNESS_HEADING, renderIncidentFreshness } from "./incident-render.ts";
 import { UPDATE_TEXT_HEADING, updateTextBlock } from "./incident-update-brief-render.ts";
 import {
+  DEPS_PULL_REQUESTS_HEADING,
+  DEPS_VERDICT_FACTS_HEADING,
+  depsUpdateReservedBlocks,
   GLOSSARY_TERMS_HEADING,
   renderGaps,
   renderGlossaryTermsSection,
@@ -85,6 +88,8 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
       SECURITY_COVERAGE_HEADING,
       GAPS_HEADING,
     ],
+    // U9: `## Verdict` is the one rewritable section; the per-PR evidence, the score facts and the gaps are not.
+    deps_update: [DEPS_PULL_REQUESTS_HEADING, DEPS_VERDICT_FACTS_HEADING, GAPS_HEADING],
     briefing: [GAPS_HEADING, BRIEFING_FRESHNESS_HEADING],
     incident: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
     incident_data: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
@@ -194,6 +199,7 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
     );
   }
   if (brief.kind === "security") blocks.push(...securityReservedBlocks(brief));
+  if (brief.kind === "deps_update") blocks.push(...depsUpdateReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {
     // Only in list mode. `term` mode renders one entry as prose the model is meant to improve,
     // and `miss` has no entries at all — reserving a heading neither of them emits would leave

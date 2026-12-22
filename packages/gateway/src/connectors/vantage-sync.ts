@@ -68,7 +68,8 @@ export function createVantageSyncable(options: VantageSyncableOptions = {}): Syn
     cursorRowType: "cost_allocation",
     cursorScope: (p) => seriesScopeOf(p),
     async configure(ctx) {
-      // A `tag:<key>` entry is read from each row's `tags` array (vantage-cost-tags.ts).
+      // A `tag:<key>` entry is read from each row's `tags` array by the connector (0.27), which returns
+      // it as a `tag:<key>` group; the effective grouping here must match the connector's own.
       const groupBy = parseGroupBy(await ctx.getSecret("group_by"));
       const scope = (await ctx.getSecret("cost_report_token"))?.trim() ?? "";
       const workspace = (await ctx.getSecret("workspace_token"))?.trim() ?? "";
@@ -97,7 +98,7 @@ export function createVantageSyncable(options: VantageSyncableOptions = {}): Syn
     index(ctx, drained, syncedAt, prepared) {
       const costRows = drained.costs;
       const points = costRows.flatMap((raw) => {
-        const point = mapVantageCostRow(raw, prepared);
+        const point = mapVantageCostRow(raw, { scopeId: prepared.scopeId });
         return point === null ? [] : [point];
       });
       if (points.length < costRows.length) {

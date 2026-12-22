@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { DEFAULT_MEMORY_CONFIG } from "../config/memory-toml.ts";
 import { dispatchSessionRpc } from "../ipc/session-rpc.ts";
 import type { LlmRouter } from "../llm/router.ts";
@@ -157,7 +157,17 @@ describe("I61 - long-term episodic memory is opt-in, local-model only, and built
     expect(boot).toMatch(/paths\.demo\s*===\s*true/);
 
     // Only the dedicated ask-turn hook feeds the memory: the session store and its RPC never do.
-    for (const f of ["memory/session-memory-store.ts", "ipc/session-rpc.ts", "engine/agent.ts"]) {
+    // The agent is `engine/agent.ts` and the modules under `engine/agent/`.
+    const agentModules = (await readDirFiles("packages/gateway/src/engine/agent")).map(
+      (f) => `engine/agent/${f.rel}`,
+    );
+    expect(agentModules.length).toBeGreaterThan(0);
+    for (const f of [
+      "memory/session-memory-store.ts",
+      "ipc/session-rpc.ts",
+      "engine/agent.ts",
+      ...agentModules,
+    ]) {
       const src = stripComments(await read(`packages/gateway/src/${f}`));
       expect(src).not.toMatch(/recordOwnerTurn|recordTurn/);
     }

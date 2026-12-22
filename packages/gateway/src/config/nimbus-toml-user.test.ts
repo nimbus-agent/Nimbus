@@ -31,6 +31,20 @@ describe("parseNimbusUserToml", () => {
     expect(out.mePersonId).toBe("p1");
   });
 
+  test("accepts the legacy mePersonId spelling the Gateway's own messages once advised", () => {
+    const out = parseNimbusUserToml('[user]\nmePersonId = "legacy-1"\n');
+    expect(out.mePersonId).toBe("legacy-1");
+  });
+
+  test("me_person_id wins over the legacy spelling, in either order", () => {
+    for (const src of [
+      '[user]\nmePersonId = "legacy"\nme_person_id = "canonical"\n',
+      '[user]\nme_person_id = "canonical"\nmePersonId = "legacy"\n',
+    ]) {
+      expect(parseNimbusUserToml(src).mePersonId).toBe("canonical");
+    }
+  });
+
   test("ignores empty string values (treats as unset)", () => {
     const out = parseNimbusUserToml('[user]\nme_person_id = ""\n');
     expect(out.mePersonId).toBeUndefined();

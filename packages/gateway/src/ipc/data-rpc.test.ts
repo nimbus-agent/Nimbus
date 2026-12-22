@@ -7,8 +7,7 @@ import { _addTestKdfProfile } from "../db/data-vault-crypto.ts";
 import { packBundle, unpackBundle } from "../db/tar-bundle.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import { DataRpcError, dispatchDataRpc } from "./data-rpc.ts";
-
-const testKdf = { t: 1, m: 1024, p: 1 } as const;
+import { approvingExecutor, emptyCtx, testKdf } from "./testing/data-rpc.test-helpers.ts";
 
 let _restoreTestKdf: () => void;
 beforeAll(() => {
@@ -17,17 +16,6 @@ beforeAll(() => {
 afterAll(() => {
   _restoreTestKdf();
 });
-
-function emptyCtx(): Parameters<typeof dispatchDataRpc>[2] {
-  return { index: undefined, vault: undefined, platform: "linux", nimbusVersion: "0.0.0-test" };
-}
-
-function approvingExecutor(): ToolExecutor {
-  return {
-    gate: async () => "proceed" as const,
-    execute: async () => ({ status: "ok" as const }),
-  } as unknown as ToolExecutor;
-}
 
 describe("dispatchDataRpc", () => {
   test("returns miss for non-data method", async () => {
@@ -182,75 +170,6 @@ describe("data.getExportPreflight", () => {
       expect(v.lastExportAt).toBeNull();
       expect(v.estimatedSizeBytes).toBeGreaterThan(0);
       expect(v.itemCount).toBe(1);
-    }
-  });
-});
-
-describe("data.getDeletePreflight", () => {
-  test("returns zero counts when index is undefined", async () => {
-    const r = await dispatchDataRpc("data.getDeletePreflight", { service: "github" }, emptyCtx());
-    expect(r.kind).toBe("hit");
-    if (r.kind === "hit") {
-      const v = r.value as {
-        service: string;
-        itemCount: number;
-        embeddingCount: number;
-        vaultKeyCount: number;
-      };
-      expect(v.service).toBe("github");
-      expect(v.itemCount).toBe(0);
-      expect(v.embeddingCount).toBe(0);
-      expect(typeof v.vaultKeyCount).toBe("number");
-      expect(v.vaultKeyCount).toBeGreaterThan(0);
-    }
-  });
-
-  test("returns item count from live index", async () => {
-    const idx = newIndex();
-    idx.rawDb.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
-       VALUES ('github-1', 'github', 'test', 'ext-1', 't', ?, ?, 0)`,
-      [Date.now(), Date.now()],
-    );
-    const ctx = { ...emptyCtx(), index: idx, vault: memVault() };
-    const r = await dispatchDataRpc("data.getDeletePreflight", { service: "github" }, ctx);
-    expect(r.kind).toBe("hit");
-    if (r.kind === "hit") {
-      const v = r.value as {
-        service: string;
-        itemCount: number;
-        embeddingCount: number;
-        vaultKeyCount: number;
-      };
-      expect(v.service).toBe("github");
-      expect(v.itemCount).toBe(1);
-      expect(v.embeddingCount).toBe(0);
-      expect(v.vaultKeyCount).toBeGreaterThan(0);
-    }
-  });
-
-  test("rejects null params (missing service)", async () => {
-    await expect(
-      dispatchDataRpc("data.getDeletePreflight", null, emptyCtx()),
-    ).rejects.toBeInstanceOf(DataRpcError);
-  });
-
-  test("rejects empty service string", async () => {
-    await expect(
-      dispatchDataRpc("data.getDeletePreflight", { service: "" }, emptyCtx()),
-    ).rejects.toBeInstanceOf(DataRpcError);
-  });
-
-  test("returns zero vaultKeyCount for unknown service", async () => {
-    const r = await dispatchDataRpc(
-      "data.getDeletePreflight",
-      { service: "unknown_service_xyz" },
-      emptyCtx(),
-    );
-    expect(r.kind).toBe("hit");
-    if (r.kind === "hit") {
-      const v = r.value as { vaultKeyCount: number };
-      expect(v.vaultKeyCount).toBe(0);
     }
   });
 });
@@ -495,120 +414,5 @@ describe("data.import error branches (line 114)", () => {
     expect(err).toBeInstanceOf(Error);
     // Must NOT be wrapped as a DataRpcError -32010
     expect(err).not.toMatchObject({ rpcCode: -32010 });
-  });
-});
-
-describe("data.delete non-dryRun branches (lines 135-144)", () => {
-  test("data.delete dryRun=false with approvingExecutor performs real delete (line 135 TRUE)", async () => {
-    const idx = newIndex();
-    idx.rawDb.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
-       VALUES ('github-del-1', 'github', 'test', 'ext-del', 't', ?, ?, 0)`,
-      [Date.now(), Date.now()],
-    );
-    const out = await dispatchDataRpc(
-      "data.delete",
-      { service: "github", dryRun: false },
-      {
-        index: idx,
-        vault: memVault(),
-        platform: "linux",
-        nimbusVersion: "0.1.0",
-        kdfParams: testKdf,
-        toolExecutor: approvingExecutor(),
-      },
-    );
-    expect(out.kind).toBe("hit");
-    if (out.kind === "hit") {
-      const v = out.value as { deleted: boolean; preflight: { itemsToDelete: number } };
-      expect(v.deleted).toBe(true);
-      expect(v.preflight.itemsToDelete).toBe(1);
-    }
-    // Item must actually be gone
-    expect(
-      idx.rawDb.query(`SELECT COUNT(*) AS c FROM item WHERE service = 'github'`).get(),
-    ).toEqual({ c: 0 });
-  });
-
-  test("data.delete non-dryRun without toolExecutor rejects -32603 (line 137 TRUE)", async () => {
-    const err = await dispatchDataRpc(
-      "data.delete",
-      { service: "github", dryRun: false },
-      {
-        index: newIndex(),
-        vault: memVault(),
-        platform: "linux",
-        nimbusVersion: "0.0.0-test",
-        kdfParams: testKdf,
-        // no toolExecutor
-      },
-    ).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(DataRpcError);
-    expect((err as DataRpcError).rpcCode).toBe(-32603);
-    expect((err as DataRpcError).message).toContain("requires a toolExecutor");
-  });
-
-  test("data.delete non-dryRun rejected by HITL returns gateResult (line 144 TRUE)", async () => {
-    const rejectingExecutor = {
-      gate: async () => ({ status: "rejected" as const, reason: "blocked" }),
-      execute: async () => ({ status: "rejected" as const, reason: "n/a" }),
-    } as unknown as ToolExecutor;
-    const r = await dispatchDataRpc(
-      "data.delete",
-      { service: "github", dryRun: false },
-      {
-        index: newIndex(),
-        vault: memVault(),
-        platform: "linux",
-        nimbusVersion: "0.0.0-test",
-        kdfParams: testKdf,
-        toolExecutor: rejectingExecutor,
-      },
-    );
-    expect(r).toEqual({ kind: "hit", value: { status: "rejected", reason: "blocked" } });
-  });
-});
-
-describe("data.getDeletePreflight with live index (lines 202 + 210)", () => {
-  test("itemCount is 0 via ?? 0 when service has no items (line 202 nullish arm)", async () => {
-    // Insert a github item, but query for gitlab → itemCountByService["gitlab"] is undefined → ?? 0
-    const idx = newIndex();
-    idx.rawDb.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
-       VALUES ('github-1', 'github', 'test', 'ext-1', 't', ?, ?, 0)`,
-      [Date.now(), Date.now()],
-    );
-    const ctx = { ...emptyCtx(), index: idx, vault: memVault() };
-    const r = await dispatchDataRpc("data.getDeletePreflight", { service: "gitlab" }, ctx);
-    expect(r.kind).toBe("hit");
-    if (r.kind === "hit") {
-      const v = r.value as { itemCount: number; vaultKeyCount: number };
-      expect(v.itemCount).toBe(0);
-      // gitlab is a known service, so vaultKeyCount > 0
-      expect(v.vaultKeyCount).toBeGreaterThan(0);
-    }
-  });
-
-  test("vaultKeyCount is 0 for unknown service via live index (line 210 null arm)", async () => {
-    // normalizeConnectorServiceId("unknown_xyz") returns null → vaultKeyCount = 0
-    // Needs a LIVE index so execution reaches line 210 (not the early return at line 196-198).
-    const idx = newIndex();
-    idx.rawDb.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
-       VALUES ('github-1', 'github', 'test', 'ext-1', 't', ?, ?, 0)`,
-      [Date.now(), Date.now()],
-    );
-    const ctx = { ...emptyCtx(), index: idx, vault: memVault() };
-    const r = await dispatchDataRpc(
-      "data.getDeletePreflight",
-      { service: "unknown_xyz_service" },
-      ctx,
-    );
-    expect(r.kind).toBe("hit");
-    if (r.kind === "hit") {
-      const v = r.value as { itemCount: number; vaultKeyCount: number };
-      expect(v.itemCount).toBe(0);
-      expect(v.vaultKeyCount).toBe(0); // null serviceId → 0
-    }
   });
 });

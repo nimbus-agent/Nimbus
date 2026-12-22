@@ -19,7 +19,7 @@ Three properties hold for every built-in agent:
 - **Local-first.** Every sub-agent reads from the local SQLite index. No live
   API call is made unless a connector explicitly resolves a missing reference.
 
-Nineteen ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
+Twenty ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
 
 | Agent | Answers | Needs |
 |---|---|---|
@@ -253,6 +253,12 @@ be measured, the brief says why instead of printing 0. The metrics read only
 the services you declare in `nimbus.toml`; a service known only from a catalog
 is listed with its owners.
 
+In the terminal, a **Security** section adds each service's open critical and
+high findings (deduplicated across scanners) and its oldest open critical. A
+service with no scanner data says so instead of showing 0. The section is
+shown only to your local CLI: over HTTP, MCP or a chat integration it says the
+counts are withheld, and no finding is read.
+
 ## `nimbus security [<target>]`
 
 Answers *what is open and exploitable, and who owns it?* — ranks the open
@@ -282,6 +288,47 @@ is not served over HTTP, ChatOps, MCP or LAN, goes to the session that asked,
 and is rewritten (when synthesis is on) by a local model only.
 
 **Notification:** `security.briefReady { sessionId, brief, findings }`.
+
+## `nimbus deps update [<pkg>]`
+
+Answers *what would this Dependabot or Renovate PR change for me?* — for each
+open dependency-bot PR the index holds, the files in your own code that import
+the package, the open findings the bump fixes, what is known about the new
+version, your history with the package (past bumps, reverts, incidents within a
+week of one), this PR's CI, and open issues in the package's own GitHub
+repository that mention the new version. Each PR gets a risk score from 0 to 1,
+or `unknown` when too little is known to score it.
+
+```bash
+nimbus deps update
+nimbus deps update lodash --service payments
+nimbus deps update --offline
+```
+
+The upstream issue search is the only thing that leaves your machine: at most
+five GitHub searches per run, titles only, never in one of your own
+repositories, and each one written to the egress ledger first. `--offline`
+skips it. Like `nimbus security`, the brief is served on the local socket
+only, to the session that asked, and its verdict is rewritten by a local model
+only.
+
+**Notification:** `depsUpdate.briefReady { sessionId, brief, findings }`.
+
+### `nimbus deps audit-history <pkg>`
+
+Your own history with one package: per repository, every version the index has
+seen (from merged Dependabot and Renovate PRs, and from the local
+`package.json` versions recorded from this release on), how long each was in
+place, and the incidents on an owning service within 7 days after it arrived.
+A plain read of the local index: no model, no network. A span is time in the
+merged branch or the local manifest, never deploy time, and local history is
+kept for `[index] history_retention_days` (default 180 days).
+
+```bash
+nimbus deps audit-history lodash
+nimbus deps audit-history lodash --service payments
+nimbus deps audit-history lodash --json
+```
 
 ## `nimbus owners [<path>]`
 

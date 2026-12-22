@@ -53,6 +53,24 @@ packages/ui/test/
 
 **Rule:** the test file lives in the same package as the code it tests. Never reach across packages in a test.
 
+### Long test files: split by topic, share through `testing/`
+
+A new file must be under 500 lines and a listed one never grows (`bun run audit:file-size`), tests included. Split a long test file by topic, not by size:
+
+```
+packages/gateway/src/ipc/registry-rpc.test.ts                      ← the first topic keeps the name
+packages/gateway/src/ipc/registry-rpc.install.test.ts              ← one file per further topic
+packages/gateway/src/ipc/testing/registry-rpc.test-helpers.ts      ← what they share
+```
+
+- `x.<topic>.test.ts` still matches every glob for `x`, and `bun test packages/gateway/src/ipc/registry-rpc.` (with the final dot) runs all the parts. Use that form in a script or a workflow step instead of one file name.
+- Shared per-test state goes into one function of the helper, `setup<Module>Tests()`: it registers the hooks and returns an object whose getters read the current value. A file calls it once at its top level (or at the top of a `describe`) and reads `fixture.db`, never a copy taken before the hook ran.
+- **Never import from another `.test.ts` file**: Bun would register the imported file's tests a second time.
+- Nothing at a helper's top level may need cleaning up. In CI's Linux run the files of one process share modules, so the first file's `afterAll` would close what the next one still uses.
+- A helper that loads a command module must import `cli-mocks.ts` before it, as the test files do.
+- Under a package's `test/` tree the helper sits beside the tests; under `src/` it goes into `testing/`. `audit:boundaries` (`production-no-import-test-support`) refuses an import of either from shipped code.
+- An invariant test follows the same scheme: `iNN-<slug>.<topic>.test.ts`, and each file has a describe for its invariant (`scripts/structure-audit/check-invariant-test-layout.test.ts`).
+
 ---
 
 ## Coverage Gates
@@ -202,7 +220,7 @@ describe('HITL gate', () => {
 });
 ```
 
-**The 4th and 5th params are required, not optional.** `delegation` takes an explicit `undefined` when there is none, and `egressSink` became required in #1038 (invariant `I29`) — a test that omits it does not compile. Use `NULL_EGRESS_SINK` (the *named* "this executor performs no egress" sink) when the test is not asserting on ledger rows, and a capturing fake when it is; an omitted optional would have been indistinguishable from forgetting to wire one, which is exactly why the parameter is positional and mandatory. Real call sites to copy: `packages/gateway/src/engine/audit-payload-safety.test.ts:55` and `engine.test.ts:537`.
+**The 4th and 5th params are required, not optional.** `delegation` takes an explicit `undefined` when there is none, and `egressSink` became required in #1038 (invariant `I29`) — a test that omits it does not compile. Use `NULL_EGRESS_SINK` (the *named* "this executor performs no egress" sink) when the test is not asserting on ledger rows, and a capturing fake when it is; an omitted optional would have been indistinguishable from forgetting to wire one, which is exactly why the parameter is positional and mandatory. Real call sites to copy: `packages/gateway/src/engine/audit-payload-safety.test.ts:55` and `engine.test.ts:136`.
 
 The audit-before-dispatch ordering is enforced inside `gate()`; see `executor-delegation.test.ts` for the full `ToolExecutor` wiring (consent/audit/connector dependency injection).
 

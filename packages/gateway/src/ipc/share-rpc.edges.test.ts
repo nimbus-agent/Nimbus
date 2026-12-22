@@ -11,7 +11,7 @@ import { buildShareFile, type ShareFile } from "../share/share-format.ts";
 import { insertReceivedShare } from "../share/share-inbox-store.ts";
 import { getShareRecord, listShareRecords } from "../share/share-store.ts";
 import { encodeBase64 } from "../util/base64.ts";
-import { dispatchShareRpc, type ShareRpcCtx, ShareRpcError } from "./share-rpc.ts";
+import { dispatchShareRpc, type ShareCallCtx, ShareRpcError } from "./share-rpc.ts";
 
 /**
  * `share-rpc.ts` paths `share-rpc.test.ts` does not reach: the replay tool-outcome mapping (absent
@@ -52,8 +52,9 @@ function recordingVault() {
 }
 
 /** A context with an approving owner and NO `deliverToPeer` unless one is passed. */
-function ctxWith(over: Partial<ShareRpcCtx> = {}): ShareRpcCtx {
+function ctxWith(over: Partial<ShareCallCtx> = {}): ShareCallCtx {
   return {
+    caller: { clientId: "c1", kind: "cli" },
     db,
     vault: recordingVault().vault,
     label: "edge-host",

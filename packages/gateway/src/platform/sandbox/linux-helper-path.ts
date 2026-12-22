@@ -2,9 +2,8 @@ import { posix } from "node:path";
 import { sidecarCandidates } from "../sidecar-dirs.ts";
 
 /**
- * Where the Linux sandbox helper binary is (I50). Split from `linux-forwarder.ts`, which is over
- * the file-size cap; `linux.ts` resolves the helper here in the gateway and again inside the
- * sandbox wrapper, from the wrapper's own environment (`sandboxWrapperOnlyEnv` forwards
+ * Where the Linux sandbox helper binary is (I50). `linux.ts` resolves the helper here in the gateway
+ * and again inside the sandbox wrapper, from the wrapper's own environment (`sandboxWrapperOnlyEnv` forwards
  * `NIMBUS_SANDBOX_HELPER_PATH` and `NIMBUS_SIDECAR_DIR` so both find the same binary).
  */
 

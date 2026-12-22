@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { costAllocationItem, mapVantageCostRow } from "../../connectors/vantage-cost-mapping.ts";
+import { mapRawVantageCostRow } from "../../connectors/testing/cost-kit-test-helpers.ts";
+import { costAllocationItem } from "../../connectors/vantage-cost-mapping.ts";
 import { type CostPoint, DAY_MS } from "../../finops/cost-item-contract.ts";
 import { rollUpCostPoints } from "../../finops/cost-rollup.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";
@@ -91,7 +92,7 @@ describe("startFinopsSidecars notice", () => {
       const amounts = [10, 10, 10, 10, 10, 10, 10, 500];
       const points = amounts
         .map((a, d) =>
-          mapVantageCostRow(
+          mapRawVantageCostRow(
             {
               accrued_at: new Date(day0 + d * DAY_MS).toISOString().slice(0, 10),
               amount: String(a),

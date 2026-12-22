@@ -108,6 +108,7 @@ import { freshenTrustFeed } from "../extensions/trust/trust-freshen.ts";
 import { verifyExtensionsBestEffort } from "../extensions/verify-extensions.ts";
 import { checkFleetJob } from "../fleet/fleet-job-check.ts";
 import { createGlossaryLlm } from "../glossary/glossary-llm-adapter.ts";
+import { bootGuard } from "../guard/guard-boot.ts";
 import type { IacDriftRunner } from "../iac-drift/drift-runner.ts";
 import type { buildIdentityBoot } from "../identity/identity-boot.ts";
 import { startIncidentRetention } from "../incident/incident-retention.ts";
@@ -119,13 +120,11 @@ import { createLiveInvestigator } from "../investigation/investigation-live.ts";
 import { resumePendingRemovals } from "../ipc/connector-rpc-handlers/index.ts";
 import type { EgressRpcCtx } from "../ipc/egress-rpc.ts";
 import { emitGatewayEvent } from "../ipc/gateway-events.ts";
-import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
 import { createIpcServer } from "../ipc/index.ts";
 import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
 import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
 import { newCaptureId } from "../mcp-sink/capture-id.ts";
 import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
-import { proposalsWaitingToast } from "../mcp-sink/capture-toast.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { createPackLayerStore, packSkipLogLines } from "../packs/pack-layer-store.ts";
 import { ensureAnchorKeypair } from "../policy/anchor-keypair.ts";
@@ -190,10 +189,12 @@ import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
+import { captureQueueHooks } from "./assemble/approvals-changed-wiring.ts";
 import {
   appendBootMarkerOrWarn,
   assignIfPresent,
   bootCaptureStore,
+  loadDependsOnMapOrEmpty,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
   pushSchedulerMeshStops,
@@ -220,6 +221,7 @@ import { startFinopsSidecars } from "./assemble/finops-sidecars.ts";
 import { assembleFleetRuntime, fleetRpcCtxFor } from "./assemble/fleet-boot.ts";
 import { bindGatewayEventStreams } from "./assemble/gateway-event-binding.ts";
 import {
+  bindHttpBearerTokens,
   collectSidecarsFromEnv,
   type HttpSidecarOpts,
   parseSidecarPortEnv,
@@ -238,12 +240,14 @@ import {
 import { startIndexRetentionSidecars } from "./assemble/index-retention-sidecars.ts";
 import { buildLlmRegistryFromToml } from "./assemble/llm-registry.ts";
 import { resolveAgentVendor } from "./assemble/llm-vendors.ts";
+import { createGatewayPanicLatch } from "./assemble/panic-latch-boot.ts";
 import {
+  bindPolicyIpc,
   bootIdentityIntoIpcOpts,
   bootPolicyGateWithConnectorAllowlist,
-  buildPolicyRpcCtx,
 } from "./assemble/policy-identity-boot.ts";
 import { createSchedulerWithMesh } from "./assemble/scheduler-mesh.ts";
+import { bindShareConsentSend, shareApprovalDeps } from "./assemble/share-consent-wiring.ts";
 import { buildStatusReaders } from "./assemble/status-readers.ts";
 import { createStubAutostart, createUnimplementedNotifications } from "./assemble/stubs.ts";
 import { buildTeamCredentialContexts } from "./assemble/team-credentials.ts";
@@ -256,6 +260,7 @@ import { autoUpdateIpcOpts, maybeStartAutoUpdateRuntime } from "./assemble/updat
 import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./assemble/vault-recovery-boot.ts";
 import { openUrlInDefaultBrowser } from "./browser.ts";
 import { bootPolicyFor } from "./demo-boot.ts";
+import { createDepsReadExecutorSlot } from "./deps-read-executor-slot.ts";
 import { ensurePlatformDirectories } from "./dirs.ts";
 import { processEnvGet } from "./env-access.ts";
 import { createGatewayPinoLogger } from "./gateway-log-file.ts";
@@ -304,34 +309,32 @@ export async function assemblePlatformServices(
   // Pin the profile BEFORE the first config read: every `…FromConfigDir` loader below goes
   // through this reader, so the profile cannot change under a running gateway. An invalid
   // profile name (env or marker) throws `InvalidProfileNameError` and stops boot.
-  // ONE store: the layered reader reads through it and `pack.*` writes through it, so a pack write
-  // bumps the running reader (its `onChange`).
+  // ONE store: the layered reader reads and `pack.*` writes through it (a pack write bumps the reader).
   const packLayerStore = createPackLayerStore({ configDir: paths.configDir });
   const layeredConfig = initLayeredConfig(paths.configDir, {
     packs: packLayerStore,
   });
   const bootPolicy = bootPolicyFor(paths);
-  // Built before `db` so a boot-marker append failure (below) has somewhere to log a warning.
+  // Built before `db` so a boot-marker append failure has somewhere to log.
   const syncLogger: Logger = createGatewayPinoLogger(paths.logDir);
   syncLogger.info(
     `config: profile "${layeredConfig.profile.name}" (from ${layeredConfig.profile.source})`,
   );
-  // A skipped pack is never fatal, but it is reported: here, in `diag.snapshot`, and in `nimbus config explain`.
+  // A skipped pack is never fatal; it is reported here, in `diag.snapshot` and `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
   const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
-  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes the
-  // helper via `--check-caps` (creating, then deleting, a throwaway `nimbus-ext-probe-<pid>-<tick>`
-  // AppContainer profile) BEFORE `reapAppContainersAtBoot` below. If that probe's delete fails, the
-  // reaper right after on this same boot cleans the profile up, not a later restart.
+  // Load-bearing on Windows: this constructs the runner, which probes the helper via `--check-caps`
+  // (a throwaway AppContainer profile) BEFORE `reapAppContainersAtBoot` below; if the probe's delete
+  // fails, that reaper cleans the profile up on this same boot.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
-  // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
-  // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
-  // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
+  // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
+  const guardSalt = await bootGuard(db, vault, paths.configDir, sidecarStops, syncLogger);
+  // I29: record what THIS binary observes before any egress (no covering marker: `proveWindow`
+  // says `indeterminate`, not a false zero). Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
-  // OAuth migration first (a token it restores is never parked), then macOS Vault recovery, before
-  // the LLM registry and policy anchor reads. A locked keychain still fails the migration fast.
+  // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
   await migrateToPerServiceOAuthKeys(vault);
   await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
@@ -390,13 +393,12 @@ export async function assemblePlatformServices(
     notificationsRuntime.close();
   });
   // A2: resolve the persona ONCE at boot, discarding the result, purely so an unrecognised
-  // `[persona]` value is reported. This is the ONLY site that passes a logger.
-  //
-  // Why it has to exist: `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona per
-  // invocation and deliberately pass NO logger (warning on every turn and brief would be noise).
-  // Without this line the warn-once path in `config/persona.ts` is never reached in production: the
-  // loader would be `OrWarn` in name only, and `tone = "tree"` would get silent neutral behaviour,
-  // the exact failure the design review raised (Q2).
+  // `[persona]` value is reported. This is the ONLY site that passes a logger. Why it has to exist:
+  // `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona per invocation and
+  // deliberately pass NO logger (warning on every turn and brief would be noise). Without this line
+  // the warn-once path in `config/persona.ts` is never reached in production: the loader would be
+  // `OrWarn` in name only, and `tone = "tree"` would get silent neutral behaviour, the exact
+  // failure the design review raised (Q2).
   resolvePersona(paths.configDir, syncLogger);
   const sessionToml = loadNimbusSessionFromConfigDir(paths.configDir);
   // `[llm] max_agent_depth` / `max_tool_calls_per_session` are LIVE from here on: resolved
@@ -508,6 +510,7 @@ export async function assemblePlatformServices(
     isServiceConfigured,
     now: () => Date.now(),
   });
+  const queueHooks = captureQueueHooks((t, b) => void showIgnoringFailure(notifications, t, b));
   const captureGate: CaptureGateDeps = {
     db,
     store: captureStore,
@@ -516,11 +519,7 @@ export async function assemblePlatformServices(
     refusals: new CaptureRefusalCounter(),
     newId: newCaptureId,
     now: () => Date.now(),
-    // Agent door AD2: a count-only toast (a number and fixed text, never a request-derived string).
-    onActionProposed: (pending) => {
-      const t = proposalsWaitingToast(pending);
-      void showIgnoringFailure(notifications, t.title, t.body);
-    },
+    ...queueHooks.hooks,
     classifyAction: agentDoor.verdict,
     isServiceConfigured,
     listProposableActionTypes: agentDoor.acceptedTypes,
@@ -534,13 +533,12 @@ export async function assemblePlatformServices(
   };
 
   // Timeline correlation (deployment <-> incident, `correlates_with`): binds an item's
-  // PagerDuty/repo metadata to a nimbus service id via the [metrics.dora.<id>] /
-  // [ci.service.<id>] config, so cross-provider service identifiers (PagerDuty's
-  // "PSVC1" vs. a forge's "checkout-web") resolve to the same `ServiceConfig.serviceId`.
-  //
-  // M-1 (see `loadServiceConfigsOrDegrade`): a malformed `[metrics.dora.*]`/
-  // `[ci.service.*]` block degrades to no service-identity bindings rather than
-  // aborting boot. This is the only call site reached unconditionally at boot.
+  // PagerDuty/repo metadata to a nimbus service id via the [metrics.dora.<id>] / [ci.service.<id>]
+  // config, so cross-provider service identifiers (PagerDuty's "PSVC1" vs. a forge's
+  // "checkout-web") resolve to the same `ServiceConfig.serviceId`. M-1 (see
+  // `loadServiceConfigsOrDegrade`): a malformed `[metrics.dora.*]`/`[ci.service.*]` block degrades
+  // to no service-identity bindings rather than aborting boot. This is the only call site reached
+  // unconditionally at boot.
   const serviceConfigs = loadServiceConfigsOrDegrade(paths.configDir, syncLogger);
   // M-2: two ServiceConfigs claiming the same pagerdutyServices entry or repo URN
   // (a monorepo) resolve deterministically but silently otherwise; surface it the
@@ -629,15 +627,13 @@ export async function assemblePlatformServices(
   });
   sidecarStops.push(() => incidentPredict.stop());
 
-  // GDPR purge-retry (Task 25): each cycle, retry the pending `federation.purge`
-  // requests durable in the gdpr_purge ledger; when all of a job's requests are
-  // done, close it with an aggregate signed completion record + a
-  // `team.purge.completed` audit entry. The anchor seed stays inside this closure
-  // (never persisted/returned/logged). The concrete over-the-wire `requestPurge`
-  // lands in Task 26; until then this is a no-op retry that keeps the loop,
-  // attempt-counting, and job-completion machinery live.
-  const { privkeyB64: anchorPrivkeyB64 } = await ensureAnchorKeypair(vault); // gitleaks:allow — Vault-resolved seed, not a literal
-  const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64 });
+  // GDPR purge-retry (Task 25): each cycle retries the pending `federation.purge` requests in the
+  // gdpr_purge ledger and closes a finished job with a signed completion record + audit entry. The
+  // anchor seed is re-read from the Vault each cycle (never cached, persisted, returned or logged),
+  // so a rotation by `nimbus panic` takes effect without a restart. `requestPurge` is a no-op until
+  // Task 26 lands the over-the-wire request.
+  const anchorSeed = async () => (await ensureAnchorKeypair(vault)).privkeyB64; // gitleaks:allow — Vault-resolved seed, not a literal
+  const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64: anchorSeed });
   sidecarStops.push(() => gdprPurgeRetry.stop());
 
   // Started after the policy gate so it reads the enforced policy (see `maybeStartAuditShipper`).
@@ -687,6 +683,7 @@ export async function assemblePlatformServices(
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
+    depsWatchRefresher,
     oncallPush,
     incidentEngine,
     watcherChat,
@@ -718,6 +715,7 @@ export async function assemblePlatformServices(
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
+    depsWatchRefresher,
     oncallPush,
     trivyShutdown,
   });
@@ -879,6 +877,7 @@ export async function assemblePlatformServices(
     sandboxRunner,
     sandboxDir: paths.sandboxDir,
     llmRegistry,
+    panicLatch: createGatewayPanicLatch(),
     ...autoUpdateIpcOpts(autoUpdateRuntime, paths.configDir, registryFetch.enforceAirGap()),
   };
   assignIfPresent(ipcOpts, "sessionMemoryStore", sessionMemoryStore);
@@ -907,8 +906,7 @@ export async function assemblePlatformServices(
   // one missing link, not a new surface.
   //
   // Switching a profile still requires a gateway restart: NIMBUS_PROFILE is read at spawn
-  // (cli/src/lib/spawn-gateway.ts), so the switch takes effect on the next start. The CLI
-  // already prints that, and ProfilesPanel must say it too.
+  // (cli/src/lib/spawn-gateway.ts); the CLI already prints that, and ProfilesPanel must too.
   ipcOpts.profileManager = new ProfileManager(paths.configDir);
 
   const federationCfg = loadNimbusFederationFromConfigDir(paths.configDir);
@@ -924,6 +922,7 @@ export async function assemblePlatformServices(
     isConnectorAllowed,
     identityEnabled,
     identityBootRefHolder,
+    log: syncLogger,
   });
 
   // Web-clipper (Task 7): create the SINGLETON PairingWindowController once here and inject it into
@@ -959,9 +958,8 @@ export async function assemblePlatformServices(
     httpSidecarOpts,
   });
 
-  // Agents over HTTP. Placed AFTER bootFederationIntoIpcOpts (above) so `federationIdentity` is
-  // already populated when the invoker captures it — the socket path reads it per call, this one
-  // captures once, so the ordering is load-bearing rather than cosmetic.
+  // Agents over HTTP, AFTER bootFederationIntoIpcOpts (above): this invoker captures
+  // `federationIdentity` once (the socket path reads it per call), so the order is load-bearing.
   // Telemetry agent-invocation latency. ONE in-memory ring for the process, constructed before
   // every writer (socket/HTTP/ChatOps `agents.*` dispatch, both `runAsk` sites in
   // `gateway-main.ts`) and reader (`telemetry.preview`/`getStatus`, the opt-in flush) is built.
@@ -1063,9 +1061,8 @@ export async function assemblePlatformServices(
     db,
     localIndex,
     configDir: paths.configDir,
-    // The fix: `ipcOpts.federationIdentity` is populated by `bootFederationIntoIpcOpts` above
-    // (undefined when `[federation]` is disabled — `federatedAgentBase` falls back to
-    // `ZERO_IDENTITY` in that case, same as the HTTP invoker).
+    // The fix: `ipcOpts.federationIdentity` is set by `bootFederationIntoIpcOpts` above (undefined
+    // without `[federation]`: `federatedAgentBase` uses `ZERO_IDENTITY`, as the HTTP invoker does).
     selfIdentity: ipcOpts.federationIdentity,
     llmRouter: llmRegistry.llmRouter,
     agentLatencyRecorder,
@@ -1084,11 +1081,8 @@ export async function assemblePlatformServices(
   });
   ipcOpts.statusReaders = statusReaders;
   httpSidecarOpts.statusReaders = statusReaders;
-  // Admin/metrics bearer = the I13 HTTP write-surface token (vault key http_api.deployment_token).
-  // No dedicated admin token exists, so the observability surface reuses the same constant-time
-  // mechanism; "" (key absent) → requireBearer fails closed (surfaceDisabled), routes 401.
-  httpSidecarOpts.resolveAdminToken = async (): Promise<string> =>
-    (await vault.get(HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY)) ?? "";
+  // The admin/metrics and deployment bearers: both the Vault's http_api.deployment_token (I13).
+  bindHttpBearerTokens(httpSidecarOpts, vault);
 
   // Anchor policy write surface (Task 18b): PUT /v1/admin/policy. The closure resolves the
   // Vault-only anchor signing keypair (generated on first use) and delegates all validate+sign+
@@ -1102,8 +1096,8 @@ export async function assemblePlatformServices(
     );
   };
 
-  // policy.* + team.purge IPC namespace (Task 26, Lanes A–G integration hub) — see buildPolicyRpcCtx.
-  ipcOpts.policyRpcCtx = buildPolicyRpcCtx({
+  // policy.* + team.purge IPC (Task 26) and panic.run's policy store/gate: see bindPolicyIpc.
+  bindPolicyIpc(ipcOpts, {
     db,
     vault,
     localIndex,
@@ -1261,7 +1255,9 @@ export async function assemblePlatformServices(
     gateDepsFor: cuGateDepsFor,
   };
   // A connection that goes away settles its own computer-use prompts as denials at once (OR-MCU-2).
+  const shareApproval = shareApprovalDeps(shareConsent, OWNER_PROMPT_TIMEOUT_MS);
   ipcOpts.onClientDisconnected = (clientId) => {
+    shareApproval.onClientDisconnected(clientId); // I27: and its share requests too
     cuEnvelopeConsent.onClientDisconnect(clientId);
     cuActionConsent.onClientDisconnect(clientId);
   };
@@ -1334,13 +1330,9 @@ export async function assemblePlatformServices(
       }));
       return { turns, toolCalls };
     },
-    requestApproval: (sessionId, kind, sink, preview, redactionSet) =>
-      shareConsent.request(
-        { sessionId, kind, preview, redactionSet, sink },
-        OWNER_PROMPT_TIMEOUT_MS,
-      ),
+    requestApproval: shareApproval.requestApproval,
     recordAudit: (entry) => appendAuditEntry(db, entry),
-    respondApproval: (requestId, approved) => shareConsent.respond(requestId, approved),
+    respondApproval: shareApproval.respondApproval,
     httpSink: shareHttpSink,
     // Slice 8c replay: the live connector tool map. share.replay re-runs only read-only-classified
     // tools (read-tool-registry) against it; an uninstalled connector → missing-connector.
@@ -1408,19 +1400,15 @@ export async function assemblePlatformServices(
   // Phase 12 slice 5: the security triage executor, late-bound the same way by `gateway-main.ts` (never in a demo).
   const securityTriage = createSecurityTriageExecutorSlot();
   ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
+  const depsRead = createDepsReadExecutorSlot(); // I66: the deps-update upstream read, bound the same way
+  ipcOpts.depsRead = depsRead;
   const remediation = createRemediation({
     db,
     makeExecutor: incidentExecutor,
     ready: () => incidentExecutorFactory !== undefined,
     bindingsFor: (service) => loadServiceBindings(paths.configDir, service),
     // A malformed block degrades to an empty blast radius here (the listing must still work).
-    dependsOn: () => {
-      try {
-        return loadDependsOnMap(paths.configDir);
-      } catch {
-        return new Map();
-      }
-    },
+    dependsOn: () => loadDependsOnMapOrEmpty(paths.configDir),
   });
   // IC6: the owner's runbooks (the TOML files under `<configDir>/runbooks`), run one step at a time on the SAME executor
   // factory as remediation (human-only consent on the asking connection, no delegation, no standing rule).
@@ -1811,12 +1799,13 @@ export async function assemblePlatformServices(
   }
 
   const ipc = createIpcServer(ipcOpts);
+  queueHooks.bindIpc(ipc);
 
-  // I27 (Slice 8): the share-publish approval prompt reaches the local owner via the broadcast
-  // channel; they answer with `nimbus share approve <id>` → share.approvalRespond. UNCONDITIONAL
-  // (NOT federation-gated) — sharing to a file/http sink works with federation disabled; a missing
-  // binding would leave the broker's broadcast a no-op → every approval times out → silent deny.
-  shareConsent.setBroadcast((method, params) => ipc.broadcast(method, asBroadcastParams(params)));
+  // I27 (Slice 8): the share-publish approval prompt reaches the connection that raised it (a forward:
+  // `cli` connections); they answer through share.approvalRespond. UNCONDITIONAL (NOT federation-gated)
+  // — sharing to a file/http sink works with federation disabled; a missing binding would leave every
+  // approval unseen → it times out → silent deny.
+  bindShareConsentSend(shareConsent, ipc);
 
   // I33 (S2 slice 1): the code-execution approval prompt reaches the local owner via the same
   // broadcast channel; they answer through exec.approvalRespond. UNCONDITIONAL for the same reason
@@ -1896,6 +1885,7 @@ export async function assemblePlatformServices(
     },
     bindSecurityTriageExecutor: securityTriage.bind,
     securityTriageExecutor: securityTriage.make,
+    depsRead,
     bindIacDriftRunner: (runner: IacDriftRunner): void => {
       iacDriftRunner = runner;
     },
@@ -1907,6 +1897,7 @@ export async function assemblePlatformServices(
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
     disposeSidecars: () => runSidecarStops(sidecarStops),
+    guardSalt,
   };
   // The members only some installs have — OMITTED when absent, never set to `undefined`
   // (`exactOptionalPropertyTypes`).

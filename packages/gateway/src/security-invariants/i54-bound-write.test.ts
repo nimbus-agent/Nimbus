@@ -6,7 +6,12 @@ import {
   RULE_ANCHORS,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  read,
+  readDirFiles,
+  readSplitModule,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 import {
   SYNTH_PREPARE_IDS,
   SYNTH_REPLY,
@@ -69,6 +74,11 @@ describe("I54 — a bound connector write is dispatched only with the values its
     ]) {
       files.push({ relPath: rel, contents: await read(rel) });
     }
+    const bootModules = await readDirFiles("packages/gateway/src/gateway-main");
+    expect(bootModules.length).toBeGreaterThan(0);
+    for (const m of bootModules) {
+      files.push({ relPath: `packages/gateway/src/gateway-main/${m.rel}`, contents: m.contents });
+    }
     expect(checkDriftCheckConfined(files)).toEqual([]);
     expect(
       checkDriftCheckConfined([
@@ -130,7 +140,7 @@ describe("I54 — a bound connector write is dispatched only with the values its
     expect(() =>
       checkLanMethodAllowed("iac.driftCheck", { peerId: "p", writeAllowed: true }),
     ).toThrow(/not callable over LAN/);
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     const list = rust.slice(rust.indexOf("pub const ALLOWED_METHODS"), rust.indexOf("];"));
     expect([...list.matchAll(/"(iac\.[A-Za-z]+)"/g)].map((m) => m[1])).toEqual(["iac.driftLatest"]);
     expect(rust).toContain(
@@ -177,7 +187,8 @@ describe("I54 — a bound connector write is dispatched only with the values its
     const main = stripComments(await read("packages/gateway/src/gateway-main.ts"));
     const at = main.indexOf("const iacDriftScheduler =");
     expect(main.slice(at, at + 200)).toMatch(/platform\.paths\.demo === true\s*\?\s*undefined/);
-    expect(main.split("platform.bindIacDriftRunner(")).toHaveLength(2);
+    const whole = stripComments(await readSplitModule("packages/gateway/src/gateway-main.ts"));
+    expect(whole.split("platform.bindIacDriftRunner(")).toHaveLength(2);
     expect(bindAt).toBeGreaterThan(at);
   });
 

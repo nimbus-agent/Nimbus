@@ -125,6 +125,19 @@ export abstract class MeshEnsureRunners extends MeshCore {
   }
 
   /**
+   * Retire the phase 3 bundle (one client for some forty connectors, iac among them) so the next use
+   * rebuilds it from the Vault: which services it holds, and their credentials, are read at spawn
+   * only, and every use pushes its idle timeout back. Called after a successful `connector.auth` for
+   * a bundle service (`ipc/connector-rpc-handlers/auth-bundle-restart.ts`). Same contract as
+   * {@link LazyConnectorMesh.restartPagerduty}.
+   */
+  restartPhase3Bundle(): void {
+    // Bumped even with no client running, so a spawn already reading the Vault installs nothing.
+    this.bumpSlotGeneration(LAZY_MESH.phase3Bundle);
+    void this.detachLazyClient(LAZY_MESH.phase3Bundle);
+  }
+
+  /**
    * Called after EVERY `connector.auth github`, successful or not past validation. The child reads
    * `GITHUB_PAT` and `GITHUB_API_BASE_URL` at spawn only, so a changed PAT or a changed (or
    * removed) GitHub Enterprise Server base would otherwise keep serving the old credential and host

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments, stripStringLiterals } from "../../../../scripts/structure-audit/lib.ts";
-import { grepRepo, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  grepRepo,
+  read,
+  readDirFiles,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 
 describe("I28 — MCP content enters only through the capture gate, in a fixed order", () => {
   test("AD7a: a proposer label's source is display only: named by the modules that store, show or report it, and compared by none of the gate's steps (I28, D-AD-13)", async () => {
@@ -8,7 +13,11 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       (f) => f.startsWith("packages/gateway/src/") && !/\.test\.ts$|test-helpers\.ts$/.test(f),
     );
     expect(files).toEqual([
-      "packages/gateway/src/audit/agent-door-proof.ts",
+      "packages/gateway/src/audit/agent-door-proof/capture-histories.ts",
+      "packages/gateway/src/audit/agent-door-proof/group-counts.ts",
+      "packages/gateway/src/audit/agent-door-proof/list-by-door.ts",
+      "packages/gateway/src/audit/agent-door-proof/report-types.ts",
+      "packages/gateway/src/audit/agent-door-proof/row-classification.ts",
       "packages/gateway/src/engine/executor/audit-shape.ts",
       "packages/gateway/src/engine/proposer-block.ts",
       "packages/gateway/src/engine/types.ts",
@@ -94,7 +103,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
   test("both namespaces are LAN-forbidden; only the two owner reads reach the Tauri allowlist", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures"/);
-    const tauri = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const tauri = await readTauriBridge();
     // Every `"capture(s).x",` ENTRY line in the Rust file: the read-only desktop Captures page
     // (2026-10-16) reaches captures.list/get; no owner verb and no MCP-client method ever does.
     const entries = [...tauri.matchAll(/^\s*"(captures?\.[A-Za-z]+)",\s*$/gm)].map((m) => m[1]);
@@ -104,7 +113,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
   test("AD2: approvals is LAN-forbidden by namespace and is on no Tauri allowlist entry line", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures",[\s\S]*?"approvals"/);
-    const tauri = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const tauri = await readTauriBridge();
     // Entry lines only: the Rust negative test asserts these names without a trailing comma line.
     expect([
       ...tauri.matchAll(/^\s*"(approvals\.[A-Za-z]+|capture\.mine|capture\.describe)",\s*$/gm),
@@ -281,7 +290,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     );
     expect(first).toBeGreaterThan(0);
     expect(model.slice(0, model.indexOf("\n}\n"))).toContain(
-      "return knowledgeBaseRefusal(toolId, input, ctx.kb);",
+      "const kb = knowledgeBaseRefusal(toolId, input, ctx.kb);",
     );
   });
 
@@ -398,8 +407,10 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     // buildActDeps, so the flag and the wrapper it vouches for have ONE producer.
     // Phase 10 IC5a: the incident remediation executor (gateway-main.ts) is the third user: its consent takes
     // a human answer only, so `--yes`, a script and an old client cannot approve an engine-proposed action.
+    // Customer-data guard slice 2 (I67): `guard.reveal`'s approval (guard/guard-actions.ts) is the fourth.
     expect(users.sort()).toEqual([
       "packages/gateway/src/gateway-main.ts",
+      "packages/gateway/src/guard/guard-actions.ts",
       "packages/gateway/src/ipc/capture-rpc.ts",
       "packages/gateway/src/ipc/server/dispatchers/platform-rpcs.ts",
     ]);

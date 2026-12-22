@@ -16,9 +16,9 @@ import {
 import { listPolicyGatedModelAccessibleOwnerCodeServerIds } from "./connectors/user-mcp-model-capability.ts";
 import { userMcpWriteGrantsReader } from "./connectors/user-mcp-write-reader.ts";
 import { makeEgressSink } from "./egress/egress-ledger.ts";
-import type { EmbeddingReadiness } from "./embedding/embedding-readiness.ts";
 import { createNimbusEngineAgent } from "./engine/agent.ts";
-import { agentRequestContext } from "./engine/agent-request-context.ts";
+import { agentChoiceReport, resolveAgentChoice } from "./engine/agent-choice.ts";
+import { buildDepsReadHandle } from "./engine/deps-read-executor.ts";
 import { personalizationDeps } from "./engine/personalization.ts";
 import {
   buildIacAcceptExecutor,
@@ -27,9 +27,13 @@ import {
   buildSecurityTriageExecutor,
   buildUnattendedWorkflowWriteExecutor,
   buildWorkflowWriteExecutor,
-  type RunAskParams,
   runAsk,
 } from "./engine/run-ask.ts";
+import {
+  emitSandboxPostureBannerIfDegraded,
+  logEmbeddingStateAtBind,
+} from "./gateway-main/boot-lines.ts";
+import { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
 import { createIacDriftRunner } from "./iac-drift/drift-runner.ts";
 import { IacDriftScheduler } from "./iac-drift/drift-scheduler.ts";
 import { humanOnlyConsent, observeAsks } from "./ipc/consent.ts";
@@ -38,64 +42,13 @@ import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
 import { createPlatformServices } from "./platform/index.ts";
 import { showIgnoringFailure } from "./platform/notifications/notifications-runtime.ts";
-import type { SandboxRunner } from "./platform/sandbox/sandbox-runner.ts";
 import { buildLearningConfig } from "./standing/learning-config.ts";
 import { sweepToolgenCredentials } from "./toolgen/toolgen-credential-sweep.ts";
 import { removeAllToolScripts } from "./toolgen/toolgen-script-store.ts";
 import { drainToolgenOnShutdown } from "./toolgen/toolgen-shutdown-drain.ts";
 import { GATEWAY_VERSION } from "./version.ts";
 
-function emitSandboxPostureBannerIfDegraded(runner: SandboxRunner): void {
-  if (runner.isFullyActive()) return;
-  const reason = runner.degradedReason() ?? "unknown";
-  const logger = pino({ name: "sandbox-startup" });
-  logger.warn(
-    {
-      platform: runner.platform,
-      reason,
-      affected: "extensions declaring permissions.network",
-      docs: "docs/sandbox.md#platform-asymmetry",
-    },
-    runner.networkRefused?.() === true
-      ? "sandbox: a child that declares network will be refused"
-      : "sandbox: degraded posture — per-host network filtering is not enforced",
-  );
-  if (process.stderr.isTTY === true) {
-    process.stderr.write(
-      `\n` +
-        `! Nimbus sandbox is in DEGRADED mode (${runner.platform}):\n` +
-        `    ${reason}\n` +
-        `    See: docs/sandbox.md#platform-asymmetry\n` +
-        `\n`,
-    );
-  }
-}
-
-/**
- * The ChatOps read path (Slice 5): `@nimbus <question>` answers run through the same `runAsk`
- * pipeline as `agent.invoke` (I11 envelope, HITL gate on any planned action). Unlike the three
- * `ipc/server/inline-handlers.ts` `runAsk`/handler callers (`dispatchAgentInvoke`,
- * `dispatchWorkflowRunRpc`, `dispatchEngineAskStream`), nothing upstream of this binding
- * establishes an `agentRequestContext` request store — ChatOps is not an IPC dispatch, it is a
- * callback the `chatops` module invokes directly. Without a store here,
- * a negation tool's refusal/exclusion disclosure has nowhere to land and is dropped (see
- * `engine/negation-disclosure.ts`'s `store === undefined` branch): this wrapper is that store.
- *
- * `runAskFn` is injected (defaults to the real `runAsk`) so the wiring — does a disclosure
- * recorded during the call reach the returned reply — is unit-testable without a real Gateway.
- */
-export function createChatOpsAskEngine(
-  buildParams: (query: string) => RunAskParams,
-  runAskFn: (params: RunAskParams) => Promise<{ reply: string }> = runAsk,
-): (query: string, namespace: string) => Promise<string> {
-  // No outer `async`: `AsyncLocalStorage.run` returns the callback's own promise, so the async
-  // callback below is already the whole result — wrapping it again only added a second promise.
-  return (query, _namespace) =>
-    agentRequestContext.run({}, async () => {
-      const r = await runAskFn(buildParams(query));
-      return r.reply;
-    });
-}
+export { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
 
 export async function main(): Promise<void> {
   // FIRST statement in main(), before any assembly work: from here on, every in-process exit —
@@ -117,9 +70,7 @@ export async function main(): Promise<void> {
       .getStatus()
       .filter((s) => s.status === "syncing")
       .map((s) => s.serviceId);
-  heartbeatExtras = (): Readonly<Record<string, unknown>> => ({
-    embeddings: platform.embeddingReadiness().state,
-  });
+  heartbeatExtras = () => ({ embeddings: platform.embeddingReadiness().state });
   process.stdout.write("[gateway] platform services ready; wiring engine\n");
   const mcp = platform.connectorMesh;
   const dispatcherClient: McpToolListingClient = meshDispatcherClient(mcp);
@@ -199,22 +150,15 @@ export async function main(): Promise<void> {
         });
 
   function resolveEngineAgent(name: string | undefined): Agent | undefined {
-    if (engine === undefined) {
-      return undefined;
-    }
-    const key = name?.toLowerCase().trim();
-    if (key === "devops") {
-      return engine.agentsByName.devops;
-    }
-    if (key === "research") {
-      return engine.agentsByName.research;
-    }
-    return engine.agentsByName.nimbus;
+    return engine?.agentsByName[resolveAgentChoice(name).name];
   }
 
-  platform.ipc.setAgentInvokeHandler((ctx) =>
-    runAsk({
+  // An unknown agent name answers as the default, and the reply's `agentChoice` says so (engine/agent-choice.ts).
+  platform.ipc.setAgentInvokeHandler(async (ctx) => {
+    const choice = resolveAgentChoice(ctx.agent);
+    const result = await runAsk({
       ...ctx,
+      agentName: choice.name,
       paths: platform.paths,
       consentCoordinator: platform.ipc.consent,
       localIndex: platform.localIndex,
@@ -225,10 +169,7 @@ export async function main(): Promise<void> {
       // Spread-conditional: `conversationalAgent` is OPTIONAL and `run-ask` already handles its
       // absence, but under `exactOptionalPropertyTypes` an explicit `undefined` is a different
       // type from an absent key.
-      ...(() => {
-        const a = resolveEngineAgent(ctx.agent);
-        return a === undefined ? {} : { conversationalAgent: a };
-      })(),
+      ...(engine === undefined ? {} : { conversationalAgent: engine.agentsByName[choice.name] }),
       llmRouter: platform.llmRegistry.llmRouter,
       ...(platform.sessionMemoryStore === undefined
         ? {}
@@ -257,8 +198,10 @@ export async function main(): Promise<void> {
       computerUseFor: platform.computerUseFor,
       // B3 (R11): the door's KB-child guards read the same live accessor as the model-write source.
       getTribalKbConfig: () => platform.tribalKbConfig(),
-    }),
-  );
+    });
+    const report = agentChoiceReport(choice);
+    return report === undefined ? result : { ...result, agentChoice: report };
+  });
 
   // ChatOps read path (Slice 5): `@nimbus <question>` runs through the same runAsk pipeline as engine.ask
   // (I11 envelope, HITL gate). It is the only runAsk caller not already inside `agentRequestContext.run`
@@ -368,7 +311,7 @@ export async function main(): Promise<void> {
   // that takes a human answer only (`--yes`, a script and an old client become a decline). Built per call, so the
   // capture observer is that call's own. A demo-rooted gateway never binds it (I41): remediate and undo refuse.
   // Phase 12 slice 5 (T8): the owner's security triage on the same terms, through `buildSecurityTriageExecutor`
-  // (the before-state read, no capture observer); a demo-rooted gateway never binds it either (I41).
+  // (the before-state read, no capture observer). Neither it nor the I66 deps read is bound on a demo gateway (I41).
   const ownerWriteArgs = () => ({
     localIndex: platform.localIndex,
     dispatcher,
@@ -397,6 +340,7 @@ export async function main(): Promise<void> {
         ...ownerWriteArgs(),
       }),
     );
+    platform.depsRead.bind(buildDepsReadHandle({ ...ownerWriteArgs(), vault: platform.vault }));
   }
 
   // Phase 10 IaC drift (OR-DRIFT-1, OR-DRIFT-2): the read-only Terraform drift check (`iac.driftCheck`, and opt-in
@@ -517,7 +461,7 @@ export async function main(): Promise<void> {
       } catch {
         /* ignore */
       }
-      removeGatewayStateFile(platform.paths);
+      removeGatewayStateFile(platform.paths, process.pid);
     }
     process.exit(0);
   };
@@ -544,22 +488,4 @@ export async function main(): Promise<void> {
   // it was in at bind time — the previous boot log ended at "starting embedding runtime" with
   // no further output, which made a cold-model fetch indistinguishable from a hang.
   logEmbeddingStateAtBind(platform.embeddingReadiness());
-}
-
-/**
- * The clause that follows the state name: a reassurance while the model is still warming,
- * otherwise the reason the state is what it is (when there is one).
- */
-function embeddingBindDetail(readiness: EmbeddingReadiness): string {
-  if (readiness.state === "warming") {
-    return " — semantic search activates when it finishes; everything else is available now";
-  }
-  return readiness.reason === null ? "" : ` (${readiness.reason})`;
-}
-
-/** One line, at bind time, naming the embedding state the gateway started serving in. */
-function logEmbeddingStateAtBind(readiness: EmbeddingReadiness): void {
-  process.stdout.write(
-    `[gateway] embeddings: ${readiness.state}${embeddingBindDetail(readiness)}\n`,
-  );
 }

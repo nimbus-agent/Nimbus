@@ -177,6 +177,16 @@ paths = [
 #    `adopt-local-auth.test.ts` already uses); the old literal survives only in
 #    that PR's branch commits, which the PR scan reads. ANCHORED, like entries
 #    8 to 10, so it matches only this exact fake value.
+#
+# 12. Two synthetic `nimbus panic` leak sentinels, by VALUE:
+#    `s3cr3t-revoke-peer-sentinel` (`packages/cli/src/commands/team-revoke-peer.test.ts`)
+#    and `s3cr3t-panic-kind-sentinel` (`packages/gateway/src/ipc/server/panic-kind.test.ts`).
+#    Each test seeds it into the Vault and asserts it never reaches IPC, the CLI
+#    output or an audit row: the value must look like a secret for that proof
+#    to mean anything. `generic-api-key` fires on the `SECRET =` name. They are
+#    in the panic PR's branch commits, which the PR scan reads, so a value
+#    allowlist (not an inline comment at HEAD) is the durable suppression.
+#    ANCHORED, like entries 8 to 11, and the files stay scanned.
 regexes = [
   '''sk_live_never_echoed_9f8e7d''',
   '''^api_key=sk_live_123$''',
@@ -184,4 +194,6 @@ regexes = [
   '''^wrUu5uyn3aS2efQOEAUd1eC6H3uqX/RwzIEqQHvAZ9A=$''',
   '''^4mmB1juQtm6dygsXcKlwlBxwW\+urkMWQebUJptd6ppY=$''',
   '''^gho_0123456789abcdefghij0123456789$''',
+  '''^s3cr3t-revoke-peer-sentinel$''',
+  '''^s3cr3t-panic-kind-sentinel$''',
 ]

@@ -31,7 +31,7 @@ import type { ExtensionInstallApprovalRequest } from "../../src/extensions/insta
 import { installFromRegistry } from "../../src/extensions/registry/install-from-registry.ts";
 import { insertRegistry } from "../../src/extensions/registry/registry-store.ts";
 import { MockVault } from "../../src/vault/mock.ts";
-import { setupFreshExtensionDb } from "../fixtures/extension.ts";
+import { cleanupExtensionTestDirs, setupFreshExtensionDb } from "../fixtures/extension.ts";
 import { assertInstalled } from "../helpers/assert-installed.ts";
 
 // Builds repositories, runs the action in a subprocess and installs: far over bun's 5 s default.
@@ -84,6 +84,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
+  cleanupExtensionTestDirs();
 });
 
 /** Run the action's entry point the way the runner does: mode and inputs in the environment. */
@@ -193,7 +194,6 @@ describe("registry action sign → gateway install", () => {
       expect(existsSync(join(installed.installPath, "dist", "index.js"))).toBe(true);
     } finally {
       db.close();
-      rmSync(extensionsDir, { recursive: true, force: true });
     }
 
     // A second run finds nothing new and commits nothing.

@@ -5,6 +5,7 @@
 // - R5 (Cost schema): `amount` is a STRING ("100.0"), `accrued_at` is a date ("2023-06-05").
 // - R3: `start_date`/`end_date` are plain ISO 8601 strings; the connector sends YYYY-MM-DD.
 // Every fixture below is documentation-shaped, never a live recording and never a real token.
+
 import { describe, expect, test } from "bun:test";
 import {
   COST_ALLOCATION_TYPE,
@@ -15,10 +16,10 @@ import {
   seriesKeyOf,
 } from "../finops/cost-item-contract.ts";
 import {
-  costAllocationItem,
-  mapVantageCostRow,
-  mapVantageRecommendationToItem,
-} from "./vantage-cost-mapping.ts";
+  mapRawVantageCostRow,
+  mapRawVantageRecommendation,
+} from "./testing/cost-kit-test-helpers.ts";
+import { costAllocationItem, mapVantageCostRow } from "./vantage-cost-mapping.ts";
 
 const DOC_ROW = {
   accrued_at: "2023-06-05",
@@ -33,7 +34,7 @@ const CTX = { scopeId: "default", groupBy: [] as readonly string[] };
 
 describe("mapVantageCostRow", () => {
   test("the documented example row maps to the contract keys", () => {
-    const p = mapVantageCostRow(DOC_ROW, CTX);
+    const p = mapRawVantageCostRow(DOC_ROW, CTX);
     expect(p).not.toBeNull();
     expect(p?.dayMs).toBe(Date.UTC(2023, 5, 5));
     expect(p?.amount).toBe(100);
@@ -52,15 +53,18 @@ describe("mapVantageCostRow", () => {
   });
 
   test("the group_by order wins over name order", () => {
-    const p = mapVantageCostRow(DOC_ROW, { scopeId: "default", groupBy: ["service", "provider"] });
+    const p = mapRawVantageCostRow(DOC_ROW, {
+      scopeId: "default",
+      groupBy: ["service", "provider"],
+    });
     expect(p?.groupings).toEqual(["service", "provider", "account_id"]);
     expect(p?.dimensionKind).toBe("service");
     expect(p?.dimensionValue).toBe("AmazonSNS / aws / mock_56789");
   });
 
   test("numeric string amounts are accepted, anything else drops the row", () => {
-    expect(mapVantageCostRow({ ...DOC_ROW, amount: 12.5 }, CTX)?.amount).toBe(12.5);
-    expect(mapVantageCostRow({ ...DOC_ROW, amount: " -3.25 " }, CTX)?.amount).toBe(-3.25);
+    expect(mapRawVantageCostRow({ ...DOC_ROW, amount: 12.5 }, CTX)?.amount).toBe(12.5);
+    expect(mapRawVantageCostRow({ ...DOC_ROW, amount: " -3.25 " }, CTX)?.amount).toBe(-3.25);
     for (const bad of [
       "abc",
       "",
@@ -71,24 +75,24 @@ describe("mapVantageCostRow", () => {
       null,
       {},
     ]) {
-      expect(mapVantageCostRow({ ...DOC_ROW, amount: bad }, CTX)).toBeNull();
+      expect(mapRawVantageCostRow({ ...DOC_ROW, amount: bad }, CTX)).toBeNull();
     }
     const { amount: _omit, ...noAmount } = DOC_ROW;
-    expect(mapVantageCostRow(noAmount, CTX)).toBeNull();
+    expect(mapRawVantageCostRow(noAmount, CTX)).toBeNull();
   });
 
   test("accrued_at as a date and as a datetime floor to the UTC day; garbage drops the row", () => {
     const day = Date.UTC(2026, 10, 3);
-    expect(mapVantageCostRow({ ...DOC_ROW, accrued_at: "2026-11-03" }, CTX)?.dayMs).toBe(day);
-    expect(mapVantageCostRow({ ...DOC_ROW, accrued_at: "2026-11-03T23:59:59Z" }, CTX)?.dayMs).toBe(
-      day,
-    );
-    expect(mapVantageCostRow({ ...DOC_ROW, accrued_at: "not a date" }, CTX)).toBeNull();
-    expect(mapVantageCostRow({ ...DOC_ROW, accrued_at: 5 }, CTX)).toBeNull();
+    expect(mapRawVantageCostRow({ ...DOC_ROW, accrued_at: "2026-11-03" }, CTX)?.dayMs).toBe(day);
+    expect(
+      mapRawVantageCostRow({ ...DOC_ROW, accrued_at: "2026-11-03T23:59:59Z" }, CTX)?.dayMs,
+    ).toBe(day);
+    expect(mapRawVantageCostRow({ ...DOC_ROW, accrued_at: "not a date" }, CTX)).toBeNull();
+    expect(mapRawVantageCostRow({ ...DOC_ROW, accrued_at: 5 }, CTX)).toBeNull();
   });
 
   test("the dimension rule: kinds for known names, other for unknown, tag for tag:<k>", () => {
-    const kind = (row: Record<string, unknown>) => mapVantageCostRow({ ...base(), ...row }, CTX);
+    const kind = (row: Record<string, unknown>) => mapRawVantageCostRow({ ...base(), ...row }, CTX);
     function base() {
       return { accrued_at: "2026-11-03", amount: "1", currency: "USD" };
     }
@@ -105,7 +109,7 @@ describe("mapVantageCostRow", () => {
   });
 
   test("metric siblings and non-string fields are not dimensions", () => {
-    const p = mapVantageCostRow(
+    const p = mapRawVantageCostRow(
       {
         ...DOC_ROW,
         total_cost: "5",
@@ -119,7 +123,7 @@ describe("mapVantageCostRow", () => {
   });
 
   test("a row with no dimension is one series named total", () => {
-    const p = mapVantageCostRow({ accrued_at: "2026-11-03", amount: "9" }, CTX);
+    const p = mapRawVantageCostRow({ accrued_at: "2026-11-03", amount: "9" }, CTX);
     expect(p?.dimensionKind).toBe("other");
     expect(p?.dimensionValue).toBe("total");
     expect(p?.groupings).toEqual([]);
@@ -129,7 +133,7 @@ describe("mapVantageCostRow", () => {
   });
 
   test("a slash inside a value is written %2F and a percent %25", () => {
-    const p = mapVantageCostRow(
+    const p = mapRawVantageCostRow(
       { ...DOC_ROW, provider: undefined, account_id: undefined, service: "a/b%c" },
       CTX,
     );
@@ -138,11 +142,11 @@ describe("mapVantageCostRow", () => {
 
   test("a 300-character value is truncated with an ellipsis and a hash so two truncations differ", () => {
     const long = (tail: string) => `${"x".repeat(299)}${tail}`;
-    const a = mapVantageCostRow(
+    const a = mapRawVantageCostRow(
       { ...DOC_ROW, provider: undefined, account_id: undefined, service: long("a") },
       CTX,
     );
-    const b = mapVantageCostRow(
+    const b = mapRawVantageCostRow(
       { ...DOC_ROW, provider: undefined, account_id: undefined, service: long("b") },
       CTX,
     );
@@ -154,19 +158,19 @@ describe("mapVantageCostRow", () => {
 
   test("rows that are not objects are skipped", () => {
     for (const bad of [null, undefined, "x", 5, [1]]) {
-      expect(mapVantageCostRow(bad, CTX)).toBeNull();
+      expect(mapRawVantageCostRow(bad, CTX)).toBeNull();
     }
   });
 
   test("a currency that is not three letters is null", () => {
-    expect(mapVantageCostRow({ ...DOC_ROW, currency: "dollars" }, CTX)?.currency).toBeNull();
-    expect(mapVantageCostRow({ ...DOC_ROW, currency: 4 }, CTX)?.currency).toBeNull();
+    expect(mapRawVantageCostRow({ ...DOC_ROW, currency: "dollars" }, CTX)?.currency).toBeNull();
+    expect(mapRawVantageCostRow({ ...DOC_ROW, currency: 4 }, CTX)?.currency).toBeNull();
   });
 });
 
 describe("costAllocationItem", () => {
   test("builds the index row: title, preview, capped modifiedAt, metadata", () => {
-    const point = mapVantageCostRow(
+    const point = mapRawVantageCostRow(
       { ...DOC_ROW, provider: undefined, account_id: undefined },
       CTX,
     );
@@ -275,7 +279,7 @@ describe("mapVantageRecommendationToItem", () => {
 
   test("maps the field list of the Recommendation schema", () => {
     const syncedAt = Date.UTC(2026, 10, 12);
-    const item = mapVantageRecommendationToItem(REC, { syncedAt });
+    const item = mapRawVantageRecommendation(REC, { syncedAt });
     expect(item?.service).toBe("vantage");
     expect(item?.type).toBe("cost_recommendation");
     expect(item?.type).toBe(COST_RECOMMENDATION_TYPE);
@@ -298,7 +302,7 @@ describe("mapVantageRecommendationToItem", () => {
   });
 
   test("a sparse recommendation still maps, with nulls, and falls back to the type for a title", () => {
-    const item = mapVantageRecommendationToItem(
+    const item = mapRawVantageRecommendation(
       { token: "r2", type: "aws:s3:tiering", potential_savings: "oops", documentation_url: 7 },
       { syncedAt: 5 },
     );
@@ -311,14 +315,47 @@ describe("mapVantageRecommendationToItem", () => {
 
   test("a numeric savings value is accepted and a missing token or non-object is skipped", () => {
     expect(
-      mapVantageRecommendationToItem({ token: "r3", potential_savings: 7.5 }, { syncedAt: 1 })
+      mapRawVantageRecommendation({ token: "r3", potential_savings: 7.5 }, { syncedAt: 1 })
         ?.metadata["estimatedMonthlySavings"],
     ).toBe(7.5);
-    expect(mapVantageRecommendationToItem({ type: "x" }, { syncedAt: 1 })).toBeNull();
-    expect(mapVantageRecommendationToItem({ token: "" }, { syncedAt: 1 })).toBeNull();
-    expect(mapVantageRecommendationToItem("x", { syncedAt: 1 })).toBeNull();
-    expect(mapVantageRecommendationToItem({ token: "r4" }, { syncedAt: 1 })?.title).toBe(
+    expect(mapRawVantageRecommendation({ type: "x" }, { syncedAt: 1 })).toBeNull();
+    expect(mapRawVantageRecommendation({ token: "" }, { syncedAt: 1 })).toBeNull();
+    expect(mapRawVantageRecommendation("x", { syncedAt: 1 })).toBeNull();
+    expect(mapRawVantageRecommendation({ token: "r4" }, { syncedAt: 1 })?.title).toBe(
       "Vantage recommendation",
     );
+  });
+});
+
+describe("mapVantageCostRow re-checks the connector's row", () => {
+  const SHAPED = {
+    date: "2026-11-03",
+    amount: 4,
+    currency: "USD",
+    groups: [{ name: "service", value: "EC2" }],
+  };
+  const ctx = { scopeId: "default" };
+
+  test("a well-formed row maps", () => {
+    expect(mapVantageCostRow(SHAPED, ctx)?.dimensionValue).toBe("EC2");
+  });
+
+  test.each([
+    ["a non-tag group with no value", { ...SHAPED, groups: [{ name: "service", value: null }] }],
+    ["a group with an empty value", { ...SHAPED, groups: [{ name: "service", value: "" }] }],
+    ["a group with no name", { ...SHAPED, groups: [{ value: "EC2" }] }],
+    ["groups not an array", { ...SHAPED, groups: "service" }],
+    ["a string amount", { ...SHAPED, amount: "4" }],
+    ["a date that is not YYYY-MM-DD", { ...SHAPED, date: "2026-11-03T00:00:00Z" }],
+    ["a day the month does not have", { ...SHAPED, date: "2026-02-30" }],
+    ["the raw pre-0.27 Vantage row", { accrued_at: "2026-11-03", amount: "4", service: "EC2" }],
+  ])("%s is not a point", (_name, raw) => {
+    expect(mapVantageCostRow(raw, ctx)).toBeNull();
+  });
+
+  test("a tag group with a null value is untagged", () => {
+    const p = mapVantageCostRow({ ...SHAPED, groups: [{ name: "tag:team", value: null }] }, ctx);
+    expect(p?.dimensionKind).toBe("tag");
+    expect(p?.dimensionValue).toBe("__untagged__");
   });
 });

@@ -6,9 +6,10 @@ import type { FileEntry, Violation } from "./_shared.ts";
 
 // D21 (I27) extension: `createShare` — the share-gate chokepoint that runs the owner-HITL approval +
 // sign + persist — may be CALLED only from share-gate.ts (its home) and the single wiring file
-// share-rpc.ts. AND the boot site that builds createShare's `requestApproval` dependency
-// (platform/assemble.ts) MUST supply the owner consent broker (`shareConsent.request`) — not an
-// arbitrary always-true approval thunk. This binds the HITL set-membership (the executor frozen set,
+// share-rpc.ts. AND the share consent wiring (platform/assemble/share-consent-wiring.ts) MUST bind the
+// approval to the origin-aware owner broker (`requestFrom`) and the answer to `respondIf` — not an
+// arbitrary always-true approval thunk, nor an answer any connection may give — and the boot sites
+// (assemble.ts, federation-boot.ts) MUST use that wiring with the `shareConsent` singleton. This binds the HITL set-membership (the executor frozen set,
 // I2) to the actual gating call so they cannot silently drift: the share-gate's requestApproval IS
 // the owner-HITL approval (a broadcast to the local owner), distinct from the executor gate() path.
 // Mirrors D18 (PREFLIGHT_RUNNER_ALLOWED) / D19 (TRIBAL_KB_WRITE_ALLOWED). Test files are exempt.
@@ -17,25 +18,59 @@ const D21_CREATESHARE_ALLOWED = [
   "packages/gateway/src/ipc/share-rpc.ts",
 ];
 const D21_CREATESHARE_RE = /\bcreateShare\b/;
-const D21_CONSENT_WIRING_FILE = "packages/gateway/src/platform/assemble.ts";
-// Require `shareConsent.request` to be wired AS the `requestApproval` dependency (not merely
-// mentioned somewhere) — so an unrelated/dead `shareConsent.request` reference can't satisfy the
-// check while the real approval thunk is an always-true stub.
-const D21_CONSENT_RE = /requestApproval\s*:[\s\S]{0,400}?shareConsent\.request\b/;
+// Each file must wire its part AS the dependency (not merely mention it somewhere), so a dead
+// reference can't satisfy the check while the real approval thunk is an always-true stub.
+const D21_CONSENT_WIRING: ReadonlyMap<string, readonly RegExp[]> = new Map([
+  [
+    "packages/gateway/src/platform/assemble/share-consent-wiring.ts",
+    [
+      /\bsetTargetedSend\s*\(/,
+      /requestApproval\s*:[\s\S]{0,400}?\.requestFrom\s*\(/,
+      /respondApproval\s*:[\s\S]{0,200}?\.respondIf\s*\(/,
+      /\bdenyFrom\s*\(/,
+    ],
+  ],
+  [
+    "packages/gateway/src/platform/assemble.ts",
+    [/\bshareApprovalDeps\s*\(\s*shareConsent\b/, /\bbindShareConsentSend\s*\(\s*shareConsent\b/],
+  ],
+  [
+    "packages/gateway/src/platform/assemble/federation-boot.ts",
+    [/requestApproval\s*:\s*forwardShareApproval\s*\(\s*shareConsent\b/],
+  ],
+]);
+
+// The share broker never broadcasts: its requests go only through the origin-aware targeted send, so a
+// preview never reaches another connection (an outside agent included). Its broadcast methods may not be
+// named outside tests.
+const D21_SHARE_BROADCAST_RE = /\bshareConsent\s*\.\s*(?:setBroadcast|request|requestVerdict)\s*\(/;
 
 export function checkShareConsentBrokerConfinement(files: readonly FileEntry[]): Violation[] {
   const out: Violation[] = [];
   for (const f of files) {
     if (f.relPath.endsWith(".test.ts")) continue;
-    // (B) the boot site must feed the owner broker, not an arbitrary approval thunk.
-    if (f.relPath === D21_CONSENT_WIRING_FILE) {
-      if (!D21_CONSENT_RE.test(stripComments(f.contents))) {
+    const plain = stripComments(f.contents).split("\n");
+    for (let i = 0; i < plain.length; i++) {
+      if (D21_SHARE_BROADCAST_RE.test(plain[i] ?? "")) {
+        out.push({
+          rule: "D21-share-consent-broadcast",
+          file: f.relPath,
+          line: i + 1,
+          snippet: (f.contents.split("\n")[i] ?? "").trim(),
+        });
+      }
+    }
+    // (B) the wiring must feed the origin-aware owner broker, not an arbitrary approval thunk.
+    const required = D21_CONSENT_WIRING.get(f.relPath);
+    if (required !== undefined) {
+      const code = stripComments(f.contents);
+      const missing = required.filter((re) => !re.test(code));
+      if (missing.length > 0) {
         out.push({
           rule: "D21-share-consent-broker",
           file: f.relPath,
           line: 1,
-          snippet:
-            "assemble.ts must supply shareConsent.request as createShare's requestApproval (I27)",
+          snippet: `share consent must be wired through the origin-aware shareConsent broker (I27); missing ${missing.map((re) => re.source).join(", ")}`,
         });
       }
       continue;

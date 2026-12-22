@@ -196,12 +196,19 @@ export const DEFAULT_NIMBUS_USER_TOML: NimbusUserToml = {};
 
 function parseNimbusTomlUserSection(source: string): Partial<NimbusUserToml> {
   const out: Partial<NimbusUserToml> = {};
+  let legacy: string | undefined;
   forEachSectionEntry(source, "[user]", (key, valRaw) => {
     if (key === "me_person_id") {
       const v = parseString(valRaw);
       if (v.length > 0) out.mePersonId = v;
+    } else if (key === "mePersonId") {
+      // The identity refusals once advised this spelling, which was never read; a file that
+      // followed that advice is honoured. `me_person_id` wins when both are present.
+      const v = parseString(valRaw);
+      if (v.length > 0) legacy = v;
     }
   });
+  if (out.mePersonId === undefined && legacy !== undefined) out.mePersonId = legacy;
   return out;
 }
 
