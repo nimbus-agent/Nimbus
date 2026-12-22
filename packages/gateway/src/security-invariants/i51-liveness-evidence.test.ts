@@ -225,7 +225,7 @@ describe("I51 — liveness and baseline evidence is inert", () => {
     };
     only(/\breadRegistryLiveness\b/, [
       "extensions/registry/registry-liveness.ts",
-      "extensions/registry/install-from-registry.ts",
+      "extensions/registry/install-evidence.ts",
       "ipc/registry-rpc.ts",
     ]);
     only(/\breadVersionBaseline\b/, ["extensions/registry/version-evidence.ts"]);
@@ -259,10 +259,10 @@ describe("I51 — liveness and baseline evidence is inert", () => {
     const install = prod.find((f) => f.rel === "extensions/registry/install-from-registry.ts");
     const fetchBody = install?.code.slice(
       install.code.indexOf("export async function fetchVerifiedRegistryPackage("),
-      install.code.indexOf("async function withLivenessEvidence("),
+      install.code.indexOf("export async function installFromRegistry("),
     );
     expect(fetchBody).toBeDefined();
-    expect(fetchBody).not.toContain("readRegistryLiveness");
+    expect(fetchBody).not.toMatch(/\breadRegistryLiveness\b|\bwithLivenessEvidence\(/);
   });
 
   test("source pins: the offline provenance re-check is evidence only (OR-PROV-2), at the install door only", async () => {
@@ -293,13 +293,15 @@ describe("I51 — liveness and baseline evidence is inert", () => {
       "extensions/registry/installed-provenance.ts",
       "ipc/automation-rpc/extension-read.ts",
     ]);
+    // The install door is the one caller of the module that reads and records that evidence.
+    only(/\/install-evidence\.ts["']/, ["extensions/registry/install-from-registry.ts"]);
     only(/\brecordInstalledProvenance\s*\(/, [
       "extensions/registry/installed-provenance.ts",
-      "extensions/registry/install-from-registry.ts",
+      "extensions/registry/install-evidence.ts",
     ]);
     only(/\breadProvenanceRecheck\b/, [
       "extensions/registry/provenance-recheck.ts",
-      "extensions/registry/install-from-registry.ts",
+      "extensions/registry/install-evidence.ts",
     ]);
     only(/registry\.provenance\b/, [
       "egress/registry-egress.ts",
@@ -315,9 +317,11 @@ describe("I51 — liveness and baseline evidence is inert", () => {
     const install = prod.find((f) => f.rel === "extensions/registry/install-from-registry.ts");
     const fetchBody = install?.code.slice(
       install.code.indexOf("export async function fetchVerifiedRegistryPackage("),
-      install.code.indexOf("async function withLivenessEvidence("),
+      install.code.indexOf("export async function installFromRegistry("),
     );
     expect(fetchBody).toBeDefined();
-    expect(fetchBody).not.toMatch(/readProvenanceRecheck|registry\.provenance/);
+    expect(fetchBody).not.toMatch(
+      /readProvenanceRecheck|\bwithProvenanceRecheck\(|registry\.provenance/,
+    );
   });
 });

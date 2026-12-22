@@ -34,9 +34,9 @@ describe("I53 — a first-party connector write reaches the model only through t
     // 28 through a before-state (D1, and the 0.20.0 Calendar delete), the two bound commits (D1c), the Terraform apply
     // and CloudFormation deploy (D2) through a prepare step, the seven deploy-trigger and mobile-release
     // writes (D3b), the Kubernetes restart and scale (D3c), the six 0.28.0 AWS cost updates and deletes and
-    // the 0.29.0 Azure, 0.30.0 GCP, 0.31.0 Vantage and 0.32.0 Kubecost budget updates and deletes through a before-state,
+    // the 0.29.0 Azure, 0.30.0 GCP, 0.31.0 Vantage, 0.32.0 Kubecost and 0.33.0 CloudZero budget updates and deletes through a before-state,
     // and the Kubernetes apply (D3a) through a prepare step; the destroy is bound but never offered.
-    expect(offeredWave4).toHaveLength(56);
+    expect(offeredWave4).toHaveLength(58);
     expect(offeredWave4.filter((r) => r.bound !== undefined).map((r) => r.toolId)).toEqual([
       "github_file_commit",
       "gitlab_commit_create",

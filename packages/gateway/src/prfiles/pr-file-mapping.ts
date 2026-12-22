@@ -67,6 +67,26 @@ function pushPair(out: ChangedFileRow[], oldPath: string, newPath: string): void
 }
 
 /**
+ * One change reported as an old and a new path: a rename of two different paths is two rows, anything
+ * else is one row on whichever side exists, and a change naming neither is dropped.
+ */
+function pushSides(
+  out: ChangedFileRow[],
+  oldPath: string,
+  newPath: string,
+  renamed: boolean,
+  status: () => ChangedFileStatus,
+): void {
+  if (renamed && oldPath !== "" && newPath !== "" && oldPath !== newPath) {
+    pushPair(out, oldPath, newPath);
+    return;
+  }
+  const path = newPath !== "" ? newPath : oldPath;
+  if (path === "") return;
+  out.push({ path, status: status(), counterpartPath: null });
+}
+
+/**
  * GitLab's three booleans, resolved to a status. Extracted from a nested ternary (S3358) — and
  * the extraction is what brings `mapGitlabMrFiles` back under the complexity ceiling.
  */
@@ -108,15 +128,7 @@ export function mapGitlabMrFiles(payload: unknown): ChangedFileRow[] {
     }
     const oldPath = stringField(rec, "old_path") ?? "";
     const newPath = stringField(rec, "new_path") ?? "";
-    if (rec["renamed_file"] === true && oldPath !== "" && newPath !== "" && oldPath !== newPath) {
-      pushPair(out, oldPath, newPath);
-      continue;
-    }
-    const path = newPath !== "" ? newPath : oldPath;
-    if (path === "") {
-      continue;
-    }
-    out.push({ path, status: gitlabStatus(rec), counterpartPath: null });
+    pushSides(out, oldPath, newPath, rec["renamed_file"] === true, () => gitlabStatus(rec));
   }
   return out;
 }
@@ -147,15 +159,7 @@ export function mapBitbucketPrFiles(payload: unknown): ChangedFileRow[] {
     const oldPath = bitbucketSidePath(e["old"]);
     const newPath = bitbucketSidePath(e["new"]);
     const raw = stringField(e, "status") ?? "modified";
-    if (raw === "renamed" && oldPath !== "" && newPath !== "" && oldPath !== newPath) {
-      pushPair(out, oldPath, newPath);
-      continue;
-    }
-    const path = newPath !== "" ? newPath : oldPath;
-    if (path === "") {
-      continue;
-    }
-    out.push({ path, status: bitbucketStatus(raw), counterpartPath: null });
+    pushSides(out, oldPath, newPath, raw === "renamed", () => bitbucketStatus(raw));
   }
   return out;
 }

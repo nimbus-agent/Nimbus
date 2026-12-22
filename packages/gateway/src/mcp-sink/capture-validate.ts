@@ -69,12 +69,17 @@ function asObject(raw: unknown): Record<string, unknown> {
   return raw as Record<string, unknown>;
 }
 
-function stringList(raw: unknown, field: string, maxCount: number, maxLen: number): string[] {
+/** The refusals every list field shares; an absent list is empty. */
+function entries(raw: unknown, field: string, maxCount: number): readonly unknown[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) invalid(`${field} must be an array of strings`);
   if (raw.length > maxCount) invalid(`${field} allows at most ${String(maxCount)} entries`);
+  return raw;
+}
+
+function stringList(raw: unknown, field: string, maxCount: number, maxLen: number): string[] {
   const out: string[] = [];
-  for (const v of raw) {
+  for (const v of entries(raw, field, maxCount)) {
     if (typeof v !== "string") invalid(`${field} entries must be strings`);
     const t = v.trim();
     if (t === "") invalid(`${field} entries must not be empty`);
@@ -90,11 +95,8 @@ function stringList(raw: unknown, field: string, maxCount: number, maxLen: numbe
  * Structural id lists keep `stringList`, which only trims (an id is bounded by an existence check).
  */
 function textList(raw: unknown, field: string, maxCount: number, maxLen: number): string[] {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) invalid(`${field} must be an array of strings`);
-  if (raw.length > maxCount) invalid(`${field} allows at most ${String(maxCount)} entries`);
   const out: string[] = [];
-  for (const v of raw) {
+  for (const v of entries(raw, field, maxCount)) {
     if (typeof v !== "string") invalid(`${field} entries must be strings`);
     const t = v.replace(CONTROL_RE, "").trim();
     if (t === "") continue;
@@ -167,11 +169,8 @@ function prose(raw: unknown, field: string, max: number, required: boolean): str
 
 /** A list of prose entries: count refuses, each entry TRUNCATES (alternatives are prose). */
 function proseList(raw: unknown, field: string, maxCount: number, maxLen: number): string[] {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) invalid(`${field} must be an array of strings`);
-  if (raw.length > maxCount) invalid(`${field} allows at most ${String(maxCount)} entries`);
   const out: string[] = [];
-  for (const v of raw) {
+  for (const v of entries(raw, field, maxCount)) {
     const t = line(v, field, maxLen, true);
     if (t !== null && !out.includes(t)) out.push(t);
   }
