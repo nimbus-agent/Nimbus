@@ -367,13 +367,19 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // CWD-relative read passes from the repo root and throws ENOENT under CI's sharded runner,
     // which is how a guard ends up dead in the only place it has to work.
     const libDir = resolve(REPO_ROOT, "packages/gateway/src/agents/_lib");
-    const entries = await readdir(libDir);
+    // Recursive: `_lib/` has subfolders, and a re-export from one of them hides just as well.
+    const entries = await readdir(libDir, { recursive: true });
+    const agentsDir = resolve(libDir, "..");
     const offenders: string[] = [];
     for (const f of entries) {
       if (!f.endsWith(".ts") || f.endsWith(".test.ts")) continue;
       const src = await readFile(resolve(libDir, f), "utf8");
       // Any re-export whose specifier climbs out of _lib and back into agents/ itself.
-      if (/export\s[^;]*from\s+["'`]\.\.\/[A-Za-z][\w-]*\.ts["'`]/.test(src)) offenders.push(f);
+      for (const m of src.matchAll(/export\s[^;]*?from\s+["'`](\.[^"'`]*)["'`]/g)) {
+        const target = resolve(libDir, f, "..", m[1] ?? "");
+        const inAgents = !relative(agentsDir, target).startsWith("..");
+        if (inAgents && relative(libDir, target).startsWith("..")) offenders.push(f);
+      }
     }
     expect(offenders).toEqual([]);
     // Guard the guard: if the directory scan finds nothing, the assertion above is vacuous.
