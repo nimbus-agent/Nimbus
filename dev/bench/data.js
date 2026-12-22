@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797941077147,
+  "lastUpdate": 1797941767265,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "535dc80202a8b3705477fd61cf06c9e276f59404",
-          "message": "feat(gateway): a typed preview in the approval prompt for connector writes (#1884)\n\nThis is Phase 9.7 Wave 1, A2: a typed preview in the consent prompt for\nconnector writes. When a connector write has a preview template, the\nowner is no longer shown a `Details: {json}` line. Instead they see the\nservice, the target, a one-line summary and every input field. The\npreview is built from the same normalised input that is dispatched\n(`extractToolInput`), and the CLI and the desktop show the same thing.\nThis PR adds the first templates, for the 18 `write`-transport rows:\nwarehouse, BI, GitOps and ML.\n\n## What the owner sees\n\n- **The service, target, summary and labelled fields.** An unset\noptional field shows the connector's real default. Two examples: if\nSnowflake `value` is omitted, the tag is removed. If MLflow promote\n`archiveExisting` is omitted, it defaults to `true`.\n- **`Other fields`**, which lists every input key the template does not\nname. The preview never shows less than will be sent, and nothing is\ntruncated: the desktop folds a value over 2,000 characters behind \"Show\nfull\".\n- **Visible escapes for unsafe characters.** These characters are\nreplaced with a visible `\\u{XXXX}` escape, so the owner sees exactly\nwhat will be sent:\n  - ESC and the other C0 controls;\n  - DEL and the C1 controls;\n  - U+2028 and U+2029;\n  - bidi controls;\n  - zero-width and format characters;\n  - the tag block.\n\nIn the CLI, a newline or tab is shown as `\\n` or `\\t`, so a value cannot\nforge a prompt line. String values are shown JSON-quoted, so a value\ncannot pass itself off as the unset text.\n- **No redaction except template `secret` fields.** This follows I42's\nreasoning: a key-name regex would let an injected input hide content\nunder a key like `issueKey`. A template cannot put a `secret` field into\nits target or summary; `withPreview` throws if it tries.\n\n## The display-only boundary\n\n- **Unchanged:** HITL is still decided by `action.type` alone (I3).\nAudit rows stay redacted (`redactAuditPayload`). Egress, delegation and\ndispatch are untouched.\n- **Byte-for-byte prompts:** a write with no template keeps today's\nprompt exactly, and the tests compare it against hard-coded strings.\n- **No preview for a different write:** if `mcpToolId` names a row whose\naction type is not `action.type`, there is no typed preview.\n- **A payload cannot pose as a preview.** Any other display record whose\ntop-level `kind` is `\"connector-write\"`, for example a verbatim user-MCP\npayload, is wrapped under `payload`. The desktop also shows the typed\nview only when `details.actionType` equals the action.\n\n## A stated exception (review finding)\n\nThe executor's consent request is unicast to the asking client\n(`ipc/consent.ts`). The ChatOps local-fallback path is different. It\nbroadcasts the prompt text to the owner's local IPC sessions\n(`federation.approvalRequest`), so on that path a templated write's\npreview reaches every local session.\n\nThis is accepted and documented, for three reasons:\n- the sessions belong to the same user, on a user-only socket, and LAN\nclients do not receive it;\n- that prompt already carried argument values before this PR;\n- a ChatOps write's input arrived from the chat channel.\n\n`chatops-boot.test.ts` pins that the fallback receives the executor's\nprompt verbatim.\n\n## Rulings\n\n- P1: `destination` names the service only. The credential kind arrives\nwith the model door (A5).\n- P2: markdown fields render as plain text in both clients.\n- P3: there is no `diff` kind yet.\n- P4: templates live on the row (`withPreview`).\n- P5: the first templates are on the 18 write rows only. A tripwire test\nfails if a proposable row gets a template, because the MCP sink replaces\nthe executor's prompt.\n- P6: `extractToolInput` moves to `engine/tool-input.ts`, and\n`connectors/registry.ts` re-exports it.\n- P7: the `whenUnset` defaults come from the upstream handlers.\n- P8: a key named by the template is never repeated under `Other\nfields`.\n- P9: the desktop heading is fixed text.\n- During the build, the sanitiser was changed to escape characters\nrather than delete them, and its set was widened to the zero-width,\nformat and tag characters.\n\n## Tests\n\n- `connector-writes/preview.test.ts` covers:\n  - interpolation, `(not set)` and `whenUnset`;\n  - Other fields, routing keys and sensitive-looking keys;\n  - secret masking and the placeholder refusal;\n  - line forging through the target, the summary and keys;\n  - escapes and no truncation;\n  - prototype keys;\n  - a mismatched or namespaced `mcpToolId`;\n  - non-object input, and a real row.\n- `rows.test.ts` checks that every write row has a template, plus the\nproposable-row tripwire.\n- `manifest.sync.test.ts` checks every template key against the tool's\nregistering call, with a negative control.\n- `engine/executor-connector-write-preview.test.ts` covers:\n  - the prompt and the details;\n  - that the audit row stays redacted;\n- that an untemplated write and a mismatched id each give today's prompt\nbyte for byte;\n  - that a denial dispatches nothing;\n  - that a payload cannot pose as a preview.\n- `engine/tool-input.test.ts` and the `chatops-boot.test.ts` fallback\npin.\n- Desktop: `ConnectorWritePreview.test.tsx` and\n`HitlPopupPage.test.tsx`. They cover:\n  - text-only rendering, where an `<img>` stays text;\n  - markdown shown as plain text;\n  - malformed details;\n  - the two-part gate;\n  - collapse by code point;\n  - the empty key;\n  - the fixed heading.\n\nLocal results:\n- `bun run preflight:fast` and `bun run typecheck:tests` pass.\n- The scoped gateway suites give 10,647 pass and 0 fail before the final\nfix round. After it, connectors, engine and ChatOps give 5,265 pass.\n- The desktop HITL suite gives 87 of 87.\n- `bun test packages/cli --parallel` shows only the 11 TUI Yoga failures\nthat were already there.\n\nDocs updated: `CLAUDE.md` and `GEMINI.md` (S4 is active; the owner's S4\nexit condition), `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`, `docs/SECURITY-INVARIANTS.md` and `docs/CHANGELOG.md`.\n`docs/cli-reference.md` needs no change, because there is no new command\nor flag.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Approval prompts for supported connector writes now show a structured\npreview of the target, summary, and relevant inputs instead of raw JSON.\nSensitive values are masked, and long values can be expanded.\n* Writes without a preview template retain their existing prompt\ndetails.\n\n* **Documentation**\n* Updated project status and roadmap to reflect the active delivery\nphase and shipped preview support.\n  * Documented preview behavior and related security safeguards.\n\n* **Tests**\n* Added coverage for preview rendering, input handling, masking, and\nconsent behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T20:51:36Z",
-          "tree_id": "52eba39d994a2b08cc791fce5f4cb4bdb86f187a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/535dc80202a8b3705477fd61cf06c9e276f59404"
-        },
-        "date": 1793826405895,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 306.0508058500021,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 308.13209079999285,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.24363399999856,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3f26d1ed88b4a8e1de2f73834bd283a83dc659dc",
+          "message": "test: split the long test files by topic and share their setup (#2499)\n\nSplits the 351 longest test files by topic, so 351 entries leave the file-size baseline (506 to 155). No test was added, removed or changed in what it asserts.\n\n**Layout.** `x.test.ts` keeps its first topic, each further topic becomes `x.<topic>.test.ts` beside it, and what the parts share moves to `testing/x.test-helpers.ts` (712 new test files, 312 helpers). Shared per-test state sits in one `setup<X>Tests()` function that registers the hooks. The convention is written down in `docs/testing.md` and the `nimbus-testing` skill.\n\n**How it was done and checked.** The moves were made by an AST script, not by hand.\n- A separate script compared every statement before and after: about 14,600 moved verbatim, no test copied.\n- For each of the 351 files, the parts register and pass exactly the tests the original did (JUnit name lists compared), except that the two Linux-only files show extra \"skipped\" entries on Windows.\n- Whole suite on Windows: 56,962 pass. The failures left are 10 installer tests that fail because the desktop app is installed on this machine, and 3 `user-mcp.e2e` AD5b tests that fail the same way on untouched `main` here.\n- All 39 fast gates pass, and gitleaks finds nothing in the new commits.\n\n- This PR's CI against a run from the same base, test by test: on macOS and Windows (JUnit reports) no test is missing and none is newly skipped, and on Linux (job logs) the counts match, 60,929 passes before and 60,936 after.\n\n**What the first CI run found.** Some split files had lost setup that another test in the old file did for them: the sandbox helper path on Windows, a note file, a module mock. That setup now sits in the shared helper or in the test itself, so each file runs alone.\n\n**Changes that are not moves**\n- New boundary rule `production-no-import-test-support`: shipped code cannot import a `testing/` folder, a `*test-helpers.ts` or a `*-test-server.ts` file.\n- With that rule in place, the scans that skip `*.test.ts` also skip `*.test-helpers.ts`: the import.meta rule, the mutation run, Biome's test overrides, Sonar's `sonar.test.inclusions`, and the seven source scans inside the invariant and unit tests.\n- CI steps and package scripts that named one split file now name its prefix (`linux-forwarder-network.`), so every part still runs.\n- The invariant-test naming check accepts `iNN-<slug>.<topic>.test.ts`.\n- Docs and comments that quote a test title name the file it lives in now.\n\nFor review: this is far above CodeRabbit's 150-file limit, so it will be skipped there. The files worth reading are the ones listed under \"Changes that are not moves\"; the rest is covered by the comparison above.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-22T14:04:05+02:00",
+          "tree_id": "81cb547cd76534357225eaf9604bf9b475b34d6e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3f26d1ed88b4a8e1de2f73834bd283a83dc659dc"
+        },
+        "date": 1797941760062,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 284.5799908499961,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 283.00239495000096,
             "unit": "ms"
           }
         ]
