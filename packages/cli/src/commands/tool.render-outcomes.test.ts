@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type OutcomeSink,
@@ -196,9 +196,12 @@ describe("renderToolOutcome — the drafting refusal is surfaced honestly", () =
     // Anchored to this test file's own directory, not the process cwd: the coverage-floor build
     // (scripts/coverage-floor/build-lcov.sh) `cd`s into each package before running its tests, so
     // a repo-root-relative path resolves wrong there even though it looks fine from repo root.
-    expect(readFileSync(join(import.meta.dir, "tool.ts"), "utf8")).not.toContain(
-      "DRAFT_NOT_IMPLEMENTED",
-    );
+    const parts = readdirSync(join(import.meta.dir, "tool")).map((f) => join("tool", f));
+    for (const file of ["tool.ts", ...parts]) {
+      expect(readFileSync(join(import.meta.dir, file), "utf8")).not.toContain(
+        "DRAFT_NOT_IMPLEMENTED",
+      );
+    }
   });
 });
 

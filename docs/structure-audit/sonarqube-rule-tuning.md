@@ -297,7 +297,7 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/connectors/athena-sync.ts` `sync` | `typescript:S9382` | one `aws` CLI child process at a time - each walk paginates on the previous page's NextToken, and Promise.all would spawn up to MAX_DATABASES_PER_CATALOG walks at once |
 | `gateway/src/connectors/bigquery-sync.ts` `upsertTablesPage` | `typescript:S9382` | entries share `state` - the MAX_TABLES_PER_DATASET count (with its break) and the MAX_TABLE_DETAIL describe budget are spent in table order |
 | `gateway/src/connectors/bigquery-sync.ts` `sync` | `typescript:S9382` | one dataset at a time - each walk paginates on the previous page token and spends up to MAX_TABLE_DETAIL describes; Promise.all would start up to MAX_DATASETS walks against the shared BigQuery rate limiter |
-| `gateway/src/connectors/bitbucket-sync.ts` `resumeActiveRepoPagination` | `typescript:S9382` | paginated - each request needs the previous page's `next` URL |
+| `gateway/src/connectors/bitbucket-sync/phases.ts` `readPullRequestPages` | `typescript:S9382` | paginated - each request needs the previous page's `next` URL |
 | `gateway/src/connectors/blame-index-sync.ts` `blameRootFull` | `typescript:S9382` | one `git blame` subprocess at a time by design (see MAX_BLAME_FILES) - Promise.all would spawn up to MAX_BLAME_FILES at once |
 | `gateway/src/connectors/blame-index-sync.ts` `blameRootIncremental` | `typescript:S9382` | one `git blame` subprocess at a time by design (see MAX_BLAME_FILES), and each change's prune/re-blame lands in `git diff` order |
 | `gateway/src/connectors/blame-index-sync.ts` `sync` | `typescript:S9382` | one git subprocess at a time across ALL roots (see MAX_BLAME_FILES) - concurrent roots would multiply the spawns |
@@ -314,12 +314,12 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/connectors/firebase-sync.ts` `sync` | `typescript:S9382` | one app at a time through the shared Firebase rate limiter - `app_ids` is an uncapped owner-supplied list, so Promise.all would be an unbounded burst |
 | `gateway/src/connectors/flagsmith-sync.ts` `sync` | `typescript:S9382` | one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped |
 | `gateway/src/connectors/github-actions-sync.ts` `sync` | `typescript:S9382` | one repo at a time through the shared GitHub rate limiter - the list is every indexed repo (uncapped), and a rate-limit 403's penalty from one response must throttle the next request |
-| `gateway/src/connectors/github-sync.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - a 401 or a rate limit (both throw below) must stop the pass before the next request is sent |
-| `gateway/src/connectors/github-sync.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - this response's 401/rate-limit check decides whether the next request is sent at all |
-| `gateway/src/connectors/github-sync.ts` `enrichPrDetail` | `typescript:S9382` | reads this iteration's own response body, inside the deliberately sequential pass above |
+| `gateway/src/connectors/github-sync/pr-enrich.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - a 401 or a rate limit (both throw below) must stop the pass before the next request is sent |
+| `gateway/src/connectors/github-sync/pr-enrich.ts` `enrichPrDetail` | `typescript:S9382` | fail-fast by design - this response's 401/rate-limit check decides whether the next request is sent at all |
+| `gateway/src/connectors/github-sync/pr-enrich.ts` `enrichPrDetail` | `typescript:S9382` | reads this iteration's own response body, inside the deliberately sequential pass above |
 | `gateway/src/connectors/google-meet-sync.ts` `sync` | `typescript:S9382` | fail-fast by design - a dead token (UnauthenticatedError, rethrown) must stop the page before the next of up to PAGE_SIZE roster requests is sent |
 | `gateway/src/connectors/great-expectations-sync.ts` `sync` | `typescript:S9382` | one artefact in memory at a time - readFile loads each file whole before the MAX_FILE_BYTES check, and Promise.all would hold up to MAX_FILES of them |
-| `gateway/src/connectors/jenkins-sync.ts` `runJenkinsSyncAfterAuth` | `typescript:S9382` | bounded concurrency by design - each chunk's jobs run concurrently and chunks run one after another, so the Jenkins server never sees more than CHUNK_SIZE requests at once |
+| `gateway/src/connectors/jenkins-sync/job-builds.ts` `runJenkinsSyncAfterAuth` | `typescript:S9382` | bounded concurrency by design - each chunk's jobs run concurrently and chunks run one after another, so the Jenkins server never sees more than CHUNK_SIZE requests at once |
 | `gateway/src/connectors/launchdarkly-sync.ts` `sync` | `typescript:S9382` | one project at a time through the shared LaunchDarkly rate limiter - each project paginates its flags (until a short page) and the project list is uncapped |
 | `gateway/src/connectors/lazy-mesh/connector-spawns.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a throwing Vault read aborts the bundle before any later service's token refresh starts |
 | `gateway/src/connectors/lazy-mesh/connector-spawns.ts` `ensureGoogleDriveMcp` | `typescript:S9382` | a failed refresh records this service's warning and health transition (history row + connector.healthChanged) in bundle order, not completion order |
@@ -447,7 +447,7 @@ concurrency cap of its own. Then delete the marker and its row together.
 | Site | Rule | Why it stays sequential |
 |---|---|---|
 | `cli/src/commands/connector-detect.ts` `runConnectorDetect` | `typescript:S9382` | each finding prompts the owner (the pick, then the gateway's HITL consent) — prompts on one terminal must not interleave |
-| `cli/src/commands/init.ts` `awaitGatewayState` | `typescript:S9382` | bounded poll — each sleep paces the next state read, and the loop ends on the first read that finds the state |
+| `cli/src/commands/init/real-deps.ts` `awaitGatewayState` | `typescript:S9382` | bounded poll — each sleep paces the next state read, and the loop ends on the first read that finds the state |
 | `cli/src/commands/repl-core.ts` `runRepl` | `typescript:S9382` | interactive REPL — the next line is read only after this turn's reply has printed |
 | `cli/src/commands/start.ts` `waitForGatewayReady` | `typescript:S9382` | readiness poll — each probe must wait out the interval after the previous one, and the early returns end it |
 | `cli/src/lib/run-tour.ts` `runTour` | `typescript:S9382` | steps print to stdout in order, and each one's process.exitCode save/restore needs it finished before the next starts |

@@ -385,7 +385,7 @@ Behaviour:
 
 ### Worked Example E — Release notes from indexed PRs (last 7 days, merged only)
 
-`nimbus query` does not have a `--merged` flag — filter on `.metadata.merged == true` in `jq` instead (the field is set by `extractPrMetadataForIndex` in [`packages/gateway/src/connectors/github-sync.ts`](../../packages/gateway/src/connectors/github-sync.ts)). The script below writes a date-sorted `RELEASE_NOTES.md` grouped by repository.
+`nimbus query` does not have a `--merged` flag — filter on `.metadata.merged == true` in `jq` instead (the field is set by `extractPrMetadataForIndex` in [`packages/gateway/src/connectors/github-sync/pr-row.ts`](../../packages/gateway/src/connectors/github-sync/pr-row.ts)). The script below writes a date-sorted `RELEASE_NOTES.md` grouped by repository.
 
 ```bash
 #!/usr/bin/env bash

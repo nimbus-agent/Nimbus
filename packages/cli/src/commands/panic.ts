@@ -4,10 +4,10 @@ import { resolve } from "node:path";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
-import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { readLine } from "../lib/read-line.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { awaitGatewayState } from "./init.ts";
+import { ownerCommandIo } from "./owner-command-io.ts";
 import { projectPlan, projectRun, renderPlan, renderRun } from "./panic-render.ts";
 import { runStart } from "./start.ts";
 
@@ -226,20 +226,11 @@ async function startGatewayForPanic(): Promise<boolean> {
 }
 
 function realIo(): PanicIo {
-  const paths = getCliPlatformPaths();
   return {
-    isTty: process.stdin.isTTY === true && process.stdout.isTTY === true,
+    ...ownerCommandIo(),
     ask: (q, toStderr) => readLine(q, undefined, toStderr ? process.stderr : process.stdout),
-    out: (s) => process.stdout.write(s),
-    err: (s) => process.stderr.write(s),
-    setExitCode: (code) => {
-      process.exitCode = code;
-    },
-    readState: () => readGatewayState(paths),
-    makeClient: (socketPath) => new ProvingIpcClient(socketPath),
     startGateway: startGatewayForPanic,
     files: REAL_PANIC_FILES,
-    demo: paths.demo === true,
   };
 }
 

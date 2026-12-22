@@ -1,10 +1,9 @@
-import { afterEach, beforeEach } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { MaintainBuild } from "../registry-maintain.ts";
 import { runRegistryMaintain } from "../registry-maintain.ts";
+import { setupMaintainSandbox } from "./maintain-sandbox.test-helpers.ts";
 
 export const SHA = "0123456789abcdef0123456789abcdef01234567";
 export const DEV: MaintainBuild = { releaseCommit: undefined, version: "9.9.9" };
@@ -45,35 +44,17 @@ export function checkoutStep(doc: Record<string, unknown>, name: string): Step {
 
 /** One test file's own state and hooks. Call it once, at the top of the file. */
 export function setupRegistryMaintainGithubTests() {
-  let tmp: string;
-
-  let out: string[];
-
-  let err: string[];
-
-  const io = {
-    stdout: (s: string) => void out.push(s),
-    stderr: (s: string) => void err.push(s),
-  };
-
-  beforeEach(() => {
-    tmp = mkdtempSync(join(tmpdir(), "nimbus-registry-init-github-"));
-    out = [];
-    err = [];
-  });
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
+  const box = setupMaintainSandbox("nimbus-registry-init-github-");
+  const { io } = box;
 
   async function initGithub(
     extra: string[] = ["--action-ref", SHA],
     build: MaintainBuild = DEV,
   ): Promise<{ dir: string; key: string; liveness: string; site: string; code: number }> {
-    const dir = join(tmp, "reg");
-    const key = join(tmp, "reg-key");
+    const dir = join(box.tmp, "reg");
+    const key = join(box.tmp, "reg-key");
     // Never the default under the real home directory.
-    const liveness = join(tmp, "reg-liveness-key");
+    const liveness = join(box.tmp, "reg-liveness-key");
     const own = extra.includes("--liveness-key") ? [] : ["--liveness-key", liveness];
     const code = await runRegistryMaintain(
       ["init", dir, "--key", key, "--github", ...own, ...extra],
@@ -85,13 +66,13 @@ export function setupRegistryMaintainGithubTests() {
 
   return {
     get tmp() {
-      return tmp;
+      return box.tmp;
     },
     get out() {
-      return out;
+      return box.out;
     },
     get err() {
-      return err;
+      return box.err;
     },
     io,
     initGithub,

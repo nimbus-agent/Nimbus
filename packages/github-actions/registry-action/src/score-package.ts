@@ -15,15 +15,7 @@
  * `scores.json` is `{}` when nothing was recorded, written through a temp sibling and a rename.
  */
 import { createHash } from "node:crypto";
-import {
-  closeSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir as osTmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -32,6 +24,7 @@ import {
   isStarterPack,
   MAX_PACKAGE_BYTES,
   parseExtensionManifestForRegistry,
+  readAtMost,
 } from "../../../registry-format/src/index.ts";
 import { type ActionIo, GHA_IO } from "./report.ts";
 import {
@@ -79,25 +72,6 @@ function notATgz(path: string, why: string): Error {
   return new Error(
     `input "package" must be a .tgz file: ${JSON.stringify(path)} ${why}. Pack a directory once with \`nimbus extension pack <dir> --out <file>\` and give that file to this mode and to \`maintain add\`: two runtimes gzip a directory differently, so it would never hash alike on both sides`,
   );
-}
-
-/** At most `max` bytes of `path`, read through one descriptor in chunks. */
-function readAtMost(path: string, max: number): Uint8Array {
-  const fd = openSync(path, "r");
-  try {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    while (total < max) {
-      const chunk = Buffer.alloc(Math.min(64 * 1024, max - total));
-      const got = readSync(fd, chunk, 0, chunk.length, null);
-      if (got === 0) break;
-      chunks.push(chunk.subarray(0, got));
-      total += got;
-    }
-    return new Uint8Array(Buffer.concat(chunks, total));
-  } finally {
-    closeSync(fd);
-  }
 }
 
 /** Why `bytes` cannot be a package (too large, not gzip), or `undefined` when they can. */

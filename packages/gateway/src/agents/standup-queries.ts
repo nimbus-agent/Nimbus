@@ -157,7 +157,7 @@ function selectByModifiedAt(
  *
  * **This lane is `last_touch` and its heading says so** — the brief renders it as "Pull requests
  * active", never "opened". A `pr` row carries no creation timestamp at all:
- * `github-sync.ts`'s `extractPrMetadataForIndex` writes `number`, `repo`, `state`, `draft`,
+ * `extractPrMetadataForIndex` (`github-sync/pr-row.ts`) writes `number`, `repo`, `state`, `draft`,
  * `merged`, `user`, `labels`, `mergeable`, `additions`, `deletions`, `changed_files`, `commits`
  * and the two merge fields — there is no `created_at`, so "pull requests I OPENED in the last 24
  * hours" is not a question this index can answer. `modified_at` is GitHub's `updated_at`, so what

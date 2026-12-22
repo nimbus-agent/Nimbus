@@ -109,7 +109,7 @@ and suppresses both columns. If you refactor this, keep the empty string.
 **2. An unknown depth resolves to `full`, in exactly one direction.** `applyDepth` suppresses only
 on the two depths that actually mean "hold text back"; anything else — including an
 undefined depth — passes through. This matches `sync/scheduler/status-view.ts` `connectorDepth()`,
-`connectors/health.ts`'s `sync_state` insert, and the V49 backfill. Routing an unknown depth into
+`connectors/health/rows.ts`'s `sync_state` insert, and the V49 backfill. Routing an unknown depth into
 the `summary` arm instead would clamp to 512 — the opposite of every other resolver.
 
 ### Why V49 resets `summary` → `full`

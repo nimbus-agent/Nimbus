@@ -140,12 +140,12 @@ describe("nimbus help names every command you can run (F19)", () => {
     }
   });
 
-  it("names every `nimbus tool` subcommand, in both the help block and tool.ts's own usage", async () => {
+  it("names every `nimbus tool` subcommand, in both the help block and the parser's own usage", async () => {
     // DERIVED from `ParsedToolArgs`, not listed by hand: a hand-written list agrees with itself
     // while omitting the subcommand someone just added, which is how `help.ts` came to describe a
     // browser driver as unshipped and to omit `run` across two PRs. A new `sub` literal fails here
     // until both surfaces name it.
-    const src = await Bun.file(join(import.meta.dir, "tool.ts")).text();
+    const src = await Bun.file(join(import.meta.dir, "tool", "args.ts")).text();
     const subs = [...src.matchAll(/readonly sub: "([a-z-]+)"/g)].map((m) =>
       (m[1] as string).replace("-", " "),
     );

@@ -171,7 +171,7 @@ export function clearConnectorSyncCursor(db: Database, serviceId: string): void 
  * callers (only its own definition and tests reference it); the scheduler
  * records a sync through `sync/scheduler-store.ts`, and the row that
  * materialises `depth` for a never-configured connector is created by
- * `connectors/health.ts` `upsertHealthRow()`. The explicit `depth 'full'`
+ * `connectors/health/rows.ts` `upsertHealthRow()`. The explicit `depth 'full'`
  * below is kept consistent with those sites so a future caller does not
  * reintroduce V21's stale `DEFAULT 'summary'`.
  */
