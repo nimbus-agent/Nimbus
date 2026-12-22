@@ -25,19 +25,19 @@ import { databricksHost } from "./_lib/databricks-host.ts";
 import {
   type DatabricksCall,
   type DatabricksDeps,
-  type DatabricksFail,
   runDatabricksStatement,
 } from "./_lib/databricks-sql.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
 import {
+  backedOffStatement,
   type FailedScans,
   failedScanMember,
   failedScansOf,
+  failedStatementGap,
   scansOfAccount,
-  unreadableRowsGap,
+  storeScannedMonth,
 } from "./cost-scan.ts";
-import { idleCostSync, replaceCostMonth, unreadCostSync } from "./cost-sync-state.ts";
-import { nextScanDay, scanDue } from "./gcp-billing-rescan.ts";
+import { idleCostSync, unreadCostSync } from "./cost-sync-state.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { snowflakeUsageEndDay } from "./snowflake-usage-sync.ts";
 
@@ -166,33 +166,18 @@ type MonthDeps = {
   readonly failedScan: FailedScans;
 };
 
-/** A failure after Databricks accepted the statement: always a gap naming the next attempt. */
-function failedScanGap(r: DatabricksFail, month: string, today: string): CostMonthOutcome {
-  const next = nextScanDay(today, month, today);
-  const why =
-    r.kind === "retry"
-      ? `a Databricks request failed after the ${month} statement started`
-      : r.reason;
-  return {
-    kind: "month_gap",
-    reason: `${why}; the next statement (which uses warehouse time) runs on ${next}`,
-  };
-}
+const WORDS = { vendor: "Databricks", spends: "warehouse time" };
 
 async function syncMonth(m: MonthDeps, host: string, month: string): Promise<CostMonthOutcome> {
   const failed = scansOfAccount(m.failedScan, host);
   const failedDay = own(failed, month);
-  if (!scanDue(failedDay, month, m.today)) {
-    return {
-      kind: "month_gap",
-      reason: `the ${month} usage statement failed on ${failedDay as string}; the next one runs on ${nextScanDay(failedDay as string, month, m.today)}`,
-    };
-  }
+  const waiting = backedOffStatement(failedDay, month, m.today);
+  if (waiting !== null) return waiting;
   const end = snowflakeUsageEndDay(month, m.nowMs);
   if (end <= `${month}-01`) return { kind: "ok", lines: 0, bytes: 0 };
-  const scanned = (r: DatabricksFail): CostMonthOutcome => {
+  const scanned = (r: Parameters<typeof failedStatementGap>[1]): CostMonthOutcome => {
     failed[month] = m.today;
-    return failedScanGap(r, month, m.today);
+    return failedStatementGap(WORDS, r, month, m.today);
   };
   const q = await runDatabricksStatement(m.ctx, m.deps, CALL, {
     origin: m.origin,
@@ -208,15 +193,15 @@ async function syncMonth(m: MonthDeps, host: string, month: string): Promise<Cos
   });
   if (q.kind !== "ok") return q.scanned === true ? scanned(q) : q;
   const mapped = databricksUsageLines(q.rows as DbxUsageRow[], host, month);
-  if (mapped.skipped > 0) {
-    return scanned(unreadableRowsGap(mapped.skipped, month, "usage result"));
-  }
-  const target = { provider: DATABRICKS_USAGE_PROVIDER, billingAccountId: host, month };
-  const w = { serviceId: DATABRICKS_USAGE_SERVICE_ID, logged: "name" as const };
-  const refused = replaceCostMonth(m.ctx, w, target, mapped.lines);
-  if (refused !== null) return refused;
-  delete failed[month];
-  return { kind: "ok", lines: mapped.lines.length, bytes: 0 };
+  return storeScannedMonth(
+    m.ctx,
+    { serviceId: DATABRICKS_USAGE_SERVICE_ID, logged: "name" },
+    { provider: DATABRICKS_USAGE_PROVIDER, billingAccountId: host, month },
+    mapped,
+    "usage result",
+    failed,
+    scanned,
+  );
 }
 
 export function createDatabricksUsageSyncable(options: DatabricksUsageSyncableOptions): Syncable {

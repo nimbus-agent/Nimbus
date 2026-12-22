@@ -31,9 +31,9 @@ import {
   failedScanMember,
   failedScansOf,
   scansOfAccount,
-  unreadableRowsGap,
+  storeScannedMonth,
 } from "./cost-scan.ts";
-import { idleCostSync, keepAccounts, replaceCostMonth, unreadCostSync } from "./cost-sync-state.ts";
+import { idleCostSync, keepAccounts, unreadCostSync } from "./cost-sync-state.ts";
 import { failedScanOutcome, nextScanDay, scanDue } from "./gcp-billing-rescan.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -152,15 +152,9 @@ async function syncMonth(m: MonthDeps, project: string, month: string): Promise<
   if (q.kind !== "ok") return q.scanned === true ? scanned(q) : q;
   // Every BQ_JOBS_COLUMNS member was checked present and read as a string or null.
   const mapped = bigqueryJobsLines(q.rows as BqJobsRow[], project, month);
-  if (mapped.skipped > 0) {
-    return scanned(unreadableRowsGap(mapped.skipped, month, "jobs result"));
-  }
   const target = { provider: BIGQUERY_JOBS_PROVIDER, billingAccountId: project, month };
   const w = { serviceId: BIGQUERY_JOBS_SERVICE_ID, logged: "message" as const };
-  const refused = replaceCostMonth(m.ctx, w, target, mapped.lines);
-  if (refused !== null) return refused;
-  delete failed[month];
-  return { kind: "ok", lines: mapped.lines.length, bytes: 0 };
+  return storeScannedMonth(m.ctx, w, target, mapped, "jobs result", failed, scanned);
 }
 
 export function createBigqueryJobsSyncable(options: BigqueryJobsSyncableOptions): Syncable {

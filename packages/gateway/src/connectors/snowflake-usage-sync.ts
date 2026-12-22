@@ -29,18 +29,18 @@ import {
   runSnowflakeStatement,
   type SnowflakeCall,
   type SnowflakeDeps,
-  type SnowflakeFail,
 } from "./_lib/snowflake-sql.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
 import {
+  backedOffStatement,
   type FailedScans,
   failedScanMember,
   failedScansOf,
+  failedStatementGap,
   scansOfAccount,
-  unreadableRowsGap,
+  storeScannedMonth,
 } from "./cost-scan.ts";
-import { idleCostSync, keepAccounts, replaceCostMonth, unreadCostSync } from "./cost-sync-state.ts";
-import { nextScanDay, scanDue } from "./gcp-billing-rescan.ts";
+import { idleCostSync, keepAccounts, unreadCostSync } from "./cost-sync-state.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export const SNOWFLAKE_USAGE_SERVICE_ID = SNOWFLAKE_USAGE_SOURCE;
@@ -157,36 +157,21 @@ type MonthDeps = {
   readonly failedScan: FailedScans;
 };
 
-/** A failure after Snowflake accepted the statement: always a gap naming the next (credit-using) attempt. */
-function failedScanGap(r: SnowflakeFail, month: string, today: string): CostMonthOutcome {
-  const next = nextScanDay(today, month, today);
-  const why =
-    r.kind === "retry"
-      ? `a Snowflake request failed after the ${month} statement started`
-      : r.reason;
-  return {
-    kind: "month_gap",
-    reason: `${why}; the next statement (which uses warehouse credits) runs on ${next}`,
-  };
-}
+const WORDS = { vendor: "Snowflake", spends: "warehouse credits" };
 
 /** One account's month: the statement, the mapped lines, the write; a failed scan is recorded for the back-off. */
 async function syncMonth(m: MonthDeps, account: string, month: string): Promise<CostMonthOutcome> {
   const failed = scansOfAccount(m.failedScan, account);
   const failedDay = own(failed, month);
-  if (!scanDue(failedDay, month, m.today)) {
-    return {
-      kind: "month_gap",
-      reason: `the ${month} usage statement failed on ${failedDay as string}; the next one runs on ${nextScanDay(failedDay as string, month, m.today)}`,
-    };
-  }
+  const waiting = backedOffStatement(failedDay, month, m.today);
+  if (waiting !== null) return waiting;
   const end = snowflakeUsageEndDay(month, m.nowMs);
   if (end <= `${month}-01`) return { kind: "ok", lines: 0, bytes: 0 };
   const from = `${month}-01T00:00:00Z`;
   const to = `${end}T00:00:00Z`;
-  const scanned = (r: SnowflakeFail): CostMonthOutcome => {
+  const scanned = (r: Parameters<typeof failedStatementGap>[1]): CostMonthOutcome => {
     failed[month] = m.today;
-    return failedScanGap(r, month, m.today);
+    return failedStatementGap(WORDS, r, month, m.today);
   };
   const q = await runSnowflakeStatement(m.ctx, m.deps, CALL, {
     host: m.host,
@@ -200,15 +185,15 @@ async function syncMonth(m: MonthDeps, account: string, month: string): Promise<
   });
   if (q.kind !== "ok") return q.scanned === true ? scanned(q) : q;
   const mapped = snowflakeUsageLines(q.rows as SfUsageRow[], account, month);
-  if (mapped.skipped > 0) {
-    return scanned(unreadableRowsGap(mapped.skipped, month, "usage result"));
-  }
-  const target = { provider: SNOWFLAKE_USAGE_PROVIDER, billingAccountId: account, month };
-  const w = { serviceId: SNOWFLAKE_USAGE_SERVICE_ID, logged: "name" as const };
-  const refused = replaceCostMonth(m.ctx, w, target, mapped.lines);
-  if (refused !== null) return refused;
-  delete failed[month];
-  return { kind: "ok", lines: mapped.lines.length, bytes: 0 };
+  return storeScannedMonth(
+    m.ctx,
+    { serviceId: SNOWFLAKE_USAGE_SERVICE_ID, logged: "name" },
+    { provider: SNOWFLAKE_USAGE_PROVIDER, billingAccountId: account, month },
+    mapped,
+    "usage result",
+    failed,
+    scanned,
+  );
 }
 
 export function createSnowflakeUsageSyncable(options: SnowflakeUsageSyncableOptions): Syncable {

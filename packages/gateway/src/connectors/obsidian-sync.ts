@@ -12,7 +12,7 @@ import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { ObsidianNoteWrite } from "../index/obsidian-notes-store.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { isSameOrInside } from "../util/path-overlap.ts";
-
+import { decodeTipCursor, encodeTipCursor } from "./modified-tip-cursor.ts";
 import { discoverNotesInVault, discoverVaults } from "./obsidian-discovery.ts";
 import { parseNote, resolveWikilinks } from "./obsidian-parsing.ts";
 import { formatVaultName, vaultIdFromAbsolutePath } from "./obsidian-vault-id.ts";
@@ -25,24 +25,6 @@ const INITIAL_SYNC_DEPTH_DAYS = 365;
 export type ObsidianSyncableOptions = {
   roots: readonly NimbusFilesystemRootToml[];
 };
-
-type CursorState = { tip: number };
-
-function decodeCursor(cursor: string | null): CursorState {
-  if (cursor === null) {
-    return { tip: 0 };
-  }
-  try {
-    const parsed = JSON.parse(cursor) as { tip?: number };
-    return { tip: typeof parsed.tip === "number" ? parsed.tip : 0 };
-  } catch {
-    return { tip: 0 };
-  }
-}
-
-function encodeCursor(state: CursorState): string {
-  return JSON.stringify(state);
-}
 
 function externalIdFor(vaultId: string, relPath: string): string {
   return `${vaultId}#${relPath}`;
@@ -259,7 +241,7 @@ export function createObsidianSyncable(options: ObsidianSyncableOptions): Syncab
         return syncNoopResult(cursor, t0);
       }
       await ctx.rateLimiter.acquire("filesystem");
-      const state = decodeCursor(cursor);
+      const state = decodeTipCursor(cursor);
       const now = Date.now();
       let upserted = 0;
       let deleted = 0;
@@ -276,7 +258,7 @@ export function createObsidianSyncable(options: ObsidianSyncableOptions): Syncab
       }
 
       return {
-        cursor: encodeCursor({ tip: nextTip }),
+        cursor: encodeTipCursor({ tip: nextTip }),
         itemsUpserted: upserted,
         itemsDeleted: deleted,
         hasMore: false,
