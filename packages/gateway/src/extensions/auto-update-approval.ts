@@ -3,7 +3,7 @@
  * the publisher badge and key change, reach and score. It builds the prompt and applies nothing.
  */
 
-import { isStarterPack, publisherKeyFingerprint, RegistryError } from "@nimbus-dev/registry-format";
+import { isStarterPack, RegistryError } from "@nimbus-dev/registry-format";
 import { updateConflictsHint } from "./auto-update.ts";
 import type { AutoUpdateRpcDeps, PlannedAction } from "./auto-update-rpc-types.ts";
 import {
@@ -17,6 +17,7 @@ import {
 import type { ConnectorRequirementStatus } from "./connector-requirements.ts";
 import { type AccessEvidence, UNREADABLE_MANIFEST_TEXT } from "./extension-evidence.ts";
 import { planPermissionsUnion, renderUpdatePlan, withNeedsBlock } from "./install-plan-text.ts";
+import { verifiedPublisherFields } from "./registry/verified-dependency-fields.ts";
 import { type QualityChange, qualityUnreadable } from "./registry/version-evidence.ts";
 import { keyChangeNote } from "./trust/publisher-key-decision.ts";
 import { publisherBadgeText, type VerifiedPublisher } from "./trust/verified-publisher.ts";
@@ -100,8 +101,6 @@ function shownAddedPackages(plan: UpdatePlan): ShownAddedPackage[] {
         `${added.id}@${added.version} would be installed but has no verified manifest to show in the approval`,
       );
     }
-    const { manifest } = verified;
-    const pc = verified.publisherChange;
     return {
       id: added.id,
       version: added.version,
@@ -110,26 +109,9 @@ function shownAddedPackages(plan: UpdatePlan): ShownAddedPackage[] {
       ),
       registry: added.registry,
       registryUrl: added.registryUrl,
-      // Fingerprints only, never a `*Key`-named field (the consent display redacts those).
-      publisher:
-        manifest.publisher === undefined
-          ? null
-          : {
-              id: manifest.publisher.id,
-              fingerprint: publisherKeyFingerprint(verified.publisherKey),
-            },
-      ...(verified.verifiedPublisher === null
-        ? {}
-        : { publisherBadge: publisherBadgeText(verified.verifiedPublisher) }),
-      ...(pc === null
-        ? {}
-        : {
-            publisherChange: { ...pc.change, via: pc.via },
-            publisherChangeNote: keyChangeNote(pc.change, pc.via),
-          }),
-      permissions: manifest.permissions,
+      ...verifiedPublisherFields(verified),
       newlyInstalled: true,
-      kind: isStarterPack(manifest) ? "starter-pack" : "extension",
+      kind: isStarterPack(verified.manifest) ? "starter-pack" : "extension",
     };
   });
 }

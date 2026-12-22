@@ -8,30 +8,15 @@ import {
   type FindingSource,
   type FindingStatus,
 } from "./normalize.ts";
+import type { SecurityFindingProjection } from "./projections.ts";
 
-export interface FindingRow {
+/** A projection as stored: with its row's identity, times and the repo it is attributed to. */
+export interface FindingRow extends Omit<SecurityFindingProjection, "confidence"> {
   readonly itemId: string;
-  readonly source: FindingSource;
-  readonly kind: FindingKind;
-  readonly severity: FindingSeverity;
-  readonly rawSeverity: string | null;
-  readonly status: FindingStatus;
-  readonly rawStatus: string | null;
-  readonly packageKey: string | null;
-  readonly packageVersion: string | null;
-  readonly fixedVersion: string | null;
-  readonly repoUrn: string | null;
-  readonly projectRef: string | null;
-  readonly filePath: string | null;
-  readonly line: number | null;
-  readonly rule: string | null;
   readonly confidence: string | null;
-  readonly exploitSignal: string | null;
-  readonly dedupeKey: string | null;
   readonly firstSeen: number;
   readonly lastSeen: number;
   readonly resolvedAt: number | null;
-  readonly advisoryIds: readonly string[];
   readonly effectiveRepoUrn: string | null;
 }
 
