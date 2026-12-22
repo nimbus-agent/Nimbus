@@ -46,7 +46,9 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
   // a scrubbed Terraform plan (Phase 8 S5c), one row before each spawn.
   //
   // `clip_fetch` is the SEVENTEENTH, an EGRESS class: a gateway-side PDF download for a web clip.
-  test("is exactly these seventeen members, in this order", () => {
+  //
+  // `credential` is the EIGHTEENTH, an EGRESS class: a request to AWS STS for one run's temporary credential.
+  test("is exactly these eighteen members, in this order", () => {
     expect(EGRESS_SOURCE_TYPES).toEqual([
       "task",
       "prune",
@@ -65,6 +67,7 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
       "registry",
       "iac_cost",
       "clip_fetch",
+      "credential",
     ]);
   });
 

@@ -27,6 +27,7 @@ export function withCostReaders(host: IacHost, readers: IacCostReaders): IacHost
     preflight: (rowToolId, input) => host.preflight(rowToolId, input),
     recheckGit: (workdir) => host.recheckGit(workdir),
     terraformRunDirs: (workdir) => host.terraformRunDirs(workdir),
+    awsCredentialNote: () => host.awsCredentialNote?.(),
     ...(k8s === undefined
       ? {}
       : {

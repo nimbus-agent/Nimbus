@@ -3,8 +3,10 @@
 // I15; static D43(d)). Split out of `iac-runner.ts` with no behaviour change: a child a crashed
 // gateway left may still be alive, so its run directories are kept and a run on its workdir is
 // refused; a record that cannot be read refuses every run (fail closed).
+
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { workdirsOverlap } from "../../connector-writes/iac-grants.ts";
 import { IAC_PREFLIGHT_REFUSALS } from "../../connector-writes/iac-limits.ts";
 
 export class IacLiveChildren {
@@ -130,5 +132,13 @@ export class IacLiveChildren {
     this.orphans = recorded.filter((e) => this.pidAlive(e.pid));
     this.writeLive(this.orphans);
     return undefined;
+  }
+
+  /** Is a child that a previous gateway left running still at work in `workdir`, above it or beneath it? */
+  orphanOverlaps(workdir: string, platform: NodeJS.Platform): boolean {
+    this.orphans = this.orphans.filter((o) => this.pidAlive(o.pid));
+    return this.orphans.some(
+      (o) => o.workdir !== undefined && workdirsOverlap(o.workdir, workdir, platform),
+    );
   }
 }

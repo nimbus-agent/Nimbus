@@ -74,6 +74,8 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // share. A zero here means the bot said nothing.
   chatops: "Slack/Teams posts",
   clip_fetch: "PDF downloads for web clips",
+  // One request to AWS STS per infrastructure child, only with `[iac] aws_role_arn` set.
+  credential: "requests for a temporary AWS credential",
   task: "gated connector actions",
   mcp: "agents.* briefs served to MCP clients",
   // NOT "the HTTP API" — the class covers agent briefs only. The other HTTP reads append nothing:

@@ -60,7 +60,7 @@ import { showIgnoringFailure } from "../notifications/notifications-runtime.ts";
 import { registerUserMcpSyncablesFromDatabase } from "../register-user-mcp-sync.ts";
 import { createSchedulerDepsWatchRefresher } from "./deps-watch-boot.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
-import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
+import { iacAwsJitOptions, iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
@@ -397,6 +397,7 @@ export async function createSchedulerWithMesh(
     ...(extensionSlots === undefined ? {} : { extensionSlots, extensionSpawnGate }),
     ...userMcpCanConfineFrom(opts.sandboxRunner),
     // Phase 8 S5c: the sandboxed Infracost runner and the per-approval `[iac] cost_estimator`.
+    ...iacAwsJitOptions(db, paths),
     ...iacCostMeshOptions({ db, vault, paths, sandboxRunner: opts.sandboxRunner }),
   });
   // Snapshot the GitHub Enterprise Server host now (the constructor reads no Vault key) so the first

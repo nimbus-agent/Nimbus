@@ -15,6 +15,7 @@ import type { InfracostResult } from "../../iac-infracost-parse.ts";
 import type { IacChildSpawner } from "./iac-child.ts";
 import type { IacGrantLedger } from "./iac-grant-ledger.ts";
 import type { IacBinary } from "./iac-install-reads.ts";
+import type { IacAwsJit } from "./iac-jit-aws.ts";
 
 export interface IacRunnerDeps {
   readonly paths: Pick<PlatformPaths, "sandboxDir" | "configDir" | "dataDir">;
@@ -23,6 +24,8 @@ export interface IacRunnerDeps {
   /** The owner's V85 approval, read fresh for every call. */
   readonly grants: () => IacGrants;
   readonly pathDeps: IacPathDeps;
+  /** `[iac] aws_role_arn` as read at boot, and the database of its records (I68). Production always gives it. */
+  readonly awsJit?: IacAwsJit;
   /** Test seam; production: `spawnIacChild`. */
   readonly spawnChild?: IacChildSpawner;
   /** Test seam; production: `Bun.which` then realpath. */
@@ -77,10 +80,28 @@ export interface IacHost {
   ): { readonly stagingDir: string; readonly approvedRoot: string } | undefined;
   /** The API server `host:port` the owner approved for exactly this (context, namespace), or `undefined`. */
   k8sServerFor?(context: string, namespace: string): string | undefined;
+  /** What the approval says about the run's AWS credential (I68), or nothing. */
+  awsCredentialNote?(): string | undefined;
   /** Phase 8 S5b: the owner's cost history for a plan's resources (`withCostReaders`), or none. */
   costContext?(resources: readonly PlanResource[]): string | undefined;
   /** Phase 8 S5c: a sandboxed Infracost estimate of the verified plan JSON (`withCostReaders`). */
   infracost?(planJson: string): Promise<InfracostResult>;
   /** Phase 8 S5c: the owner's `[iac] cost_estimator`, read per approval. Absent: `history`. */
   costEstimator?(): IacCostEstimator;
+}
+
+/** One Terraform run: its directories and how many of its children are alive. */
+export interface Run {
+  readonly id: string;
+  readonly workdir: string;
+  readonly stagingDir: string;
+  readonly approvedRunDirs: Set<string>;
+  released: boolean;
+  live: number;
+}
+
+/** One in-flight bound Kubernetes apply per (context, namespace), held until its children have exited. */
+export interface KubeRun {
+  released: boolean;
+  live: number;
 }
