@@ -10,9 +10,11 @@ export function ProfileList({
   writeDisabled,
   onSwitch,
   onDelete,
-}: Pick<
-  ReturnType<typeof useProfiles>,
-  "profiles" | "active" | "listLoaded" | "writeDisabled" | "onSwitch" | "onDelete"
+}: Readonly<
+  Pick<
+    ReturnType<typeof useProfiles>,
+    "profiles" | "active" | "listLoaded" | "writeDisabled" | "onSwitch" | "onDelete"
+  >
 >) {
   return (
     <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">

@@ -86,7 +86,7 @@ export function MigrationsSection({
   keeping,
   shownMigrationError,
   handleKeep,
-}: ReturnType<typeof useMigrations>) {
+}: Readonly<ReturnType<typeof useMigrations>>) {
   return (
     <section
       data-testid="pending-migrations"

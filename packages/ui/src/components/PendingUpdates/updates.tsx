@@ -58,7 +58,7 @@ export function UpdatesSection({
   applyResult,
   inFlight,
   handleApply,
-}: ReturnType<typeof useExtensionUpdates>) {
+}: Readonly<ReturnType<typeof useExtensionUpdates>>) {
   return (
     <section
       data-testid="pending-updates"
