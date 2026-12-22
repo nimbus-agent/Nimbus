@@ -8,7 +8,11 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       (f) => f.startsWith("packages/gateway/src/") && !/\.test\.ts$|test-helpers\.ts$/.test(f),
     );
     expect(files).toEqual([
-      "packages/gateway/src/audit/agent-door-proof.ts",
+      "packages/gateway/src/audit/agent-door-proof/capture-histories.ts",
+      "packages/gateway/src/audit/agent-door-proof/group-counts.ts",
+      "packages/gateway/src/audit/agent-door-proof/list-by-door.ts",
+      "packages/gateway/src/audit/agent-door-proof/report-types.ts",
+      "packages/gateway/src/audit/agent-door-proof/row-classification.ts",
       "packages/gateway/src/engine/executor/audit-shape.ts",
       "packages/gateway/src/engine/proposer-block.ts",
       "packages/gateway/src/engine/types.ts",
