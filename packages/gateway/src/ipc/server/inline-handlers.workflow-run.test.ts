@@ -92,6 +92,7 @@ describe("dispatchWorkflowRunRpc", () => {
         captured = c as WorkflowRunContext;
         return { runId: "r1", status: "done", dryRun: false, stepResults: [] };
       },
+      clientKind: "cli", // the owner's tokens pass as they come (a non-owner's are held, I67 F-1)
     });
     const { session, notifications } = makeSession();
     await dispatchWorkflowRunRpc(ctx, "client-1", session, {

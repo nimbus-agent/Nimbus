@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { platform, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { type GuardContext, getGuardContext, setGuardContext } from "../guard/guard-context.ts";
 import { processEnvDelete, processEnvGet, processEnvSet } from "./env-access.ts";
 import { PlatformInitError } from "./errors.ts";
 import { createDarwinPaths, createLinuxPaths, createWindowsPaths } from "./paths.ts";
@@ -13,8 +14,12 @@ const gatewayRoot = join(import.meta.dirname, "..", "..");
 describe("Platform Abstraction Layer", () => {
   let tmpDir: string;
   let originalEnv: Record<string, string | undefined>;
+  // The full boot below sets the process-wide guard context and shutdown never clears it; under
+  // `--no-isolate` a leaked, out-of-date context would mask every later test's HTTP and IPC output.
+  let originalGuard: GuardContext | undefined;
 
   beforeEach(() => {
+    originalGuard = getGuardContext();
     processEnvSet("NIMBUS_SKIP_EMBEDDING_RUNTIME", "1");
     tmpDir = mkdtempSync(join(tmpdir(), "nimbus-pal-test-"));
     originalEnv = {
@@ -32,6 +37,7 @@ describe("Platform Abstraction Layer", () => {
   });
 
   afterEach(async () => {
+    setGuardContext(originalGuard);
     processEnvDelete("NIMBUS_SKIP_EMBEDDING_RUNTIME");
     for (const [key, val] of Object.entries(originalEnv)) {
       processEnvSet(key, val);

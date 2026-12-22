@@ -27,7 +27,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     const r = (await dispatchAgentInvoke(ctx, session, "client-1", {
       input: "hi",
@@ -79,7 +79,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     await dispatchAgentInvoke(ctx, session, "client-1", {
       input: "hi",
@@ -102,7 +102,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     await dispatchAgentInvoke(ctx, session, "client-1", { input: "hi", stream: true });
     const sendChunk = captured?.["sendChunk"] as (t: string) => void;
@@ -120,7 +120,7 @@ describe("dispatchAgentInvoke", () => {
       captured = payload as Record<string, unknown>;
       return { reply: "ok" };
     };
-    const ctx = makeCtx({ agentInvokeHandler: handler });
+    const ctx = makeCtx({ agentInvokeHandler: handler, clientKind: "cli" });
     const { session, notifications } = makeSession();
     await dispatchAgentInvoke(ctx, session, "client-1", {
       input: "hi",

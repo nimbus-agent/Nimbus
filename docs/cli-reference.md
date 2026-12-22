@@ -2509,6 +2509,12 @@ wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerConte
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
 back as `relatesTo` and can tell a captured note from indexed source data.
 
+**Hidden customer values.** The MCP server connects as `mcp`, not as your CLI, so every result it relays carries
+stand-ins such as `<customer-email-1>`, `<customer-phone-1>` or `<customer-name-1>` in place of the customer
+identifiers the [customer-data guard](#nimbus-guard) knows (invariant I67). A proposal that sends a stand-in back is
+refused; `nimbus guard reveal <item-id>` shows one item's values to agents, wherever they appear, for a while. A
+streamed reply reaches such a client a line at a time, so a value the model streams over several tokens is still hidden.
+
 **Capture (up to 5, write, opt-in):** `capture_note { title, body, tags?, relatesTo? }` saves a note into
 the local index (labelled agent-authored, searchable immediately via `searchIndex`, embedded
 locally only). It is registered only when `[mcp_sink] enabled = true` and the org policy has not
@@ -2603,7 +2609,7 @@ and no `--yes` it refuses. What it writes, per kit:
 
 | Kit | Default scope | `--scope user` | `--scope project` | Steering |
 | --- | --- | --- | --- | --- |
-| `claude-code` | user | `~/.claude/settings.json` (a `PreToolUse` hook and three deny rules); the server is a command you run, `claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code` | `.mcp.json` and `settings.json` in the project's `.claude` folder | hook |
+| `claude-code` | user | `~/.claude/settings.json` (a `PreToolUse` hook and one deny rule per owner command); the server is a command you run, `claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code` | `.mcp.json` and `settings.json` in the project's `.claude` folder | hook |
 | `codex` | user | `~/.codex/config.toml`, `~/.codex/rules/nimbus.rules`, `~/.codex/AGENTS.md` | refused | rules |
 | `cursor` | user | `~/.cursor/mcp.json` (no steering at user scope) | `.cursor/mcp.json` and `.cursor/rules/nimbus.mdc` | guidance only |
 | `vscode` | project | `~/.copilot/mcp-config.json` (no steering at user scope) | `.vscode/mcp.json` and `copilot-instructions.md` in the project's `.github` folder | guidance only |
@@ -2622,7 +2628,9 @@ the root of a git repository.
 The steering covers `gh pr merge`, `glab mr merge`, `terraform apply`, `kubectl apply`, `kubectl scale`,
 `kubectl rollout restart` and `aws lambda invoke` (each pointed at the matching `propose_action` type; scale and
 rollout restart for deployments only, since the door acts on nothing else) and tells
-the agent never to run `nimbus approvals`, `nimbus connector writes` or `nimbus captures`. The Claude Code hook
+the agent never to run `nimbus approvals`, `nimbus connector writes`, `nimbus captures`, `nimbus guard allow`,
+`nimbus guard reveal`, `nimbus search`, `nimbus ask`, `nimbus query`, `nimbus people` or `nimbus data export` (and
+that every `nimbus` command prints your unmasked data, so it reads only through the Nimbus MCP tools). The Claude Code hook
 (`nimbus agent hook claude-code`, run by Claude Code, not by you) denies those commands with the reason and makes no
 decision about anything else; it fails open when it cannot read its input, and it does not treat a separator inside
 quotes, or an escaped one, as the start of a new command.
@@ -3121,7 +3129,7 @@ items yet.
 
 ### `nimbus guard`
 
-The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about two in five, runs of eight words, so any copied passage of 11 or more words is always caught and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat whose sender is outside your own domains, set by your git email's domain and `[guard] own_domains`, and is not one of your own addresses), never the values. This slice only records; nothing yet blocks or hides anything. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
+The customer-data guard's fingerprint index (Phase 12 Wave 5, slice 1). The gateway keeps salted BLAKE3 fingerprints of the customer data it finds in the index (emails, phone numbers, names and, winnowed to about two in five, runs of eight words, so any copied passage of 11 or more words is always caught and a shorter one only sometimes; from customer-service items such as Zendesk, Intercom, Salesforce, HubSpot, Pipedrive and Stripe, and from mail and chat whose sender is outside your own domains, set by your git email's domain and `[guard] own_domains`, and is not one of your own addresses), never the values. Since slice 2 (2026-12-22) agents get stand-ins in place of customer identifiers (below); nothing yet blocks a commit or a send. Owner-only: refused to the MCP, HTTP, ChatOps and LAN doors.
 
 ```bash
 nimbus guard status            # counts only: never a value
@@ -3130,6 +3138,19 @@ nimbus guard rebuild           # re-fingerprint every item and wait for it to fi
 ```
 
 `status` prints when the fingerprints were built, how many customer items have fingerprints and the fingerprints per kind (email, phone, name, text), both as of the last completed rebuild, then your own domains and the active reveals. It says `out of date` when they were never built, were marked stale, or a rebuild is still running or was stopped before it finished (its cursor is kept); run `nimbus guard rebuild` unless one is running (a second one is refused while it is). The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are out of date, or were made under another salt or fingerprint version. `nimbus guard rebuild` walks every item again and rewrites each in place, so the old fingerprints stay until each item's new ones replace them; the fingerprints are wiped first only after a salt or fingerprint-version change, when no build ever completed, or when a stopped rebuild left a cursor from another salt or version; if it stops early (cancelled or the gateway stopped), run it again (it starts over) or restart the gateway (it resumes). When Gmail sync learns your address, the mail you sent from it is re-fingerprinted on its own; a later change to a person (a merge, an email learned) changes fingerprints only on `nimbus guard rebuild`.
+
+Agents (MCP clients, any connection that is not the owner's CLI, desktop or editor) get stand-ins such as `<customer-email-1>` in place of customer identifiers (I67). To let them see one item's email, phone and name for a while (wherever those values appear, other records included):
+
+```bash
+nimbus guard reveal zendesk:12345              # for 1 hour
+nimbus guard reveal zendesk:12345 --for 30m    # 30m, 1h, 24h, or a number of minutes; at most 24h
+nimbus guard reveal --list [--json]            # active reveals and when each ends (local time)
+nimbus guard reveal --revoke zendesk:12345     # end one now; no approval needed
+```
+
+`reveal` asks you, at this terminal, to type `reveal to agents` (the prompt shows how long and until when); only a person's answer counts (there is no `--yes`, a script or delegate cannot approve it, and with no interactive terminal it says so, exits 2 and sends nothing). An unknown item id is refused before you are asked. The approval is audited (`guard.reveal`); revoking an active reveal is audited too (`guard.revealRevoke`); a reveal that already ended is reported as `No active reveal`. A bad `--for` prints usage and exits 2; a decline, an unanswered prompt, or an approval that comes after the reveal would already have ended (`the reveal's time ran out before it was approved`) exits 1. A reveal shows the item's values in every record that holds them, so an agent also learns which other records share them. While the fingerprints are out of date, a reveal exempts nothing: it is recorded, and the command says it takes effect once the rebuild finishes.
+
+While the fingerprints are out of date (never built, stale, a rebuild running or stopped, another salt), agents get more stand-ins, not fewer: every email and phone number (a digit run inside an id such as `zendesk:123456789` stays, and so do an IP address, a decimal such as a Slack `ts`, and a bare 13-digit epoch time in milliseconds between 2001 and 2100; a phone written exactly like one of those shows, but a bare 10-digit number such as `2125550100` is always masked), and every value that is wholly a two- or three-word capitalized name, except your own addresses. A stand-in cannot be mapped back (they are numbered per reply), so an agent or the model that sends one back is refused with `` contains a hidden customer value; ask the owner to run `nimbus guard reveal <item-id>`, then read the record again ``: a proposal through the agent door, a model write or an agent's call to a server you registered (`mcp_*`); a standing rule never approves a write carrying one, so it waits for you. Reveal the record and let the agent read it again. An agent that runs `nimbus` in a shell talks to the gateway as your CLI and gets the real values; the agent kits tell it never to run `nimbus search`, `ask`, `query`, `people`, `data export` or `guard reveal` (and `guard allow`, ahead of the commit hook that adds it) ([Agent kits](#nimbus-agent)), which reduces accidents only. A fingerprint failure while indexing marks the guard stale and starts a background rebuild (at most once every 5 minutes), so agents are not left fully masked until the next restart.
 
 Configure which domains count as yours in `nimbus.toml`:
 

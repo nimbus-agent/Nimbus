@@ -6,14 +6,18 @@ import { join } from "node:path";
 
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
-import { refreshItemFingerprints } from "./fingerprints.ts";
+import { markGuardStaleAndRepair, refreshItemFingerprints } from "./fingerprints.ts";
 import { bootGuardContext } from "./guard-boot.ts";
 import { getGuardContext, reloadGuardOwnDomains, setGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
-import { guardSaltId, isGuardRebuildRunning } from "./guard-rebuild.ts";
+import { guardNeedsRebuild, guardSaltId, isGuardRebuildRunning } from "./guard-rebuild.ts";
+import { setGuardStaleRepair } from "./stale-repair.ts";
 
 beforeEach(() => setGuardContext(undefined));
-afterEach(() => setGuardContext(undefined));
+afterEach(() => {
+  setGuardContext(undefined);
+  setGuardStaleRepair(undefined);
+});
 
 test("boot sets the context from the salt and the configured own domains", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-guard-boot-"));
@@ -187,6 +191,53 @@ test("C1: a boot over long bodies stops on its budget inside the first batch and
       await new Promise((r) => setTimeout(r, 5));
     expect(rows(db)).toBe(rows(reference));
     reference.close();
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("M-11: a stale mark at runtime starts the background rebuild, which clears it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-guard-boot-"));
+  try {
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    db.query(
+      "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at) VALUES ('zd:1', 'zendesk', 'ticket', 'x', 'T', 'jane@cust.com', 1, 1)",
+    ).run();
+    const salt = new Uint8Array(32).fill(5);
+    const lines: string[] = [];
+    const log = { info: (m: string) => lines.push(m), error: (m: string) => lines.push(m) };
+    await bootGuardContext(db, dir, salt, [], log as never);
+    expect(guardNeedsRebuild(db, salt)).toBe(false);
+    markGuardStaleAndRepair(db);
+    expect(guardNeedsRebuild(db, salt)).toBe(true);
+    for (let i = 0; i < 200 && guardNeedsRebuild(db, salt); i++) await Bun.sleep(10);
+    expect(guardNeedsRebuild(db, salt)).toBe(false);
+    expect(lines.some((l) => l.includes("marked stale; rebuilding"))).toBe(true);
+    // A second mark within the interval waits: nothing starts now.
+    markGuardStaleAndRepair(db);
+    await Bun.sleep(30);
+    expect(guardNeedsRebuild(db, salt)).toBe(true);
+    expect(isGuardRebuildRunning()).toBe(false);
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("M-11: after shutdown a stale mark starts nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-guard-boot-"));
+  try {
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    const salt = new Uint8Array(32).fill(5);
+    const stops: Array<() => void> = [];
+    await bootGuardContext(db, dir, salt, stops);
+    for (const stop of stops) stop();
+    markGuardStaleAndRepair(db);
+    await Bun.sleep(30);
+    expect(guardNeedsRebuild(db, salt)).toBe(true);
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
