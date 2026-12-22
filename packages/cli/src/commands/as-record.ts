@@ -4,3 +4,10 @@ export function asRecord(v: unknown): Record<string, unknown> {
     ? (v as Record<string, unknown>)
     : {};
 }
+
+/** An `unknown` value as a keyed record, or `undefined` when it is not an object. */
+export function asOptionalRecord(v: unknown): Record<string, unknown> | undefined {
+  return v !== null && typeof v === "object" && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : undefined;
+}
