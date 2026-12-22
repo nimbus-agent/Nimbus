@@ -9,6 +9,7 @@ import {
   isPlanBoundAction,
   isPlanMalformed,
 } from "./ConnectorWritePreview";
+import { CustomerDataNotice, customerDataLines } from "./CustomerDataNotice";
 import { ConfirmField } from "./HitlPopupPage/ConfirmField";
 import { usePopupFocus } from "./HitlPopupPage/usePopupFocus";
 import { StructuredPreview } from "./StructuredPreview";
@@ -42,6 +43,7 @@ export function HitlPopupPage(): ReactNode {
   // The gateway judges the answer; this page only withholds the button until it matches.
   const confirmText =
     head?.confirmText !== undefined && head.confirmText !== "" ? head.confirmText : undefined;
+  const customerData = customerDataLines(head?.details, confirmText);
   // A `diff` the page cannot read, or a commit with no `diff` at all, keeps Approve disabled
   // whatever is typed (D1c); the same for a `plan` of a plan-bound IaC write (D2).
   // A plan-bound write with NO confirm text is never "matched": there is nothing to type, so
@@ -116,6 +118,7 @@ export function HitlPopupPage(): ReactNode {
       ) : (
         <StructuredPreview details={head.details} {...actionProps} />
       )}
+      {customerData.length > 0 && <CustomerDataNotice lines={customerData} />}
       {confirmText !== undefined && (
         <ConfirmField
           confirmText={confirmText}
