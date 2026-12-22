@@ -79,6 +79,8 @@ export class JobQueue {
    * front, which replaces any scheduled or continuation job of the service.
    */
   requestForce(serviceId: string, waiter: ForceWaiter, full: boolean): void {
+    // The queue never holds a running job (a job is taken out before it runs), so this finds a
+    // force job that has not started yet, or nothing.
     const queuedForce = this.queue.find((j) => j.serviceId === serviceId && j.reason === "force");
     if (queuedForce === undefined) {
       this.queue = this.queue.filter((j) => j.serviceId !== serviceId);
