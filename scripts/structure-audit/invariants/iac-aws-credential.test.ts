@@ -14,6 +14,7 @@ describe("D54 - an iac child's AWS credential comes from one module", () => {
       "const c = await loadAwsCreds(vault);",
       "const c = await awsCredentialsExtra(ctx);",
       'const c = await readConnectorSecret(vault, "aws", "secret_access_key");',
+      'const c = await readConnectorSecret (vault, "aws", "secret_access_key");',
       'const c = await vault.get("aws.secret_access_key");',
     ]) {
       expect(rules(`${MESH}iac-runner.ts`, code)).toEqual(["iac-stored-aws-credential-confined"]);

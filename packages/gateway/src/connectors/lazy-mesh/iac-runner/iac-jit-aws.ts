@@ -219,11 +219,11 @@ function parseSession(stdout: string): Session | undefined {
   return Number.isFinite(expiresAt) ? { id, secret, token, expiresAt } : undefined;
 }
 
-/** What an approval says about the credential of the run it approves; `undefined` when it carries no temporary one. */
-export function awsCredentialNote(
-  jit: IacAwsJit | undefined,
-  grants: Pick<IacGrants, "clouds">,
-): string | undefined {
-  if (jit?.role.kind !== "role" || !grants.clouds.includes("aws")) return undefined;
+/**
+ * What an approval says about the credential of the run it approves; `undefined` when it carries no temporary one.
+ * `gotAws` is what the prepared child was given, not what the grants say now: the owner can change those meanwhile.
+ */
+export function awsCredentialNote(jit: IacAwsJit | undefined, gotAws: boolean): string | undefined {
+  if (jit?.role.kind !== "role" || !gotAws) return undefined;
   return `temporary, from role ${jit.role.arn}`;
 }

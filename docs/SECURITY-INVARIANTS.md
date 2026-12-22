@@ -2637,7 +2637,7 @@ In detail:
 
 - **The stored key is only as weak as the owner makes it.** Nimbus still holds it to ask for sessions. The gain is complete once the owner limits it to `sts:AssumeRole` on the role.
 - **AWS only, and only infrastructure runs.** Azure and Google Cloud children, the `aws` connector and the cost syncs use the stored credential as before.
-- **A session cannot be taken back.** STS has no revoke; a leaked session works until it expires, at most an hour.
+- **Nimbus does not take a session back.** A leaked one works until it expires, at most an hour, unless the owner revokes the role's active sessions in AWS (the `AWSRevokeOlderSessions` policy, which denies every session issued before a given `aws:TokenIssueTime`).
 - **The null-device files are a default, not a wall.** Provider code can still read what the sandbox lets it read.
 - **The `aws` command is the owner's.** It runs unsandboxed, as the owner, and reads the owner's AWS config (a stored `profile` needs it); a `credential_process` there runs too.
 
