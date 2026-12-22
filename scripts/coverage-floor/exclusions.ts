@@ -274,7 +274,7 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // `platform/assemble/scheduler-mesh-opts.ts`: the scheduler-and-mesh option types, split out of `assemble.ts`.
   { kind: "exact", path: "packages/gateway/src/platform/assemble/scheduler-mesh-opts.ts" },
   // `ipc/server/server.ts`: the JSON-RPC server's socket-listener / connection-lifecycle / error
-  // shell (its 645-line `server.test.ts` already drives the dispatch + handler logic to ~83% line;
+  // shell (`server.test.ts` and its parts already drive the dispatch + handler logic to ~83% line;
   // the residual uncovered lines are unix-socket `listen`/`close` callbacks and connection-error
   // handlers with no in-process seam). Same untestable-socket-shell class as `socket-listeners.ts`.
   // Held below the line floor (85) raise; not relaxed for the branch floor (80, which it clears).

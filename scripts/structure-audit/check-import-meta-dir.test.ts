@@ -59,6 +59,10 @@ fixture("ipc/ok-worker.ts", `new Worker(new URL("./w.ts", import.meta.url).href)
 fixture("ipc/ok-asset.ts", `import p from "./a.html" with { type: "file" };\n`);
 fixture("perf/surfaces/bench-x.ts", `const p = resolve(import.meta.dir, "..", "index.ts");\n`);
 fixture("ipc/thing.test.ts", `const p = join(import.meta.dir, "fixture.json");\n`);
+fixture(
+  "ipc/testing/thing.test-helpers.ts",
+  `export const p = join(import.meta.dir, "../fixture.json");\n`,
+);
 fixture("ipc/shapes.d.ts", `declare const p: typeof import.meta.dir;\n`);
 fixture("platform/runtime-layout.ts", `const D = dirname(fileURLToPath(import.meta.url));\n`);
 
@@ -139,9 +143,10 @@ describe("checkImportMetaDir", () => {
     expect(flagged()).not.toContain("ipc/ok-asset.ts");
   });
 
-  test("ignores perf bench surfaces, test files and declaration files", () => {
+  test("ignores perf bench surfaces, test files, their helpers and declaration files", () => {
     expect(flagged()).not.toContain("perf/surfaces/bench-x.ts");
     expect(flagged()).not.toContain("ipc/thing.test.ts");
+    expect(flagged()).not.toContain("ipc/testing/thing.test-helpers.ts");
     expect(flagged()).not.toContain("ipc/shapes.d.ts");
   });
 

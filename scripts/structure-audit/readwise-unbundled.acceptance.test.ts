@@ -27,7 +27,7 @@ function mentioning(): string[] {
   const out: string[] = [];
   for (const rel of new Glob("packages/gateway/src/**/*").scanSync({ cwd: REPO_ROOT })) {
     const norm = rel.replaceAll("\\", "/");
-    if (norm.endsWith(".test.ts") || norm.includes("/__fixtures__/")) continue;
+    if (/\.(?:test|test-helpers)\.ts$/.test(norm) || norm.includes("/__fixtures__/")) continue;
     let text: string;
     try {
       text = readFileSync(join(REPO_ROOT, norm), "utf8");
