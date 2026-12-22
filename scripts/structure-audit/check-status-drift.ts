@@ -462,7 +462,13 @@ function auditLanAdmittedSet(repoRoot: string): string[] {
     "packages/gateway/src/federation/federation-server.ts",
   ]);
   if (sources === undefined) return [];
-  const [lan, fed, , server] = sources as [string, string, string, string];
+  const [lan, facade, , server] = sources as [string, string, string, string];
+  // A split module is read whole: a handler key in a module the facade imports from its own folder
+  // is served as much as one written in the facade.
+  const parts = [...facade.matchAll(/from "\.\/(federation-rpc\/[^"]+\.ts)"/g)].map((m) =>
+    read(repoRoot, `packages/gateway/src/ipc/${m[1] as string}`),
+  );
+  const fed = [facade, ...parts].join("\n");
   const forbidden = new Set(
     [...lan.matchAll(/"(federation(?:\.[A-Za-z]+)*)"/g)].map((m) => m[1] as string),
   );
