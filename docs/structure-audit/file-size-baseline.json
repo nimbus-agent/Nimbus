@@ -60,7 +60,6 @@
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/decisions/decision-extract.ts": 614,
     "packages/gateway/src/decisions/decision-store.ts": 535,
-    "packages/gateway/src/demo/corpus/acme.ts": 753,
     "packages/gateway/src/engine/agent.ts": 687,
     "packages/gateway/src/engine/before-state.ts": 519,
     "packages/gateway/src/engine/connector-write-agent-tools.ts": 582,
