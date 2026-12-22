@@ -91,10 +91,10 @@ Rules that follow from it:
 - **Rebuilds keep agent rows.** `glossary --rebuild` / `decisions --rebuild` delete only
   non-`'agent'` rows; revoke is how an agent row leaves. `captured_*` edges are exempted from the
   graph populator's re-sync clear (`CROSS_ITEM_RELATION_TYPES` in
-  `packages/gateway/src/graph/graph-populator.ts`).
+  `packages/gateway/src/graph/graph-populator/relations.ts`).
 - **Disclosure (I31):** accepted agent decisions/terms render with `AGENT_CAPTURE_ANCHOR`
   ("captured via MCP, accepted by the owner") from
-  `packages/gateway/src/agents/_lib/brief-disclosures.ts`.
+  `packages/gateway/src/agents/_lib/brief-disclosures/provenance.ts`.
 - **Revoke deletes only what the capture still owns** (`revokeCaptureNative`; `captureNativeStatus`
   reports owned / superseded / absent, shown by `nimbus captures show`). Audited `not_required`.
 - **Reject** needs no capability, so the owner can drain the queue under a policy lock.

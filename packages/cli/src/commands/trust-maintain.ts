@@ -36,7 +36,6 @@ import {
   planTrustFeed,
   publicKeyFromSeed,
   publisherKeyFingerprint,
-  RegistryError,
   signTrustFeed,
   TRUST_FEED_FILE,
   type TrustFeed,
@@ -62,6 +61,7 @@ import {
   writeRequestJson,
   writeRootKey,
 } from "../lib/maintain-shared.ts";
+import { runMaintainSubcommand } from "./maintain-run.ts";
 import { compareCodeUnits } from "./scaffold-openapi/names.ts";
 import { trustOwnerNextSteps, trustReadme } from "./trust-templates/readme.ts";
 import { trustCheckWorkflow, trustSignWorkflow } from "./trust-templates/workflows.ts";
@@ -445,31 +445,19 @@ export async function runTrustMaintain(
   args: string[],
   env: TrustMaintainEnv = DEFAULT_ENV,
 ): Promise<number> {
-  const [sub, ...rest] = args;
-  const handlers: Record<string, (a: string[], env: TrustMaintainEnv) => void | Promise<void>> = {
-    init: maintainInit,
-    "verify-publisher": maintainVerify,
-    "unverify-publisher": maintainUnverify,
-    "revoke-key": (a, e) => maintainBlock("key.revoke", a, e),
-    takedown: (a, e) => maintainBlock("extension.takedown", a, e),
-    "add-statement": maintainAddStatement,
-    plan: maintainPlan,
-    sign: maintainSign,
-  };
-  const handler = sub === undefined ? undefined : handlers[sub];
-  if (handler === undefined) {
-    env.io.stderr(TRUST_MAINTAIN_USAGE);
-    return 2;
-  }
-  try {
-    await handler(rest, env);
-    return 0;
-  } catch (e) {
-    if (e instanceof MaintainError || e instanceof RegistryError) {
-      env.io.stderr(`${e.message}\n`);
-      return 2;
-    }
-    env.io.stderr(`${e instanceof Error ? e.message : String(e)}\n`);
-    return 1;
-  }
+  return await runMaintainSubcommand(
+    args,
+    {
+      init: (a) => maintainInit(a, env),
+      "verify-publisher": (a) => maintainVerify(a, env),
+      "unverify-publisher": (a) => maintainUnverify(a, env),
+      "revoke-key": (a) => maintainBlock("key.revoke", a, env),
+      takedown: (a) => maintainBlock("extension.takedown", a, env),
+      "add-statement": (a) => maintainAddStatement(a, env),
+      plan: (a) => maintainPlan(a, env),
+      sign: (a) => maintainSign(a, env),
+    },
+    TRUST_MAINTAIN_USAGE,
+    env.io.stderr,
+  );
 }

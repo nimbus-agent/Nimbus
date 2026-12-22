@@ -109,7 +109,11 @@ test("a build with no helper fails: --sandbox-helper naming nothing", () => {
 });
 
 test("the packager has no way left to skip the helper", () => {
-  const source = readFileSync(join(REPO_ROOT, "scripts", "package-linux-installers.ts"), "utf8");
+  const folder = join(REPO_ROOT, "scripts", "package-linux-installers");
+  const source = [`${folder}.ts`, ...readdirSync(folder).map((name) => join(folder, name))]
+    .map((path) => readFileSync(path, "utf8"))
+    .join("\n");
+  expect(source).toContain("nimbus-sandbox-helper");
   expect(source).not.toContain("skip-sandbox-helper");
   expect(source).not.toContain("setcap");
   expect(source).not.toContain("libcap");

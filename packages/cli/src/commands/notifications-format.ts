@@ -8,6 +8,8 @@
  * version-skewed response fails loudly here rather than printing a misleading status.
  */
 
+import { asOptionalRecord } from "./as-record.ts";
+
 export type NotificationsDisabledBy = "config" | "env" | "demo" | "config_error";
 
 export type NotificationsStatusView = {
@@ -31,18 +33,12 @@ export type NotificationsTestView =
 
 const DISABLED_BY = new Set<string>(["config", "env", "demo", "config_error"]);
 
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function malformed(what: string): Error {
   return new Error(`malformed notifications response from the gateway: ${what}`);
 }
 
 export function parseNotificationsStatus(raw: unknown): NotificationsStatusView {
-  const r = asRecord(raw);
+  const r = asOptionalRecord(raw);
   if (r === undefined) throw malformed("status is not an object");
   const { backend, enabled, content, available, reason, disabledBy, rateLimitedTotal, delivers } =
     r;
@@ -72,7 +68,7 @@ export function parseNotificationsStatus(raw: unknown): NotificationsStatusView 
 }
 
 export function parseNotificationsTest(raw: unknown): NotificationsTestView {
-  const r = asRecord(raw);
+  const r = asOptionalRecord(raw);
   if (r === undefined) throw malformed("test result is not an object");
   const status = parseNotificationsStatus(r["status"]);
   if (r["delivered"] === true) return { delivered: true, status };

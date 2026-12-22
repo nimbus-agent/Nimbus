@@ -34,7 +34,7 @@ This skill is the rule a contributor consults **before** touching `PROSE_HEAVY_T
 | [`packages/gateway/src/search/dual-search.ts`](../../packages/gateway/src/search/dual-search.ts) | `vectorSearchChunksDual` — KNN over both `vec_items_*` tables, merged by distance. This is the only correct way to do vector search after T6 PR 3 |
 | [`packages/gateway/src/index/vec-items-1536-v30-sql.ts`](../../packages/gateway/src/index/vec-items-1536-v30-sql.ts) | V30 migration SQL — `vec_items_1536` virtual table + dim-aware delete triggers |
 | [`packages/gateway/src/ipc/index-reembed-rpc.ts`](../../packages/gateway/src/ipc/index-reembed-rpc.ts) | `dispatchIndexReembedRpc` — `index.reembed` / `index.reembedCancel` long-running handler. **CLI-only**: NOT LAN-callable (`I5`), NOT in Tauri allowlist (`I7`) |
-| [`packages/cli/src/commands/index-cmd.ts`](../../packages/cli/src/commands/index-cmd.ts) | `nimbus index reembed` CLI; subscribes to `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications |
+| [`packages/cli/src/commands/index-cmd/reembed.ts`](../../packages/cli/src/commands/index-cmd/reembed.ts) | `nimbus index reembed` CLI; subscribes to `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications |
 
 ## Warm-up (#928) — `null` vs "not yet"
 
@@ -176,7 +176,7 @@ This is the right default for OSS: hybrid is opt-in via vault key, not config. A
 
 | Layer | Surface |
 |---|---|
-| CLI | [`packages/cli/src/commands/index-cmd.ts`](../../packages/cli/src/commands/index-cmd.ts) — `nimbus index reembed --model <id> [--item-type <key>] [--service <name>] [--limit N] [--batch-size N] [--dry-run] [--yes] [--json]` |
+| CLI | [`packages/cli/src/commands/index-cmd/reembed.ts`](../../packages/cli/src/commands/index-cmd/reembed.ts) — `nimbus index reembed --model <id> [--item-type <key>] [--service <name>] [--limit N] [--batch-size N] [--dry-run] [--yes] [--json]` |
 | IPC request | `index.reembed` → `{ jobId }` (returns immediately) |
 | IPC cancellation | `index.reembedCancel { jobId }` → `{ cancelled: boolean }` |
 | IPC notifications | `index.reembedProgress { jobId, done, total, skipped }` per batch · `index.reembedDone { jobId, succeeded, skipped, durationMs }` on completion · `index.reembedError { jobId, code, message }` on fatal abort |

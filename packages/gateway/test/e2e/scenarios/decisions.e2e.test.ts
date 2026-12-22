@@ -24,13 +24,16 @@ describe("nimbus decisions (e2e, in-process)", () => {
     // expert.e2e.test.ts do the same. A CWD-relative read resolves when the
     // suite starts at the repo root but throws ENOENT under the sharded
     // coverage runner, which starts elsewhere.
-    const src = readFileSync(
-      path.join(__dirname, "..", "..", "..", "src", "agents", "decisions.ts"),
-      "utf8",
-    );
-    expect(src).not.toContain("ToolExecutor");
-    expect(src).not.toContain("HITL_REQUIRED");
-    expect(src).not.toContain("connectors.dispatch");
+    // The agent is `agents/decisions.ts` and the item lookup it shares with the extraction pass.
+    for (const file of [
+      ["agents", "decisions.ts"],
+      ["decisions", "item-service-type.ts"],
+    ]) {
+      const src = readFileSync(path.join(__dirname, "..", "..", "..", "src", ...file), "utf8");
+      expect(src, file.join("/")).not.toContain("ToolExecutor");
+      expect(src, file.join("/")).not.toContain("HITL_REQUIRED");
+      expect(src, file.join("/")).not.toContain("connectors.dispatch");
+    }
   });
 
   test("seeded index -> pass -> brief: briefReady fires with markdown and a decisions-kind finding", async () => {

@@ -9,22 +9,7 @@ import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handle
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { parseWorkflowFileContent } from "../lib/workflow-parse.ts";
 import { getCliPlatformPaths } from "../paths.ts";
-
-function buildWorkflowRunPayload(
-  name: string,
-  dryRun: boolean,
-  agent: string | undefined,
-): Record<string, unknown> {
-  const runPayload: Record<string, unknown> = {
-    name,
-    stream: dryRun === false,
-    dryRun,
-  };
-  if (agent !== undefined && agent !== "") {
-    runPayload["agent"] = agent;
-  }
-  return runPayload;
-}
+import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
 export type RunWorkflowOptions = {
   readonly dryRun: boolean;
@@ -68,22 +53,12 @@ export async function runWorkflowFromFileWithClient(
   await client.call("workflow.save", savePayload);
 
   if (opts.noTtv && !opts.dryRun) {
-    const preview = await client.call(
-      "workflow.run",
-      buildWorkflowRunPayload(parsed.name, true, opts.agent),
-    );
-    const rec = preview as { stepResults?: Array<{ hitlActions?: readonly string[] }> };
-    const flagged = (rec.stepResults ?? []).filter((s) => (s.hitlActions?.length ?? 0) > 0);
-    if (flagged.length > 0) {
-      throw new Error(
-        "Workflow steps may require human approval (HITL). Omit --no-ttv to run, or use --dry-run to inspect hitlActions.",
-      );
-    }
+    await refuseStepsNeedingApproval(client, parsed.name, opts.agent);
   }
 
   const out = await client.call(
     "workflow.run",
-    buildWorkflowRunPayload(parsed.name, opts.dryRun, opts.agent),
+    workflowRunPayload(parsed.name, opts.dryRun, opts.agent),
   );
   console.log(`\n${JSON.stringify(out, undefined, 2)}`);
 }

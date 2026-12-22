@@ -1,36 +1,18 @@
-import { afterEach, beforeEach, expect } from "bun:test";
+import { expect } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publicKeyFromSeed } from "@nimbus-dev/registry-format";
 import { encodeBase64, generateEd25519Keypair, signManifest } from "../../lib/extension-signing.ts";
 import { runRegistryMaintain } from "../registry-maintain.ts";
+import { setupMaintainSandbox } from "./maintain-sandbox.test-helpers.ts";
 
 export const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 /** One test file's own state and hooks. Call it once, at the top of the file. */
 export function setupRegistryMaintainTests() {
-  let tmp: string;
-
-  let out: string[];
-
-  let err: string[];
-
-  const io = {
-    stdout: (s: string) => void out.push(s),
-    stderr: (s: string) => void err.push(s),
-  };
-
-  beforeEach(() => {
-    tmp = mkdtempSync(join(tmpdir(), "nimbus-registry-maintain-"));
-    out = [];
-    err = [];
-  });
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
+  const box = setupMaintainSandbox("nimbus-registry-maintain-");
+  const { io } = box;
 
   async function makeExtension(
     name: string,
@@ -42,7 +24,7 @@ export function setupRegistryMaintainTests() {
       suite?: boolean;
     } = {},
   ): Promise<string> {
-    const dir = join(tmp, name);
+    const dir = join(box.tmp, name);
     mkdirSync(join(dir, "dist"), { recursive: true });
     if (opts.suite === true) {
       mkdirSync(join(dir, "evals"), { recursive: true });
@@ -71,21 +53,21 @@ export function setupRegistryMaintainTests() {
   }
 
   async function init(name = "reg"): Promise<{ dir: string; key: string }> {
-    const dir = join(tmp, name);
-    const key = join(tmp, `${name}-key`);
+    const dir = join(box.tmp, name);
+    const key = join(box.tmp, `${name}-key`);
     expect(await runRegistryMaintain(["init", dir, "--key", key], io)).toBe(0);
     return { dir, key };
   }
 
   return {
     get tmp() {
-      return tmp;
+      return box.tmp;
     },
     get out() {
-      return out;
+      return box.out;
     },
     get err() {
-      return err;
+      return box.err;
     },
     io,
     makeExtension,
