@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { checkAgentEmitterImportConfinement } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
-import { REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
+import { agentsLibReExports, REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
 import { COVERAGE_CLASSES, THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
 import { EGRESS_SOURCE_TYPES, MARKER_SOURCE_TYPES } from "../egress/egress-source-type.ts";
 
@@ -103,22 +103,10 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // through `agents/_lib/`, a file could import it from the EXCLUDED path and rule (d) would miss
     // — the same shape as D22's recorded wrapper/façade limit. That gap is closed by ASSERTION
     // here, not by trusting the import rule to cover something it structurally cannot.
-    //
-    // Resolved from REPO_ROOT (which derives from this helper's own location), never the process CWD: a
-    // CWD-relative read passes from the repo root and throws ENOENT under CI's sharded runner,
-    // which is how a guard ends up dead in the only place it has to work.
-    const libDir = resolve(REPO_ROOT, "packages/gateway/src/agents/_lib");
-    const entries = await readdir(libDir);
-    const offenders: string[] = [];
-    for (const f of entries) {
-      if (!f.endsWith(".ts") || f.endsWith(".test.ts")) continue;
-      const src = await readFile(resolve(libDir, f), "utf8");
-      // Any re-export whose specifier climbs out of _lib and back into agents/ itself.
-      if (/export\s[^;]*from\s+["'`]\.\.\/[A-Za-z][\w-]*\.ts["'`]/.test(src)) offenders.push(f);
-    }
+    const { offenders, scanned } = await agentsLibReExports();
     expect(offenders).toEqual([]);
     // Guard the guard: if the directory scan finds nothing, the assertion above is vacuous.
-    expect(entries.filter((f) => f.endsWith(".ts")).length).toBeGreaterThan(5);
+    expect(scanned).toBeGreaterThan(5);
   });
 
   test("I29: the D22 comment does not claim totality it cannot enforce", async () => {

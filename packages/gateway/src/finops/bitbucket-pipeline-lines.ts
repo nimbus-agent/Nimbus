@@ -14,14 +14,10 @@
 // A pipeline is DROPPED and counted, never thrown: not finished (`completed_on` null), seconds that are not a finite
 // non-negative number (a record with no `uuid` is counted here too), or a day outside the month or after `lastDay`.
 // A repeated `uuid` (the same pipeline on two pages) is counted once.
-import { type CostLine, costLineGrainHash, setTag, tagOf } from "./cost-line.ts";
-import {
-  COST_RATE_KEY_TAG,
-  type CostRates,
-  pricedFields,
-  rateForKey,
-  rateKeyFor,
-} from "./cost-rate-price.ts";
+
+import { priceTimedLines, type TimedLine, zonedDay } from "./ci-minute-lines.ts";
+import { type CostLine, setTag } from "./cost-line.ts";
+import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
 
 export const BITBUCKET_COST_SOURCE = "bitbucket_billing";
 export const BITBUCKET_COST_PROVIDER = "bitbucket";
@@ -54,14 +50,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 const SIZE_RE = /^(?:1|2|4|8|16|24|32)x$/;
 
-/** The UTC day of an ISO date-time with a zone, or null. */
-function completedDay(v: unknown): string | null {
-  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v))
-    return null;
-  const t = Date.parse(v);
-  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
-}
-
 type Parsed = { line: CostLine; seconds: number; uuid: string };
 
 function parsePipeline(
@@ -76,7 +64,7 @@ function parsePipeline(
   const uuid = raw["uuid"];
   const seconds = raw["build_seconds_used"];
   if (typeof uuid !== "string" || uuid === "") return "bad_seconds";
-  const day = completedDay(raw["completed_on"]);
+  const day = zonedDay(raw["completed_on"]);
   if (day === null) return "unfinished";
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return "bad_seconds";
   if (day.slice(0, 7) !== month || day > lastDay) return "outside_month";
@@ -130,7 +118,7 @@ export function bitbucketPipelineLines(
     outside_month: 0,
     self_hosted: 0,
   };
-  const merged = new Map<string, { line: CostLine; seconds: number }>();
+  const timed: TimedLine[] = [];
   const seen = new Set<string>();
   for (const repo of repos) {
     for (const raw of repo.pipelines) {
@@ -141,15 +129,9 @@ export function bitbucketPipelineLines(
       }
       if (seen.has(r.uuid)) continue;
       seen.add(r.uuid);
-      const key = `${r.line.chargeDay}|${costLineGrainHash(r.line)}`;
-      const prior = merged.get(key);
-      merged.set(key, { line: prior?.line ?? r.line, seconds: (prior?.seconds ?? 0) + r.seconds });
+      timed.push({ line: r.line, duration: r.seconds });
     }
   }
-  const lines = [...merged.values()].map(({ line, seconds }): CostLine => {
-    const minutes = seconds / 60;
-    const key = tagOf(line.tags, COST_RATE_KEY_TAG) ?? "";
-    return { ...line, ...pricedFields(minutes, rateForKey(rates, key)), consumedQuantity: minutes };
-  });
+  const lines = priceTimedLines(timed, 60, rates);
   return { lines, pipelines: seen.size, dropped };
 }

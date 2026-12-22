@@ -16,7 +16,7 @@ import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session
 import { migrateIndexedV117ToV118 } from "./column-steps.ts";
 import { type IndexedSchemaStep, simpleStep } from "./step-helpers.ts";
 
-/** The declarative steps from V113 on. New steps are appended here, so `runner.ts` does not grow. */
+/** The declarative steps from V113 on. New steps are appended here. */
 export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(113, 114, AUDIT_DECISION_V114_DESCRIPTION, AUDIT_DECISION_V114_SQL),
   simpleStep(114, 115, SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL),

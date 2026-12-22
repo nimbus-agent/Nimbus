@@ -34,19 +34,7 @@ export class LatencyRingBuffer {
   }
 
   drainOrdered(): LatencySample[] {
-    if (this.count === 0) {
-      this.dirty = false;
-      return [];
-    }
-    const out: LatencySample[] = [];
-    const start = (this.head - this.count + RING_SIZE) % RING_SIZE;
-    for (let i = 0; i < this.count; i += 1) {
-      const idx = (start + i) % RING_SIZE;
-      const s = this.buf[idx];
-      if (s !== undefined) {
-        out.push(s);
-      }
-    }
+    const out = this.snapshotOrdered();
     this.count = 0;
     this.head = 0;
     this.dirty = false;
