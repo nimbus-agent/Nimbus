@@ -5,15 +5,13 @@
 
 import type { Database } from "bun:sqlite";
 import type { DependencySpec } from "@nimbus-dev/registry-format";
-import { listExtensions } from "../automation/extension-store.ts";
 import type { DependencyEdgeWrite } from "./auto-update-orchestrate.ts";
 import type { AvailableUpdate, UpdatePlan } from "./auto-update-types.ts";
-import { declaredDependencyEdges, forwardDeps } from "./dependency-store.ts";
+import { forwardDeps } from "./dependency-store.ts";
 import type { ResolvedDep } from "./dependency-types.ts";
 import { rangesOf } from "./manifest-support.ts";
+import { namedDependencyEdges } from "./named-dependency-edges.ts";
 import { orphanedAfterEdgeChange } from "./orphaned-dependencies.ts";
-import { currentSourceRegistry } from "./registry/builtin-registry.ts";
-import { resolveDependencyRegistry } from "./registry/dependency-registry.ts";
 import type { RegistryFetchDeps } from "./registry/registry-fetch.ts";
 
 const byFirst = (
@@ -63,33 +61,15 @@ export function assertPlanMatchesManifest(
 }
 
 /**
- * The restored version's edges (amendment 10): each declared dependency's range, the version of it
- * installed now (`""` when absent), and the registry its declaration resolves to from the
- * extension's source registry — null when that registry, or the one the declaration names, no
- * longer resolves (is not added, or its root key changed). Resolved with the air gap off: recording a
- * name contacts nothing. A downgrade never fails over a registry name.
+ * The restored version's edges (amendment 10): named from the extension's source registry. A
+ * downgrade never fails over a registry name.
  */
 export function restoredDependencyEdges(
   fetchDeps: RegistryFetchDeps,
   update: AvailableUpdate,
   dependsOn: Readonly<Record<string, DependencySpec>> | undefined,
 ): ResolvedDep[] {
-  const parent = currentSourceRegistry(fetchDeps, update);
-  // Naming an edge contacts nothing, so the air gap (which stops a fetch) does not apply here.
-  const naming = { ...fetchDeps, enforceAirGap: () => false };
-  const installed = new Map(listExtensions(fetchDeps.db).map((r) => [r.id, r.version] as const));
-  return declaredDependencyEdges(
-    dependsOn,
-    (depId) => installed.get(depId),
-    (depId, spec) => {
-      if (parent === undefined) return null;
-      try {
-        return resolveDependencyRegistry(naming, parent, depId, spec).name;
-      } catch {
-        return null;
-      }
-    },
-  );
+  return namedDependencyEdges(fetchDeps, update, dependsOn);
 }
 
 /**
