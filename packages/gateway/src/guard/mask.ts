@@ -93,10 +93,19 @@ function isMachineNumber(s: string, c: Candidate): boolean {
   return ms >= EPOCH_FIRST_MS && ms < EPOCH_END_MS;
 }
 
-/** While out of date: a phone not in an id or a machine number, every email, and a whole-string name. */
-function isForcedWhileOutOfDate(c: Candidate, s: string): boolean {
+/**
+ * How the strings being masked are read. `field` (the default): each string is a value, so one that is wholly a
+ * name is a name field. `prose`: each string is free text (an HTTP `text/*` body), where a whole-string name
+ * rule would turn a short phrase such as "Not Found" into a stand-in; names in it are masked by fingerprint only.
+ */
+export interface MaskOptions {
+  readonly strings?: "field" | "prose";
+}
+
+/** While out of date: a phone not in an id or a machine number, every email, and a whole-string name field. */
+function isForcedWhileOutOfDate(c: Candidate, s: string, prose: boolean): boolean {
   if (c.kind === "phone") return !isInIdentifierToken(s, c) && !isMachineNumber(s, c);
-  return c.kind === "email" || isWholeName(c, s);
+  return c.kind === "email" || (!prose && isWholeName(c, s));
 }
 
 /** The earliest start wins, then the longest span; nothing inside a replacement is replaced. */
@@ -184,10 +193,11 @@ export function maskForAgent(
   ctx: GuardContext,
   value: unknown,
   now: number,
+  opts: MaskOptions = {},
 ): unknown {
   const strings = new Set<string>();
   const tree = toJsonTree(value, strings);
-  const masked = maskStringsForAgent(db, ctx, strings, now);
+  const masked = maskStringsForAgent(db, ctx, strings, now, opts);
   // `tree` is already a fresh plain copy: with nothing masked it is returned as is.
   return masked.size === 0 ? tree : replaceStrings(tree, masked);
 }
@@ -198,8 +208,9 @@ export function maskForAgent(
  * `<customer-phone-N>` / `<customer-name-N>`, unless an unexpired reveal of any item holds that same value
  * (owner decision 2026-12-22 (b)). While the guard is out of date (`guardIsOutOfDate`, owner decision
  * 2026-12-22), every email, every phone that is neither joined to an identifier token (ruling T6-1) nor a
- * machine number (ruling F-4), and every string that is wholly a 2–3 capitalized-word name is replaced; names
- * inside prose still only by fingerprint, and no reveal exempts anything (ruling F-3). The owner's own
+ * machine number (ruling F-4), and every string that is wholly a 2–3 capitalized-word name is replaced (not
+ * when `opts.strings` is `prose`); names inside prose still only by fingerprint, and no reveal exempts anything
+ * (ruling F-3). The owner's own
  * addresses are never replaced, nor are text runs. Stand-ins are numbered in the order of `strings`.
  * Read-only: one meta read (cached), one lookup per 500 distinct hashes, and at most one reveal read.
  */
@@ -208,7 +219,9 @@ export function maskStringsForAgent(
   ctx: GuardContext,
   strings: Iterable<string>,
   now: number,
+  opts: MaskOptions = {},
 ): Map<string, string> {
+  const prose = opts.strings === "prose";
   const perString = new Map<string, HashedCandidate[]>();
   for (const s of strings) {
     const cands = identifierCandidates(ctx, s);
@@ -222,7 +235,8 @@ export function maskStringsForAgent(
   if (perString.size === 0) return masked;
 
   const outOfDate = guardIsOutOfDate(db, ctx.salt);
-  const forced = (c: Candidate, s: string): boolean => outOfDate && isForcedWhileOutOfDate(c, s);
+  const forced = (c: Candidate, s: string): boolean =>
+    outOfDate && isForcedWhileOutOfDate(c, s, prose);
   const toLookUp: HashedCandidate[] = [];
   for (const [s, cands] of perString) {
     for (const c of cands) if (!forced(c, s)) toLookUp.push(c);

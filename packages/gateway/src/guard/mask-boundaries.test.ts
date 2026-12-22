@@ -180,6 +180,36 @@ describe("maskHttpResponse", () => {
     );
   });
 
+  test("out of date, a text body is prose: a short phrase stays, an email in it is still masked", async () => {
+    markGuardStale(db);
+    const plain = { "content-type": "text/plain;charset=utf-8" };
+    const notFound = await maskHttpResponse(
+      db,
+      req("/v1/x"),
+      new Response("Not Found", { status: 404, headers: plain }),
+    );
+    expect(notFound.status).toBe(404);
+    expect(await notFound.text()).toBe("Not Found");
+    const email = await maskHttpResponse(
+      db,
+      req("/v1/x"),
+      new Response(`Not Found ${EMAIL}`, { headers: plain }),
+    );
+    expect(await email.text()).toBe(`Not Found ${STAND_IN}`);
+    // A name in a text body is masked by its fingerprint, as in any prose.
+    const named = await maskHttpResponse(
+      db,
+      req("/v1/x"),
+      new Response("Jane Doe", { headers: plain }),
+    );
+    expect(await named.text()).toBe("<customer-name-1>");
+    // A JSON body that does not parse is prose too; a JSON string value is a field value.
+    const badJson = new Response("Not Found", { headers: { "content-type": "application/json" } });
+    expect(await (await maskHttpResponse(db, req("/v1/x"), badJson)).text()).toBe("Not Found");
+    const field = await maskHttpResponse(db, req("/v1/x"), Response.json({ name: "Not Found" }));
+    expect(await field.json()).toEqual({ name: "<customer-name-1>" });
+  });
+
   test("an image/png body passes through untouched", async () => {
     const res = new Response(EMAIL, { headers: { "content-type": "image/png" } });
     expect(await maskHttpResponse(db, req("/admin/logo.png"), res)).toBe(res);

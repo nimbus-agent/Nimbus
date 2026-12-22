@@ -8,7 +8,7 @@
 import type { Database } from "bun:sqlite";
 import type { JsonRpcErrorBody, JsonRpcOutbound } from "../ipc/jsonrpc.ts";
 import { type GuardContext, getGuardContext } from "./guard-context.ts";
-import { maskForAgent, maskStringsForAgent } from "./mask.ts";
+import { type MaskOptions, maskForAgent, maskStringsForAgent } from "./mask.ts";
 import { replaceStrings, toJsonTree } from "./mask-json.ts";
 
 /** The two HTTP documents that never carry index data: the health check and the OpenAPI document. */
@@ -90,7 +90,13 @@ function isMaskedContentType(header: string | null): "json" | "text" | undefined
   return undefined;
 }
 
-/** The body masked as JSON when it parses, else as one string; the original text when nothing is masked. */
+/** A body read as free text, never as a name field (`MaskOptions`). */
+const PROSE: MaskOptions = { strings: "prose" };
+
+/**
+ * The body masked as JSON when it parses (its string values are field values), else as one prose string; the
+ * original text when nothing is masked. A `text/*` body is prose: a short one such as "Not Found" is no name.
+ */
 function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | "text"): string {
   const now = Date.now();
   if (kind === "json") {
@@ -98,14 +104,14 @@ function maskBody(db: Database, ctx: GuardContext, body: string, kind: "json" | 
     try {
       parsed = JSON.parse(body);
     } catch {
-      return maskForAgent(db, ctx, body, now) as string;
+      return maskForAgent(db, ctx, body, now, PROSE) as string;
     }
     const strings = new Set<string>();
     const tree = toJsonTree(parsed, strings);
     const masked = maskStringsForAgent(db, ctx, strings, now);
     return masked.size === 0 ? body : JSON.stringify(replaceStrings(tree, masked));
   }
-  return maskForAgent(db, ctx, body, now) as string;
+  return maskForAgent(db, ctx, body, now, PROSE) as string;
 }
 
 /**
