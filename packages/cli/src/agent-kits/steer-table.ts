@@ -2,7 +2,7 @@
  * The agent kits' steer table (Phase 28 AD7b, spec section 7.6).
  *
  * Commands an agent could run in a shell that have an equivalent on the agent door, mapped to the
- * door's action type, plus the three commands only the owner runs. A kit turns this into whatever
+ * door's action type, plus the commands only the owner runs. A kit turns this into whatever
  * its agent understands: a hook answer for Claude Code, `prefix_rule`s for Codex, instruction text
  * for every agent.
  *
@@ -17,7 +17,7 @@
 import { AGENT_DOOR_BOUNDS } from "../lib/agent-door-bounds.ts";
 
 /** Bumped whenever a row is added, removed or retargeted: installed kits then read as drifted. */
-export const STEER_TABLE_VERSION = 1;
+export const STEER_TABLE_VERSION = 2;
 
 export interface SteerRow {
   /** The command's leading words, exactly. */
@@ -61,12 +61,19 @@ export const STEER_ROWS: readonly SteerRow[] = [
 
 /**
  * Commands only the owner runs (owner ruling OR-AD-6): every subcommand, so an agent can neither
- * approve, decline nor list. A deny here reduces accident, not malice.
+ * approve, decline nor list. Since the customer-data guard (I67, version 2) also the guard's
+ * overrides and the read commands that return the owner's unmasked data: a shell `nimbus` talks to
+ * the gateway as `cli`, so its results carry no stand-ins. A deny here reduces accident, not malice.
  */
 export const OWNER_COMMANDS: readonly (readonly string[])[] = [
   ["nimbus", "approvals"],
   ["nimbus", "connector", "writes"],
   ["nimbus", "captures"],
+  ["nimbus", "guard", "allow"],
+  ["nimbus", "guard", "reveal"],
+  ["nimbus", "search"],
+  ["nimbus", "ask"],
+  ["nimbus", "query"],
 ];
 
 export function steerReason(actionType: string): string {
@@ -74,7 +81,7 @@ export function steerReason(actionType: string): string {
 }
 
 export const OWNER_COMMAND_REASON =
-  "Only the owner runs this command. Propose the action through Nimbus and wait for the owner.";
+  "Only the owner runs this command: it approves, overrides or reads the owner's unmasked data. Read through the Nimbus MCP tools, and propose any change through Nimbus for the owner to approve.";
 
 export type SteerMatch =
   | { readonly kind: "steer"; readonly row: SteerRow }
@@ -119,7 +126,7 @@ export function matchSteer(words: readonly string[]): SteerMatch | undefined {
 
 /**
  * The instruction text every kit carries, in the agent's own instructions file. One string, so no
- * kit can say less than another: every steer row, the three owner commands, and the bounds copy
+ * kit can say less than another: every steer row, the owner commands, and the bounds copy
  * (whose last sentence is the self-approval one).
  */
 export function renderInstructions(): string {

@@ -39,6 +39,11 @@ describe("the agent kits' steer table against the connector write table", () => 
       "nimbus approvals",
       "nimbus connector writes",
       "nimbus captures",
+      "nimbus guard allow",
+      "nimbus guard reveal",
+      "nimbus search",
+      "nimbus ask",
+      "nimbus query",
     ]);
   });
 });

@@ -79,7 +79,10 @@ describe("the steer table", () => {
       ["nimbus", "approvalsx"],
       ["nimbus", "connector", "list"],
       ["nimbus", "connector"],
-      ["nimbus", "ask", "approvals"],
+      ["nimbus", "status", "approvals"],
+      ["nimbus", "guard", "status"],
+      ["nimbus", "guard", "rebuild"],
+      ["nimbus", "searchx", "x"],
       ["nimbusx", "approvals"],
       ["kubectl", "get", "pods"],
       ["kubectl", "rollout", "status"],
@@ -92,6 +95,8 @@ describe("the steer table", () => {
 
   test("the version is a positive integer and the table has no duplicate command", () => {
     expect(Number.isInteger(STEER_TABLE_VERSION) && STEER_TABLE_VERSION > 0).toBe(true);
+    // Version 2: the customer-data guard's owner commands (I67), so installed v1 kits read as drifted.
+    expect(STEER_TABLE_VERSION).toBe(2);
     const keys = [
       ...STEER_ROWS.map((r) => r.argv.join(" ")),
       ...OWNER_COMMANDS.map((c) => c.join(" ")),
@@ -131,6 +136,12 @@ describe("decideCommand", () => {
       "nimbus approvals cap_1 --decline",
       "nimbus connector writes enable github --door agent",
       "nimbus captures accept cap_1",
+      "nimbus guard reveal zendesk:1 --for 1h",
+      "nimbus guard reveal --list",
+      "nimbus guard allow x",
+      'nimbus search "refund"',
+      "nimbus ask what changed",
+      "nimbus query --service zendesk --type ticket --json",
     ]) {
       expect(decideCommand(c), c).toEqual({ decision: "deny", reason: OWNER_COMMAND_REASON });
     }
@@ -203,7 +214,8 @@ describe("decideCommand", () => {
       "gh pr view 1",
       "git push --force",
       "kubectl delete pod x",
-      "nimbus ask 'what changed'",
+      "nimbus status",
+      "nimbus guard status",
       "echo gh pr merge",
       "grep -r 'nimbus approvals' docs",
     ]) {

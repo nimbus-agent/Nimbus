@@ -27,6 +27,7 @@ import { USER_MCP_SERVICE_ID_PATTERN } from "../connectors/user-mcp-store.ts";
 import type { EgressSink } from "../egress/egress-ledger.ts";
 import { assertAgentCaptureId, buildEgressEntry } from "../egress/egress-record.ts";
 import { guardConfirmPlan } from "../guard/guard-confirm.ts";
+import { containsStandIn, STAND_IN_REFUSAL } from "../guard/stand-ins.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
 import { ConsentDisconnectedError } from "../ipc/consent.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -52,6 +53,7 @@ import {
   type ExecutorPolicyDep,
   NO_POLICY_OVERLAY,
 } from "./executor/gate-deps.ts";
+import { gateResultOf, type HitlStatus } from "./executor/gate-result.ts";
 import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
 import {
   assertLinkedActionAllowed,
@@ -95,8 +97,8 @@ export {
   usesPromptText,
 } from "./executor/action-types.ts";
 export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
-export type { ExecutorDelegationDep, ExecutorPolicyDep };
-export { consentDisplayPayload, formatConsentPrompt, NO_POLICY_OVERLAY };
+export type { ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
+export { consentDisplayPayload, formatConsentPrompt, gateResultOf, NO_POLICY_OVERLAY };
 
 const executorLog = pino({
   name: "executor",
@@ -580,23 +582,6 @@ function auditExtrasOf(record: GateRecord): AuditExtras {
     ...(record.standingRule === undefined ? {} : { standingRule: record.standingRule }),
     ...(record.shownPrompt === undefined ? {} : { shownPrompt: record.shownPrompt }),
   };
-}
-
-export type HitlStatus = "approved" | "rejected" | "not_required" | "standing_approved";
-
-/**
- * How an {@link ApprovalOutcome} reads as a gate verdict: the audit status, and for a rejection the
- * reason the caller gets back. A pure map, so every kind is unit-tested (Phase 10 SA1).
- */
-export function gateResultOf(outcome: ApprovalOutcome): { status: HitlStatus; reason?: string } {
-  switch (outcome.kind) {
-    case "approved":
-      return { status: "approved" };
-    case "rejected":
-      return { status: "rejected", reason: outcome.reason };
-    case "standing_approved":
-      return { status: "standing_approved" };
-  }
 }
 
 interface AuditExtras {
@@ -1609,8 +1594,9 @@ export class ToolExecutor {
   }
 
   /**
-   * Gate phase 1: the ordered checks, first match wins. The order is the design: I53 tool/type
-   * pairing, the before-read and prepare refusals, the bound-write refusal, then the prompt.
+   * Gate phase 1: the ordered checks, first match wins. The order is the design: an outside
+   * origin's stand-in (I67), I53 tool/type pairing, the before-read and prepare refusals, the
+   * bound-write refusal, then the prompt.
    */
   private async runGateChecks(
     action: PlannedAction,
@@ -1620,7 +1606,10 @@ export class ToolExecutor {
     requiresHITL: boolean,
     boundRefusal: string | undefined,
   ): Promise<HitlStatus> {
-    if (this.namesOtherTypesWrite(action)) {
+    if (isOutsideOrigin(action) && containsStandIn(action.payload)) {
+      // I67: a stand-in the model or an outside agent was shown never goes out literally.
+      return refuseGate(record, STAND_IN_REFUSAL);
+    } else if (this.namesOtherTypesWrite(action)) {
       // I53: a connector write tool runs only under its OWN action type, whatever the type's own
       // HITL class, so a plain-approval (or no-approval) type can never carry a Wave 4 tool.
       // Refused before any prompt on every carrier; audited and ledgered (blocked) below.

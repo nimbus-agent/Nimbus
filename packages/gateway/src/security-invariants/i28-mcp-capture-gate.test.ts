@@ -281,7 +281,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     );
     expect(first).toBeGreaterThan(0);
     expect(model.slice(0, model.indexOf("\n}\n"))).toContain(
-      "return knowledgeBaseRefusal(toolId, input, ctx.kb);",
+      "const kb = knowledgeBaseRefusal(toolId, input, ctx.kb);",
     );
   });
 
