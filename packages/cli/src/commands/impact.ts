@@ -1,5 +1,4 @@
 import { runAgentCli } from "../lib/agent-cli-dispatcher.ts";
-import { parseServiceFlag } from "../lib/parse-service-flag.ts";
 import { isImpactBrief } from "../types/agents.ts";
 
 export type ImpactCliArgs = {
@@ -15,6 +14,13 @@ function parseDepthFlag(raw: string | undefined): number {
     throw new Error("--depth must be an integer in 1..5");
   }
   return n;
+}
+
+function parseServiceFlag(raw: string | undefined): string {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    throw new Error("--service requires a non-empty value");
+  }
+  return raw.trim();
 }
 
 export function parseImpactArgs(args: string[]): ImpactCliArgs {
