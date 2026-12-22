@@ -384,9 +384,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // Phase 7 (now Phase 8) egress-ledger — the sole retention-edit mutation (I29) is owner-HITL-gated;
   // the egress.prune RPC consults the owner consent broker before pruning the ledger.
   "egress.prune",
-  // Customer-data guard (I67): one record shown to agents for a limited time, typed confirm and a
-  // person's answer only. Gate site: guard/guard-actions.ts, via ipc/server/dispatchers/guard-rpcs.ts.
+  // Customer-data guard (I67): a reveal to agents, or one commit allowed past the hook; typed confirm and
+  // a person's answer only. Gate site: guard/guard-actions.ts, via ipc/server/dispatchers/guard-rpcs.ts.
   "guard.reveal",
+  "guard.allow",
   // S2 toolgen persistence (I40) — RESERVED, not load-bearing today. Promoting a generated tool
   // from session-only to durable is a NEW fact about the same bytes ("run this in every future
   // session, unattended") that the create-time approval never covered, so it is owner-approved —
@@ -394,11 +395,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // executor. Nothing constructs an executor action of type `tool.save`, so this membership is
   // currently inert: removing it changes no behaviour, and I40's guarantee does not rest on it.
   //
-  // Kept because the design reserved the name: an executor-routed save would belong here (its pruned
-  // spec: `git log --diff-filter=D -- docs/superpowers/`). Note that the three sibling capability
-  // gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate` (I39) — are all
-  // deliberately ABSENT from this set for the same structural reason: they too prompt through their
-  // own brokers. Do not read this entry as "the save gate consults HITL_REQUIRED"; it does not.
+  // Kept because the design reserved the name (pruned spec: `git log --diff-filter=D -- docs/superpowers/`).
+  // The three sibling capability gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate`
+  // (I39) — are deliberately ABSENT from this set for the same structural reason: they too prompt through
+  // their own brokers. Do not read this entry as "the save gate consults HITL_REQUIRED"; it does not.
   "tool.save",
 ]);
 

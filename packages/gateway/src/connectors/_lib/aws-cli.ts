@@ -13,7 +13,7 @@ import { type SyncContext, type SyncResult, syncNoopResult } from "../../sync/ty
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
 import { cliEnvFor } from "../local-auth/local-auth-env.ts";
-import { asRecord, stringField } from "../unknown-record.ts";
+import { asRecord, extractArray, stringField } from "../unknown-record.ts";
 
 interface AwsCredentialFields {
   readonly ak: string;
@@ -221,15 +221,7 @@ export function awsNextToken(parsed: unknown, key: string): string | null {
   return tok !== undefined && tok !== "" ? tok : null;
 }
 
-/** Extract `parsed[key]` as an array (empty array when absent / not an object / not an array). */
-export function extractArray(parsed: unknown, key: string): unknown[] {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return [];
-  }
-  const arr = rec[key];
-  return Array.isArray(arr) ? arr : [];
-}
+export { extractArray };
 
 /** Mutable counters threaded through a paginated walk. */
 export interface BaseWalkState {

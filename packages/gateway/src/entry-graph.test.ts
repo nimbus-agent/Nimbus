@@ -111,7 +111,9 @@ describe("the entry shim", () => {
     ];
     expect(graph.length).toBeGreaterThan(1);
     expect(
-      graph.filter((f) => STATEFUL.test(f) || /[\\/](?:egress[\\/]|gateway-main\.ts$)/.test(f)),
+      graph.filter(
+        (f) => STATEFUL.test(f) || /[\\/](?:egress[\\/]|gateway-main(?:\.ts$|[\\/]))/.test(f),
+      ),
     ).toEqual([]);
   });
 
@@ -121,7 +123,9 @@ describe("the entry shim", () => {
     const graph = [...transitiveStaticGraph(resolve(SRC, "clips", "pdf", "pdf-extract-role.ts"))];
     expect(graph.length).toBeGreaterThan(1);
     expect(
-      graph.filter((f) => STATEFUL.test(f) || /[\\/](?:egress[\\/]|gateway-main\.ts$)/.test(f)),
+      graph.filter(
+        (f) => STATEFUL.test(f) || /[\\/](?:egress[\\/]|gateway-main(?:\.ts$|[\\/]))/.test(f),
+      ),
     ).toEqual([]);
   });
 

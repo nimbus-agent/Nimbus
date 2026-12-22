@@ -9,7 +9,7 @@ import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapDatabricksJobToItem, type RunSummary } from "./databricks-job-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, numberField, stringField } from "./unknown-record.ts";
+import { asRecord, extractArray, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "databricks";
 const CURSOR_PREFIX = "nimbus-databricks1:";
@@ -39,11 +39,6 @@ async function loadCreds(ctx: SyncContext): Promise<DatabricksCreds | null> {
     return null;
   }
   return { host: trimTrailingSlash(host), token };
-}
-
-function extractArray(parsed: unknown, key: string): unknown[] {
-  const v = asRecord(parsed)?.[key];
-  return Array.isArray(v) ? v : [];
 }
 
 function strOrNull(r: Record<string, unknown>, key: string): string | null {

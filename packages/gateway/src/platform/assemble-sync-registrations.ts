@@ -15,9 +15,7 @@ import { createCloudwatchSyncable } from "../connectors/cloudwatch-sync.ts";
 import { createCodemagicSyncable } from "../connectors/codemagic-sync.ts";
 import { createConfluenceSyncable } from "../connectors/confluence-sync.ts";
 import { createDagsterSyncable } from "../connectors/dagster-sync.ts";
-import { createDatabricksSyncable } from "../connectors/databricks-sync.ts";
 import { createDatadogSyncable } from "../connectors/datadog-sync.ts";
-import { createDbtSyncable } from "../connectors/dbt-sync.ts";
 import { createDependencytrackSyncable } from "../connectors/dependencytrack-sync.ts";
 import { createDiscordSyncable } from "../connectors/discord-sync.ts";
 import { createElasticsearchSyncable } from "../connectors/elasticsearch-sync.ts";
@@ -46,12 +44,9 @@ import { createKubernetesSyncable } from "../connectors/kubernetes-sync.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { createLeverSyncable } from "../connectors/lever-sync.ts";
 import { createLinearSyncable } from "../connectors/linear-sync.ts";
-import { createLookerSyncable } from "../connectors/looker-sync.ts";
 import { createMendeleySyncable } from "../connectors/mendeley-sync.ts";
 import { createMercurySyncable } from "../connectors/mercury-sync.ts";
-import { createMetabaseSyncable } from "../connectors/metabase-sync.ts";
 import { createMiroSyncable } from "../connectors/miro-sync.ts";
-import { createMlflowSyncable } from "../connectors/mlflow-sync.ts";
 import { createNetlifySyncable } from "../connectors/netlify-sync.ts";
 import { createNewrelicSyncable } from "../connectors/newrelic-sync.ts";
 import { createNotionSyncable } from "../connectors/notion-sync.ts";
@@ -59,7 +54,6 @@ import { createOneDriveSyncable } from "../connectors/onedrive-sync.ts";
 import { createOutlookSyncable } from "../connectors/outlook-sync.ts";
 import { createPagerdutySyncable } from "../connectors/pagerduty-sync.ts";
 import { createPipedriveSyncable } from "../connectors/pipedrive-sync.ts";
-import { createPowerBiSyncable } from "../connectors/powerbi-sync.ts";
 import { createPrefectSyncable } from "../connectors/prefect-sync.ts";
 import { createRaindropSyncable } from "../connectors/raindrop-sync.ts";
 import { createRampSyncable } from "../connectors/ramp-sync.ts";
@@ -67,13 +61,10 @@ import { createSagemakerSyncable } from "../connectors/sagemaker-sync.ts";
 import { createSalesforceSyncable } from "../connectors/salesforce-sync.ts";
 import { createSentrySyncable } from "../connectors/sentry-sync.ts";
 import { createSlackSyncable } from "../connectors/slack-sync.ts";
-import { createSnowflakeSyncable } from "../connectors/snowflake-sync.ts";
 import { createSnykSyncable } from "../connectors/snyk-sync.ts";
 import { createSonarqubeSyncable } from "../connectors/sonarqube-sync.ts";
 import { createStackOverflowSyncable } from "../connectors/stackoverflow-sync.ts";
 import { createStripeSyncable } from "../connectors/stripe-sync.ts";
-import { createSupersetSyncable } from "../connectors/superset-sync.ts";
-import { createTableauSyncable } from "../connectors/tableau-sync.ts";
 import { createTeamsSyncable } from "../connectors/teams-sync.ts";
 import { createTestflightSyncable } from "../connectors/testflight-sync.ts";
 import { createVercelSyncable } from "../connectors/vercel-sync.ts";
@@ -83,6 +74,7 @@ import { createZendeskSyncable } from "../connectors/zendesk-sync.ts";
 import { createZoomSyncable } from "../connectors/zoom-sync.ts";
 import { createZoteroSyncable } from "../connectors/zotero-sync.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
+import { registerDataPlatformSyncables } from "./assemble-sync-registrations-data-platform.ts";
 import { registerLocalDataSyncables } from "./assemble-sync-registrations-local-data.ts";
 import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
 import { registerSecuritySyncables } from "./assemble-sync-registrations-security.ts";
@@ -345,35 +337,7 @@ export function registerConnectorMeshSyncables(
       ensureFluxMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
     }),
   );
-  syncScheduler.register(
-    createDbtSyncable({
-      ensureDbtMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createMetabaseSyncable({
-      ensureMetabaseMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(createSnowflakeSyncable());
-  syncScheduler.register(createTableauSyncable());
-  syncScheduler.register(createLookerSyncable());
-  syncScheduler.register(createPowerBiSyncable());
-  syncScheduler.register(
-    createSupersetSyncable({
-      ensureSupersetMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createDatabricksSyncable({
-      ensureDatabricksMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createMlflowSyncable({
-      ensureMlflowMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
+  registerDataPlatformSyncables(syncScheduler, phase3);
   syncScheduler.register(
     createVercelSyncable({
       ensureVercelMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),

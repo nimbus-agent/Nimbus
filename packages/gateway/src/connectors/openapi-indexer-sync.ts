@@ -4,6 +4,7 @@ import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { ApiEndpointWrite } from "../index/api-endpoint-store.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { syncNoopResult } from "../sync/types.ts";
+import { decodeTipCursor, encodeTipCursor } from "./modified-tip-cursor.ts";
 import { DEFAULT_OPENAPI_CONFIG, type OpenapiConfig } from "./openapi-indexer-config.ts";
 import { discoverSpecFiles } from "./openapi-indexer-discovery.ts";
 import { type ParsedEndpoint, parseSpec } from "./openapi-indexer-parsing.ts";
@@ -28,24 +29,6 @@ export type OpenapiIndexerSyncableOptions = {
 export type OpenapiIndexerSyncable = Syncable & {
   getLastSyncStats(): OpenapiSyncStats;
 };
-
-type CursorState = { tip: number };
-
-function decodeCursor(cursor: string | null): CursorState {
-  if (cursor === null) {
-    return { tip: 0 };
-  }
-  try {
-    const parsed = JSON.parse(cursor) as { tip?: number };
-    return { tip: typeof parsed.tip === "number" ? parsed.tip : 0 };
-  } catch {
-    return { tip: 0 };
-  }
-}
-
-function encodeCursor(state: CursorState): string {
-  return JSON.stringify(state);
-}
 
 function externalIdFor(specPath: string, ep: ParsedEndpoint): string {
   const sha12 = createHash("sha256").update(specPath).digest("hex").slice(0, 12);
@@ -210,7 +193,7 @@ export function createOpenapiIndexerSyncable(
         return syncNoopResult(cursor, t0);
       }
       await ctx.rateLimiter.acquire("filesystem");
-      const state = decodeCursor(cursor);
+      const state = decodeTipCursor(cursor);
       const now = Date.now();
       const stats: OpenapiSyncStats = {
         skippedTooLarge: 0,
@@ -245,7 +228,7 @@ export function createOpenapiIndexerSyncable(
 
       lastStats = stats;
       return {
-        cursor: encodeCursor({ tip: totals.nextTip }),
+        cursor: encodeTipCursor({ tip: totals.nextTip }),
         itemsUpserted: totals.upserted,
         itemsDeleted: totals.deleted,
         hasMore: false,

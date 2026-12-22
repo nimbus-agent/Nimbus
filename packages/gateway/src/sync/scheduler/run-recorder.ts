@@ -1,0 +1,179 @@
+/** What a finished run leaves behind: telemetry, the scheduler row, the health transition and notices. */
+
+import type { Database } from "bun:sqlite";
+import { transitionHealth } from "../../connectors/health.ts";
+import { unauthenticatedHealthEvent } from "../configured-probe.ts";
+import { recordSuccessfulRun } from "../connector-sync-state.ts";
+import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
+import { RateLimitError, type SyncResult, UnauthenticatedError } from "../types.ts";
+import { lostAuthNotification } from "../unreadable-park.ts";
+import { syncFailureUserMessage } from "./failure-text.ts";
+
+const MAX_BACKOFF_MS = 30 * 60 * 1000;
+
+function clampBackoffBaseMs(failures: number): number {
+  const base = 5000 * 2 ** Math.max(0, failures - 1);
+  return Math.min(MAX_BACKOFF_MS, base);
+}
+
+/** `sync_telemetry.items_dropped` for a successful run: the three `dropped` counts summed, else 0. */
+function droppedTotal(result: SyncResult): number {
+  const d = result.dropped;
+  if (d === undefined) return 0;
+  const sum = d.undeclaredType + d.malformed + d.oversized;
+  return Number.isFinite(sum) && sum > 0 ? Math.floor(sum) : 0;
+}
+
+export type RunRecorderDeps = {
+  db: Database;
+  sched: SchedulerStateRepository;
+  random: () => number;
+  notify: ((title: string, body: string) => Promise<void>) | undefined;
+};
+
+export class RunRecorder {
+  constructor(private readonly deps: RunRecorderDeps) {}
+
+  /** Records a run that returned, and says how long it took. */
+  success(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    result: SyncResult,
+  ): number {
+    const durationMs = Date.now() - startedAt;
+    const bytes =
+      result.bytesTransferred !== undefined && Number.isFinite(result.bytesTransferred)
+        ? Math.floor(result.bytesTransferred)
+        : null;
+    this.deps.sched.insertSyncTelemetry({
+      service: serviceId,
+      startedAt,
+      durationMs,
+      itemsUpserted: result.itemsUpserted,
+      itemsDeleted: result.itemsDeleted,
+      bytesTransferred: bytes,
+      hadMore: result.hasMore,
+      errorMsg: null,
+      itemsDropped: droppedTotal(result),
+    });
+
+    const now = Date.now();
+    const nextInterval = now + row.interval_ms;
+    const nextSyncAt: number | null = result.hasMore ? now : nextInterval;
+
+    this.deps.sched.updateState({
+      serviceId,
+      cursor: result.cursor,
+      intervalMs: row.interval_ms,
+      lastSyncAt: now,
+      nextSyncAt,
+      status: "ok",
+      errorMsg: null,
+      consecutiveFailures: 0,
+      paused: row.paused === 1,
+    });
+
+    transitionHealth(this.deps.db, serviceId, { type: "sync_success" });
+    recordSuccessfulRun(this.deps.db, serviceId, now);
+    return durationMs;
+  }
+
+  /**
+   * Records a run that threw (the sync, or the pre-sync configured probe or egress append), and
+   * returns what its force waiters are rejected with. Rate-limited and unauthenticated runs are
+   * recorded as such; anything else as a sync failure.
+   */
+  thrown(serviceId: string, row: SchedulerStateRow, startedAt: number, err: unknown): unknown {
+    // A run that committed pages before the stop names the last committed page's cursor, so the
+    // next run resumes there. Only the cursor moves: the arms below are unchanged, so the run is
+    // still recorded as rate-limited / unauthenticated, never as a success. No bundled connector
+    // sets the field, and without it nothing is written here.
+    if (
+      (err instanceof RateLimitError || err instanceof UnauthenticatedError) &&
+      err.resumeCursor !== undefined
+    ) {
+      this.deps.sched.writeCursor(serviceId, err.resumeCursor);
+    }
+    if (err instanceof RateLimitError) {
+      transitionHealth(this.deps.db, serviceId, {
+        type: "rate_limited",
+        retryAfter: err.retryAfter,
+      });
+      this.aborted(serviceId, startedAt, err.message);
+      return err;
+    }
+    if (err instanceof UnauthenticatedError) {
+      transitionHealth(this.deps.db, serviceId, unauthenticatedHealthEvent(err));
+      void this.deps.notify?.(...lostAuthNotification(serviceId, err));
+      this.aborted(serviceId, startedAt, err.message);
+      return err;
+    }
+    const msg = syncFailureUserMessage(err);
+    this.failure(serviceId, row, startedAt, msg);
+    return new Error(msg);
+  }
+
+  private failure(serviceId: string, row: SchedulerStateRow, startedAt: number, msg: string): void {
+    const failures = row.consecutive_failures + 1;
+    this.aborted(serviceId, startedAt, msg);
+    if (failures >= 5) {
+      this.deps.sched.updateState({
+        serviceId,
+        cursor: row.cursor,
+        intervalMs: row.interval_ms,
+        lastSyncAt: row.last_sync_at,
+        nextSyncAt: null,
+        status: "error",
+        errorMsg: msg,
+        consecutiveFailures: failures,
+        paused: row.paused === 1,
+      });
+      void this.deps.notify?.(
+        "Nimbus sync failed",
+        `Service "${serviceId}" stopped after repeated failures.`,
+      );
+      transitionHealth(this.deps.db, serviceId, { type: "persistent_error", error: msg });
+    } else {
+      const delay = this.backoffDelayMs(failures);
+      this.deps.sched.updateState({
+        serviceId,
+        cursor: row.cursor,
+        intervalMs: row.interval_ms,
+        lastSyncAt: row.last_sync_at,
+        nextSyncAt: Date.now() + delay,
+        status: "backoff",
+        errorMsg: msg,
+        consecutiveFailures: failures,
+        paused: row.paused === 1,
+      });
+      transitionHealth(this.deps.db, serviceId, {
+        type: "transient_error",
+        error: msg,
+        attempt: failures,
+      });
+    }
+  }
+
+  /** The telemetry of a run that wrote nothing into the index. */
+  private aborted(serviceId: string, startedAt: number, errorMsg: string): void {
+    const durationMs = Date.now() - startedAt;
+    this.deps.sched.insertSyncTelemetry({
+      service: serviceId,
+      startedAt,
+      durationMs,
+      itemsUpserted: 0,
+      itemsDeleted: 0,
+      bytesTransferred: null,
+      hadMore: false,
+      errorMsg,
+      itemsDropped: 0,
+    });
+  }
+
+  private backoffDelayMs(failures: number): number {
+    const capped = clampBackoffBaseMs(failures);
+    const jitter = 0.8 + this.deps.random() * 0.4;
+    return Math.min(MAX_BACKOFF_MS, Math.floor(capped * jitter));
+  }
+}

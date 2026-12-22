@@ -6,8 +6,8 @@ import {
   insertSyncTelemetry,
   listAllSchedulerStates,
   loadSchedulerState,
-  type PersistedSchedulerStatus,
   type SchedulerStateRow,
+  type SchedulerStateUpdate,
   setIntervalMs,
   setNextSyncAt,
   setPaused,
@@ -36,17 +36,7 @@ export interface SchedulerStateRepository {
   writeCursor(serviceId: string, cursor: string): void;
   /** The cursor back to NULL: a `connector.sync --full` run starts from nothing. */
   clearCursor(serviceId: string): void;
-  updateState(params: {
-    serviceId: string;
-    cursor: string | null;
-    intervalMs: number;
-    lastSyncAt: number | null;
-    nextSyncAt: number | null;
-    status: PersistedSchedulerStatus;
-    errorMsg: string | null;
-    consecutiveFailures: number;
-    paused: boolean;
-  }): void;
+  updateState(params: SchedulerStateUpdate): void;
   insertSyncTelemetry(row: SchedulerTelemetryInsert): void;
   countItemsForService(serviceId: string): number;
 }
@@ -91,17 +81,7 @@ export class SqliteSchedulerStateRepository implements SchedulerStateRepository 
     clearSchedulerCursor(this.db, serviceId);
   }
 
-  updateState(params: {
-    serviceId: string;
-    cursor: string | null;
-    intervalMs: number;
-    lastSyncAt: number | null;
-    nextSyncAt: number | null;
-    status: PersistedSchedulerStatus;
-    errorMsg: string | null;
-    consecutiveFailures: number;
-    paused: boolean;
-  }): void {
+  updateState(params: SchedulerStateUpdate): void {
     updateSchedulerState(this.db, params);
   }
 

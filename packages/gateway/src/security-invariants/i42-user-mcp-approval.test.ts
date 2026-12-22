@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { read, readSplitModule } from "../../test/helpers/security-invariants.ts";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
 
 describe("I42 — every user-MCP tool call needs the local owner's approval", () => {
@@ -224,10 +224,11 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
     expect(main).toMatch(
       /listTools:\s*\(serviceId\)\s*=>\s*platform\.connectorMesh\.listOwnerCodeServerTools\(serviceId\)/,
     );
-    expect(main).not.toMatch(/listUserMcpConnectors/);
-    expect(main).not.toMatch(/\blistModelAccessibleUserMcpIds\b/);
+    const whole = stripComments(await readSplitModule("packages/gateway/src/gateway-main.ts"));
+    expect(whole).not.toMatch(/listUserMcpConnectors/);
+    expect(whole).not.toMatch(/\blistModelAccessibleUserMcpIds\b/);
     // Nor may it read the extension grants itself and skip the lock-off.
-    expect(main).not.toMatch(
+    expect(whole).not.toMatch(
       /\blistModelAccessibleExtensionGrants\b|\blistRunGrants\b|\bgetRunGrant\b/,
     );
     // The gated lister consults the predicate BEFORE it reads the table.

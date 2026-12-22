@@ -3,6 +3,7 @@ import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapMiroBoardToItem } from "./miro-board-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { oauthAccessToken } from "./oauth-access-token.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "miro";
@@ -20,24 +21,6 @@ function pass1Cursor(): string {
 export type MiroSyncableOptions = {
   ensureMiroMcpRunning: () => Promise<void>;
 };
-
-interface MiroCreds {
-  readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<MiroCreds | null> {
-  const raw = await ctx.getSecret("oauth");
-  if (raw === null || raw === "") {
-    return null;
-  }
-  let token: string;
-  try {
-    token = await ctx.accessToken();
-  } catch {
-    return null;
-  }
-  return token === "" ? null : { token };
-}
 
 function boardsPath(cursor: string): string {
   const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
@@ -82,13 +65,13 @@ export function createMiroSyncable(options: MiroSyncableOptions): Syncable {
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
         ensureRunning: options.ensureMiroMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => oauthAccessToken(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,
-        fetchPage: (creds, _page, pageCursor) => miroGet(ctx, creds.token, boardsPath(pageCursor)),
+        fetchPage: (token, _page, pageCursor) => miroGet(ctx, token, boardsPath(pageCursor)),
         parsePage: (parsed) => parseMiroPage(parsed),
-        map: (raw, _creds, now) => mapMiroBoardToItem(raw, { syncedAt: now }),
+        map: (raw, _token, now) => mapMiroBoardToItem(raw, { syncedAt: now }),
       }),
   };
 }

@@ -16,7 +16,7 @@ import type { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { NimbusTrivyToml } from "../../config/trivy-toml.ts";
 import { recordTrivyDbEgress } from "../../egress/trivy-egress.ts";
@@ -31,6 +31,7 @@ import {
   trivyNotInstalledReason,
   trivyScanUnconfinableReason,
 } from "../trivy/trivy-preflight.ts";
+import { removeRunDir, sweepStale } from "./run-dirs.ts";
 import {
   installTrivyDatabase,
   type Rename,
@@ -60,7 +61,6 @@ const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 /** Past Trivy's own `--timeout`, so its clean exit comes first. */
 const SCAN_KILL_SLACK_MS = 15_000;
 const DEFAULT_KILL_GRACE_MS = 3_000;
-const STALE_RUN_MS = 10 * 60_000;
 const STOPPING = "the gateway is stopping";
 export const TRIVY_PASS_ABORTED = "the Trivy pass was aborted (the connector is being removed)";
 export const TRIVY_NESTED_CALL_ERROR =
@@ -120,32 +120,6 @@ export interface TrivyRunner extends Omit<TrivySession, "isAborted"> {
   abortPass(): Promise<void>;
   /** Whether `killAll` was called: a pass that ran under it is not a completed pass. */
   isStopping(): boolean;
-}
-
-function removeRunDir(dir: string): void {
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  } catch {
-    // a Windows grant-release race can hold it; the next call's sweep removes it
-  }
-}
-
-/** Removes run dirs older than ten minutes (a crash's leftovers). Best effort. */
-function sweepStale(runRoot: string, nowMs: number): void {
-  let names: string[];
-  try {
-    names = readdirSync(runRoot);
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    const dir = join(runRoot, name);
-    try {
-      if (nowMs - statSync(dir).mtimeMs > STALE_RUN_MS) removeRunDir(dir);
-    } catch {
-      // gone already
-    }
-  }
 }
 
 function isDirectory(path: string): boolean {

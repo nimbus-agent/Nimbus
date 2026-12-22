@@ -3,7 +3,7 @@ import {
   checkFreeBusyConfinement,
   type FileEntry,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 
 const F = "packages/gateway/src/federation/";
 const file = (relPath: string, contents: string): FileEntry => ({ relPath, contents });
@@ -14,7 +14,11 @@ describe("I17 (b): federated free/busy answering is intrinsic to its gate", () =
     expect(server).toContain("answerFederatedFreeBusy(");
     expect(server).toContain('method === "federation.freeBusy"');
     const rpc = await read("packages/gateway/src/ipc/federation-rpc.ts");
-    expect(rpc).not.toContain("freeBusy");
+    const split = await readDirFiles("packages/gateway/src/ipc/federation-rpc");
+    expect(split.length).toBeGreaterThan(0);
+    for (const src of [rpc, ...split.map((f) => f.contents)]) {
+      expect(src).not.toContain("freeBusy");
+    }
   });
 
   test("the answering method is admitted over the LAN; the owner-only scheduling namespace is not", async () => {

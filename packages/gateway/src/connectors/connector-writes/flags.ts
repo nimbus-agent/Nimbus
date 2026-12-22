@@ -2,6 +2,7 @@
 import {
   beforeReplyJson,
   excerptHead,
+  nonEmptyString,
   positiveIntegerArg,
   presentFields,
   stringAt,
@@ -19,11 +20,6 @@ import {
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-/** A non-empty string input, else `undefined`. */
-function nonEmpty(v: unknown): string | undefined {
-  return typeof v === "string" && v !== "" ? v : undefined;
 }
 
 /** Compact JSON of any value for display; `undefined` when it cannot be encoded. */
@@ -67,7 +63,7 @@ interface LdState {
 
 /** A variation's display label: its name, else its value, else its id (never `undefined`). */
 function variationLabel(v: Record<string, unknown>, id: string): string {
-  const name = nonEmpty(v["name"]);
+  const name = nonEmptyString(v["name"]);
   if (name !== undefined) return name;
   const value = v["value"];
   let text = "";
@@ -82,7 +78,7 @@ function rolloutNowOf(fallthrough: unknown): ReadonlyMap<string, number> | undef
   if (!isRecord(fallthrough) || !Array.isArray(fallthrough["rollout"])) return undefined;
   const out = new Map<string, number>();
   for (const entry of fallthrough["rollout"] as unknown[]) {
-    const id = isRecord(entry) ? nonEmpty(entry["variationId"]) : undefined;
+    const id = isRecord(entry) ? nonEmptyString(entry["variationId"]) : undefined;
     const weight = isRecord(entry) ? entry["weightPercent"] : undefined;
     if (id !== undefined && typeof weight === "number" && Number.isFinite(weight)) {
       out.set(id, weight);
@@ -101,17 +97,17 @@ function parseLdState(reply: unknown): LdState {
   if (!isRecord(j) || typeof j["on"] !== "boolean") throw new Error("before reply: no on");
   const variations: LdVariation[] = [];
   for (const v of Array.isArray(j["variations"]) ? (j["variations"] as unknown[]) : []) {
-    const id = isRecord(v) ? nonEmpty(v["id"]) : undefined;
+    const id = isRecord(v) ? nonEmptyString(v["id"]) : undefined;
     if (isRecord(v) && id !== undefined) variations.push({ id, label: variationLabel(v, id) });
   }
   const fallthrough = j["fallthrough"];
   return {
     on: j["on"],
     variations,
-    offVariationId: nonEmpty(j["offVariationId"]),
+    offVariationId: nonEmptyString(j["offVariationId"]),
     offVariationRaw: j["offVariation"],
     rolloutNow: rolloutNowOf(fallthrough),
-    singleNow: isRecord(fallthrough) ? nonEmpty(fallthrough["variationId"]) : undefined,
+    singleNow: isRecord(fallthrough) ? nonEmptyString(fallthrough["variationId"]) : undefined,
     version: stringAt(j, ["version"]),
   };
 }
@@ -164,7 +160,7 @@ function requestedWeights(weights: unknown): Map<string, RequestedWeight> {
   const out = new Map<string, RequestedWeight>();
   if (!Array.isArray(weights)) return out;
   for (const entry of weights as unknown[]) {
-    const id = isRecord(entry) ? nonEmpty(entry["variationId"]) : undefined;
+    const id = isRecord(entry) ? nonEmptyString(entry["variationId"]) : undefined;
     if (id === undefined || !isRecord(entry) || out.has(id)) continue;
     const percent = entry["percent"];
     out.set(
@@ -260,7 +256,7 @@ const ROLLOUT_NAMES_EVERY_VARIATION: BeforeStateGuard = {
       if (!Array.isArray(weights) || weights.length === 0) return false;
       const named = new Set<string>();
       for (const entry of weights as unknown[]) {
-        const id = isRecord(entry) ? nonEmpty(entry["variationId"]) : undefined;
+        const id = isRecord(entry) ? nonEmptyString(entry["variationId"]) : undefined;
         if (id === undefined || named.has(id) || !flagIds.has(id)) return false;
         named.add(id);
       }
@@ -275,9 +271,9 @@ const ROLLOUT_NAMES_EVERY_VARIATION: BeforeStateGuard = {
 function launchdarklyReadArgs(
   input: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> | undefined {
-  const projectKey = nonEmpty(input["projectKey"]);
-  const flagKey = nonEmpty(input["flagKey"]);
-  const environmentKey = nonEmpty(input["environmentKey"]);
+  const projectKey = nonEmptyString(input["projectKey"]);
+  const flagKey = nonEmptyString(input["flagKey"]);
+  const environmentKey = nonEmptyString(input["environmentKey"]);
   return projectKey === undefined || flagKey === undefined || environmentKey === undefined
     ? undefined
     : { projectKey, flagKey, environmentKey };
@@ -437,7 +433,7 @@ export const FLAGS_ROWS: readonly ConnectorWriteRow[] = [
       // `enabled` and `value` are declared for the select, never sent to the read.
       argKeys: ["environmentKey", "featureId", "enabled", "value"],
       args: (input) => {
-        const environmentKey = nonEmpty(input["environmentKey"]);
+        const environmentKey = nonEmptyString(input["environmentKey"]);
         const featureId = positiveIntegerArg(input["featureId"]);
         return environmentKey === undefined || featureId === undefined
           ? undefined

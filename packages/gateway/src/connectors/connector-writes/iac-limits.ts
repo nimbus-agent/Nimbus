@@ -3,6 +3,7 @@
 // the fixed refusal reasons, and the two PURE input checks the iac rows hand to the prepare step
 // (`PrepareRead.inputRefusal`). Imports nothing from the row table, the executor or the dispatcher.
 import { join } from "node:path";
+import { isPlainObject } from "./plain-object.ts";
 
 // The connector's own caps (`connectors/iac/src/tools.ts`: plan file 64 MiB, plan JSON 4 MiB, 500
 // changes, template 51,200 bytes) are the outer bound; the gateway is tighter where it must SHOW
@@ -185,12 +186,6 @@ export function isPlainStackName(s: unknown): s is string {
   return typeof s === "string" && s.length <= IAC_LIMITS.maxStackNameChars && STACK_NAME.test(s);
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
-
 function onlyKeys(input: Readonly<Record<string, unknown>>, allowed: readonly string[]): boolean {
   return Object.keys(input).every((k) => allowed.includes(k));
 }
@@ -235,7 +230,7 @@ function workdirShapeRefusal(value: unknown): string | undefined {
 export function terraformInputRefusal(
   input: Readonly<Record<string, unknown>>,
 ): string | undefined {
-  if (!isRecord(input)) return IAC_INPUT_REFUSALS.inputInvalid;
+  if (!isPlainObject(input)) return IAC_INPUT_REFUSALS.inputInvalid;
   if (!onlyKeys(input, TERRAFORM_INPUT_KEYS)) return IAC_INPUT_REFUSALS.fieldNotTaken;
   return workdirShapeRefusal(
     Object.hasOwn(input, "workingDirectory") ? input["workingDirectory"] : undefined,
@@ -274,7 +269,7 @@ function capabilitiesRefusal(value: unknown): string | undefined {
  * bytes, and a duplicate-free list of known capabilities. PURE and fixed-text.
  */
 export function cfnInputRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  if (!isRecord(input)) return IAC_INPUT_REFUSALS.inputInvalid;
+  if (!isPlainObject(input)) return IAC_INPUT_REFUSALS.inputInvalid;
   if (!onlyKeys(input, CFN_INPUT_KEYS)) return IAC_INPUT_REFUSALS.fieldNotTaken;
   const stack = Object.hasOwn(input, "stackName") ? input["stackName"] : undefined;
   if (!isPlainStackName(stack)) return IAC_INPUT_REFUSALS.stackNameInvalid;

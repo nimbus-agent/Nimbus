@@ -67,7 +67,7 @@ export const SCOPE_GATES: readonly ScopeGate[] = Object.freeze([
   {
     name: "Scheduler",
     floorLines: 80,
-    match: (p) => p === "packages/gateway/src/sync/scheduler.ts",
+    match: (p) => p === "packages/gateway/src/sync/scheduler.ts" || gw("sync/scheduler/")(p),
   },
   {
     name: "Rate limiter",

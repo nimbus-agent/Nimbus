@@ -27,8 +27,8 @@ const MAX_LIMIT = 1e12;
 
 /** Whether `s` holds a C0 control character or DEL (the connector refuses such a name). */
 function hasControlChar(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
+  for (const ch of s) {
+    const c = ch.codePointAt(0) ?? 0;
     if (c < 0x20 || c === 0x7f) return true;
   }
   return false;

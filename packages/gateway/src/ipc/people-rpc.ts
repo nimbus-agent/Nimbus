@@ -115,7 +115,7 @@ function rpcPeopleList(rec: Record<string, unknown> | undefined, db: Database): 
 
   const rawNotReviewed = rec?.["notReviewed"];
   // Present-but-unusable is REJECTED, not treated as absent — mirrors `notTouching` /
-  // `noDownstreamIncident` in `ipc/diagnostics-rpc.ts`. A caller who asked to negate must never
+  // `noDownstreamIncident` in `ipc/query-items-rpc.ts`. A caller who asked to negate must never
   // silently fall through to the full unfiltered list. `null` reads as ABSENT: JSON-RPC callers
   // routinely spell an omitted optional that way.
   if (

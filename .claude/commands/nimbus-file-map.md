@@ -46,14 +46,15 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 |---|---|
 | `packages/gateway/src/platform/sandbox/sandbox-runner.ts` | `SandboxRunner` interface + `createSandboxRunner()` dispatcher (I15 entry) |
 | `packages/gateway/src/platform/sandbox/sandbox-wrapper.ts` | Wrapper script — reads manifest from env, calls `runner.spawn`. **Single I15 boundary** |
-| `packages/gateway/src/platform/sandbox/linux.ts` | Linux runner — bwrap + unprivileged helper (per-host network forwarder); `decideNetworkMode` / `buildBwrapArgv` exposed |
+| `packages/gateway/src/platform/sandbox/linux.ts` | Linux runner — bwrap + unprivileged helper (per-host network forwarder); re-exports `decideNetworkMode` / `buildBwrapArgv` from `linux/bwrap-argv.ts` |
 | `packages/gateway/src/platform/sandbox/darwin.ts` | macOS runner — sandbox-exec SBPL profile generator |
 | `packages/gateway/src/platform/sandbox/win32.ts` | Windows runner — AppContainer + `internetClient` capability, enforced via the unprivileged native `nimbus-sandbox-helper.exe` (ACL grants + Job Object + `CreateProcessW`), not FFI; per-host network filtering deferred (would need WFP callout drivers) |
 | `packages/gateway/src/platform/sandbox/seccomp-filter.ts` | Default Linux seccomp BPF filter — raw bytecode; AUDIT_ARCH_X86_64 guard |
 | `packages/gateway/src/platform/sandbox/{orphan-reap,win32-reap}.ts` | Windows AppContainer orphan-reap, wired at `platform/assemble.ts` boot |
 | `packages/gateway/src/platform/assemble.ts` + `platform/assemble/*.ts` | Gateway composition root: `assemblePlatformServices` stays in `assemble.ts` (it re-exports the helpers' public names); its boot helpers live in `assemble/` (`scheduler-mesh`, `federation-boot`, `chatops-boot`, `llm-registry`, `fleet-boot`, `tribal-boot`, `http-sidecar-boot`, ...); a pin that says "exactly one" counts across the family (`security-invariants/x-assemble-family.test.ts`) |
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts` | `wrapServerSpec(spec, manifest, cwd)` — I15 wiring entrypoint |
-| `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts` | `FIRST_PARTY_MANIFESTS` — per-connector sandbox manifests |
+| `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts` | `FIRST_PARTY_MANIFESTS` — per-connector sandbox manifests; it spreads in the family files beside it (`cloud-`, `data-`, `business-`, `finops-`, `flag-`, `mail-`, `security-manifests.ts`) |
+| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts` + `connector-spawns/*.ts` | The first-party connector spawners, one file per service family; `slot-occupy.ts` puts the client in its slot |
 | `packages/gateway/src-native/sandbox-helper/main.c` | Linux network launcher + forwarder: no capabilities of its own; binds the loopback listeners, relays to the wrapper's unix socket under its own seccomp allowlist |
 | _(standalone repo)_ `nimbus-sdk/src/testing/sandbox-contract.ts` | `runSandboxContractTests(manifestPath)` — [nimbus-agent/nimbus-sdk](https://github.com/nimbus-agent/nimbus-sdk), published as `@nimbus-dev/sdk` — SDK API for connector authors |
 | `docs/sandbox.md` | Operator-facing reference; `#platform-asymmetry` + `#windows-platform-status` |
@@ -104,7 +105,7 @@ A **standard connector** is a triple — `connectors/<x>-sync.ts` (sync handler)
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/connectors/` | Connector mesh root; `lazy-mesh/` bundle spawns cloud/observability MCPs when vault keys exist |
-| `packages/gateway/src/connectors/health.ts` | Health state machine — `transitionHealth()`, `ConnectorHealthSnapshot` |
+| `packages/gateway/src/connectors/health.ts` | Health state machine — `transitionHealth()`; the row reads and writes, the per-event patches, the history and the announcements are in `health/` |
 | `packages/gateway/src/connectors/connector-vault.ts` | Per-service OAuth helpers — `perServiceOAuthVaultKey()`, `readConnectorSecret()` |
 | `packages/gateway/src/connectors/connector-secrets-manifest.ts` | `CONNECTOR_VAULT_SECRET_KEYS` — per-connector PAT/API-key manifest |
 | `packages/gateway/src/connectors/remove-intent.ts` | Connector removal — cascade vault + index cleanup via `executeRemoveIntent()` |
@@ -420,7 +421,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/security.ts` | `nimbus security scan [--json]`; respects `NO_COLOR` + `isTTY` |
 | `packages/gateway/test/e2e/scenarios/security-scan.e2e.test.ts` | Acceptance — AWS public example key in a `summary`-depth filesystem item |
 
-## Customer-data guard (Phase 12 Wave 5, slices 1–2)
+## Customer-data guard (Phase 12 Wave 5, slices 1–3)
 
 | File | Purpose |
 |---|---|
@@ -431,12 +432,16 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/guard-rebuild.ts` | `rebuildGuardFingerprints`, `guardNeedsRebuild`, `guardStatus`, `guardSaltId` |
 | `packages/gateway/src/index/guard-v119-sql.ts` | V119 tables |
 | `packages/gateway/src/ipc/guard-rpc.ts` (+ `ipc/server/dispatchers/guard-rpcs.ts`) | `guard.status` (owner read kinds) / `guard.rebuild` + `guard.rebuildCancel` (owner write kinds, single-flight job) / `guard.reveal` (human-only typed HITL), `guard.revealList`, `guard.revealRevoke` (owner write kinds) |
+| `packages/gateway/src/ipc/guard-commit-rpc.ts` (+ `ipc/guard-commit-state.ts`, the checks and key sets; `ipc/guard-commit-lines.ts`, joining consecutive added lines) | the commit check: `guard.checkStaged`, `guard.consumeAllow`, `guard.allowCommit` (`guard.allow`, human-only typed HITL) (owner write kinds), `guard.show` (owner read kinds) |
 | `packages/gateway/src/guard/{match,mask,mask-json}.ts` | `matchText` / `lookupFingerprints`; `maskForAgent` (I67: stand-ins for customer emails, phones, names) and the JSON tree it walks |
 | `packages/gateway/src/guard/{guard-freshness,guard-meta-generation}.ts` | `guardIsOutOfDate` (cached; out of date masks every email, phone and whole-value name) |
 | `packages/gateway/src/guard/mask-boundaries.ts` | `maskOutbound` (IPC, set per session in `ipc/server/server.ts` `attachSession`, applied in `ipc/session.ts` `writeOutbound`), `maskHttpResponse` (`ipc/http-server.ts` `fetch`) |
 | `packages/gateway/src/guard/{stand-in-format,stand-ins}.ts` | `STAND_IN_RE` + `formatStandIn` (leaf); `containsStandIn` + `STAND_IN_REFUSAL` (executor `runGateChecks`, `modelWriteRefusal`) |
-| `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
-| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]` |
+| `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s and `guard.allow`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
+| `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]`; dispatches the slice 3 subcommands |
+| `packages/cli/src/commands/guard-hook.ts` | `nimbus guard install\|uninstall`: the pre-commit hook text (`GUARD_HOOK_SCRIPT`), the chained hook, the `core.hooksPath` refusal |
+| `packages/cli/src/commands/guard-staged.ts` | `nimbus guard check-staged\|allow\|show`: the fail-closed check flow, the allow and show replies |
+| `packages/cli/src/commands/guard-diff.ts` | The staged-diff reader (`--text`, added lines, `+++` paths checked against `--name-only -z`, merge parents) and the chunker (serialized budget, overlapping pieces, run-aware cuts) |
 
 ## `nimbus panic` (Phase 12 Wave 5)
 

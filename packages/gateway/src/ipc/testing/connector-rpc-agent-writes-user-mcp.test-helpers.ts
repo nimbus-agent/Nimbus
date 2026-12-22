@@ -5,37 +5,20 @@ import { mcpClientToolKey } from "../../connectors/lazy-mesh/tool-map.ts";
 import { insertUserMcpConnector } from "../../connectors/user-mcp-store.ts";
 import { NULL_EGRESS_SINK } from "../../egress/egress-ledger.ts";
 import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../engine/executor.ts";
-import type { AnswerSource } from "../../engine/types.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import type { ModelWritesDeps } from "../connector-rpc-handlers/model-writes.ts";
-import type { ConsentCoordinator } from "../consent.ts";
 import { humanOnlyConsent } from "../consent.ts";
 import type { ClientKind } from "../server/client-kind.ts";
+import { FakeConsent, OPEN, type Policy } from "./connector-writes-consent.test-helpers.ts";
+
+export {
+  FakeConsent,
+  OPEN,
+  type Policy,
+  refusal,
+} from "./connector-writes-consent.test-helpers.ts";
 
 type JsonSchemaInput = Parameters<typeof toStandardSchema>[0];
-
-export class FakeConsent implements ConsentCoordinator {
-  prompts: string[] = [];
-  requests = 0;
-  approved = true;
-  source: AnswerSource = "human";
-  onRequest: (() => void) | undefined;
-  requestConsent(_c: string, p: { prompt: string }) {
-    this.requests++;
-    this.prompts.push(p.prompt);
-    this.onRequest?.();
-    return Promise.resolve({ approved: this.approved, answerSource: this.source });
-  }
-  requestConfirmedConsent(_c: string, p: { prompt: string }) {
-    this.requests++;
-    this.prompts.push(p.prompt);
-    return Promise.resolve({ approved: this.approved, typed: "", answerSource: this.source });
-  }
-  rejectAllPending(): void {}
-  pendingCount(): number {
-    return 0;
-  }
-}
 
 export const REGISTERED_AT = Date.UTC(2026, 10, 1);
 
@@ -56,24 +39,12 @@ export function listingOf(
   return Object.fromEntries(Object.entries(tools).map(([t, d]) => [key(t), entryOf(d)]));
 }
 
-export type Policy = { capabilitiesDisabled: ReadonlySet<string> };
-export const OPEN: Policy = { capabilitiesDisabled: new Set<string>() };
-
 export interface Rig {
   readonly consent: FakeConsent;
   readonly listCalls: string[];
   deps: ModelWritesDeps;
   listing: Record<string, unknown> | undefined | "throw";
   nonHuman: boolean;
-}
-
-export async function refusal(p: Promise<unknown>): Promise<string> {
-  try {
-    await p;
-  } catch (e) {
-    return (e as Error).message;
-  }
-  throw new Error("expected a refusal");
 }
 
 export const AGENT = { door: "agent", service: "mcp_notes" } as const;

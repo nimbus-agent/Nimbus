@@ -65,20 +65,19 @@ export function upsertSchedulerRegistration(
   }
 }
 
-export function updateSchedulerState(
-  db: Database,
-  params: {
-    serviceId: string;
-    cursor: string | null;
-    intervalMs: number;
-    lastSyncAt: number | null;
-    nextSyncAt: number | null;
-    status: PersistedSchedulerStatus;
-    errorMsg: string | null;
-    consecutiveFailures: number;
-    paused: boolean;
-  },
-): void {
+export type SchedulerStateUpdate = {
+  serviceId: string;
+  cursor: string | null;
+  intervalMs: number;
+  lastSyncAt: number | null;
+  nextSyncAt: number | null;
+  status: PersistedSchedulerStatus;
+  errorMsg: string | null;
+  consecutiveFailures: number;
+  paused: boolean;
+};
+
+export function updateSchedulerState(db: Database, params: SchedulerStateUpdate): void {
   dbRun(
     db,
     `UPDATE scheduler_state SET

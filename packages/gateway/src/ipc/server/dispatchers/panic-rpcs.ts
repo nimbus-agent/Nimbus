@@ -50,11 +50,7 @@ function revokePeerDepsFrom(options: CreateIpcServerOptions): RevokePeerDeps | u
  * CONNECTION's declared kind, which the handler checks first (owner write kinds only, I63).
  * LAN-refused by the `team` namespace entry in `ipc/lan-rpc.ts`.
  */
-async function tryDispatchTeamRevokePeer(
-  ctx: ServerCtx,
-  params: unknown,
-  clientId: string,
-): Promise<unknown> {
+function tryDispatchTeamRevokePeer(ctx: ServerCtx, params: unknown, clientId: string): unknown {
   try {
     const out = dispatchTeamRevokePeerRpc(
       "team.revokePeer",

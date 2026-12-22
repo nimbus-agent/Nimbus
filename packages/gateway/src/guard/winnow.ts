@@ -10,7 +10,7 @@
 export const GUARD_TEXT_RUN_WORDS = 8;
 /** Run hashes per winnowing window: one hash in about every four is stored. */
 export const GUARD_WINNOW_WINDOW = 4;
-/** The shortest copied passage, in words, that is always caught. */
+/** The shortest copied passage, in words, that always shares a stored run (a common phrase is still ignored). */
 export const GUARD_GUARANTEED_MATCH_WORDS = GUARD_TEXT_RUN_WORDS + GUARD_WINNOW_WINDOW - 1;
 
 /** Lexicographic byte order; a shorter prefix sorts first. */

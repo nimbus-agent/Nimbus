@@ -289,7 +289,7 @@ describe("I63 diag.snapshot's audit tail carries no payload, for any caller", ()
         .replaceAll("\r\n", "\n")
         .replaceAll(/\/\*[\s\S]*?\*\//g, "")
         .replaceAll(/\/\/[^\n]*/g, "");
-    expect(code("diagnostics-rpc.ts")).toContain(
+    expect(code("diagnostics-rpc/snapshot.ts")).toContain(
       "auditLogTail: requireLocalIndex(ctx).listAudit(10).map(diagAuditTailRow),",
     );
     const tail = code("diag-audit-tail.ts");

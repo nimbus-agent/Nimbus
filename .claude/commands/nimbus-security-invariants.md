@@ -69,7 +69,7 @@ When adding new IPC methods accessible from the UI:
 
 Every connector child process under `packages/gateway/src/connectors/lazy-mesh/` is executed inside a per-OS sandbox. The architecture is **Option A wrapper-shim**:
 
-1. Every `ServerSpec` literal in lazy-mesh (`mesh.ts`, `connector-spawns.ts`, `phase3-config.ts`, `user-mcp.ts`) is constructed and then immediately routed through `wrapServerSpec(...)` from `connectors/lazy-mesh/wrap-server-spec.ts` before being handed to MCPClient.
+1. Every `ServerSpec` literal in lazy-mesh (`mesh.ts`, `connector-spawns/*.ts`, `phase3-config.ts`, `user-mcp.ts`) is constructed and then immediately routed through `wrapServerSpec(...)` from `connectors/lazy-mesh/wrap-server-spec.ts` before being handed to MCPClient.
 2. `wrapServerSpec` rewrites `ServerSpec.command` to invoke `bun packages/gateway/src/platform/sandbox/sandbox-wrapper.ts`, preserves the original command/args as wrapper arguments, and serializes the manifest-derived `SandboxPolicy` (`policyFromManifest`) into the `NIMBUS_SANDBOX_POLICY_JSON` env var.
 3. The wrapper process reads the policy from env, calls `createSandboxRunner()` (which selects `linux.ts` / `darwin.ts` / `win32.ts`), and invokes `runner.spawn(originalCmd, originalArgs, opts)`. **This is the single sandbox-execution boundary** — every extension child process passes through this exact call site.
 

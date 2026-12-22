@@ -99,7 +99,7 @@ export const I15_EXEMPT: readonly string[] = [
 
 /**
  * A `ServerSpec` literal. Every spawn site under lazy-mesh opens with this spread, which makes
- * it the marker a PER-SITE rule can key on. They live in `connector-spawns.ts`,
+ * it the marker a PER-SITE rule can key on. They live in `connector-spawns/`,
  * `chatops-bot-spawn.ts` and the `phase3-*.ts` spawn modules. The count is deliberately not
  * stated here: it moves with every connector, and the figure this comment used to carry
  * (78) was already three off when it was next checked.
@@ -112,7 +112,7 @@ const I15_IAC_WRAPPER_CALLEE = "wrapIacServerSpec";
 /**
  * The file-local alias, accepted ONLY in a file that defines it as a delegation to the wrapper.
  *
- * `connector-spawns.ts`, `phase3-shared.ts` and each `phase3-<group>.ts` declare
+ * The `connector-spawns/` families, `phase3-shared.ts` and each `phase3-<group>.ts` declare
  * `function wrap(spec, serviceId, ctx) { return wrapServerSpec(spec, …); }` and route their specs
  * through it, so the alias has to be accepted or the rule is unusable. That per-file declaration
  * is also why splitting `phase3-config.ts` into group modules had to copy the delegation into

@@ -4,17 +4,17 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HELPER, HELPER_DIR, helperBuilt, IS_LINUX } from "./helper-binary.test-helpers.ts";
+
+export { HELPER, HELPER_DIR, helperBuilt, IS_LINUX };
 
 /**
  * The launcher and forwarder against the REAL binary, inside a real `bwrap` namespace, relaying to a
  * real unix socket. Skipped unless the binary is built and `bwrap` can create a namespace here.
  * CI's helper step sets NIMBUS_REQUIRE_SANDBOX_HELPER, which turns that skip into a failure.
  */
-export const HELPER_DIR = join(import.meta.dir, "../../../../src-native/sandbox-helper");
-export const HELPER = join(HELPER_DIR, "nimbus-sandbox-helper");
 export const BWRAP = "/usr/bin/bwrap";
 export const ENV = "/usr/bin/env";
-export const IS_LINUX = process.platform === "linux";
 export const REQUIRED = process.env["NIMBUS_REQUIRE_SANDBOX_HELPER"] === "1";
 /** `bwrap` run by real root keeps every capability, whatever `--cap-add` names. */
 export const IS_ROOT = process.getuid?.() === 0;
@@ -48,13 +48,6 @@ export function bwrapUsable(): boolean {
   // windows-console-ok: this suite runs only on Linux, where the flag is ignored.
   const r = spawnSync(BWRAP, [...outerBwrap().slice(1), "/bin/true"], { encoding: "utf8" });
   return r.status === 0;
-}
-
-export function helperBuilt(): boolean {
-  if (!IS_LINUX || !existsSync(HELPER)) return false;
-  // windows-console-ok: this suite runs only on Linux, where the flag is ignored.
-  const r = spawnSync(HELPER, ["--check"], { encoding: "utf8" });
-  return r.status === 0 && r.stdout === "OK\n";
 }
 
 export type Ran = { exitCode: number; stdout: string; stderr: string };

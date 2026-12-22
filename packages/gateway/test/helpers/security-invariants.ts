@@ -133,6 +133,17 @@ export async function readDirFiles(
 }
 
 /**
+ * A split module read whole: the facade `X.ts`, then every production module under `X/`. An empty
+ * folder throws, so a rename cannot quietly shrink a pin back to the facade.
+ */
+export async function readSplitModule(facadeFromRepoRoot: string): Promise<string> {
+  const folder = facadeFromRepoRoot.replace(/\.ts$/, "");
+  const modules = await readDirFiles(folder);
+  if (modules.length === 0) throw new Error(`no modules under ${folder}`);
+  return [await read(facadeFromRepoRoot), ...modules.map((m) => m.contents)].join("\n");
+}
+
+/**
  * The files under `agents/_lib/`, its subfolders included, that re-export from `agents/` outside
  * `_lib/` (D22(d): the import rule matches specifiers and cannot follow a re-export). `scanned`
  * lets the caller assert the walk was not empty.

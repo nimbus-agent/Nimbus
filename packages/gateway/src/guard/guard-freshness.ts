@@ -31,8 +31,7 @@ export function guardIsOutOfDate(db: Database, salt: Uint8Array): boolean {
   const now = performance.now();
   const hit = cache.get(db);
   if (
-    hit !== undefined &&
-    hit.generation === generation &&
+    hit?.generation === generation &&
     hit.saltId === saltId &&
     now - hit.at < GUARD_FRESHNESS_TTL_MS
   ) {

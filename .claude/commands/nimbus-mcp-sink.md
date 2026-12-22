@@ -210,7 +210,7 @@ connector allowlist. The act door's configured-ness comes from
 - **CLI** (`packages/cli/src/commands/captures.ts`): `nimbus captures [list] [--state] [--kind]
   [--limit] [--json]`, `show`, `revoke`, `accept <id>`, `accept --all`, `reject`, `purge`. `purge`
   deletes a FINISHED action row (`executed`/`failed`/`rejected`/`expired`) and its stored input; the
-  action is not undone. `nimbus doctor` reports the sink (`packages/cli/src/commands/doctor-core.ts`).
+  action is not undone. `nimbus doctor` reports the sink (`packages/cli/src/commands/doctor-core/delivery-status.ts`).
 - **Desktop** (`packages/ui/src/pages/Captures.tsx`): read-only list + detail; no owner verbs.
 - **`nimbus negotiate`** agent-action lane (`packages/gateway/src/agents/_lib/negotiate-agent-actions.ts`,
   `AGENT_ACTION_LANES`): an executed agent CREATE whose result URL resolves to an indexed item is

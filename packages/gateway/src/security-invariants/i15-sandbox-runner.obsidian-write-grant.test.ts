@@ -18,7 +18,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
     }
 
     test("the write list is today's daily-note FILES behind the live approval, or nothing", async () => {
-      const src = await read("packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts");
+      const src = await read(`${MESH}../connector-spawns/obsidian.ts`);
       const decide = fnBody(src, "obsidianWritePathsFor");
       // The approval is consulted first; without it the list is the empty literal.
       expect(decide).toMatch(
@@ -49,7 +49,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
       // The pre-spawn hook (the Windows revoke) is awaited BEFORE the client is created.
       expect(start.indexOf("await ctx.obsidianPreSpawn(")).toBeGreaterThan(0);
       expect(start.indexOf("await ctx.obsidianPreSpawn(")).toBeLessThan(
-        start.indexOf("ctx.setLazyClient("),
+        start.search(/occupySlot\(|setLazyClient\(/),
       );
       const manifest = fnBody(src, "obsidianSpawnManifest");
       expect(manifest).toMatch(
@@ -76,20 +76,20 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
       );
       const additions: string[] = [];
       let literals = 0;
+      // Every `write = …` in the iac runner and the modules split out of it, by file.
+      const runnerAssignments: string[] = [];
       for (const f of files) {
         const code = stripComments(await readFile(resolve(dir, f), "utf8"));
-        if (f === "iac-runner.ts") {
+        const rel = f.replaceAll("\\", "/");
+        if (/^iac-runner(\.ts$|\/)/.test(rel)) {
+          for (const m of code.matchAll(/\bwrite = ([^;]*);/g))
+            runnerAssignments.push(`${rel}: ${m[1]}`);
+        }
+        if (rel === "iac-runner/iac-profile.ts") {
           // D2: the iac profiles' write list is built in ONE function from three inputs only: the
           // approved canonical workdir, this run's staging directory and this call's scratch
           // directory. The init (0.21.0) and apply write the workdir alone; D3a's `kube` profile
-          // its scratch directory ONLY. Every assignment is pinned here, not by the scan below.
-          expect([...code.matchAll(/\bwrite = ([^;]*);/g)].map((m) => m[1])).toEqual([
-            "[...wd, ...(req.stagingDir === undefined ? [] : [req.stagingDir])]",
-            "[...wd]",
-            "[...wd]",
-            "req.scratchDir === undefined ? [] : [req.scratchDir]",
-            "req.scratchDir === undefined ? [] : [req.scratchDir]",
-          ]);
+          // its scratch directory ONLY. Every assignment is pinned below, not by this scan.
           continue;
         }
         // A write list that is not a literal would evade the element scan: refuse it outright.
@@ -102,9 +102,18 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
           }
         }
       }
+      expect(runnerAssignments).toEqual(
+        [
+          "[...wd, ...(req.stagingDir === undefined ? [] : [req.stagingDir])]",
+          "[...wd]",
+          "[...wd]",
+          "req.scratchDir === undefined ? [] : [req.scratchDir]",
+          "req.scratchDir === undefined ? [] : [req.scratchDir]",
+        ].map((value) => `iac-runner/iac-profile.ts: ${value}`),
+      );
       expect(literals).toBeGreaterThanOrEqual(50);
       expect(additions.sort()).toEqual([
-        "connector-spawns.ts: ...writePaths",
+        "connector-spawns/obsidian.ts: ...writePaths",
         "mesh.ts: paths.dataDir",
         // AD5b: the ONE builder of a user MCP write grant. `grant.dirs` exists only on a
         // `PreparedUserMcpWriteGrant`, which only `prepareUserMcpWriteGrant` constructs.
