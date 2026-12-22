@@ -2628,10 +2628,10 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/automation/extension-store.ts:40` | I14 | Extension auto-update state writes go through dbRun (I14 compliant) |
 | `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts:29` | I15 | wrap() helper routes first-party ServerSpecs through wrapServerSpec for I15 compliance |
 | `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts:32` | I15 | Every servers: { id: spec } literal in connector-spawns.ts routes through wrap() |
-| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts:49` | I15 | ctx.sandboxCwd thread-through is load-bearing; dropping it leaves phase-3 servers unwrapped |
-| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts:53` | I15 | buildPhase3Servers returns already-sandboxed specs; ctx.sandboxCwd regression fails I15 test |
-| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts:597` | I15 | Additional spawn site in connector-spawns.ts routes through wrapServerSpec |
-| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts:759` | I15 | Additional spawn site in connector-spawns.ts routes through wrapServerSpec |
+| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts` | I15 | ctx.sandboxCwd thread-through is load-bearing; dropping it leaves phase-3 servers unwrapped |
+| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts` | I15 | buildPhase3Servers returns already-sandboxed specs; ctx.sandboxCwd regression fails I15 test |
+| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts` | I15 | Additional spawn site in connector-spawns.ts routes through wrapServerSpec |
+| `packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts` | I15 | Additional spawn site in connector-spawns.ts routes through wrapServerSpec |
 | `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts:10` | I15 | FIRST_PARTY_MANIFESTS is the static per-service sandbox permission registry |
 | `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts:12` | I15 | manifestForFirstParty(serviceId) resolves sandbox manifest at spawn time |
 | `packages/gateway/src/connectors/lazy-mesh/mesh.test.ts:191` | I15 | mesh.test.ts verifies I15 wiring for mesh.ts spawn sites |

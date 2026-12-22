@@ -222,7 +222,7 @@ const D43_NAME_ALLOWED: readonly string[] = [
 const D43_CONSTANT_RE = /\bIAC_DISCARD\b/g;
 // Clause (d) (the iac and kubernetes connectors' per-run spawns): only `lazy-mesh/iac-runner.ts`
 // builds an iac or kubernetes `ServerSpec`, and only through `wrapIacServerSpec` (defined in
-// `wrap-server-spec.ts`; the kubernetes listing slot in `connector-spawns.ts` keeps `wrapServerSpec`,
+// `wrap-server-spec.ts`; the kubernetes listing slot in `connector-spawns/build-and-operations.ts` keeps `wrapServerSpec`,
 // no network, and so a second file wrapping `connectorSpawn("kubernetes")` with the flag is a
 // `wrapIacServerSpec` violation); the routing table of the nine kubernetes tools
 // (`KUBE_TOOL_PROFILE`) is named only by the runner; the policy

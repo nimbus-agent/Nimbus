@@ -141,7 +141,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
     }
 
     test("the write list is today's daily-note FILES behind the live approval, or nothing", async () => {
-      const src = await read("packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts");
+      const src = await read(`${MESH}../connector-spawns/obsidian.ts`);
       const decide = fnBody(src, "obsidianWritePathsFor");
       // The approval is consulted first; without it the list is the empty literal.
       expect(decide).toMatch(
@@ -172,7 +172,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
       // The pre-spawn hook (the Windows revoke) is awaited BEFORE the client is created.
       expect(start.indexOf("await ctx.obsidianPreSpawn(")).toBeGreaterThan(0);
       expect(start.indexOf("await ctx.obsidianPreSpawn(")).toBeLessThan(
-        start.indexOf("ctx.setLazyClient("),
+        start.search(/occupySlot\(|setLazyClient\(/),
       );
       const manifest = fnBody(src, "obsidianSpawnManifest");
       expect(manifest).toMatch(
@@ -227,7 +227,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
       }
       expect(literals).toBeGreaterThanOrEqual(50);
       expect(additions.sort()).toEqual([
-        "connector-spawns.ts: ...writePaths",
+        "connector-spawns/obsidian.ts: ...writePaths",
         "mesh.ts: paths.dataDir",
         // AD5b: the ONE builder of a user MCP write grant. `grant.dirs` exists only on a
         // `PreparedUserMcpWriteGrant`, which only `prepareUserMcpWriteGrant` constructs.
