@@ -138,6 +138,23 @@ function resolveTarget(args: readonly string[], io: PackIo): Target | undefined 
   return id === undefined ? undefined : { kind: "id", params: { id } };
 }
 
+/** The pack `show` and `install` act on, or the exit code after saying why there is none. */
+function usableTarget(
+  args: readonly string[],
+  io: PackIo,
+): Exclude<Target, { kind: "error" }> | number {
+  const target = resolveTarget(args, io);
+  if (target === undefined) {
+    io.err(`${PACK_USAGE}\n`);
+    return 2;
+  }
+  if (target.kind === "error") {
+    io.err(`${clean(target.message)}\n`);
+    return 1;
+  }
+  return target;
+}
+
 function installedLine(p: InstalledPackRow, skippedReason: string | undefined): string {
   const version = p.versionUnknown === true ? "version unknown" : p.version;
   let update = "";
@@ -187,15 +204,8 @@ async function doList(args: string[], io: PackIo, call: PackCall): Promise<numbe
 }
 
 async function doShow(args: string[], io: PackIo, call: PackCall): Promise<number> {
-  const target = resolveTarget(args, io);
-  if (target === undefined) {
-    io.err(`${PACK_USAGE}\n`);
-    return 2;
-  }
-  if (target.kind === "error") {
-    io.err(`${clean(target.message)}\n`);
-    return 1;
-  }
+  const target = usableTarget(args, io);
+  if (typeof target === "number") return target;
   const r = await call<PackShowResult>("pack.show", target.params);
   if (args.includes("--json")) {
     io.out(`${JSON.stringify(r, undefined, 2)}\n`);
@@ -230,15 +240,8 @@ async function doInstall(args: string[], io: PackIo, call: PackCall): Promise<nu
     );
     return 1;
   }
-  const target = resolveTarget(args, io);
-  if (target === undefined) {
-    io.err(`${PACK_USAGE}\n`);
-    return 2;
-  }
-  if (target.kind === "error") {
-    io.err(`${clean(target.message)}\n`);
-    return 1;
-  }
+  const target = usableTarget(args, io);
+  if (typeof target === "number") return target;
   const r = await call<PackInstallResult>("pack.install", target.params);
   io.out(
     `${clean(r.id)} ${clean(r.version)}: ${OUTCOME_TEXT[r.outcome] ?? clean(String(r.outcome))}.\n`,
