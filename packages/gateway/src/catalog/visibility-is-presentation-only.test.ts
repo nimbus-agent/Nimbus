@@ -56,7 +56,7 @@ function importsCatalog(full: string, code: string): boolean {
 const RESOLVER_ALLOWED = new Set([
   "catalog/agent-visibility.ts",
   "catalog/catalog-list.ts",
-  "ipc/diagnostics-rpc.ts",
+  "ipc/diagnostics-rpc/config.ts",
 ]);
 
 // `packs/pack-validate.ts` imports only the pure `normaliseAgentName` to compare a pack's agent names
@@ -67,7 +67,7 @@ const RESOLVER_ALLOWED = new Set([
 // leave hidden agents out of the `nimbus wow` tour, a presentation surface: it gates nothing.
 const CATALOG_IMPORTERS_ALLOWED = new Set([
   "ipc/catalog-rpc.ts",
-  "ipc/diagnostics-rpc.ts",
+  "ipc/diagnostics-rpc/config.ts",
   "ipc/pack-rpc.ts",
   "ipc/tour-rpc.ts",
   "packs/pack-install.ts",
