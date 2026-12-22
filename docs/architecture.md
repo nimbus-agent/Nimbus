@@ -219,6 +219,24 @@ the updater both disabled, one `[[filesystem.roots]]` pointing at a workspace of
 the demo root) and, last, the seed marker `<dataDir>/demo-seed.json` (`{ corpus: "acme", version: 1,
 seededAtMs }`) that `nimbus demo`'s banner reads to report seeded/stale/unseeded.
 
+**The incident-debt storyline** (`demo/corpus/acme-debt.ts`, written by `demo/seed-debt.ts`) gives
+`incident.debt` something to list: two files in `acme/payments`, each pointed at by two resolved incidents
+whose pull request was deployed 20 minutes before the incident opened — inside the change lane's
+60-minute window — and not committed to since. `src/charges/refunds.ts` (incidents 80 and 50 days ago)
+shows for `{ since: 90, untouched: 30 }`; `src/payouts/schedule.ts` (300 and 220 days ago) shows for the
+defaults. The records are assembled by the engine's own `assembleOne`, so each change lane names its pull
+request the way a live Gateway's would, and the pull requests' files go through `recordPrChangedFiles`.
+Two things are written directly rather than by a pass, because no pass that would write them runs at
+seed time: the `workspace --tracks_remote--> repo` edge and the two files' `source_file` / `symbol`
+entities, through the graph writers (the ownership pass runs without git and so clears the edge, which is
+why this step runs after it; no symbol pass runs at all). And the workspace becomes a **real git
+repository** (`demo/seed-debt-git.ts`): one commit per corpus commit, oldest first, each writing the
+lines it blames, so `git log` dates match the corpus and the final tree is the seeded files. Git runs cut
+off from the owner's setup — no system or global config, no template, hooks or signing, no window — and
+the `origin` it adds is never fetched. When git is missing or fails, the partial `.git` is removed and the
+seed goes on; `incident.debt` then names the workspace as not a repository. A demo Gateway never syncs,
+so nothing re-reads that repository into the index over the seeded blame.
+
 **`nimbus demo`'s recreate-then-seed flow** (`packages/cli/src/commands/demo.ts`) is what ties the
 above together for an evaluator: stop any running demo gateway, delete the demo root outright (the
 seeder above never truncates, so re-seeding means rebuilding), start a fresh demo gateway, call
