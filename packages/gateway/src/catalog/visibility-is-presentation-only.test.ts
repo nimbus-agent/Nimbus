@@ -60,7 +60,7 @@ const RESOLVER_ALLOWED = new Set([
 ]);
 
 // `packs/pack-validate.ts` imports only the pure `normaliseAgentName` to compare a pack's agent names
-// with the catalog; it reads no visibility and gates nothing. `packs/pack-install.ts` imports the
+// with the catalog; it reads no visibility and gates nothing. `packs/pack-list.ts` imports the
 // same function to normalise the names a pack's own defaults list for `pack.list`'s `visibleAgents`,
 // a display field. `ipc/pack-rpc.ts` imports only the built-in agent names and connector ids that
 // validation compares against, never visibility. `ipc/tour-rpc.ts` reads `visibleAgentNames` to
@@ -70,7 +70,7 @@ const CATALOG_IMPORTERS_ALLOWED = new Set([
   "ipc/diagnostics-rpc/config.ts",
   "ipc/pack-rpc.ts",
   "ipc/tour-rpc.ts",
-  "packs/pack-install.ts",
+  "packs/pack-list.ts",
   "packs/pack-validate.ts",
 ]);
 
