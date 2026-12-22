@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797922890036,
+  "lastUpdate": 1797923389154,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "cfd928c93374a1ad6f8aa3a378229e9ec43918bb",
-          "message": "feat(extensions): warn when an extension's observed network goes beyond what it declared (#1875)\n\nPhase 9.5 project 6, PR 6b-3 of the quality layer, spec § 10.6 and owner\nruling R3. When observation (#1872 and #1873) has seen an installed\nextension go beyond what it declared, the owner is now told in `nimbus\ndoctor`, in `nimbus extension list`, and in at most one OS notification\nper extension and version per day. No config key turns this off (R4).\nNothing here changes enforcement, a grant or a score.\n\n## What counts as a finding\n\n`observationFindings` in\n`extensions/observation/observation-findings.ts` is the one rule, and\nthe RPC, the CLI and the notifier all use it.\n\n| OS | A finding | Named? |\n|---|---|---|\n| Linux | a `refused` row whose name is not a declared host | yes |\n| Windows, macOS | an `unmatched` row: an address not matched to a\ndeclared host | never |\n\n- On Linux, a declared host can also be refused, for example when the\nwildcard pool is full. That is not a finding: declared entries are\nnormalised with `parseNetworkEntry`, so case, a trailing dot and an\nexplicit port are ignored.\n- The count is the number of distinct destinations, so one noisy name is\none finding.\n- `extension.audit` gains `findings` and `findingCount` per entry. It is\nstill read-only, refused over LAN, and not in the desktop allowlist.\n\n## Where it shows\n\n- **`nimbus doctor`** prints one line per extension with findings, and\nexits 1:\n- Linux: `[warn] Extensions: <id> <version>: <n> undeclared name(s)\nlooked up and refused (run nimbus extension audit <id>)`\n- Windows and macOS: `[warn] Extensions: <id> <version>: <n> address(es)\nnot matched to a declared host (run nimbus extension audit <id>)`\n  - It is quiet against an older gateway that has no `extension.audit`.\n- **`nimbus extension list`** adds a tag line, and `--json` adds\n`networkFindings`:\n  - Linux: `  <id>@<version> [network: <n> undeclared name(s) refused]`\n- Windows and macOS: ` <id>@<version> [network: <n> unmatched\naddress(es)]`\n- A failing `extension.audit` never breaks `list`, since the warning is\nadvisory.\n- **The OS notification**, sent through `showIgnoringFailure`:\n\n  | OS | Title |\n  |---|---|\n  | Linux | `Nimbus: <id> was refused an undeclared network lookup` |\n| Windows, macOS | `Nimbus: <id> connected to an address not matched to\na declared host` |\n\n- The body gives the count and the `nimbus extension audit <id>`\ncommand.\n- At most one per extension and version in 24 h, and only for the\ninstalled version.\n- It repeats after 24 h only when a newly ingested window shows the\nfinding still active.\n- The notice row is written before the send, so overlapping passes, a\nrestart or a failing notification service can never cause a second one.\n- The pass that runs it, `runObservationPass`, never rejects and never\nruns twice at once.\n- **Schema V82** adds `extension_observation_notice`, deleted with the\nextension and aged out after 90 days.\n\n## Verification\n\n- **New modules, with their scoped coverage (line / branch):**\n`observation-findings` 100/100, `observation-notifier` 100/87.5,\n`extension-observation-format` 100/100.\n- **Tests that pin the behaviour:**\n- the one-a-day limit, including two overlapping passes, exactly 24 h\nand 24 h minus 1 ms;\n  - superseded and removed versions never notify;\n  - a failing notify or failing findings read is swallowed;\n  - the V82 guards at V81 and with foreign keys off;\n  - hostile ids and names are sanitised in text and in `--json`;\n  - a declared host refused on Linux is not a finding.\n- **Runs:** the observation, migration, audit RPC and CLI tests give 441\npass, 0 fail. The wider `--parallel` run shows only the known `tui` Yoga\nerror. `typecheck`, `typecheck:tests` (0 new), biome on the changed\nfiles, `audit:invariants`, `audit:doc-refs` and `audit:status-drift` all\npass. No new function is over cognitive complexity 15.\n- **Reviews:** Antigravity reviewed the plan and its 9 findings were\napplied. Each task had a task review, and the final whole-branch\nreview's fixes are in.\n\n## Not covered here\n\n- The OS allows at most 5 notifications a minute. If more than five\nextensions are due in one pass, some toasts may not show, though each\nstill counts as notified for 24 h. `doctor` and `list` always show every\nfinding. This is documented.\n- A finding that no new window touches never re-notifies. That still\nhonours the one-a-day limit, and it is documented.\n- Narrower grants and I52 are PR 7. The roadmap has an open row for it.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus doctor` and `nimbus extension list` now report\nnetwork-observation findings for installed extensions. Findings are\nplatform-specific, and the extension list includes them in JSON output.\n* The gateway can send operating-system notifications for findings, at\nmost once per extension version every 24 hours. Notification failures\nare ignored.\n* Findings are advisory only: they do not change enforcement, grants,\napprovals, or scores, and warning data stays on the device.\n* **Documentation**\n* Updated CLI, observation, and schema documentation to describe\nfindings and notifications.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-03T15:09:42Z",
-          "tree_id": "635c7b9970b6efddc1d67194656687d250de1bc3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/cfd928c93374a1ad6f8aa3a378229e9ec43918bb"
-        },
-        "date": 1793718953995,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 161.66096594999362,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 162.11964510000035,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.82626380000073,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81b66e045de1aa7ccf0affe7aa09088cada91632",
+          "message": "fix(gateway): name the [user] key as it is read, and let negotiate use it (#2484)\n\n## What\n\nTwo identity asks from the VS Code extension's roadmap.\n\n1. **The `[user]` key's name.** `ERR_STANDUP_IDENTITY_UNRESOLVED`,\n`ERR_ONCALL_IDENTITY_UNRESOLVED`, the briefing's gap text, the standup\nrender, the `nimbus standup` and `nimbus oncall` help, and the docs all\nsaid `[user] mePersonId`. The parser reads only `me_person_id`, so\nfollowing the advice changed nothing.\n- Every message, comment and doc now says `me_person_id`.\n`docs/CHANGELOG.md` is left alone.\n- The parser also honours `mePersonId`, and `me_person_id` wins when\nboth are set. A `nimbus.toml` written from the old advice therefore\nstarts working without an edit.\n2. **What the refusals claim.** The standup and on-call refusals said\nNimbus had tried \"your OS username against indexed GitHub logins\". In\nproduction neither does. That is by design: the standup ends at a\nrefusal rather than a guess, which `FLEET_ELIGIBILITY[\"agents.standup\"]`\nrelies on.\n   - The messages now say \"it does not guess from your OS username\".\n   - The CLI help says the same.\n- `emitStandupBrief`'s docstring no longer promises that standup and\ncatchup cannot disagree. Catchup and negotiate do feed the OS tier, so\non a machine resolved only by the OS user name they can name someone the\nstandup refuses to.\n3. **`agents.negotiate` ignored `[user] me_person_id`.**\n`NegotiateInput` already has `mePersonIdOverride`, but `handleNegotiate`\nnever set it, so the contribution record resolved you differently from\nthe standup, catchup and on-call briefs. It now reads the key the way\n`handleCatchup` does.\n\n## Design review\n\nAntigravity reviewed the first design, which would have fed the OS tier\nto standup, on-call and tour. Its review found that this would:\n- break the fleet-eligibility rationale (\"ends at a refusal rather than\nat a guess\");\n- let on-call silently use a colleague's identity, since on-call never\ndiscloses `source: \"os\"`;\n- miss two more `resolveSelfPerson` callers: the on-call push and the\nmorning briefing.\n\nSo this PR does the opposite: those callers keep two tiers, and the text\nnow tells the truth about it. The review also asked for the\nlegacy-spelling alias, which is item 1's second half.\n\n## Tests\n\n- `config/user-key-spelling.test.ts` (new): fails if any source or doc\nnames `[user] mePersonId` again. It also checks that both refusals name\n`me_person_id` and no longer claim they tried the OS username.\n- `nimbus-toml-user.test.ts`: the legacy spelling is read, and\n`me_person_id` wins in either order.\n- `agents-rpc.test.ts`: `agents.negotiate` with `[user] me_person_id`\ngives `subject: {personId, source: \"override\"}`. Before the fix it was\n`unresolved`.\n- Updated assertions that had pinned the wrong spelling:\n`standup.test.ts` in the gateway and in the CLI, and `oncall.test.ts` in\nthe CLI.\n- Local runs: gateway `src/config src/agents src/ipc/agents-rpc\nsrc/ipc/tour-rpc src/oncall-push src/fleet` gave 4,142 pass. CLI `src`\ngave 7,397 pass. Typecheck and lint are clean.\n- The CLI suite exits 2 with 0 failures on unchanged `main` as well, so\nthat exit code is not from this change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFs6Q4WwTzjSQjT4ej\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Identity overrides configured in `nimbus.toml` are now applied to\nnegotiate briefings.\n* The legacy `mePersonId` setting remains supported; `me_person_id`\ntakes precedence when both are set.\n* **Documentation**\n* Updated standup and on-call guidance to use `me_person_id` and clarify\nidentity resolution: the configured identity is checked first, followed\nby the Git email. OS usernames are not used as a fallback.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T07:00:48Z",
+          "tree_id": "2057580ece7dac3b140aafb47660d84d3769aa8c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/81b66e045de1aa7ccf0affe7aa09088cada91632"
+        },
+        "date": 1797923382453,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 208.04422249999772,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.28337969999922,
             "unit": "ms"
           }
         ]
