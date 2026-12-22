@@ -14,7 +14,6 @@ import {
   sectionFallbackSink,
 } from "./layered-config.ts";
 import { type EffectiveSection, mergeLayerDocs, parseLayerDoc } from "./layered-merge.ts";
-import { parseBool } from "./toml-primitives.ts";
 
 export { parseNimbusTomlFleet } from "./fleet-toml/fleet-section.ts";
 export { MAX_SWEEP_SUBJECTS, parseNimbusTomlFleetJobs } from "./fleet-toml/job-blocks.ts";
@@ -107,5 +106,3 @@ export function loadNimbusFleetFromConfigDir(
     sectionFallbackSink(configDir, "fleet"),
   );
 }
-
-export { parseBool };
