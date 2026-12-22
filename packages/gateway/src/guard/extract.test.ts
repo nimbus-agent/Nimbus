@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extractIdentifiers, extractNameFields, extractTextRuns } from "./extract.ts";
+import { extractIdentifiers, extractNameFields, extractTextRuns, overlaps } from "./extract.ts";
 
 const ofKind = (text: string, kind: string) =>
   extractIdentifiers(text).filter((c) => c.kind === kind);
@@ -169,11 +169,29 @@ describe("extractIdentifiers: overlap with emails (binary search, M-10)", () => 
     expect(ofKind(text, "name").map((c) => c.norm)).toEqual(["mary ann"]);
   });
 
-  test("a large frame with many emails and capitalized words stays fast", () => {
-    const text = "Big Word jane@cust.com ".repeat(20_000);
-    const t0 = performance.now();
-    expect(ofKind(text, "email")).toHaveLength(20_000);
-    expect(performance.now() - t0).toBeLessThan(5000);
+  test("each overlap check reads O(log n) email spans, never all of them", () => {
+    const n = 100_000;
+    const spans = Array.from({ length: n }, (_, i) => ({ start: i * 10, end: i * 10 + 5 }));
+    let reads = 0;
+    const counted = new Proxy(spans, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const probes: Array<[number, number, boolean]> = [
+      [0, 1, true],
+      [6, 9, false],
+      [n * 10 - 7, n * 10 - 4, true],
+      [n * 10, n * 10 + 3, false],
+      [500_003, 500_007, true],
+    ];
+    for (const [start, end, hit] of probes) {
+      reads = 0;
+      expect(overlaps({ start, end }, counted)).toBe(hit);
+      // A binary search over 100,000 spans: at most ceil(log2(n)) + 2 element reads.
+      expect(reads).toBeLessThanOrEqual(Math.ceil(Math.log2(n)) + 2);
+    }
   });
 });
 

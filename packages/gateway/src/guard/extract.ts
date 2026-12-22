@@ -76,7 +76,7 @@ function emailCandidates(text: string): Candidate[] {
  * True when `s` overlaps one of `spans`, which are sorted by start and never overlap each other (the email
  * scanner's output), so their ends are sorted too: a binary search for the first span ending after `s` starts.
  */
-function overlaps(s: Span, spans: readonly Span[]): boolean {
+export function overlaps(s: Span, spans: readonly Span[]): boolean {
   let lo = 0;
   let hi = spans.length;
   while (lo < hi) {
