@@ -21,7 +21,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readInvariantsSource } from "./invariants-source.ts";
-import { servedFederationMethods } from "./lan-served-methods.ts";
+import { servedFederationMethods, wholeFederationRpc } from "./lan-served-methods.ts";
 
 export interface AuditResult {
   ok: boolean;
@@ -462,17 +462,11 @@ function auditLanAdmittedSet(repoRoot: string): string[] {
     "packages/gateway/src/federation/federation-server.ts",
   ]);
   if (sources === undefined) return [];
-  const [lan, facade, , server] = sources as [string, string, string, string];
-  // A split module is read whole: a handler key in a module the facade imports from its own folder
-  // is served as much as one written in the facade.
-  const parts = [...facade.matchAll(/from "\.\/(federation-rpc\/[^"]+\.ts)"/g)].map((m) =>
-    read(repoRoot, `packages/gateway/src/ipc/${m[1] as string}`),
-  );
-  const fed = [facade, ...parts].join("\n");
+  const [lan, fed, , server] = sources as [string, string, string, string];
   const forbidden = new Set(
     [...lan.matchAll(/"(federation(?:\.[A-Za-z]+)*)"/g)].map((m) => m[1] as string),
   );
-  const served = servedFederationMethods(fed, server);
+  const served = servedFederationMethods(wholeFederationRpc(repoRoot, fed), server);
   if (served.length === 0) return ["resolved zero federation handlers — the scan is broken"];
   const admitted = forbidden.has("federation")
     ? []
