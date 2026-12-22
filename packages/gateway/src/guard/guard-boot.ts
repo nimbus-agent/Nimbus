@@ -18,6 +18,7 @@ import {
   tryBeginGuardRebuild,
 } from "./guard-rebuild.ts";
 import { ensureGuardSalt } from "./guard-salt.ts";
+import { bindGuardMailDb } from "./mail-escalation.ts";
 import { loadOwnDomains } from "./own-domains.ts";
 import { setGuardStaleRepair } from "./stale-repair.ts";
 
@@ -70,6 +71,7 @@ export async function bootGuardContext(
   const gitEmail = git === undefined || git === "" ? null : git;
   rememberGuardOwnInputs(configured, gitEmail);
   const ctx = { salt, own: loadOwnDomains(db, configured, gitEmail) };
+  bindGuardMailDb(db);
   setGuardContext(ctx);
   // A stale mark at runtime starts a background rebuild (M-11); none starts after shutdown.
   setGuardStaleRepair(() => repairInBackground(db, ctx, tuning, log));

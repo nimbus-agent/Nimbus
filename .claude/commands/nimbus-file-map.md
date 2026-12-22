@@ -437,6 +437,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/guard/{match,mask,mask-json}.ts` | `matchText` / `lookupFingerprints`; `maskForAgent` (I67: stand-ins for customer emails, phones, names) and the JSON tree it walks |
 | `packages/gateway/src/guard/{guard-freshness,guard-meta-generation}.ts` | `guardIsOutOfDate` (cached; out of date masks every email, phone and whole-value name) |
 | `packages/gateway/src/guard/mask-boundaries.ts` | `maskOutbound` (IPC, set per session in `ipc/server/server.ts` `attachSession`, applied in `ipc/session.ts` `writeOutbound`), `maskHttpResponse` (`ipc/http-server.ts` `fetch`) |
+| `packages/gateway/src/guard/mail-escalation.ts` | `checkGuardMail`: a mail send or draft that holds customer data from a record not every recipient is in needs the typed `send customer data` (called in `engine/executor.ts` `resolveHitlApproval`) |
 | `packages/gateway/src/guard/{stand-in-format,stand-ins}.ts` | `STAND_IN_RE` + `formatStandIn` (leaf); `containsStandIn` + `STAND_IN_REFUSAL` (executor `runGateChecks`, `modelWriteRefusal`) |
 | `packages/gateway/src/guard/{guard-confirm,guard-actions}.ts` | `guard.reveal`'s and `guard.allow`'s typed text (leaf, executor imports it); `runGuardApproval` (dispatcher only) |
 | `packages/cli/src/commands/guard.ts` | `nimbus guard status\|rebuild\|reveal [--json]`; dispatches the slice 3 subcommands |
