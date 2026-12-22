@@ -195,6 +195,8 @@ export interface GuardRevealDeps {
   /** The owner's typed, human-only approval of the reveal, asked on the calling connection. */
   approve: (payload: GuardRevealPrompt) => Promise<GuardApprovalOutcome>;
   now: () => number;
+  /** True while the guard is out of date (`guardIsOutOfDate`): a reveal then exempts nothing (ruling F-3). */
+  outOfDate: () => boolean;
 }
 
 /**
@@ -220,9 +222,18 @@ export function revealDurationText(ms: number): string {
 /** A reveal's end in the gateway's local zone (the owner's machine). */
 export const revealUntilText = (ms: number): string => new Date(ms).toLocaleString();
 
+/**
+ * `appliesAfterRebuild` is present (true) when the guard was out of date at approval: the reveal is recorded
+ * but exempts nothing until the rebuild finishes (ruling F-3). `expired`: the owner answered after the reveal's
+ * own end, so nothing was recorded.
+ */
 export type GuardRevealResult =
-  | { revealed: true; itemId: string; expiresAt: number }
-  | { revealed: false; itemId: string; reason: Exclude<GuardApprovalOutcome, "approved"> };
+  | { revealed: true; itemId: string; expiresAt: number; appliesAfterRebuild?: true }
+  | {
+      revealed: false;
+      itemId: string;
+      reason: Exclude<GuardApprovalOutcome, "approved"> | "expired";
+    };
 
 export interface GuardRevealRow {
   itemId: string;
@@ -286,13 +297,17 @@ async function reveal(params: unknown, deps: GuardRevealDeps): Promise<GuardReve
   });
   if (outcome !== "approved") return { revealed: false, itemId, reason: outcome };
   const now = deps.now();
+  // Answered after the reveal's own end: an already-expired row would reveal nothing, so none is written.
+  if (expiresAt <= now) return { revealed: false, itemId, reason: "expired" };
   dbRun(
     deps.db,
     `INSERT INTO guard_reveal (item_id, expires_at, revealed_at) VALUES (?, ?, ?)
      ON CONFLICT(item_id) DO UPDATE SET expires_at = excluded.expires_at, revealed_at = excluded.revealed_at`,
     [itemId, expiresAt, now],
   );
-  return { revealed: true, itemId, expiresAt };
+  return deps.outOfDate()
+    ? { revealed: true, itemId, expiresAt, appliesAfterRebuild: true }
+    : { revealed: true, itemId, expiresAt };
 }
 
 function revealList(params: unknown, deps: GuardRevealDeps): { reveals: GuardRevealRow[] } {

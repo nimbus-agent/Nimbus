@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { GuardApprovalOutcome } from "../guard/guard-confirm.ts";
+import { setGuardContext } from "../guard/guard-context.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import type { ConsentCoordinator } from "./consent.ts";
 import {
@@ -29,7 +30,11 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function deps(outcome: GuardApprovalOutcome, asked: unknown[] = []): GuardRevealDeps {
+function deps(
+  outcome: GuardApprovalOutcome,
+  asked: unknown[] = [],
+  over: Partial<GuardRevealDeps> = {},
+): GuardRevealDeps {
   return {
     db,
     approve: async (payload) => {
@@ -37,6 +42,8 @@ function deps(outcome: GuardApprovalOutcome, asked: unknown[] = []): GuardReveal
       return outcome;
     },
     now: () => NOW,
+    outOfDate: () => false,
+    ...over,
   };
 }
 
@@ -115,6 +122,35 @@ describe("guard.reveal", () => {
       });
     }
     expect(reveals()).toEqual([]);
+  });
+
+  test("an answer that comes after the reveal's own end writes nothing: expired", async () => {
+    // The owner is asked at NOW; the answer arrives 2 s later, after a 1 s reveal has ended.
+    let t = NOW;
+    const late = deps("approved", [], {
+      approve: async () => {
+        t = NOW + 2000;
+        return "approved";
+      },
+      now: () => t,
+    });
+    expect(await call("guard.reveal", { itemId: "zendesk:1", forMs: 1000 }, late)).toEqual({
+      revealed: false,
+      itemId: "zendesk:1",
+      reason: "expired",
+    });
+    expect(reveals()).toEqual([]);
+  });
+
+  test("ruling F-3: while the guard is out of date the reveal is recorded and says it applies after the rebuild", async () => {
+    const stale = deps("approved", [], { outOfDate: () => true });
+    expect(await call("guard.reveal", { itemId: "zendesk:1", forMs: 60_000 }, stale)).toEqual({
+      revealed: true,
+      itemId: "zendesk:1",
+      expiresAt: NOW + 60_000,
+      appliesAfterRebuild: true,
+    });
+    expect(reveals()).toHaveLength(1);
   });
 
   test("an unknown item is ERR_GUARD_UNKNOWN_ITEM, before anyone is asked", async () => {
@@ -279,6 +315,33 @@ describe("through the server's dispatcher (the real gate)", () => {
     expect(reveals()).toHaveLength(1);
     const audit = db.query("SELECT action_type, hitl_status FROM audit_log").all();
     expect(audit).toEqual([{ action_type: "guard.reveal", hitl_status: "approved" }]);
+  });
+
+  test("F-3 wiring: with a guard that was never built the reveal applies after the rebuild", async () => {
+    const answer = { approved: true, typed: "reveal to agents", answerSource: "human" as const };
+    const plain = await tryDispatchGuardRpc(
+      ctxOf("cli", answer),
+      "guard.reveal",
+      { itemId: "zendesk:1" },
+      "c",
+    );
+    // No guard context: nothing is masked, so nothing waits on a rebuild.
+    expect(plain).not.toHaveProperty("appliesAfterRebuild");
+    setGuardContext({
+      salt: new Uint8Array(32).fill(3),
+      own: { domains: new Set(), addresses: new Set() },
+    });
+    try {
+      const out = await tryDispatchGuardRpc(
+        ctxOf("cli", answer),
+        "guard.reveal",
+        { itemId: "zendesk:1" },
+        "c",
+      );
+      expect(out).toMatchObject({ revealed: true, appliesAfterRebuild: true });
+    } finally {
+      setGuardContext(undefined);
+    }
   });
 
   test("an `auto` answer, or `reveal` typed, writes nothing", async () => {

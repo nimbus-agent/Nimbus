@@ -315,7 +315,24 @@ describe("reveal", () => {
     // The consent handler is the connection's (`connectionOptions`), never a second one added here.
     expect(f.subscribed("consent.request")).toBe(false);
     expect(o.out.join("")).toBe(
-      `Revealed zendesk:1 to agents until ${new Date(EXPIRES).toLocaleString()}. \`nimbus guard reveal --revoke zendesk:1\` ends it sooner.\n`,
+      `Revealed zendesk:1 to agents until ${new Date(EXPIRES).toLocaleString()}: its customer email, phone and name show wherever they appear. \`nimbus guard reveal --revoke zendesk:1\` ends it sooner.\n`,
+    );
+  });
+
+  test("ruling F-3: a reveal approved while the guard is out of date says it applies after the rebuild", async () => {
+    const f = fake({
+      "session.declareKind": () => ({}),
+      "guard.reveal": () => ({
+        revealed: true,
+        itemId: "zendesk:1",
+        expiresAt: EXPIRES,
+        appliesAfterRebuild: true,
+      }),
+    });
+    const o = io();
+    expect(await runGuardWithClient(["reveal", "zendesk:1"], f.client, o.io)).toBe(0);
+    expect(o.out.at(-1)).toBe(
+      "The guard is rebuilding its fingerprints: the reveal takes effect once the rebuild finishes (`nimbus guard status`).\n",
     );
   });
 
@@ -328,13 +345,17 @@ describe("reveal", () => {
     expect(f.params[1]).toEqual({ itemId: "zendesk:1" });
   });
 
-  test("a decline, an unanswered prompt and a non-person answer exit 1 and say so", async () => {
+  test("a decline, an unanswered prompt, a non-person answer and a late approval exit 1 and say so", async () => {
     for (const [reason, line] of [
       ["declined", "nimbus: reveal declined; nothing was revealed\n"],
       ["no_answer", `nimbus: ${NO_ANSWER_LINE}\n`],
       [
         "not_a_person",
         "nimbus: only a person at a terminal can approve a reveal, and this answer did not come from one; nothing was revealed\n",
+      ],
+      [
+        "expired",
+        "nimbus: the reveal's time ran out before it was approved; nothing was revealed\n",
       ],
     ] as const) {
       const f = fake({

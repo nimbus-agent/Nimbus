@@ -1,4 +1,6 @@
 import { runGuardApproval } from "../../../guard/guard-actions.ts";
+import { getGuardContext } from "../../../guard/guard-context.ts";
+import { guardIsOutOfDate } from "../../../guard/guard-freshness.ts";
 import {
   dispatchGuardRevealRpc,
   dispatchGuardRpc,
@@ -36,14 +38,18 @@ async function dispatchReveal(
   try {
     const out = await dispatchGuardRevealRpc(method, params, ctx.getClientKind(clientId), () => {
       const index = ctx.options.localIndex;
-      return index === undefined
-        ? undefined
-        : {
-            db: index.getDatabase(),
-            approve: (payload) =>
-              runGuardApproval(ctx, clientId, { type: "guard.reveal", payload: { ...payload } }),
-            now: () => Date.now(),
-          };
+      if (index === undefined) return undefined;
+      const db = index.getDatabase();
+      return {
+        db,
+        approve: (payload) =>
+          runGuardApproval(ctx, clientId, { type: "guard.reveal", payload: { ...payload } }),
+        now: () => Date.now(),
+        outOfDate: () => {
+          const guard = getGuardContext();
+          return guard !== undefined && guardIsOutOfDate(db, guard.salt);
+        },
+      };
     });
     return out.kind === "hit" ? out.value : phase4RpcSkipped;
   } catch (e) {

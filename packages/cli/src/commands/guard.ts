@@ -133,8 +133,12 @@ function parseGuardArgv(argv: readonly string[]): GuardArgs | undefined {
 }
 
 type RevealResult =
-  | { revealed: true; itemId: string; expiresAt: number }
-  | { revealed: false; itemId: string; reason: "declined" | "no_answer" | "not_a_person" };
+  | { revealed: true; itemId: string; expiresAt: number; appliesAfterRebuild?: true }
+  | {
+      revealed: false;
+      itemId: string;
+      reason: "declined" | "no_answer" | "not_a_person" | "expired";
+    };
 
 /** A time in the reader's own zone (the expiry of a reveal). */
 const localTime = (ms: number): string => new Date(ms).toLocaleString();
@@ -151,14 +155,22 @@ async function runReveal(
   });
   if (out.revealed) {
     io.out(
-      `Revealed ${out.itemId} to agents until ${localTime(out.expiresAt)}. \`nimbus guard reveal --revoke ${out.itemId}\` ends it sooner.\n`,
+      `Revealed ${out.itemId} to agents until ${localTime(out.expiresAt)}: its customer email, phone and name show wherever they appear. \`nimbus guard reveal --revoke ${out.itemId}\` ends it sooner.\n`,
     );
+    // Ruling F-3: while the guard is out of date a reveal exempts nothing.
+    if (out.appliesAfterRebuild === true) {
+      io.out(
+        "The guard is rebuilding its fingerprints: the reveal takes effect once the rebuild finishes (`nimbus guard status`).\n",
+      );
+    }
     return 0;
   }
   if (out.reason === "not_a_person") {
     io.err(
       "nimbus: only a person at a terminal can approve a reveal, and this answer did not come from one; nothing was revealed\n",
     );
+  } else if (out.reason === "expired") {
+    io.err("nimbus: the reveal's time ran out before it was approved; nothing was revealed\n");
   } else {
     io.err(ownerNoLine(out.reason, "reveal declined; nothing was revealed"));
   }
