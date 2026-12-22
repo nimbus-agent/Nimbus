@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797942378477,
+  "lastUpdate": 1797943021603,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6b6479f5f019b791e38d7871778f48253f658d00",
-          "message": "feat(gateway): owner opt-in for model connector writes (nimbus connector writes) (#1887)\n\nThis is Phase 9.7 Wave 1, A4: the owner's opt-in to model connector\nwrites. It adds the opt-in, the approval and the org-policy lock-off.\nNothing hands a write tool to the model yet, because the model door is\nA5. Today the only reader of the opt-in is `nimbus connector writes\nstatus`.\n\n## What the owner can do\n\n- **`nimbus connector writes enable <service> [--wave 2|3|4]`** turns\nmodel writes on for one service, up to a wave.\n  - Every connector is off by default.\n- Leaving out `--wave` means up to wave 3. Wave 4 needs an explicit\n`--wave 4`.\n- Only a service with rows in the write table is eligible, such as\n`github`, `kubernetes` or `snowflake`.\n- It raises an owner approval, `connector.writes.enable`. The prompt\nnames the service, the wave and every write the opt-in covers, then says\n\"Each call will still ask you before it runs.\"\n- **`nimbus connector writes disable <service>`** needs no approval and\nis idempotent.\n- **`nimbus connector writes status [--json]`** lists every eligible\nservice and whether the org policy allows the opt-in.\n\n## Boundaries\n\n- **I20: the local owner only.** `connector.writes.enable` is added to\nthe explicit fallback condition in `ToolExecutor.tryDelegatedApproval`,\nbeside `registry.add`, `pack.install` and `extension.*`. Without it, an\nactive delegate for service `connector` would be asked instead. The IPC\nexecutor already carries no delegation, so this is a second layer.\n- **I22: the lock-off fails closed.** `connector_write_model_access`\njoins `AI_V2_CAPABILITIES`. It is read live on each call. A policy that\nforbids it, or a policy that cannot be read, refuses `enable` before the\nprompt; `disable` always works. `dispatchConnectorRpc` gains a REQUIRED\n`getEnforcedPolicy`, wired from `policyGate.enforced()`.\n- **I5 and I7: CLI only.**\n- On LAN, all three methods are in `FORBIDDEN_OVER_LAN`, and enable and\ndisable are also in `WRITE_METHODS`.\n- None of the three is in the Tauri `ALLOWED_METHODS`, and a regression\ntest guards that.\n- The approval is classified `denied(\"gateway_internal\")`, so the MCP\nsink cannot propose it.\n- **Gate-only.** The handler calls `toolExecutor.gate()` only, never\n`execute()`. The executor uses `NULL_EGRESS_SINK`, because this is a\nlocal mutation and not egress.\n- **Storage is schema V83.** The new table is\n`connector_write_enablement (service, max_wave CHECK 2–4, enabled_at)`.\nWrites go only through `dbRun` (I14), and the `bun:sqlite` import is\ntype-only (D30). Storing it in a table rather than `nimbus.toml` means\nno profile can switch it on.\n\n## Rulings\n\n- O1: a table, not config.\n- O2: three named `connector.*` methods, each listed on the LAN\ndenylist.\n- O3: `status` lists every eligible service.\n- O4: re-enabling with a different wave replaces the row, behind a fresh\napproval.\n\n## Tests\n\nThese red-proofs were each temporary mutations, reverted afterwards:\n- removing the I20 fallback fails both I20 tests;\n- removing the policy check fails the live-policy and absent-policy\ntests;\n- removing the LAN entries fails the LAN test.\n\nThe new and changed tests:\n- `enablement-store.test.ts`, `runner-v83.test.ts`,\n`model-write-capability.test.ts` and `enable-prompt.test.ts`;\n- `connector-rpc-model-writes.test.ts`, which covers:\n  - an unknown service, and a wave of 1, 5 or a non-number;\n  - a live policy, and an absent policy;\n  - a declined prompt, which writes nothing;\n  - that the prompt lists every write;\n  - disable refusals and idempotence;\n  - the `status` shape;\n- `executor-delegation.test.ts`, `lan-rpc.test.ts` and the CLI tests;\n- the I2, I20, I22, I5 and I7 blocks in `security-invariants.test.ts`.\n\nLocal results:\n- `preflight:fast` and `typecheck:tests` pass.\n- The scoped suites give 12,128 pass and 0 fail.\n- `bun test packages/cli --parallel` shows only the 11 TUI Yoga failures\nthat were already there.\n\n## Docs\n\nUpdated:\n- `CLAUDE.md` and `GEMINI.md`: the I20 list, V83 and S4 progress;\n- `docs/roadmap.md`, `docs/architecture.md` (ten AI v2 capabilities) and\n`docs/README.md`;\n- `docs/cli-reference.md`: the three subcommands, with the note that no\nwrite is offered to the model yet;\n- `docs/SECURITY-INVARIANTS.md`: the frozen set is now 146, the I20\nlist, the ten I22 capabilities, I5 and I7;\n- the schema reference, `CHANGELOG.md` and the commands skill.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added CLI commands to enable, disable, and check model connector\nwrites for eligible services. Writes remain off by default, and enabling\nrequires owner approval.\n* Added optional wave selection and status details, including whether\npolicy permits model writes.\n* **Security**\n* Each model write still requires separate approval. These controls are\nunavailable over LAN, and enablement is blocked when policy disallows it\nor cannot be checked.\n* **Documentation**\n* Updated command references, security guidance, and project status to\ncover connector write controls.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-04T22:28:24Z",
-          "tree_id": "f270a7846fd2d9b47208b3679971bba16f5000e5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6b6479f5f019b791e38d7871778f48253f658d00"
-        },
-        "date": 1793831679263,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 198.9435268499974,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 194.45681675000233,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 268.04446569999965,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d0baf780b3b672d5e18cfe804f10e2e6119cf34f",
+          "message": "feat(guard): hide customer identifiers from agents (I67) (#2497)\n\nSecond of four customer-data guard PRs (Phase 12 Wave 5, taint-barrier\nrow). Slice 1 (#2477) records salted fingerprints of customer data. This\nslice hides customer emails, phone numbers and names from every\nconnection that is not the owner's.\n\n## What changed\n\n- **New invariant I67.** Agents see stand-ins instead of real values.\nThis applies to every result, error, notification and stream chunk sent\nto a connection whose kind is not `cli`, `ui` or `editor` (so `mcp`,\nundeclared connections and future kinds). It also applies to every HTTP\nJSON, `+json` or `text/*` body, apart from `/v1/health`,\n`/v1/openapi.json` and the static `/admin` assets.\n- Stand-ins look like `<customer-email-N>`, `<customer-phone-N>` and\n`<customer-name-N>`; the same value gets the same N within a response.\n- Masking sits at the two write boundaries\n(`ClientSession.writeOutbound` and the HTTP `fetch`), never per method.\n  - The kind is read at write time through `isOwnerReadKind`.\n- **Matching** (`guard/match.ts`, `guard/mask.ts`): one batched hash\nlookup per response, chunked at 500 parameters; 2,000 emails take 6\nstatements or fewer.\n  - Text runs are matched against every 8-word run, never winnowed.\n  - Strings get masked, JSON numbers never do.\n  - Non-plain objects are normalised the way JSON would send them.\n- **Out of date is fail-closed** (owner decision, 2026-12-22). While the\nfingerprints are stale or rebuilding, an agent gets a stand-in for every\nemail, every phone, and every string that is wholly a name.\n  - The owner's own addresses are excluded.\n- IPv4 addresses, decimals and Slack `ts` values, and 13-digit epoch\nmilliseconds, are not treated as phones.\n- A stale mark set at runtime starts a repair, at most once every 5\nminutes.\n- **Streams to non-owner connections** are buffered and flushed masked,\nper line, at the end, or past 4 KB with a held-back tail. An identifier\nsplit across tokens is still caught.\n- **HTTP:** a handler that throws returns a fixed 500, and that 500 is\nmasked too.\n- **`guard.reveal`** (`nimbus guard reveal <item-id> [--for\n30m|1h|24h]`, plus `--list` and `--revoke`) is a human-only HITL action\nwith the typed confirmation `reveal to agents`.\n- It is owner-only, so no delegate can approve it and agents cannot\npropose it (`ERR_CAPTURE_ACTION_NOT_PROPOSABLE`). It is gated by\n`isOwnerWriteKind` and refused over LAN.\n- A reveal shows that record's values everywhere until it expires (owner\ndecision, 2026-12-22). It is capped at 24 h.\n- While the guard is out of date a reveal reveals nothing, and the\nresult says `appliesAfterRebuild`.\n- **Stand-ins coming back:** a payload containing a stand-in is refused,\nwith the reason \"the owner must reveal the record first\". This applies\nto every outside-origin action (agent door, `mcp_*`), checked first in\n`runGateChecks` and audited, and to every model-door write\n(`modelWriteRefusal`).\n- **CLI:** every CLI connection now declares `cli` in\n`ProvingIpcClient.connect()`, so the owner's own `nimbus search`,\n`nimbus query` and other commands stay unmasked. The MCP adapter opts\nout and declares `mcp`.\n- **Agent kits** (`STEER_TABLE_VERSION` 2) deny `nimbus guard allow`,\n`guard reveal`, `search`, `ask`, `query`, `people` and `data export`.\n- **File size:** `executor.ts` and `model-write-refusals.ts` stay under\ntheir baselines. Helpers moved unchanged to\n`engine/executor/gate-deps.ts`, `gate-result.ts` and\n`chatops-destination.ts`.\n\n## Stated bounds\n\n- An agent with a shell that runs `nimbus` talks to the gateway as `cli`\nand gets real values. The kit denials reduce accidents; they are not a\nboundary.\n- Names inside prose are masked only when they match a fingerprint,\nincluding while the guard is out of date. While out of date, a phone\nglued to letters (`tel:5551234567`) shows.\n- ChatOps, LAN/federation and shares keep their own gates.\n\n## Who must act\n\nAgent-kit users should run `nimbus agent install <kit>` again to get the\nnew denials. Installed kits read as drifted until they do.\n\n## Not in this PR\n\n- The commit hook and `nimbus guard allow` / `show` come in slice 3.\n- Mail escalation comes in slice 4.\n- The two `extract.ts` S5843 regex findings are left unchanged on the\nowner's ruling. The S3776 complexity in `extract.ts` and the S3358\nnested ternary in `guard-rebuild.ts` are fixed here.\n\n## Testing\n\n- Per-task reviews plus a whole-branch review; every finding was fixed,\nminors included.\n- Suites passing:\n  - guard 197\n  - ipc 5651\n  - engine 2016\n  - security-invariants 903\n  - connector-writes 4812\n  - agent kits 186\n  - CLI guard and ipc-proof\n- `preflight:fast` passes after merging main.\n- `bun test packages/cli` exits 2 with 0 failures on `main` too, so that\nis not from this branch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFWCo9tSTijaerXTqW\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T12:31:35Z",
+          "tree_id": "ab9c9a2202699a3ae8760bacf85d4a20ed5ad32f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d0baf780b3b672d5e18cfe804f10e2e6119cf34f"
+        },
+        "date": 1797943016441,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 165.58879670000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 156.4844828499954,
             "unit": "ms"
           }
         ]
