@@ -8,11 +8,11 @@
  * a reason (`baselineIgnored`), while the `quality` rules stay exactly as they were. It imports
  * nothing from gateway, cli or ui and uses no ES2024+ runtime API (it runs under the runner's Node).
  */
-import { closeSync, openSync, readSync } from "node:fs";
 import { codeUnitCompare } from "./code-unit-compare.ts";
 import { type EvalBaseline, parseEvalBaseline } from "./eval-baseline.ts";
 import { parseEvalQuality } from "./eval-quality.ts";
 import type { EvalQuality } from "./eval-score.ts";
+import { readAtMost } from "./read-at-most.ts";
 import type { PublishVerdict } from "./validate-publish.ts";
 
 /** The most bytes the `scores` input may hold; a larger file fails the run. */
@@ -25,31 +25,6 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 
 function refuseScores(path: string, why: string): Error {
   return new Error(`refusing to sign: the scores input (${path}) ${why}`);
-}
-
-/** How much `readAtMost` reads at a time. */
-const READ_CHUNK_BYTES = 64 * 1024;
-
-/**
- * At most `max` bytes of the file at `path`, however large the file is, read in chunks so the
- * memory held is what the file holds (up to `max`), never `max` up front.
- */
-function readAtMost(path: string, max: number): Uint8Array {
-  const fd = openSync(path, "r");
-  try {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    while (total < max) {
-      const chunk = Buffer.alloc(Math.min(READ_CHUNK_BYTES, max - total));
-      const got = readSync(fd, chunk, 0, chunk.length, null);
-      if (got === 0) break;
-      chunks.push(chunk.subarray(0, got));
-      total += got;
-    }
-    return Buffer.concat(chunks, total);
-  } finally {
-    closeSync(fd);
-  }
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

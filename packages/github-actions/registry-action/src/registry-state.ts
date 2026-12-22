@@ -34,7 +34,7 @@ export const CANDIDATE_FILES = ["manifest.json", "package.tgz", "publish-request
 type Git = typeof gitTree;
 
 /** True when `path` is a file in the tree of `ref`. */
-function hasFile(git: Git, ref: string, path: string, cwd: string): boolean {
+export function hasFile(git: Git, ref: string, path: string, cwd: string): boolean {
   return git.listTreeEntries(ref, path, { cwd }).some((e) => e.path === path);
 }
 
