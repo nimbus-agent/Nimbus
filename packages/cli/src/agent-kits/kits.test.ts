@@ -1,7 +1,6 @@
 // The four agent kits, planned against an in-memory machine (no real home directory).
 import { describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-
 import { AGENT_DOOR_BOUNDS } from "../lib/agent-door-bounds.ts";
 import { applyPlan, pendingEdits } from "./apply.ts";
 import { fakeMachine, HOME, REPO } from "./fake-env.test-helpers.ts";

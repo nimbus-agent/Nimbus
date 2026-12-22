@@ -320,14 +320,10 @@ describe("reveal", () => {
   });
 
   test("ruling F-3: a reveal approved while the guard is out of date says it applies after the rebuild", async () => {
+    const r = { revealed: true, itemId: "zendesk:1", expiresAt: EXPIRES };
     const f = fake({
       "session.declareKind": () => ({}),
-      "guard.reveal": () => ({
-        revealed: true,
-        itemId: "zendesk:1",
-        expiresAt: EXPIRES,
-        appliesAfterRebuild: true,
-      }),
+      "guard.reveal": () => ({ ...r, appliesAfterRebuild: true }),
     });
     const o = io();
     expect(await runGuardWithClient(["reveal", "zendesk:1"], f.client, o.io)).toBe(0);

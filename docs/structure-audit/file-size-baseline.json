@@ -9,7 +9,7 @@
     "packages/cli/src/commands/computer.test.ts": 1225,
     "packages/cli/src/commands/computer.ts": 924,
     "packages/cli/src/commands/config.test.ts": 997,
-    "packages/cli/src/commands/connector-writes-cli.ts": 646,
+    "packages/cli/src/commands/connector-writes-cli.ts": 636,
     "packages/cli/src/commands/connector.test.ts": 2354,
     "packages/cli/src/commands/demo.test.ts": 733,
     "packages/cli/src/commands/doctor-bwrap.test.ts": 562,
