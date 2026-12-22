@@ -3187,6 +3187,14 @@ own_domains = ["acme.io", "acme.dev"]
 
 `own_domains` lists whole domains whose mail is yours. A public webmail domain (gmail.com, outlook.com and the rest of the list) is never accepted. Your git email's domain is added automatically unless it is a public webmail domain; the Gmail profile address is recorded as one address. Outlook sync records no own address, so an Outlook-only owner on their own domain (a work or custom domain) should set `own_domains`. An owner whose only mailbox is a personal Outlook address (outlook.com, hotmail.com, live.com) cannot name that domain, and slice 1 has no way to name a single own address: their own Outlook mail stays marked as a customer's (over-marking, not a leak). `own_domains = []` names none. An edit applies at the next gateway start; the start does not re-fingerprint the mail already indexed, so run `nimbus guard rebuild` after it.
 
+#### Mail that sends customer data to someone else
+
+A mail send or draft that goes through Nimbus (Gmail, Outlook, Fastmail, IMAP, Proton Mail, iCloud Mail and the generic `email.send`) is checked before you are asked to approve it: every text in it. If it holds customer data the guard knows, and any recipient (Cc and Bcc included) is not in the record that data came from, the approval lists the records it came from (service and title, never the matched value), and you approve by typing `send customer data`. A standing rule or a delegate cannot approve it, so an unattended workflow stops there, and a chat channel that cannot take typed text refuses it.
+
+A reply to a customer that quotes only their own records is an ordinary approval, and an address alone never asks. A recipient Nimbus cannot read as an address is treated as not in any record. While the fingerprints are out of date, or if the check fails, every such mail asks for the typed text and says it was not checked. The audit row records `guard_matches`: the count, or `unchecked`. Other mail is approved as before.
+
+Not checked: sending an existing Gmail draft (Nimbus sees only its id; the draft was checked if Nimbus created it), attachments, paraphrased text, and mail sent outside Nimbus. A record that holds two customers' addresses may go to either without the typed text.
+
 ### `nimbus panic`
 
 The emergency revoke, for when you think someone copied data off this machine. One gateway operation closes every door Nimbus controls, in a fixed order, and audits each step. It assumes the worst; it does not try to work out what was taken.
