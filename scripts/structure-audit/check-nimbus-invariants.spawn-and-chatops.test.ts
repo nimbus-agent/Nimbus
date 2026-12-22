@@ -148,7 +148,7 @@ describe("D25 — a connector cannot spawn without windowsHide", () => {
         contents: "Bun.spawn(x);\n",
       },
       {
-        relPath: "packages/gateway/src/connectors/filesystem-v2-sync.ts",
+        relPath: "packages/gateway/src/connectors/filesystem-v2-sync/git.ts",
         contents: "Bun.spawn(x);\n",
       },
       {
