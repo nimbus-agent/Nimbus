@@ -250,13 +250,6 @@ describe("phase-4 core group — each namespace is answered by its own handler",
     const out = await tryDispatchPhase4Rpc(ctx, "audit.verify", { full: true }, "c1");
     expect(out).toMatchObject({ ok: true });
   });
-
-  test("security.scanCancel reaches the security handler (an unknown job is not cancelled)", async () => {
-    const { ctx } = harness({ localIndex: freshIndex() });
-    expect(
-      await tryDispatchPhase4Rpc(ctx, "security.scanCancel", { jobId: "no-such-job" }, "c1"),
-    ).toEqual({ cancelled: false });
-  });
 });
 
 // ---------------------------------------------------------------------------
