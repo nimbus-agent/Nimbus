@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { read, readSplitModule } from "../../test/helpers/security-invariants.ts";
 
 describe("I53 — a first-party connector write reaches the model only through the owner-turn door", () => {
   // Wiring pins read the real sources; behaviour is driven through the REAL door builder with a
@@ -93,7 +93,8 @@ describe("I53 — a first-party connector write reaches the model only through t
     expect(chatops).toContain("createChatOpsAskEngine((query) => ({");
     expect(chatops).toMatch(wiring);
     // Fail closed on a missing accessor: no optional call anywhere, and the field is required.
-    expect(src).not.toMatch(/platform\.tribalKbConfig\?\./);
+    const whole = stripComments(await readSplitModule("packages/gateway/src/gateway-main.ts"));
+    expect(whole).not.toMatch(/platform\.tribalKbConfig\?\./);
     const types = stripComments(await read("packages/gateway/src/platform/types.ts"));
     expect(types).toMatch(/\n {2}tribalKbConfig: \(\) => TribalKbConfig \| undefined;/);
   });

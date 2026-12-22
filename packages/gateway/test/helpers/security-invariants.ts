@@ -118,6 +118,17 @@ export async function readDirFiles(
 }
 
 /**
+ * A split module read whole: the facade `X.ts`, then every production module under `X/`. An empty
+ * folder throws, so a rename cannot quietly shrink a pin back to the facade.
+ */
+export async function readSplitModule(facadeFromRepoRoot: string): Promise<string> {
+  const folder = facadeFromRepoRoot.replace(/\.ts$/, "");
+  const modules = await readDirFiles(folder);
+  if (modules.length === 0) throw new Error(`no modules under ${folder}`);
+  return [await read(facadeFromRepoRoot), ...modules.map((m) => m.contents)].join("\n");
+}
+
+/**
  * Every PRODUCTION file (test files excluded, per `readDirFiles`) under `packages/gateway/src`
  * whose content matches `pattern`, as repo-root-relative paths sorted for a stable comparison. I39's
  * "recordToolEgress is the ONLY tool-class appender in the tree" test needs a repo-wide search
