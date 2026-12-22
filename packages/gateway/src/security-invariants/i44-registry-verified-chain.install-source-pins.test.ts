@@ -146,9 +146,11 @@ describe("I44 — registry-sourced extension code arrives only through the verif
     // A migration installs exactly ONE package (spec § 8.1): its `extension.migrate` consent names
     // only the root, so its install builds no dependency resolver and fetches no dependency — every
     // call of the install half in the engine passes the installed-only option.
-    const migrationSrc = stripComments(
-      await read("packages/gateway/src/extensions/migration/migration-engine.ts"),
-    );
+    // The engine's helpers live in modules beside it, so the calls are counted over the whole folder.
+    const migrationFiles = await readDirFiles("packages/gateway/src/extensions/migration");
+    expect(migrationFiles.length).toBeGreaterThan(1);
+    expect(migrationFiles.map((f) => f.rel)).toContain("migration-engine.ts");
+    const migrationSrc = migrationFiles.map((f) => stripComments(f.contents)).join("\n");
     const migrationCalls = [
       ...migrationSrc.matchAll(
         /await install\(installDeps\([^)]*\), pkg, "stable"(, \{[^}]*\})?\)/g,
