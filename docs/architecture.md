@@ -4945,7 +4945,16 @@ const streamReq: JSONRPCRequest = {
 // the provider, where the bytes actually leave.
 
 // --- `nimbus wow` — a guided tour of the real local index (2026-09-21) ---
-// tour.plan(params: { steps?: 1..6 }) -> TourPlan { steps, more, skipped, t0 }
+// tour.plan(params: { steps?: 1..6, root?: string }) -> TourPlan { steps, more, skipped, t0, root? }
+//   `root` (2026-12-22, for the VS Code extension's *Show a Tour…*): an absolute folder — on win32 a
+//   drive or UNC path, `\\?\` stripped — that narrows `why` (symbols under it, in the most specific
+//   configured root that holds it) and `owners` (directories inside it, never the folder itself).
+//   The other four steps are not about a folder and ignore it. A folder outside every configured
+//   root is refused (-32602, data.code ERR_TOUR_ROOT_NOT_CONFIGURED) rather than answered with two
+//   silent skips; the result echoes `root` only when it scoped, so a caller can tell a Gateway that
+//   predates the parameter (which ignores it) from one that honoured it. A plain drive path in a
+//   step's `command` is printed quoted and unescaped (`"C:\repo\a.ts"`), which sh, PowerShell and
+//   cmd all read as the same path; the editor's allowlist hides an unquoted backslash.
 //   Six deterministic per-kind selectors (oncall/why/owners/standup/decisions/glossary), each
 //   asking "is there something in THIS index worth showing, and with what arguments?" against
 //   whichever index the gateway holds — `wow` has no seed path of its own: its own indexed data
