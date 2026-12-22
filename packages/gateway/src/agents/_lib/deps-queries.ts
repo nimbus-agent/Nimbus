@@ -15,6 +15,7 @@ import { findFileEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { type FindingGroup, listFindingGroups } from "../../security/findings/finding-query.ts";
 import { buildServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
 import {
   DEPS_INCIDENTS_PER_SERVICE,
   DEPS_MATCH_TITLE_MAX,
@@ -100,18 +101,6 @@ const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? 
 const posInt = (v: unknown): number | null =>
   typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
 
-function parseObject(raw: string | null): Record<string, unknown> | null {
-  if (raw === null) return null;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 /** One `dependency_bumps` entry, or null when it is not a readable bump. */
 function readBump(v: unknown): DepsBump | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
@@ -144,7 +133,7 @@ type PrDbRow = {
 };
 
 function toPrRow(r: PrDbRow): DepsPrRow {
-  const meta = parseObject(r.metadata) ?? {};
+  const meta = parseJsonObject(r.metadata) ?? {};
   // lane-census: scope=pr service=github
   const rawBumps = meta["dependency_bumps"];
   let bumps: DepsBump[] | null = null;
@@ -260,7 +249,7 @@ function chunkedCapped<T>(
 }
 
 function toImport(row: { readonly metadata: string }): DepsCodeImport | null {
-  const meta = parseObject(row.metadata);
+  const meta = parseJsonObject(row.metadata);
   if (meta === null) return null;
   // lane-census: scope=code_import service=filesystem
   const root = str(meta["repoRoot"]);
