@@ -196,6 +196,8 @@ describe("spawnEvalRoleWithGrace", () => {
     const stubborn = "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);";
     const r = await spawnEvalRoleWithGrace([process.execPath, "-e", stubborn], undefined, 500, 200);
     expect(r.timedOut).toBe(true);
+    // A null code means the child outlived both kills and was abandoned.
+    expect(r.code).not.toBeNull();
     expect(r.code).not.toBe(0);
   });
 });
