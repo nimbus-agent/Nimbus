@@ -15,6 +15,7 @@ import { GOOGLE_CALENDAR_ROWS } from "./google-calendar-rows.ts";
 import { INCIDENT_ROWS } from "./incident.ts";
 import { ISSUE_EDIT_ROWS } from "./issue-edit-rows.ts";
 import { KNOWLEDGE_ROWS } from "./knowledge.ts";
+import { KUBECOST_COST_ROWS } from "./kubecost-cost-rows.ts";
 import { MAIL_CALENDAR_ROWS } from "./mail-calendar.ts";
 import { MESSAGING_ROWS } from "./messaging.ts";
 import { applyReversibility } from "./reversibility.ts";
@@ -45,6 +46,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...AZURE_COST_ROWS,
   ...GCP_COST_ROWS,
   ...VANTAGE_COST_ROWS,
+  ...KUBECOST_COST_ROWS,
   ...DEPLOY_MOBILE_ROWS,
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,

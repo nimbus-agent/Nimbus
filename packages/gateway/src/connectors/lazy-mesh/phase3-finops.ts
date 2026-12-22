@@ -58,7 +58,9 @@ export async function phase3AddVantageMcp(
  * Kubernetes cost (Phase 10 FinOps, OR-S4-FINOPS): OpenCost and Kubecost run in the owner's own
  * cluster, so the one host the owner stored (`<service>.url`) is added to the sandbox as an
  * owner-configured entry, as for Argo CD (I15, static D10). A blank URL registers nothing; the
- * optional token reaches the child only when stored, through `extensionProcessEnv` (I1).
+ * optional token reaches the child only when stored, through `extensionProcessEnv` (I1). Since
+ * connectors 0.32.0 Kubecost also has three budget writes (HITL rows in
+ * `connector-writes/kubecost-cost-rows.ts`); they reach the same one host and need no other key.
  */
 async function addK8sCostMcp(
   service: "opencost" | "kubecost",
