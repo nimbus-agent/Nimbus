@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797968907213,
+  "lastUpdate": 1797969270518,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c5835c41555cc8a819f1ded8e4fba9c22aa882c8",
-          "message": "feat(gateway): the model can propose issue writes, each behind your approval (#1901)\n\nPhase 9.7 Project B, PR B2: the model can propose issue writes. Each one\nis HITL-gated, shows a typed preview with the issue's current state, and\nis offered only after the owner re-approves the new list with `nimbus\nconnector writes enable`. B2a (#1899) built the framework this PR needs:\na two-read before-state and the guard that refuses a write before the\nprompt.\n\n**13 rows the model can now propose.** Each still prompts the owner\nevery time.\n- **GitHub:** issue create, labels add, assignees add, state set.\n- **GitLab:** issue create, labels add, assignees add, state set.\n- **Jira:** issue create, issue update, transition.\n- **Linear:** issue create, issue update.\n\n**What the owner sees:**\n- **Typed previews on all 13 rows.** Field names were checked against\nthe 0.4.0 tool schemas. The Jira update field says it replaces the\ncurrent description, which is not shown.\n- **Before-state on every update, state, label, assign and transition\nrow**, showing the current labels, assignees, state or status. A list\nwhose entries cannot be read is counted as unreadable, never shown as\n\"(none)\".\n- **Jira transitions show From, Transition and To.** This uses two\nreads: `jira_issue_transitions_list`, then `jira_issue_get` (owner\nruling 2026-11-05).\n\n**Owner rulings, 2026-11-05:**\n- **Labels and assignees are add-only.** A test checks this against the\ninstalled connector source.\n- **GitLab scoped labels (`key::value`) are refused on both doors**,\nbecause they replace an existing label. The check runs after\nnormalisation.\n- **A Linear `assigneeId` on update is allowed only when the issue is\nunassigned.**\n- On the model door, the B2a guard reads the current assignee through\nthe gate. Anything other than a proven `assignee: null` refuses before\nthe prompt, including a failed or slow read.\n- On the MCP act door, which runs no before-read, any `assigneeId` is\nrefused at submit and again at accept.\n- **`jira.issue.transition` stays withheld from MCP proposals** until\nbefore-state reaches the act door.\n\n**Refusals on issue text:**\n- **Broadcast mentions** are scanned in the GitHub and GitLab\nissue-create title and body or description.\n- **GitLab quick actions** are scanned in the issue-create description\nand in note bodies. They are not scanned in the title, because GitLab\ndoes not run them there, so a title like `/api is down` is allowed. This\nis controller ruling R-QA, which the owner may override.\n- **Out of scope, as stated bounds:** Jira and Linear text, and label,\nassignee, state and transition fields.\n\n**MCP act door.** It now calls one function, `actDoorRefusal`: the\nshared messaging check, then the Linear rule. Seven more types become\nproposable, bringing the counts to 41 proposable, 119 denied and 3\n`not_yet_offered`.\n\n**Counts:** 25 rows are offered to the model, 43 have a typed preview,\nand 16 have a before-reader.\n\n**Tests:**\n- Real connectors against fake upstreams: Jira create, update and\ntransition (two reads), GitLab issue create and labels, and GitHub.\n- Re-consent and injection fixtures on the real rows.\n- Every new rule was red-proved by reverting it.\n\n**Not breaking.** Nothing is offered until the owner re-runs `enable`\nand approves, and every write still prompts. Over MCP, a Linear update\ncarrying `assigneeId` is now refused; such a proposal was accepted\nbefore.\n\n**Docs.** The five core docs (CLAUDE.md, GEMINI.md, roadmap,\narchitecture, README and cli-reference), SECURITY-INVARIANTS (I28, the\nI53 bounds and the counts), the `nimbus-mcp-sink` skill and the\nCHANGELOG. The whole-branch review's stale restatements are fixed.\n\n**Verification:**\n- `preflight:fast`, `typecheck:tests`, `audit:doc-refs`,\n`audit:status-drift` and `audit:platform-test-gaps` are clean.\n- `verify:docker --changed` in the CI Linux image: 1052 pass, 0 fail.\n- Locally, the whole-repo `--parallel` failures are all outside this\ndiff: the toolgen sandbox helper is not built in a fresh worktree, pwsh\nis missing on the dev box, the known TUI Yoga errors, and load timeouts.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added 13 issue actions across GitHub, GitLab, Jira, and Linear,\nincluding creating and updating issues, changing labels or assignees,\nand changing state.\n* Issue actions now show previews with relevant current-state details\nbefore approval. Some actions require renewed connector approval.\n* GitHub and GitLab issue actions can now be proposed through the MCP\naction flow.\n\n* **Safety**\n* Writes are refused for GitLab scoped labels, GitLab quick actions,\nbroadcast mentions, and Linear reassignment when the issue already has\nan assignee.\n* Jira issue transitions remain unavailable through the MCP action flow.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T14:40:35Z",
-          "tree_id": "e1ab732e31128948452f8912ecf23cb79b399da4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c5835c41555cc8a819f1ded8e4fba9c22aa882c8"
-        },
-        "date": 1793890005043,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.93175724999801,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 186.37644915000018,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 270.30199545000323,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bac53710347211a812a11d99fef8564de765d06b",
+          "message": "chore: release main (#2524)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.15.0</summary>\n\n##\n[12.15.0](https://github.com/nimbus-agent/Nimbus/compare/v12.14.0...v12.15.0)\n(2026-12-22)\n\n\n### Features\n\n* **connectors:** CloudZero, with its cost, budgets, insights and\nrecommendations and five writes behind your approval (connectors 0.33.0)\n([#2510](https://github.com/nimbus-agent/Nimbus/issues/2510))\n([dee728d](https://github.com/nimbus-agent/Nimbus/commit/dee728d90c2e56c78baaa8ea7f50cd0698039fc3))\n* **guard:** block commits that add customer data, with an\nowner-approved override (customer-data guard, slice 3)\n([#2511](https://github.com/nimbus-agent/Nimbus/issues/2511))\n([3298de9](https://github.com/nimbus-agent/Nimbus/commit/3298de950d648ab9038e268a19c445aa66be51df))\n* **guard:** hide customer identifiers from agents (I67)\n([#2497](https://github.com/nimbus-agent/Nimbus/issues/2497))\n([d0baf78](https://github.com/nimbus-agent/Nimbus/commit/d0baf780b3b672d5e18cfe804f10e2e6119cf34f))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-22T21:38:47+02:00",
+          "tree_id": "a815b417dad960e8439234e0020c323c69685f37",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/bac53710347211a812a11d99fef8564de765d06b"
+        },
+        "date": 1797969264938,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 175.01514084999397,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.08831200000276,
             "unit": "ms"
           }
         ]
