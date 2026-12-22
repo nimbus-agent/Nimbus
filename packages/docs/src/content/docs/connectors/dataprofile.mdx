@@ -16,6 +16,12 @@ Supported file types are `.parquet`, `.csv`, `.jsonl`, `.ndjson`, and `.json`. E
 
 The index stores up to 512 columns per file, keeping the first 512 when there are more. The indexed column count reflects the number of columns stored.
 
+Sync also has file limits:
+
+- It indexes up to 2,000 supported files and searches up to 12 folder levels below the configured directory. Files beyond either limit are not indexed.
+- It skips `.json` files larger than 64 MiB.
+- It indexes `.csv`, `.jsonl`, and `.ndjson` files larger than 64 MiB from the first 64 KiB, without a row-count estimate.
+
 ## Authenticate
 
 Set `dataprofile.dir` to the directory containing your data files.
