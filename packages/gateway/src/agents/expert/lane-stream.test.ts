@@ -12,7 +12,7 @@ const row = (person: string, item: string, title = item): ExpertLaneRow => ({
 
 describe("topLaneStream", () => {
   test("answers nothing for a lane with no rows", () => {
-    expect(topLaneStream([], "blame", 1)).toEqual({});
+    expect(topLaneStream([], "pr_reviewed", 1)).toEqual({});
   });
 
   test("picks the person with the most rows and carries the lane's type and weight", () => {
@@ -44,13 +44,13 @@ describe("topLaneStream", () => {
   });
 
   test("a tie goes to the person whose row came first", () => {
-    expect(topLaneStream([row("zed", "i1"), row("ann", "i2")], "blame", 1).stream?.personId).toBe(
-      "zed",
-    );
+    expect(
+      topLaneStream([row("zed", "i1"), row("ann", "i2")], "pr_reviewed", 1).stream?.personId,
+    ).toBe("zed");
   });
 
   test("cuts a long title to a lead", () => {
-    const out = topLaneStream([row("ann", "i1", "x".repeat(600))], "blame", 1);
+    const out = topLaneStream([row("ann", "i1", "x".repeat(600))], "pr_reviewed", 1);
     expect(out.stream?.evidence[0]?.title).toHaveLength(512);
   });
 });

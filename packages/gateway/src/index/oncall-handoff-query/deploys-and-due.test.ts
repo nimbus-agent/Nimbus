@@ -7,7 +7,12 @@ import type { HandoffDeployment, HandoffServiceBinding, HandoffWindow } from "./
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
-const WINDOW: HandoffWindow = { fromMs: NOW - 8 * HOUR, toMs: NOW, basis: "default" };
+const WINDOW: HandoffWindow = {
+  fromMs: NOW - 8 * HOUR,
+  toMs: NOW,
+  basis: "default",
+  reason: "test",
+};
 
 const dbs: Database[] = [];
 afterEach(() => {
@@ -43,7 +48,7 @@ describe("readDeployments", () => {
     deployment(d, "dep-old", "checkout", NOW - 9 * HOUR);
     const scoped = readDeployments(d, WINDOW, {
       serviceIds: new Set(["checkout"]),
-      pagerduty: new Set(),
+      pdIds: new Set(),
       tags: new Set(),
     });
     expect(scoped.anyIndexed).toBe(true);
@@ -53,9 +58,10 @@ describe("readDeployments", () => {
   });
 
   test("says when no deployment is indexed at all", () => {
-    expect(
-      readDeployments(db(), WINDOW, { serviceIds: null, pagerduty: null, tags: null }),
-    ).toEqual({ all: [], anyIndexed: false });
+    expect(readDeployments(db(), WINDOW, { serviceIds: null, pdIds: null, tags: null })).toEqual({
+      all: [],
+      anyIndexed: false,
+    });
   });
 });
 
