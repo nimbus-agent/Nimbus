@@ -238,5 +238,5 @@ export function isCredentialLikePlaceholder(toolId: string, name: string): boole
   const exempt = Object.hasOwn(IDENTIFIER_PLACEHOLDERS, toolId)
     ? IDENTIFIER_PLACEHOLDERS[toolId]
     : undefined;
-  return exempt === undefined || !exempt.includes(name);
+  return !exempt?.includes(name);
 }

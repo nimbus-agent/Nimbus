@@ -36,7 +36,8 @@ function periodOf(p: unknown): Period | undefined {
   ) {
     return undefined;
   }
-  if (typeof amount !== "number" || !(amount > 0) || amount > 1e12) return undefined;
+  if (typeof amount !== "number" || !Number.isFinite(amount)) return undefined;
+  if (amount <= 0 || amount > 1e12) return undefined;
   return { startDate, endDate: typeof rawEnd === "string" ? rawEnd : null, amount };
 }
 
