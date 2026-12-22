@@ -7,7 +7,13 @@ import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { buildChatopsBoot, type ChatopsBootDeps } from "../chatops-boot.ts";
 import type { RunChatopsTool } from "../chatops-tool-runner.ts";
-import { FakeSocket, FakeVault } from "./chatops-boot-fakes.ts";
+import {
+  BOB_AND_ALICE,
+  FakeSocket,
+  FakeVault,
+  recordingAudit,
+  recordingDispatcher,
+} from "./chatops-boot-fakes.ts";
 
 export { FakeSocket, FakeVault };
 
@@ -22,13 +28,7 @@ export const SCIM: Record<
   string,
   { externalId: string; email: string; active: boolean; issuer: string }
 > = {
-  "bob@acme.com": { externalId: "ext-bob", email: "bob@acme.com", active: true, issuer: "idp" },
-  "alice@acme.com": {
-    externalId: "ext-alice",
-    email: "alice@acme.com",
-    active: true,
-    issuer: "idp",
-  },
+  ...BOB_AND_ALICE,
   "carol@acme.com": {
     externalId: "ext-carol",
     email: "carol@acme.com",
@@ -151,20 +151,8 @@ export function setupChatopsBootConfirmTests() {
       runTool,
       db,
       vault,
-      audit: {
-        recordAudit: (e) =>
-          audits.push({
-            actionType: e.actionType,
-            hitlStatus: e.hitlStatus,
-            actionJson: e.actionJson,
-          }),
-      },
-      dispatcher: {
-        dispatch: (action) => {
-          dispatched.push(action);
-          return Promise.resolve({ rolledBack: true });
-        },
-      },
+      audit: recordingAudit(audits),
+      dispatcher: recordingDispatcher(dispatched),
       egressSink: { append: () => {} },
       socketFactory: () => socket,
       validateTeamsJwt: () => Promise.resolve(true),

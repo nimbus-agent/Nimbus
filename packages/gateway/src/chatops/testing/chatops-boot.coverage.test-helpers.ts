@@ -8,7 +8,13 @@ import type { ChatopsBoot } from "../chatops-boot.ts";
 import { buildChatopsBoot, type ChatopsBootDeps } from "../chatops-boot.ts";
 import type { RunChatopsTool } from "../chatops-tool-runner.ts";
 import type { ScimMatch } from "../identity-mapper.ts";
-import { enforcedWith, FakeVault } from "./chatops-boot-fakes.ts";
+import {
+  BOB_AND_ALICE,
+  enforcedWith,
+  FakeVault,
+  recordingAudit,
+  recordingDispatcher,
+} from "./chatops-boot-fakes.ts";
 
 export { enforcedWith as policyWith, FakeVault };
 
@@ -78,16 +84,10 @@ export function setupChatopsBootCoverageTests() {
     const audits: Harness["audits"] = [];
     const dispatched: PlannedAction[] = [];
     const logs: string[] = [];
-    const scim = new Map<string, ScimMatch>([
-      [
-        "bob@acme.com",
-        { externalId: "ext-bob", email: "bob@acme.com", active: true, issuer: "idp" },
-      ],
-      [
-        "alice@acme.com",
-        { externalId: "ext-alice", email: "alice@acme.com", active: true, issuer: "idp" },
-      ],
-    ]);
+    // Copies: a test may deprovision an entry mid-flow.
+    const scim = new Map<string, ScimMatch>(
+      Object.entries(BOB_AND_ALICE).map(([email, match]) => [email, { ...match }]),
+    );
     const emails = new Map<string, string>([
       ["T_BOB", "bob@acme.com"],
       ["T_ALICE", "alice@acme.com"],
@@ -131,20 +131,8 @@ export function setupChatopsBootCoverageTests() {
       runTool,
       db,
       vault: new FakeVault(),
-      audit: {
-        recordAudit: (e) =>
-          audits.push({
-            actionType: e.actionType,
-            hitlStatus: e.hitlStatus,
-            actionJson: e.actionJson,
-          }),
-      },
-      dispatcher: {
-        dispatch: (action) => {
-          dispatched.push(action);
-          return Promise.resolve({ rolledBack: true });
-        },
-      },
+      audit: recordingAudit(audits),
+      dispatcher: recordingDispatcher(dispatched),
       egressSink: { append: () => {} },
       validateTeamsJwt: () => Promise.resolve(true),
       log: (m) => logs.push(m),

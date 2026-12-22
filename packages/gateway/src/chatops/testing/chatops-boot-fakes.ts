@@ -1,8 +1,11 @@
 /** The fakes and the policy every chatops boot harness is built from. */
 
+import type { PlannedAction } from "../../engine/types.ts";
 import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import type { ChatopsChannelBinding } from "../../policy/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import type { ChatopsBootDeps } from "../chatops-boot.ts";
+import type { ScimMatch } from "../identity-mapper.ts";
 import type { SocketLike } from "../transport/slack-socket-adapter.ts";
 
 /**
@@ -55,6 +58,44 @@ export function enforcedWith(channels: Record<string, ChatopsChannelBinding>): E
         ["payment-service", "alice@acme.com"],
         ["*", "oncall@acme.com"],
       ]),
+    },
+  };
+}
+
+/** The two people every harness's directory knows, keyed by email. */
+export const BOB_AND_ALICE: Readonly<Record<string, ScimMatch>> = {
+  "bob@acme.com": { externalId: "ext-bob", email: "bob@acme.com", active: true, issuer: "idp" },
+  "alice@acme.com": {
+    externalId: "ext-alice",
+    email: "alice@acme.com",
+    active: true,
+    issuer: "idp",
+  },
+};
+
+export type RecordedAudit = { actionType: string; hitlStatus: string; actionJson: string };
+
+export function recordingAudit(into: RecordedAudit[]): ChatopsBootDeps["audit"] {
+  return {
+    recordAudit: (e) =>
+      into.push({
+        actionType: e.actionType,
+        hitlStatus: e.hitlStatus,
+        actionJson: e.actionJson,
+      }),
+  };
+}
+
+/** Records each dispatched action and answers as a connector that did the write. */
+export function recordingDispatcher(
+  into: PlannedAction[],
+  onDispatch?: () => void,
+): ChatopsBootDeps["dispatcher"] {
+  return {
+    dispatch: (action) => {
+      onDispatch?.();
+      into.push(action);
+      return Promise.resolve({ rolledBack: true });
     },
   };
 }

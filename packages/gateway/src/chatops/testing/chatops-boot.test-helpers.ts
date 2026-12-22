@@ -7,7 +7,14 @@ import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { buildChatopsBoot, type ChatopsBootDeps } from "../chatops-boot.ts";
 import type { RunChatopsTool } from "../chatops-tool-runner.ts";
-import { enforcedWith, FakeSocket, FakeVault } from "./chatops-boot-fakes.ts";
+import {
+  BOB_AND_ALICE,
+  enforcedWith,
+  FakeSocket,
+  FakeVault,
+  recordingAudit,
+  recordingDispatcher,
+} from "./chatops-boot-fakes.ts";
 
 export { enforcedWith, FakeSocket, FakeVault };
 
@@ -18,15 +25,7 @@ export const SLACK_EMAILS: Record<string, string> = {
 export const SCIM: Record<
   string,
   { externalId: string; email: string; active: boolean; issuer: string }
-> = {
-  "bob@acme.com": { externalId: "ext-bob", email: "bob@acme.com", active: true, issuer: "idp" },
-  "alice@acme.com": {
-    externalId: "ext-alice",
-    email: "alice@acme.com",
-    active: true,
-    issuer: "idp",
-  },
-};
+> = { ...BOB_AND_ALICE };
 
 export function mention(channel: string, user: string, text: string, ts: string): unknown {
   return {
@@ -132,21 +131,8 @@ export function setupChatopsBootTests() {
       runTool,
       db,
       vault,
-      audit: {
-        recordAudit: (e) =>
-          audits.push({
-            actionType: e.actionType,
-            hitlStatus: e.hitlStatus,
-            actionJson: e.actionJson,
-          }),
-      },
-      dispatcher: {
-        dispatch: (action) => {
-          order.push("dispatch");
-          dispatched.push(action);
-          return Promise.resolve({ rolledBack: true });
-        },
-      },
+      audit: recordingAudit(audits),
+      dispatcher: recordingDispatcher(dispatched, () => order.push("dispatch")),
       // Recording fake, not NULL_EGRESS_SINK: this executor is dispatch-capable, so the default
       // harness proves the sink is actually consulted (see the I29 fix-3 regression test below).
       egressSink: {
