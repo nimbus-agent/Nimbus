@@ -264,6 +264,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     "gcp_recommendation_mark_succeeded",
     "vantage_budget_delete",
     "kubecost_budget_delete",
+    "cloudzero_budget_delete",
   ];
 
   test.each(IRREVERSIBLE)("%s is declared irreversible, with a reason", (toolId) => {
@@ -273,7 +274,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the twenty-four reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts)", () => {
+  test("the table holds exactly the twenty-seven reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
@@ -291,6 +292,9 @@ describe("reversibility: the irreversible rows and the default", () => {
       "azure_advisor_recommendation_postpone",
       "azure_advisor_recommendation_reactivate",
       "azure_budget_update",
+      "cloudzero_budget_update",
+      "cloudzero_insight_update",
+      "cloudzero_recommendation_update",
       "flagsmith_feature_state_set",
       "gcp_budget_update",
       "gitguardian_incident_set_status",
