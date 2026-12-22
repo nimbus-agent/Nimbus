@@ -70,10 +70,8 @@ export type {
 } from "./install-from-local/types.ts";
 export type { PlannedPackage } from "./install-plan-text.ts";
 
-async function installExtensionFromArchive(options: {
-  db: Database;
-  extensionsDir: string;
-  archivePath: string;
+/** The optional inputs an archive install hands on to the directory install, unchanged. */
+type ForwardedOptions = {
   vault?: NimbusVault;
   continuityTable?: readonly ContinuityEntry[];
   publisherKeyPath?: string;
@@ -81,7 +79,32 @@ async function installExtensionFromArchive(options: {
   sourceRegistry?: string;
   rootFingerprint?: string;
   approve?: ExtensionInstallApprover;
-}): Promise<InstallExtensionFromLocalResult | PromotedInstallResult> {
+};
+
+type ArchiveInstallOptions = ForwardedOptions & {
+  db: Database;
+  extensionsDir: string;
+  archivePath: string;
+};
+
+/** Each set input only, so an absent one stays absent. */
+function forwardedOptions(options: ForwardedOptions): ForwardedOptions {
+  return {
+    ...(options.vault !== undefined && { vault: options.vault }),
+    ...(options.continuityTable !== undefined && { continuityTable: options.continuityTable }),
+    ...(options.publisherKeyPath !== undefined && {
+      publisherKeyPath: options.publisherKeyPath,
+    }),
+    ...(options.publisherKey !== undefined && { publisherKey: options.publisherKey }),
+    ...(options.sourceRegistry !== undefined && { sourceRegistry: options.sourceRegistry }),
+    ...(options.rootFingerprint !== undefined && { rootFingerprint: options.rootFingerprint }),
+    ...(options.approve !== undefined && { approve: options.approve }),
+  };
+}
+
+async function installExtensionFromArchive(
+  options: ArchiveInstallOptions,
+): Promise<InstallExtensionFromLocalResult | PromotedInstallResult> {
   const tmp = mkdtempSync(join(tmpdir(), "nimbus-ext-tgz-"));
   try {
     const { sourceRoot: root } = await extractPackage(options.archivePath, tmp);
@@ -89,15 +112,7 @@ async function installExtensionFromArchive(options: {
       db: options.db,
       extensionsDir: options.extensionsDir,
       sourcePath: root,
-      ...(options.vault !== undefined && { vault: options.vault }),
-      ...(options.continuityTable !== undefined && { continuityTable: options.continuityTable }),
-      ...(options.publisherKeyPath !== undefined && {
-        publisherKeyPath: options.publisherKeyPath,
-      }),
-      ...(options.publisherKey !== undefined && { publisherKey: options.publisherKey }),
-      ...(options.sourceRegistry !== undefined && { sourceRegistry: options.sourceRegistry }),
-      ...(options.rootFingerprint !== undefined && { rootFingerprint: options.rootFingerprint }),
-      ...(options.approve !== undefined && { approve: options.approve }),
+      ...forwardedOptions(options),
       displaySourcePath: options.archivePath,
     });
   } finally {
@@ -142,20 +157,12 @@ function buildRootInstallResult(
 function archiveInstallOptions(
   options: InstallFromLocalOptions,
   archivePath: string,
-): Parameters<typeof installExtensionFromArchive>[0] {
+): ArchiveInstallOptions {
   return {
     db: options.db,
     extensionsDir: options.extensionsDir,
     archivePath,
-    ...(options.vault !== undefined && { vault: options.vault }),
-    ...(options.continuityTable !== undefined && { continuityTable: options.continuityTable }),
-    ...(options.publisherKeyPath !== undefined && {
-      publisherKeyPath: options.publisherKeyPath,
-    }),
-    ...(options.publisherKey !== undefined && { publisherKey: options.publisherKey }),
-    ...(options.sourceRegistry !== undefined && { sourceRegistry: options.sourceRegistry }),
-    ...(options.rootFingerprint !== undefined && { rootFingerprint: options.rootFingerprint }),
-    ...(options.approve !== undefined && { approve: options.approve }),
+    ...forwardedOptions(options),
   };
 }
 

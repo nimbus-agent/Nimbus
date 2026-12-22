@@ -5,6 +5,7 @@ import { AWS_COST_ROWS } from "./aws-cost-rows.ts";
 import { AZURE_COST_ROWS } from "./azure-cost-rows.ts";
 import { BITBUCKET_COMMENT_ROWS } from "./bitbucket-comment-rows.ts";
 import { CLOUD_INFRA_ROWS } from "./cloud-infra.ts";
+import { CLOUDZERO_COST_ROWS } from "./cloudzero-cost-rows.ts";
 import { DEPLOY_MOBILE_ROWS } from "./deploy-mobile.ts";
 import { FILES_ROWS } from "./files.ts";
 import { FLAGS_ROWS } from "./flags.ts";
@@ -47,6 +48,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...GCP_COST_ROWS,
   ...VANTAGE_COST_ROWS,
   ...KUBECOST_COST_ROWS,
+  ...CLOUDZERO_COST_ROWS,
   ...DEPLOY_MOBILE_ROWS,
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,
