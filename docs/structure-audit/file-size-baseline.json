@@ -227,7 +227,7 @@
     "packages/gateway/src/engine/executor-iac-rows.test.ts": 562,
     "packages/gateway/src/engine/executor-incident-link.test.ts": 835,
     "packages/gateway/src/engine/executor.agent-proof.test.ts": 557,
-    "packages/gateway/src/engine/executor.ts": 1939,
+    "packages/gateway/src/engine/executor.ts": 1902,
     "packages/gateway/src/engine/iac-settle.test.ts": 938,
     "packages/gateway/src/engine/negation-tools.test.ts": 508,
     "packages/gateway/src/engine/prepare-step.test.ts": 978,

@@ -1,5 +1,13 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { registerConsentPromptHandler } from "../lib/interactive-ipc-handlers.ts";
+import {
+  OWNER_NOT_APPROVED_EXIT,
+  OWNER_REFUSED_EXIT,
+  ownerNoLine,
+  requireOwnerTerminal,
+  type TtyState,
+} from "../lib/owner-terminal.ts";
 import { streamJob } from "../lib/stream-job.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
@@ -8,15 +16,30 @@ import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
  * fingerprint index. `status` prints counts only (never a customer value). `rebuild` rewrites every
  * fingerprint from the index and waits for the gateway's job to finish.
  *
+ * `nimbus guard reveal <item-id> [--for <duration>]` lets agents see one item's customer identifiers until
+ * the reveal expires (default 1 h, at most 24 h). The gateway asks the person at THIS terminal to type
+ * `reveal to agents`; there is no `--yes`, and with no terminal nothing is sent. `reveal --list` and
+ * `reveal --revoke <item-id>` need no approval (a revoke only narrows).
+ *
  * Owner-only: the connection declares kind `cli` before the call, or the gateway refuses it.
  */
 
-export const GUARD_USAGE = "Usage: nimbus guard status [--json] | nimbus guard rebuild [--json]";
+export const GUARD_USAGE = [
+  "Usage: nimbus guard status [--json]",
+  "       nimbus guard rebuild [--json]",
+  "       nimbus guard reveal <item-id> [--for <30m|1h|24h|minutes>]",
+  "       nimbus guard reveal --list [--json]",
+  "       nimbus guard reveal --revoke <item-id>",
+].join("\n");
 
-export type GuardClient = Pick<
-  IPCClient,
-  "call" | "onNotification" | "offNotification" | "onClose" | "offClose"
->;
+/**
+ * The full client: `reveal` registers the consent prompt handler on it, which takes an `IPCClient`
+ * (status and rebuild use only `call` and the notification and close hooks).
+ */
+export type GuardClient = IPCClient;
+
+/** The longest reveal the gateway grants (it cuts anything longer to this). */
+const REVEAL_MAX_MS = 24 * 60 * 60 * 1000;
 
 const KINDS = ["email", "phone", "name", "text"] as const;
 
@@ -58,15 +81,104 @@ export interface GuardIo {
   readonly err: (s: string) => void;
 }
 
-/** The subcommand and `--json`, or `undefined` for anything else (usage, exit 2). */
-function parseGuardArgv(
-  argv: readonly string[],
-): { sub: "status" | "rebuild"; json: boolean } | undefined {
+type GuardArgs =
+  | { sub: "status" | "rebuild"; json: boolean }
+  | { sub: "reveal"; itemId: string; forMs: number | undefined }
+  | { sub: "revealList"; json: boolean }
+  | { sub: "revealRevoke"; itemId: string };
+
+/**
+ * `--for`: `30m`, `1h`, `24h` or a bare number of minutes; more than zero and at most 24 hours. Anything
+ * else is `undefined` (usage, exit 2).
+ */
+export function parseRevealFor(s: string): number | undefined {
+  const m = /^(\d{1,5})([mh]?)$/.exec(s);
+  if (m === null) return undefined;
+  const ms = Number(m[1]) * (m[2] === "h" ? 3_600_000 : 60_000);
+  return ms > 0 && ms <= REVEAL_MAX_MS ? ms : undefined;
+}
+
+const isItemId = (s: string | undefined): s is string =>
+  s !== undefined && s !== "" && !s.startsWith("-");
+
+function parseReveal(rest: readonly string[]): GuardArgs | undefined {
+  const [first, second, third, ...more] = rest;
+  if (first === "--list") {
+    if (second === undefined) return { sub: "revealList", json: false };
+    return second === "--json" && third === undefined
+      ? { sub: "revealList", json: true }
+      : undefined;
+  }
+  if (first === "--revoke") {
+    return isItemId(second) && third === undefined
+      ? { sub: "revealRevoke", itemId: second }
+      : undefined;
+  }
+  if (!isItemId(first)) return undefined;
+  if (second === undefined) return { sub: "reveal", itemId: first, forMs: undefined };
+  if (second !== "--for" || third === undefined || more.length > 0) return undefined;
+  const forMs = parseRevealFor(third);
+  return forMs === undefined ? undefined : { sub: "reveal", itemId: first, forMs };
+}
+
+/** The parsed subcommand, or `undefined` for anything else (usage, exit 2). */
+function parseGuardArgv(argv: readonly string[]): GuardArgs | undefined {
   const [sub, ...flags] = argv;
+  if (sub === "reveal") return parseReveal(flags);
   if ((sub !== "status" && sub !== "rebuild") || flags.some((f) => f !== "--json")) {
     return undefined;
   }
   return { sub, json: flags.length > 0 };
+}
+
+type RevealResult =
+  | { revealed: true; itemId: string; expiresAt: number }
+  | { revealed: false; itemId: string; reason: "declined" | "no_answer" | "not_a_person" };
+
+/** A time in the reader's own zone (the expiry of a reveal). */
+const localTime = (ms: number): string => new Date(ms).toLocaleString();
+
+async function runReveal(
+  args: Extract<GuardArgs, { sub: "reveal" }>,
+  c: GuardClient,
+  io: GuardIo,
+): Promise<number> {
+  // The prompt handler DIRECTLY (as `extension approve`): a scripted consent source must never answer it.
+  registerConsentPromptHandler(c);
+  const out = await c.call<RevealResult>("guard.reveal", {
+    itemId: args.itemId,
+    ...(args.forMs === undefined ? {} : { forMs: args.forMs }),
+  });
+  if (out.revealed) {
+    io.out(
+      `Revealed ${out.itemId} to agents until ${localTime(out.expiresAt)}. \`nimbus guard reveal --revoke ${out.itemId}\` ends it sooner.\n`,
+    );
+    return 0;
+  }
+  if (out.reason === "not_a_person") {
+    io.err(
+      "nimbus: only a person at a terminal can approve a reveal, and this answer did not come from one; nothing was revealed\n",
+    );
+  } else {
+    io.err(ownerNoLine(out.reason, "reveal declined; nothing was revealed"));
+  }
+  return OWNER_NOT_APPROVED_EXIT;
+}
+
+async function runRevealList(json: boolean, c: GuardClient, io: GuardIo): Promise<number> {
+  const out = await c.call<{
+    reveals: { itemId: string; expiresAt: number; revealedAt: number }[];
+  }>("guard.revealList", {});
+  if (json) io.out(`${JSON.stringify(out, null, 2)}\n`);
+  else if (out.reveals.length === 0) io.out("No active reveals.\n");
+  else for (const r of out.reveals) io.out(`${r.itemId}  until ${localTime(r.expiresAt)}\n`);
+  return 0;
+}
+
+async function runRevealRevoke(itemId: string, c: GuardClient, io: GuardIo): Promise<number> {
+  const out = await c.call<{ revoked: boolean }>("guard.revealRevoke", { itemId });
+  io.out(out.revoked ? `Revoked the reveal of ${itemId}.\n` : `No active reveal for ${itemId}.\n`);
+  return 0;
 }
 
 /** Runs one `guard` subcommand on a connection; returns the exit code. */
@@ -80,8 +192,11 @@ export async function runGuardWithClient(
     io.err(`${GUARD_USAGE}\n`);
     return 2;
   }
-  const { sub, json } = parsed;
   await declareCliClientKind(c);
+  if (parsed.sub === "reveal") return runReveal(parsed, c, io);
+  if (parsed.sub === "revealList") return runRevealList(parsed.json, c, io);
+  if (parsed.sub === "revealRevoke") return runRevealRevoke(parsed.itemId, c, io);
+  const { sub, json } = parsed;
   if (sub === "status") {
     const s = await c.call<GuardStatusResult>("guard.status", {});
     io.out(json ? `${JSON.stringify(s, null, 2)}\n` : renderGuardStatus(s));
@@ -124,6 +239,8 @@ export async function runGuardWithClient(
 export interface GuardDeps {
   readonly withIpc?: <T>(fn: (c: GuardClient) => Promise<T>) => Promise<T>;
   readonly io?: GuardIo;
+  /** Test seam: this process's terminal state by default. */
+  readonly tty?: TtyState;
 }
 
 export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<void> {
@@ -132,9 +249,26 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
     err: (s) => process.stderr.write(s),
   };
   // Usage is checked before connecting, so a bad command says so even when the gateway is stopped.
-  if (parseGuardArgv(argv) === undefined) {
+  const parsed = parseGuardArgv(argv);
+  if (parsed === undefined) {
     io.err(`${GUARD_USAGE}\n`);
-    process.exitCode = 2;
+    process.exitCode = OWNER_REFUSED_EXIT;
+    return;
+  }
+  // Person-only (OR-P2-NOTTY): with no terminal, say so and send nothing, before connecting.
+  if (
+    parsed.sub === "reveal" &&
+    !requireOwnerTerminal(
+      "nimbus guard reveal",
+      {
+        err: io.err,
+        setExitCode: (code) => {
+          process.exitCode = code;
+        },
+      },
+      deps.tty === undefined ? {} : { tty: deps.tty },
+    )
+  ) {
     return;
   }
   const withIpc = deps.withIpc ?? withGatewayIpc;

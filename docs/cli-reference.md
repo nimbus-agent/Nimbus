@@ -3123,6 +3123,17 @@ nimbus guard rebuild           # re-fingerprint every item and wait for it to fi
 
 `status` prints when the fingerprints were built, how many customer items have fingerprints and the fingerprints per kind (email, phone, name, text), both as of the last completed rebuild, then your own domains and the active reveals. It says `out of date` when they were never built, were marked stale, or a rebuild is still running or was stopped before it finished (its cursor is kept); run `nimbus guard rebuild` unless one is running (a second one is refused while it is). The gateway rebuilds them at start (up to 20 s before it accepts a connection, then in the background; a restart resumes) when they were never built, are out of date, or were made under another salt or fingerprint version. `nimbus guard rebuild` walks every item again and rewrites each in place, so the old fingerprints stay until each item's new ones replace them; the fingerprints are wiped first only after a salt or fingerprint-version change, when no build ever completed, or when a stopped rebuild left a cursor from another salt or version; if it stops early (cancelled or the gateway stopped), run it again (it starts over) or restart the gateway (it resumes). When Gmail sync learns your address, the mail you sent from it is re-fingerprinted on its own; a later change to a person (a merge, an email learned) changes fingerprints only on `nimbus guard rebuild`.
 
+Agents (MCP clients, any connection that is not the owner's CLI, desktop or editor) get stand-ins such as `<customer-email-1>` in place of customer identifiers (I67). To let them see one item's for a while:
+
+```bash
+nimbus guard reveal zendesk:12345              # for 1 hour
+nimbus guard reveal zendesk:12345 --for 30m    # 30m, 1h, 24h, or a number of minutes; at most 24h
+nimbus guard reveal --list [--json]            # active reveals and when each ends (local time)
+nimbus guard reveal --revoke zendesk:12345     # end one now; no approval needed
+```
+
+`reveal` asks you, at this terminal, to type `reveal to agents`; only a person's answer counts (there is no `--yes`, a script or delegate cannot approve it, and with no interactive terminal it says so, exits 2 and sends nothing). An unknown item id is refused before you are asked. The approval is audited (`guard.reveal`); a revoke is audited too (`guard.revealRevoke`). A bad `--for` prints usage and exits 2; a decline or an unanswered prompt exits 1. While the fingerprints are out of date, a reveal exempts nothing.
+
 Configure which domains count as yours in `nimbus.toml`:
 
 ```toml

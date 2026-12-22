@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { type GuardClient, renderGuardStatus, runGuard, runGuardWithClient } from "./guard.ts";
+import { NO_ANSWER_LINE, ownerTerminalRefusal } from "../lib/owner-terminal.ts";
+import {
+  type GuardClient,
+  parseRevealFor,
+  renderGuardStatus,
+  runGuard,
+  runGuardWithClient,
+} from "./guard.ts";
 
 const STATUS = {
   builtAt: Date.UTC(2026, 11, 21),
@@ -12,15 +19,17 @@ const STATUS = {
 
 function fake(handlers: Record<string, (p: unknown) => unknown>) {
   const calls: string[] = [];
+  const params: unknown[] = [];
   const subs = new Map<string, (n: unknown) => void>();
   const closers = new Set<(err: Error) => void>();
   const client = {
-    call: (method: string, params?: unknown) => {
+    call: (method: string, params_?: unknown) => {
       calls.push(method);
+      params.push(params_);
       const h = handlers[method];
       return h === undefined
         ? Promise.reject(new Error(`no ${method}`))
-        : Promise.resolve(h(params));
+        : Promise.resolve(h(params_));
     },
     onNotification: (m: string, cb: (n: unknown) => void) => {
       subs.set(m, cb);
@@ -38,6 +47,8 @@ function fake(handlers: Record<string, (p: unknown) => unknown>) {
   return {
     client,
     calls,
+    params,
+    subscribed: (m: string) => subs.has(m),
     emit: (m: string, p: unknown) => subs.get(m)?.(p),
     close: (err: Error) => {
       for (const cb of [...closers]) cb(err);
@@ -273,5 +284,198 @@ describe("runGuard", () => {
       );
       expect(process.exitCode).toBe(1);
     }
+  });
+});
+
+describe("reveal", () => {
+  const EXPIRES = Date.UTC(2026, 11, 22, 15, 30);
+
+  test("--for takes 30m, 1h, 24h or minutes, more than zero and at most 24 hours", () => {
+    expect(parseRevealFor("30m")).toBe(1_800_000);
+    expect(parseRevealFor("1h")).toBe(3_600_000);
+    expect(parseRevealFor("24h")).toBe(86_400_000);
+    expect(parseRevealFor("90")).toBe(5_400_000);
+    expect(parseRevealFor("1440")).toBe(86_400_000);
+    for (const bad of ["25h", "1441", "0", "0m", "1d", "1.5h", "-1h", "h", "", "1 h", "30s"]) {
+      expect(parseRevealFor(bad)).toBeUndefined();
+    }
+  });
+
+  test("an approved reveal asks through the prompt handler and prints the expiry in local time", async () => {
+    const f = fake({
+      "session.declareKind": () => ({}),
+      "guard.reveal": () => ({ revealed: true, itemId: "zendesk:1", expiresAt: EXPIRES }),
+    });
+    const o = io();
+    expect(await runGuardWithClient(["reveal", "zendesk:1", "--for", "30m"], f.client, o.io)).toBe(
+      0,
+    );
+    expect(f.calls).toEqual(["session.declareKind", "guard.reveal"]);
+    expect(f.params[1]).toEqual({ itemId: "zendesk:1", forMs: 1_800_000 });
+    expect(f.subscribed("consent.request")).toBe(true);
+    expect(o.out.join("")).toBe(
+      `Revealed zendesk:1 to agents until ${new Date(EXPIRES).toLocaleString()}. \`nimbus guard reveal --revoke zendesk:1\` ends it sooner.\n`,
+    );
+  });
+
+  test("without --for the gateway's default applies", async () => {
+    const f = fake({
+      "session.declareKind": () => ({}),
+      "guard.reveal": () => ({ revealed: true, itemId: "zendesk:1", expiresAt: EXPIRES }),
+    });
+    await runGuardWithClient(["reveal", "zendesk:1"], f.client, io().io);
+    expect(f.params[1]).toEqual({ itemId: "zendesk:1" });
+  });
+
+  test("a decline, an unanswered prompt and a non-person answer exit 1 and say so", async () => {
+    for (const [reason, line] of [
+      ["declined", "nimbus: reveal declined; nothing was revealed\n"],
+      ["no_answer", `nimbus: ${NO_ANSWER_LINE}\n`],
+      [
+        "not_a_person",
+        "nimbus: only a person at a terminal can approve a reveal, and this answer did not come from one; nothing was revealed\n",
+      ],
+    ] as const) {
+      const f = fake({
+        "session.declareKind": () => ({}),
+        "guard.reveal": () => ({ revealed: false, itemId: "zendesk:1", reason }),
+      });
+      const o = io();
+      expect(await runGuardWithClient(["reveal", "zendesk:1"], f.client, o.io)).toBe(1);
+      expect(o.err.join("")).toBe(line);
+      expect(o.out).toEqual([]);
+    }
+  });
+
+  test("--list prints each reveal's end in local time, or none; --json the document", async () => {
+    const list = { reveals: [{ itemId: "zendesk:1", expiresAt: EXPIRES, revealedAt: 1 }] };
+    const f = fake({ "session.declareKind": () => ({}), "guard.revealList": () => list });
+    const o = io();
+    expect(await runGuardWithClient(["reveal", "--list"], f.client, o.io)).toBe(0);
+    expect(o.out.join("")).toBe(`zendesk:1  until ${new Date(EXPIRES).toLocaleString()}\n`);
+    expect(f.subscribed("consent.request")).toBe(false);
+    const j = io();
+    await runGuardWithClient(["reveal", "--list", "--json"], f.client, j.io);
+    expect(JSON.parse(j.out.join(""))).toEqual(list);
+    const none = fake({
+      "session.declareKind": () => ({}),
+      "guard.revealList": () => ({ reveals: [] }),
+    });
+    const n = io();
+    await runGuardWithClient(["reveal", "--list"], none.client, n.io);
+    expect(n.out.join("")).toBe("No active reveals.\n");
+  });
+
+  test("--revoke ends a reveal with no prompt", async () => {
+    for (const [revoked, text] of [
+      [true, "Revoked the reveal of zendesk:1.\n"],
+      [false, "No active reveal for zendesk:1.\n"],
+    ] as const) {
+      const f = fake({
+        "session.declareKind": () => ({}),
+        "guard.revealRevoke": () => ({ revoked }),
+      });
+      const o = io();
+      expect(await runGuardWithClient(["reveal", "--revoke", "zendesk:1"], f.client, o.io)).toBe(0);
+      expect(f.params[1]).toEqual({ itemId: "zendesk:1" });
+      expect(f.subscribed("consent.request")).toBe(false);
+      expect(o.out.join("")).toBe(text);
+    }
+  });
+
+  describe("through runGuard", () => {
+    let saved: typeof process.exitCode;
+    beforeEach(() => {
+      saved = process.exitCode;
+      process.exitCode = 0;
+    });
+    afterEach(() => {
+      process.exitCode = saved;
+    });
+
+    test("with no interactive terminal it prints the owner-terminal refusal, exits 2 and never connects", async () => {
+      for (const tty of [
+        { stdin: false, stdout: false },
+        { stdin: true, stdout: false },
+        { stdin: false, stdout: true },
+      ]) {
+        process.exitCode = 0;
+        let connected = false;
+        const o = io();
+        await runGuard(["reveal", "zendesk:1"], {
+          withIpc: () => {
+            connected = true;
+            return Promise.reject(new Error("unexpected"));
+          },
+          io: o.io,
+          tty,
+        });
+        expect(connected).toBe(false);
+        expect(o.err.join("")).toBe(
+          "nimbus guard reveal needs an interactive terminal for owner approval\nNothing was sent to the gateway.\n",
+        );
+        expect(o.err.join("")).toStartWith(ownerTerminalRefusal("nimbus guard reveal"));
+        expect(process.exitCode).toBe(2);
+      }
+    });
+
+    test("--list and --revoke need no terminal; reveal at a terminal connects", async () => {
+      const noTty = { stdin: false, stdout: false };
+      for (const argv of [
+        ["reveal", "--list"],
+        ["reveal", "--revoke", "zendesk:1"],
+      ]) {
+        const f = fake({
+          "session.declareKind": () => ({}),
+          "guard.revealList": () => ({ reveals: [] }),
+          "guard.revealRevoke": () => ({ revoked: true }),
+        });
+        await runGuard(argv, { withIpc: (fn) => fn(f.client), io: io().io, tty: noTty });
+        expect(process.exitCode).toBe(0);
+      }
+      const f = fake({
+        "session.declareKind": () => ({}),
+        "guard.reveal": () => ({ revealed: false, itemId: "zendesk:1", reason: "declined" }),
+      });
+      await runGuard(["reveal", "zendesk:1"], {
+        withIpc: (fn) => fn(f.client),
+        io: io().io,
+        tty: { stdin: true, stdout: true },
+      });
+      expect(f.calls).toContain("guard.reveal");
+      expect(process.exitCode).toBe(1);
+    });
+
+    test("bad reveal arguments print usage and exit 2 without connecting", async () => {
+      for (const argv of [
+        ["reveal"],
+        ["reveal", "--for", "1h"],
+        ["reveal", "zendesk:1", "--for"],
+        ["reveal", "zendesk:1", "--for", "25h"],
+        ["reveal", "zendesk:1", "--for", "1d"],
+        ["reveal", "zendesk:1", "--yes"],
+        ["reveal", "zendesk:1", "--for", "1h", "--yes"],
+        ["reveal", "--list", "zendesk:1"],
+        ["reveal", "--revoke"],
+        ["reveal", "--revoke", "a", "b"],
+      ]) {
+        process.exitCode = 0;
+        let connected = false;
+        const o = io();
+        await runGuard(argv, {
+          withIpc: () => {
+            connected = true;
+            return Promise.reject(new Error("unexpected"));
+          },
+          io: o.io,
+          tty: { stdin: true, stdout: true },
+        });
+        expect(connected).toBe(false);
+        expect(o.err.join("")).toContain(
+          "nimbus guard reveal <item-id> [--for <30m|1h|24h|minutes>]",
+        );
+        expect(process.exitCode).toBe(2);
+      }
+    });
   });
 });

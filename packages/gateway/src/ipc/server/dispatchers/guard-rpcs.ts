@@ -1,4 +1,6 @@
+import { runGuardApproval } from "../../../guard/guard-actions.ts";
 import {
+  dispatchGuardRevealRpc,
   dispatchGuardRpc,
   type GuardRebuildState,
   GuardRpcError,
@@ -21,8 +23,38 @@ function stateFor(options: CreateIpcServerOptions): GuardRebuildState {
 }
 
 /**
- * `guard.status` / `guard.rebuild` / `guard.rebuildCancel`: routed with the CONNECTION's declared kind, which the handler checks
- * first (I63). LAN-refused by the `guard` namespace entry in `ipc/lan-rpc.ts`.
+ * `guard.reveal` / `guard.revealList` / `guard.revealRevoke` (I67): the reveal's approval is asked on THIS
+ * connection (`clientId`), typed and human-only (`runGuardApproval`). Async, so a domain error is remapped
+ * here; anything else passes through unchanged.
+ */
+async function dispatchReveal(
+  ctx: ServerCtx,
+  method: string,
+  params: unknown,
+  clientId: string,
+): Promise<unknown> {
+  try {
+    const out = await dispatchGuardRevealRpc(method, params, ctx.getClientKind(clientId), () => {
+      const index = ctx.options.localIndex;
+      return index === undefined
+        ? undefined
+        : {
+            db: index.getDatabase(),
+            approve: (payload) =>
+              runGuardApproval(ctx, clientId, { type: "guard.reveal", payload }),
+            now: () => Date.now(),
+          };
+    });
+    return out.kind === "hit" ? out.value : phase4RpcSkipped;
+  } catch (e) {
+    if (e instanceof GuardRpcError) throw new RpcMethodError(e.rpcCode, e.message);
+    throw e;
+  }
+}
+
+/**
+ * `guard.status` / `guard.rebuild` / `guard.rebuildCancel`, and the reveal methods: routed with the CONNECTION's declared kind,
+ * which the handler checks first (I63). LAN-refused by the `guard` namespace entry in `ipc/lan-rpc.ts`.
  */
 export function tryDispatchGuardRpc(
   ctx: ServerCtx,
@@ -31,6 +63,7 @@ export function tryDispatchGuardRpc(
   clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("guard.")) return Promise.resolve(phase4RpcSkipped);
+  if (method.startsWith("guard.reveal")) return dispatchReveal(ctx, method, params, clientId);
   try {
     const out = dispatchGuardRpc(
       method,

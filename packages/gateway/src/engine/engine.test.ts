@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
+import { guardConfirmPlan } from "../guard/guard-confirm.ts";
 import {
   ConsentCoordinatorImpl,
   ConsentDisconnectedError,
@@ -535,8 +536,7 @@ function hitlConfluenceRejectPayload(
 
 describe("ToolExecutor — HITL whitelist", () => {
   test("every HITL_REQUIRED action type triggers the consent channel", async () => {
-    // A Wave 4 write needs a typed confirmation, which a plain channel cannot collect: it is
-    // denied without that channel being asked (D0a; covered in executor-confirm.test.ts).
+    // A typed-confirm type (Wave 4, `guard.reveal`) is denied unasked on a plain channel (D0a).
     const wave4 = new Set(
       CONNECTOR_WRITE_ROWS.filter((r) => r.wave === 4).map((r) => r.actionType),
     );
@@ -544,7 +544,7 @@ describe("ToolExecutor — HITL whitelist", () => {
       const m = createMocks(true);
       const exec = new ToolExecutor(m.consent, m.audit, m.connectors, undefined, NULL_EGRESS_SINK);
       const out = await exec.execute({ type: actionType });
-      if (wave4.has(actionType)) {
+      if (wave4.has(actionType) || guardConfirmPlan(actionType)) {
         expect(m.consentCalls, actionType).toHaveLength(0);
         expect(out.status, actionType).toBe("rejected");
       } else {
