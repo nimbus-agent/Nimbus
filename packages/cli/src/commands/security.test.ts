@@ -336,16 +336,16 @@ describe("runSecurity", () => {
   });
 
   it("renders pretty output on success (job → scanDone)", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-s1" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-s1" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE }));
     await runSecurity(["scan"]);
-    expect(mock.calls[0]?.method).toBe("security.scan");
+    expect(mock.calls.map((c) => c.method)).toEqual(["session.declareKind", "security.scan"]);
     expect(stdoutChunks.join("")).toContain("Nimbus security scan");
     expect(stdoutChunks.join("")).toContain("aws_access_key");
   });
 
   it("emits JSON when --json is passed", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-j1" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-j1" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE }));
     await runSecurity(["scan", "--json"]);
     expect(stdoutChunks.join("")).toContain('"findings_count"');
@@ -353,29 +353,29 @@ describe("runSecurity", () => {
   });
 
   it("exits 1 with --fail-on-finding when findings remain", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-f1" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-f1" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE }));
     await expect(runSecurity(["scan", "--fail-on-finding"])).rejects.toThrow("process.exit(1)");
   });
 
   it("exits 0 with --fail-on-finding when clean", async () => {
     const clean = { ...RESULT_FIXTURE, findings: [], findings_count: 0 };
-    const mock = createMockIpcClient([{ jobId: "job-f0" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-f0" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...clean }));
     await runSecurity(["scan", "--fail-on-finding"]); // resolves, no throw
     expect(stdoutChunks.join("")).toContain("0 findings");
   });
 
   it("passes --service and --extended through to the scan params", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-p1" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-p1" }]);
     const clean = { ...RESULT_FIXTURE, findings: [], findings_count: 0 };
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...clean }));
     await runSecurity(["scan", "--service", "filesystem", "--extended"]);
-    expect(mock.calls[0]?.params).toEqual({ service: "filesystem", extended: true });
+    expect(mock.calls[1]?.params).toEqual({ service: "filesystem", extended: true });
   });
 
   it("exits 2 on a scanError event", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-e1" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-e1" }]);
     emittingFixture(mock, (jobId) =>
       mock.emit("security.scanError", { jobId, code: -32603, message: "scan blew up" }),
     );
@@ -385,7 +385,7 @@ describe("runSecurity", () => {
 
   it("reports progress for ITS OWN job on stderr, and ignores another job's events entirely", async () => {
     const clean = { ...RESULT_FIXTURE, findings: [], findings_count: 0 };
-    const mock = createMockIpcClient([{ jobId: "job-mine" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-mine" }]);
     emittingFixture(mock, (jobId) => {
       mock.emit("security.scanProgress", { jobId, scanned: 3, total: 12 });
       // A concurrent scan from another client shares the broadcast: none of it may leak in.
@@ -409,7 +409,7 @@ describe("runSecurity", () => {
 
   it("finishes when the scan's events reach it BEFORE the reply naming the job (the real wire order)", async () => {
     const clean = { ...RESULT_FIXTURE, findings: [], findings_count: 0 };
-    const mock = createMockIpcClient([{ jobId: "job-early" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-early" }]);
     emittingFixture(
       mock,
       (jobId) => {
@@ -434,7 +434,7 @@ describe("runSecurity", () => {
   });
 
   it("an error that reaches it BEFORE the reply still fails the scan, exit 2", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-early-err" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-early-err" }]);
     emittingFixture(
       mock,
       (jobId) => mock.emit("security.scanError", { jobId, message: "index locked" }),
@@ -456,7 +456,7 @@ describe("runSecurity", () => {
   });
 
   it("--json keeps stderr free of progress lines", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-q" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-q" }]);
     emittingFixture(mock, (jobId) => {
       mock.emit("security.scanProgress", { jobId, scanned: 1, total: 2 });
       mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE });
@@ -467,7 +467,7 @@ describe("runSecurity", () => {
   });
 
   it("exits 2 on a malformed scanDone payload rather than rendering it", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-m" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-m" }]);
     emittingFixture(mock, (jobId) =>
       mock.emit("security.scanDone", { jobId, items_scanned: "twelve", findings: [] }),
     );
@@ -480,7 +480,7 @@ describe("runSecurity", () => {
     // The mock client's connect is a no-op, so no other test here would notice a scan sent down a
     // client that was never connected -- which is a failed command against a real gateway.
     const lifecycle: string[] = [];
-    const mock = createMockIpcClient([{ jobId: "job-l" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-l" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE }));
     const fixture = globalThis.__nimbusCliFixture;
     if (fixture?.ipcClient === undefined) throw new Error("emittingFixture installed no client");
@@ -496,12 +496,12 @@ describe("runSecurity", () => {
       lifecycle.push("disconnect");
     };
     await runSecurity(["scan"]);
-    expect(lifecycle).toEqual(["connect", "call security.scan", "disconnect"]);
+    expect(lifecycle.join()).toBe("connect,call session.declareKind,call security.scan,disconnect");
     expect(stdoutChunks.join("")).toContain("Nimbus security scan");
   });
 
   it("a disconnect that fails AFTER a successful scan does not turn it into a failure", async () => {
-    const mock = createMockIpcClient([{ jobId: "job-d" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-d" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE }));
     const fixture = globalThis.__nimbusCliFixture;
     if (fixture?.ipcClient === undefined) throw new Error("emittingFixture installed no client");
@@ -557,7 +557,7 @@ describe("runSecurity -- colour follows NO_COLOR on a TTY", () => {
   });
 
   async function scanPretty(): Promise<string> {
-    const mock = createMockIpcClient([{ jobId: "job-c" }]);
+    const mock = createMockIpcClient([{}, { jobId: "job-c" }]);
     emittingFixture(mock, (jobId) => mock.emit("security.scanDone", { jobId, ...RESULT_FIXTURE }));
     await runSecurity(["scan"]);
     return stdoutChunks.join("");

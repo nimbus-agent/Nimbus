@@ -108,7 +108,7 @@ async function dispatchPhase4CoreGroup(
   if (updaterOutcome !== phase4RpcSkipped) return updaterOutcome;
   const auditOutcome = await tryDispatchAuditRpc(ctx, method, params, clientId);
   if (auditOutcome !== phase4RpcSkipped) return auditOutcome;
-  const securityOutcome = await tryDispatchSecurityRpc(ctx, method, params);
+  const securityOutcome = await tryDispatchSecurityRpc(ctx, method, params, clientId);
   if (securityOutcome !== phase4RpcSkipped) return securityOutcome;
   const triageOutcome = await tryDispatchSecurityTriageRpc(ctx, method, params, clientId);
   if (triageOutcome !== phase4RpcSkipped) return triageOutcome;

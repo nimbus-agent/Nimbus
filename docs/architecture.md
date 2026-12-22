@@ -4339,7 +4339,10 @@ const streamReq: JSONRPCRequest = {
 // deploy.preflight    — pre-deploy index check (ipc/preflight-rpc.ts)
 // deployment.annotate — internal post-deploy annotation; NOT in the renderer allowlist (ipc/deployment-rpc.ts)
 // security.scan / security.scanCancel — long-running credential-hygiene scan job (returns {jobId});
-//   emits security.scanProgress / security.scanDone / security.scanError; CLI-only, FORBIDDEN_OVER_LAN (ipc/security-rpc.ts)
+//   emits security.scanProgress / security.scanDone / security.scanError to the STARTING connection only (never
+//   broadcast: the result carries each finding's context snippet); cli/ui/editor only (I63,
+//   ERR_SECURITY_FORBIDDEN_CLIENT), and only the starting connection may cancel its job; not Tauri (I7),
+//   FORBIDDEN_OVER_LAN (ipc/security-rpc.ts, ipc/server/dispatchers/security-scan-owner.ts)
 // security.triage { finding, verb, reason?, resolution?, revoked?, note? } -> { outcome, finding, actionType, reason?, partial? }
 //   (Phase 12 slice 5, ipc/security-triage-rpc.ts) — one Semgrep / SonarQube / GitGuardian triage write, built from
 //   the indexed finding (security/triage/) and run through the owner's security triage executor (before-read in the

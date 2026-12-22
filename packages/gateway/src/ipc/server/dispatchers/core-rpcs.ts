@@ -40,6 +40,7 @@ import {
 import { dispatchVoiceRpc, VoiceRpcError } from "../../voice-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
+import { requireSecurityScanCaller, SecurityScanOwners } from "./security-scan-owner.ts";
 
 export async function tryDispatchLlmRpc(
   ctx: ServerCtx,
@@ -217,10 +218,14 @@ export async function tryDispatchAuditRpc(
   return phase4RpcSkipped;
 }
 
+/** Which connection started each running secret scan (job ids are unique across servers). */
+const scanOwners = new SecurityScanOwners();
+
 export async function tryDispatchSecurityRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (
     (method !== "security.scan" && method !== "security.scanCancel") ||
@@ -228,12 +233,22 @@ export async function tryDispatchSecurityRpc(
   ) {
     return phase4RpcSkipped;
   }
+  requireSecurityScanCaller(method, ctx.getClientKind(clientId));
+  const jobId = (params as { jobId?: unknown } | null)?.jobId;
+  if (
+    method === "security.scanCancel" &&
+    typeof jobId === "string" &&
+    !scanOwners.mayCancel(jobId, clientId)
+  )
+    return { cancelled: false };
   try {
     const out = await dispatchSecurityRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
-      notify: (m, p) => ctx.broadcastNotification(m, p),
+      notify: scanOwners.notifierFor(clientId, ctx.notifyClient),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
     });
+    if (out.kind === "hit" && method === "security.scan")
+      scanOwners.record((out.value as { jobId: string }).jobId, clientId);
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof SecurityRpcError) throw new RpcMethodError(e.rpcCode, e.message);
