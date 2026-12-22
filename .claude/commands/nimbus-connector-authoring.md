@@ -121,7 +121,7 @@ Adding a connector touches both repositories. The connector half is in nimbus-mc
 - The generated bundled registry: `packages/gateway/src/connectors/bundled-connector-registry.ts`, produced by `bun run gen:connector-registry` (`scripts/gen-bundled-connector-registry.ts`); do not hand-edit it.
 - `packages/gateway/src/connectors/connector-catalog.ts`
 - `packages/gateway/src/connectors/connector-secrets-manifest.ts`
-- `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, and the enumerated list in `first-party-manifests.test.ts` beside it.
+- `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, or the `*-manifests.ts` file of the connector's family beside it, and the enumerated list in `first-party-manifests.test.ts`.
 - Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it.
 - The docs page `packages/docs/src/content/docs/connectors/<id>.mdx`.
 - Sync/indexing (a `ConnectorSyncHandler`) is an owner decision; raise it, do not build it unasked.

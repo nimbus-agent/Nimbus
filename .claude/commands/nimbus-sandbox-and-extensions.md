@@ -194,7 +194,7 @@ Flow: `nimbus scaffold extension <name> [--publisher <id>]` (a publishable templ
 | `packages/gateway/src-native/sandbox-helper/` · `packages/gateway/src-native/sandbox-helper-win32/README.md` | native helpers (Linux C, Windows contract + exit codes `65`–`68`) |
 | `packages/gateway/src/connectors/lazy-mesh/wrap-server-spec.ts` | `wrapServerSpec`, `wrapServerSpecInCwd` |
 | `packages/gateway/src/connectors/lazy-mesh/{mesh,user-mcp,extension-slot,extension-slot-source}.ts` | mesh, user-MCP spawn, `mesh:ext:` slot |
-| `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts` | `FIRST_PARTY_MANIFESTS`, `manifestForFirstParty` |
+| `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts` + the `*-manifests.ts` files beside it | `FIRST_PARTY_MANIFESTS`, `manifestForFirstParty`; the entries by family (cloud, data, business, finops, flags, mail, security) |
 | `packages/gateway/src/connectors/lazy-mesh/{trivy-runner,trivy-child,trivy-cache,trivy-disk,trivy-policy}.ts` · `connectors/trivy/*` · `platform/assemble/trivy-boot.ts` | the Trivy runner, its children, database cache and policies; discovery, mapping and the pass; registration |
 | `packages/gateway/src/extensions/spawn-env.ts` | `extensionProcessEnv` (I1) |
 | `packages/gateway/src/extensions/{extension-runtime,verified-extension,extension-stage,run-extension-entry}.ts` | I43 spawn path |

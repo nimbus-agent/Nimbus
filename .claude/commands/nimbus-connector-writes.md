@@ -28,9 +28,9 @@ scattered across doors, decides what is offerable. Counts drift: derive them fro
 
 | Piece | Where |
 |---|---|
-| Row type (`ConnectorWriteRow`: `toolId`, `actionType`, `transport`, `wave` 2/3/4, `preview`, `before`, `confirm`, `bound`, `refuse`, `reversibility`) | `connectors/connector-writes/types.ts` |
+| Row type (`ConnectorWriteRow`: `toolId`, `actionType`, `transport`, `wave` 2/3/4, `preview`, `before`, `confirm`, `bound`, `refuse`, `reversibility`) | `connectors/connector-writes/types/row-types.ts`, exported by `types.ts` |
 | The table: one file per family, concatenated and passed through `applyReversibility` | `connector-writes/index.ts` (`messaging.ts`, `tickets.ts`, `knowledge.ts`, `mail-calendar.ts`, `files.ts`, `vcs-ci.ts`, `incident.ts`, `flags.ts`, `cloud-infra.ts`, `deploy-mobile.ts`, `warehouse-bi.ts`, `gitops-ml.ts`) |
-| Builders that attach one facet each | `withPreview`, `withBefore`, `withConfirm`, `withBound`, `withRefusal` (`types.ts`) |
+| Builders that attach one facet each | `withPreview`, `withBefore`, `withConfirm`, `withBound`, `withRefusal` (`types/*-declaration.ts`, exported by `types.ts`) |
 | Generated manifest of every write tool the installed `@nimbus-dev/connectors` registers | `manifest.generated.ts` (`bun run gen:connector-write-manifest`, script `scripts/gen-connector-write-manifest.ts`); tied to the table and to the package by `manifest.sync.test.ts` and `rows.test.ts` |
 | Lookups (`isConnectorWriteToolId`, `isConnectorWriteOrPrepareToolId`, `connectorWriteByActionType`) | `connectors/connector-write-registry.ts` |
 | Dispatch (credential-aware `write` transport vs `mesh`) | `connectors/connector-write-dispatch.ts`, `connector-write-transport.ts`, `connectors/registry.ts` |
@@ -101,7 +101,7 @@ executor's own gate (`engine/prepare-step.ts`: `runPrepareStep`, `injectBoundFie
 before-state and before the confirm text. A caller-supplied bound field is refused before any read; the audit row carries SHA-256s, never file text.
 Rows: the two commits (`commit-bound.ts`, `commit-limits.ts`, `diff.ts`: the gateway renders the unified diff itself, in full or refuses),
 Terraform apply/destroy/refresh-only and CloudFormation deploy (`iac-bound.ts`, `iac-plan-preview.ts`, `iac-grants.ts`; six per-run sandbox Phase 8 S5b: a Terraform settle appends a `Cost context` Prepared field (`connectors/iac-cost-field.ts`, `finops/iac-cost-context.ts`) — owner cost history, never a delta, never part of the hashed plan text.
-profiles built only in `connectors/lazy-mesh/iac-runner.ts`, D43; the unbound Terraform init has its own `init` profile), Kubernetes apply (`k8s-bound.ts`, `k8s-manifest.ts`; settled by `engine/k8s-settle.ts`, D42(h)).
+profiles built only in `connectors/lazy-mesh/iac-runner.ts`, D43; the unbound Terraform init has its own `init` profile), Kubernetes apply (`k8s-bound.ts`, `k8s-manifest.ts` and its folder; settled by `engine/k8s-settle.ts`, D42(h)).
 Pulumi apply carries `refuse`. `ChatOps` cannot approve a bound commit. Terraform drift check is the one other prepare caller (`checkTerraformDrift`, D42(i)).
 
 ## Reversibility
