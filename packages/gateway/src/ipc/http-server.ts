@@ -313,9 +313,10 @@ export function startReadOnlyHttpServer(
     // a handler that throws becomes a fixed 500 that is masked too (ruling F-2). I69: a request that holds a
     // planted decoy is refused before routing, and no answer carries one.
     async fetch(req: Request): Promise<Response> {
-      return (
-        rejectNonLoopbackHost(req) ??
-        withoutHoneytokenRequests(req, (checked) => maskedHttpFetch(db, checked, fetchUnmasked))
+      const refused = rejectNonLoopbackHost(req);
+      if (refused !== null) return refused;
+      return withoutHoneytokenRequests(req, (checked) =>
+        maskedHttpFetch(db, checked, fetchUnmasked),
       );
     },
     // Never Bun's own error page (its development mode shows the message and stack): a fixed body.

@@ -92,7 +92,7 @@ describe("I67 - customer identifiers leave only to the owner's connections", () 
     expect(src.match(/Bun\.serve\(/g)).toHaveLength(1);
     const fetch = bodyOf(src, /\n {4}async fetch\(req: Request\): Promise<Response> \{/);
     expect(fetch.replace(/\s+/g, " ").trim()).toBe(
-      "{ return rejectNonLoopbackHost(req) ?? withoutHoneytokenRequests(req, (checked) => maskedHttpFetch(db, checked, fetchUnmasked)); }",
+      "{ const refused = rejectNonLoopbackHost(req); if (refused !== null) return refused; return withoutHoneytokenRequests(req, (checked) => maskedHttpFetch(db, checked, fetchUnmasked), ); }",
     );
     // The unmasked handler is defined once and handed only to maskedHttpFetch.
     expect(src.match(/\bfetchUnmasked\b/g)).toHaveLength(2);

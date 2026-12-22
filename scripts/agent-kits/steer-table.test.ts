@@ -43,6 +43,7 @@ describe("the agent kits' steer table against the connector write table", () => 
       "nimbus guard reveal",
       "nimbus guard show",
       "nimbus guard uninstall",
+      "nimbus honeytoken",
       "nimbus search",
       "nimbus ask",
       "nimbus query",
