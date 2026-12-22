@@ -33,7 +33,6 @@
     "packages/gateway/src/agents/why.ts": 926,
     "packages/gateway/src/audit/agent-door-proof.ts": 1128,
     "packages/gateway/src/auth/oauth-registry.ts": 675,
-    "packages/gateway/src/automation/workflow-steps.ts": 566,
     "packages/gateway/src/computer-use/cu-gate.ts": 938,
     "packages/gateway/src/computer-use/cu-lanes/browser.ts": 582,
     "packages/gateway/src/config/fleet-toml.ts": 557,
