@@ -58,7 +58,7 @@ describe("explain last over a real socket", () => {
         expect(after.record?.["question"]).toBe("what is indexed?");
 
         // Assert the KEY SET a real gateway produced (fix-wave finding CRITICAL 2), not just that
-        // SOME record came back. `explain-format.ts`'s CLI-side parser is a strict, independently
+        // SOME record came back. The CLI-side parser (`explain-format/parse.ts`) is a strict, independently
         // declared mirror of the gateway's `AskExplainRecord` — a gateway-side rename of any field
         // here would not degrade the CLI report, it would replace it with a malformed-response
         // error, and no unit test on either side alone can catch that: this is the one place both
