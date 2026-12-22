@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { publisherKeyFingerprint, type RegistryVersionEntry } from "@nimbus-dev/registry-format";
+import { dbRun } from "../../db/write.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { MockVault } from "../../vault/mock.ts";
@@ -132,7 +133,7 @@ describe("recheckApprovedPackages", () => {
 
   test("a registry removed since the approval is refused", async () => {
     const reg = addRegistry(tmp);
-    db.run("DELETE FROM extension_registry");
+    dbRun(db, "DELETE FROM extension_registry");
     await expect(recheckApprovedPackages(deps(), plan(verified(reg)), undefined)).rejects.toThrow(
       'source_registry_changed: registry "main"',
     );
