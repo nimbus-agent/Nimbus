@@ -3,10 +3,10 @@ import {
   syncPassCursorSuccess,
 } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { awsCliJson, awsCredentialsExtra } from "./_lib/aws-cli.ts";
+import { awsCliJson, awsCredentialsExtra, awsNextToken, parseJson } from "./_lib/aws-cli.ts";
 import { mapAthenaTableToItem } from "./athena-table-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "athena";
 const CURSOR_PREFIX = "nimbus-athena1:";
@@ -35,48 +35,8 @@ export type AthenaSyncableOptions = {
   runAwsCli?: RunAwsCli;
 };
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-function nextToken(parsed: unknown): string | null {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return null;
-  }
-  const tok = stringField(rec, "NextToken");
-  return tok !== undefined && tok !== "" ? tok : null;
-}
-
-function extractArray(parsed: unknown, key: string): unknown[] {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return [];
-  }
-  const arr = rec[key];
-  return Array.isArray(arr) ? arr : [];
-}
-
-function catalogNameOf(entry: unknown): string | null {
-  const rec = asRecord(entry);
-  if (rec === undefined) {
-    return null;
-  }
-  const name = stringField(rec, "CatalogName");
-  return name !== undefined && name !== "" ? name : null;
-}
-
-function databaseNameOf(entry: unknown): string | null {
-  const rec = asRecord(entry);
-  if (rec === undefined) {
-    return null;
-  }
-  const name = stringField(rec, "Name");
-  return name !== undefined && name !== "" ? name : null;
+function entryName(entry: unknown, key: string): string | null {
+  return nonEmptyStringField(asRecord(entry) ?? {}, key) ?? null;
 }
 
 interface ListResult {
@@ -132,7 +92,7 @@ async function collectPaged(
     }
     const parsed = parseJson(res.text);
     collectPageIds(parsed, resultKey, idOf, cap, items);
-    token = nextToken(parsed);
+    token = awsNextToken(parsed, "NextToken");
     page += 1;
     if (token === null) {
       break;
@@ -152,7 +112,7 @@ function listCatalogDatabases(
     ctx,
     ["athena", "list-databases", "--catalog-name", catalog],
     "DatabaseList",
-    databaseNameOf,
+    (entry) => entryName(entry, "Name"),
     MAX_DATABASES_PER_CATALOG,
   );
 }
@@ -227,7 +187,7 @@ async function walkDatabaseTables(
     const page = upsertTablePage(ctx, parsed, catalog, database, now, seen);
     upserted += page.upserted;
     seen = page.seen;
-    token = nextToken(parsed);
+    token = awsNextToken(parsed, "NextToken");
     if (token === null) {
       break;
     }
@@ -257,7 +217,7 @@ export function createAthenaSyncable(options: AthenaSyncableOptions): Syncable {
         ctx,
         ["athena", "list-data-catalogs"],
         "DataCatalogsSummary",
-        catalogNameOf,
+        (entry) => entryName(entry, "CatalogName"),
         MAX_CATALOGS,
       );
       let totalBytes = catalogs.bytes;

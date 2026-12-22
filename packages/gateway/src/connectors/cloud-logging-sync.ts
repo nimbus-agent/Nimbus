@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import { runSinglePassCliShellSync } from "./_lib/cli-shell-sync.ts";
+import { loadGcpProjectCreds, runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
 import { runGcloudCommand } from "./_lib/gcloud-runner.ts";
-import { type GcpAuth, resolveGcpAuth } from "./_lib/gcp-auth.ts";
+import type { GcpAuth } from "./_lib/gcp-auth.ts";
 import { mapCloudLoggingSinkToItem } from "./cloud-logging-sink-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
@@ -50,56 +50,21 @@ export type CloudLoggingSyncableOptions = {
   runGcloud?: RunGcloud;
 };
 
-interface CloudLoggingCreds {
-  readonly auth: GcpAuth;
-  readonly project: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<CloudLoggingCreds | null> {
-  const auth = resolveGcpAuth(
-    await ctx.getSharedSecret("gcp", "credentials_json_path"),
-    await ctx.getSharedSecret("gcp", "auth_source"),
-  );
-  const project = (await ctx.getSharedSecret("gcp", "project_id"))?.trim() ?? "";
-  if (auth === null || project === "") {
-    return null;
-  }
-  return { auth, project };
-}
-
 export function createCloudLoggingSyncable(options: CloudLoggingSyncableOptions): Syncable {
   const run = options.runGcloud ?? gcloudLoggingSinksList;
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 10 * 60 * 1000,
     initialSyncDepthDays: 30,
-    async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
-      return runSinglePassCliShellSync(ctx, cursor, {
+    sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
+      return runGcloudListSync(ctx, cursor, {
+        serviceId: SERVICE_ID,
         ensureRunning: () => options.ensureCloudLoggingMcpRunning(),
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadGcpProjectCreds(ctx),
         pass1Cursor,
-        maxPages: 1,
-        runCliPage: async (creds) => {
-          await ctx.rateLimiter.acquire(SERVICE_ID);
-          const res = await run(creds.auth, creds.project);
-          if (!res.ok) {
-            ctx.logger.warn(
-              { serviceId: SERVICE_ID },
-              "cloud_logging sync: gcloud sinks list failed",
-            );
-          }
-          return { ok: res.ok, text: res.text };
-        },
-        parsePage: (text) => {
-          let items: unknown[] = [];
-          try {
-            const parsed = JSON.parse(text) as unknown;
-            items = Array.isArray(parsed) ? parsed.slice(0, MAX_SINKS) : [];
-          } catch {
-            // empty
-          }
-          return { items, hasMore: false };
-        },
+        maxItems: MAX_SINKS,
+        list: (creds) => run(creds.auth, creds.project),
+        failureMessage: "cloud_logging sync: gcloud sinks list failed",
         map: (raw, creds, now) =>
           mapCloudLoggingSinkToItem(raw, { project: creds.project, syncedAt: now }),
       });
