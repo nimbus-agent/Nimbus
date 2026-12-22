@@ -313,7 +313,8 @@ describe("the default call seam", () => {
     }) as never;
     const call = makeConnectorWritesCall(withIpc);
     await call("connector.writesEnable", { service: "github", door: "agent" }, { agentDoor: true });
-    expect(order).toEqual(["session.declareKind", "connector.writesEnable"]);
+    // No explicit declaration: the real client declares `cli` on connect (ruling P1).
+    expect(order).toEqual(["connector.writesEnable"]);
     expect(seen?.["consent"]).toEqual({ kind: "human" });
     order.length = 0;
     await call("connector.writesEnable", { service: "github" });
@@ -335,26 +336,10 @@ describe("AD3a-2a status additions", () => {
     expect(h.logs[0]).toBe("jira  enabled  wave 2  3 writes, 2 offerable now");
   });
 
-  it("status declares cli first so the gateway runs the live check", async () => {
+  it("status relies on the connection's own cli declaration: no per-call option", async () => {
     const h = harness({ services: [], policyAllows: true });
     await runConnectorWrites(["status"], h.deps);
-    expect(h.calls[0]?.opts).toEqual({ declareCli: true });
-  });
-
-  it("the default seam declares cli before a status call and not before another call", async () => {
-    const order: string[] = [];
-    const withIpc = (async (
-      fn: (c: { call: (m: string) => Promise<unknown> }) => Promise<unknown>,
-    ) =>
-      fn({
-        call: async (m: string) => {
-          order.push(m);
-          return {};
-        },
-      })) as never;
-    const call = makeConnectorWritesCall(withIpc);
-    await call("connector.writesStatus", {}, { declareCli: true });
-    expect(order).toEqual(["session.declareKind", "connector.writesStatus"]);
+    expect(h.calls[0]?.opts).toBeUndefined();
   });
 
   it("an approved tool the listing omits reads 'not listed now'", async () => {

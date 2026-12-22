@@ -4,7 +4,12 @@ import { defaultRunGitConfigUserEmail } from "../agents/_lib/self-person.ts";
 import { loadNimbusGuardFromConfigDir } from "../config/nimbus-toml.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { markGuardStale } from "./fingerprints.ts";
-import { type GuardContext, rememberGuardOwnInputs, setGuardContext } from "./guard-context.ts";
+import {
+  type GuardContext,
+  getGuardContext,
+  rememberGuardOwnInputs,
+  setGuardContext,
+} from "./guard-context.ts";
 import {
   abortActiveGuardRebuild,
   endGuardRebuild,
@@ -14,6 +19,7 @@ import {
 } from "./guard-rebuild.ts";
 import { ensureGuardSalt } from "./guard-salt.ts";
 import { loadOwnDomains } from "./own-domains.ts";
+import { setGuardStaleRepair } from "./stale-repair.ts";
 
 /** How long the boot waits for a rebuild before it opens the IPC server and finishes in the background. */
 export const GUARD_BOOT_REBUILD_BUDGET_MS = 20_000;
@@ -65,7 +71,10 @@ export async function bootGuardContext(
   rememberGuardOwnInputs(configured, gitEmail);
   const ctx = { salt, own: loadOwnDomains(db, configured, gitEmail) };
   setGuardContext(ctx);
-  // Aborts whichever rebuild holds the flag (this boot's or a later `guard.rebuild`) at shutdown.
+  // A stale mark at runtime starts a background rebuild (M-11); none starts after shutdown.
+  setGuardStaleRepair(() => repairInBackground(db, ctx, tuning, log));
+  sidecarStops.push(() => setGuardStaleRepair(undefined));
+  // Aborts whichever rebuild holds the flag (this boot's, a repair's or a later `guard.rebuild`) at shutdown.
   sidecarStops.push(() => abortActiveGuardRebuild());
   const stop = guardNeedsRebuild(db, salt) ? tryBeginGuardRebuild() : undefined;
   if (stop !== undefined) {
@@ -104,6 +113,31 @@ export async function bootGuardContext(
   }
   // The context is deliberately NOT cleared at shutdown: `sidecarStops` runs before the sync scheduler
   // stops, and an item a sync still writes then must be fingerprinted, not left without rows.
+}
+
+/**
+ * The runtime repair: the same single-flight background rebuild as the boot's, with the live context. Does
+ * nothing and returns false when a rebuild already holds the flag; the request is then made again when that
+ * rebuild releases it (`stale-repair.ts`).
+ */
+function repairInBackground(
+  db: Database,
+  bootCtx: GuardContext,
+  tuning: { batchSize?: number; sliceMs?: number },
+  log: BootLog | undefined,
+): boolean {
+  const stop = tryBeginGuardRebuild();
+  if (stop === undefined) return false;
+  log?.info("guard: fingerprints were marked stale; rebuilding in the background");
+  void runRebuild(
+    db,
+    getGuardContext() ?? bootCtx,
+    { signal: stop.signal, batchSize: tuning.batchSize, sliceMs: tuning.sliceMs },
+    log,
+  )
+    .catch((e: unknown) => logFailure(db, e, log))
+    .finally(endGuardRebuild);
+  return true;
 }
 
 async function runRebuild(

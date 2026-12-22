@@ -151,7 +151,7 @@ describe("nimbus clip pair through the proven channel (real CLI process)", () =>
       expect(r.stderr).toContain(
         `Something other than your Nimbus gateway is answering on ${fake.socketPath}`,
       );
-      expect(fake.methods()).toEqual(["session.prove"]);
+      expect(fake.methods()).toEqual(["session.declareKind", "session.prove"]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -163,7 +163,12 @@ describe("nimbus clip pair through the proven channel (real CLI process)", () =>
       const r = await runChild(["run", CLI_ENTRY, "clip", "pair"], env);
       expect(r.stderr).toBe("");
       expect(r.code).toBe(0);
-      expect(fake.methods()).toEqual(["session.prove", "session.proveClient", "clip.pair"]);
+      expect(fake.methods()).toEqual([
+        "session.declareKind",
+        "session.prove",
+        "session.proveClient",
+        "clip.pair",
+      ]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -174,7 +179,31 @@ describe("nimbus clip pair through the proven channel (real CLI process)", () =>
       const { fake, env } = await profile("demo", PROVEN, { NIMBUS_DEMO: "1" });
       const r = await runChild(["run", CLI_ENTRY, "clip", "pair"], env);
       expect(r.code).toBe(0);
-      expect(fake.methods()).toEqual(["session.prove", "session.proveClient", "clip.pair"]);
+      expect(fake.methods()).toEqual([
+        "session.declareKind",
+        "session.prove",
+        "session.proveClient",
+        "clip.pair",
+      ]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe("every CLI connection declares cli first (ruling P1, I67)", () => {
+  test(
+    "a plain `nimbus search` reaches the gateway as cli: its first frame is session.declareKind { kind: cli }",
+    async () => {
+      const { fake, env } = await profile("search", PROVEN);
+      await runChild(["run", CLI_ENTRY, "search", "refund"], env);
+      const frames = fake
+        .received()
+        .split("\n")
+        .filter((l) => l !== "")
+        .map((l) => JSON.parse(l) as { method: string; params?: unknown });
+      expect(frames[0]).toMatchObject({ method: "session.declareKind", params: { kind: "cli" } });
+      expect(frames.map((f) => f.method)).toContain("index.searchRanked");
+      expect(frames.filter((f) => f.method === "session.declareKind")).toHaveLength(1);
     },
     TEST_TIMEOUT_MS,
   );

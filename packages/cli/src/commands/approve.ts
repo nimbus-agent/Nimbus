@@ -8,7 +8,6 @@
 // through the SAME approval prompt as any rule, and `dismiss` drops one. Nothing is automatic.
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
-import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
@@ -369,8 +368,8 @@ export async function runApproveCmd(argv: string[]): Promise<void> {
   const widening = a.verb === "add" || a.verb === "resume";
   const code = await withGatewayIpc(
     async (c) => {
-      // The gateway only creates or resumes a rule for a connection that declared itself the CLI.
-      if (widening) await declareCliClientKind(c);
+      // The gateway only creates or resumes a rule for a `cli` connection: every CLI connection
+      // declares it on connect.
       return runApproveWith(
         c,
         a,

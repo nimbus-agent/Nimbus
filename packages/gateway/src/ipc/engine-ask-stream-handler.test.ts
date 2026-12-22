@@ -41,6 +41,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-test-1",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async (ctx) => {
         ctx.sendChunk?.("hello");
         ctx.sendChunk?.(" world");
@@ -66,6 +67,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-meta-1",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async () => ({
         reply: "ok",
         modelMeta: {
@@ -99,6 +101,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-test-2",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async () => {
         throw new Error("boom");
       },
@@ -119,6 +122,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-cancel-1",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async (ctx) => {
         signalSeen = ctx.signal;
         for (let i = 0; i < 100; i += 1) {
@@ -148,6 +152,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-cleanup-1",
       sessionWriteNotification: () => undefined,
       runWithRequestContext: async (_c, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async () => ({ reply: "done" }),
     };
     const handler = createAskStreamHandler(deps);

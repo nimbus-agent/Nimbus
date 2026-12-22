@@ -1,7 +1,6 @@
 // The four agent kits, planned against an in-memory machine (no real home directory).
 import { describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-
 import { AGENT_DOOR_BOUNDS } from "../lib/agent-door-bounds.ts";
 import { applyPlan, pendingEdits } from "./apply.ts";
 import { fakeMachine, HOME, REPO } from "./fake-env.test-helpers.ts";
@@ -127,7 +126,7 @@ describe("every kit, every scope", () => {
     });
   });
 
-  test("every kit that has an instructions file says the same thing: each steer row, the three owner commands, the bounds", () => {
+  test("every kit that has an instructions file says the same thing: each steer row, every owner command, the bounds", () => {
     const withInstructions: Array<[KitId, KitScope]> = [
       ["codex", "user"],
       ["cursor", "project"],
@@ -164,6 +163,13 @@ describe("claude-code", () => {
           "Bash(nimbus approvals *)",
           "Bash(nimbus connector writes *)",
           "Bash(nimbus captures *)",
+          "Bash(nimbus guard allow *)",
+          "Bash(nimbus guard reveal *)",
+          "Bash(nimbus search *)",
+          "Bash(nimbus ask *)",
+          "Bash(nimbus query *)",
+          "Bash(nimbus people *)",
+          "Bash(nimbus data export *)",
         ],
       },
     });
@@ -322,7 +328,9 @@ describe("codex", () => {
       'pattern = ["kubectl", "scale", ["deployment", "deployments", "deploy", "deployment.apps"]],',
     );
     expect(body).toContain('match = ["kubectl scale deployment", "kubectl scale deployment web"],');
-    expect(body).not.toContain('"allow"');
+    // `allow` appears only as a word of `nimbus guard allow`, never as a decision.
+    expect(body).not.toContain('decision = "allow"');
+    expect(body).toContain('pattern = ["nimbus", "guard", "allow"],');
   });
 
   test("the owner's config is kept and the block is appended; CODEX_HOME moves it", async () => {
