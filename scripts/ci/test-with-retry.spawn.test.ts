@@ -43,4 +43,16 @@ describe("spawnWithLimits", () => {
     expect(result.code).toBe(124);
     expect(Date.now() - started).toBeLessThan(25_000);
   }, 30_000);
+
+  test("lets a command that keeps printing run past the silence limit", async () => {
+    // Six seconds in all, against a five-second limit on the gap between two outputs.
+    const result = await spawnWithLimits(
+      bun(
+        'let n = 0; setInterval(() => { console.log("tick"); if (++n === 12) process.exit(0); }, 500)',
+      ),
+      { capSeconds: 600, silenceSeconds: 5 },
+      join(dir, "ticking.log"),
+    );
+    expect(result.code).toBe(0);
+  }, 60_000);
 });
