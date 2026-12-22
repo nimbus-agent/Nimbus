@@ -221,6 +221,20 @@ describe("check-staged", () => {
   );
 
   test(
+    "a rebuild that starts before the check ends blocks a clean commit, and does not call it customer data",
+    async () => {
+      stage("clean.txt", "nothing here\n");
+      const gw = fakeGuardGateway({
+        override: { "guard.consumeAllow": () => ({ allowed: false, blocked: "rebuilding" }) },
+      });
+      const r = await checkStaged(gw);
+      expect(r.code).toBe(1);
+      expect(r.err).toBe(`${REBUILDING_LINE}\n`);
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
     "a rebuilding guard blocks with the rebuilding line and spends nothing",
     async () => {
       stage("notes.txt", "clean line\n");

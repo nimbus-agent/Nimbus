@@ -341,14 +341,22 @@ function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedRe
  * an unexpired allowance AND every match key is in the set the owner approved; then the allowance is deleted
  * (in the statement that finds it, so two hooks cannot both use one) and `guard.allow.used` is audited. Else
  * the commit is blocked, the allowance kept, and its records are what `guard.allowCommit` will ask about. An
- * unknown or expired `checkId` fails closed (`ERR_GUARD_UNKNOWN_CHECK`).
+ * unknown or expired `checkId` fails closed (`ERR_GUARD_UNKNOWN_CHECK`), and so does a guard that went out of
+ * date since the check (`blocked: "rebuilding"`): the allowance is kept and the commit needs a new check.
  */
-function consumeAllow(params: unknown, deps: GuardCommitDeps): { allowed: boolean } {
+function consumeAllow(
+  params: unknown,
+  deps: GuardCommitDeps,
+): { allowed: boolean; blocked?: "rebuilding" } {
   const p = paramsOf("guard.consumeAllow", params, ["repoGitDir", "checkId"]);
   const repo = repoOf("guard.consumeAllow", p, deps.platform ?? process.platform);
   const checkId = checkIdOf("guard.consumeAllow", p, true) ?? "";
   const check = pendingFor(deps, checkId, repo.key);
   deps.state.pending.delete(checkId);
+  const ctx = deps.context();
+  if (ctx === undefined || guardIsOutOfDate(deps.db, ctx.salt)) {
+    return { allowed: false, blocked: "rebuilding" };
+  }
   const keys = check.keys;
   if (keys.size === 0) return { allowed: true };
   const now = deps.now();

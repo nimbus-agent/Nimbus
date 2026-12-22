@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { dbRun } from "../db/write.ts";
 import { setGuardContext } from "../guard/guard-context.ts";
+import { noteGuardMetaWrite } from "../guard/guard-meta-generation.ts";
 import { rebuildGuardFingerprints } from "../guard/guard-rebuild.ts";
 import {
   GUARD_ALLOW_MAX_RECORDS,
@@ -172,6 +173,25 @@ describe("ruling R1: the allowance is bound to the matches the owner approved", 
     );
     expect(e.message).toStartWith("ERR_GUARD_UNKNOWN_CHECK");
     expect(allowRows(db)).toHaveLength(1);
+  });
+
+  test("a guard that goes out of date before the check ends blocks it, clean or allowed, and keeps the allowance", async () => {
+    await commit([JANE]);
+    await allow();
+    const ids = [await chunk(CLEAN), await chunk(JANE)];
+    dbRun(db, "INSERT OR REPLACE INTO guard_meta (key, value) VALUES ('stale', '1')", []);
+    noteGuardMetaWrite();
+    for (const checkId of ids) {
+      expect(
+        await callCommit(
+          "guard.consumeAllow",
+          { repoGitDir: REPO, checkId },
+          commitDeps(db, "declined"),
+        ),
+      ).toEqual({ allowed: false, blocked: "rebuilding" });
+    }
+    expect(allowRows(db)).toHaveLength(1);
+    expect(usedRows()).toHaveLength(0);
   });
 
   test("ruling R4: two overlapping checks of one repo cannot make each other pass", async () => {

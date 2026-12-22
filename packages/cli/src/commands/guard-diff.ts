@@ -21,7 +21,7 @@ export const STAGED_MAX_BYTES = 262_144;
 export const PIECE_BYTES = 32_768;
 /**
  * Consecutive pieces of one line share this many characters (ruling R10): more than any email, phone or
- * name and any 8-word run, so no value crosses a cut unseen.
+ * name and any 8-word run of ordinary words. A run longer than this can cross a cut unseen (a stated bound).
  */
 export const PIECE_OVERLAP_CHARS = 1024;
 /** At most this many trailing lines of a run cut by a chunk boundary are sent again at the start of the next. */

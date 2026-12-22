@@ -156,17 +156,18 @@ function keepShown(sent: SentCheck, seen: Set<string>, matches: readonly Match[]
   }
 }
 
-/** `guard.consumeAllow`: ends the check; true when the gateway let the commit through. */
+/** `guard.consumeAllow`: ends the check; whether the gateway let the commit through, or why it could not say. */
 async function endCheck(
   c: Pick<IPCClient, "call">,
   repoGitDir: string,
   checkId: string,
-): Promise<boolean> {
+): Promise<"allowed" | "blocked" | "rebuilding"> {
   const consumed: unknown = await c.call("guard.consumeAllow", { repoGitDir, checkId });
   if (!isRecord(consumed) || typeof consumed["allowed"] !== "boolean") {
     throw new GuardCheckError("the gateway sent an unexpected reply");
   }
-  return consumed["allowed"];
+  if (consumed["allowed"]) return "allowed";
+  return consumed["blocked"] === "rebuilding" ? "rebuilding" : "blocked";
 }
 
 /** Prints each shown match, how many more there are, and the `lines` that end the report. */
@@ -208,9 +209,13 @@ export async function checkStagedWithClient(
     reportMatches(io, sent, [DRY_RUN_LINE]);
     return 1;
   }
-  const allowed = await endCheck(c, repoGitDir, sent.checkId);
-  if (allowed && sent.total === 0) return 0;
-  if (allowed) {
+  const end = await endCheck(c, repoGitDir, sent.checkId);
+  if (end === "rebuilding") {
+    io.err(`${REBUILDING_LINE}\n`);
+    return 1;
+  }
+  if (end === "allowed" && sent.total === 0) return 0;
+  if (end === "allowed") {
     io.err(
       `nimbus guard: the owner's allowance let this commit through (${String(sent.total)} match${sent.total === 1 ? "" : "es"}); it is now used up.\n`,
     );

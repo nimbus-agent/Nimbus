@@ -26,26 +26,16 @@ function jsonView(value: unknown, key: string): unknown {
   return typeof v === "object" && v !== null ? unboxed(v) : v;
 }
 
-const BOX_VALUE_OF: readonly ((this: unknown) => unknown)[] = [
-  String.prototype.valueOf,
-  Number.prototype.valueOf,
-  Boolean.prototype.valueOf,
-  BigInt.prototype.valueOf,
-];
-
 /**
- * A boxed String, Number, Boolean or BigInt as its primitive; anything else as is. `isBoxedPrimitive` and each
- * `valueOf` check the internal slot, so only a real box is unwrapped, as `JSON.stringify` does.
+ * A boxed String, Number, Boolean or BigInt as its primitive; anything else as is. The `types` checks read the
+ * internal slot, so a box from another realm is unwrapped and a look-alike is not. As in `JSON.stringify`, a
+ * String or Number box is converted (its own `toString` / `valueOf` counts); the other two give what they hold.
  */
 function unboxed(obj: object): unknown {
-  if (!types.isBoxedPrimitive(obj)) return obj;
-  for (const unwrap of BOX_VALUE_OF) {
-    try {
-      return unwrap.call(obj);
-    } catch {
-      // not this kind of box
-    }
-  }
+  if (types.isStringObject(obj)) return String(obj);
+  if (types.isNumberObject(obj)) return Number(obj);
+  if (types.isBooleanObject(obj)) return Boolean.prototype.valueOf.call(obj);
+  if (types.isBigIntObject(obj)) return BigInt.prototype.valueOf.call(obj);
   return obj;
 }
 

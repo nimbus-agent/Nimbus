@@ -321,6 +321,19 @@ test("class instances, Object.create objects and toJSON results are masked as JS
   });
 });
 
+test("boxed primitives become what JSON.stringify makes of them", () => {
+  const plain = [
+    Object.assign(new Number(1), { valueOf: () => 2 }),
+    Object.assign(new String("a"), { toString: () => "b", valueOf: () => "c" }),
+    Object.assign(new Boolean(true), { valueOf: () => false }),
+    new Number(Number.NaN),
+    { [Symbol.toStringTag]: "String" },
+  ];
+  expect(JSON.stringify(maskForAgent(db, CTX, plain, NOW))).toBe(JSON.stringify(plain));
+  const late = Object.assign(new String("x"), { toString: () => "jane@cust.com" });
+  expect(maskForAgent(db, CTX, { late }, NOW)).toEqual({ late: "<customer-email-1>" });
+});
+
 test("a function or bigint with toJSON is masked as JSON sends it; a plain function is sent as JSON sends it", () => {
   const fn = Object.assign(() => "unused", { toJSON: () => "jane@cust.com" });
   const big = Object.assign(Object(10n) as object, { toJSON: () => "Jane Doe" });
