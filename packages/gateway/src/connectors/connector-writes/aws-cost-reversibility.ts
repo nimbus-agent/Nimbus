@@ -7,27 +7,15 @@
 // a create has no before reader, and the anomaly creates' inverses need the ARN the create returns.
 import { currentTagStatuses, itemWithArn, tagChanges } from "./aws-cost-readers.ts";
 import { arrayAt, beforeReplyJson, stringAt } from "./before-select.ts";
-import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
+import {
+  type CostReversibilityEntry,
+  keep,
+  NONE,
+  restored,
+  restoreFields,
+  same,
+} from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
-
-/**
- * The captured values of the fields `keys` the call set and changed: `{}` when it changed none of
- * them, `null` when one it set cannot be restored.
- */
-function restoreFields(
-  input: Readonly<Record<string, unknown>>,
-  captured: Readonly<Record<string, string>>,
-  keys: readonly string[],
-): Record<string, unknown> | null {
-  const out: Record<string, unknown> = {};
-  for (const key of keys) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return null;
-    if (!same(was, input[key])) out[key] = was;
-  }
-  return out;
-}
 
 /** `{ [idKey]: id, ...back }` when there is something to restore, else `undefined`. */
 function inverseOf(

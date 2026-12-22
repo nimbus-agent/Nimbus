@@ -34,3 +34,24 @@ export function restored(captured: Readonly<Record<string, string>>, key: string
 }
 
 export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The captured values of the fields `keys` the call set and changed: `{}` when it changed none of
+ * them, `null` when one it set cannot be restored (there is no partial inverse). `sent` turns an
+ * input value into the form its capture holds, for a field the two spell differently.
+ */
+export function restoreFields(
+  input: Readonly<Record<string, unknown>>,
+  captured: Readonly<Record<string, string>>,
+  keys: readonly string[],
+  sent: (key: string, value: unknown) => unknown = (_key, value) => value,
+): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (input[key] === undefined) continue;
+    const was = restored(captured, key);
+    if (was === undefined) return null;
+    if (!same(was, sent(key, input[key]))) out[key] = was;
+  }
+  return out;
+}

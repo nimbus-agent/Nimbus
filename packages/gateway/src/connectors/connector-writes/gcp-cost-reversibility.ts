@@ -7,7 +7,14 @@
 // amount (its limit reads as none). The budget create has no entry (unknown, like
 // `gcal_event_create`): it has no before reader. The delete and the four marks are irreversible.
 import { beforeReplyJson, stringAt } from "./before-select.ts";
-import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
+import {
+  type CostReversibilityEntry,
+  keep,
+  NONE,
+  restored,
+  restoreFields,
+  same,
+} from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
 
 /** The fields `gcp_budget_update` can set back from what `gcp_budget_get` reads. */
@@ -48,14 +55,8 @@ function invertBudget(
   if (input["currency"] !== undefined && !same(input["currency"], restored(captured, "currency"))) {
     return undefined;
   }
-  const back: Record<string, unknown> = {};
-  for (const key of RESTORED_KEYS) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return undefined;
-    if (!same(was, input[key])) back[key] = was;
-  }
-  return Object.keys(back).length === 0 ? undefined : { budget, ...back };
+  const back = restoreFields(input, captured, RESTORED_KEYS);
+  return back === null || Object.keys(back).length === 0 ? undefined : { budget, ...back };
 }
 
 const MARK_IRREVERSIBLE: CostReversibilityEntry = {

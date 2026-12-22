@@ -8,7 +8,7 @@
 // The budget create has no entry (unknown, like `gcp_budget_create`): it has no before reader. The
 // delete is irreversible.
 import { arrayAt, beforeReplyJson, stringAt } from "./before-select.ts";
-import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
+import { type CostReversibilityEntry, keep, NONE, restoreFields } from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
 
 /** The fields `vantage_budget_update` can set back from what `vantage_budget_get` reads. */
@@ -94,14 +94,8 @@ function invertBudget(
 ): Record<string, unknown> | undefined {
   const budgetToken = input["budgetToken"];
   if (typeof budgetToken !== "string") return undefined;
-  const back: Record<string, unknown> = {};
-  for (const key of RESTORED_KEYS) {
-    if (input[key] === undefined) continue;
-    const was = restored(captured, key);
-    if (was === undefined) return undefined;
-    if (!same(was, comparable(key, input[key]))) back[key] = was;
-  }
-  return Object.keys(back).length === 0 ? undefined : { budgetToken, ...back };
+  const back = restoreFields(input, captured, RESTORED_KEYS, comparable);
+  return back === null || Object.keys(back).length === 0 ? undefined : { budgetToken, ...back };
 }
 
 export const VANTAGE_COST_REVERSIBILITY: Readonly<Record<string, CostReversibilityEntry>> =
