@@ -1,5 +1,6 @@
 // The security-relevant facts of one Deployment, computed from the spec `kubectl` returned (Phase 12 Wave 2). Only the
 // fixed ids below and one service label leave this file: never an env value, an argument, an image or an annotation.
+import { compareCodeUnits } from "../security/findings/normalize.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 export type WorkloadCheck =
@@ -44,7 +45,7 @@ export function workloadChecks(deployment: Obj): WorkloadCheck[] | undefined {
       found.add("sys-admin-capability");
     }
   }
-  return [...found].sort();
+  return [...found].sort(compareCodeUnits);
 }
 
 /** `app.kubernetes.io/name`, else `app`, from the pod template's labels, else the Deployment's own. */

@@ -72,7 +72,7 @@ function parseListing(text: string): { items: unknown[]; resourceVersion: string
   }
   const items = root?.["items"];
   if (!Array.isArray(items)) {
-    throw new Error("kubernetes: kubectl returned something other than a list of deployments");
+    throw new TypeError("kubernetes: kubectl returned something other than a list of deployments");
   }
   const resourceVersion = stringField(asRecord(root?.["metadata"]) ?? {}, "resourceVersion") ?? "0";
   return { items, resourceVersion };
