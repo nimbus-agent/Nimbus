@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797969270518,
+  "lastUpdate": 1797971034327,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "22dd4715eb63b46679132aa4e9e19a0cf4566365",
-          "message": "chore: release main (#1902)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.25.0</summary>\n\n##\n[10.25.0](https://github.com/nimbus-agent/Nimbus/compare/v10.24.0...v10.25.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** the model can propose issue writes, each behind your\napproval ([#1901](https://github.com/nimbus-agent/Nimbus/issues/1901))\n([c5835c4](https://github.com/nimbus-agent/Nimbus/commit/c5835c41555cc8a819f1ded8e4fba9c22aa882c8))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T16:50:23+02:00",
-          "tree_id": "8e148f29b260ca778e6c24b397246d7d5ec403c5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/22dd4715eb63b46679132aa4e9e19a0cf4566365"
-        },
-        "date": 1793891210995,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 223.80342280000076,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 230.0264629499954,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.08831200000276,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "6527493+VedantMadane@users.noreply.github.com",
+            "name": "Vedant Madane",
+            "username": "VedantMadane"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ae039557091b404b4dc79e065a64dfe2dd4abb9",
+          "message": "fix: remove leaked temp directories from gateway test suites (#2237)\n\nFollow-up to #1328 and fixes #972.\n\nSeveral gateway test suites left temp directories behind. Eight of the\neleven suites touched here leaked at least one; none does now, measured\nby running each with its own empty temp directory.\n\n- **`fixtures/extension.ts`**: tracks the directories it makes\n(`makeExtensionTestDir`) and removes them in `cleanupExtensionTestDirs`.\nEach test's `extensionsDir` now sits in its own temp root, because the\nversion store is a sibling of it: before, every test shared one\n`extension-versions` folder directly under the OS temp directory, and\nnothing removed it.\n- **All ten suites that use the fixture** clean up through it. A\ndirectory that cannot be removed after the retries is reported by name\ninstead of being left silently.\n- **`tar-bundle.test.ts`**: tracks its three directories and removes\nthem in `afterEach`.\n\nTests only; no expectation changed.\n\nSigned-off-by: Vedant Madane\n<6527493+VedantMadane@users.noreply.github.com>\n\n🤖 Maintainer follow-up commits generated with [Claude\nCode](https://claude.com/claude-code)\n\n---------\n\nSigned-off-by: Vedant Madane <6527493+VedantMadane@users.noreply.github.com>\nCo-authored-by: Asaf <asafgolombek@gmail.com>\nCo-authored-by: Vedant Madane <VedantMadane@users.noreply.github.com>\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:15:58+02:00",
+          "tree_id": "c2ac9fd5e9bdf7c5dcae42a5ef901e6d7a0fb6ea",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6ae039557091b404b4dc79e065a64dfe2dd4abb9"
+        },
+        "date": 1797971027580,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 215.42346920000273,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 217.8834846499969,
             "unit": "ms"
           }
         ]
