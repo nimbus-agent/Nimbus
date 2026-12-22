@@ -268,10 +268,12 @@ describe("D43 — the unused change set is discarded only by the executor's own 
 
   test("(d) FAILS when another file builds an iac spawn, the profile flag or the ENOSYS program", () => {
     const RUNNER = "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts";
+    const PROFILE = "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-profile.ts";
     expect(
       rules([
         ...GOOD,
-        file(RUNNER, "wrapIacServerSpec(a, b, c); const i = 'com.nimbus.iac-plan';"),
+        file(RUNNER, "wrapIacServerSpec(a, b, c);"),
+        file(PROFILE, "const i = 'com.nimbus.iac-plan';"),
       ]),
     ).toEqual([]);
     for (const body of [
@@ -288,13 +290,15 @@ describe("D43 — the unused change set is discarded only by the executor's own 
 
   test("(d) FAILS when a second file wraps a kubernetes spawn with the flag or names the kube routing table (D3a)", () => {
     const RUNNER = "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts";
+    const PROFILE = "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-profile.ts";
     expect(
       rules([
         ...GOOD,
         file(
           RUNNER,
-          'wrapIacServerSpec(connectorSpawn("kubernetes"), m, c); const t = KUBE_TOOL_PROFILE; const i = "com.nimbus.iac-kube.x";',
+          'wrapIacServerSpec(connectorSpawn("kubernetes"), m, c); const t = KUBE_TOOL_PROFILE;',
         ),
+        file(PROFILE, 'const i = "com.nimbus.iac-kube.x";'),
       ]),
     ).toEqual([]);
     for (const body of [

@@ -43,7 +43,11 @@ describe("I1 — extensionProcessEnv is the only env source for spawned MCP chil
         expect(f.contents).toMatch(
           /wrapIacServerSpec\(\s*\{\s*\.\.\.connectorSpawn\(opts\.service \?\? "iac"\),\s*env: extensionProcessEnv\(/,
         );
-        expect(f.contents.match(/connectorSpawn\(/g) ?? []).toHaveLength(1);
+        // ...and it is the only one in the runner and the modules split out of it.
+        const runnerModules = files.filter((m) => m.rel.startsWith("iac-runner/"));
+        expect(runnerModules.length).toBeGreaterThan(0);
+        const whole = [f, ...runnerModules].map((m) => m.contents).join("\n");
+        expect(whole.match(/connectorSpawn\(/g) ?? []).toHaveLength(1);
         continue;
       }
       // A file that compiles to no code (types only) spawns nothing, so an `env:` in it is a
