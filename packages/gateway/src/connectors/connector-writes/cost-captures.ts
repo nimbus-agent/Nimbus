@@ -1,8 +1,8 @@
 // packages/gateway/src/connectors/connector-writes/cost-captures.ts
-// The capture helpers the Azure (connectors 0.29.0) and GCP (0.30.0) cost reversibility modules
-// share: a before reader's value kept as JSON, or `none` when it cannot be restored through the tool,
-// and read back. A value that reads `none` as JSON (`"none"`) is never the sentinel. Imports nothing
-// from the row table.
+// The capture helpers the AWS, Azure, GCP and Vantage cost reversibility modules share: a before
+// reader's value kept as JSON, or `none` when it cannot be restored through the tool, and read back.
+// A value that reads `none` as JSON (`"none"`) is never the sentinel. Imports nothing from the row
+// table.
 import type { BeforeCaptures, ReversibilityDecl } from "./types.ts";
 
 export type CostReversibilityEntry = {

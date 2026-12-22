@@ -7,34 +7,8 @@
 // a create has no before reader, and the anomaly creates' inverses need the ARN the create returns.
 import { currentTagStatuses, itemWithArn, tagChanges } from "./aws-cost-readers.ts";
 import { arrayAt, beforeReplyJson, stringAt } from "./before-select.ts";
-import type { BeforeCaptures, ReversibilityDecl } from "./types.ts";
-
-type ReversibilityEntry = { readonly decl: ReversibilityDecl; readonly captures?: BeforeCaptures };
-
-/** A value that cannot be restored through the tool, or does not fit a capture. */
-const NONE = "none";
-/** A captured value may be at most this long (the runner's `CAPTURE_VALUE_MAX`). */
-const CAPTURE_MAX = 512;
-
-/** `v` as a capture: its JSON, or `none` when absent or too long. */
-function keep(v: unknown): string {
-  if (v === undefined) return NONE;
-  const json = JSON.stringify(v);
-  return json.length <= CAPTURE_MAX ? json : NONE;
-}
-
-/** A captured value back as JSON, or `undefined` for `none`, an absent key or bad JSON. */
-function restored(captured: Readonly<Record<string, string>>, key: string): unknown {
-  const v = captured[key];
-  if (v === undefined || v === NONE) return undefined;
-  try {
-    return JSON.parse(v) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
+import type { BeforeCaptures } from "./types.ts";
 
 /**
  * The captured values of the fields `keys` the call set and changed: `{}` when it changed none of
@@ -263,63 +237,65 @@ function invertTags(
   return tags.length === 0 ? undefined : { tags };
 }
 
-export const AWS_COST_REVERSIBILITY: Readonly<Record<string, ReversibilityEntry>> = Object.freeze({
-  aws_budget_update: {
-    captures: BUDGET_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_budget_update",
-      fromBefore: ["amount", "timeUnit"],
-      invert: (input, captured) =>
-        inverseOf("name", input["name"], restoreFields(input, captured, ["amount", "timeUnit"])),
+export const AWS_COST_REVERSIBILITY: Readonly<Record<string, CostReversibilityEntry>> =
+  Object.freeze({
+    aws_budget_update: {
+      captures: BUDGET_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_budget_update",
+        fromBefore: ["amount", "timeUnit"],
+        invert: (input, captured) =>
+          inverseOf("name", input["name"], restoreFields(input, captured, ["amount", "timeUnit"])),
+      },
     },
-  },
-  aws_budget_delete: {
-    decl: {
-      class: "irreversible",
-      reason: "a deleted budget takes its alerts, their subscribers and its spend history with it",
+    aws_budget_delete: {
+      decl: {
+        class: "irreversible",
+        reason:
+          "a deleted budget takes its alerts, their subscribers and its spend history with it",
+      },
     },
-  },
-  aws_cost_anomaly_monitor_update: {
-    captures: MONITOR_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_cost_anomaly_monitor_update",
-      fromBefore: ["name"],
-      invert: (input, captured) =>
-        inverseOf("monitorArn", input["monitorArn"], restoreFields(input, captured, ["name"])),
+    aws_cost_anomaly_monitor_update: {
+      captures: MONITOR_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_cost_anomaly_monitor_update",
+        fromBefore: ["name"],
+        invert: (input, captured) =>
+          inverseOf("monitorArn", input["monitorArn"], restoreFields(input, captured, ["name"])),
+      },
     },
-  },
-  aws_cost_anomaly_monitor_delete: {
-    decl: {
-      class: "irreversible",
-      reason:
-        "a monitor made again has a new ARN and starts learning the account's spend from scratch",
+    aws_cost_anomaly_monitor_delete: {
+      decl: {
+        class: "irreversible",
+        reason:
+          "a monitor made again has a new ARN and starts learning the account's spend from scratch",
+      },
     },
-  },
-  aws_cost_anomaly_subscription_update: {
-    captures: SUBSCRIPTION_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_cost_anomaly_subscription_update",
-      fromBefore: SUBSCRIPTION_FIELDS,
-      invert: invertSubscription,
+    aws_cost_anomaly_subscription_update: {
+      captures: SUBSCRIPTION_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_cost_anomaly_subscription_update",
+        fromBefore: SUBSCRIPTION_FIELDS,
+        invert: invertSubscription,
+      },
     },
-  },
-  aws_cost_anomaly_subscription_delete: {
-    decl: {
-      class: "irreversible",
-      reason:
-        "a subscription made again has a new ARN, so nothing that named the old one follows it",
+    aws_cost_anomaly_subscription_delete: {
+      decl: {
+        class: "irreversible",
+        reason:
+          "a subscription made again has a new ARN, so nothing that named the old one follows it",
+      },
     },
-  },
-  aws_cost_allocation_tag_update: {
-    captures: TAG_CAPTURES,
-    decl: {
-      class: "reversible",
-      inverse: "aws_cost_allocation_tag_update",
-      fromBefore: ["statuses"],
-      invert: invertTags,
+    aws_cost_allocation_tag_update: {
+      captures: TAG_CAPTURES,
+      decl: {
+        class: "reversible",
+        inverse: "aws_cost_allocation_tag_update",
+        fromBefore: ["statuses"],
+        invert: invertTags,
+      },
     },
-  },
-});
+  });
