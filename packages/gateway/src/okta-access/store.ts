@@ -5,7 +5,7 @@
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, escapeIdentifier } from "../db/write.ts";
 import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { readOktaAccessRun } from "./read.ts";
@@ -20,7 +20,7 @@ import {
 const TABLES = ["okta_access_run", "okta_access_app", "okta_access_assignment"] as const;
 
 function eraseAll(db: Database): void {
-  for (const table of TABLES) dbRun(db, `DELETE FROM ${table}`);
+  for (const table of TABLES) dbRun(db, `DELETE FROM ${escapeIdentifier(table)}`);
 }
 
 /** Erases everything the sync stored, when the service being removed is Okta or the sync itself. */

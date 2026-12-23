@@ -57,7 +57,7 @@ export const namesOfPerson = (a: StoredAssignment): readonly (string | null)[] =
 function dataOf(run: OktaAccessRun, span: number, now: number): OktaAccessReview["data"] {
   const { appsAt, logReadTo, coveredFrom, ssoSeenOn } = run;
   if (appsAt === null || logReadTo === null || coveredFrom === null) return "none";
-  if (now - appsAt > FRESH_MS || now - logReadTo > FRESH_MS) return "stale";
+  if (now - appsAt >= FRESH_MS || now - logReadTo >= FRESH_MS) return "stale";
   const from = logReadTo - span;
   const seen = ssoSeenOn !== null && ssoSeenOn * DAY_MS >= from;
   return coveredFrom <= from && !seen ? "silent" : "fresh";
@@ -93,7 +93,7 @@ export function reviewOktaAccess(
     const none = { app, assignments: [] };
     if (app.heldBack) return { ...none, state: "held_back" };
     if (ignored(namesOfApp(app))) return { ...none, state: "ignored" };
-    if (app.assignedAt === null || app.gap !== null || now - app.assignedAt > FRESH_MS) {
+    if (app.assignedAt === null || app.gap !== null || now - app.assignedAt >= FRESH_MS) {
       return { ...none, state: "waiting" };
     }
     const assignments = app.assignments.map((assignment) => ({

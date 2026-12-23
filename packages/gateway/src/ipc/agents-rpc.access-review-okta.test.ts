@@ -27,7 +27,12 @@ function stored(...read: readonly ("aws" | "okta")[]): OktaHarness {
   if (read.includes("aws")) {
     const aws = accessStore(h.db, live);
     aws.begin("123456789012", Date.now());
-    aws.saveInventory("123456789012", { principals: [], policies: [] }, 0, Date.now());
+    aws.saveInventory(
+      "123456789012",
+      { principals: [], policies: [], untrackedRegions: [] },
+      0,
+      Date.now(),
+    );
   }
   if (read.includes("okta")) {
     const okta = oktaAccessStore(h.db, live);
