@@ -1,6 +1,6 @@
 /**
  * The one writer of the V123 tables (static D58). An inventory or a report replaces the one before
- * it whole, in one transaction, and nothing is written once the run's signal is aborted or the
+ * it whole, in one transaction, and nothing read is written once the run's signal is aborted or the
  * rows were erased since the store was opened: they must not come back.
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
@@ -251,10 +251,13 @@ function replaceSubjects(db: Database, account: string, subjects: ReadonlySet<st
 
 export function accessStore(db: Database, signal: AbortSignal): AccessStore {
   const assertNotErased = watchErasure(ACCESS_SERVICE_ID);
-  const write = (work: () => void): void => {
-    signal.throwIfAborted();
+  const writeUnlessErased = (work: () => void): void => {
     assertNotErased();
     db.transaction(work)();
+  };
+  const write = (work: () => void): void => {
+    signal.throwIfAborted();
+    writeUnlessErased(work);
   };
   return {
     begin(account, now) {
@@ -339,7 +342,8 @@ export function accessStore(db: Database, signal: AbortSignal): AccessStore {
       );
     },
     noticed(account, policies, now) {
-      write(() => {
+      // The notification was shown, so this is true even when a stop came meanwhile.
+      writeUnlessErased(() => {
         dbRun(
           db,
           "UPDATE access_policy SET noticed_at = ? WHERE account = ? AND policy_key IN (SELECT value FROM json_each(?))",

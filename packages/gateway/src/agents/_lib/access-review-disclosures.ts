@@ -14,7 +14,7 @@ function inventoryLine({ inventory, inventoryAt }: AccessReviewBrief): string | 
 
 function regionsLine({ inventory, untrackedRegions: on, unusedDays }: AccessReviewBrief) {
   if (inventory !== "fresh" || on.length === 0) return null;
-  return `AWS records no use in ${on.join(", ")}, and this account has it switched on. A use there would not be seen, so nothing is called unused. The ${String(unusedDays)} days count from when no such Region is on.`;
+  return `AWS records no use in ${on.join(", ")}, and this account has it switched on. A use there would not be seen, so nothing is called unused. The ${String(unusedDays)} days count from the first read that finds no such Region on.`;
 }
 
 export function accessReviewDisclosures(brief: AccessReviewBrief): readonly Disclosure[] {
