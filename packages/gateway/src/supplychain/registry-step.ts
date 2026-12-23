@@ -83,7 +83,7 @@ function sha512Of(integrity: unknown): SubjectDigest | undefined {
 }
 
 async function npmEvidence(client: SupplyChainClient, asked: Asked): Promise<PackageEvidence> {
-  const name = asked.name.replace("/", "%2f");
+  const name = asked.name.replaceAll("/", "%2f");
   const version = encodeURIComponent(asked.version);
   const reply = await client.registry("npm", `/${name}/${version}`);
   if (reply.status === 404) return evidence("not_covered", { reason: "not_found" });
