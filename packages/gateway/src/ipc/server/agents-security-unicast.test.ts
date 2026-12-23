@@ -1,6 +1,6 @@
 /**
- * `agents.security` through the real IPC server: `security.briefReady` and `security.briefError`
- * reach only the session that asked, never every connection.
+ * `agents.security` and `agents.posture` through the real IPC server: the ready and error notifications reach only the
+ * session that asked, never every connection.
  */
 
 import { Database } from "bun:sqlite";
@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { wiz } from "../../agents/_lib/__fixtures__/posture-seed.ts";
 import { snyk } from "../../agents/_lib/__fixtures__/security-seed.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
@@ -40,6 +41,7 @@ async function boot(): Promise<{ path: string; db: Database }> {
   const db = new Database(":memory:");
   runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   snyk(db, { id: "1" });
+  wiz(db, "2");
   dbs.push(db);
   const server = createIpcServer({
     listenPath: path,
@@ -58,18 +60,18 @@ async function rpc(client: LineClient, method: string, params: unknown) {
   return await client.next((m) => m["id"] === id);
 }
 
-const isReady = (m: Record<string, unknown>) => m["method"] === "security.briefReady";
-const isError = (m: Record<string, unknown>) => m["method"] === "security.briefError";
+describe.each(["security", "posture"])("agents.%s notifications are unicast", (agent) => {
+  const isReady = (m: Record<string, unknown>) => m["method"] === `${agent}.briefReady`;
+  const isError = (m: Record<string, unknown>) => m["method"] === `${agent}.briefError`;
 
-describe("agents.security notifications are unicast", () => {
-  test("only the calling session receives security.briefReady, with its sessionId", async () => {
+  test("only the calling session receives the brief, with its sessionId", async () => {
     const { path } = await boot();
     const caller = await LineClient.connect(path);
     const other = await LineClient.connect(path);
     await rpc(caller, "session.declareKind", { kind: "cli" });
     await rpc(other, "session.declareKind", { kind: "ui" });
 
-    const reply = await rpc(caller, "agents.security", {});
+    const reply = await rpc(caller, `agents.${agent}`, {});
     const sessionId = (reply["result"] as { sessionId: string }).sessionId;
     const ready = await caller.next(isReady);
     expect((ready["params"] as { sessionId: string }).sessionId).toBe(sessionId);
@@ -79,7 +81,7 @@ describe("agents.security notifications are unicast", () => {
     expect(other.seen(isReady)).toEqual([]);
   });
 
-  test("a brief that fails while it is built reports security.briefError to the calling session only", async () => {
+  test("a brief that fails while it is built reports its error to the calling session only", async () => {
     const { path, db } = await boot();
     const caller = await LineClient.connect(path);
     const other = await LineClient.connect(path);
@@ -89,7 +91,7 @@ describe("agents.security notifications are unicast", () => {
     db.run("DROP TABLE security_finding_advisory");
     db.run("DROP TABLE security_finding");
 
-    const reply = await rpc(caller, "agents.security", {});
+    const reply = await rpc(caller, `agents.${agent}`, {});
     const sessionId = (reply["result"] as { sessionId: string }).sessionId;
     const err = await caller.next(isError);
     expect((err["params"] as { sessionId: string }).sessionId).toBe(sessionId);

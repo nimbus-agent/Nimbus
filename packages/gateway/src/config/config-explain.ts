@@ -74,6 +74,7 @@ import { loadNimbusOncallPushFromConfigDir } from "./oncall-push-toml.ts";
 import { loadNimbusOpenapiFromConfigDir } from "./openapi-section.ts";
 import { loadNimbusOrchestrationFromConfigDir } from "./orchestration-toml.ts";
 import { personalizationExplainNotes } from "./personalization-toml.ts";
+import { loadPostureTargetsFromConfigDir } from "./posture-toml.ts";
 import { loadNimbusPreflightRiskFromConfigDir } from "./preflight-risk-toml.ts";
 import { loadNimbusSessionFromConfigDir } from "./session-toml.ts";
 import { loadNimbusStandingFromConfigDir } from "./standing-toml.ts";
@@ -131,6 +132,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   ownership: loadNimbusOwnershipFromConfigDir,
   pagerduty: loadNimbusPagerdutyFromConfigDir,
   persona: (configDir) => loadNimbusPersonaFromConfigDir(configDir),
+  posture: loadPostureTargetsFromConfigDir,
   "preflight.risk": loadNimbusPreflightRiskFromConfigDir,
   premortem: loadNimbusPremortemFromConfigDir,
   scim: loadNimbusScimFromConfigDir,
