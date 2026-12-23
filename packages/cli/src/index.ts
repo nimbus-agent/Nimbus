@@ -1,5 +1,4 @@
 import { intro, outro } from "@clack/prompts";
-
 import {
   printHelp,
   runAdmin,
@@ -106,6 +105,7 @@ import {
   runWow,
 } from "./commands/index.ts";
 import { printIndexHelp } from "./commands/index-cmd.ts";
+import { runPostureCli } from "./commands/posture.ts";
 import { classifyTopLevelError } from "./lib/cli-exit.ts";
 import { createCliFileLogger } from "./lib/cli-logger.ts";
 import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
@@ -177,6 +177,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   people: runPeople,
   preflight: runPreflightCli,
   search: runSearch,
+  posture: runPostureCli,
   security: runSecurity,
   session: runSession,
   workflow: runWorkflowCli,

@@ -66,6 +66,7 @@ export function newSessionId(
     | "oncall"
     | "excellence"
     | "security"
+    | "posture"
     | "deps"
     | "ghost"
     | "glossary"

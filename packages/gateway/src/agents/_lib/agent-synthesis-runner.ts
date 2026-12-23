@@ -37,6 +37,7 @@ export function briefKindForMethod(method: string): string {
  */
 export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
+  "agents.posture",
   // Owner ruling U0 (2026-12-15): the deps-update verdict is written by a local model only. Its brief names the
   // owner's dependencies, the files that import them, open findings and incidents, so no remote model sees it.
   "agents.depsUpdate",
