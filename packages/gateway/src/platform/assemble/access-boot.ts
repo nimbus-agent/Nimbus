@@ -1,4 +1,4 @@
-// The AWS access review (Phase 12 Wave 4, I71), built for the scheduler mesh. It registers only when `[access_review]`
+// The AWS access review (Phase 12 Wave 4, I72), built for the scheduler mesh. It registers only when `[access_review]`
 // turns AWS on, never in a demo-rooted gateway (I41), and only while the org connector allowlist admits it (I22).
 // Turning it on needs a restart; after that the section is read at every run.
 import type { Database } from "bun:sqlite";
