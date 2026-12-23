@@ -86,6 +86,7 @@ function unregisterConnectorFromSyncScheduler(
   if (id === "github") {
     syncScheduler.unregister("github_actions");
     syncScheduler.unregister("github_billing");
+    syncScheduler.unregister("supply_chain");
   }
   if (id === "gitlab") syncScheduler.unregister("gitlab_billing");
   if (id === "bitbucket") syncScheduler.unregister("bitbucket_billing");
@@ -107,6 +108,8 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
     itemsDeleted += localIndex.removeConnectorIndexData("github_actions");
     // Phase 7 slice 5: the GitHub billing cost lines (`deleteCostLinesBySource("github_billing")`).
     itemsDeleted += localIndex.removeConnectorIndexData("github_billing");
+    // Phase 12: the supply-chain rows (`eraseSupplyChainForService`), read with the same token.
+    itemsDeleted += localIndex.removeConnectorIndexData("supply_chain");
   }
   // Phase 7 slice 8: the GitLab compute-minute cost lines go with the GitLab connector.
   if (id === "gitlab") itemsDeleted += localIndex.removeConnectorIndexData("gitlab_billing");
@@ -205,6 +208,7 @@ export async function handleConnectorRemove(
   // A run in flight that writes at its end (Trivy) is stopped first, so it cannot write back the
   // items deleted below.
   await syncScheduler?.syncableFor(id)?.abortForRemoval?.();
+  if (id === "github") await syncScheduler?.syncableFor("supply_chain")?.abortForRemoval?.();
   unregisterConnectorFromSyncScheduler(syncScheduler, id);
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
@@ -253,6 +257,7 @@ export async function resumePendingRemovals(
         await clearConnectorVaultSecretKeys(vault, normalizedBuiltin); // NOSONAR S9382: sequential by design - each pending removal completes (index, OAuth, secrets, intent) before the next one's provider-unused check
       }
       if (serviceId === "snowflake_usage") await clearSnowflakeUsageVaultKeys(vault); // NOSONAR S9382: sequential by design, as above
+      if (serviceId === "github") localIndex.removeConnectorIndexData("supply_chain");
       if (serviceId === "snowflake") localIndex.removeConnectorIndexData("snowflake_usage");
       if (serviceId === "databricks") localIndex.removeConnectorIndexData("databricks_usage");
       clearRemoveIntent(db, serviceId);

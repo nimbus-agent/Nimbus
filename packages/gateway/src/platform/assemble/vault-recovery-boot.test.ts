@@ -30,7 +30,7 @@ import {
 import { sweepUnreadableVaultKeysOrWarn } from "./vault-recovery-boot.ts";
 
 const LOCKED_TEXT = describeKeychainFailure("delete", ERR_SEC_INTERACTION_NOT_ALLOWED);
-const GITHUB_IDS = ["github", "github_actions", "github_billing"];
+const GITHUB_IDS = ["github", "github_actions", "github_billing", "supply_chain"];
 const PUBLISHER_KEY = `${PUBLISHER_KEY_VAULT_PREFIX}acme`;
 
 interface Boot {

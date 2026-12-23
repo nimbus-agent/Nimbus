@@ -76,7 +76,7 @@ export async function withConfiguredInstance(
   hit: ConnectorRpcHit,
 ): Promise<ConnectorRpcHit> {
   const row = hit.value as { serviceId?: unknown } | null;
-  const githubFamily = ["github", "github_actions", "github_billing"];
+  const githubFamily = ["github", "github_actions", "github_billing", "supply_chain"];
   if (row?.serviceId === "bitbucket") return withBitbucketCredential(ctx, hit);
   if (typeof row?.serviceId !== "string" || !githubFamily.includes(row.serviceId)) return hit;
   const base = resolveGithubBase(await readConnectorSecret(ctx.vault, "github", "api_base"));

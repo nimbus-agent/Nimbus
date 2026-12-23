@@ -98,6 +98,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GitHub's metered usage report for an organization (Actions, Packages, Copilot and more)",
   ),
+  supply_chain: m(
+    "Supply chain",
+    "security",
+    "What changed since a release, who built its files, and where its npm and PyPI packages come from",
+  ),
   gitlab: m("GitLab", "code", "A code hosting and DevOps platform built on Git"),
   gitlab_billing: m(
     "GitLab compute minutes",

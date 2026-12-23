@@ -37,6 +37,7 @@ const GITHUB_HOSTED_BUILDER = "https://github.com/actions/runner/github-hosted";
 /** Fulcio certificate extensions (v2, DER UTF8String values). */
 const OID = {
   issuer: "1.3.6.1.4.1.57264.1.8",
+  buildSignerURI: "1.3.6.1.4.1.57264.1.9",
   runnerEnvironment: "1.3.6.1.4.1.57264.1.11",
   sourceRepositoryURI: "1.3.6.1.4.1.57264.1.12",
   sourceRepositoryDigest: "1.3.6.1.4.1.57264.1.13",
@@ -254,6 +255,21 @@ function builderId(statement: Record<string, unknown>): unknown {
   return isObject(builder) ? builder["id"] : undefined;
 }
 
+/**
+ * Whether GitHub hosted the runner. The certificate says so, and the workflow cannot write that. The
+ * statement must name the same builder: npm names the hosted runner, GitHub's own action the
+ * workflow that signed.
+ */
+function onHostedRunner(
+  statement: Record<string, unknown>,
+  identity: CertificateIdentity,
+): boolean {
+  if (identity.runnerEnvironment !== "github-hosted") return false;
+  const builder = builderId(statement);
+  if (builder === GITHUB_HOSTED_BUILDER) return true;
+  return builder !== undefined && builder === identity.buildSignerURI;
+}
+
 /** `https://github.com/<repository>/` taken off the certificate's workflow address. */
 function workflowOf(uri: string | undefined, repositoryUrl: string): string | undefined {
   const prefix = `${repositoryUrl}/`;
@@ -292,9 +308,7 @@ export function judgeSignedBundle(
     predicateType,
     commit: commit !== undefined && /^[0-9a-f]{40,64}$/.test(commit) ? commit : undefined,
     workflow: workflowOf(identity.buildConfigURI, expected),
-    hostedRunner:
-      identity.runnerEnvironment === "github-hosted" &&
-      builderId(statement) === GITHUB_HOSTED_BUILDER,
+    hostedRunner: onHostedRunner(statement, identity),
   };
 }
 

@@ -97,7 +97,12 @@ describe("verifyAttestation over real bundles", () => {
   test("GitHub: the Snappy bundle of a release file", () => {
     expect(check(github)).toMatchObject(
       CAPABLE
-        ? { status: "verified", logged: true, commit: "e1219499a578b69e3437adaa31cd60614e23c802" }
+        ? {
+            status: "verified",
+            logged: true,
+            hostedRunner: true,
+            commit: "e1219499a578b69e3437adaa31cd60614e23c802",
+          }
         : refused("signature_unverified"),
     );
   });
@@ -234,6 +239,12 @@ describe("judging what a verified bundle says", () => {
       hostedRunner: false,
     });
     expect(judge(signed({}, { predicate: {} }))).toMatchObject({ hostedRunner: false });
+    const signer = "https://github.com/acme/ci/.github/workflows/build.yml@refs/heads/main";
+    const byWorkflow = { predicate: { runDetails: { builder: { id: signer } } } };
+    expect(judge(signed({ buildSignerURI: signer }, byWorkflow))).toMatchObject({
+      hostedRunner: true,
+    });
+    expect(judge(signed({}, byWorkflow))).toMatchObject({ hostedRunner: false });
   });
 
   test("another issuer, repository or statement type is refused", () => {

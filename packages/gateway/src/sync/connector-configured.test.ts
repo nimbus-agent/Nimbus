@@ -287,6 +287,7 @@ describe("isConnectorConfigured", () => {
         "outlook",
         "github_actions",
         "github_billing",
+        "supply_chain",
         "gitlab_billing",
         "bitbucket_billing",
         "jenkins_billing",

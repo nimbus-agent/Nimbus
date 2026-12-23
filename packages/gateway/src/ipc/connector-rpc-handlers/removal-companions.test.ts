@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** Every connector whose usage or billing syncables live and die with it. */
 const COMPANIONS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["github", ["github_actions", "github_billing"]],
+  ["github", ["github_actions", "github_billing", "supply_chain"]],
   ["gitlab", ["gitlab_billing"]],
   ["bitbucket", ["bitbucket_billing"]],
   ["jenkins", ["jenkins_billing"]],
