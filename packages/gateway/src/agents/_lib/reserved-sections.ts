@@ -19,6 +19,12 @@ import {
   DEPS_VERDICT_FACTS_HEADING,
   depsUpdateReservedBlocks,
   GLOSSARY_TERMS_HEADING,
+  POSTURE_CLOUD_HEADING,
+  POSTURE_COVERAGE_HEADING,
+  POSTURE_IAC_HEADING,
+  POSTURE_RUNTIME_HEADING,
+  POSTURE_TOP_HEADING,
+  postureReservedBlocks,
   renderGaps,
   renderGlossaryTermsSection,
   renderNegotiateEvidenceSection,
@@ -98,6 +104,14 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
       SUPPLY_FILES_HEADING,
       SUPPLY_PROVENANCE_HEADING,
       SUPPLY_LICENSES_HEADING,
+      GAPS_HEADING,
+    ],
+    posture: [
+      POSTURE_TOP_HEADING,
+      POSTURE_CLOUD_HEADING,
+      POSTURE_RUNTIME_HEADING,
+      POSTURE_IAC_HEADING,
+      POSTURE_COVERAGE_HEADING,
       GAPS_HEADING,
     ],
     // U9: `## Verdict` is the one rewritable section; the per-PR evidence, the score facts and the gaps are not.
@@ -212,6 +226,7 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
   }
   if (brief.kind === "security") blocks.push(...securityReservedBlocks(brief));
   if (brief.kind === "supply_chain") blocks.push(...supplyChainReservedBlocks(brief));
+  if (brief.kind === "posture") blocks.push(...postureReservedBlocks(brief));
   if (brief.kind === "deps_update") blocks.push(...depsUpdateReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {
     // Only in list mode. `term` mode renders one entry as prose the model is meant to improve,

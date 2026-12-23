@@ -123,6 +123,7 @@ export function buildSupplyChainFixture(): SupplyChainBrief {
       {
         repo: "acme/api",
         release: "v1.2.0",
+        releaseKnown: true,
         readAt: SEED_NOW,
         changes: { rows: [], total: 0, added: 0, removed: 0, changed: 0 },
         newAdvisories: 0,

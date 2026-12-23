@@ -2795,6 +2795,43 @@ nimbus security --team @acme/payments --json
 
 **Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
 
+### `nimbus posture`
+
+The twenty-first built-in agent: the **open cloud, runtime and infrastructure-as-code risks** of a cloud account, a cluster or a target you declare, ranked from the local index only.
+
+```bash
+nimbus posture                         # every cloud finding, the cluster, every declared repository
+nimbus posture aws-prod                # a declared target, else a cloud account id or name, else the cluster's context
+nimbus posture aws-prod --severity high --limit 10 --json
+```
+
+| Flag | Description |
+|---|---|
+| `--severity <level>` | The lowest severity listed: `critical`, `high`, `medium`, `low` or `info` (default). |
+| `--limit <n>` | Risks in the ranked list, 1 to 100 (default 20). |
+| `--json` | Print the typed findings instead of the brief. |
+
+**Target.** A cloud account or a cluster alone covers only what it names. Declare a target to rank an account, its cluster and the repositories that build it together:
+
+```toml
+[posture.target.aws-prod]
+accounts = ["123456789012"]       # account, subscription or project ids or names, as Wiz reports them
+wiz_projects = ["Payments"]       # Wiz project ids or names; widens accounts
+repos = ["github:acme/infra"]     # the infrastructure-as-code repositories
+cluster = true                    # the cluster of the connected Kubernetes connector
+criticality = "high"              # high | medium | low, where Wiz gives no business impact
+```
+
+Every key is optional, but a target must name at least one thing to cover. A bad entry in any `[posture.target.*]` table refuses the command and names the entry: it is never skipped, since a target that covered less than you wrote would show fewer risks than there are. Names match without regard to case; one that fits two names only by case is refused.
+
+**Lanes.** Each finding is in one: *runtime* (Wiz threat detections, and Kubernetes Deployments that run privileged or as root, share the host's network or process namespace, mount a host path or add `SYS_ADMIN`), *cloud* (every other open Wiz finding) and *infrastructure as code* (open Trivy misconfigurations in the target's repositories, which does not prove they are deployed). Dependency, code and secret findings stay in `nimbus security <repo>`.
+
+**The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
+
+**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, and repositories with no Trivy finding at all. With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
+
+**Stated bounds.** Not run against a real Wiz tenant. One cluster, Deployments only. No identity over-permissions and no attack paths. **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection, rewritten by a local model only.
+
 ### `nimbus deps update`
 
 The twentieth built-in agent: what each **open Dependabot or Renovate PR** changes for you, and a risk score, from the local index plus at most five GitHub issue searches.
@@ -2858,6 +2895,32 @@ After each GitHub sync the gateway scores every **open dependency-bot PR it has 
 | Key | Default | Meaning |
 |---|---|---|
 | `watch_threshold` | `0.6` | The score (0–1) at or above which a newly seen bump PR is listed in the briefing. A value outside 0–1 or not a number falls back to the default and is reported. |
+
+### `nimbus supply-chain`
+
+The twenty-second built-in agent: **what changed since a repository's last release, and who vouches for what it ships**, from the local index only. List the repository under [`[supply_chain]`](#supply-chain-supply_chain) first; a daily read fills the index.
+
+```bash
+nimbus supply-chain acme/api              # a listed repository
+nimbus supply-chain checkout              # a service, for its listed repositories (at most 5)
+nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or sha256:<digest>
+```
+
+`--json` prints the typed findings instead of the brief. A target that means two things is refused, and the choices are named.
+
+| Section | What it says |
+|---|---|
+| Dependency changes | Added, removed and changed packages since the latest release, run-time ones first, with a known vulnerability that came in. At most 40. |
+| Release files | For each file: signed, attested by GitHub but not in the public log, no attestation, or failed and why. |
+| Who built the dependencies | Per ecosystem, how many are attested, are not, were not sent, or were not asked about yet. First come upgrades to check: the package's repository changed, or the earlier version was attested and the new one is not. |
+| Licenses | Packages against your `license_deny` or `license_allow`, and those that cannot be judged. Without a rule, only the most common ones. |
+| Gaps | What could not be read and when it last was. |
+
+**The license rule.** `MIT OR GPL-3.0` passes when either side does, `MIT AND GPL-3.0` only when both do. `GPL-2.0+` and `GPL-2.0-or-later` are the same, and a rule for `GPL-2.0` names both. An exception (`WITH`) counts for `license_allow` only when you list it. A license that is not stated, or is a custom one you do not list, cannot be judged; it never passes silently. When the two license fields of a package differ, the worse result counts and both are shown.
+
+**What is old is not shown as new.** After a new release, its files and changes read "not checked yet" until the next run. A repository not read for 48 hours is named above the summary, as is a sync that is paused, refused or has not started.
+
+**Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it. Stated bounds: those of [the sync](#supply-chain-supply_chain), and "attested" says where a package was built, not that it is safe.
 
 ### `nimbus security triage`
 
@@ -3101,7 +3164,7 @@ repos = ["acme/api"]            # owner/name on github.com, at most 20
 | `repos` | `[]` | The repositories to read. The first one needs a gateway restart; after that the list is read at every run. A repository you take out loses what was stored about it. |
 | `registries` | `false` | Ask npm and PyPI who built each dependency. This sends them package names and versions. |
 | `private_packages` | `[]` | Package names never sent to a registry; `*` matches anything. |
-| `license_deny` / `license_allow` | none | SPDX licence ids for the brief's licence rule; `*` at the end is a prefix. Set one of the two. |
+| `license_deny` / `license_allow` | none | SPDX license ids for the rule [`nimbus supply-chain`](#nimbus-supply-chain) checks; `*` at the end is a prefix. Set one of the two. |
 
 **Before you set `registries = true`:** GitHub's data does not say which registry a package comes from. So a
 private package without a scope, and any private PyPI package, **is sent** to npm or PyPI unless

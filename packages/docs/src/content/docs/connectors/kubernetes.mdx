@@ -10,7 +10,7 @@ The Kubernetes connector indexes deployment state into the local SQLite index an
 ## What's indexed
 
 - **Service id:** `kubernetes`
-- **Item types:** `k8s_workload`
+- **Item types:** `k8s_workload` (each Deployment, with the names of the security checks it fails: privileged container, host network, host PID, host path, sys-admin capability, runs as root; never an environment value, argument or image)
 
 ## Authenticate
 

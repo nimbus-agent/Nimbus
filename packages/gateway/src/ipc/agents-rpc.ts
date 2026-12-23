@@ -34,6 +34,7 @@ import {
   handleJanitor,
   handlePreflight,
 } from "./agents-rpc/handlers-federated.ts";
+import { handlePosture } from "./agents-rpc/handlers-posture.ts";
 import { handleSecurity } from "./agents-rpc/handlers-security.ts";
 import { handleSupplyChain } from "./agents-rpc/handlers-supply-chain.ts";
 
@@ -62,6 +63,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.excellence": handleExcellence,
   "agents.security": handleSecurity,
   "agents.supplyChain": handleSupplyChain,
+  "agents.posture": handlePosture,
   "agents.depsUpdate": handleDepsUpdate,
   "agents.ghost": handleGhost,
   "agents.conflicts": handleConflicts,
@@ -165,6 +167,8 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   // slice, secret locations) is exfiltration-class; every reason above is stronger in a shared
   // channel. Local socket only: not HTTP, ChatOps or MCP, and refused over LAN (`FORBIDDEN_OVER_LAN`).
   "agents.security",
+  // Phase 12 Wave 2: the same, for cloud accounts, clusters and the code that builds them.
+  "agents.posture",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages. Local socket only.
   "agents.supplyChain",
   // Phase 12 slice 7: it makes live GitHub searches (I66) and maps which of the owner's files import a package;
@@ -220,6 +224,7 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // `fleet-digest-extractors/` and none is written; deferred until one is.
   "agents.security": "deferred",
   "agents.supplyChain": "deferred",
+  "agents.posture": "deferred",
   // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
   // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.
   "agents.depsUpdate": "excluded_side_effects",

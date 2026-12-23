@@ -7,7 +7,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { checkSupplyChain } from "../../../../scripts/structure-audit/invariants/supply-chain.ts";
 import { read } from "../../test/helpers/security-invariants.ts";
+import { LOCAL_ONLY_SYNTHESIS_METHODS } from "../agents/_lib/agent-synthesis-runner.ts";
 import { dbRun } from "../db/write.ts";
+import { EXTERNAL_AGENT_NAMES } from "../ipc/agents-rpc.ts";
+import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 import { eraseSupplyChainForService, readRepoStates } from "../supplychain/store.ts";
 import {
   BUNDLE_URL,
@@ -97,12 +100,27 @@ test("I70: one call erases everything, for the service and for GitHub's own remo
   }
 });
 
+test("I70 (d): the brief is the owner's alone, on every door", async () => {
+  expect(EXTERNAL_AGENT_NAMES).not.toContain("supplyChain");
+  expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.supplyChain")).toBe(true);
+  expect(() =>
+    checkLanMethodAllowed("agents.supplyChain", { peerId: "p", writeAllowed: true }),
+  ).toThrow(/not callable over LAN/);
+  const handler = await read("packages/gateway/src/ipc/agents-rpc/handlers-supply-chain.ts");
+  const body = handler.slice(handler.indexOf("export async function handleSupplyChain"));
+  expect(body.indexOf("isOwnerWriteKind")).toBeLessThan(body.indexOf("requireSupplyChainParams"));
+  expect(body).not.toMatch(/runner/i);
+});
+
 test("I70 (D56): the real modules keep their doors", async () => {
   const paths = [
     "supplychain/fetch.ts",
     "supplychain/sync.ts",
     "supplychain/github-steps.ts",
     "supplychain/registry-step.ts",
+    "agents/supply-chain.ts",
+    "agents/_lib/supply-chain-queries.ts",
+    "agents/_lib/render/supply-chain.ts",
     "commands/data-delete.ts",
     "index/item-store.ts",
     "config/pack-settable.ts",

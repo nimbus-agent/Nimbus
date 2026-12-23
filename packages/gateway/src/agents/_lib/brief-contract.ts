@@ -18,6 +18,7 @@ import { assertNeverBrief } from "./brief-kinds.ts";
 import { depsUpdateDisclosures } from "./deps-disclosures.ts";
 import { excellenceDisclosures } from "./excellence-disclosures.ts";
 import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sections.ts";
+import { postureDisclosures } from "./posture-disclosures.ts";
 import { depsUpdateHeadLines } from "./render.ts";
 import { securityDisclosures } from "./security-disclosures.ts";
 import { supplyChainDisclosures } from "./supply-chain-disclosures.ts";
@@ -143,6 +144,7 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   // A scanner that is not connected contributes no findings; the preamble line says so, from the same builder the renderer calls.
   if (brief.kind === "security") return securityDisclosures(brief);
   if (brief.kind === "supply_chain") return supplyChainDisclosures(brief);
+  if (brief.kind === "posture") return postureDisclosures(brief);
   // The PR cap, the upstream read status, local-only synthesis and what a score means, from the renderer's builder.
   // The title and repositories line too (`depsUpdateHeadLines`): only `## Verdict` may be reworded, never the scope.
   if (brief.kind === "deps_update") {

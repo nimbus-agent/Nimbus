@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { SupplyChainConfig } from "../../config/supply-chain-toml.ts";
+import { supplyChainStore } from "../../supplychain/store.ts";
 import { runSupplyChain } from "../supply-chain.ts";
 import { freshDb } from "./__fixtures__/security-seed.ts";
 import {
@@ -221,6 +222,12 @@ describe("licenses", () => {
     expect(out).toContain("2 packages against the license rule");
   });
 
+  test("without the package list, it says that only what came in was judged", () => {
+    const out = seeded({ changes: [seedChange("added", "fresh", "1.0.0")] });
+    expect(out).toContain("these are only the packages that came in since the release");
+    expect(seeded({ components })).not.toContain("only the packages that came in");
+  });
+
   test("with none: only the counts", () => {
     const out = seeded({ components });
     expect(out).toContain("No rule is set (`license_deny` or `license_allow`). Most common: MIT 1");
@@ -250,6 +257,14 @@ describe("what is missing is said", () => {
     expect(out).toContain("acme/api: Release files (last read 2026-12-23): a later run");
     expect(out).toContain("acme/api: npm and PyPI (never read): a later run");
     expect(out).not.toContain("Package list (");
+  });
+
+  test("a release that was never read is not said to be missing", () => {
+    supplyChainStore(db, new AbortController().signal).attempt("acme/api", SEED_NOW);
+    const out = text();
+    expect(out).toContain("acme/api (latest release not known)");
+    expect(out).not.toContain("o published release");
+    expect(out).toContain("Latest release (never read): a later run goes on");
   });
 
   test("two repositories are two parts of each section", () => {

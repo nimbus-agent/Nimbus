@@ -35,6 +35,15 @@ export {
 } from "./render/negotiate.ts";
 export { renderOncall } from "./render/oncall.ts";
 export { renderOwnership } from "./render/ownership.ts";
+export {
+  POSTURE_CLOUD_HEADING,
+  POSTURE_COVERAGE_HEADING,
+  POSTURE_IAC_HEADING,
+  POSTURE_RUNTIME_HEADING,
+  POSTURE_TOP_HEADING,
+  postureReservedBlocks,
+  renderPosture,
+} from "./render/posture.ts";
 export { renderPremortem } from "./render/premortem.ts";
 export {
   renderSecurity,

@@ -58,6 +58,7 @@ export const COMMAND_NAMES = [
   "panic",
   "people",
   "policy",
+  "posture",
   "pre-mortem",
   "pre-review",
   "preflight",

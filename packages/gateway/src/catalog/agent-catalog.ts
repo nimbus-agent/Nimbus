@@ -173,6 +173,18 @@ export const AGENT_CATALOG = Object.freeze({
     roles: ["engineer", "manager"],
     params: [req("target", "string", "Repository, service or release file")],
   }),
+  "agents.posture": entry({
+    displayName: "Posture",
+    description:
+      "The open cloud, runtime and infrastructure-as-code risks of an account, cluster or declared target, ranked.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [
+      opt("target", "string", "Target, cloud account or cluster"),
+      opt("minSeverity", "string", "Minimum severity"),
+      opt("limit", "number", "Limit"),
+    ],
+  }),
   "agents.depsUpdate": entry({
     displayName: "Dependency updates",
     description:

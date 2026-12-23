@@ -75,6 +75,8 @@ export interface Cut<T> {
 export interface SupplyChainPart {
   readonly repo: string;
   readonly release: string | null;
+  /** False: GitHub never said which release is the latest, so a null `release` means nothing. */
+  readonly releaseKnown: boolean;
   /** Null: this repository was never read. */
   readonly readAt: number | null;
   /** Null: not known for this release. */

@@ -29,6 +29,7 @@ function more(list: Cut<unknown>): string[] {
 /** Why a release-bound section has nothing to show: never read as "nothing there". */
 function notKnown(part: SupplyChainPart, what: string): string {
   if (part.readAt === null) return "Not read yet.";
+  if (!part.releaseKnown) return "The latest release is not known yet: see the gaps below.";
   if (part.release === null) return "No published release to compare with.";
   return `${what} were not checked yet for ${part.release}: see the gaps below.`;
 }
@@ -159,7 +160,11 @@ function licensesOf(part: SupplyChainPart, brief: SupplyChainBrief): string[] {
   const { licenses } = part;
   if (licenses === null) return ["The package list has not been read."];
   const common = licenses.common.map((c) => `${c.license} ${String(c.count)}`).join(", ");
-  const counts = common === "" ? "No package is known." : `Most common: ${common}.`;
+  const known = common === "" ? "No package is known." : `Most common: ${common}.`;
+  const counts =
+    part.packages === null
+      ? `${known} The package list has not been read: these are only the packages that came in since the release.`
+      : known;
   if (brief.licenseRule === null) {
     return [`No rule is set (\`license_deny\` or \`license_allow\`). ${counts}`];
   }
@@ -241,7 +246,8 @@ function summaryLine(part: SupplyChainPart, brief: SupplyChainBrief): string {
       ? [`${counted(licenses.violates.total, "package")} against the license rule`]
       : []),
   ];
-  return `${part.repo} ${part.release ?? "(no published release)"}: ${facts.join(", ")}.`;
+  const release = part.releaseKnown ? "(no published release)" : "(latest release not known)";
+  return `${part.repo} ${part.release ?? release}: ${facts.join(", ")}.`;
 }
 
 function summaryBlock(brief: SupplyChainBrief): string {

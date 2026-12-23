@@ -78,6 +78,7 @@ export async function tryDispatchLlmRpc(
 const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
   "agents.supplyChain",
+  "agents.posture",
   "agents.depsUpdate",
 ]);
 
