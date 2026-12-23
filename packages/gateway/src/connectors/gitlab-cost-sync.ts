@@ -30,13 +30,13 @@ import {
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { normalisedApiBase } from "./_lib/gitlab/events.ts";
 import {
   type CostMonthOutcome,
   costMonthsToFetch,
   own,
   runCostAccounts,
 } from "./cost-month-sync.ts";
+import { resolveGitlabApiBase } from "./gitlab-api-base.ts";
 import {
   GITLAB_COST_GAPS,
   type GitlabConn,
@@ -255,22 +255,14 @@ function ratesOf(cfg: NimbusCostGitlabConfig): CostRates {
 
 /** The token is sent only over https (http only to this machine), whatever base was stored earlier. */
 function checkedBase(
-  apiBase: string,
+  raw: string | null,
   cfg: NimbusCostGitlabConfig,
-): { dotCom: boolean } | { gap: string } {
-  let base: URL;
-  try {
-    base = new URL(apiBase);
-  } catch {
-    return { gap: GITLAB_COST_GAPS.insecureBase };
-  }
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
-  if (base.protocol !== "https:" && !(base.protocol === "http:" && loopback)) {
-    return { gap: GITLAB_COST_GAPS.insecureBase };
-  }
-  const dotCom = base.host === "gitlab.com";
+): { apiBase: string; dotCom: boolean } | { gap: string } {
+  const apiBase = resolveGitlabApiBase(raw);
+  if (apiBase === null) return { gap: GITLAB_COST_GAPS.insecureBase };
+  const dotCom = new URL(apiBase).host === "gitlab.com";
   if (dotCom && cfg.runnerRates.length > 0) return { gap: GITLAB_COST_GAPS.runnerRatesOnDotCom };
-  return { dotCom };
+  return { apiBase, dotCom };
 }
 
 /** Re-price the stored lines; false (and a warning) when it failed, so the run retries next time. */
@@ -367,10 +359,9 @@ export function createGitlabCostSyncable(options: GitlabCostSyncableOptions): Sy
       const pat = (await ctx.getSharedSecret("gitlab", "pat"))?.trim() ?? "";
       // No token: nothing is read, and the gaps recorded earlier are kept, not cleared.
       if (pat === "") return idle(keep(prev.gaps));
-      const apiBase = normalisedApiBase(await ctx.getSharedSecret("gitlab", "api_base"));
-      const base = checkedBase(apiBase, cfg);
+      const base = checkedBase(await ctx.getSharedSecret("gitlab", "api_base"), cfg);
       if ("gap" in base) return idle(Object.fromEntries(groups.map((g) => [g, base.gap])));
-      const dotCom = base.dotCom;
+      const { apiBase, dotCom } = base;
       const fingerprint = costRatesFingerprint(rates);
       // No recorded fingerprint (a first run, or a cursor that did not decode) re-prices too: it is local and cheap,
       // and lines priced at an unknown rate must not stay as they are.
