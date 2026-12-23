@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_NIMBUS_COMPUTER_USE_TOML } from "../config/nimbus-toml.ts";
+import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { deps, type Spy, terminalLaneStub } from "./cu-gate.test-helpers.ts";
 import { type CuGateDeps, type CuTerminalSeams, openSession, runAction } from "./cu-gate.ts";
 
@@ -92,6 +93,22 @@ describe("terminal lane — the gate", () => {
     await runAction({ sessionId, kind: "terminal_write", text: "rm -rf" }, d);
     const out = await runAction({ sessionId, kind: "terminal_write", text: " /tmp" }, d);
     expect(out.result).toBe("rm -rf /tmp");
+  });
+
+  test("a write that completes a planted decoy leaves the line as it was before it (I69)", async () => {
+    const { github } = plantForTest();
+    try {
+      const { deps: d, lane } = terminalDeps();
+      const sessionId = await openTerminal(d);
+      const write = (text: string) => runAction({ sessionId, kind: "terminal_write", text }, d);
+      await write(`echo ${github.slice(0, 9)}`);
+      expect((await write(github.slice(9))).outcome).not.toBe("buffered");
+      expect((await write(`${github.slice(9)}\n`)).outcome).not.toBe("completed");
+      expect((await write("x")).result).toBe(`echo ${github.slice(0, 9)}x`);
+      expect(lane.writes).toEqual([]);
+    } finally {
+      unplantForTest();
+    }
   });
 
   test("a submit promotes the WHOLE line, prompts once, and writes exactly it", async () => {

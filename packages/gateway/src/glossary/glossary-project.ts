@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun } from "../db/write.ts";
+import { storedExternalId } from "../honeytoken/item-redact.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import type { GlossaryTerm } from "./glossary-types.ts";
 
@@ -83,7 +83,7 @@ export function projectTerm(
       generatedAt: nowMs,
     },
   });
-  return itemPrimaryKey(SERVICE, externalId);
+  return glossaryItemId(term.termKey);
 }
 
 /**
@@ -92,10 +92,14 @@ export function projectTerm(
  * would be worse than no glossary at all.
  */
 export function unprojectTerm(db: Database, termKey: string): void {
-  dbRun(db, "DELETE FROM item WHERE id = ?", [glossaryItemId(termKey)]);
+  // The plain id too: the copy may have been stored before a decoy in the term was planted.
+  dbRun(db, "DELETE FROM item WHERE id IN (?, ?)", [
+    glossaryItemId(termKey),
+    itemPrimaryKey(SERVICE, glossaryItemExternalId(termKey)),
+  ]);
 }
 
 /** The one item id a term's search copy has, whichever of the two types it carries. */
 export function glossaryItemId(termKey: string): string {
-  return itemPrimaryKey(SERVICE, glossaryItemExternalId(termKey));
+  return itemPrimaryKey(SERVICE, storedExternalId(SERVICE, glossaryItemExternalId(termKey)));
 }
