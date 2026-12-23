@@ -27,7 +27,7 @@ import {
 } from "./connector-writes/iac-limits.ts";
 import { CONNECTOR_WRITE_ROWS } from "./connector-writes/index.ts";
 import { isPrepareToolId, PREPARE_TOOL_IDS } from "./connector-writes/prepare-tools.ts";
-import { withCostField } from "./iac-cost-field.ts";
+import { withAwsCredentialField, withCostField } from "./iac-cost-field.ts";
 import { capturePlanJson, infracostWanted, withInfracostField } from "./iac-infracost-field.ts";
 import type { IacHost } from "./lazy-mesh/iac-runner.ts";
 import { createLazyConnectorMesh, type LazyConnectorMesh } from "./lazy-mesh/index.ts";
@@ -104,7 +104,10 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
     preflight: (rowToolId, input) => host.preflight(rowToolId, input),
     async settle(rowToolId, ctx) {
       if (ctx.settle === "iac-cfn") {
-        return settleCfnChangeSet({ input: ctx.input, reply: ctx.reply });
+        return withAwsCredentialField(
+          settleCfnChangeSet({ input: ctx.input, reply: ctx.reply }),
+          host.awsCredentialNote?.(),
+        );
       }
       if (ctx.settle === "k8s-manifest") {
         // A pure settle (D3a): the API server shown beside the context is the one the OWNER approved
@@ -131,7 +134,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
         throw new PrepareRefusedError(PREPARE_REFUSALS.unbound);
       }
       const shown = capturePlanJson(ctx.showPlan);
-      const settled = await settleTerraformPlan(
+      const plan = await settleTerraformPlan(
         {
           fs: nodeSettleFs(),
           show: shown.show,
@@ -147,6 +150,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
           ...(ctx.driftCheck === true ? { allowNoChanges: true } : {}),
         },
       );
+      const settled = withAwsCredentialField(plan, host.awsCredentialNote?.(ctx.workingDirectory));
       // Phase 8 S5b: the owner's cost history as one Prepared field; the plan text is untouched.
       const costed = withCostField(settled, host.costContext?.bind(host));
       // Phase 8 S5c: the opted-in Infracost estimate of the verified JSON, after it.

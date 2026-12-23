@@ -249,3 +249,16 @@ export async function stopChildren(
     await wait(killWaitMs);
   }
 }
+
+/** Waits for a child's exit work; rejects when it is not over after `ms`. */
+export async function exitedWithin(done: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("iac: the plan process did not exit")), ms);
+  });
+  try {
+    await Promise.race([done, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -3,11 +3,13 @@
 // one, the Terraform approval shows no Infracost field at all.
 
 import type { Database } from "bun:sqlite";
+import { loadIacAwsRoleFromConfigDir } from "../../config/iac-aws-role.ts";
 import { type IacCostEstimator, loadNimbusIacFromConfigDir } from "../../config/iac-toml.ts";
 import {
   createIacCostRunner,
   type IacCostRunner,
 } from "../../connectors/lazy-mesh/iac-cost-runner.ts";
+import type { IacRunnerDeps } from "../../connectors/lazy-mesh/iac-runner.ts";
 import type { VaultReader } from "../../vault/nimbus-vault.ts";
 import type { PlatformPaths } from "../paths.ts";
 import type { SandboxPolicy } from "../sandbox/sandbox-policy.ts";
@@ -30,6 +32,17 @@ export function iacCostMeshOptions(args: {
     iacInfracost: createIacCostRunner({ db, vault, sandbox: sandboxRunner, paths }),
     iacCostEstimator: () => loadNimbusIacFromConfigDir(paths.configDir).costEstimator,
   };
+}
+
+/**
+ * The iac runner's AWS credential source (I68): `[iac] aws_role_arn`, read once here, so the role the owner is shown at an
+ * approval is the one its run uses. A change needs a gateway restart.
+ */
+export function iacAwsJitOptions(
+  db: Database,
+  paths: Pick<PlatformPaths, "configDir">,
+): { readonly iacRunnerDeps: Pick<IacRunnerDeps, "awsJit"> } {
+  return { iacRunnerDeps: { awsJit: { role: loadIacAwsRoleFromConfigDir(paths.configDir), db } } };
 }
 
 /** The user MCP write-directory confinement answer (I15, AD5b), from the same sandbox runner. */

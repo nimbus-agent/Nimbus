@@ -27,6 +27,7 @@ import { USER_MCP_SERVICE_ID_PATTERN } from "../connectors/user-mcp-store.ts";
 import type { EgressSink } from "../egress/egress-ledger.ts";
 import { assertAgentCaptureId, buildEgressEntry } from "../egress/egress-record.ts";
 import { guardConfirmPlan } from "../guard/guard-confirm.ts";
+import { checkGuardMail, type GuardMailVerdict } from "../guard/mail-escalation.ts";
 import { containsStandIn, STAND_IN_REFUSAL } from "../guard/stand-ins.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
 import { ConsentDisconnectedError } from "../ipc/consent.ts";
@@ -47,6 +48,7 @@ import type { BoundWriteCapabilities, SettleContext } from "./bound-write-capabi
 import { type RemoteApprovalOutcome, resolveDelegatedApproval } from "./delegated-approval.ts";
 import { isStandingRuleActionType, isUserMcpActionType } from "./executor/action-types.ts";
 import { auditedAction, boundValuesDigest } from "./executor/audit-shape.ts";
+import { type ConfirmPlan, NO_CONFIRM, withGuardMailConfirm } from "./executor/confirm-plan.ts";
 import { consentDisplayPayload, formatConsentPrompt } from "./executor/consent-display.ts";
 import {
   type ExecutorDelegationDep,
@@ -55,6 +57,18 @@ import {
 } from "./executor/gate-deps.ts";
 import { gateResultOf, type HitlStatus } from "./executor/gate-result.ts";
 import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
+import {
+  BOUND_NOT_HITL_REASON,
+  BOUND_ROW_MISMATCH_REASON,
+  BOUND_VIA_GATE_REASON,
+  CONFIRM_MISMATCH_REASON,
+  CONFIRM_UNSUPPORTED_REASON,
+  DISCARD_MISMATCH_REASON,
+  PREFLIGHT_FAILED_REASON,
+  PREFLIGHT_NO_CONFIRM_REASON,
+  PREPARE_OUTSIDE_STEP_REASON,
+  TOOL_TYPE_MISMATCH_REASON,
+} from "./executor/refusal-reasons.ts";
 import {
   assertLinkedActionAllowed,
   type IncidentLink,
@@ -97,6 +111,7 @@ export {
   usesPromptText,
 } from "./executor/action-types.ts";
 export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
+export * from "./executor/refusal-reasons.ts";
 export type { ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
 export { consentDisplayPayload, formatConsentPrompt, gateResultOf, NO_POLICY_OVERLAY };
 
@@ -472,6 +487,8 @@ interface GateRecord {
   filesSha256?: string | undefined;
   /** Set only on the gateway's own discard of an unused change set (D2, static D43). */
   discard?: "unused_changeset";
+  /** The customer-data guard's count for a mail it escalated, or that it could not check. */
+  guardMatches?: number | "unchecked";
   /** Set only by an approval a standing rule gave (I55): the rule, the fire and the scope matched. */
   standingRule?: StandingRuleAudit;
   /**
@@ -511,40 +528,6 @@ export const UNATTENDED_NO_RULE_REASON =
 
 /** The default reason of a rejected gate: the owner (or a delegate) said no. */
 const USER_DECLINED_REASON = "User declined consent gate.";
-
-/** The reason when the acting channel has no way to collect a typed confirmation (Wave 4). */
-export const CONFIRM_UNSUPPORTED_REASON =
-  "This channel cannot collect the typed confirmation this action requires.";
-
-/** The preflight found a bound IaC row with no typed confirm target (it can only be approved by typing). */
-export const PREFLIGHT_NO_CONFIRM_REASON = "preflight: the write has no typed confirmation";
-
-/** The preflight capability threw: the write is refused, not skipped (fail closed). */
-export const PREFLIGHT_FAILED_REASON = "preflight: the approved-directory check failed";
-
-/** A gate run in a discard scope was handed an action that is not that scope's own discard (D43). */
-export const DISCARD_MISMATCH_REASON =
-  "The action is not the discard of the change set this run created.";
-
-/** The reason when a payload `mcpToolId` names a connector write that belongs to another action type. */
-export const TOOL_TYPE_MISMATCH_REASON =
-  "The action names a connector write tool that belongs to another action type.";
-
-/** The reason when a bound write reaches the public `gate()`: only `execute()` can bind it. */
-export const BOUND_VIA_GATE_REASON = "A bound write runs only through the executor's execute().";
-
-/** The reason when a bound row's action type does not require the owner's approval. */
-export const BOUND_NOT_HITL_REASON = "A bound write requires the owner's approval.";
-
-/** The reason when an action of a bound type names another tool than the bound row's own. */
-export const BOUND_ROW_MISMATCH_REASON = "The action names another tool than the bound write.";
-
-/** The reason when a prepare action type reaches a gate that is not the prepare step's own. */
-export const PREPARE_OUTSIDE_STEP_REASON =
-  "A prepare read runs only inside a bound write's prepare step.";
-
-/** The reason when the typed text did not equal the confirm text. */
-export const CONFIRM_MISMATCH_REASON = "The typed confirmation did not match.";
 
 /** Ends the gate with a rejection: the reason is both the caller's and the audit row's. */
 function refuseGate(record: GateRecord, reason: string): "rejected" {
@@ -587,6 +570,7 @@ function auditExtrasOf(record: GateRecord): AuditExtras {
     ...(record.diffSha256 === undefined ? {} : { diffSha256: record.diffSha256 }),
     ...(record.filesSha256 === undefined ? {} : { filesSha256: record.filesSha256 }),
     ...(record.discard === undefined ? {} : { discard: record.discard }),
+    ...(record.guardMatches === undefined ? {} : { guardMatches: record.guardMatches }),
     ...(record.standingRule === undefined ? {} : { standingRule: record.standingRule }),
     ...(record.shownPrompt === undefined ? {} : { shownPrompt: record.shownPrompt }),
   };
@@ -603,6 +587,7 @@ interface AuditExtras {
   diffSha256?: string;
   filesSha256?: string;
   discard?: "unused_changeset";
+  guardMatches?: number | "unchecked";
   standingRule?: StandingRuleAudit;
 }
 
@@ -616,7 +601,9 @@ function auditPayload(
   onBehalfOf: AgentAttribution | undefined,
   incident: IncidentRowLink | undefined,
 ): string {
-  const { boundValuesSha256, diffSha256, filesSha256, standingRule, shownPrompt, ...rest } = extras;
+  const { boundValuesSha256, diffSha256, filesSha256, standingRule, shownPrompt, ...others } =
+    extras;
+  const { guardMatches, ...rest } = others;
   // IC4: the link is its own first key, so `action` must not repeat it.
   const { incident: _own, ...actionBody } = action;
   return redactAuditPayload({
@@ -640,21 +627,11 @@ function auditPayload(
     ...(boundValuesSha256 === undefined ? {} : { boundValuesSha256 }),
     ...(diffSha256 === undefined ? {} : { diffSha256 }),
     ...(filesSha256 === undefined ? {} : { filesSha256 }),
+    ...(guardMatches === undefined ? {} : { guard_matches: guardMatches }),
     action: auditedAction(actionBody),
     ...rest,
   });
 }
-
-/**
- * The confirm phase's verdict for one HITL action: no type-to-confirm (`none`), the text the owner
- * must type (`text`), or a refusal before anyone is asked (`refuse`).
- */
-type ConfirmPlan =
-  | { readonly kind: "none" }
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "refuse"; readonly reason: string };
-
-const NO_CONFIRM: ConfirmPlan = Object.freeze({ kind: "none" });
 
 /** The fixed refusal of a user MCP call whose server's write directories cannot be told (I15). */
 export const USER_MCP_WRITE_UNKNOWN_REASON =
@@ -1106,13 +1083,15 @@ export class ToolExecutor {
       record.diffSha256 = prepared.plan.sha256;
     }
     const preview = withPrepared(captured, prepared);
-    const confirm = this.renderConfirmPhase(action);
+    const guardMail = checkGuardMail(action);
+    if (guardMail.escalate) record.guardMatches = guardMail.matches;
+    const confirm = withGuardMailConfirm(this.renderConfirmPhase(action), guardMail);
     if (confirm.kind === "refuse") {
       record.rejectReason = confirm.reason;
       record.hitlRejectReason = confirm.reason;
       return gateRefusal(record);
     }
-    return this.approvalPhase(action, preview, confirm, record);
+    return this.approvalPhase(action, preview, confirm, record, guardMail);
   }
 
   /**
@@ -1304,13 +1283,15 @@ export class ToolExecutor {
     preview: ConnectorWritePreview | undefined,
     confirm: Exclude<ConfirmPlan, { kind: "refuse" }>,
     record: GateRecord,
+    guardMail: GuardMailVerdict,
   ): Promise<ApprovalOutcome> {
     // I55, static D44(c): the ONE call of the standing-rule check, after the confirm phase (the
     // caller ran `renderConfirmPhase`) and before a delegate or the owner is asked. Only an
     // executor given the check's dependencies (the workflow write executor) can reach a rule. A hit
     // is recorded `standing_approved` by the caller, with the fire in the audit row and the ledger.
+    // A mail that sends customer data to someone else, or was not checked, is answered by the local owner alone: no rule, no delegate (I20).
     const match =
-      this.standingRules === undefined
+      this.standingRules === undefined || guardMail.escalate
         ? undefined
         : standingRuleStep(action, {
             deps: this.standingRules,
@@ -1327,13 +1308,19 @@ export class ToolExecutor {
       record.rejectReason = UNATTENDED_NO_RULE_REASON;
       return { kind: "rejected", reason: UNATTENDED_NO_RULE_REASON, answerSource: "none" };
     }
-    const delegated = await this.tryDelegatedApproval(action, confirm, record);
+    const delegated = guardMail.escalate
+      ? "fallback"
+      : await this.tryDelegatedApproval(action, confirm, record);
     const delegateSource = this.delegation?.answerSource ?? "delegate";
     if (delegated === "approved") return { kind: "approved", answerSource: delegateSource };
     if (delegated === "rejected") {
       return { kind: "rejected", reason: record.rejectReason, answerSource: delegateSource };
     }
-    const details = consentDisplayPayload(action, this.previewCredentialFor, preview);
+    const shownDetails = consentDisplayPayload(action, this.previewCredentialFor, preview);
+    // Added last, so the gateway's lines win over a payload key of that name.
+    const details = guardMail.escalate
+      ? { ...shownDetails, customerData: guardMail.lines }
+      : shownDetails;
     // Read again for the prompt, after the awaits above. If it cannot be told NOW the prompt
     // would be built without the write block, so nobody is asked and nothing is dispatched.
     const writeDirs = this.userMcpWriteDirs(action);
@@ -1342,7 +1329,8 @@ export class ToolExecutor {
       record.hitlRejectReason = USER_MCP_WRITE_UNKNOWN_REASON;
       return { kind: "rejected", reason: USER_MCP_WRITE_UNKNOWN_REASON, answerSource: "none" };
     }
-    const prompt = formatConsentPrompt(action, this.previewCredentialFor, preview, writeDirs);
+    const body = formatConsentPrompt(action, this.previewCredentialFor, preview, writeDirs);
+    const prompt = guardMail.escalate ? [body, "", ...guardMail.lines].join("\n") : body;
     // IC4: the string handed to the channel is built ONCE, typed-confirm line included, and recorded
     // before the channel is awaited, so the audit row holds exactly what the owner was shown.
     const shown =

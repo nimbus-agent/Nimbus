@@ -177,7 +177,8 @@ async function wizGraphql(
 function extractIssueNodes(parsed: unknown): {
   readonly nodes: unknown[];
   readonly endCursor: string | null;
-  readonly hasNextPage: boolean;
+  /** Undefined: the answer does not say. */
+  readonly hasNextPage: boolean | undefined;
 } {
   const root = asRecord(parsed) ?? {};
   const issues = asRecord(root["issues"]) ?? {};
@@ -185,12 +186,8 @@ function extractIssueNodes(parsed: unknown): {
   if (!Array.isArray(nodes)) throw new Error("wiz: the issues answer has no list of issues");
   const pageInfo = asRecord(issues["pageInfo"]) ?? {};
   const endCursor = stringField(pageInfo, "endCursor") ?? null;
-  const hasNextPageRaw = pageInfo["hasNextPage"];
-  return {
-    nodes,
-    endCursor,
-    hasNextPage: hasNextPageRaw === true,
-  };
+  const more = pageInfo["hasNextPage"];
+  return { nodes, endCursor, hasNextPage: typeof more === "boolean" ? more : undefined };
 }
 
 function upsertWizIssues(
@@ -231,6 +228,9 @@ async function walkIssues(
     bytes += answer.bytes;
     const { nodes, endCursor, hasNextPage } = extractIssueNodes(answer.data);
     upserted += upsertWizIssues(ctx, creds, nodes, now);
+    if (hasNextPage === undefined) {
+      throw new Error("wiz: a page of issues does not say whether more follow");
+    }
     if (!hasNextPage) return { bytes, upserted, truncated: false };
     if (endCursor === null) throw new Error("wiz: a page of issues names no next page");
     after = endCursor;
