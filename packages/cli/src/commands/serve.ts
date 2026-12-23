@@ -1,6 +1,7 @@
 import { ensureGatewayDirs, isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
+import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export function takeFlag(args: string[], flag: string): string | undefined {
@@ -56,11 +57,13 @@ The HTTP server binds 127.0.0.1 only. Set a different port with --port or NIMBUS
     );
   }
 
+  const passphrase = await readUnlockPassphrase(paths);
   const s = statusSpinner();
   s.start("Starting Gateway with HTTP sidecar");
   try {
     const { pid, logPath } = await spawnGateway(paths, {
       extraEnv: { NIMBUS_HTTP_PORT: String(port) },
+      passphrase,
     });
     s.stop(`Gateway started (pid ${String(pid)})`);
     console.log(`HTTP:   http://127.0.0.1:${String(port)}/v1/health`);

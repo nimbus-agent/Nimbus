@@ -35,6 +35,9 @@ export type MachineKey = {
   readonly realPath: string;
 };
 
+/** The sources that hold a machine key. A passphrase is not read here: see `passphrase-source.ts`. */
+export type MachineKeySource = Exclude<SealedKeySource, { kind: "passphrase" }>;
+
 type KeyPaths = Pick<PlatformPaths, "configDir" | "dataDir">;
 
 function refuse(what: string, why: string): never {
@@ -164,7 +167,7 @@ function readSystemdCredential(paths: KeyPaths): MachineKey {
 }
 
 /** The machine's key from its configured source. Every failure is a {@link PlatformInitError}. */
-export function readMachineKey(source: SealedKeySource, paths: KeyPaths): MachineKey {
+export function readMachineKey(source: MachineKeySource, paths: KeyPaths): MachineKey {
   return source.kind === "key-file"
     ? readKeyFile(source.path, paths)
     : readSystemdCredential(paths);

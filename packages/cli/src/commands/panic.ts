@@ -5,6 +5,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { readLine } from "../lib/read-line.ts";
+import { needsPassphrase, PASSPHRASE_NEEDS_TERMINAL } from "../lib/vault-unlock.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { awaitGatewayState } from "./init.ts";
 import { ownerCommandIo } from "./owner-command-io.ts";
@@ -99,7 +100,7 @@ export interface PanicIo {
   readonly readState: () => Promise<{ socketPath: string } | undefined>;
   readonly makeClient: (socketPath: string) => PanicClient;
   /** Start the gateway with the CLI's own start path; true once its state file is readable. */
-  readonly startGateway: () => Promise<boolean>;
+  readonly startGateway: (json: boolean) => Promise<boolean>;
   readonly files: PanicFiles;
   readonly demo: boolean;
 }
@@ -146,7 +147,7 @@ async function gatewaySocket(args: PanicArgs, io: PanicIo): Promise<string | und
     io.setExitCode(1);
     return undefined;
   }
-  const started = await io.startGateway();
+  const started = await io.startGateway(args.json);
   const after = started ? await io.readState() : undefined;
   if (after === undefined) {
     io.err("The gateway did not start; nothing was changed.\n");
@@ -215,8 +216,13 @@ export async function runPanicWithIo(argv: readonly string[], io: PanicIo): Prom
 }
 
 /** `runStart` reports through `process.exitCode`; read its verdict, then wait for the state file. */
-async function startGatewayForPanic(): Promise<boolean> {
+async function startGatewayForPanic(json: boolean): Promise<boolean> {
   const paths = getCliPlatformPaths();
+  if (json && needsPassphrase(paths)) {
+    // The prompt writes to stdout, which has to stay one JSON document.
+    console.error(PASSPHRASE_NEEDS_TERMINAL);
+    return false;
+  }
   process.exitCode = 0;
   await runStart(["--no-wizard"]);
   const failed = (process.exitCode ?? 0) !== 0;

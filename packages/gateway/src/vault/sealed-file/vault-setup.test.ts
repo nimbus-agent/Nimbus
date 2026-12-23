@@ -45,6 +45,7 @@ function deps(over: Partial<VaultSetupDeps> = {}): VaultSetupDeps {
     gatewayAnswers: async () => false,
     keyringState: async (): Promise<LinuxVaultState> => "no-session-bus",
     keyringKeys: async () => [],
+    secret: async () => new TextEncoder().encode("correct horse battery"),
     out: (l) => lines.push(l),
     ...over,
   };
@@ -77,6 +78,13 @@ describe("parseVaultSetupArgs", () => {
     expect(() => parseVaultSetupArgs(["--force"])).toThrow(/Unknown option/);
     expect(() => parseVaultSetupArgs(["--key-file", `${abs}"x`])).toThrow(/quote/);
   });
+});
+
+test("a passphrase goes with no key file, and arrives nowhere in the arguments", () => {
+  expect(parseVaultSetupArgs(["--passphrase"]).keyFile).toBeUndefined();
+  expect(() => parseVaultSetupArgs(["--passphrase", "--key-file", "/k"])).toThrow(/neither/);
+  expect(() => parseVaultSetupArgs(["--passphrase", "--systemd-credential"])).toThrow(/neither/);
+  expect(() => parseVaultSetupArgs(["--passphrase", "horse"])).toThrow(/Unknown option/);
 });
 
 describe("setUpSealedVault refuses before it writes anything", () => {

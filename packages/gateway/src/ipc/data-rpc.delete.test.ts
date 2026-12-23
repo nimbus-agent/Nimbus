@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
-import { _addTestKdfProfile } from "../db/data-vault-crypto.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
+import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
 import { DataRpcError, dispatchDataRpc } from "./data-rpc.ts";
 import { approvingExecutor, emptyCtx, testKdf } from "./testing/data-rpc.test-helpers.ts";
 

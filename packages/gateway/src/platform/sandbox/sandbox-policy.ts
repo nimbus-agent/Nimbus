@@ -232,6 +232,13 @@ export const HANDSHAKE_REASON_FILE_ENV = "NIMBUS_HANDSHAKE_REASON_FILE";
 export const HANDSHAKE_LABEL_ENV = "NIMBUS_HANDSHAKE_LABEL";
 
 /**
+ * Names the descriptor `nimbus start` hands a sealed vault's passphrase over on (I71). The gateway
+ * takes it out of its environment before it starts anything (`vault/sealed-file/passphrase-source.ts`);
+ * it is listed here so one that got past still reaches no confined child.
+ */
+export const PASSPHRASE_FD_ENV = "NIMBUS_VAULT_PASSPHRASE_FD";
+
+/**
  * Every key the wrapper strips from its child's environment, on every OS. The three handshake keys
  * (`extensions/handshake-spec.ts`) are the `__nimbus-handshake` role's, which deletes them before it
  * spawns this wrapper; they are here so one that got past still never reaches the extension.
@@ -243,6 +250,7 @@ const WRAPPER_ONLY_ENV: ReadonlySet<string> = new Set<string>([
   HANDSHAKE_DECLARED_ENV,
   HANDSHAKE_REASON_FILE_ENV,
   HANDSHAKE_LABEL_ENV,
+  PASSPHRASE_FD_ENV,
 ]);
 
 /** Whether a child under this policy has any network to reach. Wildcards alone count. */

@@ -567,6 +567,10 @@ Nimbus then starts after a reboot with nothing to unlock.
 - To let systemd supply the key, add `--systemd-credential` and give the service
   a credential named `nimbus-vault-key`. `systemd-creds encrypt` can seal it to
   the machine's TPM.
+- To type a passphrase instead of keeping a key file, run
+  `nimbus vault use sealed-file --passphrase`. Every `nimbus start` then asks for
+  it in the terminal, so Nimbus cannot start unattended or from the desktop app.
+- `nimbus vault change-key` changes the key file or the passphrase.
 
 ### A keyring
 

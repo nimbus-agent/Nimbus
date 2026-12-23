@@ -1,6 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { randomBytes } from "node:crypto";
+import { afterAll, describe, expect, test } from "bun:test";
+import { hkdfSync, randomBytes } from "node:crypto";
 
+import { aesGcmEncrypt } from "../../util/aes-gcm.ts";
+import { _addTestKdfProfile } from "../../util/argon2-kdf.ts";
 import {
   encodeSealedFile,
   newSealedHandle,
@@ -38,7 +40,7 @@ describe("sealed file format", () => {
 
   test("another key does not open it", () => {
     expect(() => openSealedFile(JSON.stringify(sealed(key())), key())).toThrow(
-      /key is not the one it was made with, or the file was changed/,
+      /key or passphrase is not the one it was made with, or the file was changed/,
     );
   });
 
@@ -63,6 +65,7 @@ describe("sealed file format", () => {
       "x",
       { ...good, version: 0 },
       { ...good, source: "passphrase" },
+      { ...good, source: "tpm" },
       { ...good, salt: "AAAA" },
       { ...good, salt: 3 },
       { ...good, wrap: { ...wrap, iv: "" } },
@@ -82,6 +85,33 @@ describe("sealed file format", () => {
     );
   });
 
+  test("a file from the first version of the format still opens", () => {
+    // Written by hand from the format's definition: HKDF over key and salt, no Argon2id cost.
+    const k = new Uint8Array(32).fill(7);
+    const salt = Buffer.alloc(16, 1).toString("base64");
+    const ad = (part: string): Uint8Array =>
+      new TextEncoder().encode(`nimbus-sealed-vault|1|key-file|${salt}|${part}`);
+    const seal = (with_: Uint8Array, text: Uint8Array, part: string) => {
+      const iv = new Uint8Array(12).fill(2);
+      return {
+        iv: Buffer.from(iv).toString("base64"),
+        ct: Buffer.from(aesGcmEncrypt(with_, iv, text, ad(part))).toString("base64"),
+      };
+    };
+    const kek = new Uint8Array(
+      hkdfSync("sha256", k, Buffer.from(salt, "base64"), "nimbus sealed vault v1 kek", 32),
+    );
+    const dek = new Uint8Array(32).fill(9);
+    const file = {
+      version: 1,
+      source: "key-file",
+      salt,
+      wrap: seal(kek, dek, "wrap"),
+      blob: seal(dek, new TextEncoder().encode('[["github.pat","v"]]'), "blob"),
+    };
+    expect([...openSealedFile(JSON.stringify(file), k).entries]).toEqual([["github.pat", "v"]]);
+  });
+
   test("a machine key of the wrong length is refused", () => {
     expect(() => newSealedHandle(new Uint8Array(31))).toThrow(/key length/);
   });
@@ -90,5 +120,52 @@ describe("sealed file format", () => {
     const k = key();
     const text = encodeSealedFile(newSealedHandle(k), new Map([["NOT A KEY", "v"]]));
     expect(() => openSealedFile(text, k)).toThrow(/damaged/);
+  });
+});
+
+describe("a store that opens with a passphrase", () => {
+  const FAST = { t: 1, m: 64, p: 1 };
+  afterAll(_addTestKdfProfile(FAST));
+  const pass = (s: string) => ({ passphrase: new TextEncoder().encode(s) });
+  const text = encodeSealedFile(newSealedHandle(pass("correct horse battery"), FAST), ENTRIES);
+  const parsed = (): Record<string, unknown> => JSON.parse(text) as Record<string, unknown>;
+
+  test("round-trips, and the bytes must be exactly the ones typed", () => {
+    expect([...openSealedFile(text, pass("correct horse battery")).entries]).toEqual([...ENTRIES]);
+    for (const near of [
+      "correct horse battery ",
+      "Correct horse battery",
+      "correct horse batter",
+    ]) {
+      expect(() => openSealedFile(text, pass(near))).toThrow(/passphrase is not the one/);
+    }
+    const composed = encodeSealedFile(newSealedHandle(pass("caf\u00e9"), FAST), ENTRIES);
+    expect(() => openSealedFile(composed, pass("cafe\u0301"))).toThrow(/passphrase is not the one/);
+  });
+
+  test("a cost Nimbus does not write is refused before anything is derived", () => {
+    const started = performance.now();
+    for (const kdf of [undefined, null, {}, { ...FAST, t: "1" }, { t: 1, m: 2 ** 31, p: 1 }]) {
+      expect(() => openSealedFile(JSON.stringify({ ...parsed(), kdf }), pass("x"))).toThrow(
+        /damaged/,
+      );
+    }
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  test("the cost is bound to the file: another accepted one does not open it", () => {
+    const undo = _addTestKdfProfile({ t: 2, m: 64, p: 1 });
+    try {
+      const other = JSON.stringify({ ...parsed(), kdf: { t: 2, m: 64, p: 1 } });
+      expect(() => openSealedFile(other, pass("correct horse battery"))).toThrow(/did not open/);
+    } finally {
+      undo();
+    }
+  });
+
+  test("the wrong kind of key is named, not reported as a wrong key", () => {
+    expect(() => openSealedFile(text, key())).toThrow(/made with a passphrase.*names a key/);
+    const machine = encodeSealedFile(newSealedHandle(key()), ENTRIES);
+    expect(() => openSealedFile(machine, pass("x"))).toThrow(/made with a key.*names a passphrase/);
   });
 });

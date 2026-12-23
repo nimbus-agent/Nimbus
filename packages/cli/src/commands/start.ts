@@ -22,6 +22,7 @@ import {
 } from "../lib/socket-probe.ts";
 import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
+import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 const ONBOARDING_MARKER = ".nimbus-post-start-onboarding";
@@ -312,6 +313,15 @@ export async function runStart(args: string[], opts: RunStartOptions = {}): Prom
     return;
   }
 
+  let passphrase: string | undefined;
+  try {
+    passphrase = await readUnlockPassphrase(paths);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exitCode = 1;
+    return;
+  }
+
   const s = statusSpinner();
   s.start("Starting Gateway");
 
@@ -319,7 +329,7 @@ export async function runStart(args: string[], opts: RunStartOptions = {}): Prom
   let logPath: string | undefined;
   let logStartOffset = 0;
   try {
-    const spawned = await spawnGateway(paths);
+    const spawned = await spawnGateway(paths, { passphrase });
     pid = spawned.pid;
     logPath = spawned.logPath;
     logStartOffset = spawned.logStartOffset;
