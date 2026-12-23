@@ -166,7 +166,7 @@ describe("I22 — org policy applied only from a signature-verified bundle, mono
     );
     const main = stripComments(await read("packages/gateway/src/gateway-main.ts"));
     expect(main).toMatch(
-      /createConnectorWriteDispatcher\(\s*createConnectorDispatcher\(dispatcherClient\),\s*platform\.connectorWriteDeps,?\s*\)/,
+      /createConnectorWriteDispatcher\(\s*createConnectorDispatcher\(dispatcherClient, accessReadOptions\(platform\.paths\.configDir\)\),\s*platform\.connectorWriteDeps,?\s*\)/,
     );
   });
 

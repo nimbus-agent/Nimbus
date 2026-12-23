@@ -15,6 +15,7 @@ import {
 import { listPolicyGatedModelAccessibleOwnerCodeServerIds } from "./connectors/user-mcp-model-capability.ts";
 import { userMcpWriteGrantsReader } from "./connectors/user-mcp-write-reader.ts";
 import { makeEgressSink } from "./egress/egress-ledger.ts";
+import { accessReadOptions, buildAccessDraftHandle } from "./engine/access-draft-executor.ts";
 import { createNimbusEngineAgent } from "./engine/agent.ts";
 import { agentChoiceReport, resolveAgentChoice } from "./engine/agent-choice.ts";
 import { buildDepsReadHandle } from "./engine/deps-read-executor.ts";
@@ -75,7 +76,7 @@ export async function main(): Promise<void> {
   const mcp = platform.connectorMesh;
   const dispatcherClient: McpToolListingClient = meshDispatcherClient(mcp);
   const dispatcher = createConnectorWriteDispatcher(
-    createConnectorDispatcher(dispatcherClient),
+    createConnectorDispatcher(dispatcherClient, accessReadOptions(platform.paths.configDir)),
     platform.connectorWriteDeps,
   );
   // I29: runAsk is the agent-action path (nimbus ask / agent.invoke / the ChatOps read path below)
@@ -341,6 +342,13 @@ export async function main(): Promise<void> {
       }),
     );
     platform.depsRead.bind(buildDepsReadHandle({ ...ownerWriteArgs(), vault: platform.vault }));
+    platform.accessDraft.bind(
+      buildAccessDraftHandle({
+        ...ownerWriteArgs(),
+        vault: platform.vault,
+        humanConsent: (onNonHuman) => humanOnlyConsent(platform.ipc.consent, onNonHuman),
+      }),
+    );
   }
 
   // Phase 10 IaC drift (OR-DRIFT-1, OR-DRIFT-2): the read-only Terraform drift check (`iac.driftCheck`, and opt-in

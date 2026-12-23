@@ -1,4 +1,6 @@
 import { runAgentCli } from "../lib/agent-cli-dispatcher.ts";
+import { isHelpRequest } from "../lib/command-help.ts";
+import { ACCESS_DRAFT_USAGE, runAccessDraftCommand } from "./access-draft.ts";
 
 /** Local structural stand-in for the gateway's `AccessReviewBrief`; `--json` prints the object verbatim. */
 export type AccessReviewBriefLike = {
@@ -20,6 +22,7 @@ export const ACCESS_USAGE = [
   "  <policy or principal>   the name or ARN of one policy, user, role or group",
   "  --json     print structured findings instead of the brief",
   "  --         everything after it is a name, for one that starts with -",
+  ACCESS_DRAFT_USAGE,
 ].join("\n");
 
 export type AccessArgs = { readonly target: string | undefined; readonly json: boolean };
@@ -37,7 +40,16 @@ export function parseAccessArgs(all: readonly string[]): AccessArgs {
   return { target, json: args.includes("--json") };
 }
 
-export async function runAccessCli(args: readonly string[]): Promise<void> {
+export async function runAccessCli(
+  args: readonly string[],
+  runDraft: typeof runAccessDraftCommand = runAccessDraftCommand,
+): Promise<void> {
+  const [sub, ...rest] = args;
+  if (sub === "draft" && !isHelpRequest(rest)) {
+    const code = await runDraft(rest);
+    if (code !== 0) process.exit(code);
+    return;
+  }
   const { target, json } = parseAccessArgs(args);
   await runAgentCli({
     agentName: "accessReview",

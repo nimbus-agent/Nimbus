@@ -367,6 +367,11 @@ What AWS does not track is counted as unknown, never as unused. Like
 `nimbus security`, it is served on the local socket only, to the session that
 asked; no model ever sees it.
 
+`nimbus access draft deploy-role` then opens a pull request that takes them out
+of the Terraform files you listed under `[[access_review.terraform]]`. You
+approve the branch, the commit and the pull request one by one; Nimbus never
+merges it.
+
 **Notification:** `accessReview.briefReady { sessionId, brief, findings }`.
 
 ## `nimbus deps update [<pkg>]`
