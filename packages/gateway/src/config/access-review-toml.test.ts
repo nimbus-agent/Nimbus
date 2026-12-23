@@ -27,7 +27,8 @@ describe("[access_review]", () => {
   });
 
   test("reads every key", () => {
-    const ignore = '"arn:aws:iam::123456789012:role/break-glass*", "arn:*:iam::*:user/ops/*"';
+    const ignore =
+      '"arn:aws:iam::123456789012:role/break-glass*", "arn:*:iam::*:user/ops/*", "arn:aws:iam::123456789012:role/team!#ops/x"';
     expect(
       read(
         `[access_review]\naws = true\nunused_days = 90\nignore = [${ignore}]\n${TF}${TF.replace("123456789012", "210987654321")}`,
@@ -35,7 +36,11 @@ describe("[access_review]", () => {
     ).toEqual({
       aws: true,
       unusedDays: 90,
-      ignore: ["arn:aws:iam::123456789012:role/break-glass*", "arn:*:iam::*:user/ops/*"],
+      ignore: [
+        "arn:aws:iam::123456789012:role/break-glass*",
+        "arn:*:iam::*:user/ops/*",
+        "arn:aws:iam::123456789012:role/team!#ops/x",
+      ],
       terraform: ["123456789012", "210987654321"].map((account) => ({
         account,
         repo: "acme/infra",
