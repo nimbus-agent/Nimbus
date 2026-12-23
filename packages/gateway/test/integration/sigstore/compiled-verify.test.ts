@@ -1,13 +1,13 @@
 // I70: a compiled gateway must be able to verify a signature. Some Bun versions could not
 // (oven-sh/bun#40559), and there every good attestation would read as a bad one. This compiles the
-// gateway's own self-test, with its recorded bundle and baked Sigstore roots, and runs it from
+// gateway's own check of itself, with its recorded bundle and baked Sigstore roots, and runs it from
 // another directory, on every PR leg, so all three systems answer.
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SELF_TEST = join(import.meta.dir, "..", "..", "..", "src", "sigstore", "self-test.ts");
+const CAN_VERIFY = join(import.meta.dir, "..", "..", "..", "src", "sigstore", "can-verify.ts");
 const tmp = mkdtempSync(join(tmpdir(), "nimbus-sigstore-"));
 afterAll(() => {
   rmSync(tmp, { recursive: true, force: true });
@@ -28,7 +28,7 @@ test("a compiled binary verifies a real attestation", async () => {
   const host = join(tmp, process.platform === "win32" ? "host.exe" : "host");
   writeFileSync(
     main,
-    `import { canVerifySignatures } from ${JSON.stringify(SELF_TEST)};
+    `import { canVerifySignatures } from ${JSON.stringify(CAN_VERIFY)};
 console.log(canVerifySignatures() ? "verified" : "cannot verify");
 `,
   );

@@ -3,7 +3,7 @@
  * (oven-sh/bun#40559), and there every good attestation would read as a bad one. The bundle is a
  * real, public one: the build provenance of npm's `@sigstore/core` 4.0.2.
  */
-import bundle from "./self-test-bundle.json" with { type: "json" };
+import bundle from "./can-verify-bundle.json" with { type: "json" };
 import { SLSA_PROVENANCE_V1, verifyAttestation } from "./verify-attestation.ts";
 
 const SHA512 =
