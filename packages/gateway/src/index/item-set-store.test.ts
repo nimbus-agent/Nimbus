@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ensureGraphEntity } from "../graph/relationship-graph.ts";
 import { openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import {
+  ITEM_SET_PREFIX_SQL,
   REPLACE_ITEM_SET_MAX_KEEP,
   REPLACE_ITEM_SET_TYPES,
   replaceItemSetRows,
@@ -362,6 +363,34 @@ describe("replaceItemSetRows — refusals", () => {
       trivy: ["finding"],
       kubernetes: ["k8s_workload"],
       filesystem: ["code_import", "code_symbol"],
+    });
+  });
+});
+
+describe("replaceItemSetRows — prefix seek", () => {
+  test("a prefix sweep takes every row under the prefix and none beside it", () => {
+    withDb((db) => {
+      const under = ["sym:a:", "sym:a:%", "sym:a:_x", "sym:a:z", "sym:a:é", "sym:a:😀"];
+      const beside = ["sym:a", "sym:a9", "sym:a;", "sym:A:x", "sym:b:x"];
+      for (const id of [...under, ...beside]) seed(db, "filesystem", "code_symbol", id);
+      seed(db, "filesystem", "code_import", "sym:a:import");
+      const deleted = replaceItemSetRows(db, "filesystem", "code_symbol", [], {
+        externalIdPrefix: "sym:a:",
+      });
+      expect(deleted).toBe(under.length);
+      expect(ids(db, "filesystem", "code_symbol")).toEqual([...beside].sort());
+      expect(ids(db, "filesystem", "code_import")).toEqual(["sym:a:import"]);
+    });
+  });
+
+  test("the prefix query seeks by external_id instead of reading every row of the type", () => {
+    withDb((db) => {
+      const plan = db
+        .query(`EXPLAIN QUERY PLAN ${ITEM_SET_PREFIX_SQL}`)
+        .all("filesystem", "code_symbol", "sym:a:") as { detail: string }[];
+      expect(plan.map((p) => p.detail).join("\n")).toContain(
+        "(service=? AND external_id>? AND external_id<?)",
+      );
     });
   });
 });

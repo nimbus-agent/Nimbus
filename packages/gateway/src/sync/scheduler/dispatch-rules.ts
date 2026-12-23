@@ -6,7 +6,11 @@ import {
   getAllConnectorHealth,
   getConnectorHealth,
 } from "../../connectors/health.ts";
-import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
+import type {
+  SchedulerDueRow,
+  SchedulerStateRepository,
+  SchedulerStateRow,
+} from "../scheduler-state-repository.ts";
 import type { Syncable, SyncRuntimeContext } from "../types.ts";
 import { healthGatePreventsDispatch } from "./health-gate.ts";
 import { type Job, settleJob } from "./job-queue.ts";
@@ -31,7 +35,7 @@ export function dueServiceIds(
     ]),
   );
   const rowMap = new Map(
-    deps.sched.listAllStates().map((r): [string, SchedulerStateRow] => [r.service_id, r]),
+    deps.sched.listDueRows().map((r): [string, SchedulerDueRow] => [r.service_id, r]),
   );
   const due: string[] = [];
   for (const id of serviceIds) {

@@ -1,4 +1,0 @@
-- **2026-12-23: `nimbus access unused`, the AWS permissions nobody used (Phase 12 Wave 4, least privilege, slice 2 of 3; one IPC method, `agents.accessReview`; invariant I72 gains clause (e); no schema change, no HITL type, no Tauri allowlist change).**
-  What changed: the twenty-third built-in agent, over what the `aws_access` sync stored. It lists each policy with permissions nobody used for `unused_days`, the riskiest first, with who holds it and the last use AWS recorded; before that time is up it says how many look unused so far and from which day they count. Named with a policy, user, role or group it also says why something is not judged. One notification a day at most says that a policy got its first unused permission, with a count and no name. No model is given any of it.
-  Stated bounds: those of the `aws_access` sync. Nothing is drafted or changed yet.
-  Who must act: nobody.

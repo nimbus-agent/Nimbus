@@ -16,6 +16,7 @@ import {
 } from "../connectors/connector-writes/commit-bound.ts";
 import { githubHostFromVault } from "../connectors/github-host.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { forwardBoundWriteCapabilities } from "../connectors/registry.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import type { NimbusVault } from "../vault/index.ts";
@@ -75,8 +76,7 @@ function onlyFrom(
   commit: string,
   onMoved: () => void,
 ): ConnectorDispatcher {
-  return {
-    ...dispatcher,
+  return forwardBoundWriteCapabilities(dispatcher, {
     dispatch: async (action) => {
       const reply = await dispatcher.dispatch(action);
       if (action.payload?.["mcpToolId"] !== COMMIT_READ) return reply;
@@ -87,7 +87,7 @@ function onlyFrom(
       }
       return reply;
     },
-  };
+  });
 }
 
 export function buildAccessDraftHandle(p: AccessDraftHandleParams): AccessDraftHandle {

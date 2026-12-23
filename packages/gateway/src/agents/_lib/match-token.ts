@@ -13,7 +13,7 @@ function basename(fileOrPath: string): string {
 }
 
 /** Escape SQL LIKE metacharacters so the bound value matches literally (no wildcard leakage). */
-function escapeLikeWildcards(s: string): string {
+export function escapeLikeWildcards(s: string): string {
   return s
     .replaceAll("\\", String.raw`\\`)
     .replaceAll("%", String.raw`\%`)

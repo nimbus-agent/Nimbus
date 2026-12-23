@@ -9,6 +9,7 @@ import {
   detectMissingEntityType,
 } from "./_lib/gap-notes.ts";
 import { reverseDependsOn } from "./_lib/graph-traversals.ts";
+import { escapeLikeWildcards } from "./_lib/match-token.ts";
 import { resolvePrSubject } from "./_lib/pr-subject.ts";
 import { subAgent } from "./_lib/sub-agent.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
@@ -139,6 +140,7 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
     return { entityId: file.id, entityType: "source_file", repoIds: [] };
   }
 
+  const escaped = escapeLikeWildcards(fileOrPrUrl);
   const exactSym = db
     .query("SELECT id FROM graph_entity WHERE type = 'symbol' AND label = ? LIMIT 1")
     .get(fileOrPrUrl) as { id?: string } | null;
@@ -146,10 +148,10 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
     exactSym?.id === undefined
       ? (db
           .query(
-            "SELECT id FROM graph_entity WHERE type = 'symbol' AND label LIKE '%' || ? || '%' " +
+            String.raw`SELECT id FROM graph_entity WHERE type = 'symbol' AND label LIKE '%' || ? || '%' ESCAPE '\' ` +
               "ORDER BY length(label) ASC, id ASC LIMIT 1",
           )
-          .get(fileOrPrUrl) as { id?: string } | null)
+          .get(escaped) as { id?: string } | null)
       : exactSym;
   if (sym?.id !== undefined) {
     return { entityId: sym.id, entityType: "symbol", repoIds: [] };
@@ -157,9 +159,9 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
 
   const topic = db
     .query(
-      "SELECT i.id AS item_id FROM item i WHERE i.title LIKE '%' || ? || '%' OR i.body_preview LIKE '%' || ? || '%' ORDER BY i.modified_at DESC LIMIT 1",
+      String.raw`SELECT i.id AS item_id FROM item i WHERE i.title LIKE '%' || ? || '%' ESCAPE '\' OR i.body_preview LIKE '%' || ? || '%' ESCAPE '\' ORDER BY i.modified_at DESC LIMIT 1`,
     )
-    .get(fileOrPrUrl, fileOrPrUrl) as { item_id?: string } | null;
+    .get(escaped, escaped) as { item_id?: string } | null;
   if (topic?.item_id !== undefined) {
     return { entityId: `item:${topic.item_id}`, entityType: "topic", repoIds: [] };
   }

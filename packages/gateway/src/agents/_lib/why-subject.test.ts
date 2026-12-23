@@ -248,3 +248,26 @@ test("matchConfiguredRoot normalizes a relative ref with a redundant ./-style se
 test("matchConfiguredRoot returns null for an empty roots list", () => {
   expect(matchConfiguredRoot([], path.join("src", "a.ts"), () => true)).toBeNull();
 });
+
+test("an underscore in a name is literal: get_user does not find getXuserList", () => {
+  const db = new Database(":memory:");
+  LocalIndex.ensureSchema(db);
+  const now = Date.now();
+  const add = (name: string, file: string, line: number): void =>
+    upsertIndexedItem(db, {
+      service: "filesystem",
+      type: "code_symbol",
+      externalId: `sym:${ROOT}:${file}:${name}:function`,
+      title: `${name} (function)`,
+      bodyPreview: "",
+      modifiedAt: now,
+      syncedAt: now,
+      metadata: { name, kind: "function", file, repoRoot: ROOT, excerptStartLine: line },
+    });
+  // Shorter label, so an unescaped `_` wildcard would win the tie-break with it.
+  add("getXuserList", "src/a.ts", 3);
+  add("get_user_by_email", "src/longer/b.ts", 7);
+  const subject = resolveWhySubject(db, [root(ROOT)], { ref: "get_user" }, () => false);
+  expect(subject?.symbol).toBe("get_user_by_email");
+  db.close();
+});

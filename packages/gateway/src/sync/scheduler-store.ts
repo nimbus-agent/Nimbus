@@ -202,6 +202,21 @@ export function listAllSchedulerStates(db: Database): SchedulerStateRow[] {
   return out;
 }
 
+/** What the dispatcher reads for every service on every tick: no cursor, which can be large. */
+export type SchedulerDueRow = Pick<
+  SchedulerStateRow,
+  "service_id" | "next_sync_at" | "status" | "paused"
+>;
+
+export function listSchedulerDueRows(db: Database): SchedulerDueRow[] {
+  return db
+    .query(
+      `SELECT service_id, next_sync_at, status, paused FROM scheduler_state
+        WHERE status IN ('ok', 'backoff', 'error') ORDER BY service_id ASC`,
+    )
+    .all() as SchedulerDueRow[];
+}
+
 /** Writes ONLY the cursor; status, failure count and last/next sync times are left as they are. */
 export function setSchedulerCursor(db: Database, serviceId: string, cursor: string): void {
   dbRun(db, `UPDATE scheduler_state SET cursor = ? WHERE service_id = ?`, [cursor, serviceId]);
