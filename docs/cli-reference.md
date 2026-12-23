@@ -6360,9 +6360,13 @@ nimbus doctor --fix-keyring --dry-run
   existing keyring yourself first if you intend to reset it.
 - It does not apply to every failing Vault state: `not-installed` (missing `secret-tool` and
   friends) and `locked` (a keyring already exists, just locked) are not fixed by this command —
-  `nimbus doctor`'s own output names the right remedy for those states, which is the
-  `dbus-run-session -- bash -c 'echo "" | gnome-keyring-daemon --unlock --components=secrets;
-  nimbus start'` wrapper, needed on every `nimbus start`, not just once.
+  `nimbus doctor`'s own output names the right remedy for those states. For a machine with no
+  desktop session it is this command, run in the shell you start Nimbus from and again after a
+  reboot:
+
+  ```bash
+  DBUS_SESSION_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)" && export DBUS_SESSION_BUS_ADDRESS && printf '\n' | gnome-keyring-daemon --unlock --components=secrets && sleep 1
+  ```
 
 **Exit codes:** `0` = fixed (or not applicable / dry run), `2` = refused (missing binaries,
 pre-existing keyring material, or verification failed).
