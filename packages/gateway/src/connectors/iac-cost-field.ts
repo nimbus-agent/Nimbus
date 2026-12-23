@@ -32,3 +32,14 @@ export function withCostField(
         : [...settled.fields, { label: COST_CONTEXT_LABEL, value }],
   };
 }
+
+export const AWS_CREDENTIAL_LABEL = "AWS credential";
+
+/** Says that the run uses a temporary AWS credential and from which role (I68); nothing when it does not. */
+export function withAwsCredentialField(
+  settled: SettledWrite,
+  note: string | undefined,
+): SettledWrite {
+  if (note === undefined) return settled;
+  return { ...settled, fields: [...settled.fields, { label: AWS_CREDENTIAL_LABEL, value: note }] };
+}
