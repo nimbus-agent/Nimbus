@@ -11,7 +11,14 @@ const read = (text: string) =>
   readAccessReviewConfig(
     mergeLayerDocs([parseLayerDoc({ kind: "base", id: "base", path: "/x" }, text)]).sections,
   );
-const OFF = { aws: false, unusedDays: 30, ignore: [], terraform: [] };
+const OFF = {
+  aws: false,
+  unusedDays: 30,
+  ignore: [],
+  okta: false,
+  oktaIgnore: [],
+  terraform: [],
+};
 const TF = `[[access_review.terraform]]
 account = "123456789012"
 repo = "acme/infra"
@@ -30,12 +37,14 @@ describe("[access_review]", () => {
     const ignore = '"arn:aws:iam::123456789012:role/break-glass*", "arn:*:iam::*:user/ops/*"';
     expect(
       read(
-        `[access_review]\naws = true\nunused_days = 90\nignore = [${ignore}]\n${TF}${TF.replace("123456789012", "210987654321")}`,
+        `[access_review]\naws = true\nunused_days = 90\nignore = [${ignore}]\nokta = true\nokta_ignore = ["break-glass@acme.example", "Payroll EU"]\n${TF}${TF.replace("123456789012", "210987654321")}`,
       ),
     ).toEqual({
       aws: true,
       unusedDays: 90,
       ignore: ["arn:aws:iam::123456789012:role/break-glass*", "arn:*:iam::*:user/ops/*"],
+      okta: true,
+      oktaIgnore: ["break-glass@acme.example", "Payroll EU"],
       terraform: ["123456789012", "210987654321"].map((account) => ({
         account,
         repo: "acme/infra",
@@ -50,6 +59,10 @@ describe("[access_review]", () => {
   test.each([
     ["an unknown key", main("azure = true"), /unknown key "azure"/],
     ["aws that is no boolean", main('aws = "yes"'), /aws must be true or false/],
+    ["okta that is no boolean", main("okta = 1"), /okta must be true or false/],
+    ["an okta_ignore with a pattern", main('okta_ignore = ["break-glass*"]'), /no \* or \?/],
+    ["an empty okta_ignore entry", main('okta_ignore = [""]'), /okta_ignore/],
+    ["one with a space at its end", main('okta_ignore = ["dana "]'), /okta_ignore/],
     ["too few days", main("unused_days = 29"), /30 to 365/],
     ["too many days", main("unused_days = 366"), /30 to 365/],
     ["half a day", main("unused_days = 30.5"), /30 to 365/],

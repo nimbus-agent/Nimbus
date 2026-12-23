@@ -74,6 +74,14 @@ async function isFlexeraConfigured(vault: NimbusVault): Promise<boolean> {
   return values.every(nonBlank);
 }
 
+/** `okta_access` (Phase 12) reads with the Okta connector's address and token. */
+async function isOktaConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["org_url", "token"] as const).map((k) => readConnectorSecret(vault, "okta", k)),
+  );
+  return values.every(nonBlank);
+}
+
 /** `github_actions` reads the same key `readConnectorSecret(vault, "github", "pat")` reads before any GitHub API call. */
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
@@ -223,6 +231,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   // Phase 7 slice 11a: configured whenever AWS credentials exist; a missing `[cost.aws]` shows as a stated gap.
   aws_billing: hasUsableAwsCredentials,
   aws_access: hasUsableAwsCredentials,
+  okta_access: isOktaConfigured,
   // Phase 7 slice 12a: configured whenever the Azure service principal exists; a missing `[cost.azure]` shows as a stated gap.
   azure_billing: hasAzureCredentials,
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.

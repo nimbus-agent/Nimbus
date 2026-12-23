@@ -6,6 +6,8 @@
  * aws = true            # default false: nothing is read
  * unused_days = 30      # 30 to 365
  * ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
+ * okta = true           # default false (invariant I73)
+ * okta_ignore = ["break-glass@acme.example", "Payroll"]   # a person or an application, by name or id
  *
  * [[access_review.terraform]]     # optional: without it there are findings and no drafts
  * account = "123456789012"
@@ -51,6 +53,8 @@ export interface AccessReviewConfig {
   readonly aws: boolean;
   readonly unusedDays: number;
   readonly ignore: readonly string[];
+  readonly okta: boolean;
+  readonly oktaIgnore: readonly string[];
   readonly terraform: readonly TerraformMapping[];
 }
 
@@ -58,6 +62,8 @@ const NOTHING: AccessReviewConfig = Object.freeze({
   aws: false,
   unusedDays: DAYS.min,
   ignore: [],
+  okta: false,
+  oktaIgnore: [],
   terraform: [],
 });
 
@@ -94,6 +100,14 @@ function terraformMapping(section: EffectiveSection): TerraformMapping {
   });
 }
 
+function onOff(table: Readonly<Record<string, unknown>>, key: string): boolean {
+  const on = table[key] ?? false;
+  if (typeof on !== "boolean") {
+    throw new StrictSectionError(`[${SECTION}].${key} must be true or false`);
+  }
+  return on;
+}
+
 function unusedDays(value: unknown): number {
   const days = value ?? DAYS.min;
   if (typeof days !== "number" || !Number.isInteger(days) || days < DAYS.min || days > DAYS.max) {
@@ -117,10 +131,15 @@ export function readAccessReviewConfig(sections: readonly EffectiveSection[]): A
   const table =
     main[0] === undefined
       ? {}
-      : strictTable(main[0], `[${SECTION}]`, ["aws", "unused_days", "ignore"]);
-  const aws = table["aws"] ?? false;
-  if (typeof aws !== "boolean")
-    throw new StrictSectionError(`[${SECTION}].aws must be true or false`);
+      : strictTable(main[0], `[${SECTION}]`, [
+          "aws",
+          "unused_days",
+          "ignore",
+          "okta",
+          "okta_ignore",
+        ]);
+  const aws = onOff(table, "aws");
+  const okta = onOff(table, "okta");
   const terraform = blocks.map(terraformMapping);
   const accounts = terraform.map((t) => t.account);
   const twice = accounts.find((a, i) => accounts.indexOf(a) !== i);
@@ -134,6 +153,12 @@ export function readAccessReviewConfig(sections: readonly EffectiveSection[]): A
       max: MAX_IGNORE,
       ok: (v) => IGNORE.test(v) && v.split("*").length - 1 <= MAX_STARS,
       expected: "an IAM ARN, with at most 5 * where anything may stand",
+    }),
+    okta,
+    oktaIgnore: strictStrings(table["okta_ignore"], `[${SECTION}].okta_ignore`, {
+      max: MAX_IGNORE,
+      ok: (v) => v.trim() === v && v !== "" && v.length <= 512 && !/[*?]/.test(v),
+      expected: "the name or id of an application or a person, written out: no * or ?",
     }),
     terraform,
   });

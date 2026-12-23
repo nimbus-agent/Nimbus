@@ -12,6 +12,7 @@ import { deleteDepsWatchMarkersForService } from "../index/deps-watch-marker-del
 import { deleteItemHistoryForService } from "../index/item-history.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { deleteSchemaHistoryForService } from "../index/schema-history.ts";
+import { eraseOktaAccessForService } from "../okta-access/store.ts";
 import { countBlameLinesForService, deleteBlameLinesForService } from "../security/blame-store.ts";
 import { deleteSecurityFindingsForService } from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
@@ -136,6 +137,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
     deleteRepoFilesForProvider(input.index.rawDb, input.service);
     eraseSupplyChainForService(input.index.rawDb, input.service);
     eraseAccessReviewForService(input.index.rawDb, input.service);
+    eraseOktaAccessForService(input.index.rawDb, input.service);
     eraseIdentityEventsForService(input.index.rawDb, input.service);
     deleteBlameLinesForService(input.index.rawDb, input.service);
     eraseIncidentDataForService(input.index.rawDb, input.service);

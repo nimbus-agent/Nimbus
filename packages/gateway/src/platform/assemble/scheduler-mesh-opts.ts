@@ -19,6 +19,7 @@ import type { ConsolidatorLlm } from "../../glossary/glossary-consolidate.ts";
 import type { GlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import type { IncidentEngine } from "../../incident/incident-engine.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
+import type { OktaAccessSyncable } from "../../okta-access/sync.ts";
 import type { OncallPushRuntime } from "../../oncall-push/push-runtime.ts";
 import type { OwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
@@ -105,5 +106,6 @@ export interface SchedulerWithMesh {
     readonly trivy: TrivyShutdown | undefined;
     readonly supplyChain: Pick<SupplyChainSyncable, "stop"> | undefined;
     readonly awsAccess: Pick<AccessSyncable, "stop"> | undefined;
+    readonly oktaAccess: Pick<OktaAccessSyncable, "stop"> | undefined;
   };
 }

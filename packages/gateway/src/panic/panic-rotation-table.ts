@@ -112,6 +112,7 @@ const TABLE = {
   wiz: generic("service account client secret"),
   gitguardian: generic(API_KEY),
   okta: generic("API token"),
+  okta_access: generic("shared Okta API token"),
   firehydrant: generic(API_KEY),
   launchdarkly: generic(TOKEN),
   flagsmith: generic(TOKEN),

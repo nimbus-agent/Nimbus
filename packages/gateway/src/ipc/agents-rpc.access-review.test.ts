@@ -118,7 +118,7 @@ describe("what it is asked", () => {
 
   test("turned off, a mistake in the section and no configuration are each said", async () => {
     const said = (toml: string) => refusal(call({}, { configDir: configDir(toml) }).out);
-    expect(await said("")).toContain("set `aws = true` under [access_review]");
+    expect(await said("")).toContain("set `aws = true` or `okta = true` under [access_review]");
     expect(await said("[access_review]\naws = 5\n")).toMatch(/^-32602 .*aws/);
     const { out } = call({}, { configDir: undefined as never });
     expect(await refusal(out)).toContain("no configuration");
@@ -129,7 +129,7 @@ describe("what it is asked", () => {
     expect(await brief({ target: "nobody" })).toContain("has not been read whole yet");
     await x.sync();
     expect(await refusal(call({ target: "nobody" }).out)).toContain(
-      "called nobody is known in AWS account 123456789012",
+      "in AWS account 123456789012 is called nobody",
     );
   });
 });

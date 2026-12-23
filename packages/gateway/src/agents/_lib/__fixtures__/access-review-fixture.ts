@@ -19,6 +19,8 @@ export function buildAccessReviewFixture(): AccessReviewBrief {
     latencyMs: 0,
     gaps: [{ category: "missing_connector", detail: "GAP-DETAIL-SENTINEL" }],
     query: { target: null },
+    aws: true,
+    okta: null,
     syncProblem: "The read of AWS is paused.",
     account: "123456789012",
     unusedDays: 30,

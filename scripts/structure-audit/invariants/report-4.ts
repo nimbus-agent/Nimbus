@@ -17,6 +17,7 @@ import {
   checkBrokeredFetchLiteralConfinement,
   checkGeneratedManifestConfinement,
 } from "./migration-capture-toolgen.ts";
+import { checkOktaAccess } from "./okta-access.ts";
 import { checkPdfExtractRoleConfinement } from "./pdf-extract-role.ts";
 import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
@@ -228,6 +229,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D58 Okta's events stored, read or indexed outside their one table and its doors (rule ${e.rule}); I72 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkOktaAccess(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D59 the Okta access review keeps or reads sign-ins outside its own modules, or asks Okta for something else (rule ${e.rule}); I73 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

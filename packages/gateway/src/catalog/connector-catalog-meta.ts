@@ -214,6 +214,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   wiz: m("Wiz", "security", "A cloud security platform that finds risks across cloud accounts"),
   gitguardian: m("GitGuardian", "security", "A service that finds secrets leaked in source code"),
   okta: m("Okta", "security", "A service that signs people in to their work apps"),
+  okta_access: m(
+    "Okta access review",
+    "security",
+    "Who is assigned to which Okta application and the day of the last sign-in to it (read only)",
+  ),
   firehydrant: m("FireHydrant", "security", "A service for running and reviewing incidents"),
   launchdarkly: m("LaunchDarkly", "feature-flags", "A feature flag and rollout management service"),
   flagsmith: m(

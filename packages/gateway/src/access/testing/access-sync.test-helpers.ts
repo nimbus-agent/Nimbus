@@ -190,7 +190,7 @@ export function harness(account: Account, use: Record<string, Use> = {}): Harnes
     now: START,
     account,
     use,
-    config: { aws: true, unusedDays: 30, ignore: [], terraform: [] },
+    config: { aws: true, unusedDays: 30, ignore: [], okta: false, oktaIgnore: [], terraform: [] },
     answers: () => undefined,
     onCall: () => {},
     async sync() {

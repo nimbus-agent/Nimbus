@@ -8,6 +8,7 @@ import {
   reviewAccess,
   type UnusedEntry,
 } from "../../access/unused.ts";
+import { buildOktaAccessPart } from "./access-review-okta.ts";
 import type {
   AccessEntryRow,
   AccessPolicyRow,
@@ -172,12 +173,15 @@ export function buildAccessReviewBrief(
   );
   const shown = target === undefined ? reviews.filter((r) => r.findings.length > 0) : reviews;
   const account = state?.run.account ?? null;
+  const okta = ctx.okta === null ? null : buildOktaAccessPart(ctx.okta, rules, ctx.target, now);
   return {
     kind: "access_review",
     agentVersion: 1,
     generatedAt: now,
-    gaps: gapsOf(state, reviews),
+    gaps: [...gapsOf(state, reviews), ...(okta?.gaps ?? [])],
     query: { target: ctx.target === undefined ? null : hardenedPlain(ctx.target, KEY_MAX) },
+    aws: ctx.aws,
+    okta: okta?.part ?? null,
     syncProblem: ctx.syncProblem,
     account,
     unusedDays: rules.unusedDays,

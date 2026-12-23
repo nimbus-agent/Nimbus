@@ -3,17 +3,28 @@ import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { AccessState } from "../../access/types.ts";
 import type { AccessReview, AccessRules, PolicyReview } from "../../access/unused.ts";
+import type { OktaAccessState } from "../../okta-access/types.ts";
+import type { OktaAccessReview, OktaAccessRules, OktaAppReview } from "../../okta-access/unused.ts";
 import type { Cut } from "./supply-chain-types.ts";
 
 export type PolicyVerdict = PolicyReview["state"];
 
+export interface OktaAccessBuildInput {
+  readonly state: OktaAccessState | undefined;
+  readonly syncProblem: string | null;
+}
+
 export interface AccessReviewBuildContext {
+  /** Whether AWS is part of the answer. */
+  readonly aws: boolean;
+  /** Null when Okta is not part of it. */
+  readonly okta: OktaAccessBuildInput | null;
   /** What the last runs stored, or undefined before the first. */
   readonly state: AccessState | undefined;
-  readonly rules: AccessRules;
+  readonly rules: AccessRules & OktaAccessRules;
   /** The Terraform repository of the account, when the owner named one. */
   readonly terraformRepoOf: (account: string) => string | null;
-  /** One policy or principal; undefined for all of them. */
+  /** One policy, principal, application or person; undefined for all of them. */
   readonly target: string | undefined;
   /** Why the sync itself is not running, in words, or null. */
   readonly syncProblem: string | null;
@@ -43,6 +54,47 @@ export interface AccessPolicyRow {
   readonly unknown: number;
 }
 
+export interface OktaPersonRow {
+  readonly name: string;
+  readonly through: "direct" | "group" | "unknown";
+  /** Days since 1970 in UTC. */
+  readonly lastUsedOn: number | null;
+  /** For one that is unused so far: when it counts. */
+  readonly dueAt: number | null;
+}
+
+export interface OktaAppRow {
+  readonly label: string;
+  readonly state: OktaAppReview["state"];
+  readonly assigned: number;
+  readonly unused: Cut<OktaPersonRow>;
+  readonly early: Cut<OktaPersonRow>;
+  readonly firstDueAt: number | null;
+  readonly used: number;
+  readonly notJudged: number;
+}
+
+export interface OktaAccessPart {
+  readonly syncProblem: string | null;
+  readonly data: OktaAccessReview["data"];
+  /** Since when, and up to when, every sign-in was read. */
+  readonly coveredFrom: number | null;
+  readonly readTo: number | null;
+  /** With a target the applications it names; without one, those with an unused assignment, the most first. */
+  readonly apps: Cut<OktaAppRow>;
+  /** Applications with a sign-on mode that is not judged. */
+  readonly otherApps: number;
+  readonly ignoredNothing: Cut<string>;
+  readonly totals: {
+    readonly apps: number;
+    readonly withUnused: number;
+    readonly unused: number;
+    readonly early: number;
+    readonly firstDueAt: number | null;
+    readonly notJudged: number;
+  };
+}
+
 export interface AccessReviewBrief {
   kind: "access_review";
   agentVersion: 1;
@@ -50,6 +102,9 @@ export interface AccessReviewBrief {
   latencyMs: number;
   gaps: GapNote[];
   query: { target: string | null };
+  /** Whether AWS is part of the answer; when not, its fields below are empty. */
+  aws: boolean;
+  okta: OktaAccessPart | null;
   syncProblem: string | null;
   account: string | null;
   unusedDays: number;

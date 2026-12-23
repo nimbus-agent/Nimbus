@@ -63,6 +63,7 @@ import { createSchedulerDepsWatchRefresher } from "./deps-watch-boot.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
 import { iacAwsJitOptions, iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
+import { registerOktaAccessSyncable } from "./okta-access-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
 import { registerSupplyChainSyncable } from "./supply-chain-boot.ts";
@@ -436,6 +437,9 @@ export async function createSchedulerWithMesh(
   const awsAccess = syncEnabled
     ? registerAccessSyncable({ ...reviewed, notifications })
     : undefined;
+  const oktaAccess = syncEnabled
+    ? registerOktaAccessSyncable({ ...reviewed, notifications })
+    : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how
   // far `syncScheduler.start()` may sit from the guard that wraps it.
   const briefingSnapshotIntervalMinutes = (): number =>
@@ -476,6 +480,6 @@ export async function createSchedulerWithMesh(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
-    syncShutdowns: { trivy: trivyShutdownOf(trivyRunner), supplyChain, awsAccess },
+    syncShutdowns: { trivy: trivyShutdownOf(trivyRunner), supplyChain, awsAccess, oktaAccess },
   };
 }

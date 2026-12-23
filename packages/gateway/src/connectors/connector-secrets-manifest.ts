@@ -88,6 +88,8 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   wiz: ["wiz.client_id", "wiz.client_secret", "wiz.api_url", "wiz.auth_url"],
   gitguardian: ["gitguardian.api_key", "gitguardian.api_url"],
   okta: ["okta.org_url", "okta.token"],
+  // Phase 12: the access review reads the shared `okta.*` token through its grant.
+  okta_access: [],
   firehydrant: ["firehydrant.token"],
   launchdarkly: ["launchdarkly.token", "launchdarkly.base_url", "launchdarkly.project_key"],
   flagsmith: ["flagsmith.token", "flagsmith.api_base"],

@@ -58,6 +58,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   wiz: "uses OAuth client_credentials",
   gitguardian: "uses an API key",
   okta: "uses an API token",
+  okta_access: "uses the same API token as okta",
   firehydrant: "uses an API key",
   launchdarkly: "uses an API token",
   flagsmith: "uses an admin API token",

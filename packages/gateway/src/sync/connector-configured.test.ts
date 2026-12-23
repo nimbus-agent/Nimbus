@@ -224,6 +224,15 @@ describe("isConnectorConfigured", () => {
     });
   });
 
+  test("okta_access needs the address and the token of the Okta connector", async () => {
+    const both = { "okta.org_url": "https://acme.okta.com", "okta.token": "t" };
+    expect(await isConnectorConfigured(fakeVault(both), "okta_access")).toBe(true);
+    expect(
+      await isConnectorConfigured(fakeVault({ ...both, "okta.token": " " }), "okta_access"),
+    ).toBe(false);
+    expect(await isConnectorConfigured(fakeVault({}), "okta_access")).toBe(false);
+  });
+
   describe("athena/cloudwatch/sagemaker — the shared aws.* usable-credential formula", () => {
     for (const serviceId of [
       "athena",
@@ -320,6 +329,7 @@ describe("isConnectorConfigured", () => {
         "jenkins_billing",
         "aws_billing",
         "aws_access",
+        "okta_access",
         "azure_billing",
         "gcp_billing",
         "bigquery_jobs",

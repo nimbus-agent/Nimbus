@@ -10,6 +10,7 @@ import type {
 import type { Cut } from "../supply-chain-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { oktaReservedBlocks, oktaSummary } from "./access-review-okta.ts";
 
 export const ACCESS_UNUSED_HEADING = "## Unused permissions";
 export const ACCESS_NOT_JUDGED_HEADING = "## Not judged";
@@ -131,14 +132,18 @@ function boundsBlock(brief: AccessReviewBrief): string | null {
 export function accessReviewReservedBlocks(
   brief: AccessReviewBrief,
 ): readonly { heading: string; markdown: string }[] {
-  return [
+  const aws = [
     { heading: ACCESS_UNUSED_HEADING, markdown: unusedBlock(brief) },
     { heading: ACCESS_NOT_JUDGED_HEADING, markdown: notJudgedBlock(brief) },
     { heading: ACCESS_BOUNDS_HEADING, markdown: boundsBlock(brief) },
+  ];
+  return [
+    ...(brief.aws ? aws : []),
+    ...oktaReservedBlocks(brief.okta, brief.query.target !== null),
   ].flatMap(({ heading, markdown }) => (markdown === null ? [] : [{ heading, markdown }]));
 }
 
-function summaryBlock(brief: AccessReviewBrief): string {
+function awsSummary(brief: AccessReviewBrief): string {
   const { totals, unusedDays } = brief;
   const days = `${String(unusedDays)} days`;
   const said = [
@@ -150,14 +155,29 @@ function summaryBlock(brief: AccessReviewBrief): string {
       : `${permissions(totals.early)} unused so far; the first can count from ${isoDay(totals.firstDueAt)}.`,
     totals.unknown === 0 ? null : `${permissions(totals.unknown)} cannot be told.`,
   ].filter((l) => l !== null);
-  return `## Summary\n\n${brief.inventory === "fresh" ? said.join(" ") : "Nothing can be said now."}`;
+  return brief.inventory === "fresh" ? said.join(" ") : "Nothing can be said now.";
+}
+
+function summaryBlock(brief: AccessReviewBrief): string {
+  return [
+    "## Summary",
+    ...(brief.aws ? [awsSummary(brief)] : []),
+    ...(brief.okta === null ? [] : [oktaSummary(brief.okta, brief.unusedDays)]),
+  ].join("\n\n");
+}
+
+function titleOf({ aws, account, okta, query }: AccessReviewBrief): string {
+  const parts = [
+    aws ? `AWS account${account === null ? "" : ` ${account}`}` : null,
+    okta === null ? null : "Okta",
+    query.target,
+  ];
+  return `# Unused access · ${parts.filter((p) => p !== null).join(" · ")}`;
 }
 
 export function renderAccessReview(brief: AccessReviewBrief, opts?: RenderOpts): string {
-  const { target } = brief.query;
-  const account = brief.account === null ? "" : ` ${brief.account}`;
   return [
-    `# Unused access · AWS account${account}${target === null ? "" : ` · ${target}`}`,
+    titleOf(brief),
     ...accessReviewDisclosures(brief).map((d) => d.line),
     summaryBlock(brief),
     ...accessReviewReservedBlocks(brief).map((b) => reserved(b.markdown, opts)),

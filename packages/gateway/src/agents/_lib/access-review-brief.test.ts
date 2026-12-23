@@ -28,6 +28,8 @@ function start(account: Account, use: Record<string, Use> = {}): Harness {
 
 function briefOf(x: Harness, target?: string, syncProblem: string | null = null) {
   const brief = runAccessReview({
+    aws: true,
+    okta: null,
     state: readAccessState(x.db),
     rules: x.config,
     terraformRepoOf: (account) => (account === "123456789012" ? "acme/infra" : null),
