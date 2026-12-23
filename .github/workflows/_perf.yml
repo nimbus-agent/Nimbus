@@ -6,8 +6,13 @@ name: Performance Benchmarks
 #     Windows baselines (`perf-gha-macos-<sha>`, `perf-gha-windows-<sha>`); `bench-ci.ts`
 #     therefore reads those two runners' baselines from `schedule` runs alone
 #     (`baselineEventFor`).
-#   - pull_request: all three OSes, only when labels include `perf` (auto-applied by labeler.yml
+#   - pull_request: Ubuntu and Windows, only when labels include `perf` (auto-applied by labeler.yml
 #     on changes under packages/gateway/src/{engine,db,embedding,connectors,llm,voice,perf}/**).
+#
+# Why a PR has no macOS bench (2026-12-23): it held one of the five macOS slots below for about 35
+# min on most gateway PRs, while the required macOS legs waited 16 min or more in one case in ten.
+# `nightly-macos-gate` applies the PR rule to the nightly macOS run instead and opens an issue, so a
+# macOS-only slowdown is reported after it merged, not before.
 #
 # Why push is Ubuntu-only (2026-12-11): a push used to bench all three OSes, about 30 min on
 # macos-15 and 23 min on windows-2025 per merge. The org can run only FIVE macOS jobs at once,
@@ -74,6 +79,8 @@ jobs:
               if [ "$HAS_PERF_LABEL" = "true" ]; then
                 run=true
               fi
+              # macOS is judged nightly: see the header.
+              oses='["ubuntu-24.04","windows-2025"]'
               ;;
           esac
           echo "run=${run}" >> "$GITHUB_OUTPUT"
@@ -340,3 +347,48 @@ jobs:
           bun packages/gateway/src/perf/bench-ci.ts \
             --current "${RUNNER_TEMP}/run-history.jsonl" \
             --runner "${{ steps.runner-id.outputs.id }}"
+
+  # A PR does not bench macOS, so the nightly run is judged here, by the PR's own rule. A slowdown
+  # opens an issue and leaves the run green; what cannot be read or reported fails it.
+  nightly-macos-gate:
+    name: Judge the nightly macOS bench
+    needs: [detect-trigger, benchmark]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.detect-trigger.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # checkout
+      actions: read # gh run list + gh run download (the earlier nights)
+      issues: write # gh label create + gh issue list/create
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+
+      - name: Download this run's macOS result
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: perf-gha-macos-${{ github.sha }}
+          path: ${{ runner.temp }}/nightly
+
+      - name: Compare with the earlier nights
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # `gh issue create --label` fails on a missing label; --force makes this idempotent.
+          gh label create perf-drift \
+            --color B60205 \
+            --description "Sustained performance drift detected on a trend surface" \
+            --force
+          bun scripts/perf/nightly-gate.ts "${RUNNER_TEMP}/nightly/run-history.jsonl"
