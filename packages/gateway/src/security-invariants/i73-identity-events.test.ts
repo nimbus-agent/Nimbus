@@ -5,6 +5,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { checkIdentityEvents } from "../../../../scripts/structure-audit/invariants/identity-events.ts";
 import { read } from "../../test/helpers/security-invariants.ts";
 import { LOCAL_ONLY_SYNTHESIS_METHODS } from "../agents/_lib/agent-synthesis-runner.ts";
@@ -55,6 +56,11 @@ function holders(): string[] {
 
 test("I73: the brief that reads the events is served to the owner's own surfaces alone", async () => {
   expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.securityIncident")).toBe(true);
+  const handler = await Bun.file(
+    join(import.meta.dir, "../ipc/agents-rpc/handlers-security-incident.ts"),
+  ).text();
+  expect(handler).toContain("emitSecurityIncidentBrief(");
+  expect(handler).not.toContain("runner");
   expect(resolveExternalAgentMethod("securityIncident")).toBeNull();
   expect(() =>
     checkLanMethodAllowed("agents.securityIncident", { peerId: "p", writeAllowed: true }),

@@ -1,5 +1,5 @@
-// `nimbus incident security <id>`. `## Summary` is the only section a model may reword, and it names no account and no
-// address; the rest is reserved (I31).
+// `nimbus incident security <id>`. No model rewords it (I73 (f)). `## Summary` names no account and no address; the
+// other sections are reserved (I31).
 
 import {
   INCIDENT_SOURCE_LABELS,

@@ -112,6 +112,16 @@ test.each<[unknown, string]>([
   expect(said).toContain(message);
 });
 
+test("no model is given it, even when one is there", async () => {
+  let prompted = 0;
+  const run = async () => {
+    prompted += 1;
+    return { ok: true as const, markdown: "# reworded", model: "local", remote: false };
+  };
+  expect(await brief({ runner: { run } })).toContain("## Summary");
+  expect(prompted).toBe(0);
+});
+
 describe("what the owner's own files add", () => {
   const toml = (text: string) => writeFileSync(join(dir, "nimbus.toml"), text, "utf8");
 
