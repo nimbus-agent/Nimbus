@@ -39,9 +39,34 @@ function limitOf(raw: string): number {
   return n;
 }
 
+type Params = PostureArgs["params"];
+
+function setValue(params: Params, flag: "--severity" | "--limit", value: string | undefined): void {
+  if (value === undefined || value.startsWith("--")) {
+    throw new Error(`${flag} needs a value\n${POSTURE_USAGE}`);
+  }
+  if (flag === "--limit") {
+    params.limit = limitOf(value);
+    return;
+  }
+  if (!SEVERITIES.includes(value)) {
+    throw new Error(`--severity must be one of ${SEVERITIES.join(", ")} (got ${value})`);
+  }
+  params.minSeverity = value;
+}
+
+function setTarget(params: Params, arg: string): void {
+  if (arg === "--help" || arg === "-h") throw new Error(POSTURE_USAGE);
+  if (arg.startsWith("-")) throw new Error(`Unknown flag: ${arg}\n${POSTURE_USAGE}`);
+  if (params.target !== undefined) {
+    throw new Error(`Unexpected argument: ${arg}\n${POSTURE_USAGE}`);
+  }
+  params.target = arg;
+}
+
 /** Strict: an unknown flag or a second positional is refused with the usage text. */
 export function parsePostureArgs(args: readonly string[]): PostureArgs {
-  const params: PostureArgs["params"] = {};
+  const params: Params = {};
   let json = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
@@ -49,20 +74,9 @@ export function parsePostureArgs(args: readonly string[]): PostureArgs {
       json = true;
     } else if (a === "--severity" || a === "--limit") {
       i += 1;
-      const v = args[i];
-      if (v === undefined || v.startsWith("--")) {
-        throw new Error(`${a} needs a value\n${POSTURE_USAGE}`);
-      }
-      if (a === "--limit") params.limit = limitOf(v);
-      else if (SEVERITIES.includes(v)) params.minSeverity = v;
-      else throw new Error(`--severity must be one of ${SEVERITIES.join(", ")} (got ${v})`);
-    } else if (a.startsWith("-")) {
-      const help = a === "--help" || a === "-h";
-      throw new Error(help ? POSTURE_USAGE : `Unknown flag: ${a}\n${POSTURE_USAGE}`);
-    } else if (params.target === undefined) {
-      params.target = a;
+      setValue(params, a, args[i]);
     } else {
-      throw new Error(`Unexpected argument: ${a}\n${POSTURE_USAGE}`);
+      setTarget(params, a);
     }
   }
   return { json, params };

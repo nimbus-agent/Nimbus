@@ -129,14 +129,34 @@ export function writeDecoyLines(path: string, values: readonly DecoyValue[]): vo
     throw new HoneytokenFileError(`${path} is not a plain text file (it may be UTF-16)`);
   }
   const taken = values.find((v) =>
-    new RegExp(`^\\s*(?:export\\s+)?${v.name}\\s*=`, "m").test(text),
+    new RegExp(String.raw`^\s*(?:export\s+)?${v.name}\s*=`, "m").test(text),
   );
   if (taken !== undefined) throw new HoneytokenFileError(`${path} already sets ${taken.name}`);
-  const fd = openSame(path, seen, constants.O_WRONLY | constants.O_APPEND);
+  const fd = openSame(path, seen, constants.O_WRONLY);
   try {
-    writeSync(fd, text === "" || text.endsWith("\n") ? lines : `\n${lines}`);
+    if (fstatSync(fd).size !== text.length) {
+      throw new HoneytokenFileError(`${path} changed while it was being read`);
+    }
+    try {
+      const added = text === "" || text.endsWith("\n") ? lines : `\n${lines}`;
+      writeAll(fd, Buffer.from(added, "latin1"), text.length);
+    } catch (e) {
+      // Not half a decoy: the caller forgets the ones it could not plant.
+      ftruncateSync(fd, text.length);
+      throw e;
+    }
   } finally {
     closeSync(fd);
+  }
+}
+
+/** One `writeSync` may write less than it was given, for example on a disk that is almost full. */
+function writeAll(fd: number, bytes: Uint8Array, at: number): void {
+  let done = 0;
+  while (done < bytes.length) {
+    const wrote = writeSync(fd, bytes, done, bytes.length - done, at + done);
+    if (wrote === 0) throw new Error("nothing more could be written");
+    done += wrote;
   }
 }
 
@@ -146,13 +166,25 @@ export interface RemovedLines {
   readonly kept: readonly string[];
 }
 
+/** The name and the value a line sets, `export` and quotes left out. */
+function assignmentOf(line: string): { name: string; value: string } | undefined {
+  const [, name, raw = ""] = /^\s*(?:export\s+)?(\w+)\s*=(.*)/.exec(line) ?? [];
+  if (name === undefined) return undefined;
+  const value = raw.trim();
+  const quoted = value.length > 1 && /^["']/.test(value) && value.at(-1) === value[0];
+  return { name, value: quoted ? value.slice(1, -1) : value };
+}
+
 /**
- * Deletes the lines `NAME=value` for which `isDecoy(value)`. The file is rewritten in place, so its permissions stay.
+ * Deletes the lines that set one of `names` to a value for which `isDecoy(value)`. The file is rewritten in place, so
+ * its permissions stay. Until that is done the new content is also in a file in `copyDir`, which an error names: not
+ * beside the original, where git might not ignore it.
  */
 export function removeDecoyLines(
   path: string,
   names: readonly string[],
   isDecoy: (value: string) => boolean,
+  copyDir: string,
 ): RemovedLines {
   const seen = statOf(path);
   if (seen === undefined) return { removed: 0, kept: [] };
@@ -160,35 +192,46 @@ export function removeDecoyLines(
   let removed = 0;
   const lines = readSame(path, seen).split(/(?<=\n)/);
   const rest = lines.filter((line) => {
-    const m = /^(\w+)=(.*?)\r?\n?$/.exec(line);
-    const name = m?.[1] ?? "";
-    if (!names.includes(name)) return true;
-    if (isDecoy(m?.[2] ?? "")) {
+    const set = assignmentOf(line);
+    if (set === undefined || !names.includes(set.name)) return true;
+    if (isDecoy(set.value)) {
       removed += 1;
       return false;
     }
-    kept.push(name);
+    kept.push(set.name);
     return true;
   });
-  if (removed > 0) rewriteInPlace(path, seen, rest.join(""));
+  if (removed > 0) rewriteInPlace(path, seen, Buffer.from(rest.join(""), "latin1"), copyDir);
   return { removed, kept };
 }
 
-/** Until the rewrite is done the new content is also in a file beside it, which an error names. */
-function rewriteInPlace(path: string, seen: Stats, text: string): void {
-  const bytes = Buffer.from(text, "latin1");
-  const copy = `${path}.nimbus-${crypto.randomUUID()}`;
+function writeCopy(copyDir: string, bytes: Uint8Array): string {
+  const copy = join(copyDir, `honeytoken-remove-${crypto.randomUUID()}`);
   ownerOnlyFiles(process.platform).create(copy, "");
-  const fd = openSame(path, seen, constants.O_WRONLY);
   try {
     writeFileSync(copy, bytes);
-    writeSync(fd, bytes, 0, bytes.length, 0);
-    ftruncateSync(fd, bytes.length);
-    fsyncSync(fd);
-  } catch {
-    throw new HoneytokenFileError(`${path} could not be rewritten; its new content is in ${copy}`);
+  } catch (e) {
+    rmSync(copy, { force: true });
+    throw e;
+  }
+  return copy;
+}
+
+function rewriteInPlace(path: string, seen: Stats, bytes: Uint8Array, copyDir: string): void {
+  const fd = openSame(path, seen, constants.O_WRONLY);
+  try {
+    const copy = writeCopy(copyDir, bytes);
+    try {
+      writeAll(fd, bytes, 0);
+      ftruncateSync(fd, bytes.length);
+      fsyncSync(fd);
+    } catch {
+      throw new HoneytokenFileError(
+        `${path} could not be rewritten; its new content is in ${copy}`,
+      );
+    }
+    rmSync(copy, { force: true });
   } finally {
     closeSync(fd);
   }
-  rmSync(copy, { force: true });
 }

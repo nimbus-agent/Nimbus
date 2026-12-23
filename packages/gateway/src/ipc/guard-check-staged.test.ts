@@ -67,7 +67,7 @@ describe("a planted decoy (I69)", () => {
     expect(
       await callCommit("guard.consumeAllow", { repoGitDir: REPO, checkId: first.checkId }, d),
     ).toEqual({ allowed: false, blocked: "honeytoken" });
-    expect(callCommit("guard.allowCommit", { repoGitDir: REPO }, d)).rejects.toThrow();
+    await expect(callCommit("guard.allowCommit", { repoGitDir: REPO }, d)).rejects.toThrow();
     expect(decoy.sightings()).toMatchObject([{ place: "commit" }]);
   });
 });

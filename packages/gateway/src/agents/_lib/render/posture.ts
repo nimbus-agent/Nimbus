@@ -54,7 +54,7 @@ function topBlock(b: PostureBrief): string {
     b.total > b.top.length
       ? [`_Showing the top ${String(b.top.length)} of ${String(b.total)}._`, ""]
       : [];
-  return [POSTURE_TOP_HEADING, "", ...cut, ...b.top.flatMap(riskLines)].join("\n");
+  return [POSTURE_TOP_HEADING, "", ...cut, ...b.top.flatMap((l, i) => riskLines(l, i))].join("\n");
 }
 
 function laneBlock(b: PostureBrief, heading: string, lane: PostureLane, note?: string): string {
@@ -79,7 +79,8 @@ function laneBlock(b: PostureBrief, heading: string, lane: PostureLane, note?: s
 function coverageBlock(b: PostureBrief): string {
   const sources = b.coverage.sources.map((s) => {
     const when = s.lastSyncMs === null ? "never synced" : `last synced ${isoDay(s.lastSyncMs)}`;
-    return `- ${POSTURE_SOURCE_LABELS[s.source]}: ${s.state === "ok" ? "" : `${s.state.replaceAll("_", " ")}, `}${when}`;
+    const facts = s.state === "ok" ? [when] : [s.state.replaceAll("_", " "), when];
+    return `- ${POSTURE_SOURCE_LABELS[s.source]}: ${facts.join(", ")}`;
   });
   return [
     POSTURE_COVERAGE_HEADING,
