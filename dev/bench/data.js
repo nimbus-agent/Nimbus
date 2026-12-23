@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798056221282,
+  "lastUpdate": 1798056709547,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "112912968+SaxonWolcott@users.noreply.github.com",
-            "name": "Saxon Wolcott",
-            "username": "SaxonWolcott"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ebaa3a2f1314c37bc4b0789b1d4ae4a90af29008",
-          "message": "test(gateway): prove stop() swallows a failing latency flush (#1938)\n\n## Summary\n\nAdds the missing test for the third error-isolation arm in\n`startLatencyFlushScheduler`: the flush inside `stop()`. The new test\npushes a sample, makes inserts fail with the file's existing\n`breakInserts()` trigger, and checks that `stop()` doesn't throw, writes\nnothing, and still removes its SIGTERM and SIGINT listeners. It goes in\n`latency-ring-buffer.coverage.test.ts`, next to the tick and signal\ntests, and the file's header comment now names the third trigger. No\nsource file changes.\n\nScope note: when I measured the baseline on main (`7350b29e`), #1603 had\nalready covered the tick and signal arms, so this PR covers only the\n`stop()` arm, the one acceptance item still open. I posted the\nmeasurements on the issue before building.\n\n## Related Issue\n\nFixes #976\n\n## Linked Discussion\n\nN/A: no discussion; the scope note is on the issue thread.\n\n## Type of Change\n\n- [ ] Bug fix (non-breaking change that fixes an issue)\n- [ ] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [x] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`): I ran the db suites\n(`packages/gateway/src/db` and `packages/gateway/test/unit/db`, 394\npass, 0 fail) and `bun run preflight:fast`, not the whole suite; CI runs\nthe rest\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic): N/A, test-only change\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable: N/A, not touched\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached: N/A, not touched\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded: no source files changed. With\nthe issue's Istanbul command, `db/latency-ring-buffer.ts` is at 91/91\nlines and 22/24 branches both before and after (the issue's 94.2% /\n82.4% baseline predates #1603). Istanbul doesn't count try/catch as a\nbranch, so the numbers don't move; the flush line in `stop()` goes from\n8 hits to 9. Measured on Windows, so CI's Linux run is the authoritative\nnumber.\n\n## Testing\n\nRed-prove of the `stop()` arm, running `bun test\nsrc/db/latency-ring-buffer` from `packages/gateway` with the\n`try`/`catch` around the flush in `stop()` deleted:\n\n- Before (main): 37 pass, 0 fail. No test notices.\n- After (this branch): 37 pass, 1 fail. `(fail) the flush inside stop()\n> a flush that throws inside stop() is swallowed, and its listeners are\nstill removed`, with `expect(received).not.toThrow()`.\n- With the catch restored: 38 pass, 0 fail.\n\nChecks on the branch (Windows 11 ARM64, Bun 1.4.4): `bun run typecheck`\nexit 0, `bun run lint` exit 0, `bun test packages/gateway/src/db\npackages/gateway/test/unit/db` 394 pass / 3 skip / 0 fail, `bun run\npreflight:fast` \"preflight PASSED\".\n\n## Screenshots / Output\n\nN/A: the test output is quoted under Testing.\n\n## Notes for Reviewers\n\n- The scheduler in the new test is a local variable, not the file-level\n`scheduler`, so the file's `afterEach` doesn't stop it a second time.\n- The listener counts are read right before `startLatencyFlushScheduler`\nand right after `stop()`, the same way the older `stop()` test in\n`latency-ring-buffer.test.ts` does it.\n- AI use: I used Claude Code to read the scheduler and the #1603 tests,\ndraft the test and run the checks. I reviewed the test and ran the\nred-prove and every check above myself.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\nCo-authored-by: Asaf <asafgolombek@gmail.com>",
-          "timestamp": "2026-11-10T04:43:15Z",
-          "tree_id": "a05817fa63af1efe057deaac5747494fa46eed97",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ebaa3a2f1314c37bc4b0789b1d4ae4a90af29008"
-        },
-        "date": 1794286426132,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 282.8675744000007,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.18005970000195,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.71321370000368,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "014b2c28d02ab2eb9c2bc55994ba6836f0d5c959",
+          "message": "chore(nix): nimbus 12.19.0 (#2583)\n\nThe Nix flake now fetches v12.19.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T19:57:30Z",
+          "tree_id": "1f99706c419b40e19c40734d1f848896072cc895",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/014b2c28d02ab2eb9c2bc55994ba6836f0d5c959"
+        },
+        "date": 1798056702972,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 217.0242248500006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 218.3128949500031,
             "unit": "ms"
           }
         ]
