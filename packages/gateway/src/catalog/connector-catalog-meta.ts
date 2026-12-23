@@ -114,6 +114,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "AWS cost lines from a FOCUS Data Export you create in S3, per billing account and service",
   ),
+  aws_access: m(
+    "AWS access review",
+    "cloud",
+    "What AWS IAM grants in your account and when each permission was last used (read only)",
+  ),
   azure_billing: m(
     "Azure cost",
     "cloud",

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusItem } from "@nimbus-dev/sdk";
-
+import { eraseAccessReviewForService } from "../access/store.ts";
 import { dbRun } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
@@ -406,6 +406,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     deleteCostLinesBySource(db, service);
     deleteRepoFilesForProvider(db, service);
     eraseSupplyChainForService(db, service);
+    eraseAccessReviewForService(db, service);
   })();
 }
 

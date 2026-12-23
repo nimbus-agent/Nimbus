@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { DEPS_RISK_ALERT } from "../agents/_lib/deps-score.ts";
-import { SECTION_LOADERS } from "./config-explain.ts";
 import {
   DEFAULT_NIMBUS_DEPS_TOML,
   loadNimbusDepsFromConfigDir,
   parseNimbusDepsToml,
 } from "./deps-toml.ts";
 import { initLayeredConfig, resetLayeredConfigsForTests } from "./layered-config.ts";
+import { SECTION_LOADERS } from "./section-loaders.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
-import { spawnCapture } from "../../platform/spawn-capture.ts";
+import { type SpawnCaptureOptions, spawnCapture } from "../../platform/spawn-capture.ts";
 import {
   syncPassCursorParseEmpty,
   syncPassCursorSuccess,
@@ -117,6 +117,7 @@ export async function awsCliJson(
   ctx: SyncContext,
   args: string[],
   timeoutMs?: number,
+  limits: Pick<SpawnCaptureOptions, "maxStdoutBytes" | "signal"> = {},
 ): Promise<{ ok: boolean; text: string; stderr?: string }> {
   const extra = await awsCredentialsExtra(ctx);
   if (extra === null) {
@@ -129,6 +130,7 @@ export async function awsCliJson(
   const r = await spawnCapture(["aws", ...args, "--output", "json"], {
     env: extensionProcessEnv({ ...cliEnvFor("aws", process.env), ...extra }),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...limits,
   });
   // `stderr` only when the CLI wrote one, so callers comparing a plain result are unaffected.
   return r.stderr === ""

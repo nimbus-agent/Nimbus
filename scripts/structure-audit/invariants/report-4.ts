@@ -3,6 +3,7 @@
 
 import { CO_OWNED_ENTITY_TYPES } from "../../../packages/gateway/src/graph/relationship-graph.ts";
 import type { FileEntry, Mode } from "./_shared.ts";
+import { checkAccessReview } from "./access-review.ts";
 import { checkClipFetchAppenderConfinement } from "./clip-fetch-egress.ts";
 import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkDepsReadConfinement } from "./deps-read.ts";
@@ -208,6 +209,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D56 the supply-chain evidence reached, stored or read outside its one module (rule ${e.rule}); I70 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkAccessReview(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D57 the access review runs another AWS command, or its rows are written or read outside their one module (rule ${e.rule}); I71 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

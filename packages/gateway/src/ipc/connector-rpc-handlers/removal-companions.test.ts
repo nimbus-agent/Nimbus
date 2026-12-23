@@ -19,7 +19,7 @@ const COMPANIONS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["gitlab", ["gitlab_billing"]],
   ["bitbucket", ["bitbucket_billing"]],
   ["jenkins", ["jenkins_billing"]],
-  ["aws", ["aws_billing"]],
+  ["aws", ["aws_billing", "aws_access"]],
   ["azure", ["azure_billing"]],
   ["gcp", ["gcp_billing", "bigquery_jobs"]],
   ["snowflake", ["snowflake_usage"]],

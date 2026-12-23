@@ -4,7 +4,6 @@
 // check recorded (a refused section, an emptied list) is lifted at boot, so the first run checks again.
 import type { Database } from "bun:sqlite";
 import { loadSupplyChainConfig } from "../../config/supply-chain-toml.ts";
-import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import { recordSyncEgress } from "../../egress/sync-egress.ts";
 import { canVerifySignatures } from "../../sigstore/self-test.ts";
 import { eraseSupplyChainForService, supplyChainStore } from "../../supplychain/store.ts";
@@ -15,15 +14,8 @@ import {
 } from "../../supplychain/sync.ts";
 import { SUPPLY_CHAIN_SERVICE_ID } from "../../supplychain/types.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
-import { loadSchedulerState, setPaused } from "../../sync/scheduler-store.ts";
 import type { PlatformPaths } from "../paths.ts";
-
-function liftOwnPause(db: Database): void {
-  if (loadSchedulerState(db, SUPPLY_CHAIN_SERVICE_ID)?.paused !== 1) return;
-  if (!isSupplyChainRefusal(getConnectorHealth(db, SUPPLY_CHAIN_SERVICE_ID).lastError)) return;
-  setPaused(db, SUPPLY_CHAIN_SERVICE_ID, false);
-  transitionHealth(db, SUPPLY_CHAIN_SERVICE_ID, { type: "resumed" });
-}
+import { liftOwnPause } from "./own-pause.ts";
 
 /** Returns what gateway shutdown stops, or undefined when nothing was registered. */
 export function registerSupplyChainSyncable(args: {
@@ -51,6 +43,6 @@ export function registerSupplyChainSyncable(args: {
     canVerifySignatures,
   });
   args.syncScheduler.register(syncable);
-  liftOwnPause(db);
+  liftOwnPause(db, SUPPLY_CHAIN_SERVICE_ID, isSupplyChainRefusal);
   return syncable;
 }

@@ -225,7 +225,13 @@ describe("isConnectorConfigured", () => {
   });
 
   describe("athena/cloudwatch/sagemaker — the shared aws.* usable-credential formula", () => {
-    for (const serviceId of ["athena", "cloudwatch", "sagemaker", "aws_billing"] as const) {
+    for (const serviceId of [
+      "athena",
+      "cloudwatch",
+      "sagemaker",
+      "aws_billing",
+      "aws_access",
+    ] as const) {
       test(`${serviceId} is NOT configured against an empty vault`, async () => {
         expect(await isConnectorConfigured(fakeVault({}), serviceId)).toBe(false);
       });
@@ -313,6 +319,7 @@ describe("isConnectorConfigured", () => {
         "bitbucket_billing",
         "jenkins_billing",
         "aws_billing",
+        "aws_access",
         "azure_billing",
         "gcp_billing",
         "bigquery_jobs",
