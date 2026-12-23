@@ -37,6 +37,7 @@ import {
 } from "./agents-rpc/handlers-federated.ts";
 import { handlePosture } from "./agents-rpc/handlers-posture.ts";
 import { handleSecurity } from "./agents-rpc/handlers-security.ts";
+import { handleSecurityIncident } from "./agents-rpc/handlers-security-incident.ts";
 import { handleSupplyChain } from "./agents-rpc/handlers-supply-chain.ts";
 
 // The error class and the context type live in `agents-rpc/_shared.ts` (the validator and handler
@@ -66,6 +67,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.supplyChain": handleSupplyChain,
   "agents.accessReview": handleAccessReview,
   "agents.posture": handlePosture,
+  "agents.securityIncident": handleSecurityIncident,
   "agents.depsUpdate": handleDepsUpdate,
   "agents.ghost": handleGhost,
   "agents.conflicts": handleConflicts,
@@ -171,6 +173,8 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
   // Phase 12 Wave 2: the same, for cloud accounts, clusters and the code that builds them.
   "agents.posture",
+  // Phase 12 Wave 3 (I72): the sign-ins of colleagues. Local socket only.
+  "agents.securityIncident",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages. Local socket only.
   "agents.supplyChain",
   "agents.accessReview",
@@ -229,6 +233,7 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   "agents.supplyChain": "deferred",
   "agents.accessReview": "deferred",
   "agents.posture": "deferred",
+  "agents.securityIncident": "deferred",
   // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
   // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.
   "agents.depsUpdate": "excluded_side_effects",

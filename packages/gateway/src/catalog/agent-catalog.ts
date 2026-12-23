@@ -180,6 +180,17 @@ export const AGENT_CATALOG = Object.freeze({
     roles: ["engineer", "manager"],
     params: [opt("target", "string", "Policy, user, role or group")],
   }),
+  "agents.securityIncident": entry({
+    displayName: "Security incident",
+    description:
+      "One security incident: indicators, related sign-ins, affected services and recent risky deploys.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [
+      req("id", "string", "Incident, alert or Okta event id"),
+      opt("sinceMs", "number", "How long before its start to look, in ms"),
+    ],
+  }),
   "agents.posture": entry({
     displayName: "Posture",
     description:

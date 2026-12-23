@@ -10,7 +10,8 @@ export const POSTURE_SOURCE_LABELS: Readonly<Record<PostureSource, string>> = {
   trivy: "Trivy",
 };
 
-const STATE_TEXT: Readonly<Record<Exclude<PostureSourceState, "ok">, string>> = {
+/** Why a source could not be read, after its name. */
+export const SOURCE_STATE_TEXT: Readonly<Record<Exclude<PostureSourceState, "ok">, string>> = {
   off: "is switched off",
   not_connected: "is not connected",
   paused: "is paused",
@@ -25,7 +26,7 @@ function sourceLine(s: PostureBrief["coverage"]["sources"][number]): string | nu
     s.lastSyncMs === null
       ? "its findings are absent"
       : `its findings are from ${new Date(s.lastSyncMs).toISOString().slice(0, 10)} or older, or absent`;
-  return `${POSTURE_SOURCE_LABELS[s.source]} ${STATE_TEXT[s.state]}: ${what}.`;
+  return `${POSTURE_SOURCE_LABELS[s.source]} ${SOURCE_STATE_TEXT[s.state]}: ${what}.`;
 }
 
 function wizWalkLine(walk: PostureBrief["coverage"]["wizOpenWalk"]): string | null {

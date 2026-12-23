@@ -139,6 +139,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   "agents.security",
   // Phase 12 Wave 2: the same, for cloud accounts and clusters.
   "agents.posture",
+  // Phase 12 Wave 3 (I72): the sign-ins of colleagues.
+  "agents.securityIncident",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages.
   "agents.supplyChain",
   "agents.accessReview",

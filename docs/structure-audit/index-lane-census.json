@@ -6,15 +6,15 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 723,
-    "writes": 156,
+    "reads": 734,
+    "writes": 157,
     "unmatchedItemReads": 99,
     "totalAbsence": 44,
     "partialCoverage": 55,
-    "ambiguousReadCount": 10,
+    "ambiguousReadCount": 19,
     "parameterizedReads": 38,
     "nonItemReads": 12,
-    "unscopedReads": 10,
+    "unscopedReads": 19,
     "annotationErrors": 0
   },
   "reads": [
@@ -1269,7 +1269,7 @@
       "kind": "metadata-key",
       "value": "bodyFetch",
       "file": "packages/gateway/src/index/item-store.ts",
-      "line": 436
+      "line": 447
     },
     {
       "table": "graph_relation",
@@ -4051,6 +4051,83 @@
       "line": 49
     },
     {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "closed_at",
+      "file": "packages/gateway/src/agents/_lib/security-incident-queries.ts",
+      "line": 144
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resolved_at",
+      "file": "packages/gateway/src/agents/_lib/security-incident-queries.ts",
+      "line": 145
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "response_incident",
+      "file": "packages/gateway/src/agents/_lib/security-incident-ref.ts",
+      "line": 154
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/agents/_lib/security-incident-ref.ts",
+      "line": 155
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "type",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 144
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resource_service",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 145
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "entity_name",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 146
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "entity_id",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 146
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "services",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "pagerduty_service_id",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 82
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resource_service",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 91
+    },
+    {
       "table": "graph_entity",
       "kind": "type",
       "value": "commit",
@@ -5600,6 +5677,25 @@
       ],
       "file": "packages/gateway/src/connectors/firebase-release-mapping.ts",
       "line": 72
+    },
+    {
+      "service": "firehydrant",
+      "itemType": "response_incident",
+      "metadataKeys": [
+        "number",
+        "severity",
+        "priority",
+        "milestone",
+        "active",
+        "started_at",
+        "resolved_at",
+        "closed_at",
+        "services",
+        "environments",
+        "tags"
+      ],
+      "file": "packages/gateway/src/connectors/firehydrant-incident-mapping.ts",
+      "line": 54
     },
     {
       "service": "flagsmith",
@@ -7879,7 +7975,7 @@
       "kind": "metadata-key",
       "value": "bodyFetch",
       "file": "packages/gateway/src/index/item-store.ts",
-      "line": 436,
+      "line": 447,
       "matchState": "partial",
       "partialCoverage": [
         "google_drive"
@@ -8533,7 +8629,7 @@
       "matchState": "unmatched"
     }
   ],
-  "ambiguousReadCount": 10,
+  "ambiguousReadCount": 19,
   "parameterizedReads": [
     {
       "file": "packages/gateway/src/statuspage/statuspage-model/incidents.ts",
@@ -8565,7 +8661,7 @@
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",
-      "line": 456
+      "line": 467
     },
     {
       "file": "packages/gateway/src/index/oncall-now-query.ts",
@@ -8813,6 +8909,69 @@
       "value": "author_name",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
       "line": 214
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "closed_at",
+      "file": "packages/gateway/src/agents/_lib/security-incident-queries.ts",
+      "line": 144
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resolved_at",
+      "file": "packages/gateway/src/agents/_lib/security-incident-queries.ts",
+      "line": 145
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "type",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 144
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resource_service",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 145
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "entity_name",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 146
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "entity_id",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 146
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "services",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "pagerduty_service_id",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 82
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resource_service",
+      "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
+      "line": 91
     },
     {
       "table": "item",

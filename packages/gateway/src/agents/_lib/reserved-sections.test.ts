@@ -41,7 +41,7 @@ describe("RESERVED_HEADINGS_BY_KIND", () => {
     ]);
   });
 
-  test("covers exactly the twenty-nine brief kinds", () => {
+  test("covers exactly the thirty brief kinds", () => {
     expect(Object.keys(RESERVED_HEADINGS_BY_KIND).sort()).toEqual([
       "access_review",
       "briefing",
@@ -69,6 +69,7 @@ describe("RESERVED_HEADINGS_BY_KIND", () => {
       "preflight",
       "premortem",
       "security",
+      "security_incident",
       "standup",
       "supply_chain",
       "why",

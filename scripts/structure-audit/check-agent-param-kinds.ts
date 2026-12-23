@@ -23,6 +23,7 @@ export const AGENTS_RPC_VALIDATOR_PATHS: readonly string[] = [
   "params-supply-chain.ts",
   "params-access-review.ts",
   "params-posture.ts",
+  "params-security-incident.ts",
   "params-deps.ts",
 ].map((name) => join(REPO_ROOT, "packages", "gateway", "src", "ipc", "agents-rpc", name));
 

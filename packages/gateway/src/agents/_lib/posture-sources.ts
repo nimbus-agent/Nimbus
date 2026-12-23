@@ -233,32 +233,36 @@ export function readTrivy(
   return { findings, reposWithoutFindings: scope.repos.filter((r) => !seen.has(r)) };
 }
 
-function pausedOrCursor(
-  db: Database,
-  source: PostureSource,
-): { paused: boolean; cursor: string | null } {
+function pausedOrCursor(db: Database, service: string): { paused: boolean; cursor: string | null } {
   const row = db
     .query("SELECT paused, cursor FROM scheduler_state WHERE service_id = ?")
-    .get(source) as { paused: number; cursor: string | null } | null;
+    .get(service) as { paused: number; cursor: string | null } | null;
   return { paused: row?.paused === 1, cursor: row?.cursor ?? null };
 }
 
-/** From the source's health, not from its last sync time alone: a run that did nothing refreshes that too. */
+/** From the connector's health, not from its last sync time alone: a run that did nothing refreshes that too. */
+export function connectorState(
+  db: Database,
+  service: string,
+): { state: PostureSourceState; lastSyncMs: number | null } {
+  const health = getConnectorHealth(db, service);
+  const lastSyncMs = health.lastSuccessfulSync?.getTime() ?? null;
+  const at = (state: PostureSourceState) => ({ state, lastSyncMs });
+  if (!isConnectorConnected(db, service)) return at("not_connected");
+  if (health.state === "paused" || pausedOrCursor(db, service).paused) return at("paused");
+  if (health.state === "unauthenticated") return at("unauthenticated");
+  if (health.state !== "healthy") return at("failing");
+  return at(lastSyncMs === null ? "never_synced" : "ok");
+}
+
 export function sourceState(
   db: Database,
   source: PostureSource,
   trivyEnabled: boolean,
 ): { state: PostureSourceState; lastSyncMs: number | null } {
-  const health = getConnectorHealth(db, source);
-  const lastSyncMs = health.lastSuccessfulSync?.getTime() ?? null;
-  const at = (state: PostureSourceState) => ({ state, lastSyncMs });
+  const known = connectorState(db, source);
   // Trivy registers only while it is switched on, and its health row outlives being switched off.
-  if (source === "trivy" && !trivyEnabled) return at("off");
-  if (!isConnectorConnected(db, source)) return at("not_connected");
-  if (health.state === "paused" || pausedOrCursor(db, source).paused) return at("paused");
-  if (health.state === "unauthenticated") return at("unauthenticated");
-  if (health.state !== "healthy") return at("failing");
-  return at(lastSyncMs === null ? "never_synced" : "ok");
+  return source === "trivy" && !trivyEnabled ? { ...known, state: "off" } : known;
 }
 
 export function wizOpenWalk(db: Database): "cut" | "whole" | "unknown" {

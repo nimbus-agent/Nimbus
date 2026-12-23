@@ -1892,6 +1892,7 @@ nimbus incident update inc_0123456789abcdef --audience engineers --out update.tx
 nimbus incident update inc_0123456789abcdef --synthesize --out update.txt   # the model writes a lead paragraph above the facts
 nimbus incident update inc_0123456789abcdef --send slack:C0123ABC --from update.txt  # you approve at the prompt
 nimbus incident update --queued                           # drafts the scribe queued
+nimbus incident security PXXXXX --since 7d                # the security side: indicators, sign-ins, exposed services
 nimbus incident runbook inc_0123456789abcdef              # your runbooks that match the record
 nimbus incident runbook inc_0123456789abcdef --runbook pay-rollback --step 3  # you approve at the prompt
 ```
@@ -3319,6 +3320,23 @@ nimbus security respond close <firehydrant incident id>
 It needs a terminal, and takes no `--yes` and no scripted consent. Nimbus reads the account or the incident first and shows its state in the approval prompt; for Okta you approve by typing `okta/suspend <login>` (or `okta/unsuspend <login>`). `--login` must be the login of that user id, or Okta's connector refuses before the change. An account is suspended only from `ACTIVE`, and an incident that is already resolved or closed is refused. FireHydrant's email to subscribers is not sent. Exit code 0 means the change was sent and a read afterwards showed it. `Sent, but not confirmed` (exit code 1) means it was sent and not seen: check it in Okta or FireHydrant. `--json` prints the reply. No model, workflow step, standing rule or outside agent can make one of these changes (a runbook can, one approved step at a time, on an incident-engine record).
 
 **Stated bounds.** Neither was run against a real account. Okta documents that a suspension ends the account's Okta sessions; whether tokens and sessions already open in other apps end with it is not confirmed. An incident too busy to read in one-hour windows is marked as cut.
+
+**The brief.** `nimbus incident security <id>` puts together what the index knows around one security incident:
+
+```bash
+nimbus incident security PXXXXX                # the provider's id, an item id or a record id (inc_...)
+nimbus incident security '#42' --since 7d      # a FireHydrant incident by its number; look 7 days back
+nimbus incident security okta:<event uuid> --json
+```
+
+| Flag | Description |
+|---|---|
+| `--since <duration>` | How long before the incident's start to look for sign-in events and deployments, `1h` to `90d` (default `24h`). The window ends with the incident, or now while it is open. |
+| `--json` | Print the typed findings instead of the brief. |
+
+The id may be a FireHydrant or PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a GitGuardian incident, or an Okta event. The brief lists the addresses, links and SHA-256 hashes seen (written so that nothing opens them by accident), the Okta events that share an address or an account with the incident, the services it touches and their owners, what Wiz reports open on those services, their deployments in the window that still have open critical or high findings, your matching runbooks, and commands you may want to run. Nimbus runs none of them. An indicator is something that was seen, not a verdict.
+
+What could not be read is said above the summary, and an empty section says whether its source was read. A service is found by its name (FireHydrant, a Wiz service tag), by `pagerduty_services` of a `[ci.service.*]` block, by the incident record (Jira) or by the finding's repository. **Local socket only**, with every restriction of `nimbus security`; a model on this machine may reword the summary, which holds counts and no names.
 
 ### GitHub watched repositories (`[github]`)
 
