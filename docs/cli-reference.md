@@ -3172,7 +3172,7 @@ private package without a scope, and any private PyPI package, **is sent** to np
 package whose address names another registry. Each run writes one egress row per registry before the first
 name goes there (`sync`, destination `npm_registry` or `pypi`, method `supply_chain.evidence`).
 
-A section with a mistake in it is refused whole: nothing runs, and `nimbus connector status supply_chain`
+A section with a mistake in it is refused whole: nothing runs, and `nimbus config explain supply_chain`
 names the mistake. A role pack cannot set it.
 
 **What "signed" means here.** The signature is checked on this machine, offline, against the Sigstore roots
@@ -3214,16 +3214,20 @@ aws = true
 | `ignore` | `[]` | IAM ARNs, at most five `*` in each. A policy that one of these users, roles or groups holds is never judged. List every role that is meant to look unused, such as a break-glass role. |
 
 The section also takes `[[access_review.terraform]]` entries (`account`, `repo`, `base`, `files`). They are
-checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus connector status
-aws_access` names the mistake. A role pack cannot set it.
+checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus config explain
+access_review` names the mistake. A role pack cannot set it.
 
 **What the credential must be allowed to do:** `iam:GetAccountAuthorizationDetails`,
-`iam:GenerateServiceLastAccessedDetails` and `iam:GetServiceLastAccessedDetails`. When one is missing, the
+`iam:GenerateServiceLastAccessedDetails`, `iam:GetServiceLastAccessedDetails` and `account:ListRegions`. When one is missing, the
 sync fails and names it.
 
 **Nothing is reported in the first 30 days** (or `unused_days`). AWS gives no date for an inline policy or for
 an attachment, so Nimbus counts from the day it first saw that grant itself. An edited policy, a new holder,
-or a role made again under its old name starts the count again.
+or a role made again under its old name starts the count again. So does more than a week without a good
+read, for example with the computer off; a weekend does not.
+
+**Nothing is reported while a Region is on that AWS records no use in.** IAM tracks most Regions but not the
+newest, such as Calgary (`ca-west-1`): what is used there would look unused. Once no such Region is on, the days are counted from then.
 
 **What is never called unused:**
 

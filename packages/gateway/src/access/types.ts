@@ -41,6 +41,8 @@ export interface Policy {
 export interface Inventory {
   readonly principals: readonly Principal[];
   readonly policies: readonly Policy[];
+  /** Regions the account has switched on and IAM records no use in. */
+  readonly untrackedRegions: readonly string[];
 }
 
 /** What IAM recorded about one service, or one action of it, for one report subject. */
@@ -61,6 +63,8 @@ export interface AccessRun {
   readonly reportsGap: string | null;
   /** Principals and policies left out because they hold a planted decoy (I69). */
   readonly heldBack: number;
+  /** As in `Inventory`, of the last complete one. */
+  readonly untrackedRegions: readonly string[];
   /** When the owner was last told of newly unused permissions. */
   readonly noticeAt: number | null;
 }
@@ -88,7 +92,7 @@ export interface AccessState {
   readonly uses: ReadonlyMap<string, readonly UseRow[]>;
 }
 
-/** The part of an inline policy's key before `#`, or a managed policy's ARN: whose use counts for it. */
+/** The part of an inline policy's key before its last `#` (a path may hold one, a name may not), or a managed policy's ARN: whose use counts for it. */
 export function reportSubjectOf(policy: Pick<Policy, "key" | "kind">): string {
-  return policy.kind === "managed" ? policy.key : policy.key.slice(0, policy.key.indexOf("#"));
+  return policy.kind === "managed" ? policy.key : policy.key.slice(0, policy.key.lastIndexOf("#"));
 }

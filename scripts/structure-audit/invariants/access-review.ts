@@ -1,6 +1,6 @@
 // D58 (Phase 12 Wave 4, invariant I72): the access review only reads AWS, and keeps its doors.
-//   `access-aws-command`: an `iam` command, or one of the four verbs, is written in `access/aws-iam.ts` only
-//       (`sts get-caller-identity` also in the cost reader), and that file runs the four and no other.
+//   `access-aws-command`: an `iam` command, one of its three verbs or the Region list, is written in `access/aws-iam.ts` only
+//       (`sts get-caller-identity` also in the cost reader), and that file runs these, the Region list and no other.
 //   `access-writer`: the seven tables are written in `access/store.ts` only.
 //   `access-erase`: both ways a connector's data goes away call the one erasure function.
 //   `access-rules-pure`: the modules that decide what is unused and read the rows reach no network and no connector.
@@ -20,17 +20,18 @@ const PACK = `${G}config/pack-settable.ts`;
 
 const VERBS = new Set([
   "sts get-caller-identity",
+  "account list-regions",
   "iam get-account-authorization-details",
   "iam generate-service-last-accessed-details",
   "iam get-service-last-accessed-details",
 ]);
 const IAM_COMMAND =
-  /["'`]iam["'`]\s*,|(?:get-account-authorization|(?:generate|get)-service-last-accessed)-details/g;
+  /["'`]iam["'`]\s*,|(?:get-account-authorization|(?:generate|get)-service-last-accessed)-details|["'`]list-regions["'`]/g;
 const IDENTITY = /["'`]get-caller-identity["'`]/g;
-const COMMAND = /["'`](iam|sts)["'`]\s*,\s*(?:["'`]([\w-]+)["'`])?/g;
+const COMMAND = /["'`](iam|sts|account)["'`]\s*,\s*(?:["'`]([\w-]+)["'`])?/g;
 const WRITE = sqlWriteTo("access_(?:run|principal|policy|attachment|entry|subject|use)");
 const REACHES_OUT =
-  /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|\b(?:fetch|connectorFetch|spawnCapture|awsCliJson)\s*\(|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
+  /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|\b(?:fetch|connectorFetch|spawnCapture|awsCliJson)\s*\(|\bBun\s*\.\s*(?:spawn(?:Sync)?\b|\$)|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
 
 const isTest = (path: string): boolean =>
   /\.(?:test|test-helpers)\.ts$/.test(path) || path.includes("/testing/");

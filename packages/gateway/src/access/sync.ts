@@ -12,7 +12,7 @@ import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { inOrder } from "../util/in-order.ts";
-import { type AwsCall, AwsReadError, awsCallOf, awsIam, isSubjectArn } from "./aws-iam.ts";
+import { AwsReadError, awsCallOf, awsIam, isSubjectArn } from "./aws-iam.ts";
 import { readInventory, withoutDecoys } from "./inventory.ts";
 import type { AccessStore, ReportSubject } from "./store.ts";
 import { ACCESS_SERVICE_ID } from "./types.ts";
@@ -40,7 +40,7 @@ export interface AccessSyncDeps {
   /** Read at every run, so an edit takes effect on the next one. */
   readonly config: () => StrictConfig<AccessReviewConfig>;
   readonly openStore: (signal: AbortSignal) => AccessStore;
-  readonly awsCall?: (ctx: SyncContext, signal: AbortSignal) => AwsCall;
+  readonly awsCall?: typeof awsCallOf;
   readonly now?: () => number;
   readonly wait?: (ms: number) => Promise<void>;
 }
@@ -105,8 +105,9 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
     if (refusal !== null) throw new Error(refusal);
     // Opened before the first wait: rows erased from here on do not come back.
     const store = options.openStore(signal);
-    if ((await awsCredentialsExtra(ctx)) === null) return;
-    const aws = awsIam((options.awsCall ?? awsCallOf)(ctx, signal));
+    const credentials = await awsCredentialsExtra(ctx);
+    if (credentials === null) return;
+    const aws = awsIam((options.awsCall ?? awsCallOf)(ctx, signal, credentials));
     const account = await aws.account();
     store.begin(account, now());
     try {

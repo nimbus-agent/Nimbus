@@ -32,6 +32,11 @@ describe("D58 - the access review only reads AWS", () => {
     ["access/read.ts", "await fetch(url);", "access-rules-pure"],
     ["access/read.ts", "await deps.fetch(url);", "access-rules-pure"],
     ["access/read.ts", 'import { spawn } from "node:child_process";', "access-rules-pure"],
+    ["access/read.ts", 'Bun.spawn(["curl", url]);', "access-rules-pure"],
+    ["access/read.ts", 'Bun.spawnSync(["curl", url]);', "access-rules-pure"],
+    ["access/unused.ts", "await Bun.$`curl x`;", "access-rules-pure"],
+    ["engine/x.ts", 'run(["account", "list-regions"]);', "access-aws-command"],
+    ["access/aws-iam.ts", 'run(["account", "enable-region"]);', "access-aws-command"],
     ["config/pack-settable.ts", 'const T = ["access_review"];', "access-pack"],
   ])("%s: %s", (path, contents, rule) => {
     expect(rulesWith(path, contents)).toEqual([rule]);
@@ -41,6 +46,7 @@ describe("D58 - the access review only reads AWS", () => {
 
   test.each([
     ["access/aws-iam.ts", 'run(["sts", "get-caller-identity"]);'],
+    ["access/aws-iam.ts", 'run(["account", "list-regions"]);'],
     ["access/aws-iam.ts", 'run(["iam",\n  "get-account-authorization-details", "--no-paginate"]);'],
     ["connectors/aws-cost-explorer.ts", 'run(["sts", "get-caller-identity"]);'],
     ["access/store.ts", "dbRun(db, 'DELETE FROM access_use')"],
