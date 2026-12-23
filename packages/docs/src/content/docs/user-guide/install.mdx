@@ -542,38 +542,37 @@ default collection. A server, container, SSH session or WSL install usually has
 neither, and the Gateway will exit with
 `org.freedesktop.secrets has no default collection`.
 
-Run `nimbus doctor` first — it distinguishes "no session bus", "no Secret
-Service provider" and "no default collection", so you only fix what is missing.
+To look around first, run `nimbus demo`: it needs no keyring.
 
-If the machine has **never had a login keyring**, create one before unlocking.
-Creating it otherwise escalates to a GUI prompt that a headless box cannot
-answer:
+For your real install, get the pieces:
 
 ```bash
-sudo apt install -y gnome-keyring dbus-x11
-
-mkdir -p ~/.local/share/keyrings
-printf '[keyring]\ndisplay-name=login\nctime=0\nmtime=0\nlock-on-idle=false\nlock-after=false\n' \
-  > ~/.local/share/keyrings/login.keyring
-printf 'login' > ~/.local/share/keyrings/default
-chmod 600 ~/.local/share/keyrings/login.keyring
+sudo apt install -y libsecret-tools gnome-keyring
 ```
 
-Then start Nimbus inside a session:
+Then run this in the shell you start Nimbus from:
 
 ```bash
-dbus-run-session -- bash -c \
-  'printf "\n" | gnome-keyring-daemon --unlock --components=secrets; nimbus start'
+DBUS_SESSION_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)" && export DBUS_SESSION_BUS_ADDRESS && printf '\n' | gnome-keyring-daemon --unlock --components=secrets && sleep 1
 ```
 
-`nimbus doctor` should then report
+It starts a session bus that stays up after the command returns, and unlocks a
+keyring on it, creating one if the machine has none. In the same shell, run
+`nimbus init`. `nimbus doctor` should report
 `[ok] Vault: Secret Service reachable with an unlocked default keyring`.
 
+- Run it again after a reboot, before starting Nimbus. On a system that ends
+  your processes at logout (`KillUserProcesses=yes`), run it after each login,
+  or turn on lingering with `loginctl enable-linger`.
+- It unlocks a keyring whose password is empty. If yours has a password, pass
+  that to `gnome-keyring-daemon --unlock` on stdin instead of the empty line.
+- If it still fails, `nimbus doctor` names the missing piece.
+
 :::note
-This keyring is unencrypted at rest. That is the standard trade-off for an
-unattended machine — the secret has to be readable without a human to type a
-passphrase. On a machine with a real desktop session, log in normally instead
-and skip all of the above.
+A keyring created this way is unencrypted at rest: anyone who can read your
+files can read it. That is the standard trade-off for an unattended machine,
+where nobody types a passphrase. On a machine with a real desktop session, log
+in normally instead and skip all of the above.
 :::
 
 ## AppImage (Linux alternative)

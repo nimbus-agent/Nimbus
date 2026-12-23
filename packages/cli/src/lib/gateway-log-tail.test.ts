@@ -5,13 +5,65 @@ import { join } from "node:path";
 
 import {
   extractLatestMessage,
+  findFatalMessage,
   findRefusalMessage,
   GatewayLogTailer,
+  readFatalMessage,
   truncatePreview,
 } from "./gateway-log-tail.ts";
 
 const REFUSAL =
   "ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V9999, but this Nimbus supports up to V115. It was written by a newer Nimbus; install that version or newer. The index was not changed.";
+
+/** What a compiled gateway appends when Linux has no keyring, trimmed: both copies of the error. */
+const FATAL_LOG = [
+  "--- 2026-12-23T06:21:35.458Z nimbus: spawning gateway (/opt/nimbus-gateway) ---",
+  '{"level":30,"msg":"gateway lifecycle diagnostics armed"}',
+  "[gateway] initializing platform services",
+  "[2026-12-23T06:21:36.049Z] [gateway] fatal: PlatformInitError: there is no D-Bus session bus.",
+  "Run this:",
+  `  ${"x".repeat(300)}`,
+  "Diagnostic: Cannot autolaunch D-Bus",
+  "    at assertLinuxSecretToolAvailable (/$bunfs/root/nimbus-gateway:799738:32)",
+  "[gateway] fatal: 799737 |   if (isFatal) {",
+  "PlatformInitError: there is no D-Bus session bus.",
+  "      at main (/$bunfs/root/nimbus-gateway:799874:48)",
+  "",
+  '{"level":60,"msg":"gateway process exiting"}',
+  "",
+].join("\n");
+
+describe("findFatalMessage", () => {
+  test("returns the whole message, unshortened, without the error name or the stack", () => {
+    expect(findFatalMessage(FATAL_LOG)).toEqual([
+      "there is no D-Bus session bus.",
+      "Run this:",
+      `  ${"x".repeat(300)}`,
+      "Diagnostic: Cannot autolaunch D-Bus",
+    ]);
+  });
+
+  test("ignores a fatal error from an earlier launch", () => {
+    const next = "--- 2026-12-23T07:00:00.000Z nimbus: spawning gateway (x) ---\n[gateway] ready\n";
+    expect(findFatalMessage(`${FATAL_LOG}${next}`)).toBeNull();
+  });
+
+  test("null when nothing was fatal, and when only the untimestamped copy is there", () => {
+    expect(findFatalMessage("[gateway] ready\n")).toBeNull();
+    expect(findFatalMessage("[gateway] fatal: 12 | code\nError: x\n")).toBeNull();
+  });
+
+  test("a message that runs to the end of the log is capped", () => {
+    const long = Array.from({ length: 50 }, (_, i) => `line ${String(i)}`).join("\n");
+    expect(findFatalMessage(`[2026-12-23T06:21:36.049Z] [gateway] fatal: ${long}`)).toHaveLength(
+      20,
+    );
+  });
+
+  test("readFatalMessage is null for a missing file", () => {
+    expect(readFatalMessage(join(tmpdir(), "nimbus-absent", "g.log"), 0)).toBeNull();
+  });
+});
 
 describe("findRefusalMessage", () => {
   let dir: string;

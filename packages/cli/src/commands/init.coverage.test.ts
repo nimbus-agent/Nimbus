@@ -85,8 +85,10 @@ describe("defaultInitDeps().startGateway -- runStart's own verdict, then the sta
     const deps = defaultInitDeps(
       fakePaths(),
       effects({
-        runStart: async (args) => {
+        runStart: async (args, opts) => {
           calls.push(args);
+          // init shows the fatal error itself; start printing it too would show it twice.
+          expect(opts).toEqual({ printFatal: false });
         },
       }),
     );
