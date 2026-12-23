@@ -34,6 +34,8 @@ export interface CaptureStatusView {
   actionEnabled: boolean;
   actionPending: number;
   actionMaxPending: number;
+  /** `[mcp_sink] approve_in`; false from an older gateway, which has no such setting. */
+  approveInDesktop?: boolean;
   actionExpiringWithinHour: number;
 }
 
@@ -165,6 +167,7 @@ export function parseStatus(v: unknown): CaptureStatusView {
     actionEnabled: r["actionEnabled"] === true,
     actionPending: numOrNull(r["actionPending"]) ?? 0,
     actionMaxPending: numOrNull(r["actionMaxPending"]) ?? 0,
+    approveInDesktop: r["approveIn"] === "desktop",
     actionExpiringWithinHour: numOrNull(r["actionExpiringWithinHour"]) ?? 0,
   };
   if (typeof refused === "object" && refused !== null) {
@@ -297,16 +300,20 @@ export function doctorCapturesLines(s: CaptureStatusView): { lines: string[]; ex
     );
   }
   if (s.actionEnabled) {
+    const where = s.approveInDesktop === true ? "Approvals page, Nimbus app" : "nimbus approvals";
+    if (s.approveInDesktop === true) {
+      lines.push("[info] MCP capture sink: agent proposals are approved only in the desktop app");
+    }
     // The gateway's minimum action_max_pending is 1: the `> 0` guard only stops an older
     // gateway's defaulted 0 from reading as "full".
     if (s.actionMaxPending > 0 && s.actionPending >= s.actionMaxPending) {
       lines.push(
-        `[warn] MCP capture sink: action queue full (${String(s.actionPending)}/${String(s.actionMaxPending)}): new action proposals are being refused — nimbus approvals`,
+        `[warn] MCP capture sink: action queue full (${String(s.actionPending)}/${String(s.actionMaxPending)}): new action proposals are being refused — ${where}`,
       );
       exit = 1;
     } else if (s.actionPending > 0) {
       lines.push(
-        `[info] MCP capture sink: ${String(s.actionPending)} agent-proposed actions awaiting review (${String(s.actionExpiringWithinHour)} expire within 1h) — nimbus approvals`,
+        `[info] MCP capture sink: ${String(s.actionPending)} agent-proposed actions awaiting review (${String(s.actionExpiringWithinHour)} expire within 1h) — ${where}`,
       );
     }
   }

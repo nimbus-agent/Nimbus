@@ -259,6 +259,13 @@ export async function acceptAction(
   //    2b. Accepting an action approves it: not an `editor`, though it is an owner (I63). The gate
   //        checks this first too; it stays here so `acceptAction` never relies on its caller.
   requireCaptureDecider(caller);
+  //    2c. The owner may keep approvals in the desktop app. Before step 4, which can start a connector.
+  if (cap.config.approveIn === "desktop" && caller.kind !== "ui") {
+    throw new CaptureError(
+      "ERR_CAPTURE_APPROVE_IN_DESKTOP",
+      'agent proposals are approved only in the desktop app ([mcp_sink] approve_in = "desktop"): open its Approvals page. Declining still works here.',
+    );
+  }
   // 3. State + expiry. The row is read ONCE (by the caller) and never re-read after the claim.
   if (row.state !== "proposed") {
     throw new CaptureError(

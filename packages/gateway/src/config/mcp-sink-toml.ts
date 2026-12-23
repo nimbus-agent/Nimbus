@@ -7,14 +7,17 @@ import {
 } from "../mcp-sink/capture-types.ts";
 import {
   fallbackMessage,
+  getLayeredConfig,
   layeredConfigText,
   type SectionFallbackSink,
   sectionFallbackSink,
 } from "./layered-config.ts";
+import { layerValues } from "./layered-merge.ts";
 import {
   isTableHeader,
   parseBool,
   parseIntDec,
+  parseString,
   parseStringArray,
   splitKeyValue,
   stripComment,
@@ -30,7 +33,11 @@ export type NimbusMcpSinkToml = {
   readonly actionTtlHours: number;
   /** Unexpired proposed actions allowed at once; separate from `maxPending`. */
   readonly actionMaxPending: number;
+  /** Where the owner may approve an agent's proposal: any owner surface, or the desktop app only. */
+  readonly approveIn: ApproveIn;
 };
+
+export type ApproveIn = "anywhere" | "desktop";
 
 export const DEFAULT_MCP_SINK_CONFIG: NimbusMcpSinkToml = Object.freeze({
   enabled: false,
@@ -39,6 +46,7 @@ export const DEFAULT_MCP_SINK_CONFIG: NimbusMcpSinkToml = Object.freeze({
   maxPending: 100,
   actionTtlHours: 24,
   actionMaxPending: 10,
+  approveIn: "anywhere",
 });
 
 export class McpSinkConfigError extends Error {}
@@ -79,6 +87,14 @@ function parseKinds(valRaw: string): CaptureKind[] {
   return out;
 }
 
+function parseApproveIn(valRaw: string): ApproveIn {
+  const v = parseString(valRaw);
+  if (v === "anywhere" || v === "desktop") return v;
+  throw new McpSinkConfigError(
+    `[mcp_sink].approve_in must be "anywhere" or "desktop" (got: ${valRaw})`,
+  );
+}
+
 function applyKey(out: Draft, key: string, valRaw: string): void {
   switch (key) {
     case "enabled": {
@@ -103,6 +119,9 @@ function applyKey(out: Draft, key: string, valRaw: string): void {
       return;
     case "action_max_pending":
       out.actionMaxPending = boundedInt("action_max_pending", valRaw, 1, 100);
+      return;
+    case "approve_in":
+      out.approveIn = parseApproveIn(valRaw);
       return;
     default:
       return;
@@ -132,12 +151,30 @@ export function loadNimbusMcpSinkFromPath(tomlPath: string): McpSinkConfigLoad {
   return loadNimbusMcpSinkFromText(existsSync(tomlPath) ? readFileSync(tomlPath, "utf8") : null);
 }
 
-/** `[mcp_sink]` over the layered snapshot (packs, base, active profile). */
+/**
+ * `[mcp_sink]` over the layered snapshot (packs, base, active profile). `approve_in` only tightens:
+ * "desktop" in any layer holds whatever a higher layer says, and so does a layer file that exists
+ * and cannot be read, which may have held it. A bad value in a shadowed layer is still an error.
+ */
 export function loadNimbusMcpSinkFromConfigDir(configDir: string): McpSinkConfigLoad {
-  return loadNimbusMcpSinkFromText(
-    layeredConfigText(configDir),
-    sectionFallbackSink(configDir, "mcp_sink"),
-  );
+  const onFallback = sectionFallbackSink(configDir, "mcp_sink");
+  const load = loadNimbusMcpSinkFromText(layeredConfigText(configDir), onFallback);
+  if (!load.ok) return load;
+  const { doc, layers } = getLayeredConfig(configDir).snapshot();
+  const section = doc.sections.find((s) => s.header === "mcp_sink" && !s.isArray);
+  try {
+    const values = layerValues(section?.entries ?? [], "approve_in").map((v) =>
+      parseApproveIn(v.valRaw),
+    );
+    const desktop = values.includes("desktop") || layers.some((l) => l.readError !== undefined);
+    return desktop
+      ? { ok: true, config: Object.freeze({ ...load.config, approveIn: "desktop" }) }
+      : load;
+  } catch (e) {
+    onFallback(fallbackMessage(e));
+    if (e instanceof McpSinkConfigError) return { ok: false, error: e.message };
+    throw e;
+  }
 }
 
 /** The one `[mcp_sink]` core. `raw === null` means no file (parsed as empty). */

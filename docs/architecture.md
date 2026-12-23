@@ -3814,7 +3814,7 @@ yields no capture tool rather than a guessed one.
 | `approvals.changed` (notification) | sent to every `cli`, `ui` and `editor` connection (`APPROVAL_READ_BY_KIND`), never broadcast | `{ pending, nextExpiresAt }` — how many action proposals wait and when the earliest lapses (`null` when none), after an action is queued, declined, or claimed by an approval (before its act runs). A count and a timestamp only; `approvals.list` stays the source of truth, and nothing is sent when a proposal merely lapses, so a reader re-reads at `nextExpiresAt` (`platform/assemble/approvals-changed-wiring.ts`, `mcp-sink/capture-queue-changed.ts`; 2026-12-22) |
 
 **Config.** `[mcp_sink]`: `enabled` (false), `kinds`, `max_per_hour` (30, 1..1000),
-`max_pending` (100, 1..10000); PR 3 added `action_ttl_hours` and `action_max_pending` (see the act door). Out-of-range values and unknown kinds refuse at load, naming the key
+`max_pending` (100, 1..10000); PR 3 added `action_ttl_hours` and `action_max_pending` (see the act door); `approve_in` (`"anywhere"`, or `"desktop"`: only a `ui` connection approves an action, checked in `acceptAction` before anything can start a connector; `"desktop"` in any layer wins). Out-of-range values and unknown kinds refuse at load, naming the key
 and value; nothing is clamped.
 
 **Static D32** has seven clauses; the first three arrived with PR 1, (d) with PR 2 and (e)–(g) with PR 3 (each described below): (a) the `capture` table identifier only in `capture-store.ts` and

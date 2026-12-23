@@ -121,6 +121,30 @@ describe("acceptAction — ordered refusals", () => {
       "ERR_CAPTURE_FORBIDDEN_CLIENT",
     );
   });
+  test("2c approve_in = desktop: every kind but ui is refused before anything is checked or claimed", async () => {
+    if (!cap.enabled) throw new Error("the capability is on in this test");
+    cap = { ...cap, config: { ...cap.config, approveIn: "desktop" } };
+    let checked = 0;
+    const watched: ActGateDeps = {
+      ...deps,
+      isServiceConfigured: () => {
+        checked += 1;
+        return Promise.resolve(true);
+      },
+    };
+    for (const kind of ["cli", "unknown"] as const) {
+      const a = act({ status: "ok", result: {} });
+      expect(await code(acceptAction(watched, { ...OWNER, kind }, row(), a))).toBe(
+        "ERR_CAPTURE_APPROVE_IN_DESKTOP",
+      );
+      expect(a.calls).toHaveLength(0);
+    }
+    expect([checked, row().state]).toEqual([0, "proposed"]);
+    const a = act({ status: "ok", result: {} });
+    expect((await acceptAction(watched, { ...OWNER, kind: "ui" }, row(), a)).state).toBe(
+      "executed",
+    );
+  });
   test("3 at expires_at exactly: expired + audited + refused EXPIRED (Review Focus 2)", async () => {
     clock = 2_000;
     expect(await code(acceptAction(deps, OWNER, row(), act({ status: "ok", result: {} })))).toBe(
