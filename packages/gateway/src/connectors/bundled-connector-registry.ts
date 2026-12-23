@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-registry
 //
 // Every first-party connector entrypoint, as a lazy dynamic import. The imports are static enough
-// for the bundler to retain all 104 in the compiled gateway binary, and lazy enough that
+// for the bundler to retain all 105 in the compiled gateway binary, and lazy enough that
 // only the requested connector is ever evaluated.
 
 export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -37,6 +37,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   firebase: () => import("@nimbus-dev/connectors/firebase"),
   firehydrant: () => import("@nimbus-dev/connectors/firehydrant"),
   flagsmith: () => import("@nimbus-dev/connectors/flagsmith"),
+  flexera: () => import("@nimbus-dev/connectors/flexera"),
   flux: () => import("@nimbus-dev/connectors/flux"),
   gcp: () => import("@nimbus-dev/connectors/gcp"),
   gitguardian: () => import("@nimbus-dev/connectors/gitguardian"),
