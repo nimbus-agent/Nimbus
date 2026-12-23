@@ -491,6 +491,8 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 
 > **No other flags are accepted** (time filtering beyond `--at` is unavailable: there is no `--since`). `nimbus search` throws `Unknown flag: <arg>` on any argument starting with `-` that is not in the table above — including `--help`, `--json`, `--since` and `--state`. (It is not alone: `nimbus glossary`, `nimbus update`, `nimbus deploy annotate` and `nimbus tribal capture` reject unknown flags too. Most other commands ignore them.) Time, state and assignee filtering are not available here; use [`nimbus query`](#nimbus-query) for `--since`, or raw SQL via `nimbus query --sql`.
 >
+> A semantic search also uses keywords: an item that holds every word counts most, and one that holds only some of them counts a little (since 2026-12-23). `--keyword-only` still needs every word.
+>
 > If the embedding model is still warming up, a semantic search falls back to keyword-only for that call and prints a note on stderr.
 >
 > **stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines:
