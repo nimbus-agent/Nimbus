@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798052059582,
+  "lastUpdate": 1798053519638,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4dbe6ab5cf46282cf7deed06df2eecb626c594b7",
-          "message": "feat(gateway): the model can propose a GitHub or GitLab commit, approved over a full gateway-rendered diff with a bound head (#1943)\n\nThis is Phase 9.7 PR D1c: model-proposed commits. The model can now\npropose a GitHub or GitLab commit (`github_file_commit`,\n`gitlab_commit_create`). Each one is a bound Wave 4 write that the local\nowner approves over a full, gateway-rendered diff, with the head the\ncommit is bound to pinned by Nimbus. No connectors release is needed:\nthis uses the 0.8.0 pin from D1.\n\n**Bound writes, on every door (I54)**\n- The gate runs the connector's prepare tool (`github_commit_prepare` /\n`gitlab_commit_prepare`) before the prompt.\n- Nimbus injects the head it read (`expectedHeadSha`) into the\ndispatched input. A caller-supplied head is refused.\n- The two prepare tools join `PREPARE_TOOL_IDS`. They are refused over\nfederation (`isConnectorWriteOrPrepareToolId`, I26). Before this PR, a\npeer with a team-vault grant could call an unclassified prepare tool.\n\n**The diff**\n- **What it shows:** the gateway renders the diff itself, a Myers diff\nwith a step budget and a whole-file fallback. It compares the caller's\nexact input against the old text the prepare step read. A forged diff or\nsummary in the connector's reply cannot change it.\n- **Never truncated:** it is shown in full, with \"End of diff: N files,\n+A -D\". A diff that is too large is refused.\n- **Escaping is injective over the raw bytes:**\n  - a backslash is doubled;\n- every Cc character except LF, and every Cf, Zl, Zp, Cs and\nDefault_Ignorable character, plus U+2800, is shown as `\\u{XXXX}`.\n\nSo a real bidi control can never look the same as its literal escape\ntext.\n- **Audit:** the audit row carries `boundValuesSha256`, `diffSha256`\n(over the shown text) and `filesSha256` (over the exact dispatched\nbytes), first. No file text is recorded in the audit row or the egress\nledger.\n\n**Caps, refused on every door and never truncated.** Owner ruling: 20\nfiles, 32 KiB of new text, 32 KiB of old text, 64 KiB of rendered diff,\nand a message of 1 to 5,000 characters. A top-level input key the\nconnector does not take is also refused. The worst-case consent frame\nmeasures 864 KB, 82% of the 1 MiB IPC line cap, and a frame over the cap\nfails closed.\n\n**Model door.** Owner ruling: offer both commits, with refusals.\n- **Path refusals:** a commit is refused before any prompt if it\ntouches:\n- CI configuration: GitHub, GitLab, Gitea and Forgejo workflows,\nCircleCI, Jenkins (`Jenkinsfile`, `Jenkinsfile.*`, `Jenkinsfile-*`),\nAzure Pipelines, Bitbucket, Buildkite, Travis, Drone, Cirrus, AppVeyor,\nWoodpecker, Semaphore, Cloud Build, CodeBuild, Bitrise or Codemagic, in\nboth YAML spellings;\n  - hooks: `.husky`, `.githooks`, pre-commit or lefthook;\n  - `.devcontainer`;\n- `CODEOWNERS`, `.gitattributes` or `.gitmodules`, matched by name in\nany directory;\n  - any path that fails the gateway's path-safety check.\n- **Content refusals:** a commit is also refused if its new content has\na bidi control (Trojan Source) or looks like a credential. The\ncredential scan uses bounded, non-global copies of the patterns and runs\nonly after the size cap; a linear-time test covers it.\n- **The model never sees the bound field:** it is removed from the\noffered schema, and bound rows get the gateway's own description.\n- **No branch refusal:** a commit to the default or a protected branch\nis not refused. Owner ruling: the platform's branch protection decides.\n- **Not scanned:** the commit message is shown in full and is not\nscanned for credentials, per the owner ruling on content. File content\nis not scanned as Markdown.\n\n**Other doors**\n- **CLI:** prints the prompt once, with the diff last.\n- **Desktop:** `DiffView` shows one `<pre>` per file, with no collapse.\nApprove stays disabled for a malformed or missing diff.\n- **ChatOps:** refused structurally. A bound row is never delegated, and\nChatOps has no typed-confirm channel.\n- **MCP act door:** stays denied, and a test asserts that no bound row\nis proposable.\n\n**Counts:** 96 offerable writes, up from 94. 115 rows, 2 of them bound.\n173 HITL types. 47 proposable, 126 denied and 8 `not_yet_offered`,\nunchanged.\n\n**Invariants:** I54 has its first production bound rows. D42 gains (g),\nwhich confines the diff renderer, and its allowlist gains\n`connector-write-registry.ts` for `isPrepareToolId` only. The I26, I28,\nI53 and I54 text is updated. There is no new invariant and no migration.\n`engine/executor.ts` stays at 100% line and branch coverage.\n\n**Stated bounds**\n- The BEFORE side is the connector's claim about each file's existence\nand old text, pinned by the head check.\n- GitLab's head check is not atomic; GitHub's update is fast-forward\nonly.\n- A BOM is stripped by the connector's decoder.\n- Live account behaviour (signing, mention notifications, no-change\ncommits) was not verified.\n- The path list is a list, not a proof.\n\n**Review:** the plan was approved by Antigravity in round 2, after round\n1's 8 binding fixes. The build went through two adversarial reviews and\na whole-branch review. They found:\n- non-injective escaping;\n- file text in the egress ledger;\n- a quadratic credential pattern scanned before the caps;\n- unknown keys that could overflow the consent frame;\n- missing hook and CI paths;\n- an unescaped default-ignorable class;\n- the connector description naming the bound field;\n- the audit digests cut off by the 4,096-character cap.\n\nAll are fixed, and each security test was red-proved by reverting its\nfix.\n\n**Docs:** CLAUDE.md and GEMINI.md (mirrored), roadmap, architecture,\ndocs/README, cli-reference, SECURITY-INVARIANTS and CHANGELOG.\n\n**Gates, run locally**\n- preflight:fast, typecheck:tests, `security-invariants.test.ts`,\n`scripts/structure-audit`, the federated census in\n`test/integration/connectors`, and the connector-writes, engine, ipc,\nfederation and `packages/cli/src` test sets all pass.\n- The desktop HITL tests pass under vitest, 118 of them.\n- Serial Istanbul coverage: `executor.ts`, `prepare-step.ts`, `diff.ts`,\n`commit-bound.ts`, `commit-paths.ts` and `federation-rpc.ts` are at 100%\nline and branch.\n- verify:docker --changed: the gateway and CLI parts pass. The UI files\nfail there only because the harness runs vitest tests under `bun test`,\nwhich has no DOM.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFVpyNKH4Je3NEDnLV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added GitHub and GitLab multi-file commit actions with a\ngateway-generated diff preview, branch-head checks, and exact typed\nconfirmation before writing.\n* Added refusals for sensitive or unsafe paths, credential-like content,\noversized changes, and commits with no changes.\n* Added commit audit records with file-content redaction and hashes.\nCommit actions are not available through federated or MCP action routes.\n* **Documentation**\n* Updated product guides and status records to reflect the new actions\nand revised available-write counts.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-08T17:52:43Z",
-          "tree_id": "a36418ee9405f9a73f8c1bd672afb50fdac08cf3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4dbe6ab5cf46282cf7deed06df2eecb626c594b7"
-        },
-        "date": 1794160724211,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.0662910999992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.31661019999956,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 225.5147443999991,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9840b42881a8961c387b9c00281c433c48b25f0b",
+          "message": "feat(cost): make a budget or answer a cost anomaly from the terminal (#2576)\n\n## Summary\n\nAdds the two cost writes that only the owner can start, as terminal\ncommands:\n\n- `nimbus cost budget create <service> --file budget.json` makes a\nbudget at AWS, Azure, GCP, Vantage, Kubecost, CloudZero, Datadog,\nCloudHealth or Flexera One. The prompt shows every field that will be\nsent, and it is approved by typing `<service>/create budget <name>`.\n- `nimbus cost anomaly answer <id> yes|no|expected` tells CloudHealth\nwhether a cost anomaly was expected, after showing the anomaly and the\nanswers given so far.\n\nThese writes are never offered to the model, so until now only a runbook\nstep could run one. Both commands go through one new IPC method,\n`cost.ownerWrite`, the twin of `security.respond`.\n\n## Related Issue\n\nNone. Follow-up to #2565, which added the write rows.\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`): the suites listed under\nTesting were run locally, not the whole suite; CI runs the rest\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage\n\n- [x] New or changed source files are covered by tests\n\n## Testing\n\nOn Windows: `bun run preflight:fast`, and the gateway `ipc` and\n`security-invariants`, CLI `commands`, and `scripts` release, lib, docs\nand structure-audit suites. In that run two source-scanning tests in\n`i04-hitl-status.test.ts` hit their 5-second limit while everything ran\nin parallel; the file passes when run alone. Nine safeguards were\nremoved one at a time, and each removal made a test fail. Nothing was\nrun against a real vendor account.\n\n## Notes for Reviewers\n\n- `cli` and `ui` clients only; refused over LAN and on a demo gateway;\nnot on the Tauri allowlist. The commands need an interactive terminal\nand take no `--yes` or scripted consent.\n- Every key of the budget must be one the row's preview shows, and none\nmay be `null`, so nothing is sent that the prompt does not show. A\ncensus test holds the door to exactly the budget creates there are.\n- The connector judges the values only after approval, so a bad value is\nfound then; nothing is created in that case. After a vendor error the\nbudget may exist, and the message says to check first.\n- No schema change, new invariant, HITL type or write row. The AWS cost\nanomaly monitor and subscription creates are not covered.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFukdVHrQcsSHFgLrR\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Create budgets for supported cost-management services using an\ninteractive command and a JSON file.\n  * Submit feedback on whether CloudHealth cost anomalies were expected.\n* Both actions require interactive approval. Budget creation may still\ncomplete if a vendor reports an error.\n\n* **Documentation**\n* Added command guidance, supported budget fields, approval details, and\nconnector-specific instructions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T21:11:29+02:00",
+          "tree_id": "bae6e443d82f698265f225f2532e395f5f3b1b36",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9840b42881a8961c387b9c00281c433c48b25f0b"
+        },
+        "date": 1798053514147,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 199.19159540000038,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.77966360000227,
             "unit": "ms"
           }
         ]
