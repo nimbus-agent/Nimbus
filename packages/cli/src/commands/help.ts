@@ -127,8 +127,8 @@ PRIVACY & AUDIT
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
   nimbus incident security <id>  Indicators, related sign-ins and exposed services of one incident (local socket only)
   nimbus supply-chain <target>  What changed since the last release, and who vouches for it
-  nimbus access unused [<policy or principal>]
-                              AWS permissions nobody used for 30 days or more
+  nimbus access unused [<name>]
+                              AWS permissions and Okta applications nobody used for 30 days or more
   nimbus access draft <policy> [--only <permission>]...
                               A pull request that takes them out of its Terraform (terminal only)
   nimbus posture [<target>]   Ranked cloud, runtime and IaC risks of an account, cluster or target

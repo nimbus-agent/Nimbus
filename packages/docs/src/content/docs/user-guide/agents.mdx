@@ -366,20 +366,24 @@ local model.
 
 **Notification:** `securityIncident.briefReady { sessionId, brief, findings }`.
 
-## `nimbus access unused [<policy or principal>]`
+## `nimbus access unused [<policy, principal, application or person>]`
 
-Answers *which AWS permissions did nobody use?* — for the account of your stored
-AWS credential:
+Answers *which AWS permissions did nobody use, and who no longer uses an Okta
+application?* — for the account of your stored AWS credential and your Okta
+organization:
 
 ```toml
 [access_review]
 aws = true
 ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
+okta = true
+okta_ignore = ["break-glass@example.com"]
 ```
 
 ```bash
 nimbus access unused
 nimbus access unused deploy-role
+nimbus access unused Payroll
 ```
 
 Nimbus reads what IAM grants and IAM's own reports of last use, and changes
@@ -388,6 +392,11 @@ unused, so the brief is empty at first and says from which day results count.
 What AWS does not track is counted as unknown, never as unused. Like
 `nimbus security`, it is served on the local socket only, to the session that
 asked; no model ever sees it.
+
+For Okta it lists the people who did not sign in to a SAML or WS-Federation
+application for that long. Nimbus keeps only the day of each last sign-in, and
+changes nothing in Okta. An application that keeps people signed in for weeks can
+look unused while it is used.
 
 `nimbus access draft deploy-role` then opens a pull request that takes them out
 of the Terraform files you listed under `[[access_review.terraform]]`. You

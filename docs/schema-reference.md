@@ -2039,3 +2039,43 @@ CREATE TABLE IF NOT EXISTS identity_event (
 );
 CREATE INDEX IF NOT EXISTS identity_event_published ON identity_event(published);
 ```
+
+## V125 — Okta application assignments (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/okta-access-v125-sql.ts` (`simpleStep(124, 125, …)` in `index/migrations/steps-v114-plus.ts`). Written and erased only by `okta-access/store.ts` (I73, D59). `okta_access_run` has one row, for the organization. `last_used_on` and `sso_seen_on` are days since 1970 in UTC, never a time; `first_seen_at` is when Nimbus first saw the assignment, `created_at` is Okta's date. An application with `held_back = 1` has no assignment rows.
+
+```sql
+CREATE TABLE IF NOT EXISTS okta_access_run (
+  origin       TEXT PRIMARY KEY,
+  log_next     TEXT,
+  log_read_to  INTEGER,
+  covered_from INTEGER,
+  sso_seen_on  INTEGER,
+  log_gap      TEXT,
+  apps_at      INTEGER,
+  apps_gap     TEXT,
+  other_apps   INTEGER NOT NULL DEFAULT 0,
+  notice_at    INTEGER
+);
+CREATE TABLE IF NOT EXISTS okta_access_app (
+  app_id          TEXT PRIMARY KEY,
+  label           TEXT NOT NULL,
+  mode            TEXT NOT NULL,
+  assigned_at     INTEGER,
+  last_attempt_at INTEGER,
+  gap             TEXT,
+  held_back       INTEGER NOT NULL DEFAULT 0 CHECK (held_back IN (0, 1)),
+  noticed_at      INTEGER
+);
+CREATE TABLE IF NOT EXISTS okta_access_assignment (
+  app_id        TEXT NOT NULL,
+  user_id       TEXT NOT NULL,
+  user_name     TEXT,
+  scope         TEXT CHECK (scope IN ('USER','GROUP')),
+  status        TEXT,
+  created_at    INTEGER,
+  first_seen_at INTEGER NOT NULL,
+  last_used_on  INTEGER,
+  PRIMARY KEY (app_id, user_id)
+);
+```

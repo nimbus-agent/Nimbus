@@ -2925,11 +2925,12 @@ nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or s
 
 ### `nimbus access unused`
 
-The twenty-third built-in agent: **which AWS permissions nobody used**, from the local index only. Turn it on under [`[access_review]`](#access-review-access_review) first; Nimbus then has to watch each grant for `unused_days` (30 or more) before it calls anything unused.
+The twenty-third built-in agent: **which AWS permissions nobody used, and who no longer uses an Okta application**, from the local index only. Turn it on under [`[access_review]`](#access-review-access_review) first; Nimbus then has to watch each grant for `unused_days` (30 or more) before it calls anything unused.
 
 ```bash
 nimbus access unused                 # every policy with an unused permission, the riskiest first
 nimbus access unused deploy-role     # one policy, user, role or group, by name or ARN
+nimbus access unused Payroll         # one Okta application, or one person, by name or Okta id
 ```
 
 `--json` prints the typed findings instead of the brief.
@@ -2938,6 +2939,7 @@ nimbus access unused deploy-role     # one policy, user, role or group, by name 
 |---|---|
 | Summary | How many permissions are unused, how many look unused so far and when the first of those counts, and how many cannot be told. |
 | Unused permissions | Per policy: who holds it, and each unused entry with its statement and its last recorded use. At most 40 policies with 40 entries each. With a name, every policy it holds, with the reason when one is not judged. |
+| Unused Okta applications | With `okta = true`: per application the people who did not sign in for `unused_days`, each with their last sign-in, and whether they are assigned directly or through a group. At most 40 applications with 40 people each. With a name, also those who do not count yet and from when they do. |
 | Not judged | How many policies are left out, by reason, and which ones nobody has. |
 | Gaps | What could not be read. |
 
@@ -3250,6 +3252,8 @@ and needs no Vault key of its own.
 aws = true
 # unused_days = 30     # 30 to 365
 # ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
+# okta = true
+# okta_ignore = ["break-glass@example.com", "Payroll"]
 ```
 
 | Key | Default | Meaning |
@@ -3257,6 +3261,8 @@ aws = true
 | `aws` | `false` | Read IAM. Turning it on needs a gateway restart. Turning it off deletes what was stored at the next start. |
 | `unused_days` | `30` | How long nobody may have used a permission before it counts as unused. |
 | `ignore` | `[]` | IAM ARNs, at most five `*` in each. A policy that one of these users, roles or groups holds is never judged. List every role that is meant to look unused, such as a break-glass role. |
+| `okta` | `false` | Also review Okta application assignments ([below](#okta-applications-in-the-access-review)). Turning it on needs a gateway restart. Turning it off deletes what was stored, at the next run or the next start. |
+| `okta_ignore` | `[]` | Applications and people that are never judged, by name or Okta id, written out: `*` and `?` are refused. A person is listed under their name in each application, which can differ from the Okta login; the brief names every entry that matches nothing. |
 
 For [`nimbus access draft`](#nimbus-access-draft), name the files your policies are in:
 
@@ -3294,6 +3300,18 @@ fresh report are not judged. This has not been run against a real AWS account ye
 `nimbus connector remove aws` stops a run and deletes everything it stored. `nimbus data delete --service
 aws_access` deletes the data alone; the 30 days then start again.
 
+#### Okta applications in the access review
+
+With `okta = true` Nimbus reads every six hours, with the stored `okta.*` keys, who is assigned to which application and the log of sign-ins to applications. **It only reads.** Of a sign-in it keeps the day of the last one, per person and application, and nothing else ([I73](./SECURITY-INVARIANTS.md)). The token's account must be able to see all applications and the System Log; one that is limited to some groups sees only part of it.
+
+**Nothing is reported in the first 30 days** (or `unused_days`): Nimbus counts from when it first saw an assignment and began to read the log. A new assignment, or a gap in the log, starts the count again.
+
+**What is never called unused:** an assignment in an application that does not sign people in with SAML or WS-Federation (OpenID Connect, stored passwords, bookmarks); one that is not active in Okta; and any at all while the log shows no sign-in of anybody.
+
+**Know before you act on it:** Okta sees a sign-in and not the work after it. An application that keeps people signed in for weeks, or that has passwords or tokens of its own, can look unused while it is used. For someone who has it through a group, removing them from the group takes away everything else the group gives.
+
+Nimbus drafts nothing for Okta: its Terraform names people and groups by reference, so an edit could not be proved to be the right one. `nimbus connector remove okta` deletes all of it, `nimbus data delete --service okta_access` the review's data alone. This has not been run against a real Okta organization yet.
+
 ### Okta and FireHydrant
 
 Two connectors for security incidents. Neither has a section in `nimbus.toml`; each starts when its keys are in the Vault.
@@ -3304,7 +3322,7 @@ nimbus vault set okta.token          # an API token
 nimbus vault set firehydrant.token   # a FireHydrant bot token
 ```
 
-**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked. The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I72](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
+**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked (the [access review](#okta-applications-in-the-access-review), if you turn it on, reads those to applications and keeps a day). The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I72](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
 
 **FireHydrant.** Nimbus indexes your incidents (name, summary, description, severity, priority, milestones, services, environments, tags), 90 days back at first. No person's name or email address is kept.
 

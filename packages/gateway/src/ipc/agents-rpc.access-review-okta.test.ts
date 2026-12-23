@@ -50,7 +50,7 @@ async function ask(x: OktaHarness, toml: string, target?: string): Promise<strin
   });
   for (let i = 0; i < 500 && seen.length === 0; i += 1) await Bun.sleep(10);
   expect(seen.map((s) => s.method)).toEqual(["accessReview.briefReady"]);
-  return (seen[0]?.params as { brief: string }).brief;
+  return (seen[0]?.params as { brief: string } | undefined)?.brief ?? "";
 }
 async function refusal(p: Promise<unknown>): Promise<string> {
   try {

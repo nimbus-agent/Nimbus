@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: these strings are source text that the rule compares, not JS templates.
 // D59 (Phase 12 Wave 4, invariant I73): the Okta access review keeps the day of a last sign-in, and changes nothing.
 //   `okta-access-writer`: the three tables are written in `okta-access/store.ts` only.
 //   `okta-access-reader`: their names appear in the store, `okta-access/read.ts` and the migration only.

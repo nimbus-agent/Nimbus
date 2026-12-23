@@ -16,9 +16,10 @@ export function isAccessReviewBriefLike(v: unknown): v is AccessReviewBriefLike 
 }
 
 export const ACCESS_USAGE = [
-  "Usage: nimbus access unused [<policy or principal>] [--json]",
-  "  unused     AWS permissions nobody used for `unused_days` ([access_review] in nimbus.toml)",
-  "  <policy or principal>   the name or ARN of one policy, user, role or group",
+  "Usage: nimbus access unused [<name>] [--json]",
+  "  unused     AWS permissions nobody used, and Okta applications people no longer use, for `unused_days`",
+  "             (turn each on under [access_review] in nimbus.toml)",
+  "  <name>     one AWS policy, user, role or group (or its ARN), one Okta application or person",
   "  --json     print structured findings instead of the brief",
   ACCESS_DRAFT_USAGE,
 ].join("\n");

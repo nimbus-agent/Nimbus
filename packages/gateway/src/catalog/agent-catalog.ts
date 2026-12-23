@@ -175,10 +175,10 @@ export const AGENT_CATALOG = Object.freeze({
   }),
   "agents.accessReview": entry({
     displayName: "Unused access",
-    description: "Which AWS permissions nobody used for 30 days or more, and who holds them.",
+    description: "AWS permissions and Okta applications nobody used for 30 days or more.",
     category: "operations",
     roles: ["engineer", "manager"],
-    params: [opt("target", "string", "Policy, user, role or group")],
+    params: [opt("target", "string", "AWS policy or holder, Okta app or person")],
   }),
   "agents.securityIncident": entry({
     displayName: "Security incident",

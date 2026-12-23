@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: these strings are source text that the rule compares, not JS templates.
 // Static rule D59 (Phase 12 Wave 4, invariant I73): the Okta access review keeps a day, and only reads.
 import { describe, expect, test } from "bun:test";
 import { checkOktaAccess } from "./okta-access.ts";
