@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797999532881,
+  "lastUpdate": 1798002723673,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9270faeb224aa0a915c8fd72c88a4219719d77f7",
-          "message": "feat(gateway): model-written drafts and pages cannot load remote content, on both doors (#1913)\n\nPhase 9.7, follow-up PR B3r (owner ruling OR-B3-2). Model-written\ndrafts, pages, Obsidian notes and HTML/SVG/Markdown Drive files can no\nlonger load remote content: no remote image, embed, stylesheet, iframe,\nfont or link prefetch. Both the model door and the MCP act door refuse\nthem; plain links stay allowed.\n\n**Scope.** These fields are scanned:\n- Outlook draft `body` when it is HTML.\n- Confluence storage on page create, update, append and comment.\n- Notion `childrenJson`/`propertiesJson`.\n- Obsidian append `content`.\n- Drive `content` when the mimeType is HTML, XHTML or SVG, or when the\nfile name ends in `.html`, `.htm`, `.xhtml`, `.svg`, `.xml`, `.mht`,\n`.mhtml` or `.md`. A markup type with a `.md` name runs both scans.\n\n**How.**\n- `remoteContentRefusal` runs once, inside the shared refusal chain. The\nmodel door and the act door (at submit and again at accept) therefore\nrefuse exactly the same inputs.\n- A structural markup tokenizer (`markup-tokens.ts`) and per-format\ndetectors (`remote-content.ts`) find remote loads. They never strip or\nrewrite: they only decide refuse or allow.\n- Anything that does not parse is refused. A source pin keeps `.replace`\nout of the detector files, with an exact allowlist for the two\nmatching-copy lines in `text-normalise.ts`.\n\n**Per format:**\n- **HTML and SVG.** Every URL-bearing attribute is checked (`src`,\n`srcset`, `poster`, `background`, `xlink:href`, SMIL `to`/`values`,\n`xml:base`, `ping`, `archive` and others). So are every `url()` and\nevery CSS load function (`image()`, `image-set()`, `cross-fade()`,\n`element()`, `@import`, `@font-face`). CSS is read with comments\nstripped BEFORE escapes are decoded. A `<style>` (or other raw-text\nelement) ends where an HTML parser ends it, so a fake closer cannot hide\nCSS. `<meta refresh>`, `<base>`, `<link>`, `<iframe>`, `<object>` and\n`<embed>` are refused. Unquoted, entity-encoded, mixed-case and\nprotocol-relative forms, and forms with whitespace or control characters\ninside the scheme, are all handled.\n- **Confluence storage.** There is a fail-closed macro ALLOWLIST (info,\nnote, tip, warning, panel, code, noformat, expand, toc, status, anchor,\nexcerpt, excerpt-include, include, details, children, pagetree) plus\n`jira`, whose `url`/`baseurl`/`server-url` and non-empty default\nparameter are refused. `ac:adf-*`, any `*:url` element and `ac:image`\nwith a remote source are refused. A parameter is treated as a URL only\nwhen it has a real scheme or starts with `//`, so a panel title such as\n\"Note: x\" is allowed.\n- **Notion.** `external.url` (and file, embed, bookmark, video, pdf,\naudio and link-preview URLs) are refused at any depth.\n- **Obsidian Markdown.** Markdown images are refused except vault embeds\n`![[...]]`. Raw HTML goes through the HTML scan. A Mermaid fence holding\na URL is refused.\n\n**Adversarial hardening.** Three adversarial or final reviews found real\nbypasses, all now fixed and tested through the real doors:\n- a fake `</style` + VT closer;\n- escaped `u\\72l(...)`;\n- `mask=\"u\\72l(...)\"` in SVG outside Drive;\n- the jira default parameter;\n- `xml:base`;\n- Mermaid image URLs;\n- `x.html` saved as `text/plain`.\n\nThey also found five quadratic paths: two regexes, the per-start-tag\nwalks, the comment reader, the Obsidian embed search and the CSS `url()`\nreader. Each is now single-pass, with a timing test that checks a\n1M-character input stays under 3 s and that the cost grows linearly (2N\nagainst N).\n\n**Owner-accepted over-refusal (stated in I53 bound 33):**\n- literal `src=\"https://`, `url()` or `@import` text anywhere except the\nConfluence `code` macro;\n- every Markdown image except `![[...]]`;\n- any non-empty `srcset`;\n- absolute URLs to the owner's own tenant;\n- an unclosed `<` followed by a letter in an Obsidian note.\n\n**Not breaking.** This tightens what the model and MCP clients may\npropose. Every write still prompts the owner.\n\n**Docs:**\n- The five core docs: CLAUDE.md and GEMINI.md (with identical I28/I53\none-liners), roadmap, architecture, README, cli-reference.\n- SECURITY-INVARIANTS: the I28 order and bounds, and I53 with bound 26\nnow closed and bound 33 added.\n- The `nimbus-mcp-sink` skill, the CHANGELOG, and the Outlook,\nConfluence, Notion, Obsidian and Drive connector pages.\n\n**Verification:**\n- `preflight:fast` passes. `typecheck:tests` passes with 0 new errors.\n`audit:doc-refs`, `audit:status-drift` and `audit:platform-test-gaps`\npass.\n- The scoped suites pass: 12492.\n- `verify:docker --changed` (Linux): 1716 pass, 0 fail.\n- 230 refused and 66 allowed fixtures run through every entry point.\nEvery security change is red-proved by mutation.\n- Coverage: `remote-content.ts` 99.6/96.9, `markup-tokens.ts` 100/100,\n`text-normalise.ts` 100/92.7.\n- A full local `--parallel` whole-repo run was not possible on this\nmachine (memory). The halves show only environment failures outside the\ndiff: the toolgen helper is not built, pwsh is missing, and Bun 1.3's\nTUI hits a Yoga init error. CI's legs are the full check.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Writes containing content that could load remote images, embeds, or\nother resources are now refused for supported Outlook, Confluence,\nNotion, Obsidian, and Google Drive actions. Checks apply to\nmodel-written and MCP-proposed content, including when proposals are\naccepted.\n* Plain links remain allowed; some formats and fields are excluded from\nscanning.\n* **Documentation**\n* Connector guides, CLI references, and project documentation now\ndescribe the covered content, refusal behavior, and exceptions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T00:21:50Z",
-          "tree_id": "9e1984ae03e62f42415ab7c58dee7d7872d418dc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9270faeb224aa0a915c8fd72c88a4219719d77f7"
-        },
-        "date": 1793925358583,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 231.73058344999953,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 236.44738024999896,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 220.68510315000125,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d9b98c9b447f646f521910a9c876cabd4e78a50f",
+          "message": "feat(iac): AWS credentials for infrastructure runs from HashiCorp Vault (just-in-time credentials, slice 2) (#2534)\n\nSecond and last slice of just-in-time credentials. Slice 1 (#2529) asks\nAWS STS for a session; this one asks HashiCorp Vault's AWS secrets\nengine instead, for the same Terraform and CloudFormation runs. The\nowner sets one source or the other in `[iac]`.\n\n**What a run gets.** Its own credential, asked for after the ledger row,\nin place of the stored AWS key. For an `iam_user` role the lease is\nrevoked when the child ends, and a lease left behind by a crash is\nrevoked at the next start. The two STS role types cannot be revoked by\nHashiCorp Vault and last until they expire. Every failure refuses the\nrun; nothing falls back to the stored key.\n\n**How it was checked.** By hand through the real module against a real\nHashiCorp Vault 2.2.3 dev server with a stub AWS: an IAM user created\nand then deleted, both STS role types, and a wrong token and a missing\nrole refused. Not against a real AWS account.\n\n**Bounds.** AWS infrastructure runs only. When the answer is lost, or\nthe gateway is killed before it records the lease, the credential lives\nuntil HashiCorp Vault ends it. HashiCorp Vault's own calls to AWS are\nnot in the ledger. The revoke policy must be on\n`sys/leases/revoke/<path>/*`.\n\nExtends invariant I68 and static rule D54. Who must act: nobody; setup\nsteps are in `docs/cli-reference.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Terraform and CloudFormation runs can now obtain temporary AWS\ncredentials from HashiCorp Vault as an alternative to an AWS role.\n* Vault-issued credentials are specific to each run, and revocable\ncredentials are cleaned up when a run ends.\n* **Bug Fixes**\n* Runs are refused when the configured credential source is unavailable\nor unusable, rather than proceeding without valid credentials.\n* **Documentation**\n* Updated setup guidance to cover Vault configuration, credential\ncleanup, and failure behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T05:01:07Z",
+          "tree_id": "eb60a1a027ab6f76fae3d1de7f86e8e72969a083",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d9b98c9b447f646f521910a9c876cabd4e78a50f"
+        },
+        "date": 1798002716517,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 280.71560260000007,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 283.3590015499973,
             "unit": "ms"
           }
         ]
