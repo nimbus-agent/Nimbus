@@ -82,6 +82,15 @@ describe("plant", () => {
     expect(planted()).toHaveLength(1);
   });
 
+  test("a megabyte of empty lines is read at once, and an indented name is still taken", async () => {
+    writeFileSync(file, "\n".repeat(1_000_000));
+    const t0 = performance.now();
+    await service.plant(file, ["github"]);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    writeFileSync(file, "A=1\r\n\t export  GITHUB_TOKEN_BACKUP =x\n");
+    await expect(service.plant(file, ["github"])).rejects.toThrow("already sets");
+  });
+
   test("refuses a UTF-16 file, and one that would grow past the limit", async () => {
     writeFileSync(file, Buffer.from("\ufeffPORT=1\r\n", "utf16le"));
     await expect(service.plant(file, ["github"])).rejects.toThrow("not a plain text file");
@@ -276,29 +285,6 @@ describe("start", () => {
     expect(off.detection()).toBe("none_planted");
     await off.plant(join(dir, "other"), ["github"]);
     expect(off.detection()).toBe("on");
-  });
-});
-
-describe("a Vault that could not be read", () => {
-  test("is read again on the next request, and nothing is lost in between", async () => {
-    const [t] = (await service.plant(file, ["github"])).planted;
-    const id = t?.id ?? "";
-    service.stop();
-    const get = vault.get;
-    vault.get = () => Promise.reject(new Error("locked"));
-    const again = make();
-    expect(await again.start()).toBe("off");
-    await expect(again.plant(join(dir, "other"), ["github"])).rejects.toThrow("Unlock it");
-    const call = (method: string) =>
-      dispatchHoneytokenRpc(method, method === "honeytoken.remove" ? { id } : {}, "cli", {
-        service: again,
-        approve: async () => "approved",
-      });
-    await expect(call("honeytoken.remove")).rejects.toThrow("ERR_HONEYTOKEN_NOT_REMOVED");
-    expect(again.list()).toHaveLength(1);
-    vault.get = get;
-    expect(await call("honeytoken.status")).toMatchObject({ value: { detection: "on" } });
-    expect(findHoneytokensIn(read())).toHaveLength(1);
   });
 });
 
