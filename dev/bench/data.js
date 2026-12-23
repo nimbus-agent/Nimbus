@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798033603681,
+  "lastUpdate": 1798034260157,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5f57ad5bba8aa6090bf97b5abf331a464aaefe8e",
-          "message": "feat(gateway): offer the flag writes and the JSM Operations alert writes, and store an optional Jira cloud id (#1925)\n\nPhase 9.7 PR C3, the last Wave 3 gateway PR, which completes Project C.\nIt offers the model the LaunchDarkly and Flagsmith flag writes and the\nJira Service Management Operations alert writes, and stores an optional\nJira cloud id. The model is offered 67 writes, up from 62.\n\n## What changes\n\n**Flag writes, with the environment first in every preview:**\n- `launchdarkly_flag_toggle` shows the flag's current on/off state.\n- `launchdarkly_flag_rollout_set` lists every variation as `now X% ->\nY%`, named by variation name, then value, then id. It shows the total,\nand marks a variation the request leaves out (`NOT IN THIS REQUEST`) or\nan unknown id.\n- **A fail-closed guard** refuses the rollout before the prompt when the\nread fails, the request does not name every variation exactly once, or\nthe flag has more than 15 variations, so nothing in the before-state is\never cut.\n- `flagsmith_feature_state_set` shows the enabled change. When a value\nis given, it also shows the new value and names a type change against\nthe current one. A `null` value is refused.\n\n**JSM Operations alerts** (owner ruling OR-W34-7, the successor to\nOpsgenie):\n- `jira_ops_alert_acknowledge` and `jira_ops_alert_close` show the\nalert's current state.\n- The previews say that Atlassian runs the request asynchronously and\nthat Nimbus does not confirm it took effect. The connector's `accepted`\nand `confirmed:false` replies reach the model unchanged.\n\n**`jira.cloud_id`:**\n- Optional: `nimbus connector auth jira --cloud-id <uuid>` or\n`NIMBUS_JIRA_CLOUD_ID`.\n- It is validated before anything is stored and reaches the child only\nthrough `extensionProcessEnv` (I1). A missing, blank or malformed id\nleaves `JIRA_CLOUD_ID` out, so `tenant_info` discovery still works.\n- **It is deleted when re-auth changes the Jira site** without a new id,\nso alert writes can never go to the previous tenant.\n- Every successful Jira auth restarts the Jira child, including after a\npartial Vault-write failure. A refused auth restarts nothing.\n\n**Listing:** LaunchDarkly and Flagsmith join the phase-3 listing adders\n(11), using the spawner's own credential check. A pin test shows that no\nnetwork host changed: `api.atlassian.com` was already in the Jira\nmanifest, and I15 is unchanged.\n\n**Proposability:** all five writes stay `not_yet_offered` on the MCP act\ndoor, because it shows no before-state and flag and alert ids are\nopaque.\n\n**Counts:** 67 offerable, 75 templated, 40 before-readers, 8 guards.\nRows, types and proposability are unchanged.\n\n## Reviews and gates\n\n- **Antigravity** approved the plan in round 2, after six findings: the\nnull-safe cloud-id env, reader keys versus read schema, imports, restart\non every auth, variation label fallbacks, and the stated bounds.\n- **The adversarial review** found no rollout-guard bypass, no\nwrong-environment write and nothing that says \"done\". It did find the\ncross-tenant stale cloud id, the understated Flagsmith value change, a\ncut on large rollouts, a skipped restart, stale docs and missing tests,\nand all are fixed and red-proved.\n- **Gates:** `preflight:fast`, `typecheck:tests`, security-invariants,\nthe connectors and ipc directories (11,163 tests), the CLI connector\ntests, coverage above the floors, and `verify:docker --changed`.\n\n## Stated bounds\n\n- **Live-only facts:** LaunchDarkly's `offVariation` index versus id,\nFlagsmith's `Token` versus `Api-Key` and its experimental `__future__`\nendpoint, and unscoped-token behaviour on the JSM host. The tests use\nfakes shaped like the documented replies.\n- **Data Center:** a Data Center Jira with no stored cloud id gets\n`Before: unavailable` and a connector refusal.\n\nNo migration, no new invariant, no `!`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added model-offerable write previews for LaunchDarkly flag toggles and\nrollouts, Flagsmith feature-state updates, and Jira Service Management\nalert acknowledgment and closure.\n* Added optional Jira cloud ID support during authentication, retaining\nit when reconnecting to the same site and clearing it when the site\nchanges.\n  * Added LaunchDarkly and Flagsmith to connector listings.\n* **Documentation**\n* Updated connector guidance and status counts. These five writes remain\nunavailable for MCP proposals.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T15:14:03Z",
-          "tree_id": "74670dbe93cb6628233d1fd56d7a6dc2c69711e3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5f57ad5bba8aa6090bf97b5abf331a464aaefe8e"
-        },
-        "date": 1793978491868,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 190.86215695000192,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.72988154999985,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 198.278501949997,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fe9651ed3399def9c8a8b859c844f230b1839193",
+          "message": "fix(cli): make the first five minutes work as written (#2548)\n\n<!-- claude-projects-attribution: {\"github_login\":\"asafgolombek\"} -->\n_Requested by **Asaf** · [project\nthread](https://claude.ai/code/project/chan_01JpB5HSDZV4VBJkRJeUYhBB?thread=cmsg_01JpB5HSDZV4VBJkRJeUYhBB3jKvNjqMXdAXPABkq96FoN)_\n\n## Summary\n\nThe quick start was followed step by step on a clean Linux user account.\nThis fixes the steps that failed or misled.\n\n- **`nimbus ask` with no usable model gives advice that works.** It told\npeople to set `ANTHROPIC_API_KEY`, which Nimbus never reads; it now\nnames the Vault command and the config table. When a local model is\nunder `[llm] min_reasoning_params`, it says so. Before, a running Ollama\nwith the default `llama3.2` (3.2B, floor 7) got \"llamacpp unreachable\"\nand nothing about Ollama.\n- **Hints name real services.** `connector auth google` is not a\nservice; the hints now say `google_drive`. `connector auth github` with\nno token points to the token page and `nimbus connector detect --source\ngh`.\n- **One quick start** in `docs/README.md` and the docs site: `nimbus\ndemo`, `nimbus init`, connect GitHub, ask a question.\n- **Wrong claims corrected.** The FAQ said connector traffic is the only\noutbound traffic; it now also lists the search model download, the\nupdate check and the trust list, and says the first two are not in the\negress ledger. `SECURITY.md` and the user guide said consent prompts\nnever time out; an unanswered one is refused after two minutes. The docs\nsaid the desktop app was unreleased, and the README counted 65\ninvariants instead of 71.\n\n## Related Issue\n\nNone.\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue)\n- [ ] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [x] Documentation only (part of the change)\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`): see Testing\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [ ] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached: not attached; the README change is text\nonly\n\n## Coverage\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded (CI's Linux coverage floor was\nnot run locally)\n\n## Testing\n\n- `bun run preflight:fast` and `bun run docs:build` pass.\n- `packages/cli` tests: 7,818 pass, 2 fail. Gateway `engine`, `llm`,\n`ipc` and `security-invariants`: 9,200 pass, 1 fails. The same 3 tests\nfail in this container on unmodified `main` (`9e80efd`): the doctor\nowner check, the read-only Terraform plan, and `start-newer-index`. The\nrest of the gateway suite was left to CI.\n- By hand on Linux, with binaries built from this branch: following the\nnew advice gave an answer from a stand-in Ollama server reporting an\n8.0B model. The hosted route was run with a stand-in Anthropic server on\nthe `main` build.\n- Not tested: a real Ollama, a real Anthropic key, a real GitHub\naccount, macOS, Windows.\n\n## Notes for Reviewers\n\n- The default local model is still `llama3.2`, which is under Nimbus's\nown floor, so a fresh Ollama user must choose a larger one. Changing the\ndefault is left to the owner.\n- `architecture.md`, `roadmap.md`, `CLAUDE.md` and `GEMINI.md` are\nunchanged: no schema, IPC, consent, invariant or phase change.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T13:43:12Z",
+          "tree_id": "b1171a1173b820e156de104271cb053e90353e7f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fe9651ed3399def9c8a8b859c844f230b1839193"
+        },
+        "date": 1798034252514,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 225.19076905000003,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 228.39879400000063,
             "unit": "ms"
           }
         ]
