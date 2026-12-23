@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798002723673,
+  "lastUpdate": 1798008676471,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "97b4c0b83780ceb6f5bff6e4a8f3f5a9205faa75",
-          "message": "chore: release main (#1914)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.30.0</summary>\n\n##\n[10.30.0](https://github.com/nimbus-agent/Nimbus/compare/v10.29.0...v10.30.0)\n(2026-11-06)\n\n\n### Features\n\n* **gateway:** model-written drafts and pages cannot load remote\ncontent, on both doors\n([#1913](https://github.com/nimbus-agent/Nimbus/issues/1913))\n([9270fae](https://github.com/nimbus-agent/Nimbus/commit/9270faeb224aa0a915c8fd72c88a4219719d77f7))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T06:53:18+02:00",
-          "tree_id": "ae01d68eae92957e411af80247981559bb1ee03b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/97b4c0b83780ceb6f5bff6e4a8f3f5a9205faa75"
-        },
-        "date": 1793941445367,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 304.77168174999827,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 306.5150601999976,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 283.3590015499973,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1bcf457334132f4fe46f9ee1c0d8dac7056765eb",
+          "message": "feat(agents): nimbus posture, the open cloud, runtime and IaC risks of one target, ranked (#2536)\n\n`nimbus posture <target>` answers one question: of the open cloud,\nruntime and infrastructure-as-code risks of this target, which one\nfirst?\n\nIt ranks open Wiz findings, the security checks of indexed Kubernetes\nDeployments and Trivy misconfigurations by severity, exploitability,\nblast radius and criticality. Every factor is printed, and one that is\nnot known says so. Anything that could not be read stands above the\nsummary, and \"no open risks\" appears only when nothing was left unread.\n\nA target is a service, or a `[posture.target.<id>]` entry in\n`nimbus.toml`. The brief reads the local index only. It is served to the\nCLI and the desktop's own connection, never over HTTP, MCP, ChatOps or\nLAN, and only a local model may reword its summary.\n\n**Bounds.** It has not been run against a real Wiz tenant. It covers one\ncluster and Deployments only, with no identity over-permissions and no\nattack paths.\n\nSecond slice; the syncs it reads were #2532. Who must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added the `nimbus posture` command to view ranked cloud, runtime, and\ninfrastructure-as-code risks for an account, cluster, or configured\ntarget.\n* Reports severity, risk factors, source coverage, and data gaps.\nSupports severity and result-limit options, plus JSON output.\n* Posture reports are available through the CLI and desktop app’s own\nconnection; summaries use local models only.\n* **Documentation**\n* Updated the CLI reference and built-in agent guide with posture\ncommand details and access limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T06:41:42Z",
+          "tree_id": "28b275a249211cac3cd7baaeb9d6e175f3e96871",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1bcf457334132f4fe46f9ee1c0d8dac7056765eb"
+        },
+        "date": 1798008668702,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 284.72455619999675,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 284.9737479499978,
             "unit": "ms"
           }
         ]
