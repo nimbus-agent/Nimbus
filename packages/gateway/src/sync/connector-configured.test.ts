@@ -150,6 +150,36 @@ describe("isConnectorConfigured", () => {
     });
   });
 
+  describe("supply_chain — the github.pat key, and only for github.com (I70)", () => {
+    const configured = (keys: Record<string, string>) =>
+      isConnectorConfigured(fakeVault(keys), "supply_chain");
+    test("configured with a github.com token only", async () => {
+      expect(await configured({})).toBe(false);
+      expect(await configured({ "github.pat": "t" })).toBe(true);
+    });
+    test("never with an Enterprise Server's token, nor when that address cannot be read", async () => {
+      const enterprise = {
+        "github.pat": "t",
+        "github.api_base": "https://ghe.acme.example/api/v3",
+      };
+      expect(await configured(enterprise)).toBe(false);
+      const vault = {
+        ...fakeVault({ "github.pat": "t" }),
+        probeReadable: async () => "unreadable" as const,
+      };
+      expect(await isConnectorConfigured(vault, "supply_chain")).toBe(false);
+    });
+    test("a keyring that could not say whether an address is stored counts as one that holds it", async () => {
+      const asks = (nothing: boolean) =>
+        isConnectorConfigured(
+          { ...fakeVault({ "github.pat": "t" }), holdsNothing: async () => nothing },
+          "supply_chain",
+        );
+      expect(await asks(true)).toBe(true);
+      expect(await asks(false)).toBe(false);
+    });
+  });
+
   describe("bigquery/cloud_logging/vertex_ai — the shared gcp.* credential pair", () => {
     for (const serviceId of [
       "bigquery",
@@ -287,6 +317,7 @@ describe("isConnectorConfigured", () => {
         "outlook",
         "github_actions",
         "github_billing",
+        "supply_chain",
         "gitlab_billing",
         "bitbucket_billing",
         "jenkins_billing",

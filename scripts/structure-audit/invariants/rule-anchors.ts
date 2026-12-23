@@ -33,6 +33,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/investigation/investigation-live.ts", // D46(h) -- the one live investigation read (owner ruling 9)
   "packages/gateway/src/agents/_lib/deps-upstream.ts", // D53 -- the one builder of the deps-update upstream read (I66)
   "packages/gateway/src/honeytoken/match.ts", // D55 -- the matcher every site calls (I69)
+  "packages/gateway/src/supplychain/fetch.ts", // D56 -- the one module that asks npm, PyPI and GitHub's storage (I70)
   "packages/gateway/src/runbook/runbook-run.ts", // D46(g) -- the one builder of a runbook step (IC6)
   "packages/gateway/src/incident-update/update-send.ts", // D46(e) -- the owner's incident update post, a linked owner action (IC9b)
   "packages/gateway/src/finops/cost-series.ts", // D48 — FinOps cost code is inert

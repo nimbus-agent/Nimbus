@@ -69,7 +69,7 @@ describe("buildVaultRecoveryDiag", () => {
         "github.pat",
         "openai.api_key",
       ],
-      connectors: ["github", "github_actions", "github_billing"],
+      connectors: ["github", "github_actions", "github_billing", "supply_chain"],
       authTargets: ["github"],
       recoveryCommands: ["nimbus connector auth github"],
       reenterKeys: ["openai.api_key"],
@@ -108,7 +108,7 @@ describe("diag.snapshot vaultRecovery", () => {
         expect(v.vaultRecovery).toEqual({
           ...EMPTY,
           unreadableKeys: ["github.pat"],
-          connectors: ["github", "github_actions", "github_billing"],
+          connectors: ["github", "github_actions", "github_billing", "supply_chain"],
           authTargets: ["github"],
           recoveryCommands: ["nimbus connector auth github"],
         });

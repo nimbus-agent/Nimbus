@@ -1,13 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
-import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
-import { maxRegisteredIndexedSchemaVersion, runIndexedSchemaMigrations } from "./runner.ts";
-
-test("the schema constant and the registered chain reach 121", () => {
-  expect(CURRENT_SCHEMA_VERSION).toBe(121);
-  expect(maxRegisteredIndexedSchemaVersion()).toBe(121);
-});
+import { runIndexedSchemaMigrations } from "./runner.ts";
 
 test("a DB at 120 upgrades to 121 and gets the honeytoken tables; one open alert per place", () => {
   const db = new Database(":memory:");

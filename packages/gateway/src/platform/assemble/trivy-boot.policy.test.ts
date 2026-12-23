@@ -31,7 +31,7 @@ describe("createSchedulerWithMesh: the org connector allowlist governs Trivy (I2
     });
     expect(h.out.syncScheduler.syncableFor("trivy")).toBeUndefined();
     expect(h.localIndex.persistedConnectorStatuses("trivy")).toHaveLength(0);
-    expect(h.out.trivyShutdown).toBeUndefined();
+    expect(h.out.syncShutdowns.trivy).toBeUndefined();
   });
 
   it("an allow list that names trivy: registered", async () => {
@@ -41,7 +41,7 @@ describe("createSchedulerWithMesh: the org connector allowlist governs Trivy (I2
       isConnectorAllowed: allowOnly("github", "trivy"),
     });
     expect(h.out.syncScheduler.syncableFor("trivy")?.serviceId).toBe("trivy");
-    expect(h.out.trivyShutdown).toBeDefined();
+    expect(h.out.syncShutdowns.trivy).toBeDefined();
   });
 
   it("no policy (every connector allowed): registered", async () => {

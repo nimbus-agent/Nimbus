@@ -162,8 +162,7 @@ export function dispatchGuardRpc(
 /**
  * One signal that fires when either the job's own or the single-flight holder's does; `dispose` removes
  * both listeners once the run ends, so a finished run leaves nothing attached to either signal.
- * `AbortSignal.any` would do the combining, but `audit:any` counts the bare word in code against its
- * no-grow baseline, and it gives no way to detach early.
+ * `AbortSignal.any` would do the combining, but it gives no way to detach early.
  */
 export function heldOrJob(
   job: AbortSignal,

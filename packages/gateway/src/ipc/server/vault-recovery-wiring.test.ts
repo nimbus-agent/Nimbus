@@ -83,7 +83,7 @@ describe("diag.snapshot — the Vault recovery ledger is forwarded", () => {
     >;
     expect(out["vaultRecovery"]).toEqual({
       unreadableKeys: ["github.pat"],
-      connectors: ["github", "github_actions", "github_billing"],
+      connectors: ["github", "github_actions", "github_billing", "supply_chain"],
       authTargets: ["github"],
       recoveryCommands: ["nimbus connector auth github"],
       reenterKeys: [],
