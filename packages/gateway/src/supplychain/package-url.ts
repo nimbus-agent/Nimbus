@@ -52,19 +52,19 @@ const NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const PYPI_NAME = /^[A-Z0-9](?:[A-Z0-9._-]*[A-Z0-9])?$/i;
 const PYPI_VERSION = /^[0-9A-Za-z][0-9A-Za-z.!_-]*$/;
 
-function inGrammar(type: string, name: string, version: string): boolean {
-  if (name.length > 214 || version.length > 256) return false;
-  return type === "npm"
-    ? NPM_NAME.test(name) && NPM_VERSION.test(version)
-    : PYPI_NAME.test(name) && PYPI_VERSION.test(version);
-}
+const isName = (type: string, name: string): boolean =>
+  name.length <= 214 && (type === "npm" ? NPM_NAME : PYPI_NAME).test(name);
+
+/** One exact version: `^1.0.0` and `>= 2` are not. */
+const isVersion = (type: string, version: string): boolean =>
+  version.length <= 256 && (type === "npm" ? NPM_VERSION : PYPI_VERSION).test(version);
 
 /** `purl` with `version` put in where it has none: GitHub leaves it out of some it removes. */
 export function withVersion(purl: string, version: string | null): string {
   const parsed = parsePackageUrl(purl);
   if (parsed === undefined || version === null || parsed.version !== undefined) return purl;
   const known = parsed.type === "npm" || parsed.type === "pypi";
-  if (!known || parsed.qualified || !inGrammar(parsed.type, parsed.name, version)) return purl;
+  if (!known || parsed.qualified || !isVersion(parsed.type, version)) return purl;
   return `${purl}@${encodeURIComponent(version)}`;
 }
 
@@ -116,11 +116,12 @@ export function registryQuestion(
   const type = parsed?.type;
   if (parsed === undefined || (type !== "npm" && type !== "pypi")) return { kind: "not_covered" };
   const { name, version, qualified } = parsed;
-  if (qualified || isPrivate(type, name, known.privatePackages)) return { kind: "withheld" };
+  if (qualified || !isName(type, name) || isPrivate(type, name, known.privatePackages)) {
+    return { kind: "withheld" };
+  }
   const scope = /^@([^/]+)\//.exec(name)?.[1]?.toLowerCase();
   const owners = known.repos.map((r) => r.slice(0, r.indexOf("/")).toLowerCase());
   if (scope !== undefined && owners.includes(scope)) return { kind: "withheld" };
-  if (version === undefined) return { kind: "not_covered" };
-  if (!inGrammar(type, name, version)) return { kind: "withheld" };
+  if (version === undefined || !isVersion(type, version)) return { kind: "not_covered" };
   return { kind: "ask", type, name: type === "pypi" ? pypiName(name) : name, version };
 }

@@ -26,6 +26,8 @@ export const TOOL_NAME_BY_KIND: Readonly<Record<SynthInput["kind"], string>> = {
   oncall: "agents.oncall",
   excellence: "agents.excellence",
   security: "agents.security",
+  // Never sent anywhere: the handler passes no runner (I70).
+  supply_chain: "agents.supplyChain",
   posture: "agents.posture",
   // A local model only (U0, `LOCAL_ONLY_SYNTHESIS_METHODS`).
   deps_update: "agents.depsUpdate",

@@ -165,6 +165,14 @@ export const AGENT_CATALOG = Object.freeze({
       opt("includeSuppressed", "boolean", "Include suppressed"),
     ],
   }),
+  "agents.supplyChain": entry({
+    displayName: "Supply chain",
+    description:
+      "What changed since a repository's last release, who vouches for what it ships, and which license breaks your rule.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [req("target", "string", "Repository, service or release file")],
+  }),
   "agents.posture": entry({
     displayName: "Posture",
     description:

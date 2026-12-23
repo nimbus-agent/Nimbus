@@ -11,6 +11,7 @@ import { Panes } from "./Panes.tsx";
 import { QueryInput } from "./QueryInput.tsx";
 import type { ResultStreamEntry } from "./ResultStream.tsx";
 import { initialTuiState, tuiReducer } from "./state.ts";
+import { formatHitlBanner, useConsent } from "./use-consent.ts";
 import { useGatewayEvents } from "./use-gateway-events.ts";
 import { useReconnect } from "./use-reconnect.ts";
 import { useTerminalSize } from "./use-terminal-size.ts";
@@ -18,34 +19,6 @@ import { useTerminalSize } from "./use-terminal-size.ts";
 interface Props {
   readonly historyPath: string;
   readonly onExit: () => void;
-}
-
-function formatHitlOutcome(approved: number, rejected: number): string {
-  if (rejected === 0) {
-    return "✓ approved all";
-  }
-  if (approved === 0) {
-    return "✗ rejected all";
-  }
-  return `✓ approved ${String(approved)}, ✗ rejected ${String(rejected)}`;
-}
-
-function formatHitlBanner(batch: NonNullable<ReturnType<typeof tuiReducer>["hitlBatch"]>): string {
-  const req = batch.requests[batch.cursor];
-  if (req === undefined) {
-    return "";
-  }
-  const body = JSON.stringify(req.params, null, 2);
-  const indented = body
-    .split("\n")
-    .map((l) => `  ${l}`)
-    .join("\n");
-  return (
-    "──[ consent required ]──\n" +
-    `Action: ${req.action}\n` +
-    `${indented}\n` +
-    `(${String(batch.cursor + 1)} of ${String(batch.requests.length)} pending)`
-  );
 }
 
 export function App({ historyPath, onExit }: Props): React.JSX.Element {
@@ -57,6 +30,10 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const lastCtrlCRef = React.useRef<number>(0);
 
   useGatewayEvents(client, dispatch);
+  const addEntry = React.useCallback((entry: ResultStreamEntry): void => {
+    setEntries((e) => [...e, entry]);
+  }, []);
+  const answerConsent = useConsent({ client, logger, dispatch, addEntry });
 
   React.useEffect(() => {
     if (process.env["NIMBUS_BENCH"] === "1") {
@@ -68,7 +45,8 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   React.useEffect(() => {
     const prev = prevModeRef.current;
     prevModeRef.current = state.mode;
-    if (prev === "streaming" && state.mode === "idle") {
+    // From `awaiting-hitl` too: a run can end with its prompt still open (the request timed out).
+    if ((prev === "streaming" || prev === "awaiting-hitl") && state.mode === "idle") {
       if (state.liveBuffer !== "") {
         const text = state.liveBuffer;
         const isError = state.lastError !== null;
@@ -113,44 +91,20 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   };
 
   const handleHitlKey = (key: string): void => {
-    if (state.hitlBatch === null) {
+    const current = state.hitlQueue[0];
+    if (current === undefined) {
       return;
     }
     if (key === "a" || key === "r") {
-      dispatch({ type: "hitl-advance", approved: key === "a" });
-    } else if (key === "d") {
-      // formatHitlBanner already renders the full payload JSON-pretty
-      // without truncation, so 'd' is effectively a no-op in v0.1.0.
+      answerConsent(current, key === "a");
     } else if (key === "q") {
-      void client
-        .call("consent.respond", {
-          batchId: state.hitlBatch.batchId,
-          decisions: state.hitlBatch.requests.map((r) => ({
-            actionId: r.actionId,
-            approved: false,
-          })),
-        })
-        .catch(() => undefined);
+      for (const request of state.hitlQueue) {
+        answerConsent(request, false);
+      }
       onExit();
     }
+    // 'd' is a no-op: the banner already shows the whole prompt.
   };
-
-  React.useEffect(() => {
-    if (state.hitlBatch === null) {
-      return;
-    }
-    const { batchId, requests, cursor, decisions } = state.hitlBatch;
-    if (cursor >= requests.length) {
-      const approved = decisions.filter((d) => d.approved).length;
-      const rejected = decisions.length - approved;
-      const outcome = formatHitlOutcome(approved, rejected);
-      setEntries((e) => [...e, { kind: "hitl-outcome", text: outcome }]);
-      void client.call("consent.respond", { batchId, decisions }).catch((err) => {
-        logger.debug({ event: "tui.consent.error", err: String(err) }, "consent failed");
-      });
-      dispatch({ type: "hitl-resolve" });
-    }
-  }, [state.hitlBatch, client, logger]);
 
   const handleCancelKey = (): void => {
     const now = Date.now();
@@ -180,7 +134,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }, CANCEL_HINT_DURATION_MS);
   };
 
-  const hitlBanner = state.hitlBatch === null ? null : formatHitlBanner(state.hitlBatch);
+  const hitlBanner = formatHitlBanner(state.hitlQueue);
 
   const disconnected = state.mode === "disconnected";
 

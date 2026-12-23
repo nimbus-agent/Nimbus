@@ -125,6 +125,7 @@ PRIVACY & AUDIT
   nimbus eval --installed [--threshold <n>] [--json]
                               Evaluate every enabled extension (one approval); compare with the registry's score
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
+  nimbus supply-chain <target>  What changed since the last release, and who vouches for it
   nimbus posture [<target>]   Ranked cloud, runtime and IaC risks of an account, cluster or target
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
   nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]
@@ -148,7 +149,8 @@ PRIVACY & AUDIT
   nimbus cost report schedule <name> [--channel <kind>] [--json]
                               Save one scheduled workflow per report channel (cost-<report>-<kind>)
   nimbus data export|import|delete   Encrypted bundle export/import; per-service deletion
-  nimbus vault set|get|delete|list   Secrets (OS keyring only — never config, never logs)
+  nimbus vault set|get|delete|list   Secrets (OS credential store — never config, never logs)
+  nimbus vault use sealed-file --key-file <path>   Linux without a keyring: one encrypted file
   nimbus telemetry show | disable
 
 SHARING

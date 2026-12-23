@@ -106,6 +106,7 @@ import {
 } from "./commands/index.ts";
 import { printIndexHelp } from "./commands/index-cmd.ts";
 import { runPostureCli } from "./commands/posture.ts";
+import { runSupplyChainCli } from "./commands/supply-chain.ts";
 import { classifyTopLevelError } from "./lib/cli-exit.ts";
 import { createCliFileLogger } from "./lib/cli-logger.ts";
 import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
@@ -179,6 +180,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   search: runSearch,
   posture: runPostureCli,
   security: runSecurity,
+  "supply-chain": runSupplyChainCli,
   session: runSession,
   workflow: runWorkflowCli,
   watch: runWatch,
