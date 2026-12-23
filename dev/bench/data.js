@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798024569768,
+  "lastUpdate": 1798027159427,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0c79015c22b4a4ad3eb3558dcffeae79ecccf4ca",
-          "message": "feat(gateway): pin connectors 0.6.0, classify the Wave 3 writes, offer the Drive, OneDrive, PR close and PagerDuty writes (#1921)\n\nPhase 9.7 PR C1, the first Wave 3 gateway PR. It pins\n`@nimbus-dev/connectors` 0.6.0, classifies the 11 new writes, and\ntemplates the eight existing Wave 3 rows, so the model is offered 56\nwrites, up from 48.\n\n## What changes\n\n- **Pin 0.6.0.** The lockfile is on the published package, and the\nregenerated manifest has 113 registered writes from 39 connectors. This\ncloses the version-skew window that the 0.6.0 release opened.\n- **Eleven new writes are classified, all wave 3.**\n- The new writes: `github_branch_create`, `github_pr_create`,\n`github_pr_update`, `gitlab_branch_create`, `gitlab_mr_create`,\n`gitlab_mr_update`, `launchdarkly_flag_toggle`,\n`launchdarkly_flag_rollout_set`, `flagsmith_feature_state_set`,\n`jira_ops_alert_acknowledge` and `jira_ops_alert_close` (JSM Operations,\nowner ruling OR-W34-7).\n- Each has a row, a hand-written frozen-set type (I2, 160 to 171) and a\n`not_yet_offered` proposability class (43 proposable, 128 denied).\n- They stay untemplated, so the model is offered none of them yet. C2\ntemplates the VCS ones and C3 the flag and alert ones.\n- Recoverability as the connectors declare it: 5 are recoverable and 6\nare not. The gateway does not read it.\n- **The eight existing Wave 3 rows get templates and before-readers:**\n- Drive move, rename and trash, and the OneDrive move. The moves also\nread the destination folder. The Drive move's preview says that without\n`removeParentId` the connector removes the file's first current folder.\n  - The GitHub PR close.\n- PagerDuty acknowledge, resolve and escalate. Escalate has its own\ntemplate with the required level.\n- Template keys are checked against the installed package's own schemas,\nnot only a hand-written list.\n- **Listing slots.** OneDrive joins the Microsoft bundle slot and\nPagerDuty gets its own. A new guard test fails if any model-offerable\nrow's service has no listing slot or credential check, because that case\nis otherwise silent: the template exists but nothing is ever offered.\n- **The PagerDuty `From` email.** 0.6.0 fixed the PagerDuty writes,\nwhich had never worked; PagerDuty requires a `From` user email.\n- It is a new Vault key, `pagerduty.from_email`, set with `nimbus\nconnector auth pagerduty --username <email>` or\n`NIMBUS_PAGERDUTY_FROM_EMAIL`.\n  - The email is checked by a linear, regex-free validator.\n  - It reaches the connector only through `extensionProcessEnv` (I1).\n- Storing it restarts a running PagerDuty slot, so its next write uses\nthe new value.\n- The model is offered the PagerDuty writes only when both the token and\nthe email are stored.\n- **`gdrive_file_trash`** is registered as a write upstream now, so its\nread-registered overlay row is gone.\n\n## Gates\n\n- `preflight:fast`, `typecheck:tests` and `security-invariants.test.ts`\npass.\n- The connectors, engine, ipc and federation directories pass, with\nabout 12,000 tests, plus the CLI connector tests.\n- Istanbul coverage on the changed files is above the floors.\n- `verify:docker --changed` passes.\n\n## Reviews\n\nAntigravity approved the plan in round 2, after eight findings. After\nthe build, an adversarial whole-branch review found no security defect;\nit raised stale doc restatements, the PagerDuty restart, the listing\nguard test, a reader argument check and a generic env fallback, and all\nare fixed.\n\n## Docs\n\nThe five core docs, SECURITY-INVARIANTS (I2, I26 and I53 counts), and\nthe CHANGELOG.\n\nNo migration. No `!`: a user who wants the PagerDuty writes adds the\nemail, and nothing that works today stops working.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added previews and before-action details for eight connector actions,\nincluding Google Drive file changes, OneDrive moves, GitHub pull-request\nclosing, and PagerDuty incident updates.\n* OneDrive and PagerDuty tools now appear in their respective service\nlistings when configured.\n\n* **Updates**\n* PagerDuty incident writes now require a valid PagerDuty user email;\nreads remain available without one.\n* Eleven additional write actions are classified for owner approval but\nare not yet available to the model or through MCP.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T13:01:49Z",
-          "tree_id": "e56d5d5c5a4351920e0280db431ad601d9e80d2b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0c79015c22b4a4ad3eb3558dcffeae79ecccf4ca"
-        },
-        "date": 1793971020901,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 234.30904494999632,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 233.9739669999977,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 231.48907739999996,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6eabb1f15406f28200d9ae33139498f833fcd7b5",
+          "message": "feat(ipc): say which stream a consent request interrupts (#2543)\n\nWhen a tool call inside an `engine.askStream` answer needs approval,\n`consent.request` now carries that answer's `streamId`. An editor with\nseveral answers running can then mark the right one as waiting\n(nimbus-agent/nimbus-client#77). Today no client can tell, so none of\nthem shows it.\n\n## What does not change\n\nWho is asked, who may answer, timeouts and audit rows are the same. The\nfield is additive, and an older client ignores it. No schema change, no\nHITL type, no new method.\n\n## Who gets the id\n\n`engine.cancelStream` looks a stream up by its bare id, whoever calls.\nSo the id goes only to the connection that started the stream and\nalready holds it. It is never in the `hitl.requested` or `hitl.resolved`\nbroadcasts.\n\nThe coordinator reads the id from the turn's request context in the one\nplace that writes `consent.request`, so every executor and consent\nwrapper is covered and `engine/executor.ts` is untouched.\n\n## Limits\n\n`agent.invoke` and `workflow.run` prompts do not carry an id.\n\n## Testing\n\n- New tests cover plain and type-to-confirm requests, a request to\nanother connection, a turn outside a stream, the broadcasts, and two\nconcurrent streams on one connection through the real dispatcher.\n- Lint, typecheck and the file-size, invariants, boundaries and\ndoc-reference audits pass.\n- The full gateway suite was run on Windows: 9 generated-tool sandbox\ntests fail. The same 9 fail on `main` here, because\n`nimbus-sandbox-helper.exe` is not built on this machine.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEcYztFibcRggQSmis\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T11:52:09Z",
+          "tree_id": "4e21ab67ab9824abda5473f42ac691b831a0eb06",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6eabb1f15406f28200d9ae33139498f833fcd7b5"
+        },
+        "date": 1798027154480,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 197.2554429500007,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.05234654999876,
             "unit": "ms"
           }
         ]
