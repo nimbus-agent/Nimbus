@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798042238498,
+  "lastUpdate": 1798044017133,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7350b29e28c6142015e20b330a619e49038ac276",
-          "message": "chore: release main (#1934)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.38.1</summary>\n\n##\n[10.38.1](https://github.com/nimbus-agent/Nimbus/compare/v10.38.0...v10.38.1)\n(2026-11-07)\n\n\n### Bug Fixes\n\n* **gateway:** the Teams webhook acks before it processes, and dedupes\nevery activity on its id\n([#1933](https://github.com/nimbus-agent/Nimbus/issues/1933))\n([062cfaf](https://github.com/nimbus-agent/Nimbus/commit/062cfaff52b4ff82982daf7cd02745048496c592))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-07T20:58:21+02:00",
-          "tree_id": "956bbe929965bbbbb9ecf0a0f947fecf618d4f9a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7350b29e28c6142015e20b330a619e49038ac276"
-        },
-        "date": 1794078525444,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 303.6008176999985,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 304.01061409999636,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 233.9352193499959,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2db80ec9e881fc7ea539dc4288359f49532ed0d9",
+          "message": "feat(security): Okta security events, FireHydrant incidents and approval-gated responses (#2565)\n\nSecurity events from Okta, and incidents from FireHydrant. This is Phase\n12 Wave 3, slice 1 of 2; the brief `nimbus incident security` follows in\nits own PR. It also moves `@nimbus-dev/connectors` to 0.36.0, which\nbrings the cost writes for Datadog, CloudHealth and Flexera One.\n\n## Okta and FireHydrant\n\n- With an Okta token, Nimbus keeps the security events of the System Log\nfor 90 days. They are in a table of their own, which search, models,\nshares, the HTTP API, the LAN and outside agents do not read. Sign-ins\nthat worked are never asked for.\n- With a FireHydrant token, it indexes incidents as `response_incident`\nitems.\n- `nimbus security respond suspend|unsuspend|resolve|close` suspends an\nOkta account or lifts that, or resolves or closes a FireHydrant\nincident. It shows the state first and needs approval at the terminal;\nfor Okta the account's login is typed. No model, workflow step or\noutside agent can do it.\n\n## Cost writes (connectors 0.36.0)\n\nDatadog, CloudHealth and Flexera One can create, change and delete\nbudgets; CloudHealth can answer whether an anomaly was expected; Flexera\ncan set a recommendation's status. All are behind approval. The budget\ncreates and the anomaly answer are never offered to the model.\n\n## Interfaces\n\n- Schema V124; invariant I73 with static D59.\n- One IPC method, `security.respond`; not on the Tauri allowlist.\n- 15 new HITL types: four for Okta and FireHydrant, eleven for the cost\nwrites.\n- `share.replay` refuses the read of an Okta account, and\n`index.querySql` is named among the methods a LAN peer may not call (no\npeer reached it before).\n\n## Stated bounds\n\n- Not run against real Okta, FireHydrant, Datadog, CloudHealth or\nFlexera accounts.\n- No Okta OAuth service apps. A FireHydrant incident opens no\nincident-engine record.\n- The owner's own SQL and a full backup do contain the Okta events.\n\nIt contains #2564 and #2567, which should merge first.\n\n## Checks\n\n`preflight:fast`, all tests under `packages/gateway/src`, the CLI unit\ntests and the structure-audit tests.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T16:28:57Z",
+          "tree_id": "a5282c442ea95ae529a729b98862a0c17c1e8592",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2db80ec9e881fc7ea539dc4288359f49532ed0d9"
+        },
+        "date": 1798044010157,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 289.38486364999915,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.2860350500014,
             "unit": "ms"
           }
         ]
