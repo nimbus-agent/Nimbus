@@ -11,7 +11,12 @@ import {
   type ImportRun,
   syncFilesystemImportsForRoot,
 } from "./filesystem-v2-imports.ts";
-import { type CodeMtimeMap, syncFilesystemCodeSymbolsForRoot } from "./filesystem-v2-symbols.ts";
+import {
+  BLAME_FILES_PER_RUN,
+  type BlameBudget,
+  type CodeMtimeMap,
+  syncFilesystemCodeSymbolsForRoot,
+} from "./filesystem-v2-symbols.ts";
 import { decodeCursor, encodeCursor, type FsCursorV1 } from "./filesystem-v2-sync/cursor.ts";
 import { type BlameRange, blameIndexedExcerptRanges } from "./filesystem-v2-sync/git.ts";
 import { syncFilesystemGitCommits } from "./filesystem-v2-sync/history.ts";
@@ -45,6 +50,7 @@ interface FilesystemRunState {
   readonly nextTips: Record<string, string>;
   readonly nextCodeMtimes: Record<string, CodeMtimeMap>;
   readonly imports: ImportRun;
+  readonly blameBudget: BlameBudget;
   readonly now: number;
 }
 
@@ -90,12 +96,15 @@ async function syncFilesystemRoot(
   if (rootCfg.codeIndex) {
     const blame = (relNorm: string, ranges: readonly BlameRange[]) =>
       blameIndexedExcerptRanges(ctx, root, relNorm, ranges);
+    const maxFiles = rootCfg.codeMaxFiles === undefined ? {} : { maxFiles: rootCfg.codeMaxFiles };
     const symbolRoot = {
       path: root,
       exclude: rootCfg.exclude,
       rk,
       gitAware: isGitRepo(root),
       blame,
+      blameBudget: run.blameBudget,
+      ...maxFiles,
     };
     const c = await syncFilesystemCodeSymbolsForRoot(
       ctx,
@@ -110,7 +119,7 @@ async function syncFilesystemRoot(
     const i = syncFilesystemImportsForRoot(
       ctx,
       run.imports,
-      { path: root, exclude: rootCfg.exclude, rk },
+      { path: root, exclude: rootCfg.exclude, rk, ...maxFiles },
       now,
     );
     upserted += i.upserted;
@@ -153,7 +162,15 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       const now = Date.now();
       let bytes = 0;
       const imports = createImportRun(prev.importMtimes, options.importReaders);
-      const run: FilesystemRunState = { prev, nextTips, nextCodeMtimes, imports, now };
+      const blameBudget = { left: BLAME_FILES_PER_RUN };
+      const run: FilesystemRunState = {
+        prev,
+        nextTips,
+        nextCodeMtimes,
+        imports,
+        blameBudget,
+        now,
+      };
 
       for (const rootCfg of options.roots) {
         const r = await syncFilesystemRoot(ctx, rootCfg, run); // NOSONAR S9382: one root at a time - each root's pass spawns git subprocesses (`git log`, a `git blame` per changed file), so concurrent roots would multiply the spawns and interleave the index writes

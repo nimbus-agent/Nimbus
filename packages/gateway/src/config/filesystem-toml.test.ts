@@ -67,3 +67,14 @@ test("media_index = true is parsed", () => {
   expect(roots).toHaveLength(1);
   expect(roots[0]?.mediaIndex).toBe(true);
 });
+
+test("code_max_files: a whole number from 1, lowered to 5,000; anything else keeps the default", () => {
+  const read = (value: string): number | undefined =>
+    parseNimbusTomlFilesystemRoots(
+      `[[filesystem.roots]]\npath = "/x"\ncode_max_files = ${value}\n`,
+    )[0]?.codeMaxFiles;
+  expect(read("1")).toBe(1);
+  expect(read("3000")).toBe(3000);
+  expect(read("99999")).toBe(5000);
+  for (const bad of ["0", "-5", "many", "1.5"]) expect(read(bad)).toBeUndefined();
+});

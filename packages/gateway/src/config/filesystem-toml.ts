@@ -7,7 +7,7 @@ import {
   layerReadError,
   sectionFallbackSink,
 } from "./layered-config.ts";
-import { parseBool, parseString, stripComment } from "./toml-primitives.ts";
+import { parseBool, parseIntDec, parseString, stripComment } from "./toml-primitives.ts";
 
 export type NimbusFilesystemRootToml = {
   path: string;
@@ -16,7 +16,12 @@ export type NimbusFilesystemRootToml = {
   dependencyGraph: boolean;
   mediaIndex: boolean;
   exclude: string[];
+  /** The most code files the symbol and import passes index in this root; absent = 2,000. */
+  codeMaxFiles?: number;
 };
+
+/** The highest `code_max_files`; a larger number is lowered to it. */
+export const CODE_MAX_FILES_LIMIT = 5_000;
 
 function applyOptionalBool(valRaw: string, set: (b: boolean) => void): void {
   const b = parseBool(valRaw);
@@ -76,6 +81,12 @@ function applyFilesystemRootKey(cur: NimbusFilesystemRootToml, key: string, valR
       applyOptionalBool(valRaw, (b) => {
         cur.codeIndex = b;
       });
+      break;
+    }
+    case "code_max_files": {
+      // Below 1 or not a number: the key is ignored and the default stands.
+      const n = parseIntDec(valRaw);
+      if (n !== undefined && n >= 1) cur.codeMaxFiles = Math.min(n, CODE_MAX_FILES_LIMIT);
       break;
     }
     case "media_index": {

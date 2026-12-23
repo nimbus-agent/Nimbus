@@ -21,6 +21,15 @@ export function escapeLikeWildcards(s: string): string {
 }
 
 /**
+ * How well the symbol entity `e` matches the name bound to ?1: its exact name, then a method's own
+ * name (`Get` for `Client.Get`), then anything else the query let through.
+ */
+export const SYMBOL_NAME_RANK_SQL = `CASE
+  WHEN json_extract(e.metadata, '$.name') = ?1 THEN 0
+  WHEN substr(json_extract(e.metadata, '$.name'), -length(?1) - 1) = '.' || ?1 THEN 1
+  ELSE 2 END`;
+
+/**
  * Resolve a user-supplied file argument to a machine-portable match token. Prefers the local
  * graph's symbol label (service-relative, e.g. a repo-relative path) so the token matches across
  * machines; falls back to the file basename. Never returns the absolute local path.

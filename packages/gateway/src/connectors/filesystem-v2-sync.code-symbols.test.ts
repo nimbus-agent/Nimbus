@@ -350,7 +350,7 @@ test("codeIndex: isExcluded catches .ts files inside an excluded subdirectory", 
 
 test("codeIndex: stops collecting files once the maxFiles (120) cap is reached", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-maxcode-"));
-  // Create 125 .ts files to exceed the internal cap of 120
+  // Create 125 .ts files to exceed the cap of 120
   for (let i = 0; i < 125; i++) {
     writeFileSync(join(dir, `m${i}.ts`), `export const v${i} = ${i};\n`);
   }
@@ -363,14 +363,14 @@ test("codeIndex: stops collecting files once the maxFiles (120) cap is reached",
         dependencyGraph: false,
         mediaIndex: false,
         exclude: [],
+        codeMaxFiles: 120,
       },
     ],
   });
   const db = createMemoryIndexDb();
   const r = await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), null);
   // At most 120 files are indexed (each has 1 symbol); total symbols <= 120
-  expect(r.itemsUpserted).toBeLessThanOrEqual(120);
-  expect(r.itemsUpserted).toBeGreaterThan(0);
+  expect(r.itemsUpserted).toBe(120);
 });
 
 // ── walkCodeFilesRecursive: maxFiles guard at recursive entry (line 393) ──────
@@ -397,12 +397,12 @@ test("codeIndex: second sibling dir is skipped entirely when maxFiles already re
         dependencyGraph: false,
         mediaIndex: false,
         exclude: [],
+        codeMaxFiles: 120,
       },
     ],
   });
   const db = createMemoryIndexDb();
   const r = await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), null);
   // Exactly 120 symbols (a/ fills the cap; b/ is skipped entirely)
-  expect(r.itemsUpserted).toBeLessThanOrEqual(120);
-  expect(r.itemsUpserted).toBeGreaterThan(0);
+  expect(r.itemsUpserted).toBe(120);
 });

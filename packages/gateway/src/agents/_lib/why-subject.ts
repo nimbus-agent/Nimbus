@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { NimbusFilesystemRootToml } from "../../config/filesystem-toml.ts";
-import { escapeLikeWildcards } from "./match-token.ts";
+import { escapeLikeWildcards, SYMBOL_NAME_RANK_SQL } from "./match-token.ts";
 import type { WhyRefInput, WhySubject } from "./why-types.ts";
 
 const LINE_SUFFIX_RE = /^(.+):(\d+)$/;
@@ -68,32 +68,22 @@ function lookupSymbol(
   token: string,
 ): { file: string; repoRoot: string; lineNo: number | null; name: string } | null {
   // lane-census: scope=code_symbol service=filesystem
-  const row = (db
+  // Every label holds the symbol's name, so the LIKE lets exact names through too; the rank puts
+  // them first. `line` is the declaration's own line, which only Python and Go items carry.
+  const row = db
     .query(
-      `SELECT json_extract(e.metadata, '$.file')     AS file,
+      String.raw`SELECT json_extract(e.metadata, '$.file')     AS file,
               json_extract(e.metadata, '$.repoRoot') AS repo_root,
               json_extract(e.metadata, '$.name')     AS name,
-              CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) AS start_line
+              CAST(COALESCE(json_extract(i.metadata, '$.line'),
+                            json_extract(i.metadata, '$.excerptStartLine')) AS INTEGER) AS start_line
          FROM graph_entity e
          JOIN item i ON i.id = e.external_id
-        WHERE e.type = 'symbol' AND json_extract(e.metadata, '$.name') = ?
-        ORDER BY length(e.label) ASC, e.id ASC
+        WHERE e.type = 'symbol' AND e.label LIKE '%' || ?2 || '%' ESCAPE '\'
+        ORDER BY ${SYMBOL_NAME_RANK_SQL}, length(e.label) ASC, e.id ASC
         LIMIT 1`,
     )
-    .get(token) ??
-    db
-      .query(
-        String.raw`SELECT json_extract(e.metadata, '$.file')     AS file,
-                json_extract(e.metadata, '$.repoRoot') AS repo_root,
-                json_extract(e.metadata, '$.name')     AS name,
-                CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) AS start_line
-           FROM graph_entity e
-           JOIN item i ON i.id = e.external_id
-          WHERE e.type = 'symbol' AND e.label LIKE '%' || ? || '%' ESCAPE '\'
-          ORDER BY length(e.label) ASC, e.id ASC
-          LIMIT 1`,
-      )
-      .get(escapeLikeWildcards(token))) as {
+    .get(token, escapeLikeWildcards(token)) as {
     file?: string;
     repo_root?: string;
     name?: string;

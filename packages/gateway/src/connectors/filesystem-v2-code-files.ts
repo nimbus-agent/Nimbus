@@ -1,6 +1,8 @@
 import type { Dirent } from "node:fs";
 import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
+
+import { isScannedCodeFile } from "./filesystem-v2-code-symbols.ts";
 
 /**
  * The code-file listing and exported-symbol extraction of filesystem v2, shared by the symbol pass
@@ -21,6 +23,21 @@ export function isExcluded(relPath: string, exclude: readonly string[]): boolean
 
 export const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
+/** The most code files one root's walk lists, unless `code_max_files` says otherwise. */
+export const CODE_MAX_FILES_DEFAULT = 2_000;
+
+/**
+ * Whether a folder below the root holds somebody else's code, whatever `exclude` says (a user's own
+ * `exclude` replaces the default list): a Python cache, installed packages or virtual environment,
+ * or a Go `vendor` folder.
+ */
+export function isThirdPartyCodeDir(dir: string, entries: readonly { name: string }[]): boolean {
+  const name = basename(dir);
+  if (name === "__pycache__" || name === "site-packages") return true;
+  const marker = name === "vendor" ? "modules.txt" : "pyvenv.cfg";
+  return entries.some((e) => String(e.name) === marker);
+}
+
 export function readDirectoryDirentsOrUndefined(dir: string): Dirent[] | undefined {
   try {
     return readdirSync(dir, { withFileTypes: true });
@@ -29,13 +46,11 @@ export function readDirectoryDirentsOrUndefined(dir: string): Dirent[] | undefin
   }
 }
 
-function pushIfCodeExtensionFile(name: string, full: string, found: string[]): void {
+function isSymbolFile(name: string): boolean {
   const lower = name.toLowerCase();
   const dot = lower.lastIndexOf(".");
   const ext = dot >= 0 ? lower.slice(dot) : "";
-  if (CODE_EXT.has(ext)) {
-    found.push(full);
-  }
+  return CODE_EXT.has(ext) || isScannedCodeFile(name);
 }
 
 function walkCodeFilesRecursive(
@@ -45,18 +60,21 @@ function walkCodeFilesRecursive(
   found: string[],
   dir: string,
   depth: number,
-  walk?: CodeWalkStatus,
+  walk: CodeWalkStatus,
 ): void {
-  if (found.length >= maxFiles || depth > 10) {
+  if (walk.capped === true || depth > 10) {
     return;
   }
   const entries = readDirectoryDirentsOrUndefined(dir);
   if (entries === undefined) {
-    if (walk !== undefined) walk.complete = false;
+    walk.complete = false;
+    return;
+  }
+  if (depth > 0 && isThirdPartyCodeDir(dir, entries)) {
     return;
   }
   for (const ent of entries) {
-    if (found.length >= maxFiles) {
+    if (walk.capped === true) {
       return;
     }
     const name = String(ent.name);
@@ -70,8 +88,9 @@ function walkCodeFilesRecursive(
     }
     if (ent.isDirectory()) {
       walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1, walk);
-    } else if (ent.isFile()) {
-      pushIfCodeExtensionFile(name, full, found);
+    } else if (ent.isFile() && isSymbolFile(name)) {
+      if (found.length >= maxFiles) walk.capped = true;
+      else found.push(full);
     }
   }
 }
@@ -79,17 +98,19 @@ function walkCodeFilesRecursive(
 /**
  * Whether a walk saw every directory it tried. A directory that cannot be read sets `complete` to
  * false. Reaching `maxFiles` does NOT: the listing is then the first `maxFiles` files, and the code
- * index is defined as those files (the import pass treats its cap the same way).
+ * index is defined as those files (the import pass treats its cap the same way). `capped` is set when
+ * one more code file was seen past the limit.
  */
 export interface CodeWalkStatus {
   complete: boolean;
+  capped?: boolean;
 }
 
 export function listCodeFiles(
   root: string,
   exclude: readonly string[],
   maxFiles: number,
-  walk?: CodeWalkStatus,
+  walk: CodeWalkStatus = { complete: true },
 ): string[] {
   const found: string[] = [];
   walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0, walk);

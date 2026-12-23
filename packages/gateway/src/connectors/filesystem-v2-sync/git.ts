@@ -132,9 +132,8 @@ export async function gitBlameLinePorcelain(
       env: extensionProcessEnv({}),
       stdout: "pipe",
       stderr: "pipe",
-      // `syncFilesystemCodeSymbolsForRoot` calls this once per indexed file, up to 120 per root,
-      // on EVERY tick — there is no cursor gate. Unhidden, that is ~120 console windows flashing
-      // every 10 minutes for as long as the Gateway runs.
+      // `syncFilesystemCodeSymbolsForRoot` calls this once per changed file, up to
+      // `BLAME_FILES_PER_RUN` in one sync. Unhidden, that is as many console windows flashing.
       windowsHide: true,
       signal: AbortSignal.timeout(BLAME_TIMEOUT_MS),
     });
