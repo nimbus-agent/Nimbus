@@ -77,6 +77,7 @@ import { personalizationExplainNotes } from "./personalization-toml.ts";
 import { loadNimbusPreflightRiskFromConfigDir } from "./preflight-risk-toml.ts";
 import { loadNimbusSessionFromConfigDir } from "./session-toml.ts";
 import { loadNimbusStandingFromConfigDir } from "./standing-toml.ts";
+import { loadSupplyChainConfig } from "./supply-chain-toml.ts";
 import { loadNimbusTelemetryFromConfigDir } from "./telemetry-toml.ts";
 import { parseString } from "./toml-primitives.ts";
 import { loadNimbusTrivyFromConfigDir } from "./trivy-toml.ts";
@@ -145,6 +146,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   trivy: loadNimbusTrivyFromConfigDir,
   updater: loadNimbusUpdaterFromConfigDir,
   user: loadNimbusUserFromConfigDir,
+  supply_chain: loadSupplyChainConfig,
   voice: loadNimbusVoiceFromConfigDir,
   iac: loadNimbusIacFromConfigDir,
   "iac.drift": loadNimbusIacDriftFromConfigDir,

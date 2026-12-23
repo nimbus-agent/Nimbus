@@ -125,7 +125,9 @@ function judgeExpression(text: string, rule: LicenseRule): LicenseResult {
 
 /** The licences a package states: `NOASSERTION`, `NONE` and nothing at all say nothing. */
 export function statedLicenses(...values: readonly (string | null)[]): string[] {
-  const said = values.map((v) => v?.trim() ?? "").filter((v) => !/^(?:noassertion|none|)$/i.test(v));
+  const said = values
+    .map((v) => v?.trim() ?? "")
+    .filter((v) => !/^(?:noassertion|none|)$/i.test(v));
   return [...new Set(said)];
 }
 

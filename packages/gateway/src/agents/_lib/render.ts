@@ -46,5 +46,13 @@ export {
   securityReservedBlocks,
 } from "./render/security.ts";
 export { renderStandup } from "./render/standup.ts";
+export {
+  renderSupplyChain,
+  SUPPLY_CHANGES_HEADING,
+  SUPPLY_FILES_HEADING,
+  SUPPLY_LICENSES_HEADING,
+  SUPPLY_PROVENANCE_HEADING,
+  supplyChainReservedBlocks,
+} from "./render/supply-chain.ts";
 export { hardenedPlain, hardenedTitleLink, stripLineStructureChars } from "./render/text.ts";
 export { renderWhy } from "./render/why.ts";

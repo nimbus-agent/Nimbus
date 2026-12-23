@@ -27,6 +27,7 @@ import type { OwnershipBrief } from "./ownership-types.ts";
 import type { PremortemBrief } from "./premortem-types.ts";
 import type { SecurityBrief } from "./security-types.ts";
 import type { StandupBrief } from "./standup-types.ts";
+import type { SupplyChainBrief } from "./supply-chain-types.ts";
 import type { WhyBrief } from "./why-types.ts";
 
 export type SynthInput =
@@ -49,6 +50,7 @@ export type SynthInput =
   | OncallBrief
   | ExcellenceBrief
   | SecurityBrief
+  | SupplyChainBrief
   | DepsUpdateBrief
   | BriefingBrief
   | IncidentBrief

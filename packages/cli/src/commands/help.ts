@@ -125,6 +125,7 @@ PRIVACY & AUDIT
   nimbus eval --installed [--threshold <n>] [--json]
                               Evaluate every enabled extension (one approval); compare with the registry's score
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
+  nimbus supply-chain <target>  What changed since the last release, and who vouches for it
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
   nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]
                               What each open Dependabot/Renovate PR changes for you, and its risk score

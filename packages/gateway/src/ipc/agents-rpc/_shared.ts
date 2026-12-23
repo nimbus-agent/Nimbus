@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { SynthesisRunner } from "../../agents/_lib/synthesis-llm.ts";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
+import type { GithubHost } from "../../connectors/github-host.ts";
 import { KnownNamespaceStore } from "../../index/known-namespace-store.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
@@ -46,6 +47,8 @@ export type AgentsRpcContext = {
    * deps-update brief makes no upstream call and says so.
    */
   depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
+  /** Which GitHub the stored token is for (I70); absent in unit tests. */
+  githubHost?: () => Promise<GithubHost>;
   /** True on a demo-rooted gateway (I41): the deps-update brief makes no upstream call. */
   demo?: boolean;
 };
@@ -66,6 +69,7 @@ export function newSessionId(
     | "oncall"
     | "excellence"
     | "security"
+    | "supply"
     | "deps"
     | "ghost"
     | "glossary"
