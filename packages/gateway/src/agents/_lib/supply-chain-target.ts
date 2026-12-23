@@ -22,11 +22,13 @@ function serviceMeanings(db: Database, listed: readonly string[], target: string
   return buildServiceViews(db)
     .filter((v) => v.id.toLowerCase() === target.toLowerCase())
     .flatMap((view) => {
-      const own = view.repos.map((r) => r.toLowerCase().replace(/^github:/, ""));
-      const repos = listed.filter((r) => own.includes(r)).slice(0, SUPPLY_CHAIN_MAX_PARTS);
+      const own = new Set(view.repos.map((r) => r.toLowerCase().replace(/^github:/, "")));
+      const all = listed.filter((r) => own.has(r));
+      const repos = all.slice(0, SUPPLY_CHAIN_MAX_PARTS);
+      const leftOut = all.slice(SUPPLY_CHAIN_MAX_PARTS);
       return repos.length === 0
         ? []
-        : [{ what: `service ${view.id}`, scope: { repos, file: null } }];
+        : [{ what: `service ${view.id}`, scope: { repos, file: null, leftOut } }];
     });
 }
 
@@ -41,7 +43,10 @@ function fileMeanings(db: Database, listed: readonly string[], target: string): 
     .all(digest ?? target) as { repo: string; name: string }[];
   return rows
     .filter((r) => listed.includes(r.repo))
-    .map((r) => ({ what: `${r.name} of ${r.repo}`, scope: { repos: [r.repo], file: r.name } }));
+    .map((r) => ({
+      what: `${r.name} of ${r.repo}`,
+      scope: { repos: [r.repo], file: r.name, leftOut: [] },
+    }));
 }
 
 const some = (names: readonly string[]): string => {
@@ -63,7 +68,7 @@ export function resolveSupplyChainTarget(
     };
   }
   const repo = target.toLowerCase().replace(/^github:/, "");
-  if (listed.includes(repo)) return { ok: true, scope: { repos: [repo], file: null } };
+  if (listed.includes(repo)) return { ok: true, scope: { repos: [repo], file: null, leftOut: [] } };
   const found = [...serviceMeanings(db, listed, target), ...fileMeanings(db, listed, target)];
   const [only, second] = found;
   if (only === undefined) {
