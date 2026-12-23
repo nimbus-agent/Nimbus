@@ -38,11 +38,11 @@ const IDENTITY = /["'`]get-caller-identity["'`]/g;
 const COMMAND = /["'`](iam|sts)["'`]\s*,\s*(?:["'`]([\w-]+)["'`])?/g;
 const TABLE = "access_(?:run|principal|policy|attachment|entry|subject|use)";
 const WRITE = new RegExp(
-  String.raw`(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+${TABLE}\b`,
+  String.raw`(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+(?:\\?["'\x60[])?${TABLE}\b`,
   "gi",
 );
 const REACHES_OUT =
-  /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|(?<![.\w])(?:fetch|Bun\.fetch|connectorFetch|spawnCapture|awsCliJson)\s*\(|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
+  /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|\b(?:fetch|connectorFetch|spawnCapture|awsCliJson)\s*\(|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
 
 const isTest = (path: string): boolean =>
   /\.(?:test|test-helpers)\.ts$/.test(path) || path.includes("/testing/");

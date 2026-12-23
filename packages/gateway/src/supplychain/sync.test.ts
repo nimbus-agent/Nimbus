@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
 import { GAPS } from "./gaps.ts";
-import { readRepoStates } from "./store.ts";
+import { eraseSupplyChainForService, readRepoStates } from "./store.ts";
 import { isSupplyChainRefusal } from "./sync.ts";
 import {
   BUNDLE_URL,
@@ -183,6 +183,33 @@ describe("what a step does when GitHub does not answer it", () => {
     await expect(other.sync()).rejects.toBeInstanceOf(UnauthenticatedError);
   });
 
+  test("a used-up quota waits for GitHub's reset, an hour at most", async () => {
+    const waits = async (seconds: number, more: Record<string, string> = {}): Promise<number> => {
+      const h = start();
+      h.answers[URLS.repo] = reply({}, 403, {
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + seconds),
+        ...more,
+      });
+      const e = await h.sync().catch((err: unknown) => err);
+      if (!(e instanceof RateLimitError)) throw new Error("expected a rate limit");
+      return (e.retryAfter.getTime() - Date.now()) / 1000;
+    };
+    expect(Math.abs((await waits(1_800)) - 1_800)).toBeLessThan(30);
+    expect(Math.abs((await waits(90_000)) - 3_600)).toBeLessThan(30);
+    expect(Math.abs((await waits(-5)) - 60)).toBeLessThan(30);
+    expect(Math.abs((await waits(1_800, { "retry-after": "120" })) - 120)).toBeLessThan(30);
+  });
+
+  test("a token that is not for github.com is never sent", async () => {
+    for (const host of ["enterprise", "unreadable"] as const) {
+      const h = start();
+      h.options.host = host;
+      await h.sync();
+      expect(h.calls).toEqual([]);
+    }
+  });
+
   test("an answer that is too large is not read to its end", async () => {
     const h = start();
     let sent = 0;
@@ -216,6 +243,35 @@ describe("removing, and what is never stored", () => {
     const before = h.calls.length;
     await h.sync();
     expect(h.calls).toHaveLength(before);
+  });
+
+  test("a removal does not wait for the limiter's pause", async () => {
+    const h = start();
+    const asked = Promise.withResolvers<void>();
+    h.ctx.rateLimiter.acquire = () => {
+      asked.resolve();
+      return new Promise<void>(() => {});
+    };
+    const run = h.sync();
+    await asked.promise;
+    await h.syncable.abortForRemoval?.();
+    await run;
+    expect(h.calls).toEqual([]);
+  });
+
+  test("rows erased in mid-run do not come back, and the next run reads again", async () => {
+    const h = start();
+    const good = h.answers[URLS.report];
+    h.answers[URLS.report] = () => {
+      eraseSupplyChainForService(h.db, "github");
+      return good?.() ?? new Response();
+    };
+    await h.sync();
+    expect(readRepoStates(h.db)).toEqual([]);
+    expect(h.rows("SELECT * FROM sbom_change")).toEqual([]);
+    if (good !== undefined) h.answers[URLS.report] = good;
+    await h.sync();
+    expect(h.rows("SELECT * FROM sbom_component")).toHaveLength(2);
   });
 
   test("a repository taken out of the list leaves nothing, evidence included", async () => {

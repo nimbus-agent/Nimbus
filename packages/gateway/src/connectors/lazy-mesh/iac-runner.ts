@@ -44,6 +44,7 @@ import {
   kubeconfigMatchesGrant,
   nodeKubeFs,
 } from "../connector-writes/kubeconfig-facts.ts";
+import { IacAwsCredentials } from "./iac-runner/iac-aws-credentials.ts";
 import { CFN_READ_TOOLS, cfnRefusal, cfnRegionFor } from "./iac-runner/iac-cfn.ts";
 import {
   callChildTool,
@@ -55,7 +56,7 @@ import {
   iacChildFromProcess,
   stopChildren,
 } from "./iac-runner/iac-child.ts";
-import { loadIacCloudEnv } from "./iac-runner/iac-cloud-env.ts";
+import { type IacCloudEnv, loadIacCloudEnv, NO_CLOUD_ENV } from "./iac-runner/iac-cloud-env.ts";
 import { IacWindowsGrants } from "./iac-runner/iac-grant-ledger.ts";
 import {
   binaryPathEnv,
@@ -63,12 +64,6 @@ import {
   type IacBinary,
   installReads,
 } from "./iac-runner/iac-install-reads.ts";
-import {
-  awsCredentialFacts,
-  awsCredentialNote,
-  awsEnvForRun,
-  awsJitRefusal,
-} from "./iac-runner/iac-jit-aws.ts";
 import { uniq } from "./iac-runner/iac-list-util.ts";
 import { IacLiveChildren } from "./iac-runner/iac-live-children.ts";
 import { initSucceeded, moduleGitKeys, removeInitModuleGits } from "./iac-runner/iac-module-git.ts";
@@ -212,6 +207,7 @@ export class IacRunner implements IacHost {
   private readonly removeTree: (p: string) => void;
   private readonly live: IacLiveChildren;
   private readonly winGrants: IacWindowsGrants;
+  private readonly aws: IacAwsCredentials;
 
   constructor(private readonly deps: IacRunnerDeps) {
     this.iacRoot = iacRootFor(deps.paths);
@@ -219,6 +215,13 @@ export class IacRunner implements IacHost {
     this.removeTree = deps.removeTree ?? defaultRemoveTree;
     this.live = new IacLiveChildren(this.iacRoot, (p) => this.removeTree(p), deps.isPidAlive);
     this.winGrants = new IacWindowsGrants(deps);
+    this.aws = new IacAwsCredentials({
+      ...deps,
+      jit: deps.awsJit,
+      iacRoot: this.iacRoot,
+      resolve: (name) => this.resolve(name),
+      mayHaveOrphans: () => this.live.mayHaveOrphans(),
+    });
   }
 
   /** `<iacRoot>/approved`: where the settler moves an approved plan. */
@@ -276,7 +279,7 @@ export class IacRunner implements IacHost {
     if (!gated.ok) return { ok: false, reason: gateRefusalText(gated) };
     const workdir = gated.path;
     // Awaited before the lock's check: an await between that and its taking would let two runs in.
-    const noAws = await awsJitRefusal(this.awsContext(), this.deps.grants());
+    const noAws = await this.aws.refusal();
     if (noAws !== undefined) return { ok: false, reason: noAws };
     // One run per workdir, held until its children have exited (not merely until the gate returns).
     // A child a previous gateway left running may still be writing this directory.
@@ -363,12 +366,12 @@ export class IacRunner implements IacHost {
     const grants = this.deps.grants();
     if (!grants.clouds.includes("aws"))
       return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.noCloudCredential };
-    const stored = await awsCredentialFacts(this.deps.vault);
+    const stored = await this.aws.facts();
     if (!stored.ok) return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.noCloudCredential };
     const region = cfnRegionFor(stored.region, grants.regions);
     if (region === undefined)
       return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.regionNotApproved };
-    const noAws = await awsJitRefusal(this.awsContext(), grants, region);
+    const noAws = await this.aws.refusal(region);
     return noAws === undefined
       ? { ok: true, release: () => undefined }
       : { ok: false, reason: noAws };
@@ -382,6 +385,7 @@ export class IacRunner implements IacHost {
    */
   async stop(): Promise<void> {
     this.stopped = true;
+    this.aws.beginStop();
     const live = [...this.liveChildren];
     // Awaited only with a child to stop: with none, the runs are released before `stop` yields.
     if (live.length > 0) {
@@ -395,6 +399,7 @@ export class IacRunner implements IacHost {
       run.released = true;
       this.maybeFreeKube(key, run);
     }
+    await this.aws.settle();
   }
 
   private release(run: Run): void {
@@ -577,7 +582,7 @@ export class IacRunner implements IacHost {
       handedOff = true;
       return await this.spawnAndCall(
         profile,
-        {},
+        NO_CLOUD_ENV,
         { toolId, args: { ...args, context }, budget, timeoutText },
         onExited,
         { service: "kubernetes" },
@@ -620,14 +625,13 @@ export class IacRunner implements IacHost {
       run.live -= 1;
       this.maybeFree(run);
     };
-    let cloudEnv: { env: Record<string, string>; files: string[] };
+    let cloudEnv: IacCloudEnv = NO_CLOUD_ENV;
     let profile: IacProfile;
     try {
-      const awsCall = { toolId, budgetMs: budget };
-      cloudEnv =
-        kind === "show"
-          ? { env: {}, files: [] as string[] }
-          : await loadIacCloudEnv(this.awsContext(), this.deps.grants(), awsCall);
+      if (kind !== "show") {
+        const call = { toolId, budgetMs: budget };
+        cloudEnv = await loadIacCloudEnv(this.deps.vault, this.aws, this.deps.grants(), call);
+      }
       if (kind === "plan") run.planGotAws = cloudEnv.env["AWS_ACCESS_KEY_ID"] !== undefined;
       profile = this.terraformProfile(
         kind,
@@ -638,6 +642,7 @@ export class IacRunner implements IacHost {
         cloudEnv.files,
       );
     } catch (e) {
+      cloudEnv.release();
       onExited();
       throw e;
     }
@@ -646,13 +651,10 @@ export class IacRunner implements IacHost {
         ? `timed out after ${String(Math.round(budget / 60_000))} minutes; the infrastructure may be partly changed; check the Terraform state`
         : "iac: the call exceeded its time limit";
     // The run lives until the child has exited (onExited); a plan's must be gone before its file is moved and hashed.
-    return this.spawnAndCall(
-      profile,
-      { ...cloudEnv.env },
-      { toolId, args, budget, timeoutText },
-      onExited,
-      { awaitExit: kind === "plan" || kind === "init", workdir },
-    );
+    return this.spawnAndCall(profile, cloudEnv, { toolId, args, budget, timeoutText }, onExited, {
+      awaitExit: kind === "plan" || kind === "init",
+      workdir,
+    });
   }
 
   private terraformProfile(
@@ -696,7 +698,7 @@ export class IacRunner implements IacHost {
     if (!grants.clouds.includes("aws")) throw new Error(cfnRefusal(toolId, "noCloud"));
     const aws = this.resolve("aws");
     if (aws === undefined) throw new Error(IAC_RUNNER_REFUSALS.noBinary);
-    const stored = await awsCredentialFacts(this.deps.vault);
+    const stored = await this.aws.facts();
     if (!stored.ok) throw new Error(cfnRefusal(toolId, "noCredential"));
     const region = cfnRegionFor(stored.region, grants.regions);
     if (region === undefined) throw new Error(cfnRefusal(toolId, "regionNotApproved"));
@@ -704,8 +706,8 @@ export class IacRunner implements IacHost {
       throw new Error(IAC_RUNNER_REFUSALS.notOurChangeSet);
     }
     // After every local refusal, so no credential is asked for a call that will not run.
-    const awsEnv = await awsEnvForRun(this.awsContext(), { toolId, budgetMs: budget, region });
-    if (awsEnv === undefined) throw new Error(cfnRefusal(toolId, "noCredential"));
+    const own = await this.aws.forRun({ toolId, budgetMs: budget, region });
+    if (own === undefined) throw new Error(cfnRefusal(toolId, "noCredential"));
     const callId = this.hex(8);
     // A read is handed no scratch directory: it writes nothing (CFN_READ_TOOLS).
     const scratchDir = CFN_READ_TOOLS.has(toolId)
@@ -732,13 +734,14 @@ export class IacRunner implements IacHost {
       });
       profile = this.withBinaryOnPath(bare, aws);
     } catch (e) {
+      own.release();
       onExited();
       throw e;
     }
     return this.spawnAndCall(
       profile,
       // The approved region, always: a profile-only credential would otherwise use its own.
-      { ...awsEnv, AWS_DEFAULT_REGION: region, AWS_REGION: region },
+      { ...own, env: { ...own.env, AWS_DEFAULT_REGION: region, AWS_REGION: region } },
       { toolId, args, budget, timeoutText: "iac: the call exceeded its time limit" },
       onExited,
     );
@@ -747,7 +750,8 @@ export class IacRunner implements IacHost {
   /** Spawns the profile's child, makes the one call, and calls `onExited` once the child is dead. */
   private async spawnAndCall(
     profile: IacProfile,
-    credentialEnv: Record<string, string>,
+    /** Released once the child is gone, or never was. */
+    credential: Pick<IacCloudEnv, "env" | "release">,
     callSpec: {
       readonly toolId: string;
       readonly args: Record<string, unknown>;
@@ -780,7 +784,7 @@ export class IacRunner implements IacHost {
       const wrapped = wrapIacServerSpec(
         {
           ...connectorSpawn(opts.service ?? "iac"),
-          env: extensionProcessEnv({ ...profile.env, ...credentialEnv }),
+          env: extensionProcessEnv({ ...profile.env, ...credential.env }),
         },
         manifest,
         cwd,
@@ -788,6 +792,7 @@ export class IacRunner implements IacHost {
       child = (this.deps.spawnChild ?? spawnIacChild)(wrapped);
     } catch (e) {
       // A spawn that failed after its grants were recorded releases them like a child that exited.
+      credential.release();
       if (prepared) await this.winGrants.afterExit(manifest.id, paths);
       this.safeRemove(cwd);
       onExited();
@@ -812,6 +817,7 @@ export class IacRunner implements IacHost {
       child.kill(true);
     }
     const done = call.exited.then(async () => {
+      credential.release();
       this.liveChildren.delete(live);
       if (pid !== undefined) this.live.forgetLive(pid);
       try {
@@ -852,19 +858,9 @@ export class IacRunner implements IacHost {
       : findIacBinary(name);
   }
 
-  private awsContext() {
-    return {
-      vault: this.deps.vault,
-      platform: this.deps.platform,
-      jit: this.deps.awsJit,
-      resolveAws: () => this.resolve("aws"),
-      isStopping: () => this.stopped,
-    };
-  }
-
   awsCredentialNote(workdir?: string): string | undefined {
     const gotAws = workdir === undefined || this.runs.get(workdir)?.planGotAws === true;
-    return awsCredentialNote(this.deps.awsJit, gotAws);
+    return gotAws ? this.aws.note() : undefined;
   }
 }
 

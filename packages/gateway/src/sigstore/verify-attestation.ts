@@ -15,6 +15,7 @@ import { TrustedRoot } from "@sigstore/protobuf-specs";
 import { toSignedEntity, toTrustMaterial, Verifier, type VerifierOptions } from "@sigstore/verify";
 import { BAKED_SIGSTORE_TRUSTED_ROOTS } from "../extensions/registry/sigstore-trusted-roots.ts";
 import { isRepositoryName } from "../supplychain/repository-name.ts";
+import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 
 export type SigstoreInstance = "public-good" | "github";
 
@@ -214,7 +215,7 @@ export function namesSubject(statement: Record<string, unknown>, digest: Subject
     subjects.some((s: unknown) => {
       const digests = isObject(s) ? s["digest"] : undefined;
       const value = isObject(digests) ? digests[digest.alg] : undefined;
-      return typeof value === "string" && value.toLowerCase() === wanted;
+      return typeof value === "string" && constantTimeStringEqual(value.toLowerCase(), wanted);
     })
   );
 }

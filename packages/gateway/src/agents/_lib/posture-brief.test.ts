@@ -5,7 +5,7 @@ import type { PostureTarget } from "../../config/posture-toml.ts";
 import { transitionHealth } from "../../connectors/health.ts";
 import { dbRun } from "../../db/write.ts";
 import { runPosture } from "../posture.ts";
-import { synced, trivyMisconfig, wiz, workload } from "./__fixtures__/posture-seed.ts";
+import { synced, trivyMisconfig, trivyRead, wiz, workload } from "./__fixtures__/posture-seed.ts";
 import { freshDb, NOW, UNESCAPED_LINK } from "./__fixtures__/security-seed.ts";
 import { contractViolations } from "./brief-contract.ts";
 import { resolvePostureScope } from "./posture-scope.ts";
@@ -262,12 +262,14 @@ describe("nothing missing reads as clean", () => {
   const PARTIAL = "Nothing found in what could be read.";
   const everything = target({
     accounts: ["aws-prod"],
+    wizProjects: ["Ads"],
     repos: ["github:acme/infra"],
     cluster: true,
   });
 
   function allRead(): void {
     for (const s of ["wiz", "kubernetes", "trivy"]) synced(db, s);
+    trivyRead(db, { "GitHub:Acme/Infra": true });
     trivyMisconfig(db, "v", "github:acme/infra", { kind: "vuln", vulnerability_id: "CVE-1" });
     workload(db, "ok", { checks: [] });
   }
@@ -321,7 +323,7 @@ describe("nothing missing reads as clean", () => {
     [
       "a finding has no account",
       () => wiz(db, "x", { account_id: null, account_name: null }),
-      "1 open Wiz finding has no account",
+      "1 open Wiz finding has no account or project",
     ],
     [
       "a workload was indexed before its checks",
@@ -329,9 +331,37 @@ describe("nothing missing reads as clean", () => {
       "1 workload was indexed without",
     ],
     [
-      "a repository has no Trivy finding",
-      () => dbRun(db, "DELETE FROM security_finding WHERE source = 'trivy'"),
-      "1 repository has no Trivy finding in any state",
+      "a finding has an account but no project, and the target lists both",
+      () =>
+        wiz(db, "x", {
+          account_name: "other",
+          account_id: "9",
+          project_ids: [],
+          project_names: [],
+        }),
+      "1 open Wiz finding has no account or project",
+    ],
+    [
+      "the last Trivy scan of the repository failed, and its older findings are still stored",
+      () => trivyRead(db, { "github:acme/infra": false }),
+      "1 repository was not read whole by the last Trivy scan",
+    ],
+    [
+      "one of two clones was not read",
+      () => trivyRead(db, { "github:acme/infra": true, "trivy:/w/infra-2": false }),
+      "1 repository was not read whole",
+      { projectRepos: { "trivy:/w/infra-2": "github:acme/infra" } },
+    ],
+    [
+      "no Trivy pass has recorded what it read",
+      () => synced(db, "trivy"),
+      "1 repository was not read whole",
+    ],
+    [
+      "an open misconfiguration is in a clone with no remote",
+      () =>
+        trivyMisconfig(db, "lost", "github:acme/infra", { repo_urn: null, repo_path: "/w/lost" }),
+      "1 open Trivy misconfiguration is in a clone with no known repository",
     ],
   ];
   test.each(cases)("%s", async (_name, arrange, line, opts) => {
@@ -342,6 +372,50 @@ describe("nothing missing reads as clean", () => {
     expect(preamble).toContain(line);
     expect(text).toContain(PARTIAL);
     expect(text).not.toContain(CLEAN);
+  });
+
+  test("a rewrite may not call it clean while something was not read", async () => {
+    allRead();
+    const withSummary = (text: string, summary: string): string =>
+      text.replace(/(## Summary\n\n)[^\n]*/, `$1${summary}`);
+    const whole = await brief(scopeOf("prod", [everything]));
+    expect(
+      contractViolations(whole.b, withSummary(whole.text, "All clear: no open risks.")),
+    ).toEqual([]);
+    transitionHealth(db, "wiz", { type: "paused" });
+    const { b, text } = await brief(scopeOf("prod", [everything]));
+    for (const lie of [
+      "No open risks.",
+      "Zero known open issues in what could be read.",
+      "All good.",
+    ]) {
+      expect(contractViolations(b, withSummary(text, lie))).not.toEqual([]);
+    }
+    const honest = "We saw nothing in what could be read; Wiz is paused.";
+    expect(contractViolations(b, withSummary(text, honest))).toEqual([]);
+  });
+
+  test("a cluster asked for by name leaves out workloads of another", async () => {
+    workload(db, "a", { context: "new", checks: ["host-pid"] });
+    workload(db, "b", { context: "old", checks: ["host-pid"] });
+    workload(db, "c", { context: "old" });
+    const { b } = await brief(scopeOf("new"));
+    expect(b.top.map((l) => l.resource)).toEqual(["shop/a"]);
+    expect(b.coverage.uncheckedWorkloads).toBe(0);
+  });
+
+  test("two repositories with a file of one name are two resources", async () => {
+    trivyMisconfig(db, "1", "github:a/x");
+    trivyMisconfig(db, "2", "github:a/y");
+    trivyMisconfig(db, "3", "github:a/y");
+    const { b, text } = await brief(
+      scopeOf("prod", [target({ repos: ["github:a/x", "github:a/y"] })]),
+    );
+    expect(b.lanes.iac.topResources.map((r) => [r.place, r.count])).toEqual([
+      ["github:a/y", 2],
+      ["github:a/x", 1],
+    ]);
+    expect(text).toContain("- main.tf · github:a/y: 2 findings");
   });
 
   test("on a project-only target the missing field is the project", async () => {
