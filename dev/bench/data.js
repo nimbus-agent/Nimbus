@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797989279038,
+  "lastUpdate": 1797999532881,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "bd0c11ce2325e1fb1326fd25ee630d97b7698a2e",
-          "message": "chore: release main (#1912)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.29.0</summary>\n\n##\n[10.29.0](https://github.com/nimbus-agent/Nimbus/compare/v10.28.0...v10.29.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** the model can propose an Obsidian daily-note append; the\nsandbox may write only today's note\n([#1911](https://github.com/nimbus-agent/Nimbus/issues/1911))\n([babdf72](https://github.com/nimbus-agent/Nimbus/commit/babdf72ad44e58c5ab0b0841d94af1986157b462))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T00:48:01+02:00",
-          "tree_id": "fde8b72d405e84643ef9593fbf6e7f1c57b176ad",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/bd0c11ce2325e1fb1326fd25ee630d97b7698a2e"
-        },
-        "date": 1793919421762,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 218.16381024999646,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 218.5666709000001,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.9280169499976,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e66e930477829adbe7cd30c47c114f35e9bd9509",
+          "message": "feat(honeytoken): plant fake credentials and be told when one is used (#2535)\n\n`nimbus honeytoken plant` writes fake GitHub and AWS credentials to a\nfile git ignores. Nobody has a reason to use them, so one that shows up\nis a sign that something read that file.\n\n**What Nimbus does with one.** Every place where Nimbus itself would\nsend a planted value refuses it. Logs and cloud-synced items are stored\nwithout it. Each sighting is audited and raises an alert, which only a\nperson can end.\n\n**Bound.** Nimbus does not watch other programs. A decoy copied and used\nelsewhere is seen only if it later turns up in something Nimbus indexes.\nA value that was split, or encoded in an unusual way, is not recognised.\n\nNew invariant I69, static rule D55, schema V121.\n\n**Who must act:** if you use an agent kit, run `nimbus agent install\n<kit>` again for each one. The kits now also tell agents not to run\n`nimbus honeytoken`, and an installed kit reads as drifted until then.\nEverybody else: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added controls to plant, list, and remove decoy credentials, and to\nview or acknowledge alerts.\n* Added honeytoken detection and redaction across supported requests,\nresponses, logs, and outbound actions. Matching content is blocked in\napplicable flows, and alerts appear in status and briefings.\n* Added protection against committing planted decoys and restricted\nsensitive honeytoken actions to approved owner workflows.\n* **Bug Fixes**\n  * Improved handling of empty files on Windows.\n* **Documentation**\n  * Updated security, CLI, and architecture references for honeytokens.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T04:12:33Z",
+          "tree_id": "ecbd3edcb91f64c96264745951d6615cf7544f51",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e66e930477829adbe7cd30c47c114f35e9bd9509"
+        },
+        "date": 1797999527296,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 218.47088204999818,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 220.68510315000125,
             "unit": "ms"
           }
         ]
