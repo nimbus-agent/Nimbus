@@ -19,7 +19,7 @@ Three properties hold for every built-in agent:
 - **Local-first.** Every sub-agent reads from the local SQLite index. No live
   API call is made unless a connector explicitly resolves a missing reference.
 
-Twenty-two ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
+Twenty-three ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
 
 | Agent | Answers | Needs |
 |---|---|---|
@@ -343,6 +343,31 @@ shown for a new release. Like `nimbus security`, it is served on the local
 socket only, to the session that asked; no model ever sees it.
 
 **Notification:** `supplyChain.briefReady { sessionId, brief, findings }`.
+
+## `nimbus access unused [<policy or principal>]`
+
+Answers *which AWS permissions did nobody use?* — for the account of your stored
+AWS credential:
+
+```toml
+[access_review]
+aws = true
+ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
+```
+
+```bash
+nimbus access unused
+nimbus access unused deploy-role
+```
+
+Nimbus reads what IAM grants and IAM's own reports of last use, and changes
+nothing in AWS. It has to watch a grant for 30 days itself before it calls it
+unused, so the brief is empty at first and says from which day results count.
+What AWS does not track is counted as unknown, never as unused. Like
+`nimbus security`, it is served on the local socket only, to the session that
+asked; no model ever sees it.
+
+**Notification:** `accessReview.briefReady { sessionId, brief, findings }`.
 
 ## `nimbus deps update [<pkg>]`
 

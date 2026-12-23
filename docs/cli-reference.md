@@ -2922,6 +2922,30 @@ nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or s
 
 **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it. Stated bounds: those of [the sync](#supply-chain-supply_chain), and "attested" says where a package was built, not that it is safe.
 
+### `nimbus access unused`
+
+The twenty-third built-in agent: **which AWS permissions nobody used**, from the local index only. Turn it on under [`[access_review]`](#access-review-access_review) first; Nimbus then has to watch each grant for `unused_days` (30 or more) before it calls anything unused.
+
+```bash
+nimbus access unused                 # every policy with an unused permission, the riskiest first
+nimbus access unused deploy-role     # one policy, user, role or group, by name or ARN
+```
+
+`--json` prints the typed findings instead of the brief.
+
+| Section | What it says |
+|---|---|
+| Summary | How many permissions are unused, how many look unused so far and when the first of those counts, and how many cannot be told. |
+| Unused permissions | Per policy: who holds it, and each unused entry with its statement and its last recorded use. At most 40 policies with 40 entries each. With a name, every policy it holds, with the reason when one is not judged. |
+| Not judged | How many policies are left out, by reason, and which ones nobody has. |
+| Gaps | What could not be read. |
+
+**It changes nothing.** What is never called unused, and what to know before you remove a permission, is under [the section's own heading](#access-review-access_review). When what IAM grants was not read whole in the last 48 hours, the brief says so and lists nothing.
+
+**One notification.** After a run in which a policy got its first unused permission, Nimbus shows one notification, at most one a day: a count and this command, never a name.
+
+**Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it.
+
 ### `nimbus security triage`
 
 Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
