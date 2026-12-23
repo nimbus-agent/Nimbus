@@ -22,7 +22,8 @@ export function decodeTrivyRepoReads(cursor: string | null): TrivyRepoRead[] {
   const repos = decodeNimbusJsonCursorObject(cursor, CURSOR_PREFIX)?.["repos"];
   if (!Array.isArray(repos)) return [];
   return repos.flatMap((raw) => {
-    const name = asRecord(raw)?.["name"];
-    return typeof name === "string" ? [{ name, whole: asRecord(raw)?.["whole"] === true }] : [];
+    const entry = asRecord(raw) ?? {};
+    const name = entry["name"];
+    return typeof name === "string" ? [{ name, whole: entry["whole"] === true }] : [];
   });
 }
