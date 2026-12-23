@@ -1,4 +1,4 @@
-/** When an Okta assignment counts as unused (I73 (b)): every condition, and both sides of each limit. */
+/** When an Okta assignment counts as unused (I74 (b)): every condition, and both sides of each limit. */
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   type OktaHarness,

@@ -81,7 +81,7 @@ import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
 import { registerSecuritySyncables } from "./assemble-sync-registrations-security.ts";
 
 export type ConnectorMeshSyncableOptions = {
-  /** For the one sync that stores no items (I72). */
+  /** For the one sync that stores no items (I73). */
   db: Database;
   pagerdutyMaxPagesPerSync: number;
   workdayConfig: NimbusWorkdayToml;

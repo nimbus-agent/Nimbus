@@ -1,4 +1,4 @@
-// The `nimbus incident security <id>` brief (Phase 12 Wave 3, I72). Indicators are given as they were seen, so a script
+// The `nimbus incident security <id>` brief (Phase 12 Wave 3, I73). Indicators are given as they were seen, so a script
 // can use them; the renderer defangs them. Every other string from the index is hardened.
 import type { GapNote } from "@nimbus-dev/sdk";
 

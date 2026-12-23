@@ -1,5 +1,5 @@
 /**
- * V123 - the access-review tables (Phase 12 Wave 4, invariant I71), written only by `access/store.ts`.
+ * V123 - the access-review tables (Phase 12 Wave 4, invariant I72), written only by `access/store.ts`.
  *
  * What AWS IAM grants in the account the stored credential belongs to, and when each part was last used. AWS gives no
  * date for an inline policy or an attachment, so `hash_since` and `first_seen_at` are when Nimbus first saw them.

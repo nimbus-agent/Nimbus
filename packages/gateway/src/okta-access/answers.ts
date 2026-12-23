@@ -2,7 +2,7 @@
 import { asRecord, nonEmptyStringField } from "../connectors/unknown-record.ts";
 import { DAY_MS, JUDGED_MODES, type OktaApp, type OktaAssignment, type OktaUse } from "./types.ts";
 
-/** The one kind of event that is asked for (I73). */
+/** The one kind of event that is asked for (I74). */
 export const OKTA_USE_FILTER = 'eventType eq "user.authentication.sso"';
 const MAX_TEXT = 512;
 /** Also what may stand in a path. */

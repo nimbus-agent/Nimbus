@@ -1,6 +1,6 @@
 // `agents.securityIncident`: what is known around one security incident. As for `agents.posture`, the id is resolved
 // here so an unknown one is `-32602` before any work, and only a `cli` or `ui` caller is served: the method is in
-// `EXTERNAL_EXCLUDED_AGENT_METHODS` and `FORBIDDEN_OVER_LAN`, and its notifications are unicast (I72).
+// `EXTERNAL_EXCLUDED_AGENT_METHODS` and `FORBIDDEN_OVER_LAN`, and its notifications are unicast (I73).
 
 import { DEFAULT_SINCE_MS } from "../../agents/_lib/security-incident-queries.ts";
 import { resolveSecurityIncident } from "../../agents/_lib/security-incident-ref.ts";

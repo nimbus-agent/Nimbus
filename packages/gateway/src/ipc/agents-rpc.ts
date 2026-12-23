@@ -173,7 +173,7 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
   // Phase 12 Wave 2: the same, for cloud accounts, clusters and the code that builds them.
   "agents.posture",
-  // Phase 12 Wave 3 (I72): the sign-ins of colleagues. Local socket only.
+  // Phase 12 Wave 3 (I73): the sign-ins of colleagues. Local socket only.
   "agents.securityIncident",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages. Local socket only.
   "agents.supplyChain",

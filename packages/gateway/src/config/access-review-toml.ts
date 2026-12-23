@@ -1,12 +1,12 @@
 /**
- * `[access_review]` (Phase 12 Wave 4, invariant I71):
+ * `[access_review]` (Phase 12 Wave 4, invariant I72):
  *
  * ```toml
  * [access_review]
  * aws = true            # default false: nothing is read
  * unused_days = 30      # 30 to 365
  * ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
- * okta = true           # default false (invariant I73)
+ * okta = true           # default false (invariant I74)
  * okta_ignore = ["break-glass@acme.example", "Payroll"]   # a person or an application, by name or id
  *
  * [[access_review.terraform]]     # optional: without it there are findings and no drafts

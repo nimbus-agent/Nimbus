@@ -1,5 +1,5 @@
 /**
- * The Okta System Log sync (Phase 12 Wave 3, I72). It reads the security events of one fixed filter into
+ * The Okta System Log sync (Phase 12 Wave 3, I73). It reads the security events of one fixed filter into
  * `identity_event`, a table of its own, and indexes no item. Okta's polling query answers in the order the events
  * were stored and always names a next page, so the cursor is that page's address and a pass ends on an empty one.
  * A request that fails is a failed sync; no event is ever logged.

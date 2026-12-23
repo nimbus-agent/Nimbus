@@ -1,7 +1,7 @@
 /**
- * I73 (Phase 12 Wave 4): of a sign-in to an application Nimbus keeps the day of the last one, on the assignment it was
+ * I74 (Phase 12 Wave 4): of a sign-in to an application Nimbus keeps the day of the last one, on the assignment it was
  * made with, and nothing in Okta is changed. The table of rules for "unused" is `okta-access/unused.test.ts`; the static
- * half is D59.
+ * half is D60.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { checkOktaAccess } from "../../../../scripts/structure-audit/invariants/okta-access.ts";
@@ -43,7 +43,7 @@ function holders(x: OktaHarness): string[] {
     );
 }
 
-describe("I73: what is kept of a sign-in", () => {
+describe("I74: what is kept of a sign-in", () => {
   test("a month of them leaves one day number per assignment, in one table", async () => {
     const x = start();
     await x.syncFor(30, () => x.log.push(signIn("0oa1", "00uzq1", x.now)));
@@ -66,7 +66,7 @@ describe("I73: what is kept of a sign-in", () => {
   });
 });
 
-describe("I73: nothing in Okta is changed, and unused is said only when it is known", () => {
+describe("I74: nothing in Okta is changed, and unused is said only when it is known", () => {
   test("every request of a whole month is a GET of one of three paths", async () => {
     const x = start();
     await x.syncFor(30);

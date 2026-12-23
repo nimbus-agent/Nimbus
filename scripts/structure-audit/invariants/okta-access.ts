@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: these strings are source text that the rule compares, not JS templates.
-// D59 (Phase 12 Wave 4, invariant I73): the Okta access review keeps the day of a last sign-in, and changes nothing.
+// D60 (Phase 12 Wave 4, invariant I74): the Okta access review keeps the day of a last sign-in, and changes nothing.
 //   `okta-access-writer`: the three tables are written in `okta-access/store.ts` only.
 //   `okta-access-reader`: their names appear in the store, `okta-access/read.ts` and the migration only.
 //   `okta-access-event`: the sign-in event type is named in `okta-access/answers.ts` only, so no other sync asks for it.
@@ -7,7 +7,7 @@
 //       paths written in `okta-access/` are the three it reads.
 //   `okta-access-pure`: the rules, the reader, the watch and the brief reach no network and no connector.
 //   `okta-access-erase`: both ways a connector's data goes away call the one erasure function.
-// Stated bound: a text scan; a name built at run time evades it. The I73 tests prove the behaviour.
+// Stated bound: a text scan; a name built at run time evades it. The I74 tests prove the behaviour.
 
 import { stripComments } from "../lib.ts";
 import { type FileEntry, sqlWriteTo, type Violation } from "./_shared.ts";

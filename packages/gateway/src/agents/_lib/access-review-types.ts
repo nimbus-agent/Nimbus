@@ -1,4 +1,4 @@
-// The `nimbus access unused` brief (Phase 12 Wave 4, I71). Every name from AWS is hardened.
+// The `nimbus access unused` brief (Phase 12 Wave 4, I72). Every name from AWS is hardened.
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { AccessState } from "../../access/types.ts";

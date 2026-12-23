@@ -1,8 +1,8 @@
 /**
- * V124 - identity events (Phase 12 Wave 3, I72): the security events of the Okta System Log.
+ * V124 - identity events (Phase 12 Wave 3, I73): the security events of the Okta System Log.
  *
  * They are about colleagues, so they are not index items: nothing that lists, searches, embeds or shares items can
- * reach them. Written by `identity-events/store.ts` alone (static D58), kept for 90 days.
+ * reach them. Written by `identity-events/store.ts` alone (static D59), kept for 90 days.
  */
 export const IDENTITY_EVENT_V124_DESCRIPTION = "identity events: Okta sign-in and admin events";
 

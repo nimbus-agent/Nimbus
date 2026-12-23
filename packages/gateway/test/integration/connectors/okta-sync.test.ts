@@ -1,4 +1,4 @@
-/** The Okta System Log sync against a fake org: pages, the stored place, failures and what is kept (I72). */
+/** The Okta System Log sync against a fake org: pages, the stored place, failures and what is kept (I73). */
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import pino from "pino";
@@ -214,7 +214,7 @@ describe("what fails is a failed sync", () => {
   });
 });
 
-describe("where the events are (I72)", () => {
+describe("where the events are (I73)", () => {
   test("in no item, no search text and no log line", async () => {
     await syncable(paged(2)).sync(ctx, null);
     for (const table of ["item", "embedding_chunk", "person"]) {

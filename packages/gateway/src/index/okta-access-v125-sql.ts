@@ -1,5 +1,5 @@
 /**
- * V125 - the Okta part of the access review (Phase 12 Wave 4, invariant I73), written only by `okta-access/store.ts`.
+ * V125 - the Okta part of the access review (Phase 12 Wave 4, invariant I74), written only by `okta-access/store.ts`.
  *
  * Who is assigned to which SAML or WS-Federation application, and the day of the last sign-in to it: a day number in
  * UTC, never a time. `first_seen_at` is when Nimbus first saw the assignment, `created_at` is Okta's own date.

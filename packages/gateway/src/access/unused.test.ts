@@ -1,4 +1,4 @@
-/** The rules of I71 as a table: what is called unused, and everything that must not be. */
+/** The rules of I72 as a table: what is called unused, and everything that must not be. */
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   type Account,

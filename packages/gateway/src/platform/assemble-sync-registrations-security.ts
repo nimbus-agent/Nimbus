@@ -17,7 +17,7 @@ export function registerSecuritySyncables(
   syncScheduler.register(createWizSyncable({ ensureWizMcpRunning: phase3 }));
   syncScheduler.register(createGitguardianSyncable({ ensureGitguardianMcpRunning: phase3 }));
   syncScheduler.register(createFirehydrantSyncable({ ensureFirehydrantMcpRunning: phase3 }));
-  // Okta's events go to a table of their own (I72), so its sync is the one that is handed the database.
+  // Okta's events go to a table of their own (I73), so its sync is the one that is handed the database.
   syncScheduler.register(
     createOktaSyncable({
       ensureOktaMcpRunning: phase3,

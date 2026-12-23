@@ -2,7 +2,7 @@ import { ACCESS_DRAFT_METHOD, AccessRpcError, accessDraft } from "../../access-r
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
-/** `access.draft` (I71 (f)): routed with the connection's id and declared kind, because it asks the owner there. */
+/** `access.draft` (I72 (f)): routed with the connection's id and declared kind, because it asks the owner there. */
 export async function tryDispatchAccessRpc(
   ctx: ServerCtx,
   method: string,

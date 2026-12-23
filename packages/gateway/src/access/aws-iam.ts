@@ -1,5 +1,5 @@
 /**
- * The only AWS commands of the access review (I71, static D57): four reads, through the stored
+ * The only AWS commands of the access review (I72, static D58): four reads, through the stored
  * credential. Nothing here changes anything in AWS. An answer that is cut, too large or not what
  * AWS documents is an error, never a shorter answer.
  */

@@ -1,5 +1,5 @@
 /**
- * The one writer of the V125 tables (I73, static D59). A list replaces the one before it whole, in one transaction, and
+ * The one writer of the V125 tables (I74, static D60). A list replaces the one before it whole, in one transaction, and
  * nothing is written once the run's signal is aborted or the rows were erased since the store was opened: they must not
  * come back.
  */

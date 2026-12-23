@@ -1,4 +1,4 @@
-// Builds the security incident brief (Phase 12 Wave 3, I72) from the local index and the stored Okta events. A pure
+// Builds the security incident brief (Phase 12 Wave 3, I73) from the local index and the stored Okta events. A pure
 // read: nothing is looked up elsewhere, and the commands it names are text.
 
 import type { Database } from "bun:sqlite";

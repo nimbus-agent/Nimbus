@@ -1,5 +1,5 @@
 /**
- * `nimbus access draft <policy>`: a pull request that takes unused permissions out of one policy (I71 (f)).
+ * `nimbus access draft <policy>`: a pull request that takes unused permissions out of one policy (I72 (f)).
  *
  * Everything that can stop it comes first and only reads: the findings, the listed files at one commit, the
  * one resource that writes the policy, the proof that its text is the live policy, the edit, the proof of

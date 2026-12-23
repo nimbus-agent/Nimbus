@@ -1,4 +1,4 @@
-/** Which System Log events are read, and what is kept of one (I72). Pure. */
+/** Which System Log events are read, and what is kept of one (I73). Pure. */
 import type { IdentityEvent } from "../identity-events/types.ts";
 import { asRecord, nonEmptyStringField } from "./unknown-record.ts";
 

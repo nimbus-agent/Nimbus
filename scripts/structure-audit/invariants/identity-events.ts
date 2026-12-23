@@ -1,10 +1,10 @@
-// D58 (Phase 12 Wave 3, invariant I72): Okta's events are about colleagues, and stay in one table with few doors.
+// D59 (Phase 12 Wave 3, invariant I73): Okta's events are about colleagues, and stay in one table with few doors.
 //   `identity-event-table`: the table's name is written in its store and its migration only.
 //   `identity-event-door`: the store is imported by the Okta sync, its registration, the two erasers and the
 //   two files of the security incident brief only.
 //   `identity-event-erase`: both ways a connector's data goes away call the one erasure function.
 //   `identity-event-item`: the Okta sync and its mapping put nothing in the index of items.
-// Stated bound: a text scan; a table name built at run time evades it. The I72 tests prove the behaviour.
+// Stated bound: a text scan; a table name built at run time evades it. The I73 tests prove the behaviour.
 
 import { stripComments } from "../lib.ts";
 import type { FileEntry, Violation } from "./_shared.ts";

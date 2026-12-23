@@ -1,5 +1,5 @@
 /**
- * I71 (f): `nimbus access draft` reads only the listed files, writes only what a person approved step by
+ * I72 (f): `nimbus access draft` reads only the listed files, writes only what a person approved step by
  * step, and serves only the owner's own surfaces. The steps and refusals are in `access/draft.test.ts`; the
  * edit itself in `access/terraform/draft-edit.test.ts`.
  */
@@ -44,7 +44,7 @@ const readAction = (tool: string, input: Record<string, unknown>) => ({
   payload: { mcpToolId: mcpClientToolKey("github", tool), input },
 });
 
-describe("I71 (f): the read reaches the listed files and nothing else", () => {
+describe("I72 (f): the read reaches the listed files and nothing else", () => {
   test("the read of a listed entry goes through, with an egress row before it", async () => {
     const answer = await g.handle.reader.execute(
       readAction("github_files_get", accessReadInput(MAPPING)),
@@ -81,7 +81,7 @@ describe("I71 (f): the read reaches the listed files and nothing else", () => {
   });
 });
 
-describe("I71 (f): only a person approves, at each step", () => {
+describe("I72 (f): only a person approves, at each step", () => {
   test.each(["auto", "script", "unknown", "delegate", "remote"] as const)(
     "a yes from %s is a no",
     async (answerSource) => {
@@ -108,7 +108,7 @@ describe("I71 (f): only a person approves, at each step", () => {
   });
 });
 
-describe("I71 (f): the owner's own surfaces only", () => {
+describe("I72 (f): the owner's own surfaces only", () => {
   const call = (kind: ClientKind, params: unknown = { policy: "p" }) =>
     accessDraft(
       params,
@@ -139,7 +139,7 @@ describe("I71 (f): the owner's own surfaces only", () => {
   });
 });
 
-describe("I71 (f): the static half", () => {
+describe("I72 (f): the static half", () => {
   test("a second builder, caller or coordinator is caught, and the real files pass", async () => {
     const paths = [
       "gateway-main.ts",

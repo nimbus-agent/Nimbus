@@ -1,4 +1,4 @@
-// The Okta part of `nimbus access unused` (I73), from what `okta-access/read.ts` read: no request, no write, no model.
+// The Okta part of `nimbus access unused` (I74), from what `okta-access/read.ts` read: no request, no write, no model.
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { OktaAccessState } from "../../okta-access/types.ts";

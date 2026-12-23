@@ -3306,7 +3306,7 @@ aws_access` deletes the data alone; the 30 days then start again.
 
 #### Okta applications in the access review
 
-With `okta = true` Nimbus reads every six hours, with the stored `okta.*` keys, who is assigned to which application and the log of sign-ins to applications. **It only reads.** Of a sign-in it keeps the day of the last one, per person and application, and nothing else ([I73](./SECURITY-INVARIANTS.md)). The token's account must be able to see all applications and the System Log; one that is limited to some groups sees only part of it.
+With `okta = true` Nimbus reads every six hours, with the stored `okta.*` keys, who is assigned to which application and the log of sign-ins to applications. **It only reads.** Of a sign-in it keeps the day of the last one, per person and application, and nothing else ([I74](./SECURITY-INVARIANTS.md)). The token's account must be able to see all applications and the System Log; one that is limited to some groups sees only part of it.
 
 **Nothing is reported in the first 30 days** (or `unused_days`): Nimbus counts from when it first saw an assignment and began to read the log. A new assignment, or a gap in the log, starts the count again.
 
@@ -3326,7 +3326,7 @@ nimbus vault set okta.token          # an API token
 nimbus vault set firehydrant.token   # a FireHydrant bot token
 ```
 
-**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked (the [access review](#okta-applications-in-the-access-review), if you turn it on, reads those to applications and keeps a day). The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I72](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
+**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked (the [access review](#okta-applications-in-the-access-review), if you turn it on, reads those to applications and keeps a day). The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I73](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
 
 **FireHydrant.** Nimbus indexes your incidents (name, summary, description, severity, priority, milestones, services, environments, tags), 90 days back at first. No person's name or email address is kept.
 

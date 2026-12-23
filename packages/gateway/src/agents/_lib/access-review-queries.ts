@@ -1,4 +1,4 @@
-// Builds the access-review brief from what `access/read.ts` read (I71): no request, no write, no model.
+// Builds the access-review brief from what `access/read.ts` read (I72): no request, no write, no model.
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { AccessState, Policy, Principal } from "../../access/types.ts";

@@ -1,5 +1,5 @@
 /**
- * The action type of the access draft's one read (Phase 12 Wave 4, invariant I71 (f), static D57): the
+ * The action type of the access draft's one read (Phase 12 Wave 4, invariant I72 (f), static D58): the
  * Terraform files the owner listed, from the GitHub connector's file reader. Declared here because the
  * dispatcher (`connectors/registry.ts`) must know the type. The dispatcher lets it reach only
  * {@link ACCESS_READ_TOOL_ID}, and only for a listed repository, its base branch and its listed files, so

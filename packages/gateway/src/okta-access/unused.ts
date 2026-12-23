@@ -1,4 +1,4 @@
-/** Which Okta application assignments nobody uses (I73 (b)). Pure: rows in, verdicts out. */
+/** Which Okta application assignments nobody uses (I74 (b)). Pure: rows in, verdicts out. */
 import {
   DAY_MS,
   type OktaAccessRun,

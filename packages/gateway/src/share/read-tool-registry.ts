@@ -120,7 +120,7 @@ export function isReadOnlyToolId(
 }
 
 /**
- * Reads that exist only to show the owner what a write is about to change (I72), and that no share file may ask
+ * Reads that exist only to show the owner what a write is about to change (I73), and that no share file may ask
  * for: an Okta user's login, status and last sign-in are a colleague's.
  */
 const BEFORE_STATE_ONLY_TOOL_IDS: ReadonlySet<string> = new Set(["okta_user_get"]);

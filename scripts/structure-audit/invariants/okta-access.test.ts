@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: these strings are source text that the rule compares, not JS templates.
-// Static rule D59 (Phase 12 Wave 4, invariant I73): the Okta access review keeps a day, and only reads.
+// Static rule D60 (Phase 12 Wave 4, invariant I74): the Okta access review keeps a day, and only reads.
 import { describe, expect, test } from "bun:test";
 import { checkOktaAccess } from "./okta-access.ts";
 
@@ -12,7 +12,7 @@ const clean = [
 const rulesWith = (path: string, contents: string): string[] =>
   checkOktaAccess([...clean, { relPath: G + path, contents }]).map((v) => v.rule);
 
-describe("D59 - the Okta access review", () => {
+describe("D60 - the Okta access review", () => {
   test("a clean tree has nothing to report", () => {
     expect(checkOktaAccess(clean)).toEqual([]);
   });

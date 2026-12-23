@@ -1,5 +1,5 @@
 /**
- * The one writer of the V123 tables (static D57). An inventory or a report replaces the one before
+ * The one writer of the V123 tables (static D58). An inventory or a report replaces the one before
  * it whole, in one transaction, and nothing is written once the run's signal is aborted or the
  * rows were erased since the store was opened: they must not come back.
  */

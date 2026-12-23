@@ -1,5 +1,5 @@
 /**
- * Tells the owner once when people first count as not using an application (I73). It reads the stored rows alone, and
+ * Tells the owner once when people first count as not using an application (I74). It reads the stored rows alone, and
  * what it says is a number and a command: a notification shows on a locked screen.
  */
 import type { OktaAccessStore } from "./store.ts";

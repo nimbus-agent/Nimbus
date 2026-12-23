@@ -1,8 +1,8 @@
 /**
- * I71 (Phase 12 Wave 4): Nimbus changes nothing in AWS, and an entry is called unused only from a
+ * I72 (Phase 12 Wave 4): Nimbus changes nothing in AWS, and an entry is called unused only from a
  * whole, fresh inventory and report, after Nimbus itself watched the grant for the whole time, and
  * never in a policy the rules leave out. The table of rules is `access/unused.test.ts`; the static
- * half is D57.
+ * half is D58.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { checkAccessReview } from "../../../../scripts/structure-audit/invariants/access-review.ts";
@@ -41,7 +41,7 @@ const start = (account: Account = ONE): Harness => {
 const findings = (x: Harness): number =>
   x.review().policies.reduce((n, p) => n + p.findings.length, 0);
 
-describe("I71: nothing in AWS is changed", () => {
+describe("I72: nothing in AWS is changed", () => {
   test("every command of a whole month is one of the four reads", async () => {
     const x = start();
     await x.syncFor(31);
@@ -89,7 +89,7 @@ describe("I71: nothing in AWS is changed", () => {
   });
 });
 
-describe("I71: unused is only said when it is known", () => {
+describe("I72: unused is only said when it is known", () => {
   test("not before Nimbus watched the grant for the whole time", async () => {
     const x = start();
     await x.syncFor(29);
@@ -118,7 +118,7 @@ describe("I71: unused is only said when it is known", () => {
   });
 });
 
-describe("I71: the brief is the owner's alone", () => {
+describe("I72: the brief is the owner's alone", () => {
   test("no external surface, no LAN, no remote model, and its kind check comes first", async () => {
     expect(EXTERNAL_AGENT_NAMES).not.toContain("accessReview");
     expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.accessReview")).toBe(true);
@@ -134,7 +134,7 @@ describe("I71: the brief is the owner's alone", () => {
   });
 });
 
-describe("I71 with I69: a planted decoy is reported and never stored", () => {
+describe("I72 with I69: a planted decoy is reported and never stored", () => {
   test.each([
     [
       "a policy's name",

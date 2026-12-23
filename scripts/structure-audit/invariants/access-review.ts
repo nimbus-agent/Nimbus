@@ -1,4 +1,4 @@
-// D57 (Phase 12 Wave 4, invariant I71): the access review only reads AWS, and keeps its doors.
+// D58 (Phase 12 Wave 4, invariant I72): the access review only reads AWS, and keeps its doors.
 //   `access-aws-command`: an `iam` command, or one of the four verbs, is written in `access/aws-iam.ts` only
 //       (`sts get-caller-identity` also in the cost reader), and that file runs the four and no other.
 //   `access-writer`: the seven tables are written in `access/store.ts` only.
@@ -8,7 +8,7 @@
 //   `access-draft`: the draft's executors are built in `engine/access-draft-executor.ts`, bound by `gateway-main.ts`
 //       with a coordinator that takes a person's answer only, and reach the owner's command through one IPC door; its
 //       read type is built by `access/draft.ts` alone.
-// Stated bound: a text scan; a command word built at run time evades it. The I71 tests prove the behaviour.
+// Stated bound: a text scan; a command word built at run time evades it. The I72 tests prove the behaviour.
 
 import { stripComments } from "../lib.ts";
 import { type FileEntry, sqlWriteTo, type Violation } from "./_shared.ts";

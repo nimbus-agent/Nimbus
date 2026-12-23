@@ -1,4 +1,4 @@
-/** What the Okta part of the access review reads and stores (V125, I73). */
+/** What the Okta part of the access review reads and stores (V125, I74). */
 export const OKTA_ACCESS_SERVICE_ID = "okta_access";
 export const DAY_MS = 86_400_000;
 

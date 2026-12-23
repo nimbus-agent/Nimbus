@@ -286,7 +286,7 @@ export type CreateIpcServerOptions = {
   // Phase 12 slice 7 (I66): the deps-update upstream read's handle, late-bound by `gateway-main.ts` and never on a demo
   // gateway (I41), where `current()` stays undefined and the reader makes no call. Read only by `agents.depsUpdate`.
   depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
-  /** I71 (f): the executors of `access.draft`; unbound on a demo gateway (I41), where it refuses. */
+  /** I72 (f): the executors of `access.draft`; unbound on a demo gateway (I41), where it refuses. */
   accessDraft?: Pick<AccessDraftSlot, "current">;
   // `nimbus incident investigate --live` (owner ruling 9): the live Sentry reader. Bound by `gateway-main.ts`; unset on a
   // demo gateway (I41). `cli` connections only (checked per call); LAN-forbidden (I5), not Tauri-exposed (I7).
