@@ -21,14 +21,6 @@ export function webOriginFromApiBase(apiBase: string): string {
   return "https://gitlab.com";
 }
 
-export function normalisedApiBase(raw: string | null): string {
-  const DEFAULT_API_BASE = "https://gitlab.com/api/v4";
-  if (raw === null || raw.trim() === "") {
-    return DEFAULT_API_BASE;
-  }
-  return stripTrailingSlashes(raw);
-}
-
 export type GitlabEventUpsertFields = {
   ctx: SyncContext;
   pathWithNamespace: string;

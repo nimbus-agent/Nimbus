@@ -41,9 +41,12 @@ impl HitlInbox {
         g.push(r);
         true
     }
-    pub fn remove(&self, request_id: &str) {
+    /// True when the request was still here.
+    pub fn remove(&self, request_id: &str) -> bool {
         let mut g = self.list.lock().expect("lock poisoned");
+        let before = g.len();
         g.retain(|x| x.request_id != request_id);
+        g.len() != before
     }
     pub fn snapshot(&self) -> Vec<PendingHitl> {
         self.list.lock().expect("lock poisoned").clone()
@@ -98,7 +101,8 @@ mod tests {
         let inbox = HitlInbox::new();
         inbox.push_dedup(req("a"));
         inbox.push_dedup(req("b"));
-        inbox.remove("a");
+        assert!(inbox.remove("a"));
+        assert!(!inbox.remove("a"));
         assert_eq!(inbox.drain_ids(), vec!["b".to_string()]);
     }
 }

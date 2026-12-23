@@ -201,15 +201,20 @@ describe("httpOriginFor", () => {
     return vault;
   }
 
-  test("returns the literal http origin of a self-hosted GitLab, Jenkins or Jira", async () => {
+  test("returns the literal http origin of a loopback GitLab, or a self-hosted Jenkins or Jira", async () => {
     const vault = await vaultWith({
-      "gitlab.api_base": "http://GitLab.Internal:8080/api/v4/",
+      "gitlab.api_base": "http://LocalHost:8080/api/v4/",
       "jenkins.base_url": " http://ci.internal/jenkins ",
       "jira.base_url": "http://jira.internal",
     });
-    expect(await httpOriginFor(vault, "gitlab")).toBe("http://gitlab.internal:8080");
+    expect(await httpOriginFor(vault, "gitlab")).toBe("http://localhost:8080");
     expect(await httpOriginFor(vault, "jenkins")).toBe("http://ci.internal");
     expect(await httpOriginFor(vault, "jira")).toBe("http://jira.internal");
+  });
+
+  test("a GitLab base the token may not be sent to is no http exception", async () => {
+    const vault = await vaultWith({ "gitlab.api_base": "http://gitlab.internal:8080/api/v4" });
+    expect(await httpOriginFor(vault, "gitlab")).toBeNull();
   });
 
   test("an https origin is never an http exception", async () => {
