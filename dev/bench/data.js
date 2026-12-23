@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798049644114,
+  "lastUpdate": 1798052059582,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e9631e9b1b75a931aaec7d870c767f7bb6b299f4",
-          "message": "chore: release main (#1942)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.40.0</summary>\n\n##\n[10.40.0](https://github.com/nimbus-agent/Nimbus/compare/v10.39.0...v10.40.0)\n(2026-11-08)\n\n\n### Features\n\n* **gateway:** the model can propose 27 irreversible writes (merges,\ndeletes, CI runs, cloud ops, GitOps, ML, warehouse), each behind its\nbefore-state and a typed confirmation\n([#1940](https://github.com/nimbus-agent/Nimbus/issues/1940))\n([bf5df09](https://github.com/nimbus-agent/Nimbus/commit/bf5df09b6e83da270e6484d2bfbfd803f12b8349))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-08T07:32:08Z",
-          "tree_id": "3fecb594b352e537db853bba9da55370d808a29f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e9631e9b1b75a931aaec7d870c767f7bb6b299f4"
-        },
-        "date": 1794123643743,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.45835939999924,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.29081059999734,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.4866410000053,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "222cd9c233665ec2c21706374d9e6b0ddcd196ed",
+          "message": "feat(agents): nimbus incident security, what is known around one security incident (#2575)\n\n`nimbus incident security <id>` puts together what the index knows\naround one security incident. It is slice 2 of 2 of Phase 12 Wave 3,\nafter #2565.\n\n## What it does\n\nName a FireHydrant or PagerDuty incident, a Jira Service Management\nalert, a Wiz threat detection, a GitGuardian incident or an Okta event.\nThe brief gives:\n\n- the addresses, links and SHA-256 hashes seen in it, written so that\nnothing opens them by accident;\n- the Okta events that share an address or an account with it;\n- the services it touches with their owners, what Wiz reports open on\nthem, and their recent deployments that still have open critical or high\nfindings;\n- the matching runbooks and incident record, and commands you may want\nto run.\n\nNimbus runs none of those commands and looks nothing up outside the\nindex. What could not be read is said above the summary.\n\n`nimbus incident show` now also says how many critical and high findings\nare open on the incident's service.\n\n## Interfaces\n\n- One IPC method, `agents.securityIncident`: `cli`/`ui` only, sent to\nthe session that asked, refused over the LAN, HTTP, MCP and ChatOps, not\non the Tauri allowlist.\n- Invariant I73 gains clause (f): this brief is the one reader of the\nOkta events, and no model is ever given it, not even a local one.\n- No schema change, no HITL type, no egress class.\n\n## Stated bounds\n\n- An indicator is something that was seen, not a verdict. Bare domains,\nMD5 and SHA-1 are not listed.\n- Services are matched by name, by the declared PagerDuty service or by\nrepository; those that match none are named.\n- An Okta event names no service, so that brief has no service sections.\n- Not run against real accounts.\n\n## Checks\n\n`preflight:fast`, all tests under `packages/gateway/src`, the CLI unit\ntests, and the structure-audit and release-script tests.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus incident security <id>` to generate a local security\nbrief with indicators, related sign-ins, affected services, exposed\nfindings, deployments, runbooks, and source coverage gaps. Supports a\nconfigurable time window and JSON output.\n* Incident details can show open critical and high findings when\navailable, with a note when counts cannot be determined.\n* **Documentation**\n* Updated the CLI reference, agent guide, and related documentation with\ncommand usage, supported incident sources, report contents, and access\nlimitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T18:45:43Z",
+          "tree_id": "d81f25fc8eebb60e9a1484b8cbe34811b5f829f4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/222cd9c233665ec2c21706374d9e6b0ddcd196ed"
+        },
+        "date": 1798052052660,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 230.7545327499989,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 225.5147443999991,
             "unit": "ms"
           }
         ]
