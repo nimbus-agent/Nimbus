@@ -1942,3 +1942,75 @@ BEGIN
   DELETE FROM work_snapshot WHERE item_id = OLD.id;
 END;
 ```
+
+## V123 — access review (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/access-review-v123-sql.ts` (`simpleStep(122, 123, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `access/store.ts` (D58). `hash_since` and `first_seen_at` are when Nimbus first saw that document and that attachment; they start again when `aws_id` changes, after more than 7 days without an inventory, and after an inventory with an untracked Region on. `untracked_regions` is a JSON list of the Regions the account has on and IAM records no use in. `noticed_at` (a policy) and `notice_at` (the account) say what the notification about unused permissions already covered; nothing sets them yet. `policy_key` is a managed policy's ARN, or the holder's ARN, `#` and the name of an inline policy. In `access_use` an empty `action` is the service as a whole, and a null `last_used_at` means IAM listed it and recorded no use.
+
+```sql
+CREATE TABLE IF NOT EXISTS access_run (
+  account           TEXT PRIMARY KEY,
+  last_attempt_at   INTEGER NOT NULL,
+  inventory_at      INTEGER,
+  inventory_gap     TEXT,
+  reports_gap       TEXT,
+  held_back         INTEGER NOT NULL DEFAULT 0,
+  untracked_regions TEXT NOT NULL DEFAULT '[]',
+  notice_at         INTEGER
+);
+CREATE TABLE IF NOT EXISTS access_principal (
+  account       TEXT NOT NULL,
+  arn           TEXT NOT NULL,
+  aws_id        TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('user','role','group')),
+  name          TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (account, arn)
+);
+CREATE TABLE IF NOT EXISTS access_policy (
+  account         TEXT NOT NULL,
+  policy_key      TEXT NOT NULL,
+  aws_id          TEXT NOT NULL,
+  kind            TEXT NOT NULL CHECK (kind IN ('managed','inline')),
+  name            TEXT NOT NULL,
+  document_hash   TEXT,
+  hash_since      INTEGER NOT NULL,
+  default_version TEXT,
+  boundary_uses   INTEGER NOT NULL DEFAULT 0,
+  holders_unclear INTEGER NOT NULL DEFAULT 0 CHECK (holders_unclear IN (0, 1)),
+  noticed_at      INTEGER,
+  PRIMARY KEY (account, policy_key)
+);
+CREATE TABLE IF NOT EXISTS access_attachment (
+  account       TEXT NOT NULL,
+  policy_key    TEXT NOT NULL,
+  principal     TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (account, policy_key, principal)
+);
+CREATE TABLE IF NOT EXISTS access_entry (
+  account       TEXT NOT NULL,
+  policy_key    TEXT NOT NULL,
+  statement     INTEGER NOT NULL,
+  entry         TEXT NOT NULL,
+  not_resource  INTEGER NOT NULL DEFAULT 0 CHECK (not_resource IN (0, 1)),
+  has_condition INTEGER NOT NULL DEFAULT 0 CHECK (has_condition IN (0, 1)),
+  PRIMARY KEY (account, policy_key, statement, entry)
+);
+CREATE TABLE IF NOT EXISTS access_subject (
+  account         TEXT NOT NULL,
+  arn             TEXT NOT NULL,
+  last_attempt_at INTEGER,
+  report_at       INTEGER,
+  gap             TEXT,
+  PRIMARY KEY (account, arn)
+);
+CREATE TABLE IF NOT EXISTS access_use (
+  account      TEXT NOT NULL,
+  subject      TEXT NOT NULL,
+  service      TEXT NOT NULL,
+  action       TEXT NOT NULL DEFAULT '',
+  last_used_at INTEGER,
+  PRIMARY KEY (account, subject, service, action)
+);
+```

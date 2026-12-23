@@ -7,10 +7,10 @@ import {
   explainConfig,
   probeSection,
   SECTION_ALIASES,
-  SECTION_LOADERS,
   sectionIdForPath,
 } from "./config-explain.ts";
 import { initLayeredConfig, LayeredConfig, resetLayeredConfigsForTests } from "./layered-config.ts";
+import { SECTION_LOADERS } from "./section-loaders.ts";
 
 let dir: string;
 

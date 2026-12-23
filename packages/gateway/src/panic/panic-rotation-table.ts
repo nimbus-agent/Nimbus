@@ -72,6 +72,7 @@ const TABLE = {
   gitlab: row(PAT, GITLAB),
   gitlab_billing: row(`shared GitLab ${PAT}`, GITLAB),
   aws_billing: AWS_SHARED,
+  aws_access: AWS_SHARED,
   azure_billing: row("shared Azure client secret", AZURE_SECRETS),
   gcp_billing: GCP_SHARED,
   bigquery_jobs: GCP_SHARED,

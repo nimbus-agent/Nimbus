@@ -14,6 +14,7 @@ import { collectDbRunCensus } from "./invariants/spawn-vault-db-identity.ts";
 import { auditOutputPath, iterateSourceFiles } from "./lib.ts";
 
 export type { FileEntry, Violation } from "./invariants/_shared.ts";
+export { checkAccessReview } from "./invariants/access-review.ts";
 export {
   checkActuationConfinement,
   checkAgentEmitterImportConfinement,

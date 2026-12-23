@@ -151,7 +151,7 @@ type Stoppable = { stop: () => unknown } | undefined;
  * Registers the stops of the scheduler-mesh results gateway shutdown runs (`disposeSidecars`,
  * before the scheduler drains), in order. Every key is REQUIRED, so leaving one out at the assemble
  * call site is a compile error, not a shutdown that silently never stops it. `syncShutdowns` kills
- * the live Trivy child and ends a supply-chain run, so the drain does not wait them out (Phase 12).
+ * the live Trivy child and ends a supply-chain or access-review run, so the drain does not wait them out (Phase 12).
  */
 export function pushSchedulerMeshStops(
   sidecarStops: Array<() => void>,
@@ -163,7 +163,11 @@ export function pushSchedulerMeshStops(
     readonly depsWatchRefresher: Stoppable;
     /** The live `[oncall.push] enabled` reader's timer must not outlive shutdown. */
     readonly oncallPush: Stoppable;
-    readonly syncShutdowns: { readonly trivy: Stoppable; readonly supplyChain: Stoppable };
+    readonly syncShutdowns: {
+      readonly trivy: Stoppable;
+      readonly supplyChain: Stoppable;
+      readonly awsAccess: Stoppable;
+    };
   },
 ): void {
   pushStops(sidecarStops, [
@@ -175,6 +179,7 @@ export function pushSchedulerMeshStops(
     s.oncallPush,
     s.syncShutdowns.trivy,
     s.syncShutdowns.supplyChain,
+    s.syncShutdowns.awsAccess,
   ]);
 }
 

@@ -203,6 +203,16 @@ describe("runAwsCliPaginatedWalk", () => {
 });
 
 describe("awsCliJson", () => {
+  test("a credential handed in is used instead of the stored one", async () => {
+    const { calls } = stubSpawn(() => ({ exitCode: 0, stdout: "{}" }));
+    const vault = createStubVault({ "aws.profile": "stored" });
+    const ctx = syncTestContext(createMemoryIndexDb(), vault, "aws");
+    await awsCliJson(ctx, ["sts", "get-caller-identity"], undefined, {
+      credentials: { AWS_PROFILE: "handed-in" },
+    });
+    expect(calls.map((c) => c.env["AWS_PROFILE"])).toEqual(["handed-in"]);
+  });
+
   test("forwards AWS_CONFIG_FILE so a non-default config the detector saw is the one the sync reads", async () => {
     const prev = process.env["AWS_CONFIG_FILE"];
     process.env["AWS_CONFIG_FILE"] = "/cfg/aws/config";
