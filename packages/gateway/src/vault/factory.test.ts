@@ -26,9 +26,9 @@ describe("createNimbusVault factory", () => {
   });
 
   test("default branch throws PlatformInitError for unsupported platform", async () => {
-    await expect(createNimbusVault({} as unknown as PlatformPaths)).rejects.toBeInstanceOf(
-      PlatformInitError,
-    );
+    await expect(
+      createNimbusVault({ configDir: import.meta.dir } as PlatformPaths),
+    ).rejects.toBeInstanceOf(PlatformInitError);
   });
 
   test("PlatformInitError carries the right name and message", () => {
