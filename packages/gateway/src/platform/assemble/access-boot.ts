@@ -10,13 +10,30 @@ import {
   isAccessReviewRefusal,
 } from "../../access/sync.ts";
 import { ACCESS_SERVICE_ID } from "../../access/types.ts";
-import { createAccessWatch } from "../../access/watch.ts";
+import { type AccessWatch, createAccessWatch } from "../../access/watch.ts";
 import { loadAccessReviewConfig } from "../../config/access-review-toml.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import { showWithOutcome } from "../notifications/notifications-runtime.ts";
 import type { PlatformPaths } from "../paths.ts";
 import type { NotificationService } from "../types.ts";
 import { liftOwnPause } from "./own-pause.ts";
+
+/** The one notification about newly unused permissions, over the stored rows and the section as it is now. */
+export function accessWatchOf(
+  db: Database,
+  config: () => ReturnType<typeof loadAccessReviewConfig>,
+  notifications: Pick<NotificationService, "show" | "delivers">,
+): AccessWatch {
+  return createAccessWatch({
+    state: () => readAccessState(db),
+    rules: () => {
+      const now = config();
+      return now.kind === "ok" ? now.config : undefined;
+    },
+    notify: async (title, body) =>
+      (await showWithOutcome(notifications, title, body)) === "delivered",
+  });
+}
 
 /** Returns what gateway shutdown stops, or undefined when nothing was registered. */
 export function registerAccessSyncable(args: {
@@ -38,15 +55,7 @@ export function registerAccessSyncable(args: {
   }
   const syncable = createAccessSyncable({
     config,
-    watch: createAccessWatch({
-      state: () => readAccessState(db),
-      rules: () => {
-        const now = config();
-        return now.kind === "ok" ? now.config : undefined;
-      },
-      notify: async (title, body) =>
-        (await showWithOutcome(args.notifications, title, body)) === "delivered",
-    }),
+    watch: accessWatchOf(db, config, args.notifications),
     openStore: (signal) => accessStore(db, signal),
   });
   args.syncScheduler.register(syncable);

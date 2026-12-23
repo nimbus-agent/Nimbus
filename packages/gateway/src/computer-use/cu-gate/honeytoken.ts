@@ -22,7 +22,7 @@ export function auditedDescription(req: RunActionRequest): string | null {
   return description === null ? null : redactHoneytokens(description);
 }
 
-/** The refusal of an action whose request, or assembled terminal line, holds a decoy; else `undefined`. */
+/** The refusal of an action whose request, or the terminal text put together so far, holds a decoy; else `undefined`. */
 export function honeytokenRefusal(
   ctx: ActionArmContext,
   what: unknown,

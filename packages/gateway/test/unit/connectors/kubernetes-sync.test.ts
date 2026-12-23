@@ -396,10 +396,12 @@ describe("kubernetes-sync — with shared fixture", () => {
       await sync([
         deployment("bare"),
         deployment("full", spec, { app: "old", "app.kubernetes.io/name": "pay" }),
+        deployment("empty", spec, { app: "shop", "app.kubernetes.io/name": "" }),
       ]);
       expect("checks" in row("bare")).toBe(false);
       expect(row("bare")["service_label"]).toBeNull();
       expect(row("full")["service_label"]).toBe("pay");
+      expect(row("empty")["service_label"]).toBe("shop");
       expect(JSON.stringify(row("full"))).not.toMatch(/img-x|arg-x|env-x/);
     });
 
