@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 import {
   dedupeHybridByCanonicalUrl,
-  ftsMatchQuery,
-  loadBm25Hits,
+  keywordHits,
   runVectorSearch,
   scoreHybridItems,
 } from "./hybrid-internal.ts";
@@ -25,10 +24,7 @@ export function hybridSearch(db: Database, opts: HybridSearchOptions): HybridSea
     serviceFilter = opts.service;
   }
 
-  const fts = ftsMatchQuery(nameQ);
-  const useFts = nameQ.length > 0 && fts !== "";
-
-  const bm25Hits = useFts ? loadBm25Hits(db, fts, limit, serviceFilter, opts) : [];
+  const bm25Hits = keywordHits(db, nameQ, limit, serviceFilter, opts);
   const vecHitsRaw = runVectorSearch(db, opts, limit, serviceFilter, nameQ);
   const scored = scoreHybridItems(bm25Hits, vecHitsRaw, {
     db,

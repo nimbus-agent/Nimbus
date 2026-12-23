@@ -172,7 +172,8 @@ export function searchRankedItems(
 /**
  * The facts a point-in-time (`atMs`) answer discloses: the instant, the earliest history row for the
  * in-scope service (or any), and how many KEYWORD matches (same `MATCH`, same service and type filter)
- * could not be placed at that time. Vector-only candidates the clause drops are not counted: a stated
+ * could not be placed at that time. Items that hold only some of the words, and vector-only
+ * candidates, that the clause drops are not counted: a stated
  * bound. Undefined when the query has no `atMs`.
  */
 export function searchPointInTimeFacts(
