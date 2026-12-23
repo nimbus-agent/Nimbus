@@ -2,6 +2,24 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.18.0](https://github.com/nimbus-agent/Nimbus/compare/v12.17.0...v12.18.0) (2026-12-23)
+
+
+### Features
+
+* **access:** nimbus access draft, a pull request that takes unused AWS permissions away ([#2559](https://github.com/nimbus-agent/Nimbus/issues/2559)) ([f40ddc3](https://github.com/nimbus-agent/Nimbus/commit/f40ddc3a84061e14b992155982c28f358c735e3b))
+* **security:** Okta security events, FireHydrant incidents and approval-gated responses ([#2565](https://github.com/nimbus-agent/Nimbus/issues/2565)) ([2db80ec](https://github.com/nimbus-agent/Nimbus/commit/2db80ec9e881fc7ea539dc4288359f49532ed0d9))
+
+
+### Bug Fixes
+
+* **access:** the draft wrapper forwards the dispatcher the way the census asks ([#2564](https://github.com/nimbus-agent/Nimbus/issues/2564)) ([8cb9a47](https://github.com/nimbus-agent/Nimbus/commit/8cb9a4710edeaab1d9d63120a097eab61911f17b))
+
+
+### Performance Improvements
+
+* **index:** seek to a file's symbols and read no cursors on each sync tick ([#2560](https://github.com/nimbus-agent/Nimbus/issues/2560)) ([b8c8924](https://github.com/nimbus-agent/Nimbus/commit/b8c8924677b5756db5e97e56e15fdfd9b5087e6b))
+
 ## [12.17.0](https://github.com/nimbus-agent/Nimbus/compare/v12.16.0...v12.17.0) (2026-12-23)
 
 
