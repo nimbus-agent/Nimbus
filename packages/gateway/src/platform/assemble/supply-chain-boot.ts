@@ -6,7 +6,7 @@ import type { Database } from "bun:sqlite";
 import { loadSupplyChainConfig } from "../../config/supply-chain-toml.ts";
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import { recordSyncEgress } from "../../egress/sync-egress.ts";
-import { canVerifySignatures } from "../../sigstore/self-test.ts";
+import { canVerifySignatures } from "../../sigstore/can-verify.ts";
 import { eraseSupplyChainForService, supplyChainStore } from "../../supplychain/store.ts";
 import {
   createSupplyChainSyncable,
