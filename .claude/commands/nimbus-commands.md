@@ -408,6 +408,7 @@ nimbus security [<target>] [--service <id>|--repo <repo>|--team <owner>] [--seve
 nimbus posture [<target>] [--severity <level>] [--limit <n>] [--json]   # IPC: agents.posture ([posture.target.<id>], else a Wiz account, else the cluster context)
 nimbus supply-chain <owner/name|service|release file> [--json]   # IPC: agents.supplyChain (repositories listed in [supply_chain] repos)
 nimbus access unused [<policy|user|role|group>] [--json]         # IPC: agents.accessReview (needs [access_review] aws = true)
+nimbus incident security <id> [--since <1h..90d>] [--json]       # IPC: agents.securityIncident (FireHydrant, PagerDuty, Jira, Wiz, GitGuardian or Okta event id)
 nimbus access draft <policy> [--only <permission>]... [--json]   # IPC: access.draft (terminal only; three approvals; [[access_review.terraform]])
 nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]   # IPC: agents.depsUpdate (≤5 github.deps.read searches, I66; --offline makes none)
 nimbus oncall [--incident <item-id>] [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.oncall

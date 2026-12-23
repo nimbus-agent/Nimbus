@@ -16,6 +16,7 @@ import {
 import { investigateRecord } from "../../incident/investigate.ts";
 import { readTimeline } from "../../incident/timeline-read.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import type { ClientKind } from "../server/client-kind.ts";
 import { groupOut } from "./cascade.ts";
 import {
   ambiguous,
@@ -26,6 +27,7 @@ import {
   requireKeys,
   summaryOf,
 } from "./context.ts";
+import { openRiskFor } from "./open-risk.ts";
 
 function parseRecord(row: RecordRow): IncidentRecordV1 | null {
   try {
@@ -55,7 +57,7 @@ function cascadeOf(ctx: IncidentRpcCtx, recordId: string): unknown {
   }
 }
 
-export function get(ctx: IncidentRpcCtx, raw: unknown): unknown {
+export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknown {
   const ref = resolveIncidentRef(
     ctx.db,
     parseId("incident.get", requireKeys("incident.get", raw, ["id"])),
@@ -82,6 +84,7 @@ export function get(ctx: IncidentRpcCtx, raw: unknown): unknown {
       })),
       triggerStillIndexed: stillIndexed,
       cascade: cascadeOf(ctx, row.id),
+      openRisk: openRiskFor(ctx, row, kind),
     },
   };
 }

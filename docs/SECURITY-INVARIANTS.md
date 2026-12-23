@@ -2805,10 +2805,11 @@ In detail:
 - **(c)** The rows go when the Okta connector's data is deleted or the connector is removed, when `okta.org_url` names another organization, and 90 days after the event. A pass that was stopped for a removal stores nothing afterwards.
 - **(d)** A failed sync logs the status, never an event. A planted decoy (I69) in an event is reported and not stored.
 - **(e)** `okta_user_get`, which reads one account's login, status and last sign-in, exists for the approval prompt of the two Okta writes. `share.replay` refuses it (`isReplayableToolId`), since a share file can come from someone else.
+- **(f)** One feature reads the events: the brief `nimbus incident security`. It is served only to a `cli` or `ui` connection, to the session that asked, never over the LAN, HTTP, MCP or ChatOps. No model is ever given it, not even a local one.
 
 **Why:** these rows say when a named colleague failed to sign in, from which address, and who changed whose rights. The owner needs them in an incident; no other feature does, and most features of an index exist to spread what it holds.
 
-**Wired at:** `packages/gateway/src/identity-events/store.ts` (the only writer and the erasure), `packages/gateway/src/connectors/okta-events.ts` (the filter and the columns), `packages/gateway/src/connectors/okta-sync.ts`, `packages/gateway/src/commands/data-delete.ts` and `packages/gateway/src/index/item-store.ts` (the two erasers), `packages/gateway/src/share/read-tool-registry.ts` and `packages/gateway/src/ipc/share-rpc.ts` (clause (e)).
+**Wired at:** `packages/gateway/src/identity-events/store.ts` (the only writer and the erasure), `packages/gateway/src/connectors/okta-events.ts` (the filter and the columns), `packages/gateway/src/connectors/okta-sync.ts`, `packages/gateway/src/commands/data-delete.ts` and `packages/gateway/src/index/item-store.ts` (the two erasers), `packages/gateway/src/share/read-tool-registry.ts` and `packages/gateway/src/ipc/share-rpc.ts` (clause (e)), `packages/gateway/src/agents/_lib/security-incident-ref.ts`, `packages/gateway/src/agents/_lib/security-incident-queries.ts` and `packages/gateway/src/ipc/agents-rpc/handlers-security-incident.ts` (clause (f)).
 
 **Static rule:** **D59** (see its section below).
 
@@ -2817,6 +2818,7 @@ In detail:
 - Making an event an item "so that search finds it": every surface that reads items would then serve it.
 - Widening the filter to successful sign-ins: that is a log of where everybody was.
 - Putting an Okta reply into an error or a log line.
+- Passing a synthesis runner to the brief: a model is given the whole findings, not only the section it may reword.
 
 **Enforced by:** `packages/gateway/src/security-invariants/i73-identity-events.test.ts`, with `packages/gateway/test/unit/connectors/okta-events.test.ts` and `packages/gateway/test/integration/connectors/okta-sync.test.ts`.
 
@@ -3186,7 +3188,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 **Statement.** (`scripts/structure-audit/invariants/identity-events.ts`, `checkIdentityEvents`; reported in `invariants/report-4.ts`.) Over non-test gateway source, comments stripped:
 
 - **`identity-event-table`.** The name `identity_event` is written only in `identity-events/store.ts` and in its migration.
-- **`identity-event-door`.** The store is imported only by the Okta sync, by its registration and by the two erasers.
+- **`identity-event-door`.** The store is imported only by the Okta sync, by its registration, by the two erasers and by the two files of the security incident brief that read it.
 - **`identity-event-erase`.** `commands/data-delete.ts` and `index/item-store.ts` both call `eraseIdentityEventsForService`.
 - **`identity-event-item`.** No `connectors/okta-*.ts` calls `upsertItem` or `upsertMapped`.
 

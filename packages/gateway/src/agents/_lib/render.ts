@@ -61,6 +61,11 @@ export {
   SECURITY_UNATTRIBUTED_HEADING,
   securityReservedBlocks,
 } from "./render/security.ts";
+export {
+  renderSecurityIncident,
+  SECURITY_INCIDENT_HEADINGS,
+  securityIncidentReservedBlocks,
+} from "./render/security-incident.ts";
 export { renderStandup } from "./render/standup.ts";
 export {
   renderSupplyChain,
