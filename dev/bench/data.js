@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798049037564,
+  "lastUpdate": 1798049644114,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "bf5df09b6e83da270e6484d2bfbfd803f12b8349",
-          "message": "feat(gateway): the model can propose 27 irreversible writes (merges, deletes, CI runs, cloud ops, GitOps, ML, warehouse), each behind its before-state and a typed confirmation (#1940)\n\nThis is Phase 9.7 PR D1: the first irreversible (Wave 4) writes offered\nto the model. It pins `@nimbus-dev/connectors` 0.8.0, the D-X PR1\nrelease from nimbus-mcp-servers #73 and #74, which brings the\nbefore-state reads, the commit tools and the prepare-tool kit.\n\n**What the model is offered**\n- 27 Wave 4 writes, bringing the total offered to 94:\n  - merges, the branch delete and the tag create;\n  - Jenkins, GitHub Actions, CircleCI and GitLab pipeline runs;\n  - AWS Lambda, EC2 and ECS operations;\n  - Argo CD and Flux syncs and rollbacks;\n  - MLflow stage changes;\n  - Snowflake tag writes;\n  - the Outlook, iCloud and OneDrive deletes.\n- Each one is behind its typed preview, a before-state read of the\ntarget, and a type-to-confirm text that the local owner must type\nexactly.\n- None is offered until the owner runs `nimbus connector writes enable\n<service> --wave 4` and approves each write by name. An earlier opt-in\noffers none of them, so existing users need to change nothing.\n\n**Fail closed.** On the model door, a Wave 4 write is refused before any\nprompt unless its current state was read. That covers every way a read\ncan fail:\n- the reader is unlisted;\n- the arguments can't be built;\n- the read times out, fails or is refused by policy;\n- the selection throws, or returns nothing or only blank values;\n- a second read fails.\n\nIt also covers a Wave 4 row with no reader or no preview: a row with a\nbound prepare step (I54) counts as having one.\n\nA guard that applies keeps its own reason. The model door returns\n`{refused}`.\n\n**Guards**\n- There are 13. The five new ones are the GitHub merge sha, the GitHub\ntag sha prefix, the GitLab merge sha, the Argo CD rollback history id,\nand a CircleCI branch-and-tag refusal.\n- The GitHub merge guard means the model must send `sha` equal to the\npull request's head, and GitHub enforces the same pin with a 409.\n\n**Confirm text**\n- A field value may not hold the literal that immediately follows it.\n- Adjacent placeholders are refused.\n- Slashed branches and image references are accepted.\n- `=` is allowed in values, so Graph event ids can be typed, but never\nin template literals.\n- The confirm text stays injective over the shown values. A property\ntest and a brute-force test check this.\n\n**Listing.** Seven more services are listed, each with a credential\ncheck: bitbucket, jenkins, circleci, github_actions, aws, azure and gcp.\n\n**Classified but not offered**\n- **Commit writes:** `github_file_commit` and `gitlab_commit_create` are\nWave 4, confirm-only, and denied on the MCP act door. They wait on D1c.\n- **Never offered:** the seven mail sends, and `bitbucket_pr_merge`,\nwhich has no head precondition.\n- **Az/gcloud rows:** `azure_app_service_restart`,\n`azure_aks_node_pool_scale` and `gcp_cloud_run_deploy` are not offered,\nper the owner ruling of 2026-11-07. Their az and gcloud reads are\ncode-execution class: on Windows a value the model supplies could reach\na `.cmd` wrapper's argv, and a before-read runs before approval. They\nkeep their preview and typed confirmation on the owner's own doors.\n- **Deferred to later PRs:** the four Kubernetes and GKE rows wait on\nD3's sandbox grants, and the four `iac_*` rows are D2's.\n\n**Counts:** 115 rows and 173 HITL types. On the act door, 47 are\nproposable, 126 denied and 8 `not_yet_offered`; nothing new is\nproposable there. There are 68 before-state readers and 13 guards.\n\n**Invariants:** no new invariant and no new static rule.\n- I53 now states the Wave 4 fail-closed rule and offering per row, by\nname, at `--wave 4`.\n- The I2, I26 and I28 counts are updated.\n- `engine/executor.ts` gains two `HITL_REQUIRED_BACKING` literals and\nthe Wave 4 no-preview refusal call. It stays at 100% line and branch\ncoverage.\n- `scripts/structure-audit/connector-host-gaps.json` records the 0.8.0\nCLI calls. Each was checked against the installed source, and none\nreaches a new host.\n\n**Stated bounds**\n- The GitLab merge has a window between preview and dispatch when the\nmodel sends no `sha`.\n- The Lambda reader reads the first page only and matches the exact\nname.\n- The 5-second before-read cap can expire on a CLI cold start, and the\nwrite is then refused.\n- The CircleCI and GitHub Actions \"latest run\" lines are not\nworkflow-exact or branch-exact.\n- Workflow `inputs` and pipeline `parameters` are shown in full but not\npoliced.\n- Live reply shapes were not verified against live accounts.\n- The Snowflake \"Tag now\" line reads \"unknown\" until the connector\nreturns each tag's database and schema.\n\n**Follow-ups in nimbus-mcp-servers:**\n- `aws_lambda_get`;\n- reads for the az/gcloud rows that don't pass model input to a CLI;\n- the Snowflake tag database and schema;\n- a Bitbucket merge head precondition.\n\nD1c will add the two `*_prepare` tools to `PREPARE_TOOL_IDS`.\n\n**Review:** the plan was approved by Antigravity in round 2. The build\nwent through three adversarial review rounds and a whole-branch review.\nThey found:\n- the no-preview refusal could not be reached from the executor;\n- adjacent confirm placeholders;\n- a blank selection counting as a successful read;\n- Graph ids that could not be typed;\n- the CircleCI branch-and-tag mismatch;\n- the Snowflake tag collision;\n- the GitHub merge default wording;\n- an MLflow label built from the model's input;\n- a bound-row refusal.\n\nAll are fixed, and each security test was red-proved by reverting its\nfix.\n\n**Docs:** CLAUDE.md and GEMINI.md (mirrored), roadmap, architecture,\ndocs/README, cli-reference, SECURITY-INVARIANTS and CHANGELOG.\n\n**Gates, run locally**\n- preflight:fast (every gate, including `audit:connector-version-skew`\nand `audit:connector-hosts`), typecheck:tests,\n`security-invariants.test.ts`, `scripts/structure-audit` and\n`packages/cli/src` all pass.\n- Scoped Istanbul coverage over connectors, engine, ipc, mcp-sink,\nchatops, teamvault, sync and `test/unit`, with 0 failures. Every changed\nsource file is at or above 85% of lines and 80% of branches, and\n`engine/executor.ts` and `engine/before-state.ts` are at 100% of both.\n- verify:docker --changed: 1467 pass, 0 fail.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added 27 Wave 4 connector write actions across version control, CI,\ncloud infrastructure, GitOps, MLflow, Snowflake, and calendar services.\nWave 4 must be enabled explicitly, and each action requires approval by\nname and typed confirmation.\n* Write previews show the target’s current state. Actions are refused if\nthat state cannot be read.\n* **Availability**\n* Mail-send actions and Bitbucket pull request merges remain\nunavailable. Some Azure, Google Cloud, and Kubernetes actions are also\nwithheld.\n* **Documentation**\n* Updated connector guides and roadmap with Wave 4 availability and\nrequirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-08T07:23:56Z",
-          "tree_id": "d1d0963ea72bd5dec5fa8cb57f32166b9af8c0ff",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/bf5df09b6e83da270e6484d2bfbfd803f12b8349"
-        },
-        "date": 1794123249255,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 289.71055789999974,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.8259831500003,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 276.45027609999704,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2416f2dfcd136b78ee479b6f40bb8471218d2589",
+          "message": "chore(nix): nimbus 12.18.0 (#2579)\n\nThe Nix flake now fetches v12.18.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T17:55:24Z",
+          "tree_id": "a6d5df13b39958bfd1f02d830d096a5486cd1b6d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2416f2dfcd136b78ee479b6f40bb8471218d2589"
+        },
+        "date": 1798049636581,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 284.08688160000094,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.4866410000053,
             "unit": "ms"
           }
         ]
