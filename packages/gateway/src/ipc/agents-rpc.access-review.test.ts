@@ -111,6 +111,11 @@ describe("what it is asked", () => {
     expect(said).toContain(message);
   });
 
+  test("no params at all asks about everything", async () => {
+    await start().sync();
+    expect(await brief(undefined)).toBe(await brief({}));
+  });
+
   test("turned off, a mistake in the section and no configuration are each said", async () => {
     const said = (toml: string) => refusal(call({}, { configDir: configDir(toml) }).out);
     expect(await said("")).toContain("set `aws = true` under [access_review]");
