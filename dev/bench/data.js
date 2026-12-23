@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798027159427,
+  "lastUpdate": 1798030041485,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e956fe5fed94c129f96176f837d20681d325c347",
-          "message": "chore: release main (#1922)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.33.0</summary>\n\n##\n[10.33.0](https://github.com/nimbus-agent/Nimbus/compare/v10.32.0...v10.33.0)\n(2026-11-06)\n\n\n### Features\n\n* **gateway:** pin connectors 0.6.0, classify the Wave 3 writes, offer\nthe Drive, OneDrive, PR close and PagerDuty writes\n([#1921](https://github.com/nimbus-agent/Nimbus/issues/1921))\n([0c79015](https://github.com/nimbus-agent/Nimbus/commit/0c79015c22b4a4ad3eb3558dcffeae79ecccf4ca))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T13:10:38Z",
-          "tree_id": "ec6838f206b533f228af077aac5340762e4b9fa0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e956fe5fed94c129f96176f837d20681d325c347"
-        },
-        "date": 1793971695152,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 291.74545500000096,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 291.0197373000028,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.05234654999876,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7dc7e14ac65a317593b1634e9af2825eb101bd4d",
+          "message": "feat(access): what AWS IAM grants, and when each permission was last used (#2545)\n\nWith `[access_review] aws = true`, Nimbus reads every six hours what AWS\nIAM grants (users, roles, groups, customer-managed policies) and when\neach service and action was last used.\n\n**The rules for \"unused\" ship with it.** A permission counts as unused\nonly:\n\n- after Nimbus itself watched the policy document and every attachment\nfor `unused_days` (30 or more), because AWS gives no date for an inline\npolicy or an attachment;\n- from a complete inventory and a completed use report, both under 48\nhours old, with the report asked for after those days were over;\n- while every Region the account has on is one AWS records use in (this\nneeds `account:ListRegions`);\n- outside any policy that an ignored role, a service-linked role or a\ngroup holds, or that is a permissions boundary.\n\nThe days start again after more than a week without a good read.\n\nWhat AWS does not track is unknown, never unused.\n\n**Nothing in AWS is changed.** Five fixed `sts`/`iam`/`account` read\ncommands, run through the existing AWS CLI path (invariant I72, static\nrule D58). A principal or policy holding a planted decoy is reported and\nnot stored.\n\n**Also here.** `spawnCapture` can cap a command's output and end it when\na sync stops. The section loaders of `config explain` have their own\nmodule.\n\n**Bounds.** Not run against a real AWS account: the answer shapes come\nfrom the real AWS command reading a local stand-in. One account, the one\nthe stored credential belongs to. About 800 policies, users and roles\ncan be kept fresh.\n\nSlice 1 of 3 for least privilege; the brief `nimbus access unused` and\nthe drafted Terraform pull request follow. Schema V123. No IPC method,\nno new consent type. Who must act: nobody; it is off until you turn it\non.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T12:37:46Z",
+          "tree_id": "052540919a2d5a7b0c1001547977babe5c765e36",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7dc7e14ac65a317593b1634e9af2825eb101bd4d"
+        },
+        "date": 1798030033565,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 274.9921313000006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 274.8305140499891,
             "unit": "ms"
           }
         ]
