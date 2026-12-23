@@ -10,6 +10,7 @@ import {
   declaredWriteDirs,
   declaredWriteFiles,
 } from "./canonical-path.ts";
+import { assertHiddenPathsStayHidden } from "./hidden-paths.ts";
 import {
   buildBwrapArgv,
   decideNetworkMode,
@@ -418,6 +419,8 @@ export function createLinuxSandboxRunner(
   return {
     platform: "linux",
     spawn(cmd: string, args: string[], opts: SandboxSpawnOptions): ChildProcess {
+      // For the children the gateway confines itself; a mesh child was checked before its wrapper.
+      assertHiddenPathsStayHidden(opts.policy, opts.cwd);
       assertSpawnable(bwrapPath, bwrapMissing, opts.policy);
       // bwrap binds the policy's paths as given, so nothing here canonicalises them. A write path
       // the gateway canonicalised or declared must still be that path (the check the macOS and

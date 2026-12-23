@@ -3,12 +3,18 @@ import { platform } from "node:os";
 import { PlatformInitError } from "./errors.ts";
 
 export { PlatformInitError } from "./errors.ts";
+export type { LinuxVaultState } from "./linux.ts";
 export type { PlatformPaths } from "./paths.ts";
 export type {
   AutostartManager,
   NotificationService,
   PlatformServices,
 } from "./types.ts";
+
+/** What the Linux keyring preflight says now, for the sealed vault's setup role. */
+export async function linuxKeyringState(): Promise<import("./linux.ts").LinuxVaultState> {
+  return (await import("./linux.ts")).probeLinuxVault().state;
+}
 
 export async function createPlatformServices(): Promise<import("./types.ts").PlatformServices> {
   const p = platform();
