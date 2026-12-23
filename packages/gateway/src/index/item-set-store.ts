@@ -25,6 +25,8 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   statsig: ["feature_flag", "experiment"],
   // Phase 12 slice 3: a repository's findings, replaced per repository after its scan's report was read.
   trivy: ["finding"],
+  // Phase 12 Wave 2: a complete listing of the cluster's Deployments is the whole set.
+  kubernetes: ["k8s_workload"],
   // Phase 12 slice 6: code imports, replaced per root (`imp:<rootKey>:` prefix) only after a complete walk.
   // Code symbols: a read file's own rows, and per root (`sym:<rootKey>:`) only after a complete walk.
   filesystem: ["code_import", "code_symbol"],

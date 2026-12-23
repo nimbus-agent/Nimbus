@@ -3,7 +3,8 @@ import type { SyncContext } from "../../sync/types.ts";
 
 export type FetchOutcome =
   | { kind: "ok"; parsed: unknown; bytes: number }
-  | { kind: "http_error"; bytes: number; status: number }
+  /** `retryAfter`: the answer's `Retry-After` header, when it had one. */
+  | { kind: "http_error"; bytes: number; status: number; retryAfter?: string }
   | { kind: "parse_error"; bytes: number };
 
 type FetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -23,7 +24,13 @@ export async function connectorFetch(
   const bytes = text.length;
   if (!res.ok) {
     ctx.logger.warn({ serviceId, status: res.status, url: logUrl }, "connector fetch failed");
-    return { kind: "http_error", bytes, status: res.status };
+    const retryAfter = res.headers.get("retry-after");
+    return {
+      kind: "http_error",
+      bytes,
+      status: res.status,
+      ...(retryAfter === null ? {} : { retryAfter }),
+    };
   }
   try {
     return { kind: "ok", parsed: JSON.parse(text) as unknown, bytes };
