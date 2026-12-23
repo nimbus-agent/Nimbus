@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798044017133,
+  "lastUpdate": 1798044714920,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7686d74e52bee5b67f4d3161db705a1bcdbd2133",
-          "message": "feat(gateway): one GitHub Enterprise Server instance through github.api_base (#1936)\n\nThis PR delivers the S4 carried-in item: one GitHub Enterprise Server\ninstance. The new optional Vault key `github.api_base` connects the\nGitHub connector and GitHub Actions to ONE self-hosted instance. There\nis no migration, no new IPC method, and no invariant is added or\nretired. I15, I29 and I53 gain stated bounds.\n\n**Connecting**\n- `nimbus connector auth github --token <pat> --api-base\nhttps://ghe.example.com`.\n- Or a `gh` login on that host, through `nimbus connector detect\n--host`.\n\n**Where the PAT goes.** The PAT only ever goes to the instance it is\nstored with. An absent base means github.com.\n\n**Validation** happens in `connectors/github-api-base.ts`, the one place\nit is enforced.\n- The host is canonicalised first: lower-cased, trailing dot removed,\nIDN converted to ASCII.\n- The URL must be https, with no user, password, query or fragment, and\na path of `/` or `/api/v3`.\n- These are refused: github.com and api.github.com, GHE.com\n(`*.ghe.com`), loopback (including `*.localhost`), 0.0.0.0/8, link-local\naddresses including the cloud metadata address, and IPv6 literals.\n- RFC 1918 hosts are allowed.\n\n**Failing closed.** A stored base that no longer validates fails closed\neverywhere: no spawn, no sync request and no probe request. It never\nfalls back to api.github.com.\n\n**Redirects.** Every PAT-bearing gateway fetch uses\n`fetchSameOriginOnly`. It handles redirects manually and follows only\nsame-origin hops, at most 3. A cross-origin hop or a downgrade to\n`http:` is refused.\n\n**Reading the PAT and base as a pair.**\n- Every reader reads base, then PAT, then base again\n(`readGithubCredentialPair`), and makes no request if the base changed\nbetween the two reads.\n- Every writer writes the PAT last. `connector auth github` deletes the\nPAT, writes or deletes the base, then writes the PAT.\n- A github team-vault put follows the same order, deletes a stale base\nwhen the put carries none, and refuses a base without a PAT.\n\n**One instance at a time**\n- Every loop that turns indexed GitHub rows into requests is filtered by\nthe current instance's web origin. That covers PR enrichment, PR files,\nthe GitHub Actions repo list, and CircleCI, which is pinned to\ngithub.com. The filter is a required parameter, with an escaped LIKE\npattern.\n- Changing the base clears both sync cursors and never deletes indexed\nitems.\n- The fetch-host boundary claims only the GHES host, and an invalid base\nclaims none.\n- Remote parsing and the repo-context query follow the base.\n\n**Consent integrity, on both doors**\n- A write's prompt carries an `Instance:` line naming the instance of\nthe credential that will run. For a team credential, that is the team\nentry's instance.\n- The line is read fresh from the Vault when the prompt is built. An\ninvalid base refuses the write before any prompt.\n- The `ToolExecutor` constructor is unchanged, so the I53 positional\npins hold.\n\n**Team entries.** A team entry may carry its own optional\n`github.api_base`, and its PAT goes only to the host its own entry\nnames.\n\n**Stated bounds**\n- One instance at a time.\n- DNS rebinding is not prevented by the literal check.\n- The egress ledger records `github` for either host.\n- A Vault change between approval and dispatch can differ from what was\nshown. The spawn re-validates the base but does not compare it with the\nhost on the prompt.\n- Two complete re-auths that restore the same base inside one read are\nnot detected.\n- With GHES configured, a github.com checkout and a GHES repo with the\nsame owner and name share one `repo` entity. That affects ownership\nedges only, not credentials.\n\n**Review.** The plan was approved by Antigravity in round 5. The build\nhad four adversarial review rounds, which found and fixed:\n- team entries with only a PAT being broken;\n- the `Instance:` line on team-credentialed writes and on the MCP act\ndoor;\n- the order of the PAT and base writes;\n- the read race between the PAT and the base;\n- the team-vault put leaving a stale base behind;\n- the validator gaps and the fetch-host boundary.\nEvery security test was red-proved by reverting its fix.\n\n**Docs:** CLAUDE.md and GEMINI.md (mirrored), roadmap, architecture,\ncli-reference, SECURITY-INVARIANTS, CHANGELOG, and the GitHub, GitHub\nActions and GitLab connector pages. docs/README is unchanged: it indexes\ndocuments, not Vault keys.\n\n**Gates, run locally**\n- preflight:fast, typecheck:tests, `security-invariants.test.ts` and\n`scripts/structure-audit` all pass.\n- Scoped Istanbul coverage over every directory touched, plus\n`test/unit` and `test/integration/http`, with 0 failures. Every changed\nsource file is at or above 85% of lines and 80% of branches, and\n`engine/executor.ts` is at 100% of both. `assemble.ts`,\n`gateway-main.ts` and `lazy-mesh/slot.ts` are coverage-exempt.\n- verify:docker --changed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Connect GitHub and GitHub Actions to one supported GitHub Enterprise\nServer instance at a time using `nimbus connector auth github\n--api-base`.\n* Detect and adopt GitHub Enterprise logins, and see the configured\ninstance in status and write-consent prompts.\n* Use Enterprise-hosted repositories for GitHub sync, repository\ncontext, and ownership resolution.\n* **Bug Fixes**\n* Invalid or changing instance settings now stop GitHub requests and\nconnector startup rather than falling back to GitHub.com.\n  * Corrected the documented GitLab API-base setting.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-08T07:55:18+02:00",
-          "tree_id": "bc88e4f5148b3f46c36879c7a02bec88332528f0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7686d74e52bee5b67f4d3161db705a1bcdbd2133"
-        },
-        "date": 1794117805854,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 232.15687494999548,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 233.49719175000064,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 291.2860350500014,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "66faebde5fdc7205346641a975f6077633c8a7a9",
+          "message": "feat(search): count items that hold only some of the words in semantic search (#2573)\n\nThe keyword half of semantic search needed every word of a query to be\nin one item, so it found nothing for most whole sentences. When full\nmatches do not fill the page, it now also reads the items that hold some\nof the words. They rank after the full ones in the keyword half and\ncount for a sixth of them in the combined score.\n\nMeasured with the 50 known-answer questions of #2571 and the real\nembedding model (MRR@10):\n\n| Index | Before | After | Right answer first |\n| --- | --- | --- | --- |\n| Demo data, 126 items | 0.760 | **0.810** | 34 → 37 of 50 |\n| The same with 3,454 real commits of this repository mixed in | 0.678 |\n**0.732** | 31 → 34 of 50 |\n\n**Why a sixth.** At full weight the demo data alone looked better\n(0.843), but with the commits mixed in the gain shrank to 0.696 and\nreworded questions got worse (0.436 → 0.347). At a sixth, reworded and\nfull-sentence questions improve on both indexes. The value was chosen on\nthese same 50 questions, so the real gain may be smaller.\n\n**Cost.** The keyword read is slower for sentences with common words. On\na synthetic index of 100,000 items: median 19 ms, 95th percentile 105\nms, against 4 ms and 11 ms. One-word queries, and queries whose full\nmatches fill the page, do no second read.\n\n**Unchanged:** keyword-only search (`--keyword-only`), the web clipper's\nrelated items, and the count of matches an `--at` answer could not place\nall still need every word. While the embedding model is loading, a\nsemantic search now returns partial keyword matches where it could\nreturn nothing.\n\n`search-quality.test.ts` compared against a keyword baseline taken with\nsemantic search on; it now asks for keyword-only search, which is what\nit meant.\n\nTests: `preflight:fast` passes, and so do 5,545 tests of the search,\nindex, agents and engine folders.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T18:31:54+02:00",
+          "tree_id": "1c28dfcc7e2975629865d9f3588e85edffb1bd65",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/66faebde5fdc7205346641a975f6077633c8a7a9"
+        },
+        "date": 1798044708073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.9954736000054,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 285.8871130499945,
             "unit": "ms"
           }
         ]
