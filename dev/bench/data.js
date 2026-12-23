@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798014625626,
+  "lastUpdate": 1798022845879,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "08ab1908ee479544d519a290bdbb58a62bfe4130",
-          "message": "feat(gateway): Waves 3-4 reclassification; the model is never offered a mail send (#1918)\n\nPhase 9.7 PR C0, the first PR of Waves 3 and 4. It applies two owner\nrulings from the 2026-11-06 design round: OR-W34-1 and OR-W34-3.\n\n## What changes\n\n- **The sends are never offered to the model (OR-W34-1).**\n`MODEL_NEVER_OFFERED_TOOL_IDS` lists the seven mail sends: Gmail message\nand draft send, Fastmail, IMAP, ProtonMail, Apple and Outlook.\n`isModelOfferableRow` checks it first, so no send is ever offered,\nwhatever template or reader it gets later. Until now `outlook_mail_send`\nwas un-offered only because it had no template. The listing, the\nper-call recheck, `status` and the enable prompt all go through that one\nfunction. The sends stay reachable on the other doors.\n- **Reclassification (OR-W34-3).**\n- Ten templated rows move from wave 4 to wave 3: the Tableau, Looker and\nPower BI refreshes, and the Monte Carlo and Bigeye acknowledge and\nresolve. They become offerable under the default `--wave 3`, so the\nmodel is offered 48 writes, up from 38. As with any newly offerable\nwrite, an existing opt-in offers them only after the owner re-runs\n`nimbus connector writes enable` and approves them. Their templates are\npinned to the connectors 0.5.0 input-schema keys, so the door's drift\ncheck passes against the real servers.\n- Seven irreversible rows move from wave 3 to wave 4: the GitHub, GitLab\nand Bitbucket merges, the branch delete, the tag create and both\ncalendar deletes. Wave 4 always prompts, and later needs a before-state\nand type-to-confirm. None had a template, so nothing the model is\noffered changes.\n- `fieldlessWrite` now takes the wave from every caller.\n\n## Tests\n\n- `c0-reclassify.test.ts`: the never-offered set, which is exact and\nfrozen, and whose ids are all real `.send` rows. It also covers a\ntemplated send with a reader at wave 2 refused, both move lists, and the\nschema keys of the ten rows. It pins the 8 templated `write` rows left\nin wave 4.\n- The enable handler, with a templated synthetic send: the send is\nlisted as not offered and is never stored as approved.\n- Updated pins: the offerable list and its count, the wave-2 door test\nand the `github_pr_merge` wave.\n- Red-proved: with the set check removed, the templated-send test fails.\n\n## Gates\n\n`preflight:fast`, `typecheck:tests`, `security-invariants.test.ts`, the\nwhole `connector-writes` directory plus engine and IPC, which is 7,413\ntests, Istanbul coverage on the changed files (`model-offerable.ts`\n100/100, `types.ts` 100/97.4), and `verify:docker --changed`.\n\n## Docs\n\nCLAUDE.md and GEMINI.md (the status and the I53 line), the roadmap,\narchitecture, `cli-reference.md`, `docs/README.md`, SECURITY-INVARIANTS\n(I53 count and the never-offered set) and the CHANGELOG.\n\nNo migration and no new invariant. This tightens what the model is\noffered: nothing a user configured breaks, and existing opt-ins keep\nworking.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added 10 model-offerable refresh and data-quality actions for Tableau,\nLooker, Power BI, Monte Carlo, and Bigeye, bringing the total to 48.\n* **Behavior Changes**\n* Mail-send actions are not offered to the model, even when they have a\npreview or reader.\n* Merges, branch and tag changes, and calendar deletions now require\nWave 4 enablement; they are no longer available with Wave 3.\n* **Documentation**\n* Updated the guides and release records to reflect the new action\navailability and wave requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T09:24:16Z",
-          "tree_id": "09f8af0afa2f650e658f3373009f22f6cc7bfb79",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/08ab1908ee479544d519a290bdbb58a62bfe4130"
-        },
-        "date": 1793957683362,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 283.20945839999985,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 283.2647422999959,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 266.0995711000014,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cf2a134051bd1d153347059bdd3af3d9f528d89d",
+          "message": "feat(vault): keep credentials in one encrypted file on Linux with no keyring (#2542)\n\nOn Linux without a keyring (a server, a container, WSL), Nimbus could\nonly start after the owner set up a keyring, and had to be given it\nagain after every reboot. The owner can now choose to keep credentials\nin one encrypted file instead.\n\n**Using it**\n\n```bash\n(umask 077; head -c 32 /dev/urandom | base64 > ~/nimbus.key)\nnimbus vault use sealed-file --key-file ~/nimbus.key\n```\n\n- The key is a file only the owner can read, or a systemd credential\nwith `--systemd-credential`. Nimbus never makes or stores it.\n- `nimbus vault use` writes a `[vault]` table to `nimbus.toml`. Only\nthat table selects this store; Nimbus never picks it by itself.\n- `nimbus doctor` reports it, and `nimbus update` leaves a gateway\nrunning when systemd must start it.\n\n**How it is protected** (new invariant I71, static rule D57)\n\n- One AES-256-GCM file, so credential names are encrypted too, under a\nrandom data key wrapped by a key derived from the owner's.\n- Nothing falls back. A wrong key, a changed file, a broken `[vault]`\ntable or a refused key file stops the start and says why.\n- Key files are refused where a sandboxed connector could read them\n(`/etc`, `/usr`, `/bin`, `/lib*`), behind a symbolic link, or when\nothers can read them.\n- No sandboxed program is given a folder that would show it the store or\nthe key.\n- Every `Bun.spawn` in the gateway now names its environment. Without\nthat, Bun hands the child the environment the process started with, so a\nvariable the gateway had removed still reached it.\n\n**Limits**\n\n- The store starts empty; move credentials with `nimbus data export` and\n`nimbus data import`.\n- It does not protect against root or a program running as the owner,\nand nobody can recover it without the key.\n- Docker and Kubernetes secrets are refused as they are mounted by\ndefault.\n- The systemd source has unit tests only. It has not been run under a\nreal systemd.\n\n**Tested:** `headless-linux-smoke.sh` runs the built programs in a\ncontainer with no keyring packages: setup, start, restart, a wrong key\nand a missing key. Existing installs need no change.\n\nA passphrase as the key follows in the next pull request.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an opt-in encrypted credential-file vault for Linux,\nconfigurable with a key file or systemd credential.\n* Added `nimbus vault use sealed-file` setup options and updated `nimbus\ndoctor` to check sealed-vault configuration and accessibility.\n* Updated the headless Linux guide with setup, backup, and recovery\ninformation.\n* **Bug Fixes**\n* Gateway startup and updates now stop with a clear message when\nrequired sealed-vault credentials are unavailable.\n* Improved safeguards against exposing vault files and keys to sandboxed\nprocesses.\n* **Documentation**\n* Updated security guidance and invariant references for the new vault\noption.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T10:41:37Z",
+          "tree_id": "909d084a2697998b30f604de3984d626bbdc1316",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cf2a134051bd1d153347059bdd3af3d9f528d89d"
+        },
+        "date": 1798022840545,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 200.74358775000255,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 200.48349844999865,
             "unit": "ms"
           }
         ]
