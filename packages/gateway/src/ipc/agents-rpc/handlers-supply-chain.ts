@@ -34,11 +34,14 @@ async function syncProblemOf(ctx: AgentsRpcContext): Promise<SupplyChainSyncProb
   if (host === "unreadable") {
     return "The stored GitHub address cannot be read, so the token is sent nowhere and nothing new comes in.";
   }
-  if (loadSchedulerState(ctx.db, SUPPLY_CHAIN_SERVICE_ID) === null) {
+  const schedule = loadSchedulerState(ctx.db, SUPPLY_CHAIN_SERVICE_ID);
+  if (schedule === null) {
     return "The daily read has not started: the first listed repository needs a GitHub token and a gateway restart.";
   }
   const { state, lastError } = getConnectorHealth(ctx.db, SUPPLY_CHAIN_SERVICE_ID);
   const why = lastError === undefined ? "." : `: ${hardenedPlain(lastError, 300)}`;
+  // A run asked for by hand leaves the health "healthy" and the schedule paused.
+  if (schedule.paused === 1 && state !== "paused") return "The daily read is paused.";
   switch (state) {
     case "paused":
       return `The daily read is paused${why}`;
@@ -68,13 +71,15 @@ export async function handleSupplyChain(
   }
   const { target } = requireSupplyChainParams(params);
   const config = configOf(ctx.configDir);
+  // Waited for first: between finding a file by its digest and reading its row nothing may change it.
+  const syncProblem = await syncProblemOf(ctx);
   const resolved = resolveSupplyChainTarget(ctx.db, config.repos, target);
   if (!resolved.ok) throw new AgentsRpcError(-32602, `agents.supplyChain: ${resolved.message}`);
   return emitSupplyChainBrief({
     db: ctx.db,
     scope: resolved.scope,
     config,
-    syncProblem: await syncProblemOf(ctx),
+    syncProblem,
     notify: ctx.notify,
     sessionId: newSessionId("supply"),
   });

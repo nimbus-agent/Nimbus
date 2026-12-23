@@ -3,6 +3,7 @@
  * `license_allow`). Reads SPDX expressions; what cannot be read is `unknown`, never `pass`.
  */
 import type { LicenseRule } from "../config/supply-chain-toml.ts";
+import { SPDX_EXCEPTION_IDS, SPDX_LICENSE_IDS } from "./spdx-ids.ts";
 
 export type LicenseResult = "violates" | "unknown" | "pass";
 
@@ -14,13 +15,18 @@ interface Leaf {
   readonly id: string;
   readonly orLater: boolean;
   readonly exception: string | undefined;
+  /** The id, and the exception if there is one, are of the SPDX list. */
+  readonly listed: boolean;
 }
 
 const OR_LATER = /(?:\+|-or-later)$/;
 
 function leafOf(text: string): Leaf {
   const [id = "", exception] = text.toLowerCase().split(" with ");
-  return { id: id.replace(OR_LATER, ""), orLater: OR_LATER.test(id), exception };
+  const listed =
+    SPDX_LICENSE_IDS.has(id.replace(/\+$/, "")) &&
+    (exception === undefined || SPDX_EXCEPTION_IDS.has(exception));
+  return { id: id.replace(OR_LATER, ""), orLater: OR_LATER.test(id), exception, listed };
 }
 
 /** Whether a rule entry names this licence. A trailing `*` is a prefix of the licence id alone. */
@@ -43,8 +49,7 @@ function judgeLeaf(leaf: Leaf, rule: LicenseRule): LicenseResult {
   } else if (named(leaf)) {
     return "pass";
   }
-  const unread = /^(?:noassertion$|none$|licenseref-|documentref-)/.test(leaf.id);
-  if (unread || leaf.id.includes(":")) return "unknown";
+  if (!leaf.listed) return "unknown";
   return rule.kind === "deny" ? "pass" : "violates";
 }
 

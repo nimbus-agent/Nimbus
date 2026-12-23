@@ -9,6 +9,8 @@ import type { ChangeKind, SuspectUpgrade } from "./supply-chain-types.ts";
 export interface ChangeGroup {
   readonly kind: ChangeKind;
   readonly first: ChangedRow;
+  /** Of what is there now; of what went out only when nothing came in. */
+  readonly scope: ChangedRow["scope"];
   readonly added: readonly ChangedRow[];
   readonly removed: readonly ChangedRow[];
   readonly advisories: readonly Advisory[];
@@ -16,6 +18,10 @@ export interface ChangeGroup {
 
 const advisoriesOf = (rows: readonly ChangedRow[]): Map<string, Advisory> =>
   new Map(rows.flatMap((r) => (JSON.parse(r.advisories_json) as Advisory[]).map((a) => [a.id, a])));
+
+const SCOPE_ORDER = { runtime: 0, unknown: 1, development: 2 } as const;
+const byScope = (a: { scope: ChangedRow["scope"] }, b: { scope: ChangedRow["scope"] }): number =>
+  SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope];
 
 function groupOf(rows: readonly ChangedRow[]): ChangeGroup[] {
   const [first] = rows;
@@ -25,20 +31,15 @@ function groupOf(rows: readonly ChangedRow[]): ChangeGroup[] {
   const before = advisoriesOf(removed);
   const advisories = [...advisoriesOf(added).values()].filter((a) => !before.has(a.id));
   const kind = removed.length === 0 ? "added" : added.length === 0 ? "removed" : "changed";
-  return [{ kind, first, added, removed, advisories }];
+  const [{ scope } = first] = (added.length === 0 ? removed : added).toSorted(byScope);
+  return [{ kind, first, scope, added, removed, advisories }];
 }
-
-const SCOPE_ORDER = { runtime: 0, unknown: 1, development: 2 } as const;
 
 /** Runtime first, then the ones with a new advisory. */
 export function groupChanges(rows: readonly ChangedRow[]): ChangeGroup[] {
   const keyOf = (r: ChangedRow): string => JSON.stringify([r.manifest, r.ecosystem, r.name]);
   const groups = [...Map.groupBy(rows, keyOf).values()].flatMap(groupOf);
-  return groups.sort(
-    (a, b) =>
-      SCOPE_ORDER[a.first.scope] - SCOPE_ORDER[b.first.scope] ||
-      b.advisories.length - a.advisories.length,
-  );
+  return groups.sort((a, b) => byScope(a, b) || b.advisories.length - a.advisories.length);
 }
 
 type Evidence = ReadonlyMap<string, EvidenceRow>;
@@ -66,6 +67,7 @@ function suspectOf(group: ChangeGroup, evidence: Evidence): SuspectUpgrade | und
     (state === "none" || state === "unverified");
   if (moved === null && !lostAttestation) return undefined;
   return {
+    ecosystem: after.ecosystem,
     name: after.name,
     from: before.version ?? "unknown",
     to: after.version ?? "unknown",
@@ -80,5 +82,6 @@ export function suspectUpgrades(
   evidence: Evidence,
 ): SuspectUpgrade[] {
   const found = groups.flatMap((g) => suspectOf(g, evidence) ?? []);
-  return [...new Map(found.map((s) => [JSON.stringify([s.name, s.from, s.to]), s])).values()];
+  const keyOf = (s: SuspectUpgrade): string => JSON.stringify([s.ecosystem, s.name, s.from, s.to]);
+  return [...new Map(found.map((s) => [keyOf(s), s])).values()];
 }

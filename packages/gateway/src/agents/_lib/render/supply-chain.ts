@@ -107,7 +107,7 @@ function suspectLine(s: SuspectUpgrade): string {
       : `its repository was ${s.repositories.before} and is now ${s.repositories.now}`,
     s.lostAttestation ? "the earlier version was attested and this one is not" : null,
   ].filter((v) => v !== null);
-  return `- **check** ${s.name} ${s.from} → ${s.to}: ${why.join("; ")}`;
+  return `- **check** ${s.name} ${s.from} → ${s.to} (${s.ecosystem}): ${why.join("; ")}`;
 }
 
 function provenanceOf(part: SupplyChainPart, registries: boolean): string[] {
@@ -243,7 +243,11 @@ function summaryLine(part: SupplyChainPart, brief: SupplyChainBrief): string {
     ...(files !== null && files.failed > 0 ? [`${String(files.failed)} failed the check`] : []),
     ...(part.suspects.total > 0 ? [`${counted(part.suspects.total, "upgrade")} to check`] : []),
     ...(brief.licenseRule !== null && licenses !== null
-      ? [`${counted(licenses.violates.total, "package")} against the license rule`]
+      ? [
+          part.packages === null
+            ? `${counted(licenses.violates.total, "new package")} against the license rule (the package list has not been read)`
+            : `${counted(licenses.violates.total, "package")} against the license rule`,
+        ]
       : []),
   ];
   const release = part.releaseKnown ? "(no published release)" : "(latest release not known)";

@@ -8,7 +8,7 @@ import { service } from "../agents/_lib/__fixtures__/deps-seed.ts";
 import { freshDb } from "../agents/_lib/__fixtures__/security-seed.ts";
 import { seedFile, seedSupplyChain } from "../agents/_lib/__fixtures__/supply-chain-seed.ts";
 import { transitionHealth } from "../connectors/health.ts";
-import { upsertSchedulerRegistration } from "../sync/scheduler-store.ts";
+import { setPaused, upsertSchedulerRegistration } from "../sync/scheduler-store.ts";
 import type { AgentsRpcContext } from "./agents-rpc/_shared.ts";
 import {
   dispatchAgentsRpc,
@@ -125,6 +125,32 @@ describe("what it is asked", () => {
     const text = await brief({ target: "Pay" }, { db });
     expect(text).toContain("# Supply chain · acme/api, acme/web");
   });
+
+  test("a service with six listed repositories: five are read, the sixth is named", async () => {
+    const db = open();
+    const repos = Array.from({ length: 6 }, (_, i) => `acme/r${String(i)}`);
+    service(
+      db,
+      "big",
+      repos.map((r) => `github:${r}`),
+    );
+    const dir = configDir(`[supply_chain]\nrepos = ${JSON.stringify(repos)}\n`);
+    const text = await brief({ target: "big" }, { db, configDir: dir });
+    expect(text).toContain("acme/r3, acme/r4\n");
+    expect(text).toContain("Not covered: acme/r5.");
+  });
+
+  test("a file is looked up by its digest after the last wait, so a sync cannot swap it", async () => {
+    const db = open();
+    const digest = "b".repeat(64);
+    seedSupplyChain(db, { files: [seedFile("a.tgz", { sha256: digest })] });
+    const githubHost = async () => {
+      seedSupplyChain(db, { tag: "v2", files: [seedFile("a.tgz", { sha256: "c".repeat(64) })] });
+      return "dotcom" as const;
+    };
+    const { out } = call({ target: `sha256:${digest}` }, { db, githubHost });
+    expect(await refusal(out)).toContain("is not a listed repository");
+  });
 });
 
 describe("what it answers", () => {
@@ -159,6 +185,9 @@ describe("what it answers", () => {
     expect(await after({ type: "unauthenticated" })).toContain("GitHub refused the stored token");
     expect(await after({ type: "paused" })).toContain("The daily read is paused.");
     expect(await after({ type: "paused", reason: "r1" })).toContain("The daily read is paused: r1");
+    setPaused(db, "supply_chain", true);
+    expect(await after({ type: "sync_success" })).toContain("The daily read is paused.");
+    setPaused(db, "supply_chain", false);
     expect(await after({ type: "not_configured" })).toContain("No GitHub token is stored");
   });
 });

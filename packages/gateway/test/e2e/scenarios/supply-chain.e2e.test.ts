@@ -65,7 +65,7 @@ test("nimbus supply-chain my-service: changes, attestation gaps and license viol
   expect(part?.licenses?.violates.total).toBe(50);
   expect(brief).toContain("1 of 2 release files signed");
   expect(brief).toContain("- no attestation: api.zip");
-  expect(brief).toContain("**check** p0 1.0.0 → 1.0.1: the earlier version was attested");
+  expect(brief).toContain("**check** p0 1.0.0 → 1.0.1 (npm): the earlier version was attested");
   expect(db.query("SELECT COUNT(*) AS n FROM egress_ledger").get()).toEqual({ n: 0 });
 
   db.close();

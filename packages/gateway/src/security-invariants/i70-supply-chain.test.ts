@@ -108,7 +108,10 @@ test("I70 (d): the brief is the owner's alone, on every door", async () => {
   ).toThrow(/not callable over LAN/);
   const handler = await read("packages/gateway/src/ipc/agents-rpc/handlers-supply-chain.ts");
   const body = handler.slice(handler.indexOf("export async function handleSupplyChain"));
-  expect(body.indexOf("isOwnerWriteKind")).toBeLessThan(body.indexOf("requireSupplyChainParams"));
+  const kind = body.search(/^ {2}if \(ctx\.caller === undefined \|\| !isOwnerWriteKind\(/m);
+  const params = body.search(/^ {2}const .*requireSupplyChainParams\(/m);
+  expect(kind).toBeGreaterThan(-1);
+  expect(params).toBeGreaterThan(kind);
   expect(body).not.toMatch(/runner/i);
 });
 

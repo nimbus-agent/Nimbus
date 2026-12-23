@@ -33,11 +33,21 @@ const CONFIG: SupplyChainConfig = {
 
 function brief(
   config: Partial<SupplyChainConfig> = {},
-  more: { repos?: string[]; file?: string; problem?: string; now?: number } = {},
+  more: {
+    repos?: string[];
+    file?: string;
+    leftOut?: string[];
+    problem?: string;
+    now?: number;
+  } = {},
 ): SupplyChainBrief {
   return runSupplyChain({
     db,
-    scope: { repos: more.repos ?? ["acme/api"], file: more.file ?? null },
+    scope: {
+      repos: more.repos ?? ["acme/api"],
+      file: more.file ?? null,
+      leftOut: more.leftOut ?? [],
+    },
     config: { ...CONFIG, ...config },
     syncProblem: more.problem ?? null,
     now: () => more.now ?? SEED_NOW,
@@ -71,6 +81,16 @@ describe("what changed since the release", () => {
     expect(out).not.toContain("GHSA-bbbb");
     expect(out.indexOf("changed lodash")).toBeLessThan(out.indexOf("added tool"));
     expect(out).toContain("3 dependency changes since then, 1 new advisory");
+  });
+
+  test("a package that moved to run time is shown as run time, whichever row came first", () => {
+    const rows = [
+      seedChange("removed", "moved", "1.0.0", { scope: "development" }),
+      seedChange("added", "moved", "2.0.0"),
+    ];
+    for (const changes of [rows, rows.toReversed()]) {
+      expect(seeded({ changes })).toContain("- changed moved 1.0.0 → 2.0.0 (npm, runtime,");
+    }
   });
 
   test("the list is cut, and says by how much", () => {
@@ -184,9 +204,27 @@ describe("who built the dependencies", () => {
       { evidence: { repository: "evil/left" } },
     );
     expect(out).toContain(
-      "- **check** left 1.0.0 → 2.0.0: its repository was good/left and is now evil/left",
+      "- **check** left 1.0.0 → 2.0.0 (npm): its repository was good/left and is now evil/left",
     );
     expect(out).toContain("1 upgrade to check");
+  });
+
+  test("the same upgrade of an npm and a PyPI package is two findings", () => {
+    const at = (type: string, version: string) => `pkg:${type}/web@${version}`;
+    const rows = ["npm", "pypi"].flatMap((ecosystem) => [
+      seedChange("removed", "web", "1.0.0", { ecosystem, purl: at(ecosystem, "1.0.0") }),
+      seedChange("added", "web", "2.0.0", { ecosystem, purl: at(ecosystem, "2.0.0") }),
+    ]);
+    const evidence = {
+      [at("npm", "1.0.0")]: { repository: "good/web" },
+      [at("npm", "2.0.0")]: { repository: "evil/web" },
+      [at("pypi", "1.0.0")]: { state: "attested" as const },
+      [at("pypi", "2.0.0")]: { state: "none" as const },
+    };
+    const out = seeded({ changes: rows, evidence });
+    expect(out).toContain("- **check** web 1.0.0 → 2.0.0 (npm): its repository was good/web");
+    expect(out).toContain("- **check** web 1.0.0 → 2.0.0 (pypi): the earlier version was attested");
+    expect(out).toContain("2 upgrades to check");
   });
 
   test("GitHub's own mapping stands in where the registry names no repository", () => {
@@ -222,6 +260,22 @@ describe("licenses", () => {
     expect(out).toContain("2 packages against the license rule");
   });
 
+  test("a package list that states no license does not take back what the change said", () => {
+    const licenseRule = { kind: "deny" as const, ids: ["SSPL-1.0"] };
+    const changes = [seedChange("added", "mystery", "1.0.0", { license: "SSPL-1.0" })];
+    const out = seeded({ components, changes }, { licenseRule });
+    expect(out).toContain("- mystery 1.0.0: SSPL-1.0");
+    expect(out).toContain("2 against `license_deny`, 0 that cannot be judged.");
+  });
+
+  test("the summary says when only the new packages were judged", () => {
+    const licenseRule = { kind: "deny" as const, ids: ["SSPL-1.0"] };
+    const out = seeded({ changes: [seedChange("added", "fresh", "1.0.0")] }, { licenseRule });
+    expect(out).toContain(
+      "0 new packages against the license rule (the package list has not been read)",
+    );
+  });
+
   test("without the package list, it says that only what came in was judged", () => {
     const out = seeded({ changes: [seedChange("added", "fresh", "1.0.0")] });
     expect(out).toContain("these are only the packages that came in since the release");
@@ -248,6 +302,23 @@ describe("what is missing is said", () => {
     expect(text()).not.toContain("out of date");
   });
 
+  test("a failed attempt does not make old answers look fresh", () => {
+    seedSupplyChain(db, { files: [] });
+    const later = SEED_NOW + 49 * 3_600_000;
+    const store = supplyChainStore(db, new AbortController().signal);
+    store.attempt("acme/api", later);
+    store.step("acme/api", "release", { gap: "GitHub answered 500" });
+    store.step("acme/api", "registries", { ok: later });
+    expect(text({}, { now: later })).toContain("_acme/api was last read on 2026-12-23:");
+  });
+
+  test("a service with more repositories than one brief covers names the rest", () => {
+    const leftOut = Array.from({ length: 22 }, (_, i) => `acme/r${String(i)}`);
+    expect(text({}, { leftOut: ["acme/six"] })).toContain("Not covered: acme/six._");
+    expect(text({}, { leftOut })).toContain("acme/r19 and 2 more._");
+    expect(text()).not.toContain("Not covered:");
+  });
+
   test("what a run cut short did not reach is a gap, for this release", () => {
     const old = { changes: [], files: [], components: [] };
     seedSupplyChain(db, old);
@@ -260,7 +331,11 @@ describe("what is missing is said", () => {
   });
 
   test("a release that was never read is not said to be missing", () => {
-    supplyChainStore(db, new AbortController().signal).attempt("acme/api", SEED_NOW);
+    const store = supplyChainStore(db, new AbortController().signal);
+    store.attempt("acme/api", SEED_NOW);
+    expect(text()).toContain("acme/api: not read yet.");
+    store.saveComponents("acme/api", []);
+    store.step("acme/api", "packages", { ok: SEED_NOW });
     const out = text();
     expect(out).toContain("acme/api (latest release not known)");
     expect(out).not.toContain("o published release");
@@ -308,13 +383,16 @@ describe("the target", () => {
 
   test("a listed repository, however it is written", () => {
     for (const t of ["acme/api", "Acme/API", "github:acme/api"]) {
-      expect(resolve(t)).toEqual({ ok: true, scope: { repos: ["acme/api"], file: null } });
+      expect(resolve(t)).toEqual({
+        ok: true,
+        scope: { repos: ["acme/api"], file: null, leftOut: [] },
+      });
     }
   });
 
   test("a file of the latest release, by name or digest; an older release's is not one", () => {
     seedSupplyChain(db, { files: [seedFile("a.tgz", { sha256: "b".repeat(64) })] });
-    const scope = { repos: ["acme/api"], file: "a.tgz" };
+    const scope = { repos: ["acme/api"], file: "a.tgz", leftOut: [] };
     expect(resolve("a.tgz")).toEqual({ ok: true, scope });
     expect(resolve(`sha256:${"B".repeat(64)}`)).toEqual({ ok: true, scope });
     expect(resolve("a.tgz", ["acme/web"]).ok).toBe(false);
