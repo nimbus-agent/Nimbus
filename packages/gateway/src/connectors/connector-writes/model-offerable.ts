@@ -29,6 +29,13 @@ const KUBECOST_COST_CREATE =
 const CLOUDZERO_COST_CREATE =
   "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.33.0 ruling)";
 
+/** The reason of the Datadog, CloudHealth and Flexera budget creates (owner ruling, connectors 0.36.0). */
+const COST_CREATE_0_36 =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.36.0 ruling)";
+
+const CLOUDHEALTH_FEEDBACK =
+  "whether a cost anomaly was expected is the owner's judgement, and CloudHealth has no way to take the answer back (connectors 0.36.0 ruling)";
+
 const OKTA_ACCOUNT =
   "taking a colleague's access away, or giving it back, stays the owner's own act (Phase 12 security incident)";
 const FIREHYDRANT_END =
@@ -76,6 +83,10 @@ export const MODEL_NEVER_OFFERED_REASONS: Readonly<Record<string, string>> = Obj
   vantage_budget_create: VANTAGE_COST_CREATE,
   kubecost_budget_create: KUBECOST_COST_CREATE,
   cloudzero_budget_create: CLOUDZERO_COST_CREATE,
+  datadog_budget_create: COST_CREATE_0_36,
+  cloudhealth_budget_create: COST_CREATE_0_36,
+  flexera_budget_create: COST_CREATE_0_36,
+  cloudhealth_cost_anomaly_feedback_update: CLOUDHEALTH_FEEDBACK,
   okta_user_suspend: OKTA_ACCOUNT,
   okta_user_unsuspend: OKTA_ACCOUNT,
   firehydrant_incident_resolve: FIREHYDRANT_END,
