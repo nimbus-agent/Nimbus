@@ -45,7 +45,7 @@ function cut<T, U>(all: readonly T[], max: number, show: (row: T) => U): Cut<U> 
   return { rows: all.slice(0, max).map(show), total: all.length };
 }
 
-function changeRow({ kind, first, added, removed, advisories }: ChangeGroup): ChangeRow {
+function changeRow({ kind, first, scope, added, removed, advisories }: ChangeGroup): ChangeRow {
   const versions = (rows: readonly ChangedRow[]): string[] =>
     rows.map((r) => (r.version === null || r.version === "" ? "unknown" : plain(r.version)));
   return {
@@ -53,7 +53,7 @@ function changeRow({ kind, first, added, removed, advisories }: ChangeGroup): Ch
     name: plain(first.name),
     ecosystem: plain(first.ecosystem),
     manifest: hardenedPlain(first.manifest, PATH_MAX),
-    scope: first.scope,
+    scope,
     from: versions(removed),
     to: versions(added),
     advisories: advisories.map((a) => ({ id: plain(a.id), severity: plain(a.severity) })),
@@ -147,8 +147,10 @@ function licensedPackages(
     all.set(keyOf(row), { ...row, stated: statedLicenses(row.license) });
   }
   for (const row of components) {
+    const key = keyOf(row);
     const stated = statedLicenses(row.license_concluded, row.license_declared);
-    all.set(keyOf(row), { ...row, stated });
+    // A list that states none does not take back what the change said.
+    all.set(key, { ...row, stated: stated.length > 0 ? stated : (all.get(key)?.stated ?? []) });
   }
   return [...all.values()];
 }
@@ -187,6 +189,14 @@ function licensesOf(
   };
 }
 
+/** The registries are not GitHub: their answers say nothing of how fresh the repository is. */
+function readAt(state: RepoState | undefined): number | null {
+  const times = SUPPLY_STEPS.filter((s) => s !== "registries").flatMap(
+    (s) => state?.steps[s]?.okAt ?? [],
+  );
+  return times.length === 0 ? null : Math.max(...times);
+}
+
 function partOf(
   db: Database,
   repo: string,
@@ -207,7 +217,7 @@ function partOf(
     repo,
     release: orNull(release),
     releaseKnown: release !== null || (state?.steps.release?.okAt ?? null) !== null,
-    readAt: state?.lastAttemptAt ?? null,
+    readAt: readAt(state),
     changes: changesKnown
       ? {
           ...cut(groups, CHANGES_MAX, changeRow),
@@ -221,6 +231,7 @@ function partOf(
     packages: packagesKnown ? packagesOf(components, groups, known) : null,
     suspects: cut(suspects, SHORT_MAX, (s) => ({
       ...s,
+      ecosystem: plain(s.ecosystem),
       name: plain(s.name),
       from: plain(s.from),
       to: plain(s.to),
@@ -273,7 +284,7 @@ export function buildSupplyChainBrief(
     agentVersion: 1,
     generatedAt: ctx.now,
     gaps: gapsOf(states, config.registries),
-    query: { repos: scope.repos, file: orNull(scope.file) },
+    query: { ...scope, file: orNull(scope.file) },
     syncProblem: ctx.syncProblem,
     registries: config.registries,
     licenseRule: config.licenseRule ?? null,

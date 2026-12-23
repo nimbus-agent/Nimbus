@@ -115,7 +115,7 @@ export function buildSupplyChainFixture(): SupplyChainBrief {
     generatedAt: SEED_NOW,
     latencyMs: 0,
     gaps: [{ category: "missing_connector", detail: "GAP-DETAIL-SENTINEL" }],
-    query: { repos: ["acme/api"], file: null },
+    query: { repos: ["acme/api"], file: null, leftOut: [] },
     syncProblem: "The daily read is paused.",
     registries: true,
     licenseRule: { kind: "deny", ids: ["SSPL-1.0"] },
