@@ -18,6 +18,11 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-23: an approval prompt says which streamed answer it interrupts (no schema change, no HITL type, no new IPC method).**
+  What changed: when a tool call inside an `engine.askStream` answer needs your approval, `consent.request` now carries that answer's `streamId`, so an editor with several answers running can mark the right one as waiting. Who is asked, who may answer and what is recorded are the same.
+  Stated bounds: only `engine.askStream` prompts carry it, and only to the connection that started the stream. It is never broadcast.
+  Who must act: nobody. An older client ignores the field.
+
 - **2026-12-23: a first run on Linux with no desktop session shows a fix that works (no schema change, no HITL type, no IPC method).**
   What changed: when the gateway cannot start, `nimbus init` and `nimbus start` print its whole error message instead of the last log lines, which were stack frames. On Linux with no keyring that message now ends by offering `nimbus demo`, which needs none. The command it gives is new: the old one wrapped `nimbus start` in `dbus-run-session`, whose bus ends when `nimbus start` returns, so the gateway started and then could not reach the keyring. `nimbus doctor`, `nimbus doctor --fix-keyring` and the install guide give the same command, and `install-smoke` runs it as printed in a container with no keyring.
   Stated bounds: Nimbus still needs a keyring on Linux. The command must be run again after a reboot, and the keyring it creates has an empty password, so it is not encrypted on disk.

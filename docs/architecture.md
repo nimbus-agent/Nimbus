@@ -4389,9 +4389,12 @@ const streamReq: JSONRPCRequest = {
 // }) -> { toolCalls: ToolCallLogReadEntry[], hasMore: boolean, nextCursor: { calledAt, id } | null }
 
 // Consent gate — Gateway emits a consent request; client surfaces it to the user
-// Gateway → Client: { method: "consent.request", params: { requestId, prompt, details?, actionType?, confirmText? } }
+// Gateway → Client: { method: "consent.request", params: { requestId, prompt, details?, actionType?, confirmText?, streamId? } }
 //   (`actionType` is the HITL action type, e.g. "data.delete"; absent from an older gateway. A client keys
 //   its preview and default focus on it, and fails safe when it is absent.)
+//   (`streamId` is the `engine.askStream` run the prompt interrupts, so a client can show that answer as waiting. Sent only
+//   to the connection that started the stream, never in `hitl.requested`: `engine.cancelStream` takes a bare id from any caller.
+//   Absent for every other call, `agent.invoke` and `workflow.run` included, and from an older gateway.)
 //   (`confirmText` is present only for a Wave 4 connector write, `<service>/<verb> <target>` such as `github/merge acme/api#42`: the owner approves only by typing it exactly, and the
 //   prompt also ends with the fixed line `To approve, type exactly: <text>` so a client that ignores the field still shows it.)
 // Client → Gateway: { method: "consent.respond", params: { requestId, approved: true, typed? } }
