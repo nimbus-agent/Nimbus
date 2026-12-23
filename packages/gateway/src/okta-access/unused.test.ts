@@ -168,6 +168,25 @@ describe("over the real sync", () => {
     expect(shown.join()).not.toMatch(/0oa1|dana|eli/);
   });
 
+  test("one shown while the gateway stops is remembered", async () => {
+    let stopped: Promise<void> | undefined;
+    const x: OktaHarness = oktaHarness([saml("0oa1", PEOPLE), saml("0oa2", PEOPLE)], {
+      watch: createOktaAccessWatch({
+        state: () => x.state(),
+        rules: () => x.config,
+        notify: async () => {
+          stopped = x.syncable.stop();
+          return true;
+        },
+      }),
+    });
+    h = x;
+    await x.syncFor(30, () => x.log.push(signIn("0oa1", "00u1", x.now)));
+    expect(stopped).toBeDefined();
+    await stopped;
+    expect(x.state()?.run.noticeAt).toBeNumber();
+  });
+
   test("an application that is new to the list waits for the next day's notification", async () => {
     let asked = 0;
     const stored: string[][] = [];

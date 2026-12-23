@@ -1,6 +1,6 @@
 /**
  * The one writer of the V125 tables (I74, static D60). A list replaces the one before it whole, in one transaction, and
- * nothing is written once the run's signal is aborted or the rows were erased since the store was opened: they must not
+ * nothing read is written once the run's signal is aborted or the rows were erased since the store was opened: they must not
  * come back.
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
@@ -155,10 +155,13 @@ function saveUses(db: Database, uses: readonly OktaUse[]): void {
 
 export function oktaAccessStore(db: Database, signal: AbortSignal): OktaAccessStore {
   const assertNotErased = watchErasure(OKTA_ACCESS_SERVICE_ID);
-  const write = <T>(work: () => T): T => {
-    signal.throwIfAborted();
+  const writeUnlessErased = <T>(work: () => T): T => {
     assertNotErased();
     return db.transaction(work)();
+  };
+  const write = <T>(work: () => T): T => {
+    signal.throwIfAborted();
+    return writeUnlessErased(work);
   };
   const run = (sql: string, ...values: SQLQueryBindings[]): void =>
     write(() => {
@@ -218,7 +221,8 @@ export function oktaAccessStore(db: Database, signal: AbortSignal): OktaAccessSt
     logEnded: (readTo) => run("UPDATE okta_access_run SET log_read_to = ?, log_gap = NULL", readTo),
     logFailed: (gap) => run("UPDATE okta_access_run SET log_gap = ?", gap),
     noticed: (appIds, now) =>
-      write(() => {
+      // The notification was shown, so this is true even when a stop came meanwhile.
+      writeUnlessErased(() => {
         each(
           db,
           "UPDATE okta_access_app SET noticed_at = ? WHERE app_id = ?",
