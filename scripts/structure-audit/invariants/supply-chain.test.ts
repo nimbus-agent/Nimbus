@@ -23,6 +23,7 @@ describe("D56 - the supply-chain evidence keeps its doors", () => {
   test.each([
     ["engine/x.ts", 'import { Verifier } from "@sigstore/verify";', "supply-chain-sigstore"],
     ["engine/x.ts", 'const m = await import("@sigstore/verify");', "supply-chain-sigstore"],
+    ["engine/x.ts", 'const m = require("@sigstore/verify");', "supply-chain-sigstore"],
     ["engine/x.ts", 'const h = "https://registry.npmjs.org/a";', "supply-chain-host"],
     ["engine/x.ts", 'x("dgpproduction.blob.core.windows.net")', "supply-chain-host"],
     ["supplychain/sync.ts", "await fetch(url);", "supply-chain-network"],
@@ -32,6 +33,8 @@ describe("D56 - the supply-chain evidence keeps its doors", () => {
     ["engine/x.ts", "q('INSERT OR REPLACE INTO package_evidence')", "supply-chain-writer"],
     ["engine/x.ts", "q('update supply_repo_state set x = 1')", "supply-chain-writer"],
     ["engine/x.ts", "q('DELETE FROM \"sbom_artifact\"')", "supply-chain-writer"],
+    ["engine/x.ts", "q('INSERT INTO main.sbom_artifact')", "supply-chain-writer"],
+    ["engine/x.ts", 'q(\'UPDATE "main"."sbom_artifact" SET\')', "supply-chain-writer"],
     ["engine/x.ts", 'q("DELETE FROM \\"sbom_artifact\\"")', "supply-chain-writer"],
     ["agents/supply-chain.ts", 'import { x } from "../egress/a.ts";', "supply-chain-brief"],
     [
@@ -57,6 +60,7 @@ describe("D56 - the supply-chain evidence keeps its doors", () => {
     if (fetches === undefined) throw new Error("no fetch file");
     for (const contents of [
       "deps.fetch(url, {});",
+      'deps.fetch(url, { redirect: "manual" }); deps.fetch (other, {});',
       'const unused = { redirect: "manual" }; deps.fetch(url, {});',
     ]) {
       expect(checkSupplyChain([{ ...fetches, contents }, ...erasers]).map((v) => v.rule)).toEqual([
