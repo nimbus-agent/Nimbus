@@ -2,7 +2,11 @@
 
 import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { extractLatestMessage, truncatePreview } from "../../lib/gateway-log-tail.ts";
+import {
+  extractLatestMessage,
+  findFatalMessage,
+  truncatePreview,
+} from "../../lib/gateway-log-tail.ts";
 import type { GatewayLogTail } from "./types.ts";
 
 /**
@@ -15,6 +19,11 @@ import type { GatewayLogTail } from "./types.ts";
 export function gatewayLogLines(tail: GatewayLogTail | null): string[] {
   if (tail === null) {
     return ["Found no Gateway log to show — the Gateway may not have got far enough to write one."];
+  }
+  if (tail.fatal !== undefined) {
+    // In place of the tail, never beside it: the tail of a fatal exit is stack frames, and they
+    // pushed the message (with the fix in it) out of view.
+    return [...tail.fatal, "", `Gateway log: ${tail.path}`];
   }
   if (tail.lines.length === 0) {
     return [`Gateway log: ${tail.path} (no readable lines)`];
@@ -58,19 +67,19 @@ function newestGatewayLog(logDir: string): string | undefined {
   return best?.path;
 }
 
-function tailLines(path: string, maxLines: number): string[] {
+function tailLines(path: string, maxLines: number): Pick<GatewayLogTail, "lines" | "fatal"> {
   let fd: number;
   try {
     fd = openSync(path, "r");
   } catch {
-    return [];
+    return { lines: [] };
   }
   try {
     const size = fstatSync(fd).size;
     const start = Math.max(0, size - GATEWAY_LOG_TAIL_BYTES);
     const len = size - start;
     if (len <= 0) {
-      return [];
+      return { lines: [] };
     }
     const buf = Buffer.alloc(len);
     readSync(fd, buf, 0, len, start);
@@ -87,9 +96,10 @@ function tailLines(path: string, maxLines: number): string[] {
       }
       out.unshift(truncatePreview(extractLatestMessage(line), GATEWAY_LOG_LINE_MAX));
     }
-    return out;
+    const fatal = findFatalMessage(raw.join("\n"));
+    return fatal === null ? { lines: out } : { lines: out, fatal };
   } catch {
-    return [];
+    return { lines: [] };
   } finally {
     closeSync(fd);
   }
@@ -110,5 +120,5 @@ export function readGatewayLogTail(
   if (path === undefined) {
     return null;
   }
-  return { path, lines: tailLines(path, maxLines) };
+  return { path, ...tailLines(path, maxLines) };
 }

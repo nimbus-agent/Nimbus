@@ -3,7 +3,12 @@ import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { readDemoSeedMarker } from "../lib/demo-banner.ts";
-import { findRefusalMessage, GatewayLogTailer, truncatePreview } from "../lib/gateway-log-tail.ts";
+import {
+  findRefusalMessage,
+  GatewayLogTailer,
+  readFatalMessage,
+  truncatePreview,
+} from "../lib/gateway-log-tail.ts";
 import {
   ensureGatewayDirs,
   gatewayStatePath,
@@ -242,13 +247,14 @@ async function handleExistingGatewayState(
   return "start-fresh";
 }
 
-async function reportGatewayNotReady(
+export async function reportGatewayNotReady(
   paths: ReturnType<typeof getCliPlatformPaths>,
   pid: number,
   logPath: string | undefined,
   logStartOffset: number,
   readyTimeoutMs: number,
   ownsState: boolean,
+  printFatal: boolean,
 ): Promise<void> {
   const stillAlive = isProcessAlive(pid);
   console.error(
@@ -256,13 +262,17 @@ async function reportGatewayNotReady(
       ? `Gateway pid ${String(pid)} is still running but never bound ${paths.socketPath} within ${String(readyTimeoutMs / 1000)}s.`
       : `Gateway pid ${String(pid)} exited before binding ${paths.socketPath}.`,
   );
-  console.error(`Log: ${logPath}`);
-  if (!stillAlive && logPath !== undefined) {
-    // Last line on purpose: the desktop banner shows the CLI's last output line.
-    const refusal = findRefusalMessage(logPath, logStartOffset);
-    if (refusal !== null) {
-      console.error(refusal);
+  const exitedLog = stillAlive ? undefined : logPath;
+  const refusal = exitedLog === undefined ? null : findRefusalMessage(exitedLog, logStartOffset);
+  if (exitedLog !== undefined && refusal === null && printFatal) {
+    for (const line of readFatalMessage(exitedLog, logStartOffset) ?? []) {
+      console.error(line);
     }
+  }
+  console.error(`Log: ${logPath}`);
+  if (refusal !== null) {
+    // Last line on purpose: the desktop banner shows the CLI's last output line.
+    console.error(refusal);
   }
   if (stillAlive) {
     try {
@@ -288,7 +298,12 @@ function reportAnotherGateway(ownPid: number, otherPid: number): void {
   );
 }
 
-export async function runStart(args: string[]): Promise<void> {
+export type RunStartOptions = {
+  /** Print the error that stopped the gateway. False for a caller that prints it itself. */
+  readonly printFatal?: boolean;
+};
+
+export async function runStart(args: string[], opts: RunStartOptions = {}): Promise<void> {
   const paths = getCliPlatformPaths();
   await ensureGatewayDirs(paths);
 
@@ -356,6 +371,7 @@ export async function runStart(args: string[]): Promise<void> {
       logStartOffset,
       readyTimeoutMs,
       outcome.ownsState,
+      opts.printFatal ?? true,
     );
     process.exitCode = 1;
     return;
