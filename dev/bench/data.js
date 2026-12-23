@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798037602541,
+  "lastUpdate": 1798039784023,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8dcfc567cfbb56feaa369fcd48f864f8719a076f",
-          "message": "chore: release main (#1930)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.37.0</summary>\n\n##\n[10.37.0](https://github.com/nimbus-agent/Nimbus/compare/v10.36.0...v10.37.0)\n(2026-11-07)\n\n\n### Features\n\n* **gateway:** bound writes, a gate-run prepare step whose values alone\nreach dispatch (I54)\n([#1929](https://github.com/nimbus-agent/Nimbus/issues/1929))\n([e7ecbe8](https://github.com/nimbus-agent/Nimbus/commit/e7ecbe8bc5d78b101f99b29d468af4325618cfa3))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-07T06:23:52Z",
-          "tree_id": "d1639c2942ae60664a63c0bb7091ecf3f466c462",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8dcfc567cfbb56feaa369fcd48f864f8719a076f"
-        },
-        "date": 1794033367173,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 283.154425050001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.81737570000007,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.76382784999987,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f40ddc3a84061e14b992155982c28f358c735e3b",
+          "message": "feat(access): nimbus access draft, a pull request that takes unused AWS permissions away (#2559)\n\n`nimbus access draft <policy>` opens a pull request that takes the\npermissions nobody used out of the Terraform that writes the policy. It\nis the last of three slices of least privilege for AWS (Phase 12 Wave\n4), after the sync (#2545) and the brief (#2552).\n\n## What it does\n\n- It reads the files listed under `[[access_review.terraform]]`, finds\nthe one resource that writes the policy, and takes the unused entries\nout.\n- Before anything is written it proves two things: the document in the\nrepository is the live policy, and the edited text, read again, is that\npolicy without exactly those entries. If it cannot prove either, it\nstops and says why.\n- A person approves the branch, the commit and the pull request one by\none at the terminal. `--yes` and scripted consent are refused, and\nwithout a terminal the gateway is not called.\n- Nimbus never merges, and it changes nothing in AWS.\n- No account id, ARN, user or role name goes into the branch, the commit\nor the pull request.\n\n## Interfaces\n\n- One IPC method, `access.draft`: `cli`/`ui` only, refused over the LAN\nand on a demo gateway, not on the Tauri allowlist.\n- One non-HITL action type, `github.access.read`: it reaches\n`github_files_get` with exactly the input of one listed entry, and\nwrites an egress row first (I29).\n- The three writes are existing HITL types.\n- Invariant I72 gains clause (f), and static D58 the rule\n`access-draft`. No schema change.\n\n## Stated bounds\n\n- Only a policy written out in full (`jsonencode({...})` or a JSON\nheredoc) in a listed file on github.com, with no variables in it.\n- Nothing is drafted for a whole policy, a group or an\n`aws_iam_policy_document` data source.\n- Not run against a real AWS account yet.\n\n## Checks\n\n`preflight:fast` passes. So do the access, agents, security-invariants,\nIPC, platform, engine, structure-audit and CLI tests.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus access draft` to prepare a pull request removing\nselected unused AWS permissions from Terraform policies.\n* The command requires a terminal and separate human approval for each\nof three write steps. It does not merge the pull request.\n* Drafts are limited to supported policy configurations and listed\nTerraform files; unsupported or unverifiable changes are refused.\n* Added CLI and user-guide documentation for the command and its\nsafeguards.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T17:21:32+02:00",
+          "tree_id": "f2943341fee8e9a164aaea1829df0049446a4959",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f40ddc3a84061e14b992155982c28f358c735e3b"
+        },
+        "date": 1798039777186,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 216.62521589999523,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 215.71269404999984,
             "unit": "ms"
           }
         ]
