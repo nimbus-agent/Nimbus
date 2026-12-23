@@ -1,4 +1,10 @@
 import { randomBytes } from "node:crypto";
+import {
+  ACCESS_READ_TOOL_ID,
+  type AccessReadFiles,
+  isAccessReadActionType,
+  isListedAccessRead,
+} from "../engine/access-read.ts";
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { BoundWriteCapabilities } from "../engine/bound-write-capabilities.ts";
 import { DEPS_READ_TOOL_ID, isDepsReadActionType } from "../engine/deps-read.ts";
@@ -232,6 +238,8 @@ export function createConnectorDispatcher(
     prepareToolIds?: ReadonlySet<string>;
     /** Test seam: the runner's injected budgets and graces, so the race stays above them. */
     iacTiming?: IacDispatchTiming;
+    /** I71 (f): the files an access draft may read; without it, none. */
+    accessReadFiles?: () => readonly AccessReadFiles[];
   },
 ): ConnectorDispatcher {
   const prepareToolIds = options?.prepareToolIds ?? PREPARE_TOOL_IDS;
@@ -308,6 +316,7 @@ export function createConnectorDispatcher(
         throw new Error(`MCP tool "${toolId}" has no execute implementation`);
       }
       const input = extractToolInput(action);
+      assertAccessReadIsListed(action.type, resolvedKey, input, options?.accessReadFiles);
       const toolTimeoutMs = toolTimeoutFor(resolvedKey);
 
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -347,7 +356,8 @@ function assertBeforeReadIsOwnRead(actionType: string, resolvedKey: string): voi
   if (
     !isBeforeReadActionType(actionType) &&
     !isOwnServiceReadStepType(actionType) &&
-    !isDepsReadActionType(actionType)
+    !isDepsReadActionType(actionType) &&
+    !isAccessReadActionType(actionType)
   ) {
     return;
   }
@@ -378,6 +388,21 @@ function assertDepsReadIsIssueSearch(actionType: string, resolvedKey: string): v
   throw new Error(
     `ERR_DEPS_READ_NOT_ISSUE_SEARCH: action type ${JSON.stringify(actionType)} may not dispatch tool ${JSON.stringify(resolvedKey)}`,
   );
+}
+
+/** I71 (f) at the dispatcher: the access draft's read reaches the file reader, for one listed entry, and nothing else. */
+function assertAccessReadIsListed(
+  actionType: string,
+  resolvedKey: string,
+  input: unknown,
+  files: (() => readonly AccessReadFiles[]) | undefined,
+): void {
+  if (!isAccessReadActionType(actionType)) return;
+  const isReader =
+    resolvedKey === ACCESS_READ_TOOL_ID ||
+    resolvedKey === mcpClientToolKey("github", ACCESS_READ_TOOL_ID);
+  if (isReader && isListedAccessRead(input, files?.() ?? [])) return;
+  throw new Error("ERR_ACCESS_READ_NOT_LISTED: an access draft reads only the files listed for it");
 }
 
 /**

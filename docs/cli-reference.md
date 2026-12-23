@@ -2946,6 +2946,30 @@ nimbus access unused deploy-role     # one policy, user, role or group, by name 
 
 **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it.
 
+### `nimbus access draft`
+
+Opens a **pull request that takes unused permissions out of one policy**, in the Terraform files you listed under [`[[access_review.terraform]]`](#access-review-access_review).
+
+```bash
+nimbus access draft deploy                          # every unused permission of the policy
+nimbus access draft deploy --only 'sqs:*' --only sns:Publish
+nimbus access draft 'arn:aws:iam::123456789012:role/ci#inline-name'   # an inline policy, when its name is not the only one
+```
+
+You approve three steps at the terminal, one by one: the branch, the commit, the pull request. There is no `--yes`, and without a terminal the gateway is not called. Nimbus never merges, and nothing changes in AWS until you merge and apply.
+
+**It drafts only what it can prove.** The policy has to be written out in full, as `jsonencode({ ... })` or a JSON heredoc, in one `aws_iam_policy`, `aws_iam_role_policy` or `aws_iam_user_policy` resource of a listed file, and its text has to be the same as the live policy. After the edit the new text is read again and has to be the old policy without exactly those permissions. It stops, and says why, for variables or functions in the document, an `aws_iam_policy_document` data source, two resources that could write the policy, a policy nothing would be left of, a file over 32 KiB, a listed file that is missing or cannot be read whole, and a GitHub Enterprise Server.
+
+The branch, commit and pull request name the policy and its permissions, and no account id, ARN, user or role.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The pull request is open. |
+| `1` | It stopped. The reason is printed, and the name of a branch it may have left. |
+| `2` | Wrong usage, or no terminal. |
+
+`--json` prints the gateway's answer.
+
 ### `nimbus security triage`
 
 Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
@@ -3233,9 +3257,18 @@ aws = true
 | `unused_days` | `30` | How long nobody may have used a permission before it counts as unused. |
 | `ignore` | `[]` | IAM ARNs, at most five `*` in each. A policy that one of these users, roles or groups holds is never judged. List every role that is meant to look unused, such as a break-glass role. |
 
-The section also takes `[[access_review.terraform]]` entries (`account`, `repo`, `base`, `files`). They are
-checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus connector status
-aws_access` names the mistake. A role pack cannot set it.
+For [`nimbus access draft`](#nimbus-access-draft), name the files your policies are in:
+
+```toml
+[[access_review.terraform]]
+account = "123456789012"
+repo = "acme/infra"       # on github.com
+base = "main"
+files = ["iam/policies.tf", "iam/roles.tf"]
+```
+
+Nimbus reads these files and no others, and only when you run that command. A section with a mistake in it is
+refused whole, and `nimbus connector status aws_access` names the mistake. A role pack cannot set it.
 
 **What the credential must be allowed to do:** `iam:GetAccountAuthorizationDetails`,
 `iam:GenerateServiceLastAccessedDetails` and `iam:GetServiceLastAccessedDetails`. When one is missing, the

@@ -37,6 +37,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   // the owner's cloud credentials in an approved workdir with no prompt; the ruling confines it to the
   // owner's CLI, so a paired peer may neither start one nor read the findings (`iac.driftLatest`).
   "iac",
+  // I71 (f): the whole namespace. `access.draft` writes to the owner's repository on their approval.
+  "access",
   // Phase 10 long-term episodic memory (OR-S4-MEM, I61) - the WHOLE namespace. `memory.list` returns digests of
   // the owner's private conversations and `memory.forget` deletes them; both are the owner's own CLI and
   // desktop, so a paired peer may neither read nor erase them.

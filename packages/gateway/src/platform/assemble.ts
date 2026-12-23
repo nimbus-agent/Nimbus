@@ -189,6 +189,7 @@ import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
+import { createAccessDraftSlot } from "./access-draft-slot.ts";
 import { captureQueueHooks } from "./assemble/approvals-changed-wiring.ts";
 import {
   appendBootMarkerOrWarn,
@@ -1390,9 +1391,8 @@ export async function assemblePlatformServices(
     logger: syncLogger,
   });
   ipcOpts.briefingRpcCtx = { runtime: briefing };
-  // Incident records (Phase 10 IC3): incident.list / get / assemble. cli/ui connections only (checked per
-  // call from the connection's declared kind); LAN-forbidden (I5), not Tauri-exposed (I7).
-  // IC5a: the remediation service. Its executor factory is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
+  // Incident records (IC3): cli/ui connections only, LAN-forbidden (I5), not Tauri-exposed (I7). The remediation's
+  // executor factory (IC5a) is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
   let incidentExecutorFactory: MakeExecutor | undefined;
   const incidentExecutor: MakeExecutor = (o) => {
     if (incidentExecutorFactory === undefined) throw new Error("no remediation executor");
@@ -1403,6 +1403,8 @@ export async function assemblePlatformServices(
   ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
   const depsRead = createDepsReadExecutorSlot(); // I66: the deps-update upstream read, bound the same way
   ipcOpts.depsRead = depsRead;
+  const accessDraft = createAccessDraftSlot(); // I71 (f): `access.draft`, bound the same way
+  ipcOpts.accessDraft = accessDraft;
   const remediation = createRemediation({
     db,
     makeExecutor: incidentExecutor,
@@ -1886,21 +1888,19 @@ export async function assemblePlatformServices(
     bindSecurityTriageExecutor: securityTriage.bind,
     securityTriageExecutor: securityTriage.make,
     depsRead,
+    accessDraft,
     bindIacDriftRunner: (runner: IacDriftRunner): void => {
       iacDriftRunner = runner;
     },
     briefing,
     policyHitl,
-    // A GETTER, not `policyGate.enforced()` evaluated here: a signed policy applied after boot
-    // (`policyGate.applyVerified`) must reach the user-MCP model tool source (I42's
-    // `user_mcp_model_access` lock-off) on the next turn, not the next restart.
+    // A getter: a signed policy applied after boot must reach the next turn, not the next restart (I42).
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
     disposeSidecars: () => runSidecarStops(sidecarStops),
     guardSalt: outboundChecks.guardSalt,
   };
-  // The members only some installs have — OMITTED when absent, never set to `undefined`
-  // (`exactOptionalPropertyTypes`).
+  // The members only some installs have: left out when absent, never set to `undefined`.
   assignIfPresent(services, "agentVendor", agentVendor);
   assignIfPresent(services, "sessionMemoryStore", sessionMemoryStore);
   assignIfPresent(services, "executorDelegation", federationBooted);

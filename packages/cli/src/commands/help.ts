@@ -128,6 +128,8 @@ PRIVACY & AUDIT
   nimbus supply-chain <target>  What changed since the last release, and who vouches for it
   nimbus access unused [<policy or principal>]
                               AWS permissions nobody used for 30 days or more
+  nimbus access draft <policy> [--only <permission>]...
+                              A pull request that takes them out of its Terraform (terminal only)
   nimbus posture [<target>]   Ranked cloud, runtime and IaC risks of an account, cluster or target
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
   nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]

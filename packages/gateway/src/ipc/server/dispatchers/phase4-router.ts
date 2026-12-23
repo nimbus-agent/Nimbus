@@ -8,6 +8,7 @@ import {
   sessionRpcSkipped,
 } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
+import { tryDispatchAccessRpc } from "./access-rpcs.ts";
 import {
   tryDispatchApprovalsRpc,
   tryDispatchCaptureRpc,
@@ -113,6 +114,8 @@ async function dispatchPhase4CoreGroup(
   if (securityOutcome !== phase4RpcSkipped) return securityOutcome;
   const triageOutcome = await tryDispatchSecurityTriageRpc(ctx, method, params, clientId);
   if (triageOutcome !== phase4RpcSkipped) return triageOutcome;
+  const accessOutcome = await tryDispatchAccessRpc(ctx, method, params, clientId);
+  if (accessOutcome !== phase4RpcSkipped) return accessOutcome;
   return tryDispatchFederationRpc(ctx, method, params);
 }
 
