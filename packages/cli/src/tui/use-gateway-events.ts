@@ -1,7 +1,7 @@
 import React from "react";
 
 import type { useIpc } from "./ipc-context.ts";
-import type { HitlRequest, tuiReducer } from "./state.ts";
+import type { tuiReducer } from "./state.ts";
 
 type Client = ReturnType<typeof useIpc>["client"];
 type Dispatch = React.Dispatch<Parameters<typeof tuiReducer>[1]>;
@@ -30,27 +30,7 @@ function isStreamErrorPayload(p: unknown): p is { streamId: string; error: strin
   return typeof v["streamId"] === "string" && typeof v["error"] === "string";
 }
 
-function isHitlBatchPayload(p: unknown): p is { batchId: string; requests: HitlRequest[] } {
-  if (typeof p !== "object" || p === null) {
-    return false;
-  }
-  const v = p as Record<string, unknown>;
-  if (typeof v["batchId"] !== "string") {
-    return false;
-  }
-  if (!Array.isArray(v["requests"])) {
-    return false;
-  }
-  return v["requests"].every((r) => {
-    if (typeof r !== "object" || r === null) {
-      return false;
-    }
-    const rr = r as Record<string, unknown>;
-    return typeof rr["actionId"] === "string" && typeof rr["action"] === "string";
-  });
-}
-
-/** Feeds the gateway's stream and consent notifications into the TUI state. */
+/** Feeds the gateway's stream notifications into the TUI state. */
 export function useGatewayEvents(client: Client, dispatch: Dispatch): void {
   React.useEffect(() => {
     client.onNotification("engine.streamToken", (p) => {
@@ -66,11 +46,6 @@ export function useGatewayEvents(client: Client, dispatch: Dispatch): void {
     client.onNotification("engine.streamError", (p) => {
       if (isStreamErrorPayload(p)) {
         dispatch({ type: "stream-error", streamId: p.streamId, error: p.error });
-      }
-    });
-    client.onNotification("agent.hitlBatch", (p) => {
-      if (isHitlBatchPayload(p)) {
-        dispatch({ type: "hitl-requested", batchId: p.batchId, requests: p.requests });
       }
     });
   }, [client, dispatch]);

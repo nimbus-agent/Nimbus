@@ -42,12 +42,13 @@ const findings = (x: Harness): number =>
   x.review().policies.reduce((n, p) => n + p.findings.length, 0);
 
 describe("I72: nothing in AWS is changed", () => {
-  test("every command of a whole month is one of the four reads", async () => {
+  test("every command of a whole month is one of the five reads", async () => {
     const x = start();
     await x.syncFor(31);
     expect(new Set(x.calls.map((c) => `${c[0]} ${c[1]}`))).toEqual(
       new Set([
         "sts get-caller-identity",
+        "account list-regions",
         "iam get-account-authorization-details",
         "iam generate-service-last-accessed-details",
         "iam get-service-last-accessed-details",
@@ -144,6 +145,24 @@ describe("I72 with I69: a planted decoy is reported and never stored", () => {
       "an entry",
       (d: string) => ({ ...ONE, policies: [{ name: "p", document: allow(`s3:${d}`) }] }),
     ],
+    [
+      "a resource",
+      (d: string) => ({
+        ...ONE,
+        policies: [{ name: "p", document: allow("s3:*", { Resource: `arn:aws:s3:::${d}` }) }],
+      }),
+    ],
+    [
+      "a condition of an inline policy",
+      (d: string) => ({
+        roles: [
+          {
+            name: "app",
+            inline: { a: allow("s3:*", { Condition: { StringEquals: { "aws:x": d } } }) },
+          },
+        ],
+      }),
+    ],
     ["a role's name", (d: string) => ({ roles: [{ name: d, inline: { a: allow("s3:*") } }] })],
   ] satisfies [string, (d: string) => Account][])("%s", async (_name, account) => {
     const decoy = plantForTest();
@@ -153,6 +172,21 @@ describe("I72 with I69: a planted decoy is reported and never stored", () => {
     expect(dump).toBe("[]");
     expect(readAccessState(x.db)?.run.heldBack).toBe(1);
     expect(decoy.sightings()).toMatchObject([{ place: "index", detail: "aws_access" }]);
+  });
+
+  test("one inside an inline policy is told even when its role is left out for another", async () => {
+    const decoy = plantForTest();
+    const x = start({
+      roles: [
+        {
+          name: decoy.github,
+          inline: { a: allow("s3:*", { Condition: { StringEquals: { k: decoy.awsSecret } } }) },
+        },
+      ],
+    });
+    await x.sync();
+    expect(readAccessState(x.db)?.run.heldBack).toBe(1);
+    expect(new Set(decoy.sightings().map((s) => s.honeytokenId))).toEqual(new Set(["gh", "aw"]));
   });
 
   test("a policy whose other holder is left out can never be found unused", async () => {

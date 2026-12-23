@@ -172,6 +172,21 @@ describe("Nimbus watched the grant itself", () => {
     expect(found(h)).toHaveLength(1);
   });
 
+  test("a use report from before the days were over is not enough", async () => {
+    h = harness(
+      {
+        roles: [{ name: "app", attached: ["p"] }],
+        policies: [{ name: "p", document: allow("s3:*") }],
+      },
+      { [POLICY]: NEVER },
+    );
+    await h.syncFor(29);
+    h.now += DAY_MS + 1;
+    expect(h.policy(POLICY)).toMatchObject({ state: "judged", findings: [] });
+    await h.sync();
+    expect(found(h)).toHaveLength(1);
+  });
+
   const again = async (change: Account): Promise<Harness> => {
     const x = await watched(allow("s3:*"), NEVER);
     expect(found(x)).toHaveLength(1);
@@ -209,17 +224,80 @@ describe("Nimbus watched the grant itself", () => {
     expect(found(h, `${ROLE}#new`)).toEqual([]);
   });
 
+  test.each([
+    [7 * DAY_MS, 1],
+    [7 * DAY_MS + 1, 0],
+  ])("%d ms without an inventory leave %d found", async (gap, left) => {
+    const x = await watched(allow("s3:*"), NEVER);
+    x.now += gap;
+    await x.sync();
+    expect(found(x)).toHaveLength(left);
+    await x.syncFor(31);
+    expect(found(x)).toHaveLength(1);
+  });
+
   test("the same document written another way does not", async () => {
     const x = await again({ roles, policies: [{ name: "p", document: allow(["S3:*"]) }] });
     expect(found(x)).toEqual(["0 service S3:*"]);
   });
 });
 
+describe("a Region IAM records no use in", () => {
+  test("nothing is found while it is on; what is in use still is", async () => {
+    const x = await watched(allow(["s3:PutBucketAcl", "sqs:*"]), {}, { regions: ["ca-west-1"] });
+    x.use = { [POLICY]: { s3: x.now, "s3:PutBucketAcl": x.now, sqs: null } };
+    await x.sync();
+    expect(x.review().untrackedRegions).toEqual(["ca-west-1"]);
+    expect(x.policy(POLICY)).toMatchObject({ findings: [], early: [], unknown: 1 });
+    x.account = { ...x.account, regions: ["me-central-1"] };
+    await x.sync();
+    expect(x.review().untrackedRegions).toEqual([]);
+    // What was used there left no trace, so the days are counted from here.
+    expect(found(x)).toEqual([]);
+    x.use = { [POLICY]: { s3: x.now + 31 * DAY_MS, "s3:PutBucketAcl": null, sqs: null } };
+    await x.syncFor(29);
+    expect(found(x)).toEqual([]);
+    await x.syncFor(2);
+    expect(found(x)).toEqual(["0 action s3:PutBucketAcl", "0 service sqs:*"]);
+  });
+});
+
+test("the use of a role whose path holds # is never read as another role's", async () => {
+  h = harness(
+    {
+      roles: [
+        { name: "team", inline: { a: allow("s3:*") } },
+        { name: "Reader", path: "team#ops/", inline: { a: allow("s3:*") } },
+      ],
+    },
+    { [arn("role/team")]: NEVER },
+  );
+  await h.syncFor(31);
+  expect(found(h, `${arn("role/team")}#a`)).toHaveLength(1);
+  expect(h.policy(`${arn("role/team#ops/Reader")}#a`)).toMatchObject({
+    state: "waiting",
+    findings: [],
+  });
+});
+
 describe("old answers say nothing", () => {
   test("an inventory older than two days", async () => {
     const x = await watched(allow("s3:*"), NEVER);
-    x.now += 2 * DAY_MS + 60_000;
-    expect(x.review()).toEqual({ inventory: "stale", policies: [] });
+    x.now += 2 * DAY_MS - 1;
+    expect(x.review().inventory).toBe("fresh");
+    x.now += 1;
+    expect(x.review()).toMatchObject({ inventory: "stale", policies: [] });
+  });
+
+  test("a report of exactly two days", async () => {
+    const x = await watched(allow("s3:*"), NEVER);
+    x.answers = (args) =>
+      args[1] === "generate-service-last-accessed-details" ? { ok: false, text: "" } : undefined;
+    await x.syncFor(1);
+    x.now += DAY_MS - 1;
+    expect(x.policy(POLICY)?.state).toBe("judged");
+    x.now += 1;
+    expect(x.policy(POLICY)?.state).toBe("waiting");
   });
 
   test("a report older than two days", async () => {

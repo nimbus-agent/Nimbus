@@ -35,8 +35,8 @@ const MAX_IGNORE = 200;
 const MAX_TERRAFORM = 20;
 const MAX_FILES = 20;
 const DAYS = { min: 30, max: 365 };
-/** An ARN of IAM, `*` allowed anywhere after the first part. */
-const IGNORE = /^arn:[\w*-]{1,20}:iam::[\d*]{1,12}:[\w+=,.@/*-]{1,600}$/;
+/** An ARN of IAM, `*` allowed anywhere after the first part. A path may hold any character from `!` to `~`. */
+const IGNORE = /^arn:[\w*-]{1,20}:iam::[\d*]{1,12}:[!-~]{1,600}$/;
 const MAX_STARS = 5;
 const BRANCH = /^(?!.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9][\w./-]{0,199}$/;
 

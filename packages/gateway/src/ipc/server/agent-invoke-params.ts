@@ -1,5 +1,5 @@
 import { asRecord } from "../../connectors/unknown-record.ts";
-import type { AgentRequestContext } from "../../engine/agent-request-context.ts";
+import type { AgentRequestContext, AskStreamRun } from "../../engine/agent-request-context.ts";
 import { GAS_LIMIT_REACHED_NOTIFICATION, type GasLimitEvent } from "../../engine/step-budget.ts";
 import { MaskedChunkStream } from "../../guard/masked-chunks.ts";
 import { type AtTimeError, parseAtParam } from "../../util/point-in-time-parse.ts";
@@ -151,15 +151,18 @@ export function parseAgentInvokeParams(params: unknown): AgentInvokeRequest {
 /**
  * A turn's request context, built at an IPC entry: the session, and the audit-log tool offer decided
  * from the connection's declared kind (I63, `AUDIT_LOG_TOOL_OFFER_BY_KIND`). Every IPC entry that runs a
- * model turn builds its store here, so no entry can forget the decision.
+ * model turn builds its store here, so no entry can forget the decision. `askStream` is passed by the
+ * `engine.askStream` entry alone.
  */
 export function requestStoreFor(
   sessionId: string | undefined,
   kind: ClientKind,
+  askStream?: AskStreamRun,
 ): AgentRequestContext {
   const store: AgentRequestContext = {};
   if (sessionId !== undefined) store.sessionId = sessionId;
   if (AUDIT_LOG_TOOL_OFFER_BY_KIND[kind]) store.auditLogToolOffered = true;
+  if (askStream !== undefined) store.askStream = askStream;
   return store;
 }
 

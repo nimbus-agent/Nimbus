@@ -38,12 +38,13 @@ const state = (x: Harness) => {
 const asked = (x: Harness) =>
   x.calls.flatMap((c) => c.filter((a) => a.startsWith("--arn=")).map((a) => a.slice(6)));
 
-test("four read commands and no other, with every value inside its own argument", async () => {
+test("five read commands and no other, with every value inside its own argument", async () => {
   const x = start();
   await x.sync();
   const NO_PAGES = "--no-paginate";
   expect(x.calls).toEqual([
     ["sts", "get-caller-identity"],
+    ["account", "list-regions"],
     [
       "iam",
       "get-account-authorization-details",
@@ -57,6 +58,13 @@ test("four read commands and no other, with every value inside its own argument"
     ["iam", REPORT, `--arn=${POLICY}`, "--granularity=ACTION_LEVEL"],
     ["iam", "get-service-last-accessed-details", "--job-id=job-0000-1"],
   ]);
+});
+
+test("every command of a run gets the credential read at its start", async () => {
+  const x = start();
+  await x.sync();
+  expect(x.credentials).toMatchObject([{ AWS_ACCESS_KEY_ID: "AKIAEXAMPLE" }]);
+  expect(x.calls.length).toBeGreaterThan(1);
 });
 
 test("without a stored credential nothing is run and nothing is stored", async () => {
@@ -121,7 +129,7 @@ describe("the inventory", () => {
         ? answer({ IsTruncated: true, Marker: "more" })
         : undefined;
     await expect(x.sync()).rejects.toThrow("holds more than this release reads");
-    expect(x.calls).toHaveLength(51);
+    expect(x.calls).toHaveLength(52);
   });
 
   test("a document the API itself encoded is read too", async () => {
@@ -162,6 +170,37 @@ test("a policy keeps the mark that the owner was told of it; one made again does
   await x.sync();
   expect(noticedAt()).toBeNull();
   expect(state(x).run.noticeAt).toBe(marked);
+});
+
+describe("the Region list", () => {
+  const region = (RegionName: unknown, RegionOptStatus: unknown = "ENABLED") => ({
+    RegionName,
+    RegionOptStatus,
+  });
+  test.each([
+    ["denied", refused("AccessDeniedException"), "may not call account:ListRegions"],
+    ["empty", answer({ Regions: [] }), "account:ListRegions could not be read"],
+    ["missing", answer({}), "account:ListRegions could not be read"],
+    ["cut", answer({ Regions: [region("us-east-1")], NextToken: "x" }), "could not be read"],
+    ["odd", answer({ Regions: [region("somewhere")] }), "could not be read"],
+    ["without a status", answer({ Regions: [region("us-east-1", 1)] }), "could not be read"],
+  ])("%s: the inventory is not stored, and the sync says why", async (_n, given, why) => {
+    const x = start();
+    x.answers = (args) => (args[1] === "list-regions" ? given : undefined);
+    await expect(x.sync()).rejects.toThrow(why);
+    expect(state(x)).toMatchObject({ policies: [], run: { inventoryAt: null } });
+    expect(state(x).run.inventoryGap).toContain(why);
+  });
+
+  test("one that is being switched on or off counts as on", async () => {
+    const x = start();
+    const Regions = ["ENABLING", "DISABLING", "DISABLED"].map((s, i) =>
+      region(`xx-new-${String(i + 1)}`, s),
+    );
+    x.answers = (args) => (args[1] === "list-regions" ? answer({ Regions }) : undefined);
+    await x.sync();
+    expect(state(x).run.untrackedRegions).toEqual(["xx-new-1", "xx-new-2"]);
+  });
 });
 
 describe("the use reports", () => {

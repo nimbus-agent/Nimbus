@@ -474,7 +474,7 @@ export function dispatchEngineAskStream(
     randomId: () => randomUUID(),
     sessionWriteNotification: (n) => session.writeNotification(n),
     runWithRequestContext: (rc, fn) =>
-      agentRequestContext.run(requestStoreFor(rc.sessionId, clientKind), fn),
+      agentRequestContext.run(requestStoreFor(rc.sessionId, clientKind, rc.askStream), fn),
     isOwnerConnection: ownerOf(ctx, clientId),
     agentInvokeHandler: async (innerCtx: AgentInvokeContextLike) => {
       const payload: AgentInvokeContext = {

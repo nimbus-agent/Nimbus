@@ -19,6 +19,7 @@ export const ACCESS_REVIEW_V123_SQL: readonly string[] = [
   inventory_gap     TEXT,
   reports_gap       TEXT,
   held_back         INTEGER NOT NULL DEFAULT 0,
+  untracked_regions TEXT NOT NULL DEFAULT '[]',
   notice_at         INTEGER
 )`,
   `CREATE TABLE IF NOT EXISTS access_principal (

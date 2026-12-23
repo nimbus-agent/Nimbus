@@ -43,6 +43,8 @@ export interface Account {
   readonly roles?: readonly Granted[];
   readonly groups?: readonly Granted[];
   readonly policies?: readonly Managed[];
+  /** Regions switched on beside us-east-1. */
+  readonly regions?: readonly string[];
 }
 /** `service` or `service:Action` to when it was last used, or null for never. */
 export type Use = Readonly<Record<string, number | null>>;
@@ -95,6 +97,15 @@ export function inventoryBody({ id = ACCOUNT, users, roles, groups, policies = [
   };
 }
 
+/** The body of the Region list: us-east-1, one that is off, and `on`. */
+export const regionsBody = (on: readonly string[] = []) => ({
+  Regions: [
+    { RegionName: "us-east-1", RegionOptStatus: "ENABLED_BY_DEFAULT" },
+    { RegionName: "mx-central-1", RegionOptStatus: "DISABLED" },
+    ...on.map((RegionName) => ({ RegionName, RegionOptStatus: "ENABLED" })),
+  ],
+});
+
 /** The body of a finished report. */
 export function reportBody(use: Use) {
   const services = [...new Set(Object.keys(use).map((k) => k.split(":")[0] ?? ""))];
@@ -132,6 +143,8 @@ export interface Harness {
   readonly db: Database;
   readonly syncable: AccessSyncable;
   readonly calls: string[][];
+  /** The credential each run handed to its commands. */
+  readonly credentials: Readonly<Record<string, string>>[];
   now: number;
   account: Account;
   /** By report subject; one that is not here gets an empty report. */
@@ -159,6 +172,8 @@ export function harness(account: Account, use: Record<string, Use> = {}): Harnes
     switch (args[1]) {
       case "get-caller-identity":
         return answer({ Account: h.account.id ?? ACCOUNT, Arn: arn("user/me"), UserId: "x" });
+      case "list-regions":
+        return answer(regionsBody(h.account.regions));
       case "get-account-authorization-details":
         return answer(inventoryBody(h.account));
       case "generate-service-last-accessed-details":
@@ -173,10 +188,13 @@ export function harness(account: Account, use: Record<string, Use> = {}): Harnes
   const syncable = createAccessSyncable({
     config: () => ({ kind: "ok", config: h.config }),
     openStore: (signal) => accessStore(db, signal),
-    awsCall: () => async (args) => {
-      h.calls.push(args);
-      h.onCall(args);
-      return h.answers(args) ?? own(args);
+    awsCall: (_ctx, _signal, credentials) => {
+      h.credentials.push(credentials);
+      return async (args) => {
+        h.calls.push(args);
+        h.onCall(args);
+        return h.answers(args) ?? own(args);
+      };
     },
     now: () => h.now,
     wait: async (ms) => {
@@ -187,6 +205,7 @@ export function harness(account: Account, use: Record<string, Use> = {}): Harnes
     db,
     syncable,
     calls: [],
+    credentials: [],
     now: START,
     account,
     use,
