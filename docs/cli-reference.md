@@ -2929,6 +2929,7 @@ The twenty-third built-in agent: **which AWS permissions nobody used**, from the
 ```bash
 nimbus access unused                 # every policy with an unused permission, the riskiest first
 nimbus access unused deploy-role     # one policy, user, role or group, by name or ARN
+nimbus access unused -- -deploy      # a name that starts with a hyphen
 ```
 
 `--json` prints the typed findings instead of the brief.
@@ -3251,7 +3252,8 @@ or a role made again under its old name starts the count again. So does more tha
 read, for example with the computer off; a weekend does not.
 
 **Nothing is reported while a Region is on that AWS records no use in.** IAM tracks most Regions but not the
-newest, such as Calgary (`ca-west-1`): what is used there would look unused. Once no such Region is on, the days are counted from then.
+newest, such as Calgary (`ca-west-1`): what is used there would look unused. The days are counted from the first
+read that finds no such Region on. One switched on and off again between two reads is not noticed.
 
 **What is never called unused:**
 
