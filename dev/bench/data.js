@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798039784023,
+  "lastUpdate": 1798040180768,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "091f51baab0163c2bc925a28d1138fa6239bc9c3",
-          "message": "feat(gateway): typed confirmation over ChatOps, a Slack modal and a Teams card input (#1931)\n\nPhase 9.7 PR D0c: typed confirmation over ChatOps.\n\nUntil now, a Wave 4 write asked in Slack or Teams always ended in the\nfixed reply \"cannot collect typed text\". ChatOps now supplies\n`requestRemoteConfirmed`. The owner gets a confirm card, and the write\ndispatches only when the owner's typed text equals the confirm text\nexactly. The executor alone compares the two, per static D41.\n\n**Slack**\n- The card has Confirm and Reject buttons.\n- Confirm opens a modal through `views.open`, recorded as a ledgered\n`chatops.confirmModal` row under I29, with one `plain_text_input` of at\nmost 512 characters.\n- Interactive envelopes are acked first and deduplicated by envelope id.\n\n**Teams**\n- An Adaptive Card 1.4 with an `Input.Text` and Approve and Reject\nsubmits, on the existing messaging endpoint.\n- Submits are deduplicated by activity id.\n\n**Who counts**\n- Only the resource owner's answer counts. A non-owner's click, submit\nor Reject leaves the card live.\n- A channel text `approve` never approves a confirm card. A text\n`reject` from the owner rejects it.\n- Nothing between the form and the executor trims, normalises or\ncompares the typed text. A value that is not a string, or is over the\ncap, reaches the executor as the empty string and fails its comparison.\n- Identity is resolved at every step, and an unmapped user does nothing.\n\n**Owner action for Slack:** enable Interactivity in the app manifest\n(`settings.interactivity.is_enabled: true`; Socket Mode needs no request\nURL) and add the `views:write` bot scope. Until then, the Confirm click\nnever arrives and the write waits as a plain card would. Teams needs no\nchange. This is not a breaking change: a Wave 4 write in ChatOps moves\nfrom always refused to refused unless typed.\n\n**Invariants:** no new invariant and no migration. I20, I23 and I29 text\nis extended. Static D17 now also confines the `slack_views_open`\nliteral, which joins `CHATOPS_POST_TOOL_IDS` and so is refused over\nfederation under I26.\n\n**Dependency:** pins `@nimbus-dev/connectors` 0.7.0 (nimbus-mcp-servers\n#71 / #72), which adds `slack_views_open`, `slack_chat_post` `blocks`\nand `teams_chat_post` `attachments`. `audit:connector-version-skew`\nreports pinned 0.7.0, latest 0.7.0.\n\n**Docs:** CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README,\ncli-reference, SECURITY-INVARIANTS, CHANGELOG, and the Slack and Teams\nconnector pages.\n\n**Gates, run locally:**\n- preflight:fast, typecheck:tests, `security-invariants.test.ts`,\n`scripts/structure-audit`, and the chatops/egress/ipc tests: 4102 pass,\n0 fail.\n- Istanbul coverage on the changed files: at least 99% of lines and\n96.7% of branches on each.\n- verify:docker --changed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added typed confirmation for ChatOps writes in Slack and Teams.\nResource owners must enter the exact confirmation text; typing “approve”\nin chat does not authorize a write.\n* Slack confirmations use Confirm/Reject buttons and a modal, requiring\nInteractivity and the `views:write` bot scope. Teams confirmations use\nan Adaptive Card with a text field and Approve/Reject buttons, with no\nadditional configuration required.\n  * Mismatched or missing confirmation text does not approve the write.\n* **Documentation**\n* Added setup guidance and details on confirmation behavior, owner\nchecks, and failure handling.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-07T17:27:42Z",
-          "tree_id": "493d5a4412f4807cabd7cf2131808011155b0f96",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/091f51baab0163c2bc925a28d1138fa6239bc9c3"
-        },
-        "date": 1794072815962,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 192.1308149000006,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 195.18658255000335,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 215.71269404999984,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c605e3901e0f30f356f8c28f0eeaf190800f8a29",
+          "message": "docs(changelog): collect entries (#2561)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T17:22:08+02:00",
+          "tree_id": "8f8a6ab97aa97aaa2230d9e6b7db4854bfaf277a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c605e3901e0f30f356f8c28f0eeaf190800f8a29"
+        },
+        "date": 1798040174889,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 203.9496201499991,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 208.16647624999896,
             "unit": "ms"
           }
         ]
