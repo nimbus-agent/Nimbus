@@ -1,7 +1,8 @@
 /**
  * What `nimbus access draft` would change, and the words it says it in: which entries of which policy, the
  * branch, the commit and the pull request. The repository may be public, so no account id, ARN, user or
- * role name is in any of them.
+ * role name is added to any of them. The policy's own name, already written out in that repository, is in
+ * them without the account id.
  */
 import type { AccessReviewConfig, TerraformMapping } from "../config/access-review-toml.ts";
 import type { WantedPolicy } from "./terraform/find.ts";
@@ -18,6 +19,8 @@ export interface DraftRequest {
 
 export interface DraftPlan {
   readonly name: string;
+  /** The name as GitHub sees it: without the account id, should it have one in it. */
+  readonly publicName: string;
   readonly documentHash: string;
   readonly wanted: WantedPolicy;
   readonly entries: readonly UnusedEntry[];
@@ -96,6 +99,7 @@ export function planDraft(
   }
   return {
     name: policy.name,
+    publicName: policy.name.replaceAll(state.run.account, "<account>"),
     documentHash: policy.documentHash,
     wanted: { name: policy.name, holder: holderOf(state, chosen) },
     entries,
@@ -121,8 +125,8 @@ export function draftBranch(name: string, hex: string): string {
 const count = (n: number): string =>
   n === 1 ? "1 unused permission" : `${String(n)} unused permissions`;
 
-export const draftTitle = ({ name, entries }: DraftPlan): string =>
-  `Remove ${count(entries.length)} from the IAM policy ${code(name)}`.slice(0, 250);
+export const draftTitle = ({ publicName, entries }: DraftPlan): string =>
+  `Remove ${count(entries.length)} from the IAM policy ${code(publicName)}`.slice(0, 250);
 
 function entryLine({ entry, statement, rule, lastUsedAt }: UnusedEntry, since: number): string {
   const what = rule === "service" ? `anything of ${code(entry.split(":")[0] ?? "")}` : "it";
@@ -135,7 +139,7 @@ function entryLine({ entry, statement, rule, lastUsedAt }: UnusedEntry, since: n
 
 export function draftBody(plan: DraftPlan): string {
   return [
-    `IAM's reports of last use show that nobody used these permissions of ${code(plan.name)} for ${String(plan.unusedDays)} days or more:`,
+    `IAM's reports of last use show that nobody used these permissions of ${code(plan.publicName)} for ${String(plan.unusedDays)} days or more:`,
     "",
     ...plan.entries.map((e) => entryLine(e, plan.unusedSince)),
     "",

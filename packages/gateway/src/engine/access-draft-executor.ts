@@ -10,12 +10,19 @@
  * Neither has a delegation (I20) or standing rules (I55).
  */
 import { loadAccessReviewConfig } from "../config/access-review-toml.ts";
+import {
+  commitHeadFrom,
+  GITHUB_COMMIT_BOUND,
+} from "../connectors/connector-writes/commit-bound.ts";
 import { githubHostFromVault } from "../connectors/github-host.ts";
+import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
+import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import type { NimbusVault } from "../vault/index.ts";
 import type { AccessReadFiles } from "./access-read.ts";
 import { bindConsentChannel, type ToolExecutor } from "./executor.ts";
 import { type ExecutorBuildParams, NEVER_ASKED_CONSENT, newExecutorOnChannel } from "./run-ask.ts";
+import type { ConnectorDispatcher } from "./types.ts";
 
 type Runs = Pick<ToolExecutor, "execute">;
 
@@ -24,6 +31,10 @@ export interface AccessDraftHandle {
   /** A new one for each call, on the asking connection. */
   readonly makeWriter: (o: {
     readonly clientId: string;
+    /** The commit the files were read at; the new branch must still be there when the commit is prepared. */
+    readonly commit: string;
+    /** Told when it is not. Nobody is asked and nothing is committed. */
+    readonly onMoved: () => void;
     /** Told when an approval was refused because it did not come from a person. */
     readonly onNonHuman: () => void;
   }) => Runs;
@@ -52,12 +63,39 @@ export function accessReadOptions(configDir: string): {
   };
 }
 
+/** The read a commit is prepared with. */
+const COMMIT_READ = mcpClientToolKey("github", GITHUB_COMMIT_BOUND.prepare.tool);
+
+/**
+ * The gateway binds a commit to the head its prepare read finds. The new text was made from `commit`, so a
+ * head that is another one fails that read, which refuses the write before anyone is asked.
+ */
+function onlyFrom(
+  dispatcher: ConnectorDispatcher,
+  commit: string,
+  onMoved: () => void,
+): ConnectorDispatcher {
+  return {
+    ...dispatcher,
+    dispatch: async (action) => {
+      const reply = await dispatcher.dispatch(action);
+      if (action.payload?.["mcpToolId"] !== COMMIT_READ) return reply;
+      const head = commitHeadFrom(reply);
+      if (head !== undefined && !constantTimeStringEqual(head, commit)) {
+        onMoved();
+        throw new Error("the branch is not at the commit that was read");
+      }
+      return reply;
+    },
+  };
+}
+
 export function buildAccessDraftHandle(p: AccessDraftHandleParams): AccessDraftHandle {
   return {
     reader: newExecutorOnChannel(p, NEVER_ASKED_CONSENT, undefined, {}, p.localIndex),
-    makeWriter: ({ clientId, onNonHuman }) =>
+    makeWriter: ({ clientId, commit, onMoved, onNonHuman }) =>
       newExecutorOnChannel(
-        p,
+        { ...p, dispatcher: onlyFrom(p.dispatcher, commit, onMoved) },
         bindConsentChannel(p.humanConsent(onNonHuman), clientId),
         undefined,
         {},

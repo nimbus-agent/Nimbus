@@ -21,7 +21,7 @@ import { tryDispatchAccessRpc } from "./access-rpcs.ts";
 const ON = "[access_review]\naws = true\n";
 let dir: string;
 let h: Harness;
-const slot = createAccessDraftSlot();
+let slot: ReturnType<typeof createAccessDraftSlot>;
 const handle: AccessDraftHandle = {
   reader: { execute: async () => ({ status: "ok", result: {} }) },
   makeWriter: () => {
@@ -31,6 +31,8 @@ const handle: AccessDraftHandle = {
 };
 
 beforeEach(async () => {
+  slot = createAccessDraftSlot();
+  slot.bind(handle);
   dir = mkdtempSync(join(tmpdir(), "nimbus-access-draft-"));
   h = harness(
     {
@@ -57,6 +59,7 @@ function call(params: unknown, toml = ON, kind: ClientKind = "cli", method = "ac
 
 describe("access.draft routing", () => {
   test("refuses until the executors are bound", async () => {
+    slot = createAccessDraftSlot();
     await expect(call({ policy: "p" })).rejects.toThrow("ERR_ACCESS_DRAFT_UNAVAILABLE");
     slot.bind(handle);
     expect(slot.current()).toBe(handle);
