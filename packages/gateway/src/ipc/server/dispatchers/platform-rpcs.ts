@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { createConnectorDispatcher, meshDispatcherClient } from "../../../connectors/registry.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
+import { USER_MCP_SERVICE_ID_PATTERN } from "../../../connectors/user-mcp-store.ts";
 import { userMcpWriteGrantsReader } from "../../../connectors/user-mcp-write-reader.ts";
 import { makeEgressSink, NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
 import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
@@ -113,6 +114,20 @@ function userMcpCallExecutor(
 }
 
 /** `connector.auth` needs a way to open the browser; every other method runs without one. */
+/**
+ * Whether a `connector.writesEnable` must be answered by a person: every approval for outside agents,
+ * and approving a user MCP server's tools for the model (I42), which can lift a suspension.
+ */
+export function enableNeedsPerson(params: Record<string, unknown> | undefined): boolean {
+  if (params?.["door"] === "agent") return true;
+  const service = params?.["service"];
+  return (
+    params?.["door"] === "model" &&
+    typeof service === "string" &&
+    USER_MCP_SERVICE_ID_PATTERN.test(service)
+  );
+}
+
 function requireOpenUrlFor(
   method: string,
   openUrl: CreateIpcServerOptions["openUrl"],
@@ -170,8 +185,8 @@ export async function tryDispatchConnectorRpc(
     // enable gets the human-only channel (`--yes`, a script, a delegate, a remote or an old client
     // answer becomes a decline); the model door's enable keeps the consent it always had.
     let agentAnswerNonHuman = false;
-    const agentEnable =
-      method === "connector.writesEnable" && asRecord(params)?.["door"] === "agent";
+    // So does approving a user MCP server's tools for the model again after they changed (I42).
+    const agentEnable = method === "connector.writesEnable" && enableNeedsPerson(asRecord(params));
     // Phase 28 AD5b (owner ruling OR-AD-33): so does registering a user MCP server WITH a write
     // directory. A registration with none keeps the consent it always had.
     const writePathsParam = asRecord(params)?.["writePaths"];

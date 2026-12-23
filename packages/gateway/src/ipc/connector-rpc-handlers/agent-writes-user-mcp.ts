@@ -18,6 +18,10 @@
 //   7. the owner's gate (`connector.writes.enable`, already in the frozen set), on the human-only
 //      channel the dispatcher builds for `door: "agent"`;
 //   8. ONE transaction: re-check the registration is the one that was shown, then upsert the approvals.
+// `door: "model"` (I42) runs the same steps to approve again, for the owner's own model, the tools of a
+// `--model` server that changed or are new: step 3 also needs that grant, step 4 `user_mcp_model_access`
+// alone, and the hash is `modelDefinitionSha256`. On a server with no pin yet, step 8 also pins the tools
+// the owner did not name, exactly as the next listing for the model would have done.
 // It never writes the shared wave row (`raiseWriteEnablementWave`): an `mcp_*` id has no write rows.
 //
 // This module never names the approval table (static D49(b)): it goes through the store.
@@ -28,7 +32,14 @@ import {
   type DoorApprovalEntry,
   listDoorApprovals,
   upsertDoorApprovals,
+  type WriteDoor,
 } from "../../connectors/connector-writes/door-approval-store.ts";
+import {
+  classifyModelTools,
+  listModelPins,
+  modelDefinitionSha256,
+  pinOf,
+} from "../../connectors/connector-writes/model-tool-pins.ts";
 import { mcpClientToolKey } from "../../connectors/lazy-mesh/tool-map.ts";
 import { isUserMcpModelAccessEnabled } from "../../connectors/user-mcp-model-capability.ts";
 import {
@@ -89,7 +100,7 @@ export interface UserMcpToolLine {
 
 export interface UserMcpAgentEnableReply {
   service: string;
-  door: "agent";
+  door: WriteDoor;
   /** True when no `--approve` was given: the tools were listed and nothing was asked or written. */
   listOnly: boolean;
   approved: number;
@@ -98,6 +109,10 @@ export interface UserMcpAgentEnableReply {
   tools?: Array<{ toolId: string; sha12: string; state: UserMcpToolState }>;
   /** Tools the server lists that cannot be approved (a name outside the allowed alphabet). */
   notApprovable?: string[];
+  /** Model door only: how many tools the owner did not name were pinned too (the server had no pin). */
+  alsoPinned?: number;
+  /** Model door, list mode: the server has no pin yet, so its first use approves what it lists then. */
+  firstUse?: true;
   /** List mode only: how many listed tools were left out past {@link USER_MCP_LIST_TOOLS_MAX}. */
   omitted?: number;
 }
@@ -127,24 +142,41 @@ function parseApproveNames(raw: unknown): readonly string[] | undefined {
   return [...seen];
 }
 
-/** Step 4: `mcp_action` AND `user_mcp_model_access` are on in the LIVE policy (fail closed). */
-function requireUserMcpAgentPolicy(deps: AgentWritesDeps): void {
+/**
+ * Step 4, from the LIVE policy (fail closed): `user_mcp_model_access` for either door, and
+ * `mcp_action` too for outside agents.
+ */
+function requireUserMcpDoorPolicy(deps: AgentWritesDeps, door: WriteDoor): void {
   let enforced: ReturnType<AgentWritesDeps["getEnforcedPolicy"]>;
   try {
     enforced = deps.getEnforcedPolicy();
   } catch {
     enforced = undefined;
   }
-  if (
-    enforced === undefined ||
-    enforced.capabilitiesDisabled.has(MCP_ACTION_CAPABILITY) ||
-    !isUserMcpModelAccessEnabled(enforced)
-  ) {
+  const agentRefused =
+    door === "agent" && enforced?.capabilitiesDisabled.has(MCP_ACTION_CAPABILITY) === true;
+  if (enforced === undefined || agentRefused || !isUserMcpModelAccessEnabled(enforced)) {
     refuseAgentWrites(
       "ERR_CONNECTOR_WRITES_POLICY",
-      "org policy does not allow outside agents to use user MCP tools (needs mcp_action and user_mcp_model_access)",
+      door === "agent"
+        ? "org policy does not allow outside agents to use user MCP tools (needs mcp_action and user_mcp_model_access)"
+        : "org policy does not allow the model to use user MCP tools (needs user_mcp_model_access)",
     );
   }
+}
+
+/** Step 3 for the model door: only a server registered with `--model` offers the model anything. */
+function requireModelGrant(door: WriteDoor, registration: { model_access: number }): void {
+  if (door === "model" && registration.model_access !== 1) {
+    refuseAgentWrites(
+      "ERR_CONNECTOR_WRITES_MODEL_NOT_GRANTED",
+      "that server is not registered with --model, so the model is offered none of its tools",
+    );
+  }
+}
+
+function hashFor(door: WriteDoor, tool: string, entry: unknown): string | undefined {
+  return door === "agent" ? definitionSha256(tool, entry) : modelDefinitionSha256(tool, entry);
 }
 
 function listedDescription(entry: unknown): string {
@@ -172,6 +204,7 @@ function listedToolNames(serviceId: string, listed: Readonly<Record<string, unkn
 export async function handleUserMcpAgentWritesEnable(
   rec: Record<string, unknown> | undefined,
   deps: UserMcpAgentWritesDeps,
+  door: WriteDoor,
 ): Promise<UserMcpAgentEnableReply> {
   // 1. The caller: a connection that declared `cli` or `ui`, and a gate to ask.
   const executor = requireAgentEnableCaller(deps);
@@ -188,8 +221,9 @@ export async function handleUserMcpAgentWritesEnable(
       "ERR_CONNECTOR_WRITES_UNKNOWN_SERVICE: that user MCP server is not registered",
     );
   }
+  requireModelGrant(door, registration);
   // 4. Policy, from the live resolved policy.
-  requireUserMcpAgentPolicy(deps);
+  requireUserMcpDoorPolicy(deps, door);
   // 5. The listing: the only I/O before the prompt. A failure is "cannot be listed", never a guess.
   const listed = await Promise.resolve()
     .then(() => deps.listUserMcpDefinitions?.(service))
@@ -200,26 +234,41 @@ export async function handleUserMcpAgentWritesEnable(
       "that server could not be started or lists no tools",
     );
   }
-  const existing = new Map(listDoorApprovals(deps.db, "agent", service).map((a) => [a.toolId, a]));
-  if (names === undefined) return listOnlyReplyOf(service, listed, existing);
+  const existing = new Map(listDoorApprovals(deps.db, door, service).map((a) => [a.toolId, a]));
+  if (names === undefined) return listOnlyReplyOf(door, service, listed, existing);
   // 6. Each named tool is in the listing and hashes.
-  const lines = namedToolLines(service, listed, existing, names);
+  const lines = namedToolLines(door, service, listed, existing, names);
+  // A `--model` server with no pin yet: naming some tools must not withhold the others.
+  const others = door === "model" ? unpinnedOthers(deps, service, listed, names) : [];
   // 7. The owner's gate: the exact tools, hashes and reach they are about to approve.
-  const payload = enablePayloadOf(deps, service, registration, lines);
+  const payload = enablePayloadOf(deps, door, service, registration, lines, others.length);
   await requireOwnerApproval(executor, payload, deps);
   // 8. ONE transaction, only for the registration that was shown and only while policy allows.
   const entries: DoorApprovalEntry[] = lines.map((l) => ({
     toolId: l.toolId,
-    definitionSha256: fullHash(listed, service, l.toolId),
+    definitionSha256: fullHash(door, listed, service, l.toolId),
   }));
-  commitApprovals(deps, service, registration.created_at, entries);
+  commitApprovals(deps, door, service, registration.created_at, entries, others);
   return {
     service,
-    door: "agent",
+    door,
     listOnly: false,
     approved: entries.length,
     writes: lines.map((l) => ({ toolId: l.toolId, sha12: l.sha12 })),
+    ...(others.length === 0 ? {} : { alsoPinned: others.length }),
   };
+}
+
+/** Every tool the owner did not name, when the server has no pin yet; else none. */
+function unpinnedOthers(
+  deps: UserMcpAgentWritesDeps,
+  service: string,
+  listed: ListedDefinitions,
+  names: readonly string[],
+): DoorApprovalEntry[] {
+  return classifyModelTools(listModelPins(deps.db, service), service, listed)
+    .filter((v) => v.state === "unpinned" && !names.includes(v.tool))
+    .map(pinOf);
 }
 
 /** Step 2, the service: a user MCP server id and nothing else. */
@@ -249,13 +298,14 @@ type ListedDefinitions = Readonly<Record<string, unknown>>;
 
 /** One tool of the listing as the owner is shown it, or `undefined` when it cannot be hashed. */
 function toolLineOf(
+  door: WriteDoor,
   service: string,
   listed: ListedDefinitions,
   existing: ReadonlyMap<string, DoorApproval>,
   tool: string,
 ): UserMcpToolLine | undefined {
   const entry = listed[mcpClientToolKey(service, tool)];
-  const sha = definitionSha256(tool, entry);
+  const sha = hashFor(door, tool, entry);
   if (sha === undefined) return undefined;
   return {
     toolId: tool,
@@ -267,6 +317,7 @@ function toolLineOf(
 
 /** Without --approve: say what the server lists, with the hash prefixes, and ask nothing (OR-AD-23). */
 function listOnlyReplyOf(
+  door: WriteDoor,
   service: string,
   listed: ListedDefinitions,
   existing: ReadonlyMap<string, DoorApproval>,
@@ -277,25 +328,27 @@ function listOnlyReplyOf(
   const omitted = Math.max(0, allNames.length - USER_MCP_LIST_TOOLS_MAX);
   for (const tool of allNames.slice(0, USER_MCP_LIST_TOOLS_MAX)) {
     const l = userMcpToolSegmentOk(`x.${tool}`)
-      ? toolLineOf(service, listed, existing, tool)
+      ? toolLineOf(door, service, listed, existing, tool)
       : undefined;
     if (l === undefined) notApprovable.push(tool);
     else tools.push({ toolId: l.toolId, sha12: l.sha12, state: l.state });
   }
   return {
     service,
-    door: "agent",
+    door,
     listOnly: true,
     approved: 0,
     writes: [],
     tools,
     ...(notApprovable.length === 0 ? {} : { notApprovable }),
     ...(omitted === 0 ? {} : { omitted }),
+    ...(door === "model" && existing.size === 0 ? { firstUse: true as const } : {}),
   };
 }
 
 /** Step 6: each named tool is in the listing and hashes. */
 function namedToolLines(
+  door: WriteDoor,
   service: string,
   listed: ListedDefinitions,
   existing: ReadonlyMap<string, DoorApproval>,
@@ -304,7 +357,7 @@ function namedToolLines(
   const lines: UserMcpToolLine[] = [];
   for (const tool of names) {
     const l = Object.hasOwn(listed, mcpClientToolKey(service, tool))
-      ? toolLineOf(service, listed, existing, tool)
+      ? toolLineOf(door, service, listed, existing, tool)
       : undefined;
     if (l === undefined) {
       refuseAgentWrites(
@@ -320,13 +373,15 @@ function namedToolLines(
 /** Step 7's payload: the exact tools, hashes and reach the owner is about to approve. */
 function enablePayloadOf(
   deps: UserMcpAgentWritesDeps,
+  door: WriteDoor,
   service: string,
   registration: NonNullable<ReturnType<typeof getUserMcpConnector>>,
   lines: readonly UserMcpToolLine[],
+  alsoPins: number,
 ): Record<string, unknown> {
   const writePaths = jsonStrings(registration.write_paths_json);
   return {
-    door: "agent",
+    door,
     userMcp: true,
     service,
     registeredAt: registration.created_at,
@@ -335,6 +390,7 @@ function enablePayloadOf(
     ...networkNoteOf(deps, jsonStrings(registration.net_hosts_json)),
     modelAccess: registration.model_access === 1,
     tools: lines,
+    ...(alsoPins === 0 ? {} : { alsoPins }),
     // I15 (AD5b): only for a server that holds a write directory, so every other enable payload
     // (and its prompt, audit row and ledger row) is what it was.
     ...(writePaths.length === 0 ? {} : { writePaths, writePlatform: process.platform }),
@@ -348,14 +404,16 @@ function enablePayloadOf(
  */
 function commitApprovals(
   deps: UserMcpAgentWritesDeps,
+  door: WriteDoor,
   service: string,
   shownRegisteredAt: number,
   entries: readonly DoorApprovalEntry[],
+  others: readonly DoorApprovalEntry[],
 ): void {
   const now = deps.now();
   deps.db.transaction(() => {
     // Policy may have changed during the listing or the owner's prompt: read it again, now.
-    requireUserMcpAgentPolicy(deps);
+    requireUserMcpDoorPolicy(deps, door);
     const current = getUserMcpConnector(deps.db, service);
     if (current?.created_at !== shownRegisteredAt) {
       refuseAgentWrites(
@@ -363,17 +421,20 @@ function commitApprovals(
         "the server was removed or registered again while you were deciding; nothing was enabled",
       );
     }
-    upsertDoorApprovals(deps.db, "agent", service, entries, now);
+    // A turn may have pinned the server while the prompt was open: those pins stand.
+    const alsoPin = listDoorApprovals(deps.db, door, service).length === 0 ? others : [];
+    upsertDoorApprovals(deps.db, door, service, [...entries, ...alsoPin], now);
   })();
 }
 
 /** The full hash of a tool already shown to the owner (it hashed at step 6, so it hashes now). */
 function fullHash(
+  door: WriteDoor,
   listed: Readonly<Record<string, unknown>>,
   service: string,
   tool: string,
 ): string {
-  const sha = definitionSha256(tool, listed[mcpClientToolKey(service, tool)]);
+  const sha = hashFor(door, tool, listed[mcpClientToolKey(service, tool)]);
   if (sha === undefined) {
     refuseAgentWrites("ERR_CONNECTOR_WRITES_AGENT_NO_MATCH", `${tool} can no longer be hashed`);
   }

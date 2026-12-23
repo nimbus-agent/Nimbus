@@ -1,4 +1,4 @@
-/** `writes enable mcp_<id> --door agent`: approving a user MCP server's tools by exact name. */
+/** `writes enable mcp_<id> --door agent|model`: approving a user MCP server's tools by exact name. */
 
 import { stripControl } from "../captures-format.ts";
 import { type ConnectorWritesDeps, isRecord } from "./deps.ts";
@@ -15,6 +15,13 @@ interface UserMcpListedTool {
   state?: unknown;
 }
 
+type Door = "agent" | "model";
+
+const DOOR_TEXT: Readonly<Record<Door, string>> = {
+  agent: "outside agents",
+  model: "your own model",
+};
+
 const USER_MCP_STATE_TEXT: Readonly<Record<string, string>> = {
   will_be_approved: "not approved yet",
   already_approved: "already approved",
@@ -26,6 +33,7 @@ function logUserMcpTools(
   d: ConnectorWritesDeps,
   service: string,
   r: Record<string, unknown>,
+  door: Door,
 ): void {
   const tools = (Array.isArray(r["tools"]) ? r["tools"] : []) as UserMcpListedTool[];
   const notApprovable = Array.isArray(r["notApprovable"]) ? r["notApprovable"] : [];
@@ -52,45 +60,55 @@ function logUserMcpTools(
       `${String(omitted)} more ${omitted === 1 ? "tool is" : "tools are"} listed but not shown. A tool can still be approved by its exact name with --approve <tool>.`,
     );
   }
+  if (r["firstUse"] === true) {
+    d.log("Your model has not used this server yet. Its first use approves the tools listed then.");
+    return;
+  }
   const todo = tools.filter((t) => t.state !== "already_approved");
   if (todo.length > 0) {
-    d.log("To approve tools for outside agents, name each one:");
+    d.log(`To approve tools for ${DOOR_TEXT[door]}, name each one:`);
     const approveFlags = todo.map((t) => `--approve ${clean(t.toolId)}`).join(" ");
-    d.log(`  nimbus connector writes enable ${service} --door agent ${approveFlags}`);
+    d.log(`  nimbus connector writes enable ${service} --door ${door} ${approveFlags}`);
   } else if (tools.length > 0) {
-    d.log("Every listed tool is approved for outside agents already.");
+    d.log(`Every listed tool is approved for ${DOOR_TEXT[door]} already.`);
   }
 }
 
 /**
- * `enable mcp_<id> --door agent [--approve <tool> ...]`: the person-only approval, by exact tool name,
+ * `enable mcp_<id> --door agent|model [--approve <tool> ...]`: the person-only approval, by exact tool name,
  * of a user MCP server's tools. With no `--approve` the gateway lists the tools and asks nothing.
  */
 export async function runUserMcpEnable(
   d: ConnectorWritesDeps,
   service: string,
   approve: string[],
+  door: Door,
 ): Promise<void> {
   try {
     const res = await d.call(
       "connector.writesEnable",
-      { service, door: "agent", ...(approve.length === 0 ? {} : { approve }) },
+      { service, door, ...(approve.length === 0 ? {} : { approve }) },
       { agentDoor: true },
     );
     const r = isRecord(res) ? res : {};
     if (r["listOnly"] === true) {
-      logUserMcpTools(d, service, r);
+      logUserMcpTools(d, service, r, door);
       return;
     }
     const writes = (Array.isArray(r["writes"]) ? r["writes"] : []) as UserMcpListedTool[];
     d.log(
-      `Approved: ${String(r["approved"])} ${r["approved"] === 1 ? "tool" : "tools"} approved for outside agents on ${service}.`,
+      `Approved: ${String(r["approved"])} ${r["approved"] === 1 ? "tool" : "tools"} approved for ${DOOR_TEXT[door]} on ${service}.`,
     );
     for (const w of writes) d.log(`  ${clean(w.toolId)}  ${clean(w.sha12)}`);
+    if (typeof r["alsoPinned"] === "number") {
+      d.log(
+        `The server's ${String(r["alsoPinned"])} other tools were approved as they are listed now.`,
+      );
+    }
     d.log(
-      "Each call an agent proposes still asks you and shows its exact input. A tool whose listed definition changes is suspended until you approve it again by name. The hash covers what the server lists, not what its code does.",
+      `Each call ${door === "agent" ? "an agent proposes" : "the model makes"} still asks you and shows its exact input. A tool whose listed definition changes is suspended until you approve it again by name. The hash covers what the server lists, not what its code does.`,
     );
   } catch (e) {
-    reportError(d, e, true, true);
+    reportError(d, e, true, door === "agent" ? "agent" : "model");
   }
 }

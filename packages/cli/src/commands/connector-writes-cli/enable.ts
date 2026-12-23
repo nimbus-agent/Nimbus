@@ -14,9 +14,9 @@ export async function runEnable(d: ConnectorWritesDeps, tail: string[]): Promise
     if (parsed.note !== undefined) d.error(parsed.note);
     return;
   }
-  const { service, wave, iac, grants, agent, approve } = parsed.value;
-  if (agent && USER_MCP_ID.test(service)) {
-    await runUserMcpEnable(d, service, approve);
+  const { service, wave, iac, grants, agent, model, approve } = parsed.value;
+  if ((agent || model) && USER_MCP_ID.test(service)) {
+    await runUserMcpEnable(d, service, approve, agent ? "agent" : "model");
     return;
   }
   if (agent) {

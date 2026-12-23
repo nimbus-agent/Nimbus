@@ -218,12 +218,24 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
     // `listModelAccessibleUserMcpIds` would ignore a `user_mcp_model_access = false` org policy.
     const main = stripComments(await read("packages/gateway/src/gateway-main.ts"));
     expect(main).toMatch(
-      /listModelAccessibleIds:\s*\(\)\s*=>\s*listPolicyGatedModelAccessibleOwnerCodeServerIds\(\s*platform\.localIndex\.getDatabase\(\),\s*platform\.enforcedPolicy\?\.\(\),?\s*\)/,
+      /userMcp:\s*createOwnerCodeToolSource\(\{\s*db:\s*platform\.localIndex\.getDatabase\(\),\s*enforcedPolicy:\s*\(\)\s*=>\s*platform\.enforcedPolicy\?\.\(\),/,
     );
     // Both owner-code sources list through the mesh's one router (ext_ -> extension slot).
     expect(main).toMatch(
-      /listTools:\s*\(serviceId\)\s*=>\s*platform\.connectorMesh\.listOwnerCodeServerTools\(serviceId\)/,
+      /listOwnerCodeServerTools:\s*\(id\)\s*=>\s*platform\.connectorMesh\.listOwnerCodeServerTools\(id\)/,
     );
+    const source = stripComments(
+      await read("packages/gateway/src/connectors/user-mcp-model-source.ts"),
+    );
+    expect(source).toMatch(
+      /listModelAccessibleIds:\s*\(\)\s*=>\s*listPolicyGatedModelAccessibleOwnerCodeServerIds\(deps\.db,\s*deps\.enforcedPolicy\(\)\)/,
+    );
+    // A user MCP server's listing reaches the agent only through the pin check, and the
+    // registration is read before the listing.
+    expect(source).toMatch(
+      /getUserMcpConnector\([\s\S]*await deps\.listOwnerCodeServerTools\(serviceId\)[\s\S]*return offerPinnedTools\(/,
+    );
+    expect(source).not.toMatch(/listUserMcpConnectors|\blistModelAccessibleUserMcpIds\b/);
     const whole = stripComments(await readSplitModule("packages/gateway/src/gateway-main.ts"));
     expect(whole).not.toMatch(/listUserMcpConnectors/);
     expect(whole).not.toMatch(/\blistModelAccessibleUserMcpIds\b/);

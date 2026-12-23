@@ -176,7 +176,7 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
         "requireAgentEnableCaller(deps)",
         "refuseScopeParams(rec)",
         "getUserMcpConnector(deps.db, service)",
-        "requireUserMcpAgentPolicy(deps)",
+        "requireUserMcpDoorPolicy(deps, door)",
         "deps.listUserMcpDefinitions?.(service)",
         "requireOwnerApproval(executor, payload, deps)",
         "upsertDoorApprovals(deps.db",

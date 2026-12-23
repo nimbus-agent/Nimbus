@@ -51,6 +51,6 @@ export async function runDisable(d: ConnectorWritesDeps, tail: string[]): Promis
         : `Model writes were not enabled for ${service}.`,
     );
   } catch (e) {
-    reportError(d, e, agent, agent && USER_MCP_ID.test(service));
+    reportError(d, e, agent, agent && USER_MCP_ID.test(service) ? "agent" : undefined);
   }
 }

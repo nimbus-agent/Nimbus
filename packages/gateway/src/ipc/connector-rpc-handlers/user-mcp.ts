@@ -9,7 +9,12 @@
  * owner (I42). An unknown tool is refused HERE, before the executor is reached, so a typo never
  * raises a consent prompt for a tool that does not exist.
  */
+import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import {
+  classifyModelTools,
+  listModelPins,
+} from "../../connectors/connector-writes/model-tool-pins.ts";
 import {
   isReservedExtensionToolName,
   RESERVED_EXTENSION_TOOL_PREFIX,
@@ -17,6 +22,10 @@ import {
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
 import type { LazyMeshToolMap } from "../../connectors/lazy-mesh/tool-map.ts";
 import { normalizeOwnerCodeServerServiceId } from "../../connectors/owner-code-server.ts";
+import {
+  getUserMcpConnector,
+  USER_MCP_SERVICE_ID_PATTERN,
+} from "../../connectors/user-mcp-store.ts";
 import type { ToolExecutor } from "../../engine/executor.ts";
 import type { ActionResult } from "../../engine/types.ts";
 import { ExtensionRunGrantError } from "../../extensions/run-grant-error.ts";
@@ -26,6 +35,23 @@ export interface UserMcpToolListing {
   name: string;
   description: string;
   inputSchema: unknown;
+  /** Present when the model is not offered the tool: `new` since the server was pinned, or `changed`. */
+  withheldFromModel?: "new" | "changed";
+}
+
+/** The tools of a `--model` user MCP server the model is not offered now (I42). Reads only. */
+function withheldTools(
+  db: Database | undefined,
+  serviceId: string,
+  tools: LazyMeshToolMap,
+): Map<string, "new" | "changed"> {
+  const out = new Map<string, "new" | "changed">();
+  if (db === undefined || !USER_MCP_SERVICE_ID_PATTERN.test(serviceId)) return out;
+  if (getUserMcpConnector(db, serviceId)?.model_access !== 1) return out;
+  for (const v of classifyModelTools(listModelPins(db, serviceId), serviceId, tools)) {
+    if (v.state === "new" || v.state === "changed") out.set(v.tool, v.state);
+  }
+  return out;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -91,20 +117,25 @@ async function listRegisteredTools(
 export async function handleConnectorUserMcpTools(
   mesh: LazyConnectorMesh | undefined,
   rec: Record<string, unknown> | undefined,
+  db?: Database,
 ): Promise<{ serviceId: string; tools: UserMcpToolListing[] }> {
   const { serviceId, tools } = await listRegisteredTools(
     requireMesh(mesh, "connector.userMcpTools"),
     rec,
   );
   const prefix = `${serviceId}_`;
+  const withheld = withheldTools(db, serviceId, tools);
   const listing: UserMcpToolListing[] = Object.entries(tools)
     .filter(([key]) => key.startsWith(prefix))
     .map(([key, tool]) => {
       const t: Record<string, unknown> = tool;
+      const name = key.slice(prefix.length);
+      const withheldFromModel = withheld.get(name);
       return {
-        name: key.slice(prefix.length),
+        name,
         description: typeof t["description"] === "string" ? t["description"] : "",
         inputSchema: renderInputSchema(t["inputSchema"]),
+        ...(withheldFromModel === undefined ? {} : { withheldFromModel }),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

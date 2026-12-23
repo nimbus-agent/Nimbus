@@ -88,7 +88,7 @@ export function recordDoorSuspension(
     if (
       !markDoorToolSuspended(
         deps.db,
-        "agent",
+        a.door,
         a.service,
         a.toolId,
         a.definitionSha256,
@@ -99,7 +99,7 @@ export function recordDoorSuspension(
       return false;
     }
     appendAuditEntry(deps.db, {
-      actionType: "connector.writes.agent.suspend",
+      actionType: `connector.writes.${a.door}.suspend`,
       hitlStatus: "not_required",
       actionJson: JSON.stringify({
         service: a.service,
@@ -114,7 +114,7 @@ export function recordDoorSuspension(
   if (marked) return entry;
   // Not marked by this call: another observer suspended the same approval (report it from the stored
   // columns), or the owner re-approved or removed it since the snapshot (nothing to report).
-  const current = getDoorApproval(deps.db, "agent", a.service, a.toolId);
+  const current = getDoorApproval(deps.db, a.door, a.service, a.toolId);
   return typeof current?.suspendedAt === "number" &&
     constantTimeStringEqual(current.definitionSha256, a.definitionSha256)
     ? suspensionFromRow(current)

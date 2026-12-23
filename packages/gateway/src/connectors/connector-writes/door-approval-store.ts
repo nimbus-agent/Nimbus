@@ -11,8 +11,12 @@ import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../../db/write.ts";
 
-/** The doors an approval list can belong to. The column has no value CHECK; the type is the guard. */
-export type WriteDoor = "agent";
+/**
+ * The doors an approval list can belong to. The column has no value CHECK; the type is the guard.
+ * `agent`: tools an outside agent may propose. `model`: the pinned definitions of a `--model` user MCP
+ * server's tools (`model-tool-pins.ts`). Every read names one door, so neither stands for the other.
+ */
+export type WriteDoor = "agent" | "model";
 
 export interface DoorApprovalEntry {
   readonly toolId: string;

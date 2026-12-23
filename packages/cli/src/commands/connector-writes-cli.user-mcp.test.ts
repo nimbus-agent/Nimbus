@@ -173,7 +173,7 @@ describe("connector writes enable mcp_<id> --door agent", () => {
     ["enable", "mcp_notes", "--door", "agent", "--grant", "ns@ctx"],
     ["enable", "mcp_notes", "--door", "agent", "--cloud", "aws"],
     ["enable", "mcp_notes"],
-    ["enable", "mcp_notes", "--door", "model"],
+    ["enable", "mcp_notes", "--door", "model", "--wave", "3"],
     ["enable", "mcp_notes", "--door", "agent", "--approve"],
   ];
   for (const args of usageErrors) {
@@ -185,6 +185,44 @@ describe("connector writes enable mcp_<id> --door agent", () => {
       expect(process.exitCode).toBe(2);
     });
   }
+
+  it("--door model approves for the owner's own model, as a person", async () => {
+    const h = harness({
+      service: "mcp_notes",
+      door: "model",
+      listOnly: false,
+      approved: 1,
+      alsoPinned: 2,
+      writes: [{ toolId: "append", sha12: "3fa9c1d2e4b7" }],
+    });
+    await runConnectorWrites(
+      ["enable", "mcp_notes", "--door", "model", "--approve", "append"],
+      h.deps,
+    );
+    expect(h.calls[0]?.params).toEqual({
+      service: "mcp_notes",
+      door: "model",
+      approve: ["append"],
+    });
+    const out = h.logs.join("\n");
+    expect(out).toContain("Approved: 1 tool approved for your own model on mcp_notes.");
+    expect(out).toContain("2 other tools were approved");
+    expect(out).not.toContain("agent");
+  });
+
+  it("--door model lists the withheld tools and the command that approves them", async () => {
+    const tools = [
+      { toolId: "append", sha12: "3fa9c1d2e4b7", state: "reapproved_changed" },
+      { toolId: "read", sha12: "0123456789ab", state: "already_approved" },
+    ];
+    const h = harness({ listOnly: true, tools });
+    await runConnectorWrites(["enable", "mcp_notes", "--door", "model"], h.deps);
+    expect(h.logs.join("\n")).toContain("enable mcp_notes --door model --approve append");
+    const first = harness({ listOnly: true, tools, firstUse: true });
+    await runConnectorWrites(["enable", "mcp_notes", "--door", "model"], first.deps);
+    expect(first.logs.join("\n")).toContain("has not used this server yet");
+    expect(first.logs.join("\n")).not.toContain("--approve");
+  });
 
   it("a wave on a user MCP server says that such a server has no waves", async () => {
     const h = harness({});

@@ -81,14 +81,21 @@ export async function runConnectorTools(tail: string[], deps?: UserMcpDeps): Pro
   }
   try {
     const res = (await d.call("connector.userMcpTools", { serviceId })) as {
-      tools: Array<{ name: string; description: string }>;
+      tools: Array<{ name: string; description: string; withheldFromModel?: string }>;
     };
     if (json) {
       d.log(JSON.stringify(res, null, 2));
       return;
     }
     for (const t of res.tools) {
-      d.log(`${t.name} — ${t.description}`);
+      const withheld =
+        t.withheldFromModel === undefined
+          ? ""
+          : ` [${t.withheldFromModel}: withheld from your model]`;
+      d.log(`${t.name}${withheld} — ${t.description}`);
+    }
+    if (res.tools.some((t) => t.withheldFromModel !== undefined)) {
+      d.log(`To see and approve them: nimbus connector writes enable ${serviceId} --door model`);
     }
   } catch (e) {
     reportError(d, e);
