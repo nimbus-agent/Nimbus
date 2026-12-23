@@ -4,10 +4,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
-import { _addTestKdfProfile } from "../db/data-vault-crypto.ts";
 import { unpackBundle } from "../db/tar-bundle.ts";
 import { CURRENT_SCHEMA_VERSION, type LocalIndex } from "../index/local-index.ts";
 import { applyPendingIndexRestore } from "../platform/assemble/index-restore.ts";
+import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
 import { runDataExport } from "./data-export.ts";
 import { runDataImport } from "./data-import.ts";
 import { PENDING_RESTORE_NAME } from "./data-import-index.ts";

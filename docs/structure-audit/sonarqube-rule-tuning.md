@@ -384,12 +384,11 @@ concurrency cap of its own. Then delete the marker and its row together.
 | `gateway/src/toolgen/toolgen-credentials.ts` `deleteCredentialsForTool` | `typescript:S9382` | Vault deletes stay serial - the macOS backend's key index is a read-modify-write JSON file, so concurrent deletes would lose index updates |
 | `gateway/src/toolgen/toolgen-saved-spawn.ts` `loadSavedToolsIntoRegistry` | `typescript:S9382` | verify-then-register one row at a time - the saved-tool count is unbounded, and a throwing verify must stop the load at that row with earlier rows already registered |
 
-#### Perf tooling (11)
+#### Perf tooling (10; `resolveBaseline` was fixed on 2026-12-23, each run now has its own folder)
 
 | Site | Rule | Why it stays sequential |
 |---|---|---|
 | `gateway/src/perf/bench-ci-gh.ts` `GhCli.#run` | `typescript:S9382` | retry loop - the next attempt runs only after this one failed and its backoff elapsed |
-| `gateway/src/perf/bench-ci.ts` `resolveBaseline` | `typescript:S9382` | `_perf.yml`'s scheduled runs can share a headSha, and every download writes `prevDir/<headSha>` - concurrent downloads would race on one directory |
 | `gateway/src/perf/bench-harness.ts` `runBench` | `typescript:S9382` | benchmark runs must not overlap - concurrent runs contend for CPU and IO and skew every sample |
 | `gateway/src/perf/rss-sampler.ts` `sampleRss` | `typescript:S9382` | time-series sampler - each RSS reading belongs to its own interval tick, taken after the previous one |
 | `gateway/src/perf/rss-sampler.ts` `sampleRss` | `typescript:S9382` | the wait until the next interval tick is what spaces the samples |

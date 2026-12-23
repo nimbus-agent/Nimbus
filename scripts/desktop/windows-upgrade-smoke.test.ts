@@ -193,7 +193,7 @@ describe("desktop-windows-upgrade-smoke.yml", () => {
   });
 
   test("one windows-2025 job with a timeout and read-only contents", () => {
-    expect(Object.keys(smoke.doc.jobs)).toEqual(["upgrade-smoke"]);
+    expect(Object.keys(smoke.doc.jobs)).toEqual(["release-only", "upgrade-smoke"]);
     expect(job?.["runs-on"]).toBe("windows-2025");
     expect(jobsWithoutTimeout(smoke.text)).toEqual([]);
     expect(smoke.doc.permissions).toEqual({});
