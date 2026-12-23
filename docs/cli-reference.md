@@ -5275,7 +5275,7 @@ endpoint = "https://telemetry.nimbus-agent.dev/v1/collect"
 
 [updater]
 # enabled = true
-# url = "https://github.com/nimbus-agent/Nimbus/releases/latest/download/latest.json"
+# url = "https://..."          # default: the update manifest of the latest GitHub release
 # check_on_startup = true       # one request to GitHub releases on each gateway start
 
 [lan]
