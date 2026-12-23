@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { readAccessState } from "./read.ts";
-import { accessStore } from "./store.ts";
+import { accessStore, eraseAccessReviewForService } from "./store.ts";
 import {
   type Account,
   allow,
@@ -66,6 +66,36 @@ test("one notification for all of them, with a number and a command and no name"
     'Nimbus: 2 AWS policies have permissions nobody used. Run "nimbus access unused" to see them.',
   ]);
   expect(accessNoticeBody(1)).toStartWith("1 AWS policy has permissions");
+});
+
+test("one shown while the gateway stops is remembered; after a removal nothing is written", async () => {
+  const { x } = start();
+  await x.syncFor(31);
+  const stop = new AbortController();
+  const store = accessStore(x.db, stop.signal);
+  let removed = false;
+  let shown = 0;
+  const watch = createAccessWatch({
+    state: () => readAccessState(x.db),
+    rules: () => x.config,
+    notify: async () => {
+      stop.abort();
+      if (removed) eraseAccessReviewForService(x.db, "aws");
+      shown += 1;
+      return true;
+    },
+  });
+  await watch(store, x.now);
+  expect(readAccessState(x.db)?.run.noticeAt).toBe(x.now);
+  x.now += DAY_MS;
+  await watch(store, x.now);
+  expect(shown).toBe(1);
+
+  x.db.run("UPDATE access_policy SET noticed_at = NULL");
+  removed = true;
+  await expect(watch(store, x.now)).rejects.toThrow();
+  expect(shown).toBe(2);
+  expect(readAccessState(x.db)).toBeUndefined();
 });
 
 test("at most one a day: what came in between is in the next one", async () => {

@@ -21,17 +21,20 @@ export const ACCESS_USAGE = [
   "             (turn each on under [access_review] in nimbus.toml)",
   "  <name>     one AWS policy, user, role or group (or its ARN), one Okta application or person",
   "  --json     print structured findings instead of the brief",
+  "  --         everything after it is a name, for one that starts with -",
   ACCESS_DRAFT_USAGE,
 ].join("\n");
 
 export type AccessArgs = { readonly target: string | undefined; readonly json: boolean };
 
 /** Strict: another subcommand, an unknown flag or a second target is refused with the usage text. */
-export function parseAccessArgs(args: readonly string[]): AccessArgs {
+export function parseAccessArgs(all: readonly string[]): AccessArgs {
+  const end = all.includes("--") ? all.indexOf("--") : all.length;
+  const args = all.slice(0, end);
   if (args.includes("--help") || args.includes("-h")) throw new Error(ACCESS_USAGE);
   const flag = args.find((a) => a.startsWith("-") && a !== "--json");
   if (flag !== undefined) throw new Error(`Unknown flag: ${flag}\n${ACCESS_USAGE}`);
-  const [sub, target, extra] = args.filter((a) => a !== "--json");
+  const [sub, target, extra] = args.filter((a) => a !== "--json").concat(all.slice(end + 1));
   if (sub !== "unused" || target?.trim() === "") throw new Error(ACCESS_USAGE);
   if (extra !== undefined) throw new Error(`Unexpected argument: ${extra}\n${ACCESS_USAGE}`);
   return { target, json: args.includes("--json") };

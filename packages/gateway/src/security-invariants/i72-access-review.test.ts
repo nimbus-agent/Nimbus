@@ -128,9 +128,9 @@ describe("I72: the brief is the owner's alone", () => {
     ).toThrow(/not callable over LAN/);
     const handler = await read("packages/gateway/src/ipc/agents-rpc/handlers-access-review.ts");
     const body = handler.slice(handler.indexOf("export async function handleAccessReview"));
-    expect(body.indexOf("isOwnerWriteKind")).toBeLessThan(
-      body.indexOf("requireAccessReviewParams"),
-    );
+    const kindCheck = body.indexOf("isOwnerWriteKind(");
+    expect(kindCheck).toBeGreaterThan(-1);
+    expect(body.indexOf("requireAccessReviewParams(")).toBeGreaterThan(kindCheck);
     expect(body).not.toContain("runner");
   });
 });

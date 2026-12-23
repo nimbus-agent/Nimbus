@@ -15,7 +15,17 @@ describe("nimbus access unused", () => {
     expect(parseAccessArgs(["unused", "--json", "app"])).toEqual({ target: "app", json: true });
   });
 
+  test("a name that starts with a hyphen, after --", () => {
+    const parsed = { target: "-deploy", json: true };
+    expect(parseAccessArgs(["unused", "--json", "--", "-deploy"])).toEqual(parsed);
+    expect(parseAccessArgs(["unused", "--", "--json"])).toEqual({ target: "--json", json: false });
+    expect(parseAccessArgs(["unused", "--"])).toEqual({ target: undefined, json: false });
+  });
+
   test.each([
+    [["unused", "-deploy"], "Unknown flag: -deploy"],
+    [["unused", "a", "--", "b"], "Unexpected argument: b"],
+    [["unused", "--", ""], "Usage: nimbus access unused"],
     [[], "Usage: nimbus access unused"],
     [["draft"], "Usage: nimbus access unused"],
     [["unused", ""], "Usage: nimbus access unused"],

@@ -33,7 +33,10 @@ const isConsentShortcut = (a: string): boolean =>
   a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
 
 /** The parsed command, or `{ error }` for a usage error. */
-export function parseAccessDraftArgs(args: readonly string[]): AccessDraftArgs | { error: string } {
+export function parseAccessDraftArgs(all: readonly string[]): AccessDraftArgs | { error: string } {
+  const at = all.indexOf("--");
+  const end = at === -1 || all[at - 1] === "--only" ? all.length : at;
+  const args = all.slice(0, end);
   if (args.some(isConsentShortcut)) return { error: ACCESS_DRAFT_YES_REFUSAL };
   const only = args.flatMap((a, i) => (args[i - 1] === "--only" ? [a] : []));
   const rest = args.filter((_, i) => args[i - 1] !== "--only");
@@ -42,7 +45,7 @@ export function parseAccessDraftArgs(args: readonly string[]): AccessDraftArgs |
   }
   const flag = rest.find((a) => a.startsWith("-") && a !== "--json" && a !== "--only");
   if (flag !== undefined) return { error: `Unknown flag: ${flag}` };
-  const [policy, extra] = rest.filter((a) => !a.startsWith("--"));
+  const [policy, extra] = rest.filter((a) => !a.startsWith("--")).concat(all.slice(end + 1));
   if (policy === undefined || policy.trim() === "") return { error: "a policy is needed" };
   if (extra !== undefined) return { error: `Unexpected argument: ${extra}` };
   return { policy, only, json: args.includes("--json") };
