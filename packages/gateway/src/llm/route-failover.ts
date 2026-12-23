@@ -26,10 +26,20 @@ export type SkippedRoute = {
 /** Carried on a successful `LlmGenerateResult` that did NOT come from the first choice. */
 export type LlmFailover = { readonly skipped: readonly SkippedRoute[] };
 
-/** What `NoLlmProviderError` carries: routes that were down, and remote routes air-gap held back. */
+/** What `NoLlmProviderError` carries: routes that were down, and routes air-gap or the capability floor held back. */
 export type NoRouteDetail = {
   readonly skipped: readonly SkippedRoute[];
   readonly airGapBlocked: readonly string[];
+  /** Routes the capability floor held back, when there are any: `nimbus llm status` still shows them available. */
+  readonly belowFloor?: readonly BelowFloorRoute[];
+};
+
+/** A route whose model is smaller than `[llm] min_reasoning_params`, both in billions of parameters. */
+export type BelowFloorRoute = {
+  readonly providerId: string;
+  readonly modelName: string;
+  readonly parameterCount: number;
+  readonly minimum: number;
 };
 
 function phrase(reason: SkippedRouteReason, detail: string | undefined): string {
@@ -68,6 +78,11 @@ export function describeNoRoute(d: NoRouteDetail): string {
   if (d.skipped.length > 0) parts.push(describeSkippedRoutes(d.skipped));
   if (d.airGapBlocked.length > 0) {
     parts.push(`remote route ${d.airGapBlocked.join(", ")} blocked by air-gap mode`);
+  }
+  for (const r of d.belowFloor ?? []) {
+    parts.push(
+      `${r.providerId} (${r.modelName}) is too small to answer questions: it has ${String(r.parameterCount)}B parameters and [llm] min_reasoning_params is ${String(r.minimum)}`,
+    );
   }
   return `no LLM route is available: ${parts.join("; ")}`;
 }

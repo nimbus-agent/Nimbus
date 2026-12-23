@@ -148,10 +148,25 @@ describe("runServe spawn path (mocked ../lib/spawn-gateway.ts)", () => {
       stripInspectorEnv: realStripInspectorEnv,
     }));
     setFixture({});
-    await runServe(["--port", "7474"]);
+    await runServe(["--port", "7474"], async () => "ready");
     expect(out.stdout).toContain("HTTP:");
     expect(out.stdout).toContain("Socket:");
     expect(out.stdout).toContain("Log:");
+
+    // A gateway that exits at once, as one whose vault did not open does, was never started.
+    const origExitCode = process.exitCode;
+    try {
+      for (const run of [() => runServe([]), () => runServe([], async () => "another")]) {
+        out.reset();
+        process.exitCode = 0;
+        setFixture({ processAlive: false });
+        await run();
+        expect(process.exitCode).toBe(1);
+        expect(out.stdout).not.toContain("HTTP:");
+      }
+    } finally {
+      process.exitCode = origExitCode ?? 0;
+    }
   });
 
   it("sets process.exitCode = 1 when spawn rejects", async () => {

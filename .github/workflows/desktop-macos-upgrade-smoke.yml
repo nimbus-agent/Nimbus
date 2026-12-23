@@ -46,7 +46,16 @@ concurrency:
 permissions: {}
 
 jobs:
+  # release-please's PR matches the paths above through a version line in tauri.conf.json, and it is
+  # rebuilt after merges to main; a version bump alone does not need this workflow.
+  release-only:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_release-only.yml
+
   upgrade-smoke:
+    needs: release-only
+    if: ${{ !cancelled() && needs.release-only.outputs.release-only != 'true' }}
     name: macOS app first launch over a headless install (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90

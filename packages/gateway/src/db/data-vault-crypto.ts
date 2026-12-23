@@ -1,10 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { argon2id } from "@noble/hashes/argon2.js";
 
 import { aesGcmDecrypt, aesGcmEncrypt, AES_GCM_IV_LEN as IV_LEN } from "../util/aes-gcm.ts";
-
-export type KdfParams = { t: number; m: number; p: number };
-const DEFAULT_KDF: KdfParams = { t: 3, m: 64 * 1024, p: 1 };
+import { DEFAULT_KDF, deriveArgon2Key, isAcceptedKdf, type KdfParams } from "../util/argon2-kdf.ts";
 
 export type VaultManifestBlob = {
   version: 1;
@@ -28,12 +25,7 @@ function fromB64(s: string): Uint8Array {
 }
 
 function kdf(secret: string, salt: Uint8Array, p: KdfParams): Uint8Array {
-  return argon2id(new TextEncoder().encode(secret), salt, {
-    t: p.t,
-    m: p.m,
-    p: p.p,
-    dkLen: DEK_LEN,
-  });
+  return deriveArgon2Key(new TextEncoder().encode(secret), salt, p);
 }
 
 /**
@@ -87,24 +79,6 @@ export function encryptVaultManifestWithKey(input: {
     kdf: p,
   };
   return { blob, dek };
-}
-
-const ACCEPTED_KDF_PROFILES_BACKING: KdfParams[] = [{ t: 3, m: 64 * 1024, p: 1 }];
-
-function isAcceptedKdf(p: KdfParams): boolean {
-  return ACCEPTED_KDF_PROFILES_BACKING.some(
-    (profile) => profile.t === p.t && profile.m === p.m && profile.p === p.p,
-  );
-}
-
-export function _addTestKdfProfile(profile: KdfParams): () => void {
-  ACCEPTED_KDF_PROFILES_BACKING.push(profile);
-  return () => {
-    const idx = ACCEPTED_KDF_PROFILES_BACKING.findIndex(
-      (p) => p.t === profile.t && p.m === profile.m && p.p === profile.p,
-    );
-    if (idx > 0) ACCEPTED_KDF_PROFILES_BACKING.splice(idx, 1);
-  };
 }
 
 /** Synchronous for the same reason as {@link encryptVaultManifest}; every failure is a throw. */

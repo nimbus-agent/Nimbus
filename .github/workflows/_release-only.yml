@@ -1,0 +1,68 @@
+name: Release-only detector (reusable)
+
+# Says whether a release bot's PR changes version strings and nothing else, for workflows that would
+# otherwise run on every rebuild of the release PR. ci.yml asks the same question inline, inside its
+# path filter; `scripts/ci/release-only-reusable.test.ts` holds the condition and the judging script
+# here equal to ci.yml's, where the reasons are written down.
+#
+# The output is `true` only on a clear yes. For any other PR, a manual run or an error it is empty or
+# `false`, and the caller must then run its job:
+#   if: ${{ !cancelled() && needs.release-only.outputs.release-only != 'true' }}
+on:
+  workflow_call:
+    outputs:
+      release-only:
+        description: "'true' when the release PR is a version bump and nothing else"
+        value: ${{ jobs.detect.outputs.release-only }}
+
+permissions: {}
+
+jobs:
+  detect:
+    name: Is this release PR a version bump and nothing else?
+    # On the job, so that no other PR spends a runner on it.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.login == 'nimbus-release-bot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (startsWith(github.event.pull_request.head.ref, 'release-please--branches--')
+        || startsWith(github.event.pull_request.head.ref, 'release-bot/nix-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      release-only: ${{ steps.release-only.outputs.release-only }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Bun
+        continue-on-error: true
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4'
+
+      - name: Judge the diff with the base commit's detector
+        id: release-only
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # The branch says which judgement applies: a Nix bump branch may change only
+          # nix/release.json, and release-please's may never change it.
+          kind=release-please
+          case "$HEAD_REF" in release-bot/nix-*) kind=nix ;; esac
+          git show "${BASE_SHA}:scripts/ci/release-only-diff.ts" > "${RUNNER_TEMP}/release-only-diff.ts"
+          bun "${RUNNER_TEMP}/release-only-diff.ts" "${BASE_SHA}" "${HEAD_SHA}" --kind "$kind" >> "$GITHUB_OUTPUT"

@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
+import { PASSPHRASE_FD_ENV } from "../lib/vault-unlock.ts";
 import { type InstallShape, installedCliPath, scriptInstallDir } from "./install-shape.ts";
 import {
   compareVersions,
@@ -31,7 +32,7 @@ export interface GatewayControl {
   stop(): Promise<void>;
   isAlive(pid: number): boolean;
   /** Why this process could not start the gateway again after stopping it, or null. */
-  restartRefusal?(): string | null;
+  restartRefusal?(): Promise<string | null>;
 }
 
 /** Runs a program with inherited stdio and resolves with its exit code. */
@@ -127,7 +128,7 @@ export function scriptCommand(
   return {
     command: "/bin/sh",
     args: [scriptPath, "--from-release", version, "--yes", "--checksums-file", sumsPath],
-    env: { ...env },
+    env: withoutKeys(env, [PASSPHRASE_FD_ENV]),
   };
 }
 
@@ -171,7 +172,7 @@ async function stopGatewayForUpdate(
 ): Promise<{ readonly stopped: boolean; readonly pid: number | undefined }> {
   const pid = await deps.gateway.runningPid();
   if (pid === undefined) return { stopped: true, pid: undefined };
-  const refusal = deps.gateway.restartRefusal?.() ?? null;
+  const refusal = (await deps.gateway.restartRefusal?.()) ?? null;
   if (refusal !== null) {
     // Said before the stop: an update that could not start the gateway again would leave it down.
     deps.log(`${refusal} Nothing was installed.`);
