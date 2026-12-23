@@ -165,6 +165,8 @@ describe("I53 — the production before-state readers (census)", () => {
       "azure_advisor_recommendation_reactivate",
       "cloudzero_insight_update",
       "cloudzero_recommendation_update",
+      "firehydrant_incident_close",
+      "firehydrant_incident_resolve",
       "flagsmith_feature_state_set",
       "gcp_recommendation_mark_claimed",
       "gcp_recommendation_mark_dismissed",

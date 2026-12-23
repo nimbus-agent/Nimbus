@@ -2,15 +2,15 @@
 // input the deps-update reader (I66) sends must pass that tool's own schema. The reader's tests fake the connector;
 // this is the contract check against the installed package, so a pin that drops the tool or changes its input fails
 // here, not on a user's first `nimbus deps update`.
+
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-
 import { readUpstreamIssues } from "../agents/_lib/deps-upstream.ts";
 import type { PlannedAction } from "../engine/types.ts";
 import { installedConnectorsPackageRoot } from "./testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "./testing/installed-connector-source.ts";
 
 const GITHUB_SRC = join(installedConnectorsPackageRoot(), "connectors", "github", "src");
 
@@ -41,7 +41,7 @@ async function readerAction(): Promise<PlannedAction> {
 describe("github_issue_search in the installed connectors package", () => {
   test("the GitHub connector registers the tool (the registration call, not only the name)", () => {
     // Block comments and whole-line comments out first: a commented-out `reg(` call still carries the name.
-    const tools = readFileSync(join(GITHUB_SRC, "tools.ts"), "utf8")
+    const tools = installedConnectorSource("github")
       .replaceAll(/\/\*[\s\S]*?\*\//g, "")
       .replaceAll(/^\s*\/\/.*$/gm, "");
     expect(tools).toMatch(/\breg\(\s*"github_issue_search"\s*,/);

@@ -136,3 +136,32 @@ describe("followedConstStatement and a typed const", () => {
     expect(followedConstStatement(sources, aliased, TOOLS, "c")).toBeUndefined();
   });
 });
+
+describe("a schema taken out of the registrar kit", () => {
+  const KIT_FILE = "connectors/svc/src/tools/writes.ts";
+  const kitCode =
+    'const { reg, repoArg } = kit;\nreg("t", repoArg.extend({ id: z.string() }), run);';
+  const host = (file: string, text: string) => ({ rel: `connectors/svc/src/tools/${file}`, text });
+  const registrars = host("registrars.ts", "const repoArg = z.object({ repo: z.string() });");
+  const keysWith = (sources: { rel: string; text: string }[], code = kitCode): string[] =>
+    declaredInputKeys(
+      withSchemaArgumentDeclarations(
+        sources,
+        code,
+        '("t", repoArg.extend({ id: z.string() }), run)',
+        KIT_FILE,
+      ),
+    );
+
+  test("is read from the one file of the same connector that declares it", () => {
+    expect(keysWith([registrars])).toEqual(["id", "repo"]);
+  });
+
+  test("is not guessed when two files declare it, when another connector does, or when the kit does not carry it", () => {
+    expect(keysWith([registrars, host("other.ts", registrars.text)])).toEqual(["id"]);
+    expect(
+      keysWith([{ rel: "connectors/other/src/registrars.ts", text: registrars.text }]),
+    ).toEqual(["id"]);
+    expect(keysWith([registrars], "const { reg } = kit;")).toEqual(["id"]);
+  });
+});

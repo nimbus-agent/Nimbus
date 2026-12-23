@@ -109,7 +109,7 @@ describe("I53 — a first-party connector write reaches the model only through t
     const { NO_POLICY_OVERLAY, ToolExecutor } = await import("../engine/executor.ts");
     const { createConnectorDispatcher } = await import("../connectors/registry.ts");
     const wave4 = CONNECTOR_WRITE_ROWS.filter((r) => r.wave === 4 && r.transport === "mesh");
-    expect(wave4).toHaveLength(68);
+    expect(wave4).toHaveLength(70);
     const failures: string[] = [];
     for (const row of wave4) {
       const input = confirmableInput(row);
@@ -196,8 +196,8 @@ describe("I53 — a first-party connector write reaches the model only through t
     // The seven mail sends (OR-W34-1), since D1 the Bitbucket merge (no head precondition), and
     // since D2 the rows that stay owner-only: Terraform destroy, Pulumi, the change-set discard and
     // (OR-S4-DRIFT) the accept-drift apply (D3a took the Kubernetes apply off the list: it is offered while a pair is approved),
-    // since the Phase 9.7 close (OR-97-1) the four az/gcloud-read cloud rows and the pod delete, the 0.21.0 init, the 0.28.0 AWS cost creates and the 0.29.0 Azure, 0.30.0 GCP, 0.31.0 Vantage, 0.32.0 Kubecost and 0.33.0 CloudZero budget creates.
-    expect(MODEL_NEVER_OFFERED_TOOL_IDS.size).toBe(26);
+    // since the Phase 9.7 close (OR-97-1) the four az/gcloud-read cloud rows and the pod delete, the 0.21.0 init, the 0.28.0 AWS cost creates and the 0.29.0 Azure, 0.30.0 GCP, 0.31.0 Vantage, 0.32.0 Kubecost and 0.33.0 CloudZero budget creates, and the two Okta and two FireHydrant writes, which have the owner's `security.respond`.
+    expect(MODEL_NEVER_OFFERED_TOOL_IDS.size).toBe(30);
     expect(MODEL_NEVER_OFFERED_TOOL_IDS.has("gcp_cloud_run_deploy")).toBe(true);
     expect(MODEL_NEVER_OFFERED_TOOL_IDS.has("bitbucket_pr_merge")).toBe(true);
     for (const r of CONNECTOR_WRITE_ROWS) {

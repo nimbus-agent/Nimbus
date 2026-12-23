@@ -57,7 +57,7 @@ describe("Azure cost writes: the rows", () => {
       expect(HITL_REQUIRED.has(r.actionType), id).toBe(true);
       // The budget tools carry `mutates:` in their config; the Advisor tools through `advisorWrite("...")`.
       expect(installedRegistration(id, "azure"), id).toMatch(
-        new RegExp(`(?:mutates: |advisorWrite\\()"${r.actionType.replaceAll(".", "\\.")}"`),
+        new RegExp(`(?:mutates: |advisorWrite\\(arm, )"${r.actionType.replaceAll(".", "\\.")}"`),
       );
       expect(r.bound, id).toBeUndefined();
     }

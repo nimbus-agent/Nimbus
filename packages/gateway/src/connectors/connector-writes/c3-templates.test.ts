@@ -5,9 +5,6 @@
 // fixtures are built by the connector's own `projectFlagState`, loaded from the installed source.
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
@@ -21,6 +18,7 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { isModelOfferableRow } from "./model-offerable.ts";
 import {
@@ -49,19 +47,19 @@ function declaredWriteKeys(toolId: string): string[] {
     throw new Error(`${toolId}: not a registered write in the installed package`);
   const code = codeByFile.get(reg.file) ?? "";
   const call = code.slice(reg.span[0], reg.span[1] + 1);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call));
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file));
 }
 
 function declaredReadKeys(toolId: string): string[] {
   const hits = sources.flatMap((s) => {
     const code = codeByFile.get(s.rel) ?? "";
     const call = registrationCallOf(code, toolId);
-    return call === undefined ? [] : [{ code, call }];
+    return call === undefined ? [] : [{ rel: s.rel, code, call }];
   });
   if (hits.length !== 1) throw new Error(`${toolId}: registered in ${String(hits.length)} files`);
   const [hit] = hits;
   if (hit === undefined) throw new Error(toolId);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, hit.code, hit.call));
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, hit.code, hit.call, hit.rel));
 }
 
 const ACK_SUMMARY =
@@ -265,11 +263,8 @@ describe("C3 readers' args", () => {
 });
 
 describe("C3: the connector's own honesty is still in the installed package", () => {
-  const read = (rel: string): string =>
-    readFileSync(join(installedConnectorsPackageRoot(), "connectors", rel), "utf8");
-
   test("Jira alert tools say the action is asynchronous and return accepted, not completion", () => {
-    const text = read(join("jira", "src", "tools.ts"));
+    const text = installedConnectorSource("jira");
     for (const id of ["jira_ops_alert_acknowledge", "jira_ops_alert_close"]) {
       const i = text.indexOf(`registerWriteTool(
     "${id}"`);
@@ -281,13 +276,13 @@ describe("C3: the connector's own honesty is still in the installed package", ()
   });
 
   test("the LaunchDarkly result carries confirmed (false means accepted but not shown)", () => {
-    const text = read(join("launchdarkly", "src", "tools.ts"));
+    const text = installedConnectorSource("launchdarkly");
     expect(text).toContain("confirmed: confirmed(response)");
     expect(text).toContain("the server accepted the write");
   });
 
   test("the Flagsmith write says confirmed is false when the reply does not show the new state", () => {
-    const text = read(join("flagsmith", "src", "tools.ts"));
+    const text = installedConnectorSource("flagsmith");
     expect(text).toContain("does not show the new state");
     expect(text).toContain("`confirmed`");
   });
