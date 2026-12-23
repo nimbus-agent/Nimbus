@@ -28,6 +28,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   gitlab_billing: [],
   // Phase 7 slice 11a: the AWS cost sync reads the shared `aws.*` credentials through its grant.
   aws_billing: [],
+  aws_access: [],
   // Phase 7 slice 12a: the Azure cost sync reads the shared `azure.*` service principal through its grant.
   azure_billing: [],
   // Phase 7 slice 13: the GCP cost sync reads the shared `gcp.*` credentials through its grant.
