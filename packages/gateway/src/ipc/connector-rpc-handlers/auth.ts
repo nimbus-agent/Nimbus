@@ -109,6 +109,8 @@ async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<Con
       await writeConnectorSecret(ctx.vault, "github", "api_base", base);
     }
     await writeConnectorSecret(ctx.vault, "github", "pat", token);
+    // It uses the same token, and a refused one parks it. Lifted only now: a run before the write reads the old one.
+    if (probed.state === "verified") ctx.localIndex.markConnectorReauthenticated("supply_chain");
     const now = Date.now();
     // github and its companions (Actions runs; Phase 7 slice 5: billing usage), each on its own interval.
     for (const id of GITHUB_FAMILY) {

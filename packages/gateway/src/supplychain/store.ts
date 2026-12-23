@@ -1,9 +1,10 @@
 /**
  * The one writer of the V122 tables (static D56). Every row goes through the honeytoken check first,
- * as a synced item does (I69), and nothing is written once the run's signal is aborted: a removal
- * that deletes the rows must not see them come back.
+ * as a synced item does (I69), and nothing is written once the run's signal is aborted or the rows
+ * were erased since the store was opened: a removal or a data delete must not see them come back.
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
 import { dbRun, dbStmtRun } from "../db/write.ts";
 import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
 import {
@@ -53,6 +54,7 @@ function dropUnlisted(db: Database, keep: readonly string[]): void {
 /** Erases everything the sync stored, when the service being removed is GitHub or the sync itself. */
 export function eraseSupplyChainForService(db: Database, service: string): void {
   if (service !== SUPPLY_CHAIN_SERVICE_ID && service !== "github") return;
+  noteErasure(SUPPLY_CHAIN_SERVICE_ID);
   dropUnlisted(db, []);
 }
 
@@ -100,8 +102,10 @@ export interface SupplyChainStore {
 }
 
 export function supplyChainStore(db: Database, signal: AbortSignal): SupplyChainStore {
+  const assertNotErased = watchErasure(SUPPLY_CHAIN_SERVICE_ID);
   const write = (work: () => void): void => {
     signal.throwIfAborted();
+    assertNotErased();
     db.transaction(work)();
   };
   const clean = <T>(repo: string, value: T): T =>

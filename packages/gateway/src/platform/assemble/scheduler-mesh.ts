@@ -431,7 +431,7 @@ export async function createSchedulerWithMesh(
         isConnectorAllowed,
       })
     : undefined;
-  const reviewed = { syncScheduler: policyFilteredRegistrar, db, paths, isConnectorAllowed };
+  const reviewed = { syncScheduler: policyFilteredRegistrar, db, paths, isConnectorAllowed, vault };
   const supplyChain = syncEnabled ? registerSupplyChainSyncable(reviewed) : undefined;
   const awsAccess = syncEnabled ? registerAccessSyncable(reviewed) : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how

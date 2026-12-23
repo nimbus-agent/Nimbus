@@ -4,6 +4,7 @@
 import type { Database } from "bun:sqlite";
 
 import { getConnectorHealth } from "../../connectors/health.ts";
+import { decodeTrivyRepoReads } from "../../connectors/trivy/trivy-read-repos.ts";
 import { asRecord, stringField } from "../../connectors/unknown-record.ts";
 import { wizOpenIssuesTruncated } from "../../connectors/wiz-sync.ts";
 import { isConnectorConnected } from "../../db/connector-connected.ts";
@@ -73,7 +74,7 @@ export function indexedClusters(db: Database): string[] {
 
 type CloudMatch = "in" | "out" | "unplaced";
 
-/** A matcher for the scope's cloud filter. `unplaced`: not matched, and without the field the filter needs. */
+/** A matcher for the scope's cloud filter. `unplaced`: not matched, and without a field the filter needs. */
 function cloudMatcher(cloud: PostureScope["cloud"]): (m: Meta) => CloudMatch {
   if (cloud === "all") return () => "in";
   if (cloud === "none") return () => "out";
@@ -85,8 +86,9 @@ function cloudMatcher(cloud: PostureScope["cloud"]): (m: Meta) => CloudMatch {
     const own = [...list(m, "project_ids"), ...list(m, "project_names")];
     if (account.some((a) => accounts.has(fold(a)))) return "in";
     if (own.some((p) => projects.has(fold(p)))) return "in";
-    const needed = accounts.size > 0 ? account : own;
-    return needed.length === 0 ? "unplaced" : "out";
+    const lacksAccount = accounts.size > 0 && account.length === 0;
+    const lacksProject = projects.size > 0 && own.length === 0;
+    return lacksAccount || lacksProject ? "unplaced" : "out";
   };
 }
 
@@ -158,6 +160,9 @@ export function readWorkloads(
   let unchecked = 0;
   for (const r of rows) {
     const m = metaOf(r.metadata);
+    const context = text(m, "context");
+    // A cluster asked for by name: the index can still hold workloads of the one connected before it.
+    if (scope.kind === "cluster" && context !== null && context !== scope.name) continue;
     if (!Array.isArray(m["checks"])) unchecked += 1;
     for (const check of list(m, "checks")) {
       const known = CHECKS.get(check);
@@ -170,7 +175,7 @@ export function readWorkloads(
         severity: known[0],
         firstSeen: r.modified_at,
         resource: r.title,
-        place: text(m, "context") ?? "the connected cluster",
+        place: context ?? "the connected cluster",
         wizType: null,
         businessImpact: null,
         serviceTag: text(m, "service_label"),
@@ -181,22 +186,36 @@ export function readWorkloads(
   return { findings, unchecked };
 }
 
+/** The wanted repositories the last pass did not read whole. Several clones of one count only when each was. */
+function reposNotRead(
+  db: Database,
+  repos: readonly string[],
+  repoOf: (urn: string | null, projectRef: string | null) => string | undefined,
+): string[] {
+  const whole = new Map<string, boolean>();
+  for (const read of decodeTrivyRepoReads(pausedOrCursor(db, "trivy").cursor)) {
+    const local = read.name.startsWith("trivy:");
+    const repo = repoOf(local ? null : read.name, local ? read.name : null);
+    if (repo !== undefined) whole.set(repo, read.whole && whole.get(repo) !== false);
+  }
+  return repos.filter((r) => whole.get(r) !== true);
+}
+
 export function readTrivy(
   db: Database,
   scope: PostureScope,
   projectRepos: Readonly<Record<string, string>>,
-): { findings: PostureFinding[]; reposWithoutFindings: string[] } {
-  if (scope.repos.length === 0) return { findings: [], reposWithoutFindings: [] };
+): { findings: PostureFinding[]; unplaced: number; reposNotRead: string[] } {
+  if (scope.repos.length === 0) return { findings: [], unplaced: 0, reposNotRead: [] };
   const rows = db
     .query(
-      `SELECT f.item_id, f.kind, f.severity, f.status, f.first_seen, f.repo_urn, f.project_ref, f.file_path, i.title
-         FROM security_finding f JOIN item i ON i.id = f.item_id WHERE f.source = 'trivy'`,
+      `SELECT f.item_id, f.severity, f.first_seen, f.repo_urn, f.project_ref, f.file_path, i.title
+         FROM security_finding f JOIN item i ON i.id = f.item_id
+        WHERE f.source = 'trivy' AND f.kind = 'misconfig' AND f.status = 'open'`,
     )
     .all() as {
     item_id: string;
-    kind: string;
     severity: FindingSeverity;
-    status: string;
     first_seen: number;
     repo_urn: string | null;
     project_ref: string | null;
@@ -204,17 +223,19 @@ export function readTrivy(
     title: string;
   }[];
   const wanted = new Set(scope.repos);
-  const seen = new Set<string>();
-  const findings: PostureFinding[] = [];
-  for (const r of rows) {
+  const repoOf = (urn: string | null, projectRef: string | null): string | undefined => {
     const mapped =
-      r.project_ref !== null && Object.hasOwn(projectRepos, r.project_ref)
-        ? projectRepos[r.project_ref]
+      projectRef !== null && Object.hasOwn(projectRepos, projectRef)
+        ? projectRepos[projectRef]
         : undefined;
-    const repo = (r.repo_urn ?? mapped)?.toLowerCase();
+    return (urn ?? mapped)?.toLowerCase();
+  };
+  const findings: PostureFinding[] = [];
+  let unplaced = 0;
+  for (const r of rows) {
+    const repo = repoOf(r.repo_urn, r.project_ref);
+    if (repo === undefined) unplaced += 1;
     if (repo === undefined || !wanted.has(repo)) continue;
-    seen.add(repo);
-    if (r.kind !== "misconfig" || r.status !== "open") continue;
     findings.push({
       lane: "iac",
       source: "trivy",
@@ -230,7 +251,7 @@ export function readTrivy(
       repo,
     });
   }
-  return { findings, reposWithoutFindings: scope.repos.filter((r) => !seen.has(r)) };
+  return { findings, unplaced, reposNotRead: reposNotRead(db, scope.repos, repoOf) };
 }
 
 function pausedOrCursor(

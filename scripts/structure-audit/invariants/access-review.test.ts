@@ -25,9 +25,11 @@ describe("D57 - the access review only reads AWS", () => {
     ["access/aws-iam.ts", 'run(["iam", verb]);', "access-aws-command"],
     ["access/sync.ts", "dbRun(db, `UPDATE access_run SET x = 1`)", "access-writer"],
     ["engine/x.ts", "q('delete from access_use')", "access-writer"],
+    ["engine/x.ts", "q('DELETE FROM \"access_use\"')", "access-writer"],
     ["engine/x.ts", "q('INSERT OR IGNORE INTO access_subject (a)')", "access-writer"],
     ["access/unused.ts", 'import { x } from "../connectors/a.ts";', "access-rules-pure"],
     ["access/read.ts", "await fetch(url);", "access-rules-pure"],
+    ["access/read.ts", "await deps.fetch(url);", "access-rules-pure"],
     ["access/read.ts", 'import { spawn } from "node:child_process";', "access-rules-pure"],
     ["config/pack-settable.ts", 'const T = ["access_review"];', "access-pack"],
   ])("%s: %s", (path, contents, rule) => {
