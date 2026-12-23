@@ -5,7 +5,7 @@ import { toStandardSchema } from "@mastra/core/schema";
 import { buildUserMcpAgentTools } from "../engine/user-mcp-agent-tools.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { getDoorApproval, upsertDoorApprovals } from "./connector-writes/door-approval-store.ts";
-import { modelDefinitionSha256 } from "./connector-writes/model-tool-pins.ts";
+import { listModelPins, modelDefinitionSha256 } from "./connector-writes/model-tool-pins.ts";
 import type { LazyMeshToolMap } from "./lazy-mesh/tool-map.ts";
 import { createOwnerCodeToolSource } from "./user-mcp-model-source.ts";
 import { deleteUserMcpConnector, insertUserMcpConnector } from "./user-mcp-store.ts";
@@ -167,6 +167,43 @@ describe("the pinned definitions of a --model server (I42)", () => {
     duringListing = () => db.run("DROP TABLE connector_write_door_approval");
     expect(await offered()).toEqual([]);
     expect(warnings[0]?.msg).toContain("listing failed");
+  });
+
+  test("a server that is not registered is never listed", async () => {
+    let listed = 0;
+    duringListing = () => {
+      listed += 1;
+    };
+    expect(await source().listTools("mcp_gone")).toBeUndefined();
+    expect(listed).toBe(0);
+    expect(await source().listTools(ID)).toBeDefined();
+    expect(listed).toBe(1);
+  });
+
+  test("a registered server the mesh has no listing for offers nothing and pins nothing", async () => {
+    const src = createOwnerCodeToolSource({
+      db,
+      enforcedPolicy: () => undefined,
+      listOwnerCodeServerTools: async () => undefined,
+      warn: (bindings, msg) => void warnings.push({ bindings, msg }),
+    });
+    expect(await src.listTools(ID)).toBeUndefined();
+    expect(listModelPins(db, ID)).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  test("without an injected clock a pin carries the current time", async () => {
+    const src = createOwnerCodeToolSource({
+      db,
+      enforcedPolicy: () => undefined,
+      listOwnerCodeServerTools: async (id) => listing(id),
+      warn: (bindings, msg) => void warnings.push({ bindings, msg }),
+    });
+    const before = Date.now();
+    await src.listTools(ID);
+    const approvedAt = getDoorApproval(db, "model", ID, "add")?.approvedAt ?? 0;
+    expect(approvedAt).toBeGreaterThanOrEqual(before);
+    expect(approvedAt).toBeLessThanOrEqual(Date.now());
   });
 
   test("an extension's tools pass through unpinned", async () => {
