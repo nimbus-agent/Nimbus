@@ -8,6 +8,7 @@ All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-
 ### Features
 
 * **agents:** nimbus incident security, what is known around one security incident ([#2575](https://github.com/nimbus-agent/Nimbus/issues/2575)) ([222cd9c](https://github.com/nimbus-agent/Nimbus/commit/222cd9c233665ec2c21706374d9e6b0ddcd196ed))
+* **cost:** make a budget or answer a cost anomaly from the terminal ([#2576](https://github.com/nimbus-agent/Nimbus/issues/2576)) ([9840b42](https://github.com/nimbus-agent/Nimbus/commit/9840b42881a8961c387b9c00281c433c48b25f0b))
 * **search:** count items that hold only some of the words in semantic search ([#2573](https://github.com/nimbus-agent/Nimbus/issues/2573)) ([66faebd](https://github.com/nimbus-agent/Nimbus/commit/66faebde5fdc7205346641a975f6077633c8a7a9))
 
 ## [12.18.0](https://github.com/nimbus-agent/Nimbus/compare/v12.17.0...v12.18.0) (2026-12-23)
