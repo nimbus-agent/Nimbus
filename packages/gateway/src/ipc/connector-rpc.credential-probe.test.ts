@@ -163,7 +163,7 @@ describe("connector.auth — credential probe runs before any Vault write", () =
     // path, because here the writes are supposed to happen.
     expect(h.seq[0]).toBe("probe");
     expect(h.seq).toContain("write:github.pat");
-    expect(reauthed).toEqual(["github"]);
+    expect(reauthed).toEqual(["github", "supply_chain"]);
     expect((hit.value as { verified: string }).verified).toBe("verified");
   });
 
