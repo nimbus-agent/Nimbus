@@ -1945,7 +1945,7 @@ END;
 
 ## V123 — access review (Phase 12 Wave 4, 2026-12-23)
 
-Authoritative source: `packages/gateway/src/index/access-review-v123-sql.ts` (`simpleStep(122, 123, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `access/store.ts` (D57). `hash_since` and `first_seen_at` are when Nimbus first saw that document and that attachment; they start again when `aws_id` changes. `policy_key` is a managed policy's ARN, or the holder's ARN, `#` and the name of an inline policy. In `access_use` an empty `action` is the service as a whole, and a null `last_used_at` means IAM listed it and recorded no use.
+Authoritative source: `packages/gateway/src/index/access-review-v123-sql.ts` (`simpleStep(122, 123, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `access/store.ts` (D57). `hash_since` and `first_seen_at` are when Nimbus first saw that document and that attachment; they start again when `aws_id` changes. `noticed_at` (a policy) and `notice_at` (the account) say what the notification about unused permissions already covered; nothing sets them yet. `policy_key` is a managed policy's ARN, or the holder's ARN, `#` and the name of an inline policy. In `access_use` an empty `action` is the service as a whole, and a null `last_used_at` means IAM listed it and recorded no use.
 
 ```sql
 CREATE TABLE IF NOT EXISTS access_run (
@@ -1954,7 +1954,8 @@ CREATE TABLE IF NOT EXISTS access_run (
   inventory_at      INTEGER,
   inventory_gap     TEXT,
   reports_gap       TEXT,
-  held_back         INTEGER NOT NULL DEFAULT 0
+  held_back         INTEGER NOT NULL DEFAULT 0,
+  notice_at         INTEGER
 );
 CREATE TABLE IF NOT EXISTS access_principal (
   account       TEXT NOT NULL,
@@ -1976,6 +1977,7 @@ CREATE TABLE IF NOT EXISTS access_policy (
   default_version TEXT,
   boundary_uses   INTEGER NOT NULL DEFAULT 0,
   holders_unclear INTEGER NOT NULL DEFAULT 0 CHECK (holders_unclear IN (0, 1)),
+  noticed_at      INTEGER,
   PRIMARY KEY (account, policy_key)
 );
 CREATE TABLE IF NOT EXISTS access_attachment (

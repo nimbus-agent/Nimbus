@@ -4,6 +4,8 @@
  * What AWS IAM grants in the account the stored credential belongs to, and when each part was last used. AWS gives no
  * date for an inline policy or an attachment, so `hash_since` and `first_seen_at` are when Nimbus first saw them.
  * `aws_id` is AWS's own id: a role deleted and made again under the same name is another one, and its dates start over.
+ * `noticed_at` and `notice_at` are for the notification about a policy's first unused entry: which policies it already
+ * covered, and when the last one was shown.
  * An action entry is kept without its resources and conditions; the document itself is kept only as a hash.
  */
 export const ACCESS_REVIEW_V123_DESCRIPTION =
@@ -16,7 +18,8 @@ export const ACCESS_REVIEW_V123_SQL: readonly string[] = [
   inventory_at      INTEGER,
   inventory_gap     TEXT,
   reports_gap       TEXT,
-  held_back         INTEGER NOT NULL DEFAULT 0
+  held_back         INTEGER NOT NULL DEFAULT 0,
+  notice_at         INTEGER
 )`,
   `CREATE TABLE IF NOT EXISTS access_principal (
   account       TEXT NOT NULL,
@@ -38,6 +41,7 @@ export const ACCESS_REVIEW_V123_SQL: readonly string[] = [
   default_version TEXT,
   boundary_uses   INTEGER NOT NULL DEFAULT 0,
   holders_unclear INTEGER NOT NULL DEFAULT 0 CHECK (holders_unclear IN (0, 1)),
+  noticed_at      INTEGER,
   PRIMARY KEY (account, policy_key)
 )`,
   `CREATE TABLE IF NOT EXISTS access_attachment (

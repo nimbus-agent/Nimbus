@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createStubVault, syncTestContext } from "../connectors/connector-sync-test-helpers.ts";
 import { readAccessState } from "./read.ts";
-import { eraseAccessReviewForService } from "./store.ts";
+import { accessStore, eraseAccessReviewForService } from "./store.ts";
 import { accessReviewRefusal, isAccessReviewRefusal, OFF_REASON } from "./sync.ts";
 import {
   ACCOUNT,
@@ -147,6 +147,21 @@ test("a refused credential fails the sync before anything is stored", async () =
   x.answers = () => refused("InvalidClientTokenId");
   await expect(x.sync()).rejects.toThrow("refused the stored credential");
   expect(readAccessState(x.db)).toBeUndefined();
+});
+
+test("a policy keeps the mark that the owner was told of it; one made again does not", async () => {
+  const x = start();
+  await x.sync();
+  accessStore(x.db, new AbortController().signal).noticed(ACCOUNT, [POLICY], x.now);
+  const marked = x.now;
+  const noticedAt = () => state(x).policies[0]?.noticedAt;
+  x.now += DAY_MS;
+  await x.sync();
+  expect(noticedAt()).toBe(marked);
+  x.account = { ...ONE, policies: [{ name: "p", id: "new", document: allow("s3:*") }] };
+  await x.sync();
+  expect(noticedAt()).toBeNull();
+  expect(state(x).run.noticeAt).toBe(marked);
 });
 
 describe("the use reports", () => {

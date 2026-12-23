@@ -18,6 +18,7 @@ interface RunRow {
   inventory_gap: string | null;
   reports_gap: string | null;
   held_back: number;
+  notice_at: number | null;
 }
 
 /** The account of the last run, or undefined before the first. */
@@ -34,6 +35,7 @@ export function readCurrentRun(db: Database): AccessRun | undefined {
         inventoryGap: r.inventory_gap,
         reportsGap: r.reports_gap,
         heldBack: r.held_back,
+        noticeAt: r.notice_at,
       };
 }
 
@@ -116,6 +118,7 @@ interface PolicyRow {
   default_version: string | null;
   boundary_uses: number;
   holders_unclear: number;
+  noticed_at: number | null;
 }
 
 export function readPolicies(db: Database, account: string): StoredPolicy[] {
@@ -137,6 +140,7 @@ export function readPolicies(db: Database, account: string): StoredPolicy[] {
       name: r.name,
       documentHash: r.document_hash,
       hashSince: r.hash_since,
+      noticedAt: r.noticed_at,
       defaultVersion: r.default_version,
       boundaryUses: r.boundary_uses,
       holdersUnclear: r.holders_unclear === 1,

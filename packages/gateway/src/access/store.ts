@@ -12,6 +12,7 @@ import {
   type PolicyEntry,
   type Principal,
   reportSubjectOf,
+  type StoredPolicy,
   type UseRow,
 } from "./types.ts";
 import { DAY_MS, exclusionOf } from "./unused.ts";
@@ -66,11 +67,13 @@ export interface AccessStore {
   /** The rows of the last good report stay, with their date. */
   reportFailed(account: string, arn: string, gap: string): void;
   reportsEnded(account: string, gap: string | null): void;
+  /** The owner was told of the first unused entries of these policies. */
+  noticed(account: string, policies: readonly string[], now: number): void;
 }
 
 interface Before {
   readonly principals: ReadonlyMap<string, Principal & { since: number }>;
-  readonly hashes: ReadonlyMap<string, { awsId: string; hash: string | null; since: number }>;
+  readonly policies: ReadonlyMap<string, StoredPolicy>;
   readonly attachments: ReadonlyMap<string, number>;
 }
 
@@ -79,12 +82,7 @@ const attachmentKey = (policy: string, principal: string): string => `${policy} 
 function readBefore(db: Database, account: string): Before {
   return {
     principals: new Map(readPrincipals(db, account).map((p) => [p.arn, p])),
-    hashes: new Map(
-      readPolicies(db, account).map((p) => [
-        p.key,
-        { awsId: p.awsId, hash: p.documentHash, since: p.hashSince },
-      ]),
-    ),
+    policies: new Map(readPolicies(db, account).map((p) => [p.key, p])),
     attachments: new Map(
       readAttachments(db, account).map((a) => [
         attachmentKey(a.policy_key, a.principal),
@@ -105,10 +103,12 @@ function replaceInventory(
   const samePrincipal = (arn: string): boolean =>
     before.principals.get(arn)?.awsId === idOf.get(arn);
   const samePolicy = (key: string, awsId: string): boolean =>
-    before.hashes.get(key)?.awsId === awsId;
+    before.policies.get(key)?.awsId === awsId;
   const hashSince = (key: string, awsId: string, hash: string | null): number => {
-    const was = before.hashes.get(key);
-    return was !== undefined && samePolicy(key, awsId) && was.hash === hash ? was.since : now;
+    const was = before.policies.get(key);
+    return was !== undefined && samePolicy(key, awsId) && was.documentHash === hash
+      ? was.hashSince
+      : now;
   };
   const attachedSince = (key: string, awsId: string, principal: string): number =>
     samePolicy(key, awsId) && samePrincipal(principal)
@@ -145,6 +145,7 @@ function replaceInventory(
       "default_version",
       "boundary_uses",
       "holders_unclear",
+      "noticed_at",
     ],
     policies.map((p) => [
       account,
@@ -157,6 +158,7 @@ function replaceInventory(
       p.defaultVersion,
       p.boundaryUses,
       p.holdersUnclear ? 1 : 0,
+      samePolicy(p.key, p.awsId) ? (before.policies.get(p.key)?.noticedAt ?? null) : null,
     ]),
   );
   insertAll(
@@ -299,6 +301,16 @@ export function accessStore(db: Database, signal: AbortSignal): AccessStore {
           arn,
         ]),
       );
+    },
+    noticed(account, policies, now) {
+      write(() => {
+        dbRun(
+          db,
+          "UPDATE access_policy SET noticed_at = ? WHERE account = ? AND policy_key IN (SELECT value FROM json_each(?))",
+          [now, account, JSON.stringify(policies)],
+        );
+        dbRun(db, "UPDATE access_run SET notice_at = ? WHERE account = ?", [now, account]);
+      });
     },
     reportsEnded(account, gap) {
       write(() =>

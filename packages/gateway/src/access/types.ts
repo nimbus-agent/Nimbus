@@ -61,12 +61,16 @@ export interface AccessRun {
   readonly reportsGap: string | null;
   /** Principals and policies left out because they hold a planted decoy (I69). */
   readonly heldBack: number;
+  /** When the owner was last told of newly unused permissions. */
+  readonly noticeAt: number | null;
 }
 
 export interface StoredPolicy extends Policy {
   readonly hashSince: number;
   /** When Nimbus first saw the youngest of its attachments. */
   readonly newestHolderSince: number | null;
+  /** When a notification first covered it. */
+  readonly noticedAt: number | null;
 }
 
 export interface SubjectState {
