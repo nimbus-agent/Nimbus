@@ -18,11 +18,6 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
-- **2026-12-23: `nimbus access unused`, the AWS permissions nobody used (Phase 12 Wave 4, least privilege, slice 2 of 3; one IPC method, `agents.accessReview`; invariant I72 gains clause (e); no schema change, no HITL type, no Tauri allowlist change).**
-  What changed: the twenty-third built-in agent, over what the `aws_access` sync stored. It lists each policy with permissions nobody used for `unused_days`, the riskiest first, with who holds it and the last use AWS recorded; before that time is up it says how many look unused so far and from which day they count. Named with a policy, user, role or group it also says why something is not judged. One notification a day at most says that a policy got its first unused permission, with a count and no name. No model is given any of it.
-  Stated bounds: those of the sync below. Nothing is drafted or changed yet.
-  Who must act: nobody.
-
 - **2026-12-23: what AWS IAM grants, and when each permission was last used (Phase 12 Wave 4, least privilege, slice 1 of 3; new service `aws_access`; schema V123; new invariant I72, static D58; no HITL type, no IPC method, no new egress class, no Tauri allowlist change).**
   What changed: with `[access_review] aws = true`, Nimbus reads every six hours which users, roles, groups and customer-managed policies the AWS account has, and IAM's own reports of when each service and action was last used. The rules that decide what counts as unused ship with it: only after Nimbus itself watched a grant for 30 days, only from whole and fresh answers, and never in a policy that an ignored role, a service-linked role or a group holds, or that is a permissions boundary. Nothing in AWS is changed. The brief that shows the result and the Terraform pull request come in the next slices.
   Also: `spawnCapture` can cap a command's output and end it when a sync stops; the section loaders of `config explain` have their own module.
