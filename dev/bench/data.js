@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797980885812,
+  "lastUpdate": 1797987601644,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3d4017a4c1e7e22ae550101e0ba023201251b3e7",
-          "message": "chore: release main (#1910)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.28.0</summary>\n\n##\n[10.28.0](https://github.com/nimbus-agent/Nimbus/compare/v10.27.0...v10.28.0)\n(2026-11-05)\n\n\n### Features\n\n* **gateway:** connectors 0.5.0 — the Confluence knowledge-base guard\nreads page ancestors\n([#1908](https://github.com/nimbus-agent/Nimbus/issues/1908))\n([936f3d8](https://github.com/nimbus-agent/Nimbus/commit/936f3d8ce15419cf4eddd2859ec11d64066b59df))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-05T21:12:01+02:00",
-          "tree_id": "edde270f6a8064989d0318060a2dc4c8206e2456",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3d4017a4c1e7e22ae550101e0ba023201251b3e7"
-        },
-        "date": 1793906614639,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 299.2629474000008,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 302.0639181999999,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 240.07569409999996,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b1f0b88df7bde1c9129ada1615f68e5e48f6d0e5",
+          "message": "feat(iac): temporary AWS credentials for infrastructure runs (just-in-time credentials, slice 1) (#2529)\n\nTerraform and CloudFormation runs execute provider and module code from\nthe internet with the owner's stored AWS key in their environment. With\nthis change the owner can name a role instead, and each run gets a\nshort-lived credential from it.\n\n```toml\n[iac]\naws_role_arn = \"arn:aws:iam::123456789012:role/NimbusDeploy\"\n```\n\n**What it does**\n\n- Before each plan, init, apply or CloudFormation call, the gateway runs\n`aws sts assume-role` with the stored key and gives the run only the\nsession AWS returns. It lasts as long as the run may take, one hour at\nmost.\n- Nothing falls back to the stored key. A setting that is not one valid\nrole ARN, a refusal from AWS, no answer or an unusable answer all refuse\nthe run. What the gateway can see by itself is refused before the owner\nis asked to approve.\n- The approval shows `AWS credential: temporary, from role <arn>`. Each\nrequest writes an egress row before it is made and a\n`credential.jit.mint` audit row after.\n- CloudFormation reads get a session that can only read.\n- Without the setting, nothing changes.\n\nThis is invariant I68 with static rule D54. It is slice 1 of the\nroadmap's just-in-time credentials row; slice 2 adds HashiCorp Vault as\na source.\n\n**Worth knowing**\n\n- `credential` is a new egress class, so a `nimbus prove` window that\nspans this upgrade reads `indeterminate`, as when `clip_fetch` was\nadded.\n- The stored key keeps its own permissions until the owner limits it to\n`sts:AssumeRole`; the CLI reference says how. STS sessions cannot be\nrevoked early.\n- The `aws` connector, the cost syncs, Azure and Google Cloud use the\nstored credentials as before.\n- `iac-runner.ts` was at its size limit, so a few helpers moved out of\nit into its folder; it is one line shorter.\n\n**Roadmap:** the same edit records the owner's 2026-12-22 rulings on\nwhat closes Phase 12, and moves OS code signing out of it into its own\nsection.\n\n**Tests:** the I68 test drives the real runner with marked stored\nsecrets and checks that no child receives them, that each child has its\nown session, that the ledger row comes first, and that every failure\nstarts no child and frees the directory. The connectors, egress, config,\nplatform, security-invariants, structure-audit and CLI command suites\npass locally (24,862 tests), as does `preflight:fast`. AWS's reply is\nfaked in these tests; I have not run it against a real AWS account.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* AWS infrastructure runs can use temporary credentials by configuring\nan IAM role. Terraform and CloudFormation runs use short-lived sessions,\nwith credential activity recorded in the egress ledger.\n* Runs are refused when role configuration, required AWS settings, or\ncredential issuance is invalid; stored credentials are not used as a\nfallback when a role is configured.\n* **Documentation**\n* Updated configuration guidance, security references, and roadmap\ninformation for temporary AWS credentials and desktop code signing.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T02:54:04+02:00",
+          "tree_id": "e09c93c2549ef118d187c5fb76821d805fa478dd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b1f0b88df7bde1c9129ada1615f68e5e48f6d0e5"
+        },
+        "date": 1797987595672,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 181.70134509999735,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 184.06380679999748,
             "unit": "ms"
           }
         ]
