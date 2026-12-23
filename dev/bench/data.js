@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798008676471,
+  "lastUpdate": 1798013455536,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "eabe782d57807f0ca4cab23861357e4714694232",
-          "message": "feat(gateway): sent mail, Teams and forge Markdown cannot load remote content, on both doors (#1916)\n\nPhase 9.7 follow-up PR B3w (owner ruling OR-B3r-3). The remote-content\nrefusal that B3r added for drafts and pages now also covers sent mail,\nTeams messages, and GitHub, GitLab and Linear Markdown, on both the\nmodel door and the MCP act door.\n\n**What is newly scanned (11 rows; 20 scanned in all):**\n- `outlook_mail_send` body, scanned as `outlook-html` unless\n`contentType` is absent or text. Owner ruling OR-B3w-1: this row is\nnever offered to the model, so it gets no template, and the act door\nkeeps its verbatim prompt.\n- Teams `teams_message_post` and `teams_message_post_chat` bodies,\nscanned as `teams-html`. This adds `<attachment>` and absolute\nhosted-content URLs, both refused inside nested views too, and `cid:`.\n- GitHub issue comment and issue create bodies, GitLab issue note, MR\nnote and issue create description, and Linear comment, issue create and\nissue update bodies, all scanned as `forge-markdown`. Linear was added\nby owner ruling OR-B3w-2.\n\n**What forge Markdown refuses:**\n- Remote Markdown images in every form: inline, reference-style,\nangle-bracket destinations, entity-spelled, and GitLab `{width=}`.\n- Raw-HTML `<img>`, `<picture>`/`<source srcset>`, `<video poster>`,\n`<object>`, and the rest of the HTML scan.\n- GitLab `::include`, including after `>` blockquote markers.\n- PlantUML, Kroki and Mermaid diagram fences that load a URL.\n- **How diagram fences are detected.** An opener is looked for on every\nline whatever the surrounding fence state, after skipping indent, `>`\nand list markers. Lines are read raw, split on every line break, and\nalso settled. A body ends only at a strict closing fence. Two review\nrounds showed that pairing fences heuristically fails open, which is why\ndetection works this way. The same fix now covers Obsidian's Mermaid\nrule from B3r.\n- **How the fence language is read.** It is the first word of the info\nstring, matched exactly, with character references decoded. So\n`&#109;ermaid` is Mermaid, and `godot` is not `dot`.\n\n**Owner-accepted over-refusal (OR-B3w-3, I53 bound 34).** Code is not\nexempt. A comment whose code contains any of the following is refused,\nand the model rephrases:\n- `![` (for example `#![allow(x)]`);\n- `url()` or `@import`;\n- `src=` followed by a URL;\n- an `<img>` snippet;\n- an unclosed `<`.\n\n**What is not established in vendor docs, and is refused either way:**\n- whether Teams renders an external `img src`;\n- whether GitLab's asset proxy is on by default;\n- whether Linear proxies images.\n\n**Tests:**\n- Every bypass from the plan's Antigravity review and from the\nadversarial and final review is a fixture through the real doors. Each\nalso runs with the tripwire off, so the structural rule alone must catch\nit.\n- The completeness check is per schema key. The schema reader follows\n`.extend` bases. Untemplated rows must be either scanned or listed as\nuntemplated sends, never both.\n- The linear-time tests use a 2N input of about 300k characters, at most\nabout 5% of the 3 s bound locally, plus 2N/N ratio checks.\n- Every security change is red-proved by mutation.\n\n**Not breaking.** This tightens what the model and MCP clients may\npropose. Every write still prompts the owner.\n\n**Docs:**\n- The five core docs: CLAUDE.md and GEMINI.md, whose I28/I53 one-liners\nare identical, plus roadmap, architecture, README and cli-reference.\n- SECURITY-INVARIANTS: I28 and I53, with bound 33 updated and new bound\n34.\n- The `nimbus-mcp-sink` skill, the CHANGELOG, and the Outlook, Teams,\nGitHub, GitLab and Linear connector pages.\n\n**Verification:**\n- `preflight:fast` passes, `typecheck:tests` passes with 0 new errors,\nand `audit:doc-refs`, `audit:status-drift`, `audit:platform-test-gaps`\nand `audit:invariants` all pass.\n- Scoped suites: 13324 pass.\n- `verify:docker --changed` (Linux): 2598 pass, 0 fail.\n- Coverage of `remote-content.ts` is 99.7% lines and 96.5% branches.\n- The whole repo ran in two halves locally because of memory. The only\nfailures were environment ones outside the diff: the toolgen helper is\nnot built, pwsh is missing, and the TUI hit a Yoga error under Bun 1.3.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Remote-content checks now cover Outlook HTML emails sent through MCP,\nnon-text Teams messages, and Markdown content submitted to GitHub,\nGitLab, and Linear. Submissions that could load remote content are\nrefused before consent is requested, including when accepting proposals\ncreated before the checks were added.\n  * Plain links remain allowed in supported Markdown content.\n\n* **Documentation**\n* Updated connector guides and product references to describe the new\nrestrictions and clarify which content is allowed.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T07:25:34Z",
-          "tree_id": "48959cbaeaaf0dd4b50e810fefa0350801204bbd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/eabe782d57807f0ca4cab23861357e4714694232"
-        },
-        "date": 1793950583335,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.3544926499977,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 299.6986421500027,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 284.9737479499978,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23ac94b6f4ffbc0011824cfba0f8669dbb7aa352",
+          "message": "feat(supply-chain): who vouches for what you ship, a daily sync (slice 1) (#2537)\n\nList repositories under `[supply_chain] repos` in `nimbus.toml`, and\nonce a day Nimbus reads what each one ships: the latest release, how its\ndependencies changed since the one before, its package list, and the\nbuild provenance of its release files. With `registries = true` it also\nasks npm and PyPI who built each dependency.\n\n**What counts as signed.** Every Sigstore signature is checked on this\nmachine against roots built into Nimbus. A release file is \"signed\" only\nwhen the signature is good, comes from a GitHub workflow of the\nrepository you listed, and is in the public Rekor log.\n\nThis slice stores the data. The command that shows it, `nimbus\nsupply-chain`, is the next slice.\n\n**Bounds.** github.com only. Only signatures that GitHub, npm or PyPI\nhand over are checked; nothing is looked up by hash in Rekor.\nAttestations of private repositories come from GitHub's own Sigstore\ninstance, which has no public log, so they are stored as verified and\nnever as signed. At most 200 package versions are asked about per run.\n\nAlso here: `nimbus deps update` no longer treats an unreadable GitHub\naddress as github.com, and a new GitHub token lifts the pause of this\nsync.\n\nNew invariant I70, static rule D56, schema V122, two new sync egress\ndestinations (`npm_registry`, `pypi`).\n\n**Who must act:** nobody. Nothing runs until a repository is listed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added supply-chain synchronization for configured GitHub repositories,\nincluding release changes, software bill of materials, and package\nprovenance from npm and PyPI when registry lookups are enabled.\n* Added offline verification of release and package attestations, with\nverified provenance available in stored supply-chain records.\n* Added supply-chain configuration options for repositories, registry\nlookups, private packages, and license rules.\n* **Documentation**\n* Updated security guidance and references to reflect the new\nsupply-chain checks and expanded invariant catalogue.\n* Added configuration, schema, and changelog details for supply-chain\nsynchronization.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T08:02:49Z",
+          "tree_id": "38241d972c2d3b9f1a0a0246a4c964eb50c7a29c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/23ac94b6f4ffbc0011824cfba0f8669dbb7aa352"
+        },
+        "date": 1798013450200,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 194.87268765000152,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.19631200000222,
             "unit": "ms"
           }
         ]
