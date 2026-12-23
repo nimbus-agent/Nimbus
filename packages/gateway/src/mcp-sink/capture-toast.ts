@@ -7,6 +7,6 @@ export function proposalsWaitingToast(pending: number): { title: string; body: s
   const noun = pending === 1 ? "proposal" : "proposals";
   return {
     title: "Nimbus: agent proposals waiting",
-    body: `${String(pending)} agent ${noun} waiting. Review with: nimbus approvals`,
+    body: `${String(pending)} agent ${noun} waiting. Review in the Nimbus app or with: nimbus approvals`,
   };
 }

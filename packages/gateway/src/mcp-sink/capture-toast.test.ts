@@ -6,13 +6,13 @@ import { proposalsWaitingToast } from "./capture-toast.ts";
 test("one waiting proposal reads in the singular", () => {
   expect(proposalsWaitingToast(1)).toEqual({
     title: "Nimbus: agent proposals waiting",
-    body: "1 agent proposal waiting. Review with: nimbus approvals",
+    body: "1 agent proposal waiting. Review in the Nimbus app or with: nimbus approvals",
   });
 });
 
 test("several read in the plural", () => {
   expect(proposalsWaitingToast(7).body).toBe(
-    "7 agent proposals waiting. Review with: nimbus approvals",
+    "7 agent proposals waiting. Review in the Nimbus app or with: nimbus approvals",
   );
 });
 

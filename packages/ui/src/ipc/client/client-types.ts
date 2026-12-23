@@ -1,5 +1,6 @@
 /** Every method the renderer's IPC client offers. */
 
+import type { ApproveOutcome } from "../approve-proposal";
 import type {
   AuditEntry,
   AuditExportRow,
@@ -84,6 +85,11 @@ export interface NimbusIpcClient {
     passphrase: string;
     includeIndex: boolean;
   }): Promise<DataExportResult>;
+  /**
+   * Asks the shell to approve a proposal. Only the id is passed: the shell reads the proposal
+   * itself, shows it in the system's own dialogs, and is the only sender of `approvals.approve` (I7).
+   */
+  approveProposal(id: string): Promise<ApproveOutcome>;
   /** The shell's native open dialog (S4-F6): a token for the chosen backup and its name, or null. */
   pickImportBundle(): Promise<ImportPick | null>;
   /** Imports the backup a pick's token names, through the shell's `data_import_run`. */

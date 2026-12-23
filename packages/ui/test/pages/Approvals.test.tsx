@@ -1,0 +1,162 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  replies: new Map<string, unknown>(),
+  errors: new Map<string, string>(),
+  refetch: vi.fn(),
+  notify: [] as ((p: unknown) => void)[],
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: h.invoke }));
+vi.mock("../../src/hooks/useIpcQuery", () => ({
+  useIpcQuery: (method: string) => ({
+    data: h.replies.get(method) ?? null,
+    error: h.errors.get(method) ?? null,
+    isLoading: false,
+    refetch: h.refetch,
+  }),
+}));
+vi.mock("../../src/hooks/useIpcSubscription", () => ({
+  useIpcSubscription: (_event: string, handler: (p: unknown) => void) => {
+    h.notify.push(handler);
+  },
+}));
+
+import { Approvals } from "../../src/pages/Approvals";
+
+const ID = "cap_0123456789abcdef0123456789abcdef";
+const proposal = {
+  id: ID,
+  actionType: "github.pr.merge",
+  wave: 2,
+  typedConfirm: false,
+  label: "claude\u202ecode",
+  labelSource: "declared",
+  summary: "merge it",
+  createdAt: Date.now(),
+  expiresAt: Date.now() + 7_200_000,
+};
+const detail = { ...proposal, state: "proposed", inputLines: ["{", '  "number": 7', "}"] };
+
+function ui(path = `/approvals?id=${ID}`) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Approvals />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  h.invoke.mockReset();
+  h.refetch.mockReset();
+  h.errors.clear();
+  h.notify = [];
+  h.replies.clear();
+  h.replies.set("approvals.list", { proposals: [proposal] });
+  h.replies.set("approvals.get", detail);
+});
+
+async function approveAnd(): Promise<string> {
+  await userEvent.click(screen.getByRole("button", { name: "Approve…" }));
+  return (await screen.findByRole("status")).textContent ?? "";
+}
+
+describe("Approvals", () => {
+  it("lists what waits and says so when nothing does", () => {
+    const { unmount } = ui("/approvals");
+    expect(screen.getByRole("link", { name: /github\.pr\.merge/ })).toHaveAttribute(
+      "href",
+      `/approvals?id=${ID}`,
+    );
+    unmount();
+    h.replies.set("approvals.list", { proposals: [] });
+    ui("/approvals");
+    expect(screen.getByText("No agent is waiting for you.")).toBeInTheDocument();
+  });
+
+  it("shows the whole input, the unverified name with hidden characters visible, and the limit", () => {
+    ui();
+    expect(screen.getByTestId("proposal-input").textContent).toBe('{\n  "number": 7\n}');
+    expect(screen.getByText(/not verified, the name it gave/).textContent).not.toContain("\u202e");
+    expect(screen.getByText(/could imitate this app/)).toBeInTheDocument();
+  });
+
+  it("asks the shell with the id only, and never calls approvals.approve itself", async () => {
+    h.invoke.mockResolvedValue({
+      outcome: "settled",
+      result: { state: "executed", outcomeRef: "https://example.test/7" },
+    });
+    ui();
+    expect(await approveAnd()).toBe("Done: https://example.test/7");
+    expect(h.invoke.mock.calls).toEqual([["approve_proposal", { id: ID }]]);
+    expect(h.refetch).toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: /example\.test/ })).toBeNull();
+  });
+
+  it.each([
+    [{ outcome: "cancelled" }, /Nothing was run/],
+    [{ outcome: "unknown" }, /may have run/],
+    [
+      { outcome: "settled", result: { state: "rejected", reason: "no" } },
+      /Not done \(rejected\): no/,
+    ],
+  ])("says how it ended: %j", async (answer, text) => {
+    h.invoke.mockResolvedValue(answer);
+    ui();
+    expect(await approveAnd()).toMatch(text);
+  });
+
+  it.each([
+    ["ERR_APPROVE_WAIT:9", /in 9 seconds/],
+    ["ERR_APPROVE_TOO_LONG", /in a terminal/],
+    ["ERR_APPROVE_CONNECTION_CHANGED", /Nothing was sent/],
+    ['{"code":-32000,"message":"refused by the gateway"}', /refused by the gateway/],
+  ])("explains a refusal: %s", async (code, text) => {
+    h.invoke.mockRejectedValue(code);
+    ui();
+    expect(await approveAnd()).toMatch(text);
+  });
+
+  it("declines from the page", async () => {
+    h.invoke.mockResolvedValue({});
+    ui();
+    await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Declined. Nothing was run.");
+    expect(h.invoke).toHaveBeenCalledWith("rpc_call", {
+      method: "approvals.decline",
+      params: { id: ID },
+    });
+  });
+
+  it("offers no buttons once the proposal is settled, and warns of a typed confirmation before", () => {
+    h.replies.set("approvals.get", { ...detail, typedConfirm: true });
+    const { unmount } = ui();
+    expect(screen.getByText(/asked to type a confirmation/)).toBeInTheDocument();
+    unmount();
+    h.replies.set("approvals.get", { ...detail, state: "executed" });
+    ui();
+    expect(screen.queryByRole("button", { name: "Approve…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+  });
+
+  it("refreshes when the gateway says the queue changed, and only then", async () => {
+    ui("/approvals");
+    h.notify[0]?.({ method: "connector.healthChanged" });
+    expect(h.refetch).not.toHaveBeenCalled();
+    h.notify[0]?.({ method: "approvals.changed" });
+    await waitFor(() => expect(h.refetch).toHaveBeenCalled());
+  });
+
+  it("says when loading failed", () => {
+    h.replies.clear();
+    h.errors.set("approvals.list", "boom");
+    h.errors.set("approvals.get", "gone");
+    ui();
+    expect(screen.getByText(/Could not load the proposals: boom/)).toBeInTheDocument();
+    expect(screen.getByText(/Could not load this proposal: gone/)).toBeInTheDocument();
+  });
+});

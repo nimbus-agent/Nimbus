@@ -116,7 +116,7 @@ async fn declare_frame_is_queued_before_the_writer_is_shared() {
 
 #[test]
 fn allowlist_exact_size() {
-    assert_eq!(ALLOWED_METHODS.len(), 136);
+    assert_eq!(ALLOWED_METHODS.len(), 139);
 }
 
 #[test]

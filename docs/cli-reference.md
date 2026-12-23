@@ -2600,7 +2600,7 @@ nimbus agent status [--json]
 ```
 
 **Steering is guidance in the agent's own harness. It is not a security boundary.** An agent with a shell can run
-`nimbus approvals <id>` itself and, until desktop approval ships, can still approve its own proposals; it can also
+`nimbus approvals <id>` itself and approve its own proposals there; it can also
 run any command its harness allows with the credentials already on the machine. The kits reduce accidents.
 
 `install` prints every file it would create or change with a diff, and any command you must run yourself, then asks

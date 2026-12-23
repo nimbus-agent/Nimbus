@@ -85,7 +85,9 @@ function Commands({ c }: { readonly c: Detail }): ReactNode {
   return (
     <section className="space-y-1">
       <p className="text-xs text-[var(--color-fg-muted)]">
-        Accepting, rejecting, revoking and purging happen in a terminal.
+        {c.kind === "action"
+          ? "Approve or decline this on the Approvals page, or in a terminal. Purging happens in a terminal."
+          : "Accepting, rejecting, revoking and purging happen in a terminal."}
       </p>
       {cmds.length > 0 && (
         <pre data-testid="capture-commands" className="font-mono text-xs select-all">
