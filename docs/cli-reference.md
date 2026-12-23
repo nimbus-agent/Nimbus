@@ -3188,6 +3188,54 @@ after 30 days. At most 30 files of a release are checked, and 5,000 packages rea
 `nimbus connector remove github` stops a run and deletes everything it stored. `nimbus data delete --service
 supply_chain` deletes the data alone; the next run reads it again while a repository is listed.
 
+### Access review (`[access_review]`)
+
+Every six hours Nimbus reads what AWS IAM grants in your account and when each permission was last used, so
+that unused ones can be found. **It only reads.** It uses the stored `aws` credential and the `aws` command,
+and needs no Vault key of its own.
+
+**Off by default:**
+
+```toml
+[access_review]
+aws = true
+# unused_days = 30     # 30 to 365
+# ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `aws` | `false` | Read IAM. Turning it on needs a gateway restart. Turning it off deletes what was stored at the next start. |
+| `unused_days` | `30` | How long nobody may have used a permission before it counts as unused. |
+| `ignore` | `[]` | IAM ARNs, at most five `*` in each. A policy that one of these users, roles or groups holds is never judged. List every role that is meant to look unused, such as a break-glass role. |
+
+The section also takes `[[access_review.terraform]]` entries (`account`, `repo`, `base`, `files`). They are
+checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus connector status
+aws_access` names the mistake. A role pack cannot set it.
+
+**What the credential must be allowed to do:** `iam:GetAccountAuthorizationDetails`,
+`iam:GenerateServiceLastAccessedDetails` and `iam:GetServiceLastAccessedDetails`. When one is missing, the
+sync fails and names it.
+
+**Nothing is reported in the first 30 days** (or `unused_days`). AWS gives no date for an inline policy or for
+an attachment, so Nimbus counts from the day it first saw that grant itself. An edited policy, a new holder,
+or a role made again under its old name starts the count again.
+
+**What is never called unused:**
+
+- a policy held by an ignored principal, a service-linked role or a group, or used as a permissions boundary;
+- `Deny`, `NotAction` and `NotResource` statements, `*`, and anything that covers `iam:PassRole`, which AWS
+  does not track;
+- an action AWS does not track, and a pattern such as `s3:Get*`, while its service is in use.
+
+**Know before you act on it:** AWS counts a denied attempt as use, a job that runs once a quarter looks unused
+after 30 days, and AWS's own data can be four hours behind. At most 100 use reports are read in a run, so an
+account with more than about 800 policies, users and roles to ask about cannot be kept fresh; those without a
+fresh report are not judged. This has not been run against a real AWS account yet.
+
+`nimbus connector remove aws` stops a run and deletes everything it stored. `nimbus data delete --service
+aws_access` deletes the data alone; the 30 days then start again.
+
 ### GitHub watched repositories (`[github]`)
 
 The GitHub sync also looks for pull requests opened by Dependabot and Renovate on a set of watched

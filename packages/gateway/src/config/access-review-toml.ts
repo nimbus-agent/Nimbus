@@ -70,21 +70,26 @@ function matching(value: unknown, what: string, ok: (v: string) => boolean, is: 
 function terraformMapping(section: EffectiveSection): TerraformMapping {
   const what = `[[${TERRAFORM}]]`;
   const table = strictTable(section, what, ["account", "repo", "base", "files"]);
-  const files = strictStrings(table["files"], `${what}.files`, {
+  const files = strictStrings(table["files"], `files in ${what}`, {
     max: MAX_FILES,
     ok: (v) => v.endsWith(".tf") && isSafeCommitPathGateway(v),
     expected: "the path of a .tf file in the repository",
   });
-  if (files.length === 0) throw new StrictSectionError(`${what}.files must name 1 to 20 files`);
+  if (files.length === 0) throw new StrictSectionError(`files in ${what} must name 1 to 20 files`);
   return Object.freeze({
     account: matching(
       table["account"],
-      `${what}.account`,
+      `account in ${what}`,
       (v) => /^\d{12}$/.test(v),
       "a 12-digit AWS account id in quotes",
     ),
-    repo: matching(table["repo"], `${what}.repo`, isRepositoryName, "an owner/name on github.com"),
-    base: matching(table["base"], `${what}.base`, (v) => BRANCH.test(v), "a branch name"),
+    repo: matching(
+      table["repo"],
+      `repo in ${what}`,
+      isRepositoryName,
+      "an owner/name on github.com",
+    ),
+    base: matching(table["base"], `base in ${what}`, (v) => BRANCH.test(v), "a branch name"),
     files,
   });
 }

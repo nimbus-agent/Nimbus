@@ -409,7 +409,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `scripts/structure-audit/lib.ts` | Shared B3 helpers — `REPO_ROOT`, `stripComments`, `countAnyInSource`, `iterateSourceFiles` |
 | `scripts/structure-audit/check-doc-references.ts` | Doc-ref drift audit (broken `[text](path)` and backtick path refs) over CLAUDE/GEMINI + all of `docs/` + the skills; `DOCS_EXCLUDED_PREFIXES` names the few docs that are out and why |
-| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D56 — derive the range from the file, it has read low three times) |
+| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D57 — derive the range from the file, it has read low three times) |
 | `scripts/structure-audit/check-openapi-drift.ts` | OpenAPI drift detector — `v1.yaml` vs `HTTP_ROUTES` |
 | `docs/structure-audit/baseline.md` | Phase 1 baseline reference; per-dimension state + Phase 2 thresholds |
 
@@ -428,6 +428,8 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/honeytoken/{decoy,match,report,service,store}.ts` | Honeytokens (I69): the fake values, the matcher every site calls, the sighting queue, plant/remove/ack, the V121 tables; `honeytoken-boot.ts` runs before the guard's boot, `http-check.ts` wraps the HTTP `fetch`, `plant-file.ts` holds the file rules |
+| `packages/gateway/src/access/{sync,aws-iam,inventory,use-report,store,read,unused}.ts` | The `aws_access` sync (I71): the run, the four AWS reads (D57), what IAM grants, one use report, the only writer, the reader, and the rules for "unused" |
+| `packages/gateway/src/iam-policy/canonical.ts` | One form and one hash for an IAM policy document |
 | `packages/gateway/src/supplychain/{sync,github-steps,registry-step,fetch,store}.ts` | The `supply_chain` sync (I70): the run, the steps at GitHub, npm and PyPI, the only way out (D56), the only writer of the V122 tables; `platform/assemble/supply-chain-boot.ts` registers it, `config/supply-chain-toml.ts` reads `[supply_chain]` |
 | `packages/gateway/src/agents/supply-chain.ts`, `agents/_lib/supply-chain-{types,target,rows,changes,queries,disclosures}.ts`, `agents/_lib/render/supply-chain.ts`, `supplychain/license-rule.ts`, `ipc/agents-rpc/{handlers,params}-supply-chain.ts`, `packages/cli/src/commands/supply-chain.ts` | `nimbus supply-chain <target>` (I70): the brief over the V122 tables, and how a license is judged |
 | `packages/gateway/src/sigstore/{verify-attestation,self-test}.ts` | The one offline Sigstore check (I70, and I51 through `extensions/registry/provenance-verify.ts`) and whether this build can do it |
@@ -533,7 +535,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I70 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I71 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |
