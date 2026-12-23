@@ -1,11 +1,11 @@
-// D57 (Phase 12 Wave 4, invariant I71): the access review only reads AWS, and keeps its doors.
+// D58 (Phase 12 Wave 4, invariant I72): the access review only reads AWS, and keeps its doors.
 //   `access-aws-command`: an `iam` command, or one of the four verbs, is written in `access/aws-iam.ts` only
 //       (`sts get-caller-identity` also in the cost reader), and that file runs the four and no other.
 //   `access-writer`: the seven tables are written in `access/store.ts` only.
 //   `access-erase`: both ways a connector's data goes away call the one erasure function.
 //   `access-rules-pure`: the modules that decide what is unused and read the rows reach no network and no connector.
 //   `access-pack`: a role pack cannot set `[access_review]`.
-// Stated bound: a text scan; a command word built at run time evades it. The I71 tests prove the behaviour.
+// Stated bound: a text scan; a command word built at run time evades it. The I72 tests prove the behaviour.
 
 import { stripComments } from "../lib.ts";
 import { type FileEntry, sqlWriteTo, type Violation } from "./_shared.ts";

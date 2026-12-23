@@ -1,4 +1,4 @@
-// Static rule D57 (Phase 12 Wave 4, invariant I71): the access review only reads AWS, and keeps its doors.
+// Static rule D58 (Phase 12 Wave 4, invariant I72): the access review only reads AWS, and keeps its doors.
 import { describe, expect, test } from "bun:test";
 import { checkAccessReview } from "./access-review.ts";
 
@@ -11,7 +11,7 @@ const clean = [
 const rulesWith = (path: string, contents: string): string[] =>
   checkAccessReview([...clean, { relPath: G + path, contents }]).map((v) => v.rule);
 
-describe("D57 - the access review only reads AWS", () => {
+describe("D58 - the access review only reads AWS", () => {
   test("a clean tree has nothing to report", () => {
     expect(checkAccessReview(clean)).toEqual([]);
   });

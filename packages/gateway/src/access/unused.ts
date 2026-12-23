@@ -1,5 +1,5 @@
 /**
- * When a permission counts as unused (I71). A wrong answer breaks production, so everything that is
+ * When a permission counts as unused (I72). A wrong answer breaks production, so everything that is
  * not known to be unused is unknown, and Nimbus must itself have watched the grant for the whole
  * time: AWS gives no date for an inline policy or for an attachment.
  */
