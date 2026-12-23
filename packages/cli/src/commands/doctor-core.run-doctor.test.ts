@@ -345,6 +345,33 @@ describe("runDoctor --fix-keyring wiring", () => {
     });
   }
 
+  it("--fix-keyring does not touch a keyring when credentials are in a sealed file", async () => {
+    const configDir = mkdtempSync(join(tmpdir(), "nimbus-doctor-sealed-"));
+    writeFileSync(
+      join(configDir, "nimbus.toml"),
+      '[vault]\nbackend = "sealed-file"\nkey_file = "/k"\n',
+    );
+    let calls = 0;
+    const count = (): null => {
+      calls += 1;
+      return null;
+    };
+    try {
+      await runDoctor(
+        ["--fix-keyring"],
+        makeDeps({
+          getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, configDir }),
+          fixKeyringDeps: makeFixKeyringDeps({ statMode: count }),
+        }),
+      );
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+    expect(out.stdout).toMatch(/not applicable.*sealed file/);
+    expect(calls).toBe(0);
+    expect(process.exitCode).toBe(0);
+  });
+
   it("--fix-keyring --dry-run reports the plan without exit-2 refusal noise", async () => {
     await runDoctor(
       ["--fix-keyring", "--dry-run"],

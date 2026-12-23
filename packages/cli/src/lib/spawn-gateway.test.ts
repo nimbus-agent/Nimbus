@@ -103,6 +103,28 @@ describe("spawnGateway — launch failure", () => {
     mkdirSync(paths.logDir, { recursive: true });
     await expect(spawnGateway(paths)).rejects.toThrow(/NIMBUS_GATEWAY_EXECUTABLE/);
   });
+
+  it("a vault key that only systemd hands out refuses before anything is spawned", async () => {
+    const paths = makePaths(dir);
+    mkdirSync(paths.configDir, { recursive: true });
+    writeFileSync(
+      join(paths.configDir, "nimbus.toml"),
+      '[vault]\nbackend = "sealed-file"\nkey_source = "systemd-credential"\n',
+    );
+    let spawned = 0;
+    const deps: SpawnGatewayDeps = {
+      resolveLaunch: () => ({ ok: true, cmd: ["gw"], cwd: dir }),
+      spawn: () => {
+        spawned += 1;
+        throw new Error("spawned");
+      },
+      platform: process.platform,
+    };
+    await expect(spawnGateway(paths, {}, deps)).rejects.toThrow(/only systemd can start/);
+    expect(spawned).toBe(0);
+    mkdirSync(paths.logDir, { recursive: true });
+    await expect(spawnGateway({ ...paths, demo: true }, {}, deps)).rejects.toThrow("spawned");
+  });
 });
 
 describe("spawnGateway — happy path via NIMBUS_GATEWAY_EXECUTABLE", () => {

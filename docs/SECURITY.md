@@ -103,15 +103,32 @@ A formal third-party penetration test is planned for Phase 20 (Enterprise readin
 
 ### Credentials
 
-OAuth tokens and all secrets are stored exclusively in the OS-native keystore:
+OAuth tokens and all secrets are stored in the OS-native keystore or, on Linux and only after you run `nimbus vault use sealed-file`, in an encrypted file:
 
 | Platform | Backend |
 |---|---|
 | Windows | DPAPI (`CryptProtectData`) — key derived from user account; fails on other accounts and machines |
 | macOS | Keychain Services — locked on screen lock; requires app entitlement |
 | Linux | Secret Service API via `libsecret` — GNOME Keyring / KWallet integration |
+| Linux, only when you choose it | the sealed vault, one encrypted file (below) |
 
 There is no code path that writes credentials to disk in plaintext, includes them in log output, or returns them in IPC responses. The structured logger's `redact` configuration automatically censors any field matching `*.token`, `*.secret`, or `oauth.*` patterns.
+
+#### Sealed vault (Linux, opt-in)
+
+For a server, container or WSL install with no keyring. `nimbus vault use sealed-file --key-file <path>` keeps every credential in `<configDir>/vault/sealed.json`: one AES-256-GCM blob, so the names are encrypted too, under a random data key wrapped by a key derived from yours. Nimbus never picks this store by itself and never falls back to or from it (I71).
+
+The key is 32 random bytes that you supply, in a file only you can read or as a systemd credential. Nimbus refuses a key file inside its own folders, in a folder others can write to, behind a symbolic link, or under `/etc`, `/usr`, `/bin`, `/sbin` or `/lib*`, which every sandboxed connector can read. A secret mounted world-readable or as a link (the default for Docker and Kubernetes secrets) is therefore refused.
+
+| Attacker | Sealed vault |
+|---|---|
+| Copy of the Nimbus folder, or a backup of it | protected, unless the key is in the same copy |
+| Stolen disk | protected only if the key is not on that disk, or is a systemd credential sealed to the TPM |
+| Whole machine stolen | not protected, unless the TPM policy also needs a measured boot or a PIN |
+| Another user without root | file modes only |
+| root, or a process running as you | not protected, even while Nimbus is stopped |
+
+Swap, a hibernation image and a core dump can hold a decrypted credential, as with every store; use full-disk encryption. Nobody can recover the store without its key: keep a `nimbus data export`.
 
 #### DPAPI optional entropy (Windows)
 
@@ -131,7 +148,7 @@ The OS-native keystore is **not a barrier against malware running at the user's 
 
 | Attacker | Vault access |
 |---|---|
-| Off-host (stolen disk, copied `<configDir>` directory) | None. Linux libsecret blobs are unreadable without the user session; macOS Keychain blobs require the user account; Windows DPAPI blobs are bound to the user-SID + machine-key (the per-installation entropy at `<configDir>/vault/.entropy` raises the bar further — see DPAPI subsection above). |
+| Off-host (stolen disk, copied `<configDir>` directory) | None. A Linux keyring is as strong as its password: one with an empty password, which is what the headless setup makes, is readable. The sealed vault: see its own table; macOS Keychain blobs require the user account; Windows DPAPI blobs are bound to the user-SID + machine-key (the per-installation entropy at `<configDir>/vault/.entropy` raises the bar further — see DPAPI subsection above). |
 | Other UID on the same machine | Cannot read libsecret entries (D-Bus per-session isolation), cannot read macOS Keychain entries (ACL-protected), cannot read DPAPI blobs (key bound to the originating user). |
 | Same UID, separate process (malware, untrusted CLI tool) | Can call `secret-tool lookup` (Linux) or `security find-generic-password` (macOS) directly, bypassing the gateway entirely. The vault is a **soft barrier** at this level. |
 | Frontend renderer (Tauri webview) | Cannot reach the vault — `vault.*` IPC methods are absent from the compile-time `ALLOWED_METHODS` allowlist (invariant `I7`). |

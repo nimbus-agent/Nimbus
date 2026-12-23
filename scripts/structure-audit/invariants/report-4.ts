@@ -18,6 +18,7 @@ import {
 import { checkPdfExtractRoleConfinement } from "./pdf-extract-role.ts";
 import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
+import { checkSealedVaultConfinement } from "./sealed-vault.ts";
 import {
   checkFlatUpsertGraphEntityCoOwnedTypes,
   checkListenerRegistryConfinement,
@@ -208,6 +209,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D56 the supply-chain evidence reached, stored or read outside its one module (rule ${e.rule}); I70 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkSealedVaultConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D57 the sealed vault or the machine key opened outside vault/factory.ts and the setup role, or CREDENTIALS_DIRECTORY read elsewhere (rule ${e.rule}); I71 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

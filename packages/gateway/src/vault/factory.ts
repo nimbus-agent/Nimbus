@@ -1,5 +1,6 @@
 import { platform } from "node:os";
 
+import { readVaultBackend } from "../config/vault-backend.ts";
 import { PlatformInitError } from "../platform/errors.ts";
 import type { PlatformPaths } from "../platform/paths.ts";
 import { EphemeralVault } from "./ephemeral.ts";
@@ -14,6 +15,18 @@ export async function createNimbusVault(paths: PlatformPaths): Promise<NimbusVau
   }
 
   const p = platform();
+  const backend = readVaultBackend(paths.configDir);
+  if (backend.kind === "sealed-file") {
+    // Refused rather than ignored elsewhere: opening the system store would show every credential
+    // as missing (I71).
+    if (p !== "linux") {
+      throw new PlatformInitError("The sealed vault ([vault] in nimbus.toml) is for Linux only.");
+    }
+    return (await import("./sealed-file/open-sealed-vault.ts")).openSealedVault(
+      paths,
+      backend.source,
+    );
+  }
   switch (p) {
     case "win32":
       return new (await import("./win32.ts")).DpapiVault(paths);
