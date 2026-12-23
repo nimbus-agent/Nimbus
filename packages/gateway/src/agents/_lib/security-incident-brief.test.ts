@@ -283,6 +283,26 @@ describe("indicators and sign-in events", () => {
     expect(b.incident.title).toBe("See hxxps://evil.example/x");
   });
 
+  test("a link whose scheme is split by a character the brief drops is not a live one either", () => {
+    const split = [
+      "ht`tps://evil.example/a",
+      "ht\u200Btp://evil.example/b",
+      "h\u202Ettps://evil.example/c",
+    ];
+    for (const [n, title] of split.entries()) {
+      const b = brief(item("pagerduty", "incident", `s${n}`, {}, { title }));
+      expect(b.incident.title).toStartWith("hxxp");
+      expect(b.incident.title).not.toMatch(/https?:\/\//i);
+    }
+    wiz(db, "t", { type: "THREAT_DETECTION", resource_service: "pay" });
+    wiz(db, "open", {
+      severity: "CRITICAL",
+      resource_service: "pay",
+      title: "ht`tps://evil.example/d",
+    });
+    expect(brief("wiz:t").exposed.rows.map((r) => r.title)).toEqual(["hxxps://evil.example/d"]);
+  });
+
   test("without a whole read of Okta, no event is not `none`", () => {
     const id = hydrant("fh-1");
     expect(section(brief(id), "Related sign-in events")).toContain("could not be read whole");

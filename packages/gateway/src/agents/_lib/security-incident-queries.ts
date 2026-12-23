@@ -66,7 +66,9 @@ export interface SecurityIncidentBuildContext {
   readonly now: number;
 }
 
-const plain = (s: string, max = 256): string => hardenedPlain(withoutLiveLinks(s), max);
+// The links are taken last: `hardenedPlain` drops backticks and invisible characters, and a scheme
+// written around one (`ht`tps://`) is whole again only after it.
+const plain = (s: string, max = 256): string => withoutLiveLinks(hardenedPlain(s, max));
 const plainOrNull = (s: string | null): string | null => (s === null ? null : plain(s));
 
 function windowOf(subject: IncidentSubject, sinceMs: number, now: number) {

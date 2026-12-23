@@ -27,7 +27,8 @@ import type {
 
 const NAME_MAX = 128;
 const OWNERS_SHOWN = 5;
-const plain = (s: string, max = NAME_MAX): string => hardenedPlain(withoutLiveLinks(s), max);
+// The links are taken last, after `hardenedPlain` has dropped what could hide a scheme from the match.
+const plain = (s: string, max = NAME_MAX): string => withoutLiveLinks(hardenedPlain(s, max));
 
 /** A `[ci.service.*]` declaration, as far as this brief needs it. */
 export interface DeclaredService {
