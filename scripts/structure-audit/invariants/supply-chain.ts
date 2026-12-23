@@ -10,7 +10,7 @@
 // Stated bound: a text scan. What the checks decide at run time is what the I70 tests prove.
 
 import { stripComments } from "../lib.ts";
-import type { FileEntry, Violation } from "./_shared.ts";
+import { type FileEntry, sqlWriteTo, type Violation } from "./_shared.ts";
 
 const G = "packages/gateway/src/";
 const SIGSTORE = `${G}sigstore/verify-attestation.ts`;
@@ -19,15 +19,13 @@ const STORE = `${G}supplychain/store.ts`;
 const ERASERS = [`${G}commands/data-delete.ts`, `${G}index/item-store.ts`];
 const PACK = `${G}config/pack-settable.ts`;
 
-const SIGSTORE_IMPORT = /(?:from\s+|import\s*\(\s*|import\s+)["']@sigstore\//g;
+const SIGSTORE_IMPORT = /(?:from\s+|(?:import|require)\s*\(\s*|import\s+)["']@sigstore\//g;
 const HOST =
   /["'`](?:https:\/\/(?:registry\.npmjs\.org|pypi\.org)|(?:https:\/\/)?(?:tmaproduction|dgpproduction)\.blob\.core\.windows\.net)/g;
 const NETWORK =
   /\b(?:fetch|connectorFetch|fetchWithRetry)\s*\(|new\s+WebSocket\b|["'](?:node:)?(?:https?|http2|net|tls|dgram)["']/g;
-const TABLE = "(?:supply_repo_state|sbom_artifact|sbom_component|sbom_change|package_evidence)";
-const WRITE = new RegExp(
-  String.raw`(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+(?:\\?["'\x60[])?${TABLE}\b`,
-  "gi",
+const WRITE = sqlWriteTo(
+  "supply_repo_state|sbom_artifact|sbom_component|sbom_change|package_evidence",
 );
 const BRIEF_IMPORT =
   /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share|supplychain\/(?:fetch|sync|github-steps|registry-step))[/.][^"']*["']/g;
@@ -72,9 +70,10 @@ function required(files: readonly FileEntry[]): Violation[] {
     snippet,
   });
   const fetches = source.get(FETCH) ?? "";
-  const requests = fetches.split("deps.fetch(").length - 1;
+  const requests = [...fetches.matchAll(/deps\.fetch\s*\(/g)].length;
   // The option stands in the options of the request itself, not somewhere in the file.
-  const manual = [...fetches.matchAll(/deps\.fetch\(\s*\w+,\s*\{[^{}]*redirect: "manual"/g)].length;
+  const manual = [...fetches.matchAll(/deps\.fetch\s*\(\s*\w+,\s*\{[^{}]*redirect: "manual"/g)]
+    .length;
   const out: Violation[] = [];
   if (requests === 0 || requests !== manual) {
     out.push(missing("supply-chain-host", FETCH, 'a request without redirect: "manual"'));

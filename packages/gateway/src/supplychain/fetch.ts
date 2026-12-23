@@ -68,8 +68,9 @@ async function readCapped(res: Response, maxBytes: number, from: string): Promis
   return out;
 }
 
+const JSON_SPACE: ReadonlySet<number> = new Set([0x20, 0x09, 0x0a, 0x0d]);
 /** A plain JSON bundle, not a raw Snappy one. */
-const isJsonObject = (body: Uint8Array): boolean => body[0] === 0x7b;
+const isJsonObject = (body: Uint8Array): boolean => body.find((b) => !JSON_SPACE.has(b)) === 0x7b;
 
 export function parseJson(body: Uint8Array, from: string): unknown {
   try {

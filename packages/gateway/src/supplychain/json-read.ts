@@ -1,10 +1,18 @@
 /** Reading fields of a reply whose shape is not trusted. */
+import { AnswerGap, GAPS } from "./gaps.ts";
+
 export type Json = Readonly<Record<string, unknown>>;
 
 export const isJson = (v: unknown): v is Json =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
 export const objects = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isJson) : []);
+
+/** The objects of a list an answer must have: without one it says nothing, which is not "none". */
+export function listed(v: unknown, from: string): Json[] {
+  if (!Array.isArray(v)) throw new AnswerGap(GAPS.unreadable(from));
+  return objects(v);
+}
 
 const TEXT_MAX = 500;
 

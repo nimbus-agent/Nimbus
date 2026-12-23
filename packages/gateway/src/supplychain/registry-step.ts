@@ -12,7 +12,7 @@ import {
 import { inOrder } from "../util/in-order.ts";
 import { BUNDLE_MAX_BYTES, parseJson, type Reply, type SupplyChainClient } from "./fetch.ts";
 import { AnswerGap, GAPS } from "./gaps.ts";
-import { field, type Json, objects, text } from "./json-read.ts";
+import { field, type Json, listed, text } from "./json-read.ts";
 import { type RegistryQuestion, registryQuestion } from "./package-url.ts";
 import { sigstoreBundleOf } from "./pep740.ts";
 import { githubRepositoryOf } from "./repository-name.ts";
@@ -95,10 +95,10 @@ async function npmEvidence(client: SupplyChainClient, asked: Asked): Promise<Pac
   const files = { repository, filesAsked: 1, filesTotal: 1 };
   if (field(published, "dist", "attestations") === undefined) return evidence("none", files);
 
-  const listed = await client.registry("npm", `/-/npm/v1/attestations/${name}@${version}`);
-  if (listed.status === 404) return evidence("none", files);
+  const reported = await client.registry("npm", `/-/npm/v1/attestations/${name}@${version}`);
+  if (reported.status === 404) return evidence("none", files);
   // npm signs every publish itself; that says nothing of who built it, so only provenance counts.
-  const provenance = objects(field(replyJson(listed, "npm"), "attestations")).filter(
+  const provenance = listed(field(replyJson(reported, "npm"), "attestations"), "npm").filter(
     (a) => text(a["predicateType"])?.startsWith(SLSA_PROVENANCE) === true,
   );
   if (provenance.length === 0) return evidence("none", files);
@@ -121,12 +121,12 @@ type FileAnswer =
 
 function judgePypiFile(provenance: unknown, hex: string): FileAnswer {
   let failure: FileAnswer = { kind: "none" };
-  for (const group of objects(field(provenance, "attestation_bundles"))) {
+  for (const group of listed(field(provenance, "attestation_bundles"), "PyPI")) {
     const repository =
       field(group, "publisher", "kind") === "GitHub"
         ? githubRepositoryOf(text(field(group, "publisher", "repository")) ?? "")
         : undefined;
-    for (const attestation of objects(group["attestations"])) {
+    for (const attestation of listed(group["attestations"], "PyPI")) {
       if (repository === undefined) {
         failure = { kind: "failed", reason: "other_publisher", repository: null };
         continue;
@@ -175,7 +175,7 @@ async function pypiEvidence(
   const version = encodeURIComponent(asked.version);
   const reply = await client.registry("pypi", `/pypi/${name}/${version}/json`);
   if (reply.status === 404) return evidence("not_covered", { reason: "not_found" });
-  const files = objects(field(replyJson(reply, "PyPI"), "urls")).flatMap((f: Json) => {
+  const files = listed(field(replyJson(reply, "PyPI"), "urls"), "PyPI").flatMap((f: Json) => {
     const filename = text(f["filename"]);
     const sha256 = text(field(f, "digests", "sha256"));
     return filename === null || sha256 === null
@@ -213,16 +213,30 @@ export async function readRegistries(
     const question = registryQuestion(purl, known);
     return question.kind === "ask" ? [{ purl, question }] : [];
   });
-  let withheld = 0;
-  await inOrder(questions.slice(0, VERSIONS_PER_RUN), async ({ purl, question }) => {
-    const ask = question.type === "npm" ? npmEvidence : pypiEvidence;
-    // One package with an answer that cannot be read must not keep the rest from being asked.
-    const answer = await ask(client, question).catch((e: unknown) => {
-      if (e instanceof AnswerGap) return evidence("unverified", { reason: "unreadable" });
-      throw e;
-    });
-    if (answer === undefined) withheld += 1;
-    else store.saveEvidence(purl, answer, ROOTS_VERSION, now());
+  let asked = 0;
+  let left = 0;
+  let pypiOff = false;
+  await inOrder(questions, async ({ purl, question }) => {
+    const { type } = question;
+    if (asked === VERSIONS_PER_RUN || (pypiOff && type === "pypi")) {
+      left += 1;
+      return;
+    }
+    asked += 1;
+    try {
+      const answer = await (type === "npm" ? npmEvidence : pypiEvidence)(client, question);
+      if (answer !== undefined) {
+        store.saveEvidence(purl, answer, ROOTS_VERSION, now());
+        return;
+      }
+      // PyPI switches it off for every package at once: the rest of the run is npm's.
+      pypiOff = true;
+    } catch (e) {
+      // One package with an answer that cannot be read must not keep the rest from being asked.
+      if (!(e instanceof AnswerGap)) throw e;
+      store.saveUnreadable(purl, ROOTS_VERSION, now());
+    }
+    left += 1;
   });
-  return withheld + Math.max(0, questions.length - VERSIONS_PER_RUN);
+  return left;
 }

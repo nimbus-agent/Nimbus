@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { GAPS } from "./gaps.ts";
-import { readRepoStates } from "./store.ts";
+import { ROOTS_VERSION } from "./registry-step.ts";
+import { readRepoStates, supplyChainStore } from "./store.ts";
 import {
   change,
   type Harness,
@@ -113,6 +114,54 @@ describe("what npm and PyPI answer", () => {
     await h.sync();
     expect(evidenceOf(h, PYPI_PURL)).toEqual(known);
     expect(gapOf(h, "registries")).toBe(GAPS.versionsLeft(1));
+  });
+
+  test("PyPI: once it is off, the run asks it no more and goes on with npm", async () => {
+    const h = start();
+    h.answers[URLS.compare] = reply([
+      change("added", PYPI_PURL),
+      change("added", "pkg:pypi/second@1.0.0"),
+    ]);
+    h.answers[URLS.pypiSource] = reply({}, 403);
+    await h.sync();
+    expect(h.urls().some((u) => u.includes("second"))).toBe(false);
+    expect(evidenceOf(h, NPM_PURL)).toMatchObject({ state: "attested" });
+    expect(gapOf(h, "registries")).toBe(GAPS.versionsLeft(2));
+  });
+
+  test("an answer without its list is unreadable, not an absence", async () => {
+    const unreadable = { state: "unverified", reason: "unreadable" };
+    expect(await run({ [URLS.npmAttestations]: reply({}) }, NPM_PURL)).toMatchObject(unreadable);
+    for (const answers of [
+      { [URLS.pypi]: reply({}) },
+      { [URLS.pypiSource]: reply({}) },
+      { [URLS.pypiSource]: reply({ attestation_bundles: [{}] }) },
+    ]) {
+      expect(await run(answers, PYPI_PURL)).toMatchObject(unreadable);
+    }
+  });
+
+  test("an unreadable answer replaces nothing, and is asked again in the next run after the others", async () => {
+    const h = start();
+    await h.sync();
+    h.options.now += 31 * 86_400_000;
+    const good = h.answers[URLS.npm];
+    h.answers[URLS.npm] = reply({}, 403);
+    await h.sync();
+    expect(evidenceOf(h, NPM_PURL)).toMatchObject({ state: "attested" });
+    expect(gapOf(h, "registries")).toBe(GAPS.versionsLeft(1));
+
+    const fresh = start();
+    fresh.answers[URLS.npm] = reply({}, 403);
+    await fresh.sync();
+    expect(evidenceOf(fresh, NPM_PURL)).toMatchObject({ reason: "unreadable" });
+    const store = supplyChainStore(fresh.db, new AbortController().signal);
+    const later = fresh.options.now + 31 * 86_400_000;
+    expect(store.packagesToAsk(ROOTS_VERSION, fresh.options.now)).toEqual([NPM_PURL]);
+    expect(store.packagesToAsk(ROOTS_VERSION, later)).toEqual([PYPI_PURL, NPM_PURL]);
+    if (good !== undefined) fresh.answers[URLS.npm] = good;
+    await fresh.sync();
+    expect(evidenceOf(fresh, NPM_PURL)).toMatchObject({ state: "attested" });
   });
 
   test("npm: provenance of an older version is there and unverified, not absent", async () => {

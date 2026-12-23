@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { GAPS } from "./gaps.ts";
+import { decodeSnappy } from "./snappy.ts";
 import { readRepoStates } from "./store.ts";
 import {
   BUNDLE_URL,
@@ -11,6 +12,7 @@ import {
   harness,
   NPM_PURL,
   REPORT_ID,
+  recorded,
   reply,
   sbomPackage,
   TAG,
@@ -182,6 +184,23 @@ describe("who built the release files", () => {
     await h.sync();
     expect(gapOf(h, "artifacts")).toBe(why);
     expect(stored()).toHaveLength(1);
+  });
+
+  test("a bundle may stand on GitHub's storage as plain JSON, with space before it", async () => {
+    const h = start();
+    const plain = decodeSnappy(recorded("gh-cli-slsa.json.sz"), 1_000_000);
+    h.answers[BUNDLE_URL] = () => new Response(`\r\n ${new TextDecoder().decode(plain)}`);
+    await h.sync();
+    expect(h.rows("SELECT is_signed FROM sbom_artifact")).toEqual([{ is_signed: 1 }]);
+  });
+
+  test("an answer without the list of attestations is no answer, and what was known stays", async () => {
+    const h = start();
+    await h.sync();
+    h.answers[URLS.attestations] = reply({});
+    await h.sync();
+    expect(gapOf(h, "artifacts")).toBe(GAPS.unreadable("GitHub"));
+    expect(h.rows("SELECT is_signed FROM sbom_artifact")).toEqual([{ is_signed: 1 }]);
   });
 
   test("only bad ones read as failed, none at all as none", async () => {

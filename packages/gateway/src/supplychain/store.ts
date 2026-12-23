@@ -5,7 +5,7 @@
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, escapeIdentifier } from "../db/write.ts";
 import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
 import {
   type Component,
@@ -29,7 +29,9 @@ function insertAll(
   rows: readonly (readonly SQLQueryBindings[])[],
 ): void {
   const marks = columns.map(() => "?").join(", ");
-  const statement = db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${marks})`);
+  const statement = db.prepare(
+    `INSERT INTO ${escapeIdentifier(table)} (${columns.map(escapeIdentifier).join(", ")}) VALUES (${marks})`,
+  );
   try {
     for (const row of rows) dbStmtRun(statement, ...row);
   } finally {
@@ -41,7 +43,11 @@ function insertAll(
 function dropUnlisted(db: Database, keep: readonly string[]): void {
   const listed = JSON.stringify(keep);
   for (const table of TABLES_BY_REPO) {
-    dbRun(db, `DELETE FROM ${table} WHERE repo NOT IN (SELECT value FROM json_each(?))`, [listed]);
+    dbRun(
+      db,
+      `DELETE FROM ${escapeIdentifier(table)} WHERE repo NOT IN (SELECT value FROM json_each(?))`,
+      [listed],
+    );
   }
   dbRun(
     db,
@@ -96,9 +102,14 @@ export interface SupplyChainStore {
   saveComponents(repo: string, components: readonly Component[]): void;
   saveArtifacts(repo: string, tag: string, files: readonly ReleaseFile[], now: number): void;
   saveReportId(repo: string, id: string | null): void;
-  /** npm and PyPI package URLs with no answer that still holds, the changed ones first. */
+  /**
+   * npm and PyPI package URLs with no answer that still holds, the changed ones first. One whose
+   * answer could not be read is asked again in the next run, after the others.
+   */
   packagesToAsk(rootsVersion: string, now: number): string[];
   saveEvidence(purl: string, evidence: PackageEvidence, rootsVersion: string, now: number): void;
+  /** The answer could not be read. An answer that was read before stays. */
+  saveUnreadable(purl: string, rootsVersion: string, now: number): void;
 }
 
 export function supplyChainStore(db: Database, signal: AbortSignal): SupplyChainStore {
@@ -277,19 +288,34 @@ export function supplyChainStore(db: Database, signal: AbortSignal): SupplyChain
     packagesToAsk(rootsVersion, now) {
       const rows = db
         .query(
-          `SELECT purl, MIN(rank) AS rank FROM (
+          `SELECT purl, MIN(rank) AS rank,
+             purl IN (SELECT purl FROM package_evidence WHERE reason = 'unreadable') AS unread
+           FROM (
              SELECT purl, 0 AS rank FROM sbom_change
              UNION ALL SELECT purl, 1 AS rank FROM sbom_component
            )
            WHERE (purl LIKE 'pkg:npm/%' OR purl LIKE 'pkg:pypi/%')
              AND purl NOT IN (
                SELECT purl FROM package_evidence
-               WHERE checked_at > ? AND (state <> 'unverified' OR roots_version = ?)
+               WHERE checked_at > ? AND reason IS NOT 'unreadable'
+                 AND (state <> 'unverified' OR roots_version = ?)
              )
-           GROUP BY purl ORDER BY rank, purl`,
+           GROUP BY purl ORDER BY unread, rank, purl`,
         )
         .all(now - EVIDENCE_MAX_AGE_MS, rootsVersion) as { purl: string }[];
       return rows.map((r) => r.purl);
+    },
+    saveUnreadable(purl, rootsVersion, now) {
+      write(() =>
+        dbRun(
+          db,
+          `INSERT INTO package_evidence (purl, state, reason, roots_version, checked_at)
+           VALUES (?, 'unverified', 'unreadable', ?, ?)
+           ON CONFLICT (purl) DO UPDATE SET checked_at = excluded.checked_at
+             WHERE reason = 'unreadable'`,
+          [purl, rootsVersion, now],
+        ),
+      );
     },
     saveEvidence(purl, raw, rootsVersion, now) {
       const evidence = clean(purl, raw);
