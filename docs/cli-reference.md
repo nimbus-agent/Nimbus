@@ -2134,7 +2134,7 @@ nimbus explain last --json
 
 **Deferred, not shipped:** a durable `ask_explain` table — persisting this would write every question the user asks, with its full retrieval trace, to an index that is not encrypted at rest, and now will not be (SQLite encryption via SQLCipher was **rejected 2026-09-15** — `bun:sqlite` cannot link it on Windows or Linux; see roadmap § Rejected Directions). The deferral therefore stands on a permanent property of the index rather than on waiting for a row that is no longer coming; `nimbus explain list` / `nimbus explain <n>` to browse beyond the newest record (the ring holds up to 10, but only the newest is reachable today); and capture of the three negation predicates (`--not-touching`/`--no-downstream-incident`/exclusion counts) and of `indexCountFor` guidance inside an explain record.
 
-**Read-only, no HITL, CLI-only, LAN-forbidden.** `ask.explainLast` is not reachable over the local HTTP API, MCP, ChatOps, or a paired peer over the LAN — the record carries the owner's question verbatim plus titles of items retrieved from the owner's private index, so admitting it over the wire would hand a peer the owner's own ask. It is not on the Tauri renderer allowlist either.
+**Read-only, no HITL, local clients only, LAN-forbidden.** An editor on this machine may also read `ask.explainLast`, over the same local socket the CLI uses. It is not reachable over the local HTTP API, MCP, ChatOps, or a paired peer over the LAN — the record carries the owner's question verbatim plus titles of items retrieved from the owner's private index, so admitting it over the wire would hand a peer the owner's own ask. It is not on the Tauri renderer allowlist either.
 
 ---
 
