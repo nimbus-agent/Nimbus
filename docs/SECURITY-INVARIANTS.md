@@ -2785,7 +2785,7 @@ In detail:
 - **A draft proves the text, not the plan.** Nimbus does not run Terraform: state, modules and a second repository that manages the same policy are not seen, so the pull request asks for a look at `terraform plan`.
 - **Not run against a real AWS account.** The answers' shapes were taken from the real AWS command (2.34) reading a local stand-in for IAM.
 - **What AWS records.** Data events are not tracked by action, a denied attempt counts as use, and a job that runs once a quarter looks unused after 30 days.
-- **A grant changed and changed back** between two inventories is not noticed. After more than 7 days without one, every date starts again.
+- **A grant changed and changed back** between two inventories is not noticed, and neither is an untracked Region switched on and off again between two. After more than 7 days without one, every date starts again.
 - **The tracked Regions are a list in the code.** While a Region AWS added later is on, nothing is called unused.
 - **A named AWS profile** whose own file is changed in mid-run is not noticed; a credential stored in Nimbus in mid-run is used from the next run.
 - **The `aws` command is the owner's** and runs unsandboxed with the stored credential, as in every AWS sync.

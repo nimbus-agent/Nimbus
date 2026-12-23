@@ -53,6 +53,12 @@ async function run(reply: unknown, json = false) {
 
 describe("nimbus access draft", () => {
   test("a policy, and any number of --only", () => {
+    expect(parseAccessDraftArgs(["--only", "s3:*", "--", "-deploy"])).toEqual({
+      policy: "-deploy",
+      only: ["s3:*"],
+      json: false,
+    });
+    expect(parseAccessDraftArgs(["--", "a", "b"])).toEqual({ error: "Unexpected argument: b" });
     expect(parseAccessDraftArgs(["deploy"])).toEqual({ policy: "deploy", only: [], json: false });
     expect(parseAccessDraftArgs(["--only", "s3:*", "deploy", "--json", "--only", "sqs:*"])).toEqual(
       { policy: "deploy", only: ["s3:*", "sqs:*"], json: true },
