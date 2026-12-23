@@ -6272,7 +6272,7 @@ nimbus doctor
 **Checks performed:**
 
 - Bun minimum version requirement
-- Linux: `secret-tool` available (libsecret)
+- Linux: the keyring can be reached and written to, or, when `nimbus.toml` names a sealed vault, that its file and key file are there with the right modes
 - Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` Either warning sets exit `1`; "could not tell" never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
 - Gateway IPC reachable
 - Configuration file validates
@@ -7951,6 +7951,27 @@ nimbus vault list github          # Only keys starting with "github"
 The single positional argument is the prefix filter — there is no `--profile` flag (passing one would be read as the prefix and match nothing). Profile scoping comes from `NIMBUS_PROFILE` or `nimbus profile switch`.
 
 ---
+
+### `nimbus vault use sealed-file --key-file <path> [--systemd-credential] [--start-empty]`
+
+Linux only, for a machine with no keyring. Keeps credentials in one encrypted file, and writes the choice to `nimbus.toml`. Run it with the gateway stopped.
+
+```bash
+(umask 077; head -c 32 /dev/urandom | base64 > ~/nimbus.key)
+nimbus vault use sealed-file --key-file ~/nimbus.key
+```
+
+- `--key-file <path>`: 32 random bytes in base64, in a file only you can access. Not in a Nimbus folder, not under `/etc` or `/usr`, and with no symbolic link in its path ([why](./SECURITY.md#sealed-vault-linux-opt-in)).
+- `--systemd-credential`: make the store from that file, but read the key from the systemd credential `nimbus-vault-key` at every start. Only systemd can then start the gateway; `nimbus start` and `nimbus update` say so and leave a running one alone.
+- `--start-empty`: go on although the system keyring holds Nimbus credentials, or cannot be checked. Without it the command stops and points to `nimbus data export`.
+
+The new store starts empty. When one is already there the command only reconnects `nimbus.toml` to it, and never overwrites it. Without the key nobody can recover the credentials.
+
+```toml
+[vault]                              # nimbus.toml only; a profile cannot set it
+backend = "sealed-file"
+key_file = "/home/you/nimbus.key"    # or: key_source = "systemd-credential"
+```
 
 ### `nimbus vault delete <key>`
 

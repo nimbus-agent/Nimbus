@@ -78,7 +78,7 @@ describe("the production probe exec, strict-PATH mode", () => {
         expect(thrown).toBeInstanceOf(PlatformInitError);
         // The hint and the demo offer: not-installed carries neither the headless remedy nor a diagnostic.
         expect((thrown as Error).message).toBe(
-          `${INSTALL_HINT}\nTo try Nimbus on sample data first, with no keyring at all, run: nimbus demo`,
+          `${INSTALL_HINT}\nTo do without a keyring, keep credentials in one encrypted file: nimbus vault use sealed-file --key-file <path>\nTo try Nimbus on sample data first, with no keyring at all, run: nimbus demo`,
         );
       } finally {
         if (saved === undefined) delete process.env[key];

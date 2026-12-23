@@ -56,9 +56,7 @@ function defaultSpawn(): GhSpawnFn {
       stderr: "pipe",
       windowsHide: true,
       ...(opts?.cwd !== undefined && { cwd: opts.cwd }),
-      ...(opts?.env !== undefined && {
-        env: { ...process.env, ...opts.env } as Record<string, string>,
-      }),
+      env: { ...process.env, ...opts?.env },
     });
     const exitCode = await proc.exited;
     const stdout = await new Response(proc.stdout).text();

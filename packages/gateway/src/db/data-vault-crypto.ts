@@ -1,5 +1,7 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { argon2id } from "@noble/hashes/argon2.js";
+
+import { aesGcmDecrypt, aesGcmEncrypt, AES_GCM_IV_LEN as IV_LEN } from "../util/aes-gcm.ts";
 
 export type KdfParams = { t: number; m: number; p: number };
 const DEFAULT_KDF: KdfParams = { t: 3, m: 64 * 1024, p: 1 };
@@ -16,8 +18,6 @@ export type VaultManifestBlob = {
 };
 
 const DEK_LEN = 32;
-const IV_LEN = 12;
-const TAG_LEN = 16;
 
 function toB64(b: Uint8Array | Buffer): string {
   return Buffer.from(b).toString("base64");
@@ -34,22 +34,6 @@ function kdf(secret: string, salt: Uint8Array, p: KdfParams): Uint8Array {
     p: p.p,
     dkLen: DEK_LEN,
   });
-}
-
-function aesGcmEncrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array {
-  const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_LEN });
-  const out = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  return new Uint8Array(Buffer.concat([out, cipher.getAuthTag()]));
-}
-
-function aesGcmDecrypt(key: Uint8Array, iv: Uint8Array, ctWithTag: Uint8Array): Uint8Array {
-  const ct = ctWithTag.subarray(0, ctWithTag.length - TAG_LEN);
-  const tag = ctWithTag.subarray(ctWithTag.length - TAG_LEN);
-  // Pin the GCM tag length: without authTagLength, Node accepts truncated
-  // (4..16-byte) auth tags at setAuthTag; pinning to TAG_LEN rejects them.
-  const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_LEN });
-  decipher.setAuthTag(tag);
-  return new Uint8Array(Buffer.concat([decipher.update(ct), decipher.final()]));
 }
 
 /**

@@ -2,7 +2,7 @@
 
 **Version:** 1.0
 **Runtime:** Bun v1.4+ / TypeScript 7.x (strict)
-**Status + dated delivery log:** see [`CHANGELOG.md`](./CHANGELOG.md) (canonical) and [`roadmap.md`](./roadmap.md) (phases + acceptance criteria). Current invariants I1–I70 (I57 has sub-clauses (a) incident assembly, (b) engine-proposed remediation and (c) runbook interpolation); migration V122.
+**Status + dated delivery log:** see [`CHANGELOG.md`](./CHANGELOG.md) (canonical) and [`roadmap.md`](./roadmap.md) (phases + acceptance criteria). Current invariants I1–I71 (I57 has sub-clauses (a) incident assembly, (b) engine-proposed remediation and (c) runbook interpolation); migration V122.
 
 > **Authoring references for AI-assisted contributors:** the [`.claude/commands/nimbus-*.md`](../.claude/commands/) skill files are the load-bearing how-to references for every subsystem in this document. Treat this architecture doc as the *what + where* and the skills as the *how*. Pair them when adding new code:
 >
@@ -1810,6 +1810,11 @@ The Vault provides a single typed interface over the native secret manager of ea
 | Windows | `CryptProtectData` / DPAPI | Key derived from user's Windows account — fails on other accounts and machines |
 | macOS | `SecItemAdd` / `SecItemCopyMatching` | Item locked when screen locks; requires app entitlement |
 | Linux | `org.freedesktop.secrets` via `libsecret` | Session keyring; integrates with GNOME Keyring and KWallet |
+| Linux, opt-in | `packages/gateway/src/vault/sealed-file/` | One AES-256-GCM file; the owner supplies the key (I71) |
+
+### Sealed vault
+
+`readVaultBackend` (`packages/gateway/src/config/vault-backend.ts`) reads `[vault]` from the base `nimbus.toml` alone and strictly; `createNimbusVault` then opens either the system store or the sealed one, never the other on failure. The key is read once from an open descriptor (`machine-key.ts`), the store is held under an open exclusive SQLite transaction for the life of the process (`store-lock.ts`), and each change rewrites the whole file: temporary file, fsync, rename, folder fsync. `nimbus vault use sealed-file` runs the gateway executable in its `__nimbus-vault-setup` role, so the CLI never writes a credential store. `packages/gateway/src/platform/sandbox/hidden-paths.ts` refuses any confined child a grant that would show the vault folder or the key.
 
 ### macOS recovery of unreadable items
 
@@ -4212,7 +4217,8 @@ Linux backends are covered by unit tests plus a darwin-only test on the macOS CI
     ✓ Missing manifest (extension removed externally) → degraded: extension removed from registry
 
 4.  Initialize Secure Vault → test keystore availability
-    ✗ Keystore unavailable (e.g. no libsecret session) → fatal on Linux headless;
+    ✗ Keystore unavailable (e.g. no libsecret session) → fatal on Linux headless
+      (the opt-in sealed vault needs no keyring; its own failures are fatal too);
       degraded on macOS (screen locked) — Gateway waits for unlock
 
 5.  Load connector registry → check credential availability per connector
