@@ -168,13 +168,17 @@ export class LinuxSecretToolVault implements NimbusVault {
     }
   }
 
-  /** `secret-tool lookup` exits 1 without a word for a missing item, and says why for a failure. */
+  /**
+   * A search, not a lookup: it also lists an item of a locked keyring, which a lookup whose unlock
+   * was cancelled passes over as if it were not there. A failure is said on stderr.
+   */
   async holdsNothing(key: string): Promise<boolean> {
     validateVaultKeyOrThrow(key);
     try {
-      const args = ["lookup", "application", "nimbus", "nimbus-key", key];
+      const args = ["search", "--all", "application", "nimbus", "nimbus-key", key];
       const r = await spawnSecretTool(this.command, args, { captureStderr: true });
-      return r.code === 1 && r.stdout === "" && r.stderr.trim() === "";
+      const said = `${r.stdout}${r.stderr}`.trim() !== "";
+      return !said && (r.code === 0 || r.code === 1);
     } catch {
       return false;
     }
