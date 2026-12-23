@@ -13,6 +13,7 @@ import type { loadNimbusBriefsFromConfigDir } from "../../config/nimbus-toml.ts"
 import { bitbucketFetchOneUrlIsSupported } from "../../connectors/bitbucket-sync.ts";
 import { readConnectorSecret } from "../../connectors/connector-vault.ts";
 import { githubFetchOneUrlIsSupported } from "../../connectors/github-sync.ts";
+import { resolveGitlabApiBase } from "../../connectors/gitlab-api-base.ts";
 import { gitlabFetchOneUrlIsSupported } from "../../connectors/gitlab-sync.ts";
 import { jenkinsFetchOneUrlIsSupported } from "../../connectors/jenkins-sync.ts";
 import { jiraConfiguredBaseUrl, jiraFetchOneUrlIsSupported } from "../../connectors/jira-sync.ts";
@@ -152,7 +153,9 @@ export async function httpOriginFor(
   let raw: string | null;
   switch (service) {
     case "gitlab":
-      raw = await readConnectorSecret(vault, "gitlab", "api_base");
+      // `fetchOne` refuses a base the token may not be sent to, so it opens no http exception either:
+      // the fetch then ends here, before an egress row is written for a request never made.
+      raw = resolveGitlabApiBase(await readConnectorSecret(vault, "gitlab", "api_base"));
       break;
     case "jenkins":
       raw = await readConnectorSecret(vault, "jenkins", "base_url");

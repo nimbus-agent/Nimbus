@@ -325,6 +325,41 @@ describeWithFetchRestore("gitlab-sync fetchOne", () => {
   });
 });
 
+describeWithFetchRestore("gitlab-sync with an unencrypted stored api_base", () => {
+  // Stored directly, as a base saved before `connector auth` checked it would be.
+  function insecureCtx() {
+    const calls: string[] = [];
+    globalThis.fetch = ((input: string): Promise<Response> => {
+      calls.push(input);
+      return Promise.resolve(new Response("[]", { status: 200 }));
+    }) as unknown as typeof fetch;
+    const ctx = ctxWithPat(createMemoryIndexDb(), "t", "http://git.corp.example/api/v4");
+    return { ctx, calls };
+  }
+
+  test("sync fails with a reason that names no host, and makes no request", async () => {
+    const { ctx, calls } = insecureCtx();
+    const syncable = createGitlabSyncable({ ensureGitlabMcpRunning: async () => {} });
+    const err = await syncable.sync(ctx, null).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(String(err)).toContain("must be https");
+    expect(String(err)).not.toContain("git.corp.example");
+    expect(calls).toEqual([]);
+  });
+
+  test("fetchOne makes no request", async () => {
+    const { ctx, calls } = insecureCtx();
+    const syncable = createGitlabSyncable({ ensureGitlabMcpRunning: async () => {} });
+    expect(
+      await syncable.fetchOne?.(ctx, "https://git.corp.example/g/p/-/merge_requests/7"),
+    ).toEqual({ status: "not_found", reason: "no_credential" });
+    expect(calls).toEqual([]);
+  });
+});
+
 test("mrDiffsUrl requests the diffs endpoint, a page number, and the page-size parameter", () => {
   const u = mrDiffsUrl("https://gitlab.example.com/api/v4", "grp/sub/proj", 7, 2);
   expect(u).toBe(

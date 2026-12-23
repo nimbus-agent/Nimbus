@@ -7,7 +7,7 @@ import {
   expectServiceItemCount,
   syncTestContext,
 } from "../../connector-sync-test-helpers.ts";
-import { normalisedApiBase, syncGitlabEventsPages, webOriginFromApiBase } from "./events.ts";
+import { syncGitlabEventsPages, webOriginFromApiBase } from "./events.ts";
 import { makeEventsResponse, makeIssueEvent, makeMrEvent } from "./testing/events.test-helpers.ts";
 
 // ---------------------------------------------------------------------------
@@ -33,30 +33,6 @@ test("webOriginFromApiBase — falls back to https://gitlab.com when no /api/v4"
 
 test("webOriginFromApiBase — falls back to https://gitlab.com for arbitrary string", () => {
   expect(webOriginFromApiBase("https://gitlab.com")).toBe("https://gitlab.com");
-});
-
-test("normalisedApiBase — returns default for null", () => {
-  expect(normalisedApiBase(null)).toBe("https://gitlab.com/api/v4");
-});
-
-test("normalisedApiBase — returns default for empty string", () => {
-  expect(normalisedApiBase("")).toBe("https://gitlab.com/api/v4");
-});
-
-test("normalisedApiBase — returns default for whitespace-only string", () => {
-  expect(normalisedApiBase("   ")).toBe("https://gitlab.com/api/v4");
-});
-
-test("normalisedApiBase — strips trailing slash from non-empty value", () => {
-  expect(normalisedApiBase("https://gitlab.example.com/api/v4/")).toBe(
-    "https://gitlab.example.com/api/v4",
-  );
-});
-
-test("normalisedApiBase — returns value as-is when no trailing slash", () => {
-  expect(normalisedApiBase("https://gitlab.example.com/api/v4")).toBe(
-    "https://gitlab.example.com/api/v4",
-  );
 });
 
 // ---------------------------------------------------------------------------

@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-23: the GitLab token is never sent over plain http (issue #2200; no schema change, no new invariant, HITL type or IPC method).**
+  What changed: `nimbus connector auth gitlab` refuses an `http://` `--api-base` before the token is checked against it, and stores nothing. A base stored earlier is checked each time it is read: the sync fails with the reason (`nimbus connector status`), a single merge request is not fetched, and the GitLab tools process is not started. `http` still works for `localhost`, `127.0.0.1` and `::1`. A base with a user name, a query or a fragment is refused too. The GitLab cost sync already refused such a base and now shares the check.
+  Who must act: anyone whose self-hosted GitLab is connected over `http://`. Serve it over https, then run `nimbus connector auth gitlab --api-base https://<host>/api/v4` again; until then GitLab does not sync. The token has already crossed the network unencrypted, so replace it.
+
 - **2026-12-23: infrastructure runs can get their AWS credential from HashiCorp Vault (Phase 12 Wave 5, just-in-time credentials, slice 2, the last; I68 and D54 widened; no schema change, no HITL type, no IPC method, no Tauri allowlist change).**
   What changed: with `[iac] aws_vault_path` and `vault_addr` in `nimbus.toml`, each Terraform and CloudFormation child gets a fresh AWS credential from HashiCorp Vault's AWS secrets engine, and no AWS key needs to be stored in Nimbus. A credential made for one run (an `iam_user` role) is revoked as soon as that run is over; one that could not be revoked stays on record, is tried again, also after a restart, and is counted in the next approval.
   Stated bounds: a credential the gateway never learned of lives until HashiCorp Vault ends its lease (32 days by default: set a short one); credentials of HashiCorp Vault's STS role types are not revoked, they expire; AWS infrastructure runs only.
