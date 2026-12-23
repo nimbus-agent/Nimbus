@@ -21,6 +21,7 @@ describe("D59 - the Okta access review", () => {
     ["okta-access/read.ts", "q('UPDATE okta_access_run SET x = 1')", "okta-access-writer"],
     ["okta-access/read.ts", "q('insert or ignore into okta_access_app')", "okta-access-writer"],
     ["okta-access/read.ts", "q('DELETE FROM \"okta_access_app\"')", "okta-access-writer"],
+    ["okta-access/read.ts", "q('INSERT INTO main.okta_access_app')", "okta-access-writer"],
     ["search/x.ts", "q('SELECT * FROM okta_access_assignment')", "okta-access-reader"],
     ["connectors/okta-events.ts", 'const t = "user.authentication.sso";', "okta-access-event"],
     ["okta-access/log.ts", 'const p = "/api/v1/users";', "okta-access-request"],

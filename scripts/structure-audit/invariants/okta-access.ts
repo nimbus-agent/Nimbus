@@ -10,7 +10,7 @@
 // Stated bound: a text scan; a name built at run time evades it. The I73 tests prove the behaviour.
 
 import { stripComments } from "../lib.ts";
-import type { FileEntry, Violation } from "./_shared.ts";
+import { type FileEntry, sqlWriteTo, type Violation } from "./_shared.ts";
 
 const G = "packages/gateway/src/";
 const HOME = `${G}okta-access/`;
@@ -27,8 +27,7 @@ const ERASERS = [`${G}commands/data-delete.ts`, `${G}index/item-store.ts`];
 const PATHS = new Set(["/api/v1/apps", "/api/v1/apps/${appId}/users", "/api/v1/logs"]);
 
 const TABLE = /\bokta_access_(?:run|app|assignment)\b/g;
-const WRITE =
-  /(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+(?:\\?["'`[])?okta_access_(?:run|app|assignment)\b/gi;
+const WRITE = sqlWriteTo("okta_access_(?:run|app|assignment)");
 const EVENT = /user\.authentication\.sso/g;
 const API_PATH = /["'`](\/api\/[^"'`?]*)/g;
 const OWN_REQUEST = /\b(?:fetch|connectorFetch)\s*\(|\bmethod\s*:/g;
