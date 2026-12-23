@@ -140,8 +140,8 @@ describe("httpOriginFor", () => {
     const vault = makeInMemoryVault();
     // Uppercase host + trailing slash: the raw secret targeted-fetch.ts must NEVER see, because
     // its comparison is against `parsed.origin` (always lowercase host, no trailing slash).
-    await writeConnectorSecret(vault, "gitlab", "api_base", "http://Internal.Example:8080/");
-    expect(await httpOriginFor(vault, "gitlab")).toBe("http://internal.example:8080");
+    await writeConnectorSecret(vault, "jenkins", "base_url", "http://Internal.Example:8080/");
+    expect(await httpOriginFor(vault, "jenkins")).toBe("http://internal.example:8080");
   });
 
   it("returns null for an https: self-hosted secret — no exception to grant", async () => {
