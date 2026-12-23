@@ -5245,7 +5245,7 @@ Set a configuration value. Changes take effect on the next Gateway restart for G
 
 ```bash
 nimbus config set telemetry.enabled false
-nimbus config set llm.local_model       llama3.2
+nimbus config set llm.local_model       llama3.1
 nimbus config set llm.prefer_local      true
 ```
 
@@ -5330,7 +5330,9 @@ Key sections:
 [llm]
 # Local-LLM routing.
 prefer_local       = true
-local_model        = "llama3.2" # Any pulled Ollama model name; `nimbus ask` needs one of at least min_reasoning_params
+local_model        = "llama3.1" # The default. Any pulled Ollama model name; `nimbus ask` needs one of at least min_reasoning_params
+# With no local_model set, llama3.2 (the default until 2026-12-23) stays available as a second choice
+# for small tasks such as summaries, when it is pulled.
 # min_reasoning_params = 7          # billions of parameters; a smaller local model is not used to answer questions
 # llama.cpp HTTP base URL; not the filesystem path to the llama-server binary.
 # llamacpp_server_path = "http://127.0.0.1:8080"

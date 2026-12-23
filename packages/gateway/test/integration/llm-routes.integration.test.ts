@@ -287,11 +287,14 @@ local_model = ""
     const logger = capturingLogger();
     const registry = await buildLlmRegistryFromToml(db, dirname(tomlPath), emptyVault(), logger);
     const routes = registry.llmRouter.routes();
-    expect(routes).toHaveLength(2);
-    expect(routes.map((r) => r.routeId).sort()).toEqual(["llamacpp/llama3.2", "ollama/llama3.2"]);
+    expect(routes.map((r) => r.routeId)).toEqual([
+      "ollama/llama3.1",
+      "ollama/llama3.2",
+      "llamacpp/llama3.2",
+    ]);
     const warning = logger.messages.find((m) => m.includes("local_model is empty"));
     expect(warning).toBeDefined();
-    expect(warning).toContain("llama3.2");
+    expect(warning).toContain("llama3.1");
   });
 
   test("a whitespace-only local_model is treated the same as empty", async () => {
@@ -301,7 +304,7 @@ local_model = "   "
 `);
     const logger = capturingLogger();
     const registry = await buildLlmRegistryFromToml(db, dirname(tomlPath), emptyVault(), logger);
-    expect(registry.llmRouter.routes()).toHaveLength(2);
+    expect(registry.llmRouter.routes()).toHaveLength(3);
     expect(logger.messages.some((m) => m.includes("local_model is empty"))).toBe(true);
   });
 });

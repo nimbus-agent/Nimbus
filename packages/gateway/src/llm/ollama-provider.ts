@@ -132,7 +132,7 @@ export class OllamaProvider implements LlmProvider {
 
   constructor(
     baseUrl = "http://127.0.0.1:11434",
-    modelName = "llama3.2",
+    modelName = "llama3.1",
     contextTokens: number = DEFAULT_LOCAL_CONTEXT_TOKENS,
   ) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
