@@ -131,9 +131,10 @@ describe("spawnCapture", () => {
 
   describe("limits", () => {
     const killable = (stdout: string) => {
-      const child = fakeChild(0, stdout) as { kill: () => void };
+      const child = fakeChild(0, stdout) as { kill: (signal?: string) => void };
       const seen = { killed: 0 };
-      child.kill = () => {
+      child.kill = (signal) => {
+        expect(signal).toBe("SIGKILL");
         seen.killed += 1;
       };
       return { child, seen };

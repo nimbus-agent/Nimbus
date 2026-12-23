@@ -18,6 +18,7 @@ interface RunRow {
   inventory_gap: string | null;
   reports_gap: string | null;
   held_back: number;
+  untracked_regions: string;
   notice_at: number | null;
 }
 
@@ -35,6 +36,7 @@ export function readCurrentRun(db: Database): AccessRun | undefined {
         inventoryGap: r.inventory_gap,
         reportsGap: r.reports_gap,
         heldBack: r.held_back,
+        untrackedRegions: JSON.parse(r.untracked_regions) as string[],
         noticeAt: r.notice_at,
       };
 }

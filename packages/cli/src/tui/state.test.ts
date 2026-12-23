@@ -6,12 +6,15 @@ function reduce(actions: TuiAction[], from: TuiState = initialTuiState): TuiStat
   return actions.reduce((s, a) => tuiReducer(s, a), from);
 }
 
+const R1 = { requestId: "r1", prompt: "Merge PR 7?", label: "github.pr.merge" };
+const R2 = { requestId: "r2", prompt: "Post to #x?", label: "slack.message.post" };
+
 describe("tuiReducer", () => {
   test("initial state is idle", () => {
     expect(initialTuiState.mode).toBe("idle");
     expect(initialTuiState.activeStreamId).toBeNull();
     expect(initialTuiState.liveBuffer).toBe("");
-    expect(initialTuiState.hitlBatch).toBeNull();
+    expect(initialTuiState.hitlQueue).toEqual([]);
   });
 
   test("submit transitions idle -> streaming", () => {
@@ -55,55 +58,6 @@ describe("tuiReducer", () => {
     ]);
     expect(s.mode).toBe("idle");
     expect(s.lastError).toBe("boom");
-  });
-
-  test("hitl-requested while streaming transitions to awaiting-hitl", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [{ actionId: "a1", action: "slack.postMessage", params: { channel: "#x" } }],
-      },
-    ]);
-    expect(s.mode).toBe("awaiting-hitl");
-    expect(s.hitlBatch?.batchId).toBe("b1");
-    expect(s.hitlBatch?.requests).toHaveLength(1);
-    expect(s.hitlBatch?.cursor).toBe(0);
-    expect(s.hitlBatch?.decisions).toEqual([]);
-  });
-
-  test("hitl-advance collects a decision and advances the cursor", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [
-          { actionId: "a1", action: "x", params: {} },
-          { actionId: "a2", action: "y", params: {} },
-        ],
-      },
-      { type: "hitl-advance", approved: true },
-    ]);
-    expect(s.mode).toBe("awaiting-hitl");
-    expect(s.hitlBatch?.cursor).toBe(1);
-    expect(s.hitlBatch?.decisions).toEqual([{ actionId: "a1", approved: true }]);
-  });
-
-  test("hitl-resolve clears the batch and returns to streaming", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [{ actionId: "a1", action: "x", params: {} }],
-      },
-      { type: "hitl-advance", approved: true },
-      { type: "hitl-resolve" },
-    ]);
-    expect(s.mode).toBe("streaming");
-    expect(s.hitlBatch).toBeNull();
   });
 
   test("disconnect from any state transitions to disconnected", () => {
@@ -162,54 +116,6 @@ describe("tuiReducer", () => {
     expect(after.lastError).toBeNull();
   });
 
-  test("hitl-advance when hitlBatch is null returns same state (no-op)", () => {
-    // No hitl-requested, so hitlBatch is null
-    const before = reduce([{ type: "submit", streamId: "s1", query: "q" }]);
-    expect(before.hitlBatch).toBeNull();
-    const after = tuiReducer(before, { type: "hitl-advance", approved: true });
-    expect(after).toBe(before);
-  });
-
-  test("hitl-advance when cursor is past all requests (currentRequest undefined) returns same state", () => {
-    // Advance past the only request, then try to advance again
-    const afterFirstAdvance = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [{ actionId: "a1", action: "x", params: {} }],
-      },
-      { type: "hitl-advance", approved: true },
-    ]);
-    // cursor is now 1, but requests has length 1, so cursor >= requests.length
-    expect(afterFirstAdvance.hitlBatch?.cursor).toBe(1);
-    expect(afterFirstAdvance.hitlBatch?.requests).toHaveLength(1);
-
-    const afterSecondAdvance = tuiReducer(afterFirstAdvance, {
-      type: "hitl-advance",
-      approved: false,
-    });
-    expect(afterSecondAdvance).toBe(afterFirstAdvance);
-    // cursor and decisions unchanged
-    expect(afterSecondAdvance.hitlBatch?.cursor).toBe(1);
-    expect(afterSecondAdvance.hitlBatch?.decisions).toHaveLength(1);
-  });
-
-  test("hitl-resolve with no active stream returns to idle mode", () => {
-    // Start from idle (no submit), go hitl-requested then resolve → mode should be idle
-    const s = reduce([
-      {
-        type: "hitl-requested",
-        batchId: "b2",
-        requests: [{ actionId: "a1", action: "x", params: {} }],
-      },
-      { type: "hitl-resolve" },
-    ]);
-    expect(s.mode).toBe("idle");
-    expect(s.hitlBatch).toBeNull();
-    expect(s.activeStreamId).toBeNull();
-  });
-
   test("submit clears a previous lastError", () => {
     const withError = reduce([
       { type: "submit", streamId: "s1", query: "q" },
@@ -223,59 +129,63 @@ describe("tuiReducer", () => {
     expect(s.lastError).toBeNull();
   });
 
-  test("disconnect from awaiting-hitl clears hitlBatch", () => {
+  test("hitl-requested while streaming shows the request and keeps the stream", () => {
     const s = reduce([
       { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [{ actionId: "a1", action: "x", params: {} }],
-      },
-      { type: "disconnect" },
+      { type: "hitl-requested", request: R1 },
     ]);
-    expect(s.mode).toBe("disconnected");
-    expect(s.hitlBatch).toBeNull();
-    expect(s.activeStreamId).toBeNull();
+    expect(s.mode).toBe("awaiting-hitl");
+    expect(s.activeStreamId).toBe("s1");
+    expect(s.hitlQueue).toEqual([R1]);
   });
 
-  test("hitl-advance with denied decision records approved:false", () => {
-    const s = reduce([
+  test("answering one of two requests leaves the other waiting; answering both resumes the stream", () => {
+    const one = reduce([
       { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [
-          { actionId: "a1", action: "x", params: { key: "val" } },
-          { actionId: "a2", action: "y", params: {} },
-        ],
-      },
-      { type: "hitl-advance", approved: false },
+      { type: "hitl-requested", request: R1 },
+      { type: "hitl-requested", request: R2 },
+      { type: "hitl-answered", requestId: "r1" },
     ]);
-    expect(s.hitlBatch?.decisions).toEqual([{ actionId: "a1", approved: false }]);
-    expect(s.hitlBatch?.cursor).toBe(1);
+    expect(one.mode).toBe("awaiting-hitl");
+    expect(one.hitlQueue).toEqual([R2]);
+    const none = tuiReducer(one, { type: "hitl-answered", requestId: "r2" });
+    expect(none.mode).toBe("streaming");
+    expect(none.hitlQueue).toEqual([]);
   });
 
-  test("multiple hitl-advance steps build the full decision list", () => {
+  test("hitl-answered for an unknown request returns the same state reference", () => {
+    const before = reduce([{ type: "hitl-requested", request: R1 }]);
+    expect(tuiReducer(before, { type: "hitl-answered", requestId: "other" })).toBe(before);
+  });
+
+  test("hitl-answered with no active stream returns to idle", () => {
+    const s = reduce([
+      { type: "hitl-requested", request: R1 },
+      { type: "hitl-answered", requestId: "r1" },
+    ]);
+    expect(s.mode).toBe("idle");
+  });
+
+  test("a request that arrives before submit keeps the keys on the banner", () => {
+    const s = reduce([
+      { type: "hitl-requested", request: R1 },
+      { type: "submit", streamId: "s1", query: "q" },
+    ]);
+    expect(s.mode).toBe("awaiting-hitl");
+    expect(s.activeStreamId).toBe("s1");
+  });
+
+  test.each([
+    { type: "stream-done", streamId: "s1" },
+    { type: "stream-error", streamId: "s1", error: "boom" },
+    { type: "disconnect" },
+  ] as const)("$type clears an unanswered request", (end) => {
     const s = reduce([
       { type: "submit", streamId: "s1", query: "q" },
-      {
-        type: "hitl-requested",
-        batchId: "b1",
-        requests: [
-          { actionId: "a1", action: "x", params: {} },
-          { actionId: "a2", action: "y", params: {} },
-          { actionId: "a3", action: "z", params: {} },
-        ],
-      },
-      { type: "hitl-advance", approved: true },
-      { type: "hitl-advance", approved: false },
-      { type: "hitl-advance", approved: true },
+      { type: "hitl-requested", request: R1 },
+      end,
     ]);
-    expect(s.hitlBatch?.cursor).toBe(3);
-    expect(s.hitlBatch?.decisions).toEqual([
-      { actionId: "a1", approved: true },
-      { actionId: "a2", approved: false },
-      { actionId: "a3", approved: true },
-    ]);
+    expect(s.hitlQueue).toEqual([]);
+    expect(s.mode).toBe(end.type === "disconnect" ? "disconnected" : "idle");
   });
 });

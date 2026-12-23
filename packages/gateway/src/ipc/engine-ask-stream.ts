@@ -1,3 +1,4 @@
+import type { AskStreamRun } from "../engine/agent-request-context.ts";
 import { MaskedChunkStream } from "../guard/masked-chunks.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import type { AgentInvokeResult } from "./agent-invoke.ts";
@@ -19,7 +20,7 @@ export type AgentInvokeContextLike = {
   devil?: boolean;
 };
 
-export type RequestContextLike = { sessionId?: string };
+export type RequestContextLike = { sessionId?: string; askStream: AskStreamRun };
 
 export type StreamRegistry = {
   register(streamId: string, ac: AbortController): void;
@@ -97,7 +98,7 @@ function startAskStream(
   void (async (): Promise<void> => {
     try {
       let modelMeta: LlmGenerateResult | undefined;
-      const ctx: RequestContextLike = {};
+      const ctx: RequestContextLike = { askStream: { streamId, clientId } };
       if (params.sessionId !== undefined) ctx.sessionId = params.sessionId;
       await deps.runWithRequestContext(ctx, async () => {
         const payload: AgentInvokeContextLike = {

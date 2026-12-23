@@ -1,5 +1,5 @@
 /**
- * The only AWS commands of the access review (I72, static D58): four reads, through the stored
+ * The only AWS commands of the access review (I72, static D58): five reads, through the stored
  * credential. Nothing here changes anything in AWS. An answer that is cut, too large or not what
  * AWS documents is an error, never a shorter answer.
  */
@@ -46,10 +46,29 @@ export interface AwsLimits {
 
 export type AwsCall = (args: string[], limits: AwsLimits) => Promise<AwsAnswer>;
 
-export function awsCallOf(ctx: SyncContext, signal: AbortSignal): AwsCall {
+/** Every command of a run uses `credentials`: one stored in mid-run could be of another account. */
+export function awsCallOf(
+  ctx: SyncContext,
+  signal: AbortSignal,
+  credentials: Readonly<Record<string, string>>,
+): AwsCall {
   return (args, { timeoutMs, maxStdoutBytes }) =>
-    awsCliJson(ctx, args, timeoutMs, { maxStdoutBytes, signal });
+    awsCliJson(ctx, args, timeoutMs, { maxStdoutBytes, signal, credentials });
 }
+
+/**
+ * The Regions IAM records use in, from the IAM guide's "last accessed information" page, read
+ * 2026-12-23. All of them began in 2023 or earlier, so each covers the longest `unused_days`. A
+ * Region AWS adds later is untracked until it is written here.
+ */
+const TRACKED_REGIONS = new Set(
+  `us-east-1 us-east-2 us-west-1 us-west-2 af-south-1 ap-east-1 ap-south-1 ap-south-2
+   ap-southeast-1 ap-southeast-2 ap-southeast-3 ap-southeast-4 ap-northeast-1 ap-northeast-2
+   ap-northeast-3 ca-central-1 eu-central-1 eu-central-2 eu-west-1 eu-west-2 eu-west-3 eu-south-1
+   eu-south-2 eu-north-1 il-central-1 me-south-1 me-central-1 sa-east-1 us-gov-east-1
+   us-gov-west-1`.split(/\s+/),
+);
+const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
 
 const DENIED = /\((?:AccessDenied\w*|UnauthorizedOperation)\)/;
 const THROTTLED = /\((?:Throttling\w*|TooManyRequests\w*|RequestLimitExceeded|SlowDown)\)/;
@@ -88,6 +107,8 @@ export interface Page {
 
 export interface AwsIam {
   account(): Promise<string>;
+  /** The Regions the account has switched on and IAM records no use in. */
+  untrackedRegions(): Promise<readonly string[]>;
   inventoryPage(marker: string | null): Promise<Page>;
   startReport(arn: string): Promise<string>;
   reportPage(jobId: string, marker: string | null): Promise<Page>;
@@ -126,6 +147,32 @@ export function awsIam(call: AwsCall): AwsIam {
       const account = field(body, "Account");
       if (typeof account !== "string" || !/^\d{12}$/.test(account)) throw unreadable(action);
       return account;
+    },
+    async untrackedRegions() {
+      const action = "account:ListRegions";
+      const { body } = await read(
+        action,
+        ["account", "list-regions"],
+        CALL_TIMEOUT_MS,
+        REPORT_MAX_BYTES,
+      );
+      const regions = body["Regions"];
+      // The command follows the pages itself, so a token here means the list was cut.
+      if (
+        !Array.isArray(regions) ||
+        regions.length === 0 ||
+        typeof body["NextToken"] === "string"
+      ) {
+        throw unreadable(action);
+      }
+      return regions.flatMap((r): string[] => {
+        const name = field(r, "RegionName");
+        const status = field(r, "RegionOptStatus");
+        if (typeof name !== "string" || !REGION.test(name) || typeof status !== "string") {
+          throw unreadable(action);
+        }
+        return status === "DISABLED" || TRACKED_REGIONS.has(name) ? [] : [name];
+      });
     },
     inventoryPage: (marker) =>
       read(

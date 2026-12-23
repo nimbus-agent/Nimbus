@@ -35,8 +35,13 @@ function oktaLines(okta: OktaAccessPart): readonly string[] {
   return lines.filter((l) => l !== null);
 }
 
+function regionsLine({ inventory, untrackedRegions: on, unusedDays }: AccessReviewBrief) {
+  if (inventory !== "fresh" || on.length === 0) return null;
+  return `AWS records no use in ${on.join(", ")}, and this account has it switched on. A use there would not be seen, so nothing is called unused. The ${String(unusedDays)} days count from when no such Region is on.`;
+}
+
 export function accessReviewDisclosures(brief: AccessReviewBrief): readonly Disclosure[] {
-  const aws = brief.aws ? [brief.syncProblem, inventoryLine(brief)] : [];
+  const aws = brief.aws ? [brief.syncProblem, inventoryLine(brief), regionsLine(brief)] : [];
   const okta = brief.okta === null ? [] : oktaLines(brief.okta);
   return [...aws, ...okta]
     .filter((l) => l !== null)

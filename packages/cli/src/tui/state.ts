@@ -1,14 +1,10 @@
+/** One `consent.request` the owner has not answered yet, reduced to what the banner shows. */
 export interface HitlRequest {
-  actionId: string;
-  action: string;
-  params: Record<string, unknown>;
-}
-
-export interface HitlBatchState {
-  batchId: string;
-  requests: HitlRequest[];
-  cursor: number;
-  decisions: Array<{ actionId: string; approved: boolean }>;
+  readonly requestId: string;
+  /** The gateway-built prompt, already stripped of terminal control text. */
+  readonly prompt: string;
+  /** Names the action in the outcome line: its type, or a fixed word when the gateway sent none. */
+  readonly label: string;
 }
 
 export type TuiMode = "idle" | "streaming" | "awaiting-hitl" | "disconnected";
@@ -17,7 +13,8 @@ export interface TuiState {
   mode: TuiMode;
   activeStreamId: string | null;
   liveBuffer: string;
-  hitlBatch: HitlBatchState | null;
+  /** Unanswered requests in arrival order; the first is the one on screen. */
+  hitlQueue: readonly HitlRequest[];
   lastError: string | null;
 }
 
@@ -26,9 +23,8 @@ export type TuiAction =
   | { type: "stream-token"; streamId: string; text: string }
   | { type: "stream-done"; streamId: string }
   | { type: "stream-error"; streamId: string; error: string }
-  | { type: "hitl-requested"; batchId: string; requests: HitlRequest[] }
-  | { type: "hitl-advance"; approved: boolean }
-  | { type: "hitl-resolve" }
+  | { type: "hitl-requested"; request: HitlRequest }
+  | { type: "hitl-answered"; requestId: string }
   | { type: "cancel" }
   | { type: "disconnect" }
   | { type: "reconnect" }
@@ -38,7 +34,7 @@ export const initialTuiState: TuiState = {
   mode: "idle",
   activeStreamId: null,
   liveBuffer: "",
-  hitlBatch: null,
+  hitlQueue: [],
   lastError: null,
 };
 
@@ -47,7 +43,8 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
     case "submit":
       return {
         ...state,
-        mode: "streaming",
+        // A request can arrive before the reply that carries the stream id; its banner keeps the keys.
+        mode: state.hitlQueue.length > 0 ? "awaiting-hitl" : "streaming",
         activeStreamId: action.streamId,
         liveBuffer: "",
         lastError: null,
@@ -63,7 +60,8 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
       if (state.activeStreamId !== action.streamId) {
         return state;
       }
-      return { ...state, mode: "idle", activeStreamId: null };
+      // The gateway has settled every request of a finished run (answered, or timed out as refused).
+      return { ...state, mode: "idle", activeStreamId: null, hitlQueue: [] };
 
     case "stream-error":
       if (state.activeStreamId !== action.streamId) {
@@ -73,6 +71,7 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
         ...state,
         mode: "idle",
         activeStreamId: null,
+        hitlQueue: [],
         lastError: action.error,
       };
 
@@ -80,43 +79,23 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
       return {
         ...state,
         mode: "awaiting-hitl",
-        hitlBatch: {
-          batchId: action.batchId,
-          requests: action.requests,
-          cursor: 0,
-          decisions: [],
-        },
+        hitlQueue: [...state.hitlQueue, action.request],
       };
 
-    case "hitl-advance": {
-      if (state.hitlBatch === null) {
+    case "hitl-answered": {
+      const hitlQueue = state.hitlQueue.filter((r) => r.requestId !== action.requestId);
+      if (hitlQueue.length === state.hitlQueue.length) {
         return state;
       }
-      const { requests, cursor, decisions } = state.hitlBatch;
-      const currentRequest = requests[cursor];
-      if (currentRequest === undefined) {
-        return state;
+      if (hitlQueue.length > 0) {
+        return { ...state, hitlQueue };
       }
-      const nextDecisions = [
-        ...decisions,
-        { actionId: currentRequest.actionId, approved: action.approved },
-      ];
-      return {
-        ...state,
-        hitlBatch: {
-          ...state.hitlBatch,
-          cursor: cursor + 1,
-          decisions: nextDecisions,
-        },
-      };
-    }
-
-    case "hitl-resolve":
       return {
         ...state,
         mode: state.activeStreamId === null ? "idle" : "streaming",
-        hitlBatch: null,
+        hitlQueue,
       };
+    }
 
     case "cancel":
       return { ...state, mode: "idle", activeStreamId: null };
@@ -126,14 +105,14 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
         ...state,
         mode: "disconnected",
         activeStreamId: null,
-        hitlBatch: null,
+        hitlQueue: [],
       };
 
     case "reconnect":
       return { ...state, mode: "idle" };
 
     case "flush-live":
-      return { ...state, liveBuffer: "" };
+      return { ...state, liveBuffer: "", lastError: null };
 
     default: {
       action satisfies never;

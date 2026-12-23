@@ -26,6 +26,7 @@ export function buildAccessReviewFixture(): AccessReviewBrief {
     unusedDays: 30,
     inventory: "fresh",
     inventoryAt: AT,
+    untrackedRegions: [],
     terraformRepo: null,
     policies: {
       rows: [

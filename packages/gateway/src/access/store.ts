@@ -5,7 +5,8 @@
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, escapeIdentifier } from "../db/write.ts";
+import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { readAttachments, readPolicies, readPrincipals } from "./read.ts";
 import {
   ACCESS_SERVICE_ID,
@@ -29,6 +30,14 @@ const TABLES = [
 ] as const;
 /** The rows of an account that was not read for this long are deleted, unless it is the current one. */
 const KEEP_OTHER_ACCOUNT_MS = 7 * DAY_MS;
+/**
+ * After a longer time without a whole inventory every date starts again: a grant could have been
+ * taken away and given back meanwhile. A computer that is off for a weekend keeps its dates.
+ */
+const MAX_UNWATCHED_MS = 7 * DAY_MS;
+
+const cleared = (table: (typeof TABLES)[number]): string =>
+  `DELETE FROM ${escapeIdentifier(table)}`;
 
 function insertAll(
   db: Database,
@@ -37,7 +46,9 @@ function insertAll(
   rows: readonly (readonly SQLQueryBindings[])[],
 ): void {
   const marks = columns.map(() => "?").join(", ");
-  const statement = db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${marks})`);
+  const statement = db.prepare(
+    `INSERT INTO ${escapeIdentifier(table)} (${columns.map(escapeIdentifier).join(", ")}) VALUES (${marks})`,
+  );
   try {
     for (const row of rows) dbStmtRun(statement, ...row);
   } finally {
@@ -49,7 +60,7 @@ function insertAll(
 export function eraseAccessReviewForService(db: Database, service: string): void {
   if (service !== ACCESS_SERVICE_ID && service !== "aws") return;
   noteErasure(ACCESS_SERVICE_ID);
-  for (const table of TABLES) dbRun(db, `DELETE FROM ${table}`);
+  for (const table of TABLES) dbRun(db, cleared(table));
 }
 
 export interface ReportSubject {
@@ -74,6 +85,8 @@ export interface AccessStore {
 }
 
 interface Before {
+  /** Whether the dates still count: a recent whole inventory, and no Region on that IAM does not track. */
+  readonly watched: boolean;
   readonly principals: ReadonlyMap<string, Principal & { since: number }>;
   readonly policies: ReadonlyMap<string, StoredPolicy>;
   readonly attachments: ReadonlyMap<string, number>;
@@ -81,8 +94,18 @@ interface Before {
 
 const attachmentKey = (policy: string, principal: string): string => `${policy} ${principal}`;
 
-function readBefore(db: Database, account: string): Before {
+function readBefore(db: Database, account: string, now: number): Before {
+  const last = db
+    .query(
+      "SELECT inventory_at AS at, untracked_regions AS regions FROM access_run WHERE account = ?",
+    )
+    .get(account) as { at: number | null; regions: string } | null;
   return {
+    watched:
+      last !== null &&
+      last.at !== null &&
+      now - last.at <= MAX_UNWATCHED_MS &&
+      last.regions === "[]",
     principals: new Map(readPrincipals(db, account).map((p) => [p.arn, p])),
     policies: new Map(readPolicies(db, account).map((p) => [p.key, p])),
     attachments: new Map(
@@ -94,13 +117,16 @@ function readBefore(db: Database, account: string): Before {
   };
 }
 
+const sameHash = (a: string | null | undefined, b: string | null): boolean =>
+  typeof a === "string" && b !== null ? constantTimeStringEqual(a, b) : a === b;
+
 function replaceInventory(
   db: Database,
   account: string,
   { principals, policies }: Inventory,
   now: number,
 ): void {
-  const before = readBefore(db, account);
+  const before = readBefore(db, account, now);
   const idOf = new Map(principals.map((p) => [p.arn, p.awsId]));
   const samePrincipal = (arn: string): boolean =>
     before.principals.get(arn)?.awsId === idOf.get(arn);
@@ -108,17 +134,22 @@ function replaceInventory(
     before.policies.get(key)?.awsId === awsId;
   const hashSince = (key: string, awsId: string, hash: string | null): number => {
     const was = before.policies.get(key);
-    return was !== undefined && samePolicy(key, awsId) && was.documentHash === hash
-      ? was.hashSince
+    return before.watched && samePolicy(key, awsId) && sameHash(was?.documentHash, hash)
+      ? (was?.hashSince ?? now)
       : now;
   };
   const attachedSince = (key: string, awsId: string, principal: string): number =>
-    samePolicy(key, awsId) && samePrincipal(principal)
+    before.watched && samePolicy(key, awsId) && samePrincipal(principal)
       ? (before.attachments.get(attachmentKey(key, principal)) ?? now)
       : now;
 
-  for (const table of ["access_principal", "access_policy", "access_attachment", "access_entry"]) {
-    dbRun(db, `DELETE FROM ${table} WHERE account = ?`, [account]);
+  for (const table of [
+    "access_principal",
+    "access_policy",
+    "access_attachment",
+    "access_entry",
+  ] as const) {
+    dbRun(db, `${cleared(table)} WHERE account = ?`, [account]);
   }
   insertAll(
     db,
@@ -238,7 +269,7 @@ export function accessStore(db: Database, signal: AbortSignal): AccessStore {
           .query("SELECT account FROM access_run WHERE account <> ? AND last_attempt_at < ?")
           .all(account, now - KEEP_OTHER_ACCOUNT_MS) as { account: string }[];
         for (const table of TABLES) {
-          for (const o of old) dbRun(db, `DELETE FROM ${table} WHERE account = ?`, [o.account]);
+          for (const o of old) dbRun(db, `${cleared(table)} WHERE account = ?`, [o.account]);
         }
       });
     },
@@ -248,8 +279,9 @@ export function accessStore(db: Database, signal: AbortSignal): AccessStore {
         replaceSubjects(db, account, subjectsOf(inventory));
         dbRun(
           db,
-          "UPDATE access_run SET inventory_at = ?, inventory_gap = NULL, held_back = ? WHERE account = ?",
-          [now, heldBack, account],
+          `UPDATE access_run SET inventory_at = ?, inventory_gap = NULL, held_back = ?,
+             untracked_regions = ? WHERE account = ?`,
+          [now, heldBack, JSON.stringify(inventory.untrackedRegions), account],
         );
       });
     },

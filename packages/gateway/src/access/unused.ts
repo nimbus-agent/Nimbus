@@ -15,7 +15,7 @@ import {
 } from "./types.ts";
 
 export const DAY_MS = 86_400_000;
-/** An inventory or a report older than this says nothing. */
+/** An inventory or a report this old says nothing. */
 export const FRESH_MS = 2 * DAY_MS;
 
 export type Exclusion =
@@ -90,19 +90,26 @@ export interface UnusedEntry extends PolicyEntry {
 
 type Verdict = UnusedEntry | "in_use" | "unknown";
 
-function judge(entry: PolicyEntry, use: readonly UseRow[], usedSince: number): Verdict {
+function judge(
+  entry: PolicyEntry,
+  use: readonly UseRow[],
+  usedSince: number,
+  everyRegionTracked: boolean,
+): Verdict {
   const parts = askable(entry);
   if (parts === undefined) return "unknown";
   const rowOf = (action: string): UseRow | undefined =>
     use.find((r) => r.service === parts.service && r.action === action);
   const recent = (row: UseRow): boolean => row.lastUsedAt !== null && row.lastUsedAt >= usedSince;
+  const unused = (rule: UnusedEntry["rule"], { lastUsedAt }: UseRow): Verdict =>
+    everyRegionTracked ? { ...entry, rule, lastUsedAt } : "unknown";
   const service = rowOf("");
   if (service === undefined) return "unknown";
-  if (!recent(service)) return { ...entry, rule: "service", lastUsedAt: service.lastUsedAt };
+  if (!recent(service)) return unused("service", service);
   if (isPattern(parts.action)) return "unknown";
   const action = rowOf(parts.action);
   if (action === undefined) return "unknown";
-  return recent(action) ? "in_use" : { ...entry, rule: "action", lastUsedAt: action.lastUsedAt };
+  return recent(action) ? "in_use" : unused("action", action);
 }
 
 export interface PolicyReview {
@@ -119,6 +126,8 @@ export interface PolicyReview {
 
 export interface AccessReview {
   readonly inventory: "none" | "stale" | "fresh";
+  /** While one of these Regions is on, nothing is called unused: a use there leaves no trace. */
+  readonly untrackedRegions: readonly string[];
   readonly policies: readonly PolicyReview[];
 }
 
@@ -132,9 +141,9 @@ export function reviewAccess(
   { unusedDays, ignore }: AccessRules,
   now: number,
 ): AccessReview {
-  const { inventoryAt } = state.run;
-  if (inventoryAt === null) return { inventory: "none", policies: [] };
-  if (now - inventoryAt > FRESH_MS) return { inventory: "stale", policies: [] };
+  const { inventoryAt, untrackedRegions } = state.run;
+  if (inventoryAt === null) return { inventory: "none", untrackedRegions, policies: [] };
+  if (now - inventoryAt >= FRESH_MS) return { inventory: "stale", untrackedRegions, policies: [] };
   const principals = new Map(state.principals.map((p) => [p.arn, p]));
   const span = unusedDays * DAY_MS;
 
@@ -145,12 +154,15 @@ export function reviewAccess(
     if (policy.newestHolderSince === null) return { ...none, state: "unattached" };
     const subject = reportSubjectOf(policy);
     const reportAt = state.subjects.get(subject)?.reportAt ?? null;
-    if (reportAt === null || now - reportAt > FRESH_MS) return { ...none, state: "waiting" };
+    if (reportAt === null || now - reportAt >= FRESH_MS) return { ...none, state: "waiting" };
     const use = state.uses.get(subject) ?? [];
-    const verdicts = policy.entries.map((e) => judge(e, use, reportAt - span));
+    const verdicts = policy.entries.map((e) =>
+      judge(e, use, reportAt - span, untrackedRegions.length === 0),
+    );
     const unused = verdicts.filter((v): v is UnusedEntry => typeof v !== "string");
     const dueAt = Math.max(policy.hashSince, policy.newestHolderSince) + span;
-    const due = dueAt <= now;
+    // A report from before the days were over cannot tell of the last of them.
+    const due = dueAt <= reportAt;
     return {
       policy,
       state: "judged",
@@ -160,5 +172,5 @@ export function reviewAccess(
       unknown: verdicts.filter((v) => v === "unknown").length,
     };
   };
-  return { inventory: "fresh", policies: state.policies.map(review) };
+  return { inventory: "fresh", untrackedRegions, policies: state.policies.map(review) };
 }

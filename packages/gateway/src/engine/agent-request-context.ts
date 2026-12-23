@@ -77,7 +77,12 @@ export type AgentRequestContext = {
    * the deterministic disclosure after the model has finished. Created lazily, like `explainToolCalls`.
    */
   pointInTimeFacts?: PointInTimeFacts[];
+  /** Present ONLY on an `engine.askStream` turn; read through {@link askStreamIdFor}. */
+  askStream?: AskStreamRun;
 };
+
+/** The `engine.askStream` run a turn is, and the connection its answer goes to. */
+export type AskStreamRun = { readonly streamId: string; readonly clientId: string };
 
 /** A computer-use session bound to one turn: which session, and the run deps its tools call `runAction` with. */
 export type ComputerUseBinding = {
@@ -89,6 +94,15 @@ export const agentRequestContext = new AsyncLocalStorage<AgentRequestContext>();
 
 export function getAgentRequestSessionId(): string | undefined {
   return agentRequestContext.getStore()?.sessionId;
+}
+
+/**
+ * This turn's `engine.askStream` id, only for the connection that started the stream. `engine.cancelStream`
+ * looks a stream up by its bare id, whoever calls, so another connection must never be told it.
+ */
+export function askStreamIdFor(clientId: string): string | undefined {
+  const run = agentRequestContext.getStore()?.askStream;
+  return run?.clientId === clientId ? run.streamId : undefined;
 }
 
 /** This turn's user-MCP executor, or `undefined` outside a turn / for a non-owner caller. */

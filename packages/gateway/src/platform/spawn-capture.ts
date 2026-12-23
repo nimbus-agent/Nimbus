@@ -103,7 +103,8 @@ export function spawnCapture(
       resolve(r);
     };
     const stop = (): void => {
-      child?.kill();
+      // Nobody waits for this child any more, so it gets no signal it could ignore.
+      child?.kill("SIGKILL");
       done({ ok: false, stdout: "", stderr: "", code: null });
     };
     const onAbort = (): void => stop();

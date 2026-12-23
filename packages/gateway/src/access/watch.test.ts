@@ -73,8 +73,8 @@ test("at most one a day: what came in between is in the next one", async () => {
   await x.sync();
   x.now += DAY_MS / 2;
   x.account = TWO;
-  await x.sync();
-  x.now += 30 * DAY_MS - DAY_MS / 2;
+  await x.syncFor(29);
+  x.now += DAY_MS / 2;
   await x.sync();
   await look();
   expect(shown).toHaveLength(1);

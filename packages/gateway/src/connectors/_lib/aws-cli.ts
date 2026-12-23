@@ -117,9 +117,15 @@ export async function awsCliJson(
   ctx: SyncContext,
   args: string[],
   timeoutMs?: number,
-  limits: Pick<SpawnCaptureOptions, "maxStdoutBytes" | "signal"> = {},
+  {
+    credentials,
+    ...limits
+  }: Pick<SpawnCaptureOptions, "maxStdoutBytes" | "signal"> & {
+    /** What `awsCredentialsExtra` gave earlier, for commands that must share one credential. */
+    readonly credentials?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<{ ok: boolean; text: string; stderr?: string }> {
-  const extra = await awsCredentialsExtra(ctx);
+  const extra = credentials ?? (await awsCredentialsExtra(ctx));
   if (extra === null) {
     return { ok: false, text: "" };
   }
