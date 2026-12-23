@@ -1,7 +1,7 @@
 // The security-relevant facts of one Deployment, computed from the spec `kubectl` returned (Phase 12 Wave 2). Only the
 // fixed ids below and one service label leave this file: never an env value, an argument, an image or an annotation.
 import { compareCodeUnits } from "../security/findings/normalize.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord } from "./unknown-record.ts";
 
 export type WorkloadCheck =
   | "host-network"

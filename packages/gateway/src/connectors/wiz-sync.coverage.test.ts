@@ -59,7 +59,9 @@ describe("endpoints", () => {
     const auth = "https://wiz.example.test/oauth/token";
     const api = "https://wiz.example.test/graphql";
     mock.respond("POST", auth, { access_token: "tok" });
-    mock.respond("POST", api, { data: { issues: { nodes: [], pageInfo: { hasNextPage: false } } } });
+    mock.respond("POST", api, {
+      data: { issues: { nodes: [], pageInfo: { hasNextPage: false } } },
+    });
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(
       db,
