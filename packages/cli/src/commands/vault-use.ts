@@ -17,7 +17,7 @@ export type VaultUseDeps = {
   readonly run: (cmd: readonly string[], cwd: string | undefined) => number;
 };
 
-const DEFAULT_DEPS: VaultUseDeps = {
+export const DEFAULT_DEPS: VaultUseDeps = {
   resolveLaunch: () => resolveGatewayLaunch(process.execPath, import.meta.url),
   run: ([command = "", ...args], cwd) =>
     spawnSync(command, args, { cwd, stdio: "inherit", windowsHide: true }).status ?? 1,

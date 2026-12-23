@@ -1,9 +1,13 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { socketAnswers } from "./vault-setup-role.ts";
+import { DEMO_ENV } from "./demo-root.ts";
+import { processEnvGet, processEnvSet } from "./env-access.ts";
+import { runVaultSetupRole, socketAnswers } from "./vault-setup-role.ts";
 
 test("socketAnswers sees a listening gateway, and a missing socket as none", async () => {
   const name = `nimbus-setup-${String(process.pid)}`;
@@ -17,4 +21,65 @@ test("socketAnswers sees a listening gateway, and a missing socket as none", asy
   } finally {
     await new Promise((done) => server.close(done));
   }
+});
+
+describe("the setup role", () => {
+  const ENV = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", DEMO_ENV];
+  let root: string;
+  let keyFile: string;
+  let saved: (string | undefined)[];
+  let exitBefore: typeof process.exitCode;
+
+  beforeEach(() => {
+    // Under the home folder: a key in a folder others can write to is refused.
+    root = mkdtempSync(join(homedir(), ".nimbus-setup-role-"));
+    keyFile = join(root, "k");
+    writeFileSync(keyFile, randomBytes(32).toString("base64"), { mode: 0o600 });
+    saved = ENV.map(processEnvGet);
+    for (const name of ENV) processEnvSet(name, name === DEMO_ENV ? undefined : join(root, name));
+    exitBefore = process.exitCode;
+    process.exitCode = 0;
+  });
+  afterEach(() => {
+    ENV.forEach((name, i) => {
+      processEnvSet(name, saved[i]);
+    });
+    process.exitCode = exitBefore ?? 0;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  async function run(...args: string[]): Promise<{ code: unknown; said: string }> {
+    let said = "";
+    const keep = (text: unknown): boolean => {
+      said += String(text);
+      return true;
+    };
+    const spies = [
+      spyOn(process.stdout, "write").mockImplementation(keep),
+      spyOn(process.stderr, "write").mockImplementation(keep),
+    ];
+    try {
+      await runVaultSetupRole(args);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+    return { code: process.exitCode, said };
+  }
+
+  test.skipIf(process.platform !== "linux")("makes the store and names it", async () => {
+    const { code, said } = await run("--key-file", keyFile, "--start-empty");
+    expect(said).toMatch(/It starts empty/);
+    expect(code).toBe(0);
+    const config = join(root, "XDG_CONFIG_HOME", "nimbus");
+    expect(existsSync(join(config, "vault", "sealed.json"))).toBe(true);
+    expect(readFileSync(join(config, "nimbus.toml"), "utf8")).toContain(keyFile);
+  });
+
+  test("a demo is refused with one line and exit code 1, and nothing is made", async () => {
+    processEnvSet(DEMO_ENV, "1");
+    const { code, said } = await run("--key-file", "/k", "--start-empty");
+    expect(said).toMatch(process.platform === "linux" ? /^The demo keeps/ : /for Linux only/);
+    expect(code).toBe(1);
+    expect(existsSync(join(root, "XDG_CONFIG_HOME"))).toBe(false);
+  });
 });

@@ -51,10 +51,11 @@ function argumentsFrom(code: string, start: number): string {
   return code.slice(start, i);
 }
 
-const TEST_SUPPORT = /\/testing\/|test-helpers\.ts$/;
+const isTestSupport = (relPath: string): boolean =>
+  relPath.includes("/testing/") || relPath.endsWith("test-helpers.ts");
 
 function spawnsWithoutEnv(relPath: string, code: string): number[] {
-  if (TEST_SUPPORT.test(relPath)) return [];
+  if (isTestSupport(relPath)) return [];
   return [...code.matchAll(/\bBun\.spawn(?:Sync)?\(/g)]
     .filter((m) => !/\benv\b/.test(argumentsFrom(code, m.index + m[0].length)))
     .map((m) => m.index);
