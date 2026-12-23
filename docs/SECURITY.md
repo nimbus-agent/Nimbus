@@ -167,7 +167,7 @@ Every destructive, outgoing, or irreversible action — delete, send, move, merg
 
 - **Not a prompt instruction.** The gate is a function call in the executor. A model that generates a plan to "skip confirmation" produces a plan that does not execute — there is no code path to bypass.
 - **Not runtime-configurable.** The set is declared as a module-level constant and is not writable via configuration files, IPC calls, or extension APIs.
-- **No timeout.** The executor awaits the consent channel unconditionally. There is no timer that auto-approves.
+- **Silence is a refusal.** A local prompt nobody answers within two minutes is refused and audited as `no answer`. There is no timer that auto-approves.
 - **Audit-first.** The HITL decision (approved, rejected, or not required) is written to the audit log **before** the connector is called.
 
 Every action Nimbus takes under a HITL approval is recorded with the action type, payload, decision, and timestamp. The audit log is append-only and locally stored in SQLite.

@@ -633,11 +633,11 @@ management and autostart are your responsibility when using this method.
 
 ## Next steps
 
-Once `nimbus --version` prints a version number, the fastest path to something
-useful needs no account, no token, and no API key — index a repository you
-already have:
+Once `nimbus --version` prints a version number, see it work on sample data, then
+index a repository you already have. Neither needs an account, a token or an API key:
 
 ```bash
+nimbus demo
 cd ~/code/your-project
 nimbus init
 ```
@@ -651,8 +651,7 @@ rewriting it, so existing settings and comments survive (and it keeps a `nimbus.
 
 Indexing, `nimbus why`, and the agent briefs all work with **no LLM
 configured**. An LLM is needed only for `nimbus ask` and for prose synthesis of
-the briefs — see
-[Local & air-gapped LLM setup](/user-guide/first-run-setup/).
+the briefs: see [Add a model](/user-guide/first-run-setup/#add-a-model).
 
 To correlate across cloud services, continue to
 [First-run setup](/user-guide/first-run-setup/) and connect your first service.

@@ -11,10 +11,12 @@ import {
 } from "./gateway-agent-error.ts";
 
 describe("GatewayAgentUnavailableError messages", () => {
-  test("no_api_key tells the user how to set one and restart", () => {
+  test("no_api_key tells the user how to store a key and restart", () => {
     const e = new GatewayAgentUnavailableError({ reason: "no_api_key" });
-    expect(e.message).toContain("ANTHROPIC_API_KEY");
-    expect(e.message).toContain("OPENAI_API_KEY");
+    expect(e.message).toContain("nimbus vault set anthropic.api_key");
+    expect(e.message).toContain("[llm.remote.anthropic]");
+    // A vendor key in the environment is never read, so naming a variable is advice that cannot work.
+    expect(e.message).not.toMatch(/[A-Z]+_API_KEY/);
     expect(e.message).toContain("nimbus stop");
   });
 
@@ -24,7 +26,7 @@ describe("GatewayAgentUnavailableError messages", () => {
     // prose synthesis need an LLM at all.
     const e = new GatewayAgentUnavailableError({ reason: "no_api_key" });
     expect(e.message).toContain("Ollama");
-    expect(e.message).toContain("prefer_local = true");
+    expect(e.message).toContain("nimbus config set llm.local_model llama3.1");
     expect(e.message).toContain("work with no LLM configured");
   });
 
