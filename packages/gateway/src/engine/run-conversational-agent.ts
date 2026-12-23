@@ -1,5 +1,4 @@
 import type { Agent } from "@mastra/core/agent";
-import pino from "pino";
 import type { NimbusPersonaToml } from "../config/persona.ts";
 import { Config } from "../config.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
@@ -7,6 +6,7 @@ import { pointInTimeDisclosure } from "../index/item-history-at.ts";
 import { failoverNoteForResult } from "../llm/route-failover.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { type EngineAgentName, localRouterSystemPrompt } from "./agent-choice.ts";
 import { drainPointInTimeFacts } from "./agent-request-context.ts";
 import { type ContextTruncation, contextTruncationLine } from "./context-truncation-disclosure.ts";
@@ -27,7 +27,7 @@ import {
   stepBudgetExhaustedLine,
 } from "./step-budget.ts";
 
-const conversationalLog = pino({
+const conversationalLog = scrubbedPino({
   name: "conversational-agent",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

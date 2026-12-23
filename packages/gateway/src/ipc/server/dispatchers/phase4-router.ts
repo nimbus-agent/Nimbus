@@ -28,6 +28,7 @@ import {
 } from "./core-rpcs.ts";
 import { tryDispatchDepsRpc } from "./deps-rpcs.ts";
 import { tryDispatchGuardRpc } from "./guard-rpcs.ts";
+import { tryDispatchHoneytokenRpc } from "./honeytoken-rpcs.ts";
 import {
   tryDispatchDeploymentRpc,
   tryDispatchIndexRebodyRpc,
@@ -175,6 +176,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchPolicyRpc,
   tryDispatchPanicRpc,
   tryDispatchGuardRpc,
+  tryDispatchHoneytokenRpc,
   tryDispatchChatopsRpc,
   tryDispatchTribalRpc,
   tryDispatchShareRpc,

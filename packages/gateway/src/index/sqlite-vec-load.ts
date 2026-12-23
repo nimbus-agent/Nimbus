@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import pino from "pino";
 import { load as loadSqliteVec } from "sqlite-vec";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { sidecarSearchDirs } from "../platform/sidecar-dirs.ts";
 import { ensureFullSqlite, sidecarFilename } from "../platform/sqlite-runtime.ts";
 import { healVecTables } from "./vec-tables-heal.ts";
@@ -16,7 +16,7 @@ import { healVecTables } from "./vec-tables-heal.ts";
  */
 export { sidecarFilename, sidecarPath } from "../platform/sqlite-runtime.ts";
 
-const log = pino({
+const log = scrubbedPino({
   name: "sqlite-vec-load",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

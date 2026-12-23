@@ -1447,6 +1447,38 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V121 — honeytokens (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/honeytoken-v121-sql.ts` (`simpleStep(120, 121, …)` in `index/migrations/steps-v114-plus.ts`). Read and written only by `honeytoken/store.ts`. A decoy's value is never stored: `hash` is its BLAKE3 keyed with the Vault item `honeytoken.salt`, and `salt_check` tells whether the Vault still holds that salt. A removed decoy keeps its `honeytoken` row, so an old alert still says what was seen.
+
+```sql
+CREATE TABLE IF NOT EXISTS honeytoken (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL CHECK (kind IN ('github','aws')),
+  file       TEXT NOT NULL,
+  planted_at INTEGER NOT NULL,
+  removed_at INTEGER,
+  salt_check BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS honeytoken_value (
+  hash          BLOB PRIMARY KEY,
+  honeytoken_id TEXT NOT NULL,
+  part          TEXT NOT NULL CHECK (part IN ('github_token','aws_key_id','aws_secret'))
+);
+CREATE TABLE IF NOT EXISTS honeytoken_alert (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  honeytoken_id TEXT NOT NULL,
+  place         TEXT NOT NULL,
+  detail        TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  last_seen_at  INTEGER NOT NULL,
+  count         INTEGER NOT NULL DEFAULT 1,
+  acked_at      INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS honeytoken_alert_open
+  ON honeytoken_alert(honeytoken_id, place, detail) WHERE acked_at IS NULL;
+```
+
 ## V120 — the item author index (2026-12-22)
 
 Authoritative source: `packages/gateway/src/index/item-author-v120-sql.ts` (`simpleStep(119, 120, …)` in `index/migrations/steps-v114-plus.ts`).

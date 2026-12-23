@@ -1,11 +1,10 @@
 import type { Database } from "bun:sqlite";
-import pino from "pino";
-
 import { dbExec, dbRun } from "../db/write.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { EMBEDDING_V6_MIGRATION_SQL } from "./embedding-v6-sql.ts";
 import { VEC_ITEMS_1536_V30_SCHEMA_SQL } from "./vec-items-1536-v30-sql.ts";
 
-const log = pino({
+const log = scrubbedPino({
   name: "vec-tables-heal",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

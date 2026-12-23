@@ -1,6 +1,11 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import {
+  type HoneytokenNotice,
+  honeytokenNoticeLines,
+  readHoneytokenNotice,
+} from "../lib/honeytoken-notice.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
@@ -215,6 +220,7 @@ export type StatusJson = {
   drift: { lines: string[] } | null;
   index: unknown;
   connectorHealth: unknown;
+  honeytokens: HoneytokenNotice | null;
   error: string | null;
 };
 
@@ -231,6 +237,7 @@ function baseStatusJson(state?: GatewayState): StatusJson {
     drift: null,
     index: null,
     connectorHealth: null,
+    honeytokens: null,
     error: null,
   };
 }
@@ -251,6 +258,7 @@ async function runStatusJson(
       opts.wantDrift ? { includeDrift: true } : {},
     );
     payload.running = true;
+    payload.honeytokens = await readHoneytokenNotice(client);
     payload.version = ping.version;
     payload.uptimeMs = ping.uptime;
     payload.agentLimits = ping.agentLimits ?? null;
@@ -284,6 +292,7 @@ export async function runStatusImpl(
       "gateway.ping",
       wantDrift ? { includeDrift: true } : {},
     );
+    for (const line of honeytokenNoticeLines(await readHoneytokenNotice(client))) console.log(line);
     console.log(`Gateway: running (pid ${String(state.pid)})`);
     console.log(`Version: ${ping.version}`);
     console.log(`Uptime:  ${String(Math.round(ping.uptime / 1000))}s`);

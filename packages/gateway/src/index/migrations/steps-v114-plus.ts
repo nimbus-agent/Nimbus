@@ -7,6 +7,7 @@ import {
   DEPS_WATCH_MARKER_V117_SQL,
 } from "../deps-watch-marker-v117-sql.ts";
 import { GUARD_V119_DESCRIPTION, GUARD_V119_SQL } from "../guard-v119-sql.ts";
+import { HONEYTOKEN_V121_DESCRIPTION, HONEYTOKEN_V121_SQL } from "../honeytoken-v121-sql.ts";
 import { ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL } from "../item-author-v120-sql.ts";
 import {
   SECURITY_FINDING_V116_DESCRIPTION,
@@ -26,4 +27,5 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   { fromVersion: 117, toVersion: 118, apply: migrateIndexedV117ToV118 },
   simpleStep(118, 119, GUARD_V119_DESCRIPTION, GUARD_V119_SQL),
   simpleStep(119, 120, ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL),
+  simpleStep(120, 121, HONEYTOKEN_V121_DESCRIPTION, HONEYTOKEN_V121_SQL),
 ];

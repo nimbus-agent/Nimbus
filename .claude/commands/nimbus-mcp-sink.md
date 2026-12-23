@@ -390,4 +390,5 @@ The agent door's bounds are one string, `AGENT_DOOR_BOUNDS` in `packages/cli/src
 model-offerable, `scripts/agent-kits/steer-table.test.ts` fails: fix `steer-table.ts`, bump
 `STEER_TABLE_VERSION` (installed kits then read as drifted), and update the table on the docs site's Agent kits
 page (`scripts/agent-kits/kit-page.test.ts` holds it).
+Version 4 (2026-12-23, honeytokens): `OWNER_COMMANDS` also denies `nimbus honeytoken`, which lists the planted decoys and can remove them.
 Version 2 (2026-12-22, customer-data guard): `OWNER_COMMANDS` also denies `nimbus guard reveal`, `search`, `ask`, `query` and `people` (and `guard allow`, ahead of the commit hook that adds it), because a shell `nimbus` is `cli` and gets the unmasked values an MCP client sees as `<customer-…-N>` stand-ins (I67). Every result the MCP server relays is masked by the gateway (the adapter declares `mcp`); a proposal carrying a stand-in is refused by the door (`modelWriteRefusal`) and the executor.

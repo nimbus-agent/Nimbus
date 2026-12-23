@@ -1,7 +1,7 @@
 /**
  * The CLI's only gateway client (design `2026-12-02-ipc-secret-channel-design.md` §5.2, §5.4).
  *
- * Any method in `SECRET_IPC_METHODS` is held until THIS connection has proven the gateway with
+ * Any method `needsProvenConnection` names is held until THIS connection has proven the gateway with
  * the per-start key file (`session.prove` → verify the server's proof → `session.proveClient`).
  * The secret is written to the socket only after both steps resolved; on a server-proof mismatch
  * the client disconnects and sends nothing further. Every CLI connection is built here
@@ -29,7 +29,7 @@ import {
   proofMatches,
   toHex,
 } from "./proof-crypto.ts";
-import { SECRET_IPC_METHODS } from "./secret-ipc-methods.ts";
+import { needsProvenConnection } from "./secret-ipc-methods.ts";
 
 export type GatewayProofErrorKind =
   | "key-missing"
@@ -142,7 +142,7 @@ export class ProvingIpcClient extends IPCClient {
       if (isJsonRpcError(outcome.error)) throw outcome.error;
     }
     // Disconnected: the transport says so, with no key read and no proof attempted.
-    if (SECRET_IPC_METHODS.has(method) && this.transportConnected) {
+    if (needsProvenConnection(method) && this.transportConnected) {
       await this.ensureProven();
       // Defence in depth: the proof must belong to the connection the secret is about to use.
       // (Event-loop ordering makes this unreachable today; the check keeps the guarantee local.)

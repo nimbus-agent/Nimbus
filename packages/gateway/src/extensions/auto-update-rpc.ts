@@ -1,5 +1,5 @@
 import { isValidSemver } from "@nimbus-dev/registry-format";
-import pino from "pino";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import {
   type ApprovedUpdatePlan,
   accessFields,
@@ -20,7 +20,7 @@ import { reportIncompleteRollback, rollbackIncompleteDetail } from "./install-fr
 export { runGrantNoteFor, STARTER_PACK_UPDATE_NOTE } from "./auto-update-approval.ts";
 export type { AutoUpdateRpcDeps } from "./auto-update-rpc-types.ts";
 
-const autoUpdateRpcLog = pino({
+const autoUpdateRpcLog = scrubbedPino({
   name: "auto-update-rpc",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

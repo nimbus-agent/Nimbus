@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import pino from "pino";
 import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import {
   CONFIRM_ROW_MISMATCH_REASON,
@@ -29,6 +28,7 @@ import { assertAgentCaptureId, buildEgressEntry } from "../egress/egress-record.
 import { guardConfirmPlan } from "../guard/guard-confirm.ts";
 import { checkGuardMail, type GuardMailVerdict } from "../guard/mail-escalation.ts";
 import { containsStandIn, STAND_IN_REFUSAL } from "../guard/stand-ins.ts";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
 import { ConsentDisconnectedError } from "../ipc/consent.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -56,6 +56,8 @@ import {
   NO_POLICY_OVERLAY,
 } from "./executor/gate-deps.ts";
 import { gateResultOf, type HitlStatus } from "./executor/gate-result.ts";
+import { HONEYTOKEN_REFUSAL, withoutPayload } from "./executor/honeytoken-refusal.ts";
+import { executorLog } from "./executor/log.ts";
 import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
 import {
   BOUND_NOT_HITL_REASON,
@@ -114,11 +116,6 @@ export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
 export * from "./executor/refusal-reasons.ts";
 export type { ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
 export { consentDisplayPayload, formatConsentPrompt, gateResultOf, NO_POLICY_OVERLAY };
-
-const executorLog = pino({
-  name: "executor",
-  level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
-});
 
 const HITL_REQUIRED_BACKING = new Set<string>([
   "file.delete",
@@ -403,12 +400,11 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // a person's answer only. Gate site: guard/guard-actions.ts, via ipc/server/dispatchers/guard-rpcs.ts.
   "guard.reveal",
   "guard.allow",
-  // S2 toolgen persistence (I40) — RESERVED, not load-bearing today. Promoting a generated tool
-  // from session-only to durable is a NEW fact about the same bytes ("run this in every future
-  // session, unattended") that the create-time approval never covered, so it is owner-approved —
-  // but through `toolgen-save-gate.ts`'s own `ToolgenSaveConsentBroker`, NOT through this
-  // executor. Nothing constructs an executor action of type `tool.save`, so this membership is
-  // currently inert: removing it changes no behaviour, and I40's guarantee does not rest on it.
+  "honeytoken.acknowledge", // I69: ends an alert; the same gate site and the same answers
+  // S2 toolgen persistence (I40) — RESERVED, not load-bearing today. Saving a generated tool is
+  // owner-approved, but through `toolgen-save-gate.ts`'s own `ToolgenSaveConsentBroker`, NOT this
+  // executor: nothing constructs an action of type `tool.save`, so this membership is inert and
+  // I40's guarantee does not rest on it.
   //
   // Kept because the design reserved the name (pruned spec: `git log --diff-filter=D -- docs/superpowers/`).
   // The three sibling capability gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate`
@@ -465,7 +461,8 @@ export function isOwnerOnlyActionType(type: string): boolean {
     type === "tool.model.invoke" ||
     isStandingRuleActionType(type) ||
     type.startsWith("extension.") ||
-    type.startsWith("guard.")
+    type.startsWith("guard.") ||
+    type.startsWith("honeytoken.")
   );
 }
 
@@ -476,6 +473,8 @@ export type ConfirmOutcome = "matched" | "mismatched" | "unsupported_channel";
 interface GateRecord {
   /** Where the prompted decision came from; absent when no prompt decided (SA1). */
   answerSource?: AnswerSource;
+  /** I69: the action holds a planted decoy; it is refused and neither row keeps its payload. */
+  honeytoken?: true;
   /** Defaults to the user-declined message; a phase that ends the gate for another reason overwrites it. */
   rejectReason: string;
   hitlRejectReason?: string;
@@ -1491,6 +1490,7 @@ export class ToolExecutor {
   async readBeforeOnly(planned: PlannedAction): Promise<BeforeOnlyOutcome> {
     const refused = (reason: string): BeforeOnlyOutcome => ({ status: "refused", reason });
     if (!this.dryRun) return refused(DRY_RUN_NOT_BUILT_REASON);
+    if (caughtHoneytoken(planned, "action", planned.type)) return refused(HONEYTOKEN_REFUSAL);
     const action = structuredClone(planned);
     if (this.namesOtherTypesWrite(action)) return refused(DRY_RUN_MISMATCH_REASON);
     const rowRefusal = this.rowRefusal(action);
@@ -1515,6 +1515,9 @@ export class ToolExecutor {
   async checkTerraformDrift(workingDirectory: string): Promise<TerraformDriftOutcome> {
     const refuse = (reason: string): TerraformDriftOutcome => ({ ok: false, reason });
     if (!this.driftCheck) return refuse(DRIFT_CHECK_NOT_BUILT_REASON);
+    if (caughtHoneytoken(workingDirectory, "action", DRIFT_ROW_ACTION_TYPE)) {
+      return refuse(HONEYTOKEN_REFUSAL);
+    }
     const row = this.rows().find((r) => r.actionType === DRIFT_ROW_ACTION_TYPE);
     if (row?.bound === undefined) return refuse(PREPARE_REFUSALS.toolNotAllowed);
     const bound = row.bound;
@@ -1590,18 +1593,19 @@ export class ToolExecutor {
     requiresHITL: boolean,
     boundRefusal: string | undefined,
   ): Promise<HitlStatus> {
-    if (isOutsideOrigin(action) && containsStandIn(action.payload)) {
+    if (caughtHoneytoken(action, "action", action.type)) {
+      record.honeytoken = true;
+      return refuseGate(record, HONEYTOKEN_REFUSAL);
+    } else if (isOutsideOrigin(action) && containsStandIn(action.payload)) {
       // I67: a stand-in the model or an outside agent was shown never goes out literally.
       return refuseGate(record, STAND_IN_REFUSAL);
     } else if (this.namesOtherTypesWrite(action)) {
-      // I53: a connector write tool runs only under its OWN action type, whatever the type's own
-      // HITL class, so a plain-approval (or no-approval) type can never carry a Wave 4 tool.
-      // Refused before any prompt on every carrier; audited and ledgered (blocked) below.
+      // I53: a connector write tool runs only under its OWN action type, so a plain-approval (or
+      // no-approval) type can never carry a Wave 4 tool. Audited and ledgered (blocked) below.
       return refuseGate(record, TOOL_TYPE_MISMATCH_REASON);
     } else if (requiresHITL && isBeforeReadActionType(action.type)) {
-      // Spec § 5.4: a before-state read never raises a prompt of its own. A read type the frozen
-      // set, the user-MCP rule or a policy would gate is refused here, structurally, without
-      // asking anyone; it is still audited and ledgered (blocked) below.
+      // Spec § 5.4: a before-state read never raises a prompt of its own: a read type that would be
+      // gated is refused here without asking anyone, audited and ledgered (blocked) below.
       return refuseGate(record, BEFORE_READ_HITL_REFUSAL);
     } else if (isPrepareActionType(action.type) && scope.prepareStep !== true) {
       // I54: a prepare type is the step's own read, never a caller's: any door that sends one
@@ -1615,9 +1619,8 @@ export class ToolExecutor {
       // caller-supplied bound field, an oversized input): refused before any read or prompt.
       return refuseGate(record, boundRefusal);
     } else if (requiresHITL && scope.discardStep !== undefined) {
-      // Static D43: the one HITL type that runs without a prompt, and only as the gateway's own
-      // cleanup of the change set THIS run created (the scope names it); anything else in the scope
-      // is refused. Audited `not_required` with its own marker, ledgered, never shown to a model.
+      // Static D43: the one HITL type that runs without a prompt, and only as the gateway's own cleanup of
+      // the change set THIS run created. Audited `not_required` with its own marker, ledgered.
       if (!isDiscardOf(action, scope.discardStep)) {
         return refuseGate(record, DISCARD_MISMATCH_REASON);
       }
@@ -1667,20 +1670,16 @@ export class ToolExecutor {
       scope.step = randomBytes(8).toString("hex");
     }
 
-    // I2 first, the I42 user-MCP floor second, policy third, joined by OR — never by assignment,
-    // and never the other way round. The frozen set and the user-MCP rule are both floors: either
-    // alone decides `true`, so an org policy is only ever consulted about action types neither
-    // already covers. That is what makes I22's overlay tighten-only and keeps I2 and I42
-    // non-configurable (see ExecutorPolicyDep). I42 derives from `action.type` alone (I3): a user
-    // MCP server's tools are not enumerable in advance, so no frozen-set entry can name them.
+    // I2 first, the I42 user-MCP floor second, policy third, joined by OR, never by assignment. The
+    // first two are floors, so an org policy is only asked about types neither covers: that keeps I22
+    // tighten-only and I2 and I42 non-configurable (see ExecutorPolicyDep). I42 derives from
+    // `action.type` alone (I3): a user MCP server's tools cannot be listed in a frozen set.
     const requiresHITL =
       HITL_REQUIRED.has(action.type) ||
       isUserMcpActionType(action.type) ||
       this.requiredByPolicy(action.type);
 
-    // Reason for the rejected path. Defaults to the user-declined message (the other rejection
-    // sources — a consent disconnect, a before-state guard, a confirm refusal — overwrite it), so it
-    // is always a defined string by the time the rejected branch returns it.
+    // Reason for the rejected path: the user-declined message unless another rejection overwrites it.
     const record: GateRecord = { rejectReason: USER_DECLINED_REASON };
     const boundRefusal = this.rowRefusal(action) ?? this.boundRefusal(action, requiresHITL, scope);
 
@@ -1700,17 +1699,18 @@ export class ToolExecutor {
       hitlStatus = this.statusOfGateThrow(e, record);
     }
 
+    // I69: neither row of a refused decoy holds the payload it was in.
+    const recorded = record.honeytoken === true ? withoutPayload(action) : action;
     const sessionId = getAgentRequestSessionId();
     const agent = attributionOf(action, scope);
     const incident = incidentOf(action, scope);
-    // One instant for both rows: the egress prune deletes by timestamp, and the proof compares the
-    // two ledgers row for row, so a gate row and its ledger row must never straddle a cutoff.
+    // One instant for both rows, so that a gate row and its ledger row never straddle a prune cutoff.
     const at = Date.now();
     // AD4: the egress entry is built FIRST, so a malformed capture id throws before EITHER row is
     // written and nothing is dispatched.
     const egressEntry = buildEgressEntry({
       // The ledger's payload summary never holds the text of a commit's files either (D1c).
-      action: withoutTemplateText(withoutFileText(action)),
+      action: withoutTemplateText(withoutFileText(recorded)),
       // I55: a standing-approved action's ledger row names the fire, like its audit row.
       ...(record.standingRule === undefined
         ? {}
@@ -1728,10 +1728,10 @@ export class ToolExecutor {
       now: at,
     });
     this.audit.recordAudit({
-      actionType: action.type,
+      actionType: recorded.type,
       hitlStatus,
       actionJson: auditPayload(
-        action,
+        recorded,
         auditExtrasOf(record),
         scope.onBehalfOf,
         incident === undefined

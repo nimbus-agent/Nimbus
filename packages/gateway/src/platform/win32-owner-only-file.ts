@@ -171,6 +171,7 @@ export function writeOwnerOnlyFileWin32(path: string, contents: string): void {
     if (handle === INVALID_HANDLE) throw new Error("CreateFileW failed");
     try {
       const data = Buffer.from(contents, "utf8");
+      if (data.length === 0) return; // an empty buffer has no address to pass
       const written = new Uint32Array(1);
       if (kernel32.WriteFile(handle, ptr(data), data.length, ptr(written), 0n) === 0) {
         throw new Error("WriteFile failed");

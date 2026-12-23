@@ -6,9 +6,10 @@ import type { ServerCtx } from "../ipc/server/context.ts";
 import type { GuardActionType, GuardApprovalOutcome } from "./guard-confirm.ts";
 
 /**
- * The owner's approval of one customer-data guard action (I67), asked on the requesting connection.
+ * The owner's approval of one customer-data guard action (I67), or of ending a honeytoken alert (I69), asked on
+ * the requesting connection.
  *
- * Imported only by `ipc/server/dispatchers/guard-rpcs.ts`: it builds a `ToolExecutor`, so the leaf the
+ * Imported only by the `guard-rpcs.ts` and `honeytoken-rpcs.ts` dispatchers: it builds a `ToolExecutor`, so the leaf the
  * executor itself reads (`guard-confirm.ts`) stays free of it.
  */
 
@@ -22,7 +23,10 @@ import type { GuardActionType, GuardApprovalOutcome } from "./guard-confirm.ts";
 export async function runGuardApproval(
   ctx: ServerCtx,
   clientId: string,
-  action: { type: GuardActionType; payload: Record<string, unknown> },
+  action: {
+    type: GuardActionType | "honeytoken.acknowledge";
+    payload: Record<string, unknown>;
+  },
 ): Promise<GuardApprovalOutcome> {
   const index = ctx.options.localIndex;
   if (index === undefined) return "declined";

@@ -70,6 +70,7 @@ describe("nimbus status --json", () => {
       "drift",
       "embeddingBackfill",
       "error",
+      "honeytokens",
       "index",
       "logPath",
       "pid",
