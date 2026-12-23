@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798013455536,
+  "lastUpdate": 1798014625626,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5d46525e728ebfa2f852c7682f4bb6e1f4179903",
-          "message": "chore: release main (#1917)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.31.0</summary>\n\n##\n[10.31.0](https://github.com/nimbus-agent/Nimbus/compare/v10.30.0...v10.31.0)\n(2026-11-06)\n\n\n### Features\n\n* **gateway:** sent mail, Teams and forge Markdown cannot load remote\ncontent, on both doors\n([#1916](https://github.com/nimbus-agent/Nimbus/issues/1916))\n([eabe782](https://github.com/nimbus-agent/Nimbus/commit/eabe782d57807f0ca4cab23861357e4714694232))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T07:32:22Z",
-          "tree_id": "1a3b074d862adf4482ee1a8c966a6aa87966aef6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5d46525e728ebfa2f852c7682f4bb6e1f4179903"
-        },
-        "date": 1793950975940,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 187.1278720499995,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.40906980000364,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.19631200000222,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "562a9985cfcbde1424eb861b38e9f71efb64c8bc",
+          "message": "fix(cli): show a headless Linux first run a fix that works (#2540)\n\n`nimbus init` failed on a Linux machine with no desktop session (a\nserver, a container, WSL) and did not show why: it printed the last\nlines of the gateway log, which were stack frames. The remedy it was\nmeant to show did not work either. It wrapped `nimbus start` in\n`dbus-run-session`, whose bus ends when `nimbus start` returns, so the\ngateway started and then could not reach the keyring.\n\n## What changes\n\n- `nimbus init` and `nimbus start` print the whole message of the error\nthat stopped the gateway, without the stack.\n- The remedy is one command that starts a session bus that stays up and\nunlocks a keyring on it. The gateway's error, `nimbus doctor`, `nimbus\ndoctor --fix-keyring`, the install guide and the CLI reference all give\nthe same one, and a test holds the copies equal.\n- When the keyring stops the gateway from starting, the message also\noffers `nimbus demo`, which needs no keyring.\n- `nimbus doctor` no longer gives the keyring command when it only lacks\nthe tools to check the keyring. A locked keyring gets a note about\npasswords.\n- `install-smoke` gains a Linux step that runs in a clean `ubuntu:24.04`\ncontainer. It takes the command from what `nimbus init` prints, runs it\nas printed, and checks that the gateway can still reach the keyring\nafter that shell has gone.\n\n## Limits\n\nNimbus still needs a keyring on Linux. The command must be run again\nafter a reboot, and the keyring it creates has an empty password, so it\nis not encrypted on disk. The message and the guide say so.\n\n## Testing\n\n- The new smoke script passes on binaries built from this branch before\nits rebase onto #2536, and fails at its first step on 12.15.1.\n- `preflight:fast` passes. The CLI, gateway platform, vault and\n`scripts/ci` tests pass; four that failed while two suites and Docker\nran together (three extension-publish, one stand-in `secret-tool`) pass\nwhen run alone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T08:21:24Z",
+          "tree_id": "483e87bb9f85ca6bb165563c1bc2fddb019a89c5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/562a9985cfcbde1424eb861b38e9f71efb64c8bc"
+        },
+        "date": 1798014617943,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 267.6460131000016,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 266.0995711000014,
             "unit": "ms"
           }
         ]
