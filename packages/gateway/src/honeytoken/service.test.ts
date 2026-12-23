@@ -81,9 +81,9 @@ describe("plant", () => {
 
   test("refuses a UTF-16 file, and one that would grow past the limit", async () => {
     writeFileSync(file, Buffer.from("\ufeffPORT=1\r\n", "utf16le"));
-    expect(service.plant(file, ["github"])).rejects.toThrow("not a plain text file");
+    await expect(service.plant(file, ["github"])).rejects.toThrow("not a plain text file");
     writeFileSync(file, "x".repeat(1024 * 1024 - 10));
-    expect(service.plant(file, ["github"])).rejects.toThrow("too large to add to");
+    await expect(service.plant(file, ["github"])).rejects.toThrow("too large to add to");
     expect(service.list()).toEqual([]);
   });
 
@@ -119,7 +119,7 @@ describe("plant", () => {
       });
     // 1: not ignored, or tracked. 128: git failed. -1: git could not run.
     for (const code of [1, 128, -1]) {
-      expect(answer(code).plant(file, ["github"])).rejects.toThrow("git does not ignore");
+      await expect(answer(code).plant(file, ["github"])).rejects.toThrow("git does not ignore");
     }
     await Bun.sleep(0);
     expect(existsSync(file)).toBe(false);
@@ -137,14 +137,16 @@ describe("plant", () => {
     writeFileSync(join(dir, ".env.shared"), "A=1\n");
     git("add", "-f", ".env.shared");
     const real = new HoneytokenService({ db, vault });
-    expect(real.plant(join(dir, ".env.shared"), ["github"])).rejects.toThrow("git does not ignore");
+    await expect(real.plant(join(dir, ".env.shared"), ["github"])).rejects.toThrow(
+      "git does not ignore",
+    );
     await real.plant(file, ["github"]);
     expect(planted()).toHaveLength(1);
   }, 30_000);
 
   test("refuses a relative path, a missing folder, a folder, a link, a large file and a name in use", async () => {
     const refused = async (path: string, why: string): Promise<void> => {
-      expect(service.plant(path, ["github"])).rejects.toThrow(why);
+      await expect(service.plant(path, ["github"])).rejects.toThrow(why);
       await Bun.sleep(0);
     };
     await refused(".env.local", "absolute");
@@ -236,7 +238,7 @@ describe("start", () => {
     const off = make();
     expect(await off.start()).toBe("off");
     expect(findHoneytokensIn(read())).toEqual([]);
-    expect(off.plant(join(dir, "other"), ["github"])).rejects.toThrow("detection is off");
+    await expect(off.plant(join(dir, "other"), ["github"])).rejects.toThrow("detection is off");
     await vault.set(HONEYTOKEN_SALT, key);
     const get = vault.get;
     vault.get = () => Promise.reject(new Error("locked"));
@@ -320,7 +322,7 @@ describe("honeytoken.*", () => {
 
   test("only the owner's CLI and desktop are served", async () => {
     for (const kind of ["mcp", "editor", "unknown"] as const) {
-      expect(
+      await expect(
         dispatchHoneytokenRpc("honeytoken.list", {}, kind as "unknown", {
           service,
           approve: async () => "approved",
@@ -356,7 +358,7 @@ describe("honeytoken.*", () => {
       ["honeytoken.list", [], "must be an object"],
     ];
     for (const [method, params, why] of bad) {
-      expect(call(method, params)).rejects.toThrow(why);
+      await expect(call(method, params)).rejects.toThrow(why);
       await Bun.sleep(0);
     }
     const id = service.list()[0]?.id;
@@ -384,7 +386,7 @@ describe("honeytoken.*", () => {
     expect(await answer("approved")).toEqual({ acknowledged: true });
     expect(service.openAlertCount()).toBe(0);
     expect(asked[0]).toMatchObject({ seen: "http: POST /v1/clips", times: 1 });
-    expect(answer("approved")).rejects.toThrow("no open alert");
+    await expect(answer("approved")).rejects.toThrow("no open alert");
   });
 
   test("a decoy that was used again while the owner was asked keeps its alert", async () => {
@@ -395,7 +397,7 @@ describe("honeytoken.*", () => {
       caughtHoneytoken(read(), "http", "POST /v1/clips");
       return "approved" as const;
     };
-    expect(call("honeytoken.ack", { alertId }, { approve })).rejects.toThrow("SEEN_AGAIN");
+    await expect(call("honeytoken.ack", { alertId }, { approve })).rejects.toThrow("SEEN_AGAIN");
     await Bun.sleep(0);
     expect(service.alerts(false)).toMatchObject([{ id: alertId, count: 2 }]);
   });

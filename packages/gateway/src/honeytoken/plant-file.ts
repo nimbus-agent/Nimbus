@@ -129,7 +129,7 @@ export function writeDecoyLines(path: string, values: readonly DecoyValue[]): vo
     throw new HoneytokenFileError(`${path} is not a plain text file (it may be UTF-16)`);
   }
   const taken = values.find((v) =>
-    new RegExp(`^\\s*(?:export\\s+)?${v.name}\\s*=`, "m").test(text),
+    new RegExp(String.raw`^\s*(?:export\s+)?${v.name}\s*=`, "m").test(text),
   );
   if (taken !== undefined) throw new HoneytokenFileError(`${path} already sets ${taken.name}`);
   const fd = openSame(path, seen, constants.O_WRONLY | constants.O_APPEND);

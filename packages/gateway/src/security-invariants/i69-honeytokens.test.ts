@@ -262,7 +262,9 @@ describe("a generated tool's request", () => {
     ];
     for (const [credential, params] of cases) {
       const { b, fetched } = broker(credential);
-      expect(b.handleFetch("tg", params)).rejects.toMatchObject({ code: "ERR_CONTENT_REFUSED" });
+      await expect(b.handleFetch("tg", params)).rejects.toMatchObject({
+        code: "ERR_CONTENT_REFUSED",
+      });
       await Bun.sleep(0);
       expect(fetched()).toBe(0);
     }
@@ -305,11 +307,13 @@ describe("a remote model", () => {
         return [];
       },
     });
-    expect(generate(`hi ${decoy.github}`)).rejects.toBeInstanceOf(HoneytokenBlockedError);
-    expect(
+    await expect(generate(`hi ${decoy.github}`)).rejects.toBeInstanceOf(HoneytokenBlockedError);
+    await expect(
       agent.doGenerate({ prompt: [{ role: "tool", content: [{ result: decoy.github }] }] }),
     ).rejects.toBeInstanceOf(HoneytokenBlockedError);
-    expect(embedder.embed(["a", decoy.github])).rejects.toBeInstanceOf(HoneytokenBlockedError);
+    await expect(embedder.embed(["a", decoy.github])).rejects.toBeInstanceOf(
+      HoneytokenBlockedError,
+    );
     await Bun.sleep(0);
     expect(sent).toBe(0);
     expect(egress()).toEqual(

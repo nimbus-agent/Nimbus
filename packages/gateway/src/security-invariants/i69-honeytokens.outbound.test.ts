@@ -53,10 +53,10 @@ describe("I69 - a chat post", () => {
     };
     const posts = buildLedgeredChatPosts(db, raw, salt);
     const modal = buildLedgeredConfirmModal(db, raw, salt);
-    expect(posts.reply("slack", "C1", `it is ${decoy.github}`)).rejects.toBeInstanceOf(
+    await expect(posts.reply("slack", "C1", `it is ${decoy.github}`)).rejects.toBeInstanceOf(
       HoneytokenBlockedError,
     );
-    expect(modal("C1", "t", { text: decoy.awsSecret })).rejects.toBeInstanceOf(
+    await expect(modal("C1", "t", { text: decoy.awsSecret })).rejects.toBeInstanceOf(
       HoneytokenBlockedError,
     );
     await Bun.sleep(0);

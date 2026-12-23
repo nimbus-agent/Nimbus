@@ -99,7 +99,7 @@ function decodedView(text: string): View {
     out +=
       code === undefined
         ? (SIMPLE_ESCAPES[simple] ?? simple)
-        : String.fromCharCode(Number.parseInt(code, 16));
+        : String.fromCodePoint(Number.parseInt(code, 16));
     from = m.index + m[0].length;
   }
   copyTo(text.length);

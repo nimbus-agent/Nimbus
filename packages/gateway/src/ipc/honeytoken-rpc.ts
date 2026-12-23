@@ -44,8 +44,8 @@ export type HoneytokenAckResult =
   | { acknowledged: true }
   | { acknowledged: false; reason: Exclude<GuardApprovalOutcome, "approved"> };
 
-const KINDS: readonly HoneytokenKind[] = ["github", "aws"];
-const isKind = (v: unknown): v is HoneytokenKind => KINDS.some((k) => k === v);
+const KINDS: readonly unknown[] = ["github", "aws"];
+const isKind = (v: unknown): v is HoneytokenKind => KINDS.includes(v);
 
 function invalid(what: string): HoneytokenRpcError {
   return new HoneytokenRpcError(-32602, what);
@@ -91,7 +91,7 @@ async function ack(params: unknown, deps: HoneytokenRpcDeps): Promise<Honeytoken
     throw invalid("alertId must be the number nimbus honeytoken alerts shows");
   }
   const alert = deps.service.alert(alertId);
-  if (alert === undefined || alert.ackedAt !== null) {
+  if (alert?.ackedAt !== null) {
     throw new HoneytokenRpcError(-32000, "ERR_HONEYTOKEN_UNKNOWN: no open alert has that id");
   }
   const outcome = await deps.approve({
