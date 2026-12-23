@@ -8,7 +8,7 @@ import type { CodeSymbol } from "./types.ts";
 
 const FUNCTION = /^func[ \t]+(\p{Lu}[\p{L}\p{N}_]*)/u;
 const METHOD =
-  /^func[ \t]*\([ \t]*(?:[\p{L}_][\p{L}\p{N}_]*[ \t]+)?\*?(\p{Lu}[\p{L}\p{N}_]*)[^)]*\)[ \t]*(\p{Lu}[\p{L}\p{N}_]*)/u;
+  /^func[ \t]*\([ \t]*(?:[\p{L}_][\p{L}\p{N}_]*[ \t]+)?\*?(\p{Lu}[\p{L}\p{N}_]*)(?:[ \t]*\[[^\]]*\])?[ \t]*\)[ \t]*(\p{Lu}[\p{L}\p{N}_]*)/u;
 const SINGLE = /^(const|var|type)[ \t]+([\p{L}_].*)$/u;
 const BLOCK_OPEN = /^(const|var|type)[ \t]*\([ \t]*$/;
 /** gofmt indents a block's own names by one tab and everything inside their values by more. */

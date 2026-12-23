@@ -139,7 +139,7 @@ describe("completeness flags (7.3's data contract)", () => {
       );
     expect(zero(false)).toContain("the linked checkout has no import data indexed.");
     expect(zero(true)).toContain(
-      "no indexed file imports it (at most 200 files per folder are read). Declared in package.json, web/package.json.",
+      "no indexed file imports it (only the first files of a folder are read, up to code_max_files). Declared in package.json, web/package.json.",
     );
     expect(zero(true, true)).toContain("Declared in some of the manifests that declare it: ");
     expect(renderDepsUpdate(withBump({ imports: { status: "no_import_data" } }))).toContain(

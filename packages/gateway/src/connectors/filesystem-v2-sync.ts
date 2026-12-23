@@ -138,6 +138,8 @@ export type FilesystemV2SyncableOptions = {
   roots: readonly NimbusFilesystemRootToml[];
   /** The import pass's filesystem readers; tests inject failing ones. */
   importReaders?: ImportFsReaders;
+  /** Files per run that may reach `git blame`, over all roots; tests lower it. */
+  blameFilesPerRun?: number;
 };
 
 export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions): Syncable {
@@ -162,7 +164,7 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       const now = Date.now();
       let bytes = 0;
       const imports = createImportRun(prev.importMtimes, options.importReaders);
-      const blameBudget = { left: BLAME_FILES_PER_RUN };
+      const blameBudget = { left: options.blameFilesPerRun ?? BLAME_FILES_PER_RUN };
       const run: FilesystemRunState = {
         prev,
         nextTips,

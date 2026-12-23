@@ -86,7 +86,54 @@ describe("the per-run blame limit", () => {
     db.close();
   });
 
-  test("two roots share one run's limit", async () => {
+  test("files that cannot be read do not count, however many there are", async () => {
+    const dir = tempRoot({
+      ...five((i) => `def f${String(i)}(): ...\n`),
+      "z.py": "def z(): ...\n",
+    });
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem");
+    // Listed by the walk, then gone before their read: blaming f0 deletes f1 to f4.
+    const blame = async (rel: string): Promise<void> => {
+      if (rel !== "f0.py") return;
+      for (const i of [1, 2, 3, 4]) unlinkSync(join(dir, `f${String(i)}.py`));
+    };
+    const target = { path: dir, exclude: [], rk: "rk", gitAware: true, blame };
+    const r = await syncFilesystemCodeSymbolsForRoot(
+      ctx,
+      { ...target, blameBudget: { left: 2 } },
+      Date.now(),
+      {},
+    );
+    expect(names(db)).toEqual(["f0", "z"]);
+    expect(Object.keys(r.mtimes)).toEqual(["f0.py", "z.py"]);
+    db.close();
+  });
+
+  test("a sync gives its two git roots one limit between them", async () => {
+    const roots = ["a", "b"].map((n) => {
+      const path = tempRoot(five((i) => `def ${n}${String(i)}(): ...\n`));
+      expect(Bun.spawnSync(["git", "init", "-q", path]).exitCode).toBe(0);
+      return {
+        path,
+        gitAware: false,
+        codeIndex: true,
+        dependencyGraph: false,
+        mediaIndex: false,
+        exclude: [".git"],
+      };
+    });
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem");
+    const sync = createFilesystemV2Syncable({ roots, blameFilesPerRun: 7 });
+    const first = await sync.sync(ctx, null);
+    expect(names(db)).toEqual(["a0", "a1", "a2", "a3", "a4", "b0", "b1"]);
+    await sync.sync(ctx, first.cursor);
+    expect(names(db)).toHaveLength(10);
+    db.close();
+  });
+
+  test("two roots share one budget object", async () => {
     const db = createMemoryIndexDb();
     const budget = { left: 7 };
     const a = tempRoot(five((i) => `def a${String(i)}(): ...\n`));

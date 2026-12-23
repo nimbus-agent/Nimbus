@@ -3348,8 +3348,8 @@ underscore. Go (`.go`): exported functions, types, constants and variables, and 
 2000 when absent (a larger number is lowered to 5000; anything else is ignored). The sync logs a warning
 when a root has more.
 
-**Stated bounds.** In a git repository at most 300 changed files are read per sync, over all roots, because
-each costs one `git blame`; the rest follow at the next sync, so a first index of 2,000 files takes about an
+**Stated bounds.** In a git repository at most 300 changed files that declare something are indexed per sync, over all
+roots, because each costs one `git blame`; the rest follow at the next sync, so a first index of 2,000 files takes about an
 hour. Python test files (`test_*.py`, `*_test.py`, `conftest.py`), Go test files and Go files marked
 `// Code generated … DO NOT EDIT.` have no symbols. Python names inside an `if`, `try`, class or function are
 not read, nor is `__all__`; Go must be formatted with gofmt, and build tags are not read. At most 200 names

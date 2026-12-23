@@ -114,6 +114,8 @@ describe("Go", () => {
       "func (l *List[T]) Push(v T) {}",
       "func (d *DB) hidden() {}",
       "func (d *db) Get() {}",
+      "func (Tree *node) Get() {}",
+      "func (p *Pair[K, V]) Swap() {}",
       "type DB struct {",
       "\tName string",
       "}",
@@ -128,12 +130,13 @@ describe("Go", () => {
       "DB.Get:method@6",
       "DB.Close:method@7",
       "List.Push:method@8",
-      "DB:type@11",
-      "List:type@14",
-      "Alias:type@15",
-      "A:const@16",
-      "C:const@16",
-      "ErrGone:var@17",
+      "Pair.Swap:method@12",
+      "DB:type@13",
+      "List:type@16",
+      "Alias:type@17",
+      "A:const@18",
+      "C:const@18",
+      "ErrGone:var@19",
     ]);
   });
 
@@ -245,6 +248,10 @@ describe("what is scanned", () => {
       ["a.go", "/*".repeat(n / 2)],
       ["a.go", `const ${"A, ".repeat(n / 3)}(`],
       ["a.go", `func (${"a ".repeat(n / 2)}`],
+      ["a.go", `func (${"A".repeat(n)}`],
+      ["a.go", `func (r ${"A".repeat(n)}`],
+      ["a.go", `func (r *T${" ".repeat(n)}`],
+      ["a.go", `func (r *T${"[".repeat(n)}`],
       ["a.go", `type A${" ".repeat(n)}`],
     ];
     for (const [file, source] of sources) {
