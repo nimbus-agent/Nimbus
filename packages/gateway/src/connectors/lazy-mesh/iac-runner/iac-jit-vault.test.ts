@@ -94,7 +94,9 @@ function make(run: Run = () => reply(), over: Partial<IacVaultJitDeps> = {}): Ia
     now: () => NOW,
     wait: async (ms) => void waits.push(ms),
     run: async (argv: readonly string[], o: SpawnCaptureOptions = {}) => {
-      ran.push({ argv, env: o.env ?? {}, rows: rows().length });
+      const seen = { argv, env: o.env ?? {}, rows: 0 };
+      ran.push(seen); // before the query, which can throw
+      seen.rows = rows().length;
       return await run(argv);
     },
     ...over,
@@ -190,7 +192,35 @@ describe("asking HashiCorp Vault for a credential", () => {
   test("a request that cannot be ledgered is not made", async () => {
     db.run("DROP TABLE egress_ledger");
     await expect(make().mint(CALL, "x")).rejects.toThrow();
+    expect(ran).toEqual([]);
     expect(waits).toEqual([]);
+    expect(recorded()).toEqual([]);
+  });
+
+  test("a stop that begins while the token is read asks for nothing", async () => {
+    let reads = 0;
+    const slow = {
+      ...vault,
+      get: async (key: string) => {
+        reads += 1;
+        if (reads === 2) stopping.abort();
+        return await vault.get(key);
+      },
+    };
+    const jit = make(undefined, { vault: slow });
+    expect(await jit.mint(CALL, "x").catch(text)).toBe(IAC_RUNNER_REFUSALS.stopping);
+    expect(reads).toBe(2);
+    expect(ran).toEqual([]);
+    expect(rows()).toEqual([]);
+  });
+
+  test("an older server's STS answer names its token security_token", async () => {
+    const jit = make(() => reply({}, { security_token: "sts-token" }));
+    const got = await jit.mint(CALL, "x");
+    expect(got.env).toMatchObject({ AWS_SESSION_TOKEN: "sts-token" });
+    got.release();
+    await jit.settle(1000);
+    expect(ran).toHaveLength(1);
     expect(recorded()).toEqual([]);
   });
 

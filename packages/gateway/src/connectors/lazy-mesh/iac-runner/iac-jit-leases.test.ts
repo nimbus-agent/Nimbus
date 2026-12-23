@@ -57,7 +57,9 @@ test("a record that cannot be written leaves no temporary file, and only adding 
   rmSync(file);
   mkdirSync(join(file, "in-the-way"), { recursive: true });
   const reading = new (class extends IacLeaseRecord {
-    override read = (): IacLease[] => [lease("a")];
+    override read(): IacLease[] {
+      return [lease("a")];
+    }
   })(file);
   expect(() => reading.add(lease("b"))).toThrow();
   reading.remove(new Set(["a"]));

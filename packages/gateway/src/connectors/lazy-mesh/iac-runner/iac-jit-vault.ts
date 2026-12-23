@@ -125,7 +125,7 @@ export class IacVaultJit {
     const body = parseJson(stdout);
     const leaseId = this.leaseIdOf(body);
     const data = asRecord(body?.["data"]);
-    const revocable = !isVisible(data?.["session_token"]);
+    const revocable = !isVisible(sessionTokenOf(data));
     const seconds = body?.["lease_duration"];
     const lastsMs = typeof seconds === "number" && Number.isInteger(seconds) ? seconds * 1000 : 0;
     const release =
@@ -286,6 +286,10 @@ export class IacVaultJit {
     const token = await this.token();
     const bin = this.deps.resolveCli();
     if (token === undefined || bin === undefined) return undefined;
+    // A stop can begin while the token is read; what is given back is given back even then.
+    if (method === "vault.aws_creds" && this.deps.signal.aborted) {
+      throw new Error(IAC_RUNNER_REFUSALS.stopping);
+    }
     const { addr, namespace } = this.deps.source;
     recordCredentialEgress(this.deps.db, {
       method,
@@ -326,6 +330,10 @@ export class IacVaultJit {
   }
 }
 
+/** An STS credential's session token; servers before 1.16 call it `security_token` only. */
+const sessionTokenOf = (data: Record<string, unknown> | undefined): unknown =>
+  data?.["session_token"] ?? data?.["security_token"];
+
 function parseJson(text: string): Record<string, unknown> | undefined {
   try {
     return asRecord(JSON.parse(text));
@@ -337,7 +345,7 @@ function parseJson(text: string): Record<string, unknown> | undefined {
 function answerOf(data: Record<string, unknown> | undefined): Answer | undefined {
   const id = data?.["access_key"];
   const secret = data?.["secret_key"];
-  const token = data?.["session_token"];
+  const token = sessionTokenOf(data);
   if (!isVisible(id) || !isVisible(secret)) return undefined;
   if (token === null || token === undefined) return { id, secret };
   return isVisible(token) ? { id, secret, token } : undefined;

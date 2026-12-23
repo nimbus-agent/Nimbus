@@ -32,7 +32,7 @@ export const IAC_RUNNER_REFUSALS = Object.freeze({
   hcvNoRegion:
     "iac: a credential from HashiCorp Vault needs an AWS region; store it as aws.default_region with `nimbus vault set`",
   hcvRecord:
-    "iac: the record of HashiCorp Vault leases cannot be read or written, so no new credential is asked for; check jit-leases.json in the iac sandbox folder",
+    "iac: the record of HashiCorp Vault leases cannot be read or written, so the run is refused; check jit-leases.json in the iac sandbox folder",
   hcvNoAnswer: "iac: HashiCorp Vault did not answer the request for a credential",
   hcvRefused:
     "iac: HashiCorp Vault refused the credential; check the token, its policy and aws_vault_path under [iac] in nimbus.toml",
