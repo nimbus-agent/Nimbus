@@ -2795,6 +2795,43 @@ nimbus security --team @acme/payments --json
 
 **Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
 
+### `nimbus posture`
+
+The twenty-first built-in agent: the **open cloud, runtime and infrastructure-as-code risks** of a cloud account, a cluster or a target you declare, ranked from the local index only.
+
+```bash
+nimbus posture                         # every cloud finding, the cluster, every declared repository
+nimbus posture aws-prod                # a declared target, else a cloud account id or name, else the cluster's context
+nimbus posture aws-prod --severity high --limit 10 --json
+```
+
+| Flag | Description |
+|---|---|
+| `--severity <level>` | The lowest severity listed: `critical`, `high`, `medium`, `low` or `info` (default). |
+| `--limit <n>` | Risks in the ranked list, 1 to 100 (default 20). |
+| `--json` | Print the typed findings instead of the brief. |
+
+**Target.** A cloud account or a cluster alone covers only what it names. Declare a target to rank an account, its cluster and the repositories that build it together:
+
+```toml
+[posture.target.aws-prod]
+accounts = ["123456789012"]       # account, subscription or project ids or names, as Wiz reports them
+wiz_projects = ["Payments"]       # Wiz project ids or names; widens accounts
+repos = ["github:acme/infra"]     # the infrastructure-as-code repositories
+cluster = true                    # the cluster of the connected Kubernetes connector
+criticality = "high"              # high | medium | low, where Wiz gives no business impact
+```
+
+Every key is optional, but a target must name at least one thing to cover. A bad entry in any `[posture.target.*]` table refuses the command and names the entry: it is never skipped, since a target that covered less than you wrote would show fewer risks than there are. Names match without regard to case; one that fits two names only by case is refused.
+
+**Lanes.** Each finding is in one: *runtime* (Wiz threat detections, and Kubernetes Deployments that run privileged or as root, share the host's network or process namespace, mount a host path or add `SYS_ADMIN`), *cloud* (every other open Wiz finding) and *infrastructure as code* (open Trivy misconfigurations in the target's repositories, which does not prove they are deployed). Dependency, code and secret findings stay in `nimbus security <repo>`.
+
+**The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
+
+**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
+
+**Stated bounds.** Not run against a real Wiz tenant. One cluster, Deployments only. No identity over-permissions and no attack paths. **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection, rewritten by a local model only.
+
 ### `nimbus deps update`
 
 The twentieth built-in agent: what each **open Dependabot or Renovate PR** changes for you, and a risk score, from the local index plus at most five GitHub issue searches.
