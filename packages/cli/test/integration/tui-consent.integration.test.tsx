@@ -12,7 +12,8 @@ import { render } from "ink-testing-library";
 
 import { createIpcServer } from "../../../gateway/src/ipc/server/index.ts";
 import { MockVault } from "../../../gateway/src/vault/mock.ts";
-import { ProvingIpcClient } from "../../src/lib/ipc-proof/proving-ipc-client.ts";
+// The implementation, not its facade: CLI tests mock the facade process-wide, and CI runs `--no-isolate`.
+import { ProvingIpcClient } from "../../src/lib/ipc-proof/proving-ipc-client-impl.ts";
 import { App } from "../../src/tui/App.tsx";
 import { IpcContext } from "../../src/tui/ipc-context.ts";
 import { silentLogger } from "../../src/tui/testing/context.ts";
