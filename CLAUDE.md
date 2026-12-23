@@ -20,7 +20,7 @@ The line above is rewritten by release-please (an `extra-files` entry in `.relea
 - **Invariants I1–I71; schema V122.**
 - **Several shipped capabilities are deliberately narrower than their names** (model access to generated tools and computer-use, remote vision, fleet idle detection, brief `## Gaps`). Read the claim in code and `docs/roadmap.md` before relying on one.
 
-Canonical sources: dated log [`docs/CHANGELOG.md`](./docs/CHANGELOG.md); status, acceptance criteria, owner rulings and stated bounds [`docs/roadmap.md`](./docs/roadmap.md); invariant detail [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md). **Do not grow this section into a changelog again** — record a shipped slice in those files, and here only when the summary above becomes false.
+Canonical sources: dated log [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) (add your entry as a new file in [`docs/changelog.d/`](./docs/changelog.d/README.md), never by editing the log); status, acceptance criteria, owner rulings and stated bounds [`docs/roadmap.md`](./docs/roadmap.md); invariant detail [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md). **Do not grow this section into a changelog again** — record a shipped slice in those files, and here only when the summary above becomes false.
 
 ---
 
