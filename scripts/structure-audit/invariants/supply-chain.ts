@@ -23,10 +23,10 @@ const SIGSTORE_IMPORT = /(?:from\s+|import\s*\(\s*|import\s+)["']@sigstore\//g;
 const HOST =
   /["'`](?:https:\/\/(?:registry\.npmjs\.org|pypi\.org)|(?:https:\/\/)?(?:tmaproduction|dgpproduction)\.blob\.core\.windows\.net)/g;
 const NETWORK =
-  /(?<![.\w])(?:fetch|Bun\.fetch|globalThis\.fetch|connectorFetch|fetchWithRetry)\s*\(|new\s+WebSocket\b|["'](?:node:)?(?:https?|http2|net|tls|dgram)["']/g;
+  /\b(?:fetch|connectorFetch|fetchWithRetry)\s*\(|new\s+WebSocket\b|["'](?:node:)?(?:https?|http2|net|tls|dgram)["']/g;
 const TABLE = "(?:supply_repo_state|sbom_artifact|sbom_component|sbom_change|package_evidence)";
 const WRITE = new RegExp(
-  String.raw`(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+${TABLE}\b`,
+  String.raw`(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+(?:\\?["'\x60[])?${TABLE}\b`,
   "gi",
 );
 const BRIEF_IMPORT =
@@ -73,7 +73,8 @@ function required(files: readonly FileEntry[]): Violation[] {
   });
   const fetches = source.get(FETCH) ?? "";
   const requests = fetches.split("deps.fetch(").length - 1;
-  const manual = fetches.split('redirect: "manual"').length - 1;
+  // The option stands in the options of the request itself, not somewhere in the file.
+  const manual = [...fetches.matchAll(/deps\.fetch\(\s*\w+,\s*\{[^{}]*redirect: "manual"/g)].length;
   const out: Violation[] = [];
   if (requests === 0 || requests !== manual) {
     out.push(missing("supply-chain-host", FETCH, 'a request without redirect: "manual"'));

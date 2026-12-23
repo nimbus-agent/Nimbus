@@ -3183,10 +3183,13 @@ never as signed.
 
 **What it does not cover.** Only attestations that GitHub, npm or PyPI hand over are read; Rekor is not
 searched by hash. Only npm and PyPI are asked about dependencies, at most 200 versions a run and each again
-after 30 days. At most 30 files of a release are checked, and 5,000 packages read.
+after 30 days. At most 30 files of a release are checked, and 5,000 packages read. A file whose
+attestation could not be fetched is left out and counted in the step's note. npm provenance older than SLSA v1
+is stored as unverified. While PyPI has its provenance switched off, what was known stays.
 
-`nimbus connector remove github` stops a run and deletes everything it stored. `nimbus data delete --service
-supply_chain` deletes the data alone; the next run reads it again while a repository is listed.
+`nimbus connector remove github` stops a run and deletes everything it stored. As with every removed
+connector, syncing starts again only after you store a token **and restart the gateway**. `nimbus data delete
+--service supply_chain` deletes the data alone, and a run in progress stores nothing more; the next run reads it again while a repository is listed.
 
 ### GitHub watched repositories (`[github]`)
 

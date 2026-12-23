@@ -89,8 +89,6 @@ export async function verifyBeforeStoreWithScopes(
   }
   if (verdict.kind === "valid") {
     ctx.localIndex.markConnectorReauthenticated(serviceId);
-    // It uses the same token, and a refused one parks it until a new one is stored.
-    if (serviceId === "github") ctx.localIndex.markConnectorReauthenticated("supply_chain");
     return { state: "verified", scopes: verdict.scopes ?? [] };
   }
   return { state: "unverified", scopes: [] };

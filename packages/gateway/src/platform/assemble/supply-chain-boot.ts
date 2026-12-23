@@ -4,6 +4,7 @@
 // check recorded (a refused section, an emptied list) is lifted at boot, so the first run checks again.
 import type { Database } from "bun:sqlite";
 import { loadSupplyChainConfig } from "../../config/supply-chain-toml.ts";
+import { githubHostFromVault } from "../../connectors/github-host.ts";
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import { recordSyncEgress } from "../../egress/sync-egress.ts";
 import { canVerifySignatures } from "../../sigstore/can-verify.ts";
@@ -16,6 +17,7 @@ import {
 import { SUPPLY_CHAIN_SERVICE_ID } from "../../supplychain/types.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import { loadSchedulerState, setPaused } from "../../sync/scheduler-store.ts";
+import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { PlatformPaths } from "../paths.ts";
 
 function liftOwnPause(db: Database): void {
@@ -31,6 +33,7 @@ export function registerSupplyChainSyncable(args: {
   readonly db: Database;
   readonly paths: Pick<PlatformPaths, "configDir" | "demo">;
   readonly isConnectorAllowed: (serviceId: string) => boolean;
+  readonly vault: NimbusVault;
 }): Pick<SupplyChainSyncable, "stop"> | undefined {
   const { db, paths } = args;
   if (paths.demo === true || !args.isConnectorAllowed(SUPPLY_CHAIN_SERVICE_ID)) return undefined;
@@ -49,6 +52,7 @@ export function registerSupplyChainSyncable(args: {
       recordSyncEgress(db, { destination, method: "supply_chain.evidence", now: Date.now() });
     },
     canVerifySignatures,
+    githubHost: () => githubHostFromVault(args.vault),
   });
   args.syncScheduler.register(syncable);
   liftOwnPause(db);
