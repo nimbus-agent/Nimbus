@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798036921466,
+  "lastUpdate": 1798037602541,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e7ecbe8bc5d78b101f99b29d468af4325618cfa3",
-          "message": "feat(gateway): bound writes, a gate-run prepare step whose values alone reach dispatch (I54) (#1929)\n\nPhase 9.7 PR D0b, the second Wave 4 framework PR: bound writes. A write\nwhose input must come from a gate-run prepare step (a Terraform plan, a\nCloudFormation change set, a dry-run, a batch file read) is approved and\ndispatched only with the values its own prepare produced, on every door.\nNew invariant I54 and static rule D42. No real row is bound yet:\n`PREPARE_TOOL_IDS` is empty, and the framework is proven on synthetic\nrows. D2 and D1c bind the real IaC and commit rows.\n\n## What changes\n\n- **Rows** may declare `bound: { prepare, binds }`. `withBound` checks\nthe declaration: the prepare tool is in `PREPARE_TOOL_IDS` and is not\nthe write tool, the bound keys are declared, and budgets and caps are\nset.\n- **The gate** runs, in order: `captureBeforePhase`, `preparePhase`,\n`renderConfirmPhase`, `approvalPhase`, then `dispatchBoundPhase` inside\n`execute()`. The prepare always runs before any approval, and its result\nis shown in the preview (`Prepared:` in the CLI, a \"Prepared\" section on\nthe desktop) and never returned to the model.\n- **The prepare read** runs as `<service>.write.prepare` through the\nexecutor's own gate and dispatcher, so it gets its own audit row and I29\negress row. One budget timer covers it, with input and reply size caps.\nAny failure refuses the write with a fixed reason. A prepare type that\nwould need approval is refused without a prompt.\n- **Injection:** the bound keys are stripped from both the payload root\nand `payload.input`, and the gateway's values are written. A\ncaller-supplied bound key, at either level, is refused before the\nprompt.\n- **Fail-closed cases:**\n  - The public `gate()` refuses a bound row; only `execute()` binds.\n- A prepare type outside the gate's own step is refused, even from\nworkflows, `runActionsPlan` or ChatOps.\n- The dispatcher refuses a prepare tool outside the step, or one\nresolving to a write or to another service's tool.\n- A bound row whose prepared facts cannot be shown is refused, and so is\na bound dispatch with nothing prepared.\n- `execute()` runs on a clone of the action, so a caller cannot change\nthe target after the check.\n- **Delegation:** a bound row always falls back to the local owner,\nuntil a delegate channel can carry the preview.\n- **Audit:** the write's audit row carries a SHA-256 of the injected\nvalues, never the values themselves.\n- **Model door:** `isModelOfferableRow` counts `bound` like `before`. A\nWave 4 bound row whose prepare tool is not listed is not offered.\n- **Invariants:** I54 and D42 (clauses a to f), with red-proof fixtures\nand enforcement tests, under the triple rule.\n\n## Reviews and gates\n\n- Antigravity approved the plan in round 2.\n- The adversarial review found six issues, all fixed and red-proved:\n  - a delegate approving without seeing the prepared facts;\n  - prepare types reachable outside the step;\n  - two fail-open spots;\n  - no record of the injected values;\n  - mutation between the check and dispatch;\n  - D42 pin gaps.\n- **Coverage:** `engine/executor.ts` is at 232/232 branches and\n`engine/prepare-step.ts` at 66/66, over the whole `packages/gateway`\ntree. The only failures in that run were the toolgen integration tests,\nwhich need the sandbox-helper build that is absent in a fresh worktree.\n- **Other gates:** `preflight:fast`, security-invariants, and the\nconnectors, engine, ipc, chatops, tribal, mcp-sink and federation\ndirectories, plus the HITL-write e2e scenarios and the structure audits\n(14,701 tests).\n\n## Stated bound\n\nThe prepare step stops waiting at its budget, but the underlying\nconnector call can run to the dispatcher's default timeout. A per-action\ntimeout lands with the first real prepare tool, in D2.\n\nNo migration, no `!`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Connector-write flows now support preparing required values before\nconfirmation and approval. Prepared information appears separately in\nthe review preview, and approved writes use the prepared values. No\nproduction connector writes currently use this capability.\n* **Bug Fixes**\n* Bound writes are refused if preparation fails, required values are\nunavailable, or callers supply bound values directly. Approval for bound\nwrites cannot be delegated.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-07T06:15:55Z",
-          "tree_id": "985ffb23210a9be72f893759373272fa145e4002",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e7ecbe8bc5d78b101f99b29d468af4325618cfa3"
-        },
-        "date": 1794032733978,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 273.65692069999676,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 273.42730685000134,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 228.18148309999742,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aae6ee9c0559f43b1bc883bdb07c314cefd7bd95",
+          "message": "chore: release main (#2555)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.17.0</summary>\n\n##\n[12.17.0](https://github.com/nimbus-agent/Nimbus/compare/v12.16.0...v12.17.0)\n(2026-12-23)\n\n\n### Features\n\n* **access:** nimbus access unused, the AWS permissions nobody used\n([#2552](https://github.com/nimbus-agent/Nimbus/issues/2552))\n([5da21bf](https://github.com/nimbus-agent/Nimbus/commit/5da21bf7caf3957f75c9caab99659203872b8c3e))\n* **llm:** default to a local model that can answer questions\n([#2556](https://github.com/nimbus-agent/Nimbus/issues/2556))\n([9bac8bd](https://github.com/nimbus-agent/Nimbus/commit/9bac8bd3aa52b6d7301cacdffb828921015be7ab))\n* **vault:** open the encrypted credential file with a passphrase, and\nchange its key\n([#2547](https://github.com/nimbus-agent/Nimbus/issues/2547))\n([367e29e](https://github.com/nimbus-agent/Nimbus/commit/367e29e8d3e10cdf7741ef53565b455d7888b9ed))\n\n\n### Bug Fixes\n\n* **cli:** make the first five minutes work as written\n([#2548](https://github.com/nimbus-agent/Nimbus/issues/2548))\n([fe9651e](https://github.com/nimbus-agent/Nimbus/commit/fe9651ed3399def9c8a8b859c844f230b1839193))\n* **connectors:** never send the GitLab token over plain http\n([#2539](https://github.com/nimbus-agent/Nimbus/issues/2539))\n([4262143](https://github.com/nimbus-agent/Nimbus/commit/42621435dcc2af105ff7bbd6d9e42d5020e29454))\n* **ui:** drop an approval prompt the gateway gave up on\n([#2554](https://github.com/nimbus-agent/Nimbus/issues/2554))\n([269a0a3](https://github.com/nimbus-agent/Nimbus/commit/269a0a3b31645b544116d6a3ed409f0bcdcfed3b))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T16:34:02+02:00",
+          "tree_id": "964e40d8a1afdbecc167fa613f17b40793df8a0f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/aae6ee9c0559f43b1bc883bdb07c314cefd7bd95"
+        },
+        "date": 1798037595637,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 298.1047520500004,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.76382784999987,
             "unit": "ms"
           }
         ]
