@@ -7,6 +7,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   github: "uses a PAT",
   github_actions: "uses the same PAT as github",
   github_billing: "uses the same PAT as github",
+  supply_chain: "uses the same PAT as github",
   openai_billing:
     "uses an OpenAI organization admin key (Vault only; read for the costs endpoint alone)",
   statsig: "uses a Statsig Console API key (read-only access to gates, configs and experiments)",
@@ -16,6 +17,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   gitlab: "uses a PAT",
   gitlab_billing: "uses the same PAT as gitlab",
   aws_billing: "uses the same AWS credentials as aws",
+  aws_access: "uses the same AWS credentials as aws",
   azure_billing: "uses the same service principal as azure",
   gcp_billing: "uses the same GCP credentials as gcp",
   bigquery_jobs: "uses the same GCP credentials as gcp",

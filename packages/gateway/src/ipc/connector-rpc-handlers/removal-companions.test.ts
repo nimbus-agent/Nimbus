@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createRpcFixture, type RpcFixture } from "../../../test/helpers/rpc-harness.ts";
+import { readRepoStates, supplyChainStore } from "../../supplychain/store.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
 import { handleConnectorRemove } from "./removal.ts";
 
@@ -14,11 +15,11 @@ afterEach(() => {
 
 /** Every connector whose usage or billing syncables live and die with it. */
 const COMPANIONS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["github", ["github_actions", "github_billing"]],
+  ["github", ["github_actions", "github_billing", "supply_chain"]],
   ["gitlab", ["gitlab_billing"]],
   ["bitbucket", ["bitbucket_billing"]],
   ["jenkins", ["jenkins_billing"]],
-  ["aws", ["aws_billing"]],
+  ["aws", ["aws_billing", "aws_access"]],
   ["azure", ["azure_billing"]],
   ["gcp", ["gcp_billing", "bigquery_jobs"]],
   ["snowflake", ["snowflake_usage"]],
@@ -54,4 +55,36 @@ describe("removing a connector that has companion syncables", () => {
     expect(out.value).toMatchObject({ ok: true, itemsDeleted: all.length });
     expect(unregistered.sort()).toEqual([...all].sort());
   });
+});
+
+test("removing GitHub stops a supply-chain run first, then erases what it stored", async () => {
+  const db = fixture.localIndex.getDatabase();
+  fixture.localIndex.ensureConnectorSchedulerRegistration("github", 60_000, 1_700_000_000_000);
+  const stopping = new AbortController();
+  const store = supplyChainStore(db, stopping.signal);
+  store.attempt("acme/web", 1);
+  let stopped = false;
+  const syncable = {
+    abortForRemoval: async () => {
+      stopping.abort();
+      stopped = true;
+    },
+  };
+  const out = await handleConnectorRemove({
+    rec: { serviceId: "github" },
+    vault: fixture.vault,
+    localIndex: fixture.localIndex,
+    openUrl: async () => {},
+    syncScheduler: {
+      unregister: () => {},
+      syncableFor: (id: string) => (id === "supply_chain" ? syncable : undefined),
+    } as unknown as ConnectorRpcHandlerContext["syncScheduler"],
+    connectorMesh: undefined,
+    notify: fixture.notify,
+  });
+  expect(out.value).toMatchObject({ ok: true });
+  expect(stopped).toBe(true);
+  expect(readRepoStates(db)).toEqual([]);
+  // The run that was on its way can write nothing more.
+  expect(() => store.attempt("acme/web", 2)).toThrow();
 });

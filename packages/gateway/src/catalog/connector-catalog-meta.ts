@@ -98,6 +98,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GitHub's metered usage report for an organization (Actions, Packages, Copilot and more)",
   ),
+  supply_chain: m(
+    "Supply chain",
+    "security",
+    "What changed since a release, who built its files, and where its npm and PyPI packages come from",
+  ),
   gitlab: m("GitLab", "code", "A code hosting and DevOps platform built on Git"),
   gitlab_billing: m(
     "GitLab compute minutes",
@@ -108,6 +113,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "AWS cost",
     "cloud",
     "AWS cost lines from a FOCUS Data Export you create in S3, per billing account and service",
+  ),
+  aws_access: m(
+    "AWS access review",
+    "cloud",
+    "What AWS IAM grants in your account and when each permission was last used (read only)",
   ),
   azure_billing: m(
     "Azure cost",

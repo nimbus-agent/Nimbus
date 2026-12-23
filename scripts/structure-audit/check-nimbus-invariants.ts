@@ -14,6 +14,7 @@ import { collectDbRunCensus } from "./invariants/spawn-vault-db-identity.ts";
 import { auditOutputPath, iterateSourceFiles } from "./lib.ts";
 
 export type { FileEntry, Violation } from "./invariants/_shared.ts";
+export { checkAccessReview } from "./invariants/access-review.ts";
 export {
   checkActuationConfinement,
   checkAgentEmitterImportConfinement,
@@ -137,6 +138,7 @@ export {
   checkToolgenVaultKeyConfinement,
 } from "./invariants/sqlite-listeners-egress-graph.ts";
 export { checkPackLayerWriters, checkStandingApprovals } from "./invariants/standing-and-packs.ts";
+export { checkSupplyChain } from "./invariants/supply-chain.ts";
 export { checkTrivyAppenderConfinement } from "./invariants/trivy-egress.ts";
 export {
   checkCaptureTableConfinement,

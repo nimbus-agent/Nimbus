@@ -11,6 +11,7 @@ import {
   requiredSecretKeysFor,
 } from "../connectors/connector-secrets-manifest.ts";
 import { readConnectorSecret } from "../connectors/connector-vault.ts";
+import { githubHostFromVault } from "../connectors/github-host.ts";
 import {
   credentialsConfigured,
   type ResolvedRunCredentials,
@@ -77,6 +78,11 @@ async function isFlexeraConfigured(vault: NimbusVault): Promise<boolean> {
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
   return pat !== null && pat.trim() !== "";
+}
+
+/** `supply_chain` reads github.com only: a token of an Enterprise Server is never sent there (I70). */
+async function isSupplyChainConfigured(vault: NimbusVault): Promise<boolean> {
+  return (await isGithubPatConfigured(vault)) && (await githubHostFromVault(vault)) === "dotcom";
 }
 
 /** `gitlab_billing` (Phase 7 slice 8) syncs with the GitLab connector's PAT. */
@@ -206,6 +212,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   teams: isTeamsConfigured,
   github_actions: isGithubPatConfigured,
   github_billing: isGithubPatConfigured,
+  supply_chain: isSupplyChainConfigured,
   gitlab_billing: isGitlabPatConfigured,
   bitbucket_billing: isBitbucketConfigured,
   jenkins_billing: isJenkinsConfigured,
@@ -215,6 +222,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   athena: hasUsableAwsCredentials,
   // Phase 7 slice 11a: configured whenever AWS credentials exist; a missing `[cost.aws]` shows as a stated gap.
   aws_billing: hasUsableAwsCredentials,
+  aws_access: hasUsableAwsCredentials,
   // Phase 7 slice 12a: configured whenever the Azure service principal exists; a missing `[cost.azure]` shows as a stated gap.
   azure_billing: hasAzureCredentials,
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.

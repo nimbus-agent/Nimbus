@@ -192,10 +192,22 @@ describe("pushSchedulerMeshStops", () => {
       premortemRefresher: undefined,
       depsWatchRefresher: s("deps-watch"),
       oncallPush: s("oncall"),
-      trivyShutdown: s("trivy"),
+      syncShutdowns: {
+        trivy: s("trivy"),
+        supplyChain: s("supply-chain"),
+        awsAccess: s("aws-access"),
+      },
     });
     for (const stop of stops) stop();
-    expect(stopped).toEqual(["glossary", "ownership", "deps-watch", "oncall", "trivy"]);
+    expect(stopped).toEqual([
+      "glossary",
+      "ownership",
+      "deps-watch",
+      "oncall",
+      "trivy",
+      "supply-chain",
+      "aws-access",
+    ]);
   });
 
   it("a real Trivy shutdown stop kills its runner (later calls refuse)", async () => {
@@ -221,7 +233,11 @@ describe("pushSchedulerMeshStops", () => {
       premortemRefresher: undefined,
       depsWatchRefresher: undefined,
       oncallPush: undefined,
-      trivyShutdown: trivyShutdownOf(runner),
+      syncShutdowns: {
+        trivy: trivyShutdownOf(runner),
+        supplyChain: undefined,
+        awsAccess: undefined,
+      },
     });
     for (const stop of stops) stop();
     expect(await runner.scan(configDir)).toEqual({ ok: false, reason: "the gateway is stopping" });

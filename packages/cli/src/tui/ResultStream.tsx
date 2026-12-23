@@ -39,11 +39,7 @@ export function ResultStream({ entries, liveBuffer, hitlBanner }: Props): React.
       {liveBuffer === "" ? null : <Text>{liveBuffer}</Text>}
       {hitlBanner === null ? null : (
         <Box flexDirection="column" marginTop={1}>
-          {hitlBanner.split("\n").map((line) => (
-            <Text key={`hitl-${line}`} color="yellow">
-              {line}
-            </Text>
-          ))}
+          <Text color="yellow">{hitlBanner}</Text>
         </Box>
       )}
     </Box>

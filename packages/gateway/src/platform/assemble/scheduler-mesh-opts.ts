@@ -8,6 +8,7 @@
  */
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
+import type { AccessSyncable } from "../../access/sync.ts";
 import type { DepsWatchRefresher } from "../../agents/_lib/deps-watch-refresher.ts";
 import type { WatcherChatNotifier } from "../../automation/watcher-chat-notifier.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
@@ -21,6 +22,7 @@ import type { LocalIndex } from "../../index/local-index.ts";
 import type { OncallPushRuntime } from "../../oncall-push/push-runtime.ts";
 import type { OwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
+import type { SupplyChainSyncable } from "../../supplychain/sync.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { SyncRuntimeContext } from "../../sync/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -99,5 +101,9 @@ export interface SchedulerWithMesh {
   /** The I22 policy-filtered `register`, for the extension sync host built after the boot gate. */
   policyFilteredRegistrar: Pick<SyncScheduler, "register">;
   /** Phase 12 slice 3: the Trivy runner's shutdown stop, or `undefined` when Trivy did not register. */
-  trivyShutdown: TrivyShutdown | undefined;
+  syncShutdowns: {
+    readonly trivy: TrivyShutdown | undefined;
+    readonly supplyChain: Pick<SupplyChainSyncable, "stop"> | undefined;
+    readonly awsAccess: Pick<AccessSyncable, "stop"> | undefined;
+  };
 }

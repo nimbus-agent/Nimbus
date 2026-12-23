@@ -1,3 +1,6 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { orAborted } from "../util/or-aborted.ts";
+
 export type Provider =
   | "google"
   | "microsoft"
@@ -229,7 +232,8 @@ type BucketState = {
   quota: ProviderQuota;
 };
 
-function sleepMs(ms: number): Promise<void> {
+function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal !== undefined) return delay(ms, undefined, { signal });
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -332,11 +336,17 @@ export class ProviderRateLimiter {
     return state;
   }
 
-  async acquire(provider: Provider, tokens = 1): Promise<void> {
+  /**
+   * Waits for `tokens` and takes them. With a `signal`, an abort ends the wait at once, also behind
+   * other callers, takes no token and leaves the bucket free for the next caller.
+   */
+  async acquire(provider: Provider, tokens = 1, signal?: AbortSignal): Promise<void> {
     this.stateForRequest(provider, tokens);
-    await this.mutexFor(provider).runExclusive(async () => {
-      await this.acquireUnderLock(provider, tokens);
+    signal?.throwIfAborted();
+    const taken = this.mutexFor(provider).runExclusive(async () => {
+      await this.acquireUnderLock(provider, tokens, signal);
     });
+    await (signal === undefined ? taken : orAborted(taken, signal));
   }
 
   /**
@@ -371,12 +381,17 @@ export class ProviderRateLimiter {
     });
   }
 
-  private async acquireUnderLock(provider: Provider, tokens: number): Promise<void> {
+  private async acquireUnderLock(
+    provider: Provider,
+    tokens: number,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
     const state = this.stateFor(provider);
     for (;;) {
+      signal?.throwIfAborted();
       const now = this.nowFn();
       if (now < state.penaltyUntilMs) {
-        await sleepMs(state.penaltyUntilMs - now);
+        await sleepMs(state.penaltyUntilMs - now, signal);
         continue;
       }
       refill(state, now);
@@ -387,7 +402,7 @@ export class ProviderRateLimiter {
       const deficit = tokens - state.tokens;
       const ratePerMs = state.quota.requestsPerMinute / 60_000;
       const waitMs = Math.ceil(deficit / ratePerMs);
-      await sleepMs(Math.max(1, waitMs)); // NOSONAR S9382: token-bucket wait - each pass re-reads the clock after the previous sleep to see whether enough tokens have refilled
+      await sleepMs(Math.max(1, waitMs), signal); // NOSONAR S9382: token-bucket wait - each pass re-reads the clock after the previous sleep to see whether enough tokens have refilled
     }
   }
 

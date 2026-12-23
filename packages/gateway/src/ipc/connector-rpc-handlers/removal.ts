@@ -86,11 +86,15 @@ function unregisterConnectorFromSyncScheduler(
   if (id === "github") {
     syncScheduler.unregister("github_actions");
     syncScheduler.unregister("github_billing");
+    syncScheduler.unregister("supply_chain");
   }
   if (id === "gitlab") syncScheduler.unregister("gitlab_billing");
   if (id === "bitbucket") syncScheduler.unregister("bitbucket_billing");
   if (id === "jenkins") syncScheduler.unregister("jenkins_billing");
-  if (id === "aws") syncScheduler.unregister("aws_billing");
+  if (id === "aws") {
+    syncScheduler.unregister("aws_billing");
+    syncScheduler.unregister("aws_access");
+  }
   if (id === "azure") syncScheduler.unregister("azure_billing");
   if (id === "gcp") {
     syncScheduler.unregister("gcp_billing");
@@ -107,6 +111,8 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
     itemsDeleted += localIndex.removeConnectorIndexData("github_actions");
     // Phase 7 slice 5: the GitHub billing cost lines (`deleteCostLinesBySource("github_billing")`).
     itemsDeleted += localIndex.removeConnectorIndexData("github_billing");
+    // Phase 12: the supply-chain rows (`eraseSupplyChainForService`), read with the same token.
+    itemsDeleted += localIndex.removeConnectorIndexData("supply_chain");
   }
   // Phase 7 slice 8: the GitLab compute-minute cost lines go with the GitLab connector.
   if (id === "gitlab") itemsDeleted += localIndex.removeConnectorIndexData("gitlab_billing");
@@ -115,7 +121,11 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
   // Phase 7 slice 10: the Jenkins build-minute cost lines go with the Jenkins connector.
   if (id === "jenkins") itemsDeleted += localIndex.removeConnectorIndexData("jenkins_billing");
   // Phase 7 slice 11a: the AWS cost lines go with the AWS connector.
-  if (id === "aws") itemsDeleted += localIndex.removeConnectorIndexData("aws_billing");
+  if (id === "aws") {
+    itemsDeleted += localIndex.removeConnectorIndexData("aws_billing");
+    // Phase 12: what the access review stored (`eraseAccessReviewForService`).
+    itemsDeleted += localIndex.removeConnectorIndexData("aws_access");
+  }
   // Phase 7 slice 12a: the Azure cost lines go with the Azure connector.
   if (id === "azure") itemsDeleted += localIndex.removeConnectorIndexData("azure_billing");
   // Phase 7 slice 13: the GCP cost lines go with the GCP connector.
@@ -205,6 +215,8 @@ export async function handleConnectorRemove(
   // A run in flight that writes at its end (Trivy) is stopped first, so it cannot write back the
   // items deleted below.
   await syncScheduler?.syncableFor(id)?.abortForRemoval?.();
+  if (id === "github") await syncScheduler?.syncableFor("supply_chain")?.abortForRemoval?.();
+  if (id === "aws") await syncScheduler?.syncableFor("aws_access")?.abortForRemoval?.();
   unregisterConnectorFromSyncScheduler(syncScheduler, id);
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
@@ -253,6 +265,8 @@ export async function resumePendingRemovals(
         await clearConnectorVaultSecretKeys(vault, normalizedBuiltin); // NOSONAR S9382: sequential by design - each pending removal completes (index, OAuth, secrets, intent) before the next one's provider-unused check
       }
       if (serviceId === "snowflake_usage") await clearSnowflakeUsageVaultKeys(vault); // NOSONAR S9382: sequential by design, as above
+      if (serviceId === "github") localIndex.removeConnectorIndexData("supply_chain");
+      if (serviceId === "aws") localIndex.removeConnectorIndexData("aws_access");
       if (serviceId === "snowflake") localIndex.removeConnectorIndexData("snowflake_usage");
       if (serviceId === "databricks") localIndex.removeConnectorIndexData("databricks_usage");
       clearRemoveIntent(db, serviceId);

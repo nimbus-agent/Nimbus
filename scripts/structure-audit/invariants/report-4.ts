@@ -3,6 +3,7 @@
 
 import { CO_OWNED_ENTITY_TYPES } from "../../../packages/gateway/src/graph/relationship-graph.ts";
 import type { FileEntry, Mode } from "./_shared.ts";
+import { checkAccessReview } from "./access-review.ts";
 import { checkClipFetchAppenderConfinement } from "./clip-fetch-egress.ts";
 import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkDepsReadConfinement } from "./deps-read.ts";
@@ -18,6 +19,7 @@ import {
 import { checkPdfExtractRoleConfinement } from "./pdf-extract-role.ts";
 import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
+import { checkSealedVaultConfinement } from "./sealed-vault.ts";
 import {
   checkFlatUpsertGraphEntityCoOwnedTypes,
   checkListenerRegistryConfinement,
@@ -25,6 +27,7 @@ import {
   checkSqliteRuntimeInit,
   checkToolgenVaultKeyConfinement,
 } from "./sqlite-listeners-egress-graph.ts";
+import { checkSupplyChain } from "./supply-chain.ts";
 import { checkTrivyAppenderConfinement } from "./trivy-egress.ts";
 
 export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): number {
@@ -198,6 +201,33 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D55 a place a planted decoy could leave through no longer looks for one, or a gateway logger built without scrubbedPino (rule ${e.rule}); I69 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkSupplyChain(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D56 the supply-chain evidence reached, stored or read outside its one module (rule ${e.rule}); I70 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkSealedVaultConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D57 the sealed vault or the machine key opened outside vault/factory.ts and the setup role, or CREDENTIALS_DIRECTORY read elsewhere (rule ${e.rule}); I71 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkAccessReview(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D58 the access review runs another AWS command, or its rows are written or read outside their one module (rule ${e.rule}); I72 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

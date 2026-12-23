@@ -279,7 +279,8 @@ is the other no-`sudo` route: a portable single file.
 
 **Headless box** — server, container, SSH session or WSL? `libsecret` also needs
 a D-Bus session and an unlocked keyring, which those machines usually lack. Run
-`nimbus doctor`; it names which piece is missing. Full recipe:
+`nimbus doctor`; it names which piece is missing. Or keep credentials in one
+encrypted file and skip the keyring. Both recipes:
 [Headless Linux](https://nimbus-agent.dev/user-guide/install/#headless-linux-no-desktop-session).
 
 </details>
@@ -951,7 +952,7 @@ nimbus/
 │   │   └── src/
 │   │       ├── platform/     # PAL: win32, darwin, linux implementations
 │   │       ├── engine/       # Mastra agent, router, planner, HITL executor, persona
-│   │       ├── agents/       # The twenty-one built-in brief agents (all read-only but pre-mortem)
+│   │       ├── agents/       # The twenty-two built-in brief agents (all read-only but pre-mortem)
 │   │       ├── vault/        # DPAPI, Keychain, libsecret
 │   │       ├── db/           # verify, repair, snapshot, health, metrics, latency ring buffer
 │   │       ├── index/        # SQLite schema + migrations, item store, body/depth
@@ -996,7 +997,7 @@ nimbus/
 │   ├── README.md             # this file — the repository landing page
 │   ├── architecture.md       # subsystem design, IPC catalogue, schema reference
 │   ├── SECURITY.md           # security model + vulnerability reporting
-│   ├── SECURITY-INVARIANTS.md# I1–I69 rationale + anti-patterns
+│   ├── SECURITY-INVARIANTS.md# I1–I72 rationale + anti-patterns
 │   ├── roadmap.md            # acceptance-criteria-driven roadmap
 │   ├── CHANGELOG.md          # dated delivery log (canonical)
 │   ├── cli-reference.md      # full CLI + nimbus.toml reference

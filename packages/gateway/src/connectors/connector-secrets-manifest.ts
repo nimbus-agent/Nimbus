@@ -16,6 +16,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   github_actions: [],
   // Phase 7 slice 5: the billing usage sync reads `github.pat` through its shared-credential grant.
   github_billing: [],
+  supply_chain: [],
   // Phase 7 slice 6: dedicated organization admin keys, used only for the cost read (never the
   // embeddings key `openai.api_key`).
   openai_billing: ["openai_billing.admin_key"],
@@ -27,6 +28,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   gitlab_billing: [],
   // Phase 7 slice 11a: the AWS cost sync reads the shared `aws.*` credentials through its grant.
   aws_billing: [],
+  aws_access: [],
   // Phase 7 slice 12a: the Azure cost sync reads the shared `azure.*` service principal through its grant.
   azure_billing: [],
   // Phase 7 slice 13: the GCP cost sync reads the shared `gcp.*` credentials through its grant.

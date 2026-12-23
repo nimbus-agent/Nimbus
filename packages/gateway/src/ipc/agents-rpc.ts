@@ -36,6 +36,7 @@ import {
 } from "./agents-rpc/handlers-federated.ts";
 import { handlePosture } from "./agents-rpc/handlers-posture.ts";
 import { handleSecurity } from "./agents-rpc/handlers-security.ts";
+import { handleSupplyChain } from "./agents-rpc/handlers-supply-chain.ts";
 
 // The error class and the context type live in `agents-rpc/_shared.ts` (the validator and handler
 // modules beside it import them from there); every importer of this path keeps its names.
@@ -61,6 +62,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.oncall": handleOncall,
   "agents.excellence": handleExcellence,
   "agents.security": handleSecurity,
+  "agents.supplyChain": handleSupplyChain,
   "agents.posture": handlePosture,
   "agents.depsUpdate": handleDepsUpdate,
   "agents.ghost": handleGhost,
@@ -167,6 +169,8 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
   // Phase 12 Wave 2: the same, for cloud accounts, clusters and the code that builds them.
   "agents.posture",
+  // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages. Local socket only.
+  "agents.supplyChain",
   // Phase 12 slice 7: it makes live GitHub searches (I66) and maps which of the owner's files import a package;
   // a network caller must not be able to spend the owner's GitHub quota or read that map. Local socket only.
   "agents.depsUpdate",
@@ -219,6 +223,7 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor in
   // `fleet-digest-extractors/` and none is written; deferred until one is.
   "agents.security": "deferred",
+  "agents.supplyChain": "deferred",
   "agents.posture": "deferred",
   // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
   // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusItem } from "@nimbus-dev/sdk";
-
+import { eraseAccessReviewForService } from "../access/store.ts";
 import { dbRun } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
@@ -19,6 +19,7 @@ import {
   syncSecurityFindingFromItem,
 } from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
+import { eraseSupplyChainForService } from "../supplychain/store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
@@ -255,15 +256,9 @@ export function upsertIndexedItem(
  * suppressed body is never reported as a complete one.
  */
 function applyDepth(depth: SyncContext["depth"], row: BodyRow): BodyRow {
-  // Suppression is OPT-IN: only the two depths that actually mean "hold text
-  // back" touch the row; anything else — including a depth that somehow
-  // arrives undefined — passes through unchanged. `SyncContext["depth"]` is
-  // required and the scheduler always supplies it, so this is unreachable in
-  // production, but the direction matters: routing an unknown depth into the
-  // `summary` arm would clamp to 512 characters, which is the opposite of
-  // `sync/scheduler.ts` `getDepthForService()`, `connectors/health.ts`'s
-  // `sync_state` insert and the V49 backfill, all of which resolve an
-  // unspecified depth to `full`. One direction for one unknown input.
+  // Suppression is OPT-IN: only the two depths that mean "hold text back" touch the row. An unknown depth
+  // passes through, as `sync/scheduler.ts` `getDepthForService()`, `connectors/health.ts` and the V49
+  // backfill resolve an unspecified one to `full`; sending it to the `summary` arm would clamp to 512.
   if (depth !== "metadata_only" && depth !== "summary") {
     return row;
   }
@@ -413,6 +408,8 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     deleteSchemaHistoryForService(db, service);
     deleteCostLinesBySource(db, service);
     deleteRepoFilesForProvider(db, service);
+    eraseSupplyChainForService(db, service);
+    eraseAccessReviewForService(db, service);
   })();
 }
 

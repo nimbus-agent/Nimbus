@@ -273,7 +273,7 @@ describe("I51 — liveness and baseline evidence is inert", () => {
       expect(hits.sort()).toEqual([...allowed].sort());
     };
     // The Sigstore library has one importer.
-    only(/from\s+["']@sigstore\//, ["extensions/registry/provenance-verify.ts"]);
+    only(/from\s+["']@sigstore\//, ["sigstore/verify-attestation.ts"]);
     only(/\bverifyProvenanceBundle\b/, [
       "extensions/registry/provenance-verify.ts",
       "extensions/registry/provenance-recheck.ts",

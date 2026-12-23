@@ -168,12 +168,41 @@ export class LinuxSecretToolVault implements NimbusVault {
     }
   }
 
+  /**
+   * A search, not a lookup: it also lists an item of a locked keyring, which a lookup whose unlock
+   * was cancelled passes over as if it were not there. A failure is said on stderr.
+   */
+  async holdsNothing(key: string): Promise<boolean> {
+    validateVaultKeyOrThrow(key);
+    try {
+      const args = ["search", "--all", "application", "nimbus", "nimbus-key", key];
+      const r = await spawnSecretTool(this.command, args, { captureStderr: true });
+      const said = `${r.stdout}${r.stderr}`.trim() !== "";
+      return !said && (r.code === 0 || r.code === 1);
+    } catch {
+      return false;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     validateVaultKeyOrThrow(key);
     try {
       await runSecretTool(this.command, ["clear", "application", "nimbus", "nimbus-key", key]);
     } catch {
       /* treat as no-op if missing */
+    }
+  }
+
+  /** Every key, or null when the search failed, which {@link listKeys} cannot say. */
+  async listKeysOrNull(): Promise<string[] | null> {
+    try {
+      const args = ["search", "--all", "application", "nimbus"];
+      const r = await spawnSecretTool(this.command, args, { captureStderr: true });
+      const silent = `${r.stdout}${r.stderr}`.trim() === "";
+      if (r.code !== 0 && !(r.code === 1 && silent)) return null;
+      return extractNimbusVaultKeysFromSecretToolSearchOutput(r.stdout, r.stderr);
+    } catch {
+      return null;
     }
   }
 

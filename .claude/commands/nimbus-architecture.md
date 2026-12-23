@@ -51,7 +51,7 @@ nimbus/
 |---|---|
 | `platform/` | Platform Abstraction Layer — `PlatformServices` interface + `win32`, `darwin`, `linux` impls |
 | `engine/` | Mastra agent, router, planner, HITL executor, coordinator, sub-agents |
-| `vault/` | `NimbusVault` interface + DPAPI / Keychain / libsecret impls |
+| `vault/` | `NimbusVault` interface + DPAPI / Keychain / libsecret impls, and the opt-in Linux sealed file (`sealed-file/`, I71) |
 | `db/` | SQLite write chokepoint (`write.ts`, I14), audit chain, verify/repair/snapshot, health, latency ring buffer — the schema and its migrations live in `index/` |
 | `connectors/` | Connector registry, lazy mesh, health model, health history |
 | `sync/` | Delta sync scheduler, connectivity probe, rate limiter |
@@ -130,7 +130,7 @@ When writing any feature that performs a write, outgoing, or irreversible action
 - The tool **must** be in the `HITL_REQUIRED` frozen set in `executor.ts`
 - This is not optional and cannot be bypassed via config
 - The audit log entry is written **before** the action executes
-- For multi-agent flows the design is one consolidated request rather than per-sub-agent consent. The `agent.hitlBatch` notification that older text names for it is **not emitted** by the gateway today (only the TUI still subscribes to it); consent reaches the acting client as a unicast `consent.request`, answered with `consent.respond`
+- For multi-agent flows the design is one consolidated request rather than per-sub-agent consent. The `agent.hitlBatch` notification that older text names for it is **not emitted** by the gateway, and no client in this repo listens for it; consent reaches the acting client as a unicast `consent.request`, answered with `consent.respond`
 - Partial approval is supported: rejected actions mark dependent sub-tasks as `skipped`, not `failed`
 
 ---

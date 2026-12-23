@@ -2896,6 +2896,32 @@ After each GitHub sync the gateway scores every **open dependency-bot PR it has 
 |---|---|---|
 | `watch_threshold` | `0.6` | The score (0–1) at or above which a newly seen bump PR is listed in the briefing. A value outside 0–1 or not a number falls back to the default and is reported. |
 
+### `nimbus supply-chain`
+
+The twenty-second built-in agent: **what changed since a repository's last release, and who vouches for what it ships**, from the local index only. List the repository under [`[supply_chain]`](#supply-chain-supply_chain) first; a daily read fills the index.
+
+```bash
+nimbus supply-chain acme/api              # a listed repository
+nimbus supply-chain checkout              # a service, for its listed repositories (at most 5; the rest are named)
+nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or sha256:<digest>
+```
+
+`--json` prints the typed findings instead of the brief. A target that means two things is refused, and the choices are named.
+
+| Section | What it says |
+|---|---|
+| Dependency changes | Added, removed and changed packages since the latest release, run-time ones first, with a known vulnerability that came in. At most 40. |
+| Release files | For each file: signed, attested by GitHub but not in the public log, no attestation, or failed and why. |
+| Who built the dependencies | Per ecosystem, how many are attested, are not, were not sent, or were not asked about yet. First come upgrades to check: the package's repository changed, or the earlier version was attested and the new one is not. |
+| Licenses | Packages against your `license_deny` or `license_allow`, and those that cannot be judged. Without a rule, only the most common ones. |
+| Gaps | What could not be read and when it last was. |
+
+**The license rule.** `MIT OR GPL-3.0` passes when either side does, `MIT AND GPL-3.0` only when both do. `GPL-2.0+` and `GPL-2.0-or-later` are the same, and a rule for `GPL-2.0` names both. An exception (`WITH`) counts for `license_allow` only when you list it. A license that is not stated, or is neither on the SPDX list nor in your rule, cannot be judged; it never passes silently. When the two license fields of a package differ, the worse result counts and both are shown.
+
+**What is old is not shown as new.** After a new release, its files and changes read "not checked yet" until the next run. A repository GitHub gave no answer about for 48 hours is named above the summary, as is a sync that is paused, refused or has not started.
+
+**Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it. Stated bounds: those of [the sync](#supply-chain-supply_chain), and "attested" says where a package was built, not that it is safe.
+
 ### `nimbus security triage`
 
 Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
@@ -3115,6 +3141,108 @@ packages have no package ecosystem, so they never merge with another scanner's r
 licenses, and Trivy's messages, descriptions and code excerpts are never read. A finding is open while
 the last scan reports it; Trivy has no suppressed state here. Trivy's container image, SBOM and license
 scans are not run.
+
+### Supply chain (`[supply_chain]`)
+
+Once a day Nimbus reads what your repositories ship and who vouches for it: the latest release, what
+changed in the dependencies since then, the package list, and the build provenance of the release files.
+It uses the stored `github` token, needs no Vault key of its own, and works with github.com only: a token
+for GitHub Enterprise Server is never sent to github.com, so nothing runs with one.
+
+**Off by default.** Nothing registers until you list a repository:
+
+```toml
+[supply_chain]
+repos = ["acme/api"]            # owner/name on github.com, at most 20
+# registries = true             # default false; see below before you turn it on
+# private_packages = ["@acme/*", "acme-*"]   # never sent to a registry
+# license_deny = ["AGPL-3.0-*", "SSPL-1.0"]  # or license_allow, not both
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `repos` | `[]` | The repositories to read. The first one needs a gateway restart; after that the list is read at every run. A repository you take out loses what was stored about it. |
+| `registries` | `false` | Ask npm and PyPI who built each dependency. This sends them package names and versions. |
+| `private_packages` | `[]` | Package names never sent to a registry; `*` matches anything. |
+| `license_deny` / `license_allow` | none | SPDX license ids for the rule [`nimbus supply-chain`](#nimbus-supply-chain) checks; `*` at the end is a prefix. Set one of the two. |
+
+**Before you set `registries = true`:** GitHub's data does not say which registry a package comes from. So a
+private package without a scope, and any private PyPI package, **is sent** to npm or PyPI unless
+`private_packages` lists it. An npm scope equal to the owner of a listed repository is never sent, nor is a
+package whose address names another registry. Each run writes one egress row per registry before the first
+name goes there (`sync`, destination `npm_registry` or `pypi`, method `supply_chain.evidence`).
+
+A section with a mistake in it is refused whole: nothing runs, and `nimbus config explain supply_chain`
+names the mistake. A role pack cannot set it.
+
+**What "signed" means here.** The signature is checked on this machine, offline, against the Sigstore roots
+built into Nimbus. A release file is signed only when the signature is good, names that exact file, comes
+from a GitHub workflow of the repository you listed, and is in the public Rekor log. Attestations of private
+repositories come from GitHub's own Sigstore instance, which has no public log: they are kept as verified,
+never as signed.
+
+**What it does not cover.** Only attestations that GitHub, npm or PyPI hand over are read; Rekor is not
+searched by hash. Only npm and PyPI are asked about dependencies, at most 200 versions a run and each again
+after 30 days. At most 30 files of a release are checked, and 5,000 packages read. A file whose
+attestation could not be fetched is left out and counted in the step's note. npm provenance older than SLSA v1
+is stored as unverified. While PyPI has its provenance switched off, or when an
+answer cannot be read, what was known stays and the version is asked again on the next run.
+
+`nimbus connector remove github` stops a run and deletes everything it stored. As with every removed
+connector, syncing starts again only after you store a token **and restart the gateway**. `nimbus data delete
+--service supply_chain` deletes the data alone, and a run in progress stores nothing more; the next run reads it again while a repository is listed.
+
+### Access review (`[access_review]`)
+
+Every six hours Nimbus reads what AWS IAM grants in your account and when each permission was last used, so
+that unused ones can be found. **It only reads.** It uses the stored `aws` credential and the `aws` command,
+and needs no Vault key of its own.
+
+**Off by default:**
+
+```toml
+[access_review]
+aws = true
+# unused_days = 30     # 30 to 365
+# ignore = ["arn:aws:iam::123456789012:role/break-glass*"]
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `aws` | `false` | Read IAM. Turning it on needs a gateway restart. Turning it off deletes what was stored at the next start. |
+| `unused_days` | `30` | How long nobody may have used a permission before it counts as unused. |
+| `ignore` | `[]` | IAM ARNs, at most five `*` in each. A policy that one of these users, roles or groups holds is never judged. List every role that is meant to look unused, such as a break-glass role. |
+
+The section also takes `[[access_review.terraform]]` entries (`account`, `repo`, `base`, `files`). They are
+checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus config explain
+access_review` names the mistake. A role pack cannot set it.
+
+**What the credential must be allowed to do:** `iam:GetAccountAuthorizationDetails`,
+`iam:GenerateServiceLastAccessedDetails`, `iam:GetServiceLastAccessedDetails` and `account:ListRegions`. When one is missing, the
+sync fails and names it.
+
+**Nothing is reported in the first 30 days** (or `unused_days`). AWS gives no date for an inline policy or for
+an attachment, so Nimbus counts from the day it first saw that grant itself. An edited policy, a new holder,
+or a role made again under its old name starts the count again. So does more than a week without a good
+read, for example with the computer off; a weekend does not.
+
+**Nothing is reported while a Region is on that AWS records no use in.** IAM tracks most Regions but not the
+newest, such as Calgary (`ca-west-1`): what is used there would look unused. Once no such Region is on, the days are counted from then.
+
+**What is never called unused:**
+
+- a policy held by an ignored principal, a service-linked role or a group, or used as a permissions boundary;
+- `Deny`, `NotAction` and `NotResource` statements, `*`, and anything that covers `iam:PassRole`, which AWS
+  does not track;
+- an action AWS does not track, and a pattern such as `s3:Get*`, while its service is in use.
+
+**Know before you act on it:** AWS counts a denied attempt as use, a job that runs once a quarter looks unused
+after 30 days, and AWS's own data can be four hours behind. At most 100 use reports are read in a run, so an
+account with more than about 800 policies, users and roles to ask about cannot be kept fresh; those without a
+fresh report are not judged. This has not been run against a real AWS account yet.
+
+`nimbus connector remove aws` stops a run and deletes everything it stored. `nimbus data delete --service
+aws_access` deletes the data alone; the 30 days then start again.
 
 ### GitHub watched repositories (`[github]`)
 
@@ -4340,10 +4468,10 @@ nimbus tui
 
 - `Up` / `Down` cycles history from `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
 - `Ctrl+C` once during a stream → cancels locally with `(canceled by user — LLM may continue in the background)` line; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
-- **Mid-stream HITL — does not work today.** The banner below is driven by an `agent.hitlBatch` notification that nothing in the gateway emits. The gateway asks for consent with a `consent.request` sent to the client that started the action, and the TUI has no handler for it, so a HITL-gated action started from the TUI gets no prompt and stays pending until the TUI exits, which rejects it. Use `nimbus ask`, which answers `consent.request`, for anything that needs approval. The intended interaction: a `──[ consent required ]──` banner appears inline; prompt switches to `nimbus[hitl]>` with single-keystroke capture:
+- **Mid-stream HITL** — when a running action needs approval, a `──[ consent required ]──` banner shows the gateway's whole prompt inline, and the prompt switches to `nimbus[hitl]>` with single-keystroke capture. Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the banner takes single keys only: use `nimbus ask` for it.
   - `a` — approve current action
   - `r` — reject current action
-  - `d` — show details (no-op; full payload is already shown)
+  - `d` — show details (no-op; the whole prompt is already shown)
   - `q` — reject all remaining actions and exit
 
 **Automatic fallback** (invokes `nimbus repl` instead, no Ink render) when any of these hold:
@@ -6124,7 +6252,7 @@ nimbus doctor
 **Checks performed:**
 
 - Bun minimum version requirement
-- Linux: `secret-tool` available (libsecret)
+- Linux: the keyring can be reached and written to, or, when `nimbus.toml` names a sealed vault, that its file and key file are there with the right modes
 - Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` Either warning sets exit `1`; "could not tell" never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
 - Gateway IPC reachable
 - Configuration file validates
@@ -6179,9 +6307,13 @@ nimbus doctor --fix-keyring --dry-run
   existing keyring yourself first if you intend to reset it.
 - It does not apply to every failing Vault state: `not-installed` (missing `secret-tool` and
   friends) and `locked` (a keyring already exists, just locked) are not fixed by this command —
-  `nimbus doctor`'s own output names the right remedy for those states, which is the
-  `dbus-run-session -- bash -c 'echo "" | gnome-keyring-daemon --unlock --components=secrets;
-  nimbus start'` wrapper, needed on every `nimbus start`, not just once.
+  `nimbus doctor`'s own output names the right remedy for those states. For a machine with no
+  desktop session it is this command, run in the shell you start Nimbus from and again after a
+  reboot:
+
+  ```bash
+  DBUS_SESSION_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)" && export DBUS_SESSION_BUS_ADDRESS && printf '\n' | gnome-keyring-daemon --unlock --components=secrets && sleep 1
+  ```
 
 **Exit codes:** `0` = fixed (or not applicable / dry run), `2` = refused (missing binaries,
 pre-existing keyring material, or verification failed).
@@ -7799,6 +7931,27 @@ nimbus vault list github          # Only keys starting with "github"
 The single positional argument is the prefix filter — there is no `--profile` flag (passing one would be read as the prefix and match nothing). Profile scoping comes from `NIMBUS_PROFILE` or `nimbus profile switch`.
 
 ---
+
+### `nimbus vault use sealed-file --key-file <path> [--systemd-credential] [--start-empty]`
+
+Linux only, for a machine with no keyring. Keeps credentials in one encrypted file, and writes the choice to `nimbus.toml`. Run it with the gateway stopped.
+
+```bash
+(umask 077; head -c 32 /dev/urandom | base64 > ~/nimbus.key)
+nimbus vault use sealed-file --key-file ~/nimbus.key
+```
+
+- `--key-file <path>`: 32 random bytes in base64, in a file only you can access. Not in a Nimbus folder, not under `/etc` or `/usr`, and with no symbolic link in its path ([why](./SECURITY.md#sealed-vault-linux-opt-in)).
+- `--systemd-credential`: make the store from that file, but read the key from the systemd credential `nimbus-vault-key` at every start. Only systemd can then start the gateway; `nimbus start` and `nimbus update` say so and leave a running one alone.
+- `--start-empty`: go on although the system keyring holds Nimbus credentials, or cannot be checked. Without it the command stops and points to `nimbus data export`.
+
+The new store starts empty. When one is already there the command only reconnects `nimbus.toml` to it, and never overwrites it. Without the key nobody can recover the credentials.
+
+```toml
+[vault]                              # nimbus.toml only; a profile cannot set it
+backend = "sealed-file"
+key_file = "/home/you/nimbus.key"    # or: key_source = "systemd-credential"
+```
 
 ### `nimbus vault delete <key>`
 

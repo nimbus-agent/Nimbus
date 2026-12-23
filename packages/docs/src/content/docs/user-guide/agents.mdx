@@ -19,7 +19,7 @@ Three properties hold for every built-in agent:
 - **Local-first.** Every sub-agent reads from the local SQLite index. No live
   API call is made unless a connector explicitly resolves a missing reference.
 
-Twenty-one ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
+Twenty-two ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
 
 | Agent | Answers | Needs |
 |---|---|---|
@@ -317,6 +317,32 @@ says there are no open risks. Like `nimbus security`, it is served on the local
 socket only, to the session that asked, and is rewritten by a local model only.
 
 **Notification:** `posture.briefReady { sessionId, brief, findings }`.
+
+## `nimbus supply-chain <target>`
+
+Answers *what changed since our last release, and who vouches for what we
+ship?* — for a GitHub repository you list, a service, or one file of the latest
+release:
+
+```toml
+[supply_chain]
+repos = ["acme/api"]
+license_deny = ["AGPL-3.0-*", "SSPL-1.0"]
+```
+
+```bash
+nimbus supply-chain acme/api
+nimbus supply-chain api-linux-x64.tar.gz
+```
+
+The brief lists dependency changes, whether each release file is signed (the
+signature is checked on your machine and must be in the public log), upgrades
+whose repository changed or that lost their attestation, and packages against
+your license rule. What could not be read is named, and an old answer is never
+shown for a new release. Like `nimbus security`, it is served on the local
+socket only, to the session that asked; no model ever sees it.
+
+**Notification:** `supplyChain.briefReady { sessionId, brief, findings }`.
 
 ## `nimbus deps update [<pkg>]`
 

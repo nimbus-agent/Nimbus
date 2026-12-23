@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { SECTION_LOADERS } from "../../config/config-explain.ts";
+import { SECTION_LOADERS } from "../../config/section-loaders.ts";
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import { resolverFor, serviceConfig } from "../../incident/__fixtures__/index-writers.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";

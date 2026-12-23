@@ -1,5 +1,7 @@
 /** What `nimbus doctor` says about the Vault: each probed state's verdict and remedy, and the line it prints. */
 
+import { HEADLESS_KEYRING_COMMAND } from "../../lib/headless-keyring.ts";
+
 const LINUX_SECRET_TOOL_HINT =
   "secret-tool not found. Install libsecret-tools (Debian/Ubuntu) or libsecret (Fedora/Arch) to use the OS vault on Linux.";
 
@@ -11,7 +13,9 @@ export type DoctorVaultState =
   | "no-secret-service"
   | "no-collection"
   | "locked"
-  | "unverified";
+  | "unverified"
+  | "sealed-file"
+  | "sealed-file-problem";
 
 export interface DoctorVaultStatus {
   readonly state: DoctorVaultState;
@@ -24,19 +28,11 @@ export const SECRETS_NAME = "org.freedesktop.secrets";
 // ---------------------------------------------------------------------------
 // Per-state remedies (issue #1168, Controller Ruling 16)
 //
-// The 55-trials-0-failures result belongs to the POLLING-AUGMENTED sequence
-// inside doctor-fix-keyring.ts's buildFixScript() — the one that polls
-// ownership of org.freedesktop.secrets before touching Secret Service.
-// DBUS_SESSION_WRAPPER / SESSION_REQUIRED_HINT below is the PLAIN,
-// non-polling sequence handed to users across four states, and per Task 8's
-// own record it still loses the D-Bus name-ownership race roughly
-// 1-in-40-to-50 on a from-scratch box (no login.keyring yet) — the race is
-// closed only where the poll runs. Running `nimbus doctor --fix-keyring`
-// first removes that residual risk for the from-scratch case, since it
-// creates the keyring deterministically. Nothing here claims the plain
-// wrapper is broken — Ruling 16 confirmed it genuinely works, no
-// gcr-prompter escalation, no "cannot open display" — only that it carries
-// this specific, measured residual risk before a keyring exists.
+// HEADLESS_KEYRING_COMMAND (lib/headless-keyring.ts) forks a bus that outlives
+// it. Its predecessor wrapped `nimbus start` in `dbus-run-session`, whose bus
+// ends when `nimbus start` returns: the gateway came up, then could not reach
+// the keyring. The command waits one second for the name-ownership race that
+// `--fix-keyring` closes by polling.
 //
 // Each failing state has a different cause, so each gets only the remedy
 // that actually addresses it:
@@ -52,7 +48,7 @@ export const SECRETS_NAME = "org.freedesktop.secrets";
 //     disk — `existingKeyringPath` (doctor-fix-keyring.ts) refuses on an
 //     exact `login.keyring`, another `*.keyring` file, or a `default`-alias
 //     pointer, not just `login.keyring` by name, so `--fix-keyring` refuses
-//     this state every time. The session wrapper is the only route.
+//     this state every time. The keyring command is the only route.
 //   - no-secret-service: applicability genuinely DEPENDS on on-disk state
 //     this probe cannot see — the state is derived purely from a live D-Bus
 //     name-ownership query (stateFromDiagnostic() in vault-probe.ts), which says nothing
@@ -62,21 +58,17 @@ export const SECRETS_NAME = "org.freedesktop.secrets";
 //     installed but has never created a collection, `--fix-keyring` would
 //     apply — but even then it only prepares on-disk state inside its own
 //     ephemeral session; it does not start a provider on the CURRENT
-//     session, so the wrapper is still the unconditional next step either
-//     way. The printed hint stays wrapper-only: recommending `--fix-keyring`
+//     session, so the command is still the unconditional next step either
+//     way. The printed hint stays command-only: recommending `--fix-keyring`
 //     here would frequently be wrong (refuses whenever keyring material
 //     already exists) without ever being sufficient by itself.
-//   - Every state that needs the wrapper is also told it is not a one-time
-//     fix: a fresh D-Bus session that skips its own --unlock fails every
-//     `nimbus start`, even after `--fix-keyring` has run once.
+//   - unverified: nothing is known to be wrong with the keyring, so it gets
+//     only the missing check tools, never the command.
 // ---------------------------------------------------------------------------
 
-const DBUS_SESSION_WRAPPER =
-  "dbus-run-session -- bash -c 'echo \"\" | gnome-keyring-daemon --unlock --components=secrets; nimbus start'";
-
 const SESSION_REQUIRED_HINT =
-  `Nimbus needs a D-Bus session with an unlocked keyring for every \`nimbus start\` on headless ` +
-  `Linux — not only the first time: ${DBUS_SESSION_WRAPPER}`;
+  `Without a desktop session, run this in the shell you start Nimbus from, and again after a ` +
+  `reboot: ${HEADLESS_KEYRING_COMMAND}`;
 
 const FIX_KEYRING_HINT =
   "Run: nimbus doctor --fix-keyring — it creates and unlocks a fresh default keyring collection " +
@@ -101,11 +93,16 @@ export const VAULT_REPORT: Readonly<Record<DoctorVaultState, { mark: string; tex
   },
   locked: {
     mark: "[fail]",
-    text: `the default Secret Service keyring collection is locked over D-Bus, so every Vault write fails. nimbus doctor --fix-keyring will not help here — it refuses to touch an existing keyring. ${SESSION_REQUIRED_HINT}`,
+    text: `the default Secret Service keyring collection is locked over D-Bus, so every Vault write fails. nimbus doctor --fix-keyring will not help here — it refuses to touch an existing keyring. If the keyring has a password, give gnome-keyring-daemon --unlock that password on stdin. If its password is empty: ${SESSION_REQUIRED_HINT}`,
   },
   unverified: {
     mark: "[warn]",
-    text: `a Secret Service provider answered but its keyring state could not be verified — install busctl (systemd) or dbus-send (dbus) for a complete check. ${SESSION_REQUIRED_HINT}`,
+    text: `a Secret Service provider answered but its keyring state could not be verified — install busctl (systemd) or dbus-send (dbus) for a complete check.`,
+  },
+  "sealed-file": { mark: "[ok]", text: "sealed file; the system keyring is not used." },
+  "sealed-file-problem": {
+    mark: "[fail]",
+    text: "nimbus.toml names a sealed vault that cannot be opened, so the Gateway will not start.",
   },
 };
 
