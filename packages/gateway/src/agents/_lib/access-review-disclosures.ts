@@ -2,14 +2,14 @@
 // `brief-contract.ts` both call `accessReviewDisclosures`.
 import type { AccessReviewBrief } from "./access-review-types.ts";
 import type { Disclosure } from "./brief-disclosures.ts";
-import { isoDay } from "./render/_shared.ts";
 
 function inventoryLine({ inventory, inventoryAt }: AccessReviewBrief): string | null {
   if (inventoryAt === null) {
     return "What IAM grants has not been read whole yet: nothing below is known.";
   }
   if (inventory === "fresh") return null;
-  return `What IAM grants was last read whole on ${isoDay(inventoryAt)}. That is too old to call anything unused.`;
+  const day = new Date(inventoryAt).toISOString().slice(0, 10);
+  return `What IAM grants was last read whole on ${day}. That is too old to call anything unused.`;
 }
 
 export function accessReviewDisclosures(brief: AccessReviewBrief): readonly Disclosure[] {
