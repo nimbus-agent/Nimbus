@@ -1352,6 +1352,46 @@ nimbus cost waste --service vantage --json
 
 **Bounds.** Only what the vendor recommends is visible: no cloud inventory is indexed and no resource ids are shown (a recommendation carries only a count of affected resources). The IPC method is `cost.waste` (the whole `cost` namespace is LAN-forbidden; it is not on the desktop allowlist). In the text output, vendor strings are stripped of control and direction-control characters and cut to 200 characters. The `--json` output carries the vendor strings unchanged (JSON escaping covers control characters, not direction-control characters, and nothing is cut), so treat them as untrusted text. Only `http(s)` documentation links are kept, in both outputs.
 
+### `nimbus cost budget create` and `nimbus cost anomaly answer`
+
+Two cost writes that only you can start: no model, agent, workflow or standing rule may.
+
+```bash
+nimbus cost budget create datadog --file ./budget.json
+nimbus cost anomaly answer crn:1234:cost-anomaly/2027-01-04/AmazonEC2 expected
+```
+
+**`budget create <service> --file <budget.json> [--json]`** makes a budget at the vendor. The file holds one JSON object, at most 256 KiB. The approval prompt shows every field that will be sent, and you approve it by typing `<service>/create budget <name>`, so the name must be plain text: no leading, trailing or doubled space. A field the service does not have, or a `null`, is refused before you are asked; a value the connector does not accept is refused after you approve, and nothing is made.
+
+| Service | Fields (`?` = optional) |
+| --- | --- |
+| `aws` | `name`, `amount`, `currency`, `timeUnit?`, `alerts?` (each `type` ACTUAL or FORECASTED, `thresholdPercent`, `emails`) |
+| `azure` | `scope`, `name`, `amount`, `timeGrain?`, `startDate` (the first of a month), `endDate?`, `alerts` (each `threshold`, `thresholdType?`, `operator?`, `contactEmails?`, `contactGroups?`) |
+| `gcp` | `billingAccountId`, `displayName`, `amount?`, `currency?`, `lastPeriodAmount?`, `calendarPeriod?`, `customPeriod?`, `projectNumbers?`, `thresholds` (each `percent`, `basis?`), `notificationChannels?` |
+| `vantage` | `name`, `workspaceToken?`, `costReportToken?`, `type?`, `unit?`, `periods` (each `startDate`, `endDate?`, `amount`), `cadence?` |
+| `kubecost` | `name`, `budgetType`, `values`, `interval` (weekly or monthly), `intervalDay?`, `spendLimit` |
+| `cloudzero` | `name`, `viewId`, `monthlyLimits` (each `month`, `amount`), `alerts?` (each `percent`, `enabled`) |
+| `datadog` | `name`, `metric`, `filters?`, `groupBy?`, `entries` (each `month`, `amount`, `tags?`) |
+| `cloudhealth` | `name`, `cloud` (AWS, AZURE or GCP), `fiscalStart`, `entries` (all 12 months, each `month`, `amount`, `perspectiveId?`, `perspectiveGroupId?`), `useAmortization?`, `useRollover?` |
+| `flexera` | `name`, `metric?`, `dimensions?`, `yearMonths`, `segments` (each `dimensionValues`, `budgetAmounts`, `forecastAmounts?`), `filters?` |
+
+```json
+{
+  "name": "payments 2027",
+  "metric": "aws.cost.amortized",
+  "entries": [
+    { "month": "2027-01", "amount": 1000 },
+    { "month": "2027-02", "amount": 1200 }
+  ]
+}
+```
+
+If the vendor's answer is an error or never comes, the budget may still have been made: check there before you run it again, because a second run makes a second budget at most vendors.
+
+**`anomaly answer <id> yes|no|expected [--json]`** tells CloudHealth whether a cost anomaly was expected. In its words, `yes` is "the anomaly was expected", `no` "this was an unexpected anomaly", and `expected` "no, this was an expected anomaly". The id is the one `cloudhealth_cost_anomaly_list` gives. The prompt shows the anomaly and the answers given so far. CloudHealth has no way to take an answer back.
+
+Both need an interactive terminal, take no `--yes` and no scripted consent, and are refused over LAN and on a demo gateway. Exit codes: 0 when it was done, 1 when it was not, 2 for a usage error, a bad file or no terminal.
+
 ### `nimbus cost carbon import`
 
 ```bash

@@ -4457,6 +4457,10 @@ const streamReq: JSONRPCRequest = {
 //   ERR_SECURITY_FORBIDDEN_CLIENT), and only the starting connection may cancel its job; not Tauri (I7),
 //   FORBIDDEN_OVER_LAN (ipc/security-rpc.ts, ipc/server/dispatchers/security-scan-owner.ts)
 // access.draft { policy, only? } -> { outcome: "opened", policy, repo, branch, pullRequest, removed } | { outcome: "stopped", reason, repo, branch }
+// cost.ownerWrite { change: "budget.create", service, input } | { change: "anomaly.answer", anomalyId, answer }
+//   -> { outcome, actionType, target, reason?, created? }
+//   (ipc/cost-owner-write-rpc.ts) — a new budget at one of nine cost vendors, or the answer to a CloudHealth cost anomaly;
+//   security.respond's twin: cli/ui only, off LAN, the Tauri allowlist and the demo gateway, on the same executor
 // security.respond { change, target, login? } -> { outcome, target, actionType, reason?, status?, note? }
 //   (Phase 12 Wave 3, ipc/security-respond-rpc.ts) — an Okta suspend or unsuspend, or a FireHydrant resolve or close,
 //   on security.triage's executor and terms; status "unconfirmed" = sent, and no read afterwards showed it

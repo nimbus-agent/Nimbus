@@ -47,7 +47,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 
 The three budget writes are Wave 4. An update or delete is approved by typing the budget's whole id (`cloudhealth/delete budget <id>`); a create, by typing its name, since the id exists only once the budget does. The create is never offered to the model: there is nothing to show you before it runs. The update and delete are offered after `nimbus connector writes enable cloudhealth --wave 4` and your approval of each by name, and before either runs you see the budget as it stands, with the old and new value of each amount an update sets.
 
-The anomaly feedback is Wave 3 and never offered to the model: whether a cost was expected is your judgement. Before it runs you see the anomaly and the answers given so far. A write that is never offered to the model runs only as an action step of a runbook you wrote (`nimbus incident runbook`), with its values typed into the runbook file.
+The anomaly feedback is Wave 3 and never offered to the model: whether a cost was expected is your judgement. Before it runs you see the anomaly and the answers given so far. You give an answer yourself with `nimbus cost anomaly answer <id> yes|no|expected`, and make a budget with `nimbus cost budget create cloudhealth --file budget.json`.
 
 A budget update can be undone through Nimbus by another update that restores the old name, settings and amounts, except when it added an amount the budget did not have, an old amount is not a whole number of at least 1, CloudHealth had no value for a setting it changed, or the old values are too many to record. A delete and an anomaly answer cannot be undone.
 
