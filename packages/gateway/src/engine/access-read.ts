@@ -20,8 +20,8 @@ export function isAccessReadActionType(actionType: string): boolean {
 }
 
 export function accessReadInput({ repo, base, files }: AccessReadFiles): Record<string, unknown> {
-  const [owner = "", name = ""] = repo.split("/");
-  return { owner, repo: name, ref: base, paths: [...files] };
+  const slash = repo.indexOf("/");
+  return { owner: repo.slice(0, slash), repo: repo.slice(slash + 1), ref: base, paths: [...files] };
 }
 
 /** Whether `input` is exactly the read of one listed entry. */

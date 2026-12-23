@@ -94,4 +94,14 @@ describe("access.draft routing", () => {
     const ctx = { options: {} } as unknown as ServerCtx;
     expect(await tryDispatchAccessRpc(ctx, "access.draft", {}, "c")).toBe(phase4RpcSkipped);
   });
+
+  test("a fault of the gateway itself is not dressed as an answer", async () => {
+    h.db.close();
+    const failed = await call({ policy: "p" }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(failed).toBeInstanceOf(Error);
+    expect(failed).not.toBeInstanceOf(RpcMethodError);
+  });
 });
