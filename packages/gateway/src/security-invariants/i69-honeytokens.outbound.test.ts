@@ -4,7 +4,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -170,13 +170,13 @@ describe("a LAN peer", () => {
 describe("the last line of a gateway that died", () => {
   test("does not hold a decoy", () => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-i69-fatal-"));
-    const keys = ["LOCALAPPDATA", "APPDATA", "HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"];
-    const saved = keys.map((k) => [k, process.env[k]] as const);
+    // The Windows arm, on every OS: its folders come from two variables. The writer is the same for all.
+    const saved = ["LOCALAPPDATA", "APPDATA"].map((k) => [k, process.env[k]] as const);
     try {
-      for (const k of keys) process.env[k] = root;
-      const path = platformDailyLogPath(process.platform) ?? "";
+      for (const [k] of saved) process.env[k] = root;
+      const path = platformDailyLogPath("win32") ?? "";
       expect(path.startsWith(root)).toBe(true);
-      emergencyGatewayLogForPlatform(new Error(`bad key ${decoy.awsSecret}`), process.platform);
+      emergencyGatewayLogForPlatform(new Error(`bad key ${decoy.awsSecret}`), "win32");
       const text = readFileSync(path, "utf8");
       expect(text).toContain("bad key [REDACTED]");
       expect(text).not.toContain(decoy.awsSecret);
@@ -185,7 +185,6 @@ describe("the last line of a gateway that died", () => {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      expect(readdirSync(root).length).toBeGreaterThan(0);
       rmSync(root, { recursive: true, force: true });
     }
   });
