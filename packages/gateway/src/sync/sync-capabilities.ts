@@ -80,6 +80,7 @@ export const SHARED_CREDENTIAL_GRANTS = {
   vertex_ai: ["gcp"],
   github_actions: ["github"],
   github_billing: ["github"],
+  supply_chain: ["github"],
   gitlab_billing: ["gitlab"],
   bitbucket_billing: ["bitbucket"],
   jenkins_billing: ["jenkins"],

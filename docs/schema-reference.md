@@ -1447,6 +1447,78 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V122 — supply chain (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/supply-chain-v122-sql.ts` (`simpleStep(121, 122, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `supplychain/store.ts` (D56). `steps_json` holds, per step, when it last worked and why it did not. The two `*_release_tag` columns name the release a step last succeeded for. `package_evidence` is shared by every repository that uses the version, and a row no repository names any more is deleted with the repository. These are not items: no search, no embedding, no federation.
+
+```sql
+CREATE TABLE IF NOT EXISTS supply_repo_state (
+  repo                  TEXT PRIMARY KEY,
+  last_attempt_at       INTEGER NOT NULL,
+  latest_release_tag    TEXT,
+  changes_release_tag   TEXT,
+  artifacts_release_tag TEXT,
+  sbom_report_id        TEXT,
+  steps_json            TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS sbom_artifact (
+  repo        TEXT NOT NULL,
+  release_tag TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  sha256      TEXT NOT NULL,
+  is_signed   INTEGER NOT NULL DEFAULT 0 CHECK (is_signed IN (0, 1)),
+  state       TEXT NOT NULL CHECK (state IN ('verified','unverified','none')),
+  reason      TEXT,
+  instance    TEXT CHECK (instance IN ('public-good','github')),
+  logged      INTEGER NOT NULL DEFAULT 0 CHECK (logged IN (0, 1)),
+  commit_sha  TEXT,
+  workflow    TEXT,
+  level       TEXT,
+  checked_at  INTEGER NOT NULL,
+  PRIMARY KEY (repo, name),
+  CHECK (is_signed = 0 OR (state = 'verified' AND logged = 1))
+);
+CREATE TABLE IF NOT EXISTS sbom_component (
+  id                INTEGER PRIMARY KEY,
+  repo              TEXT NOT NULL,
+  purl              TEXT,
+  ecosystem         TEXT,
+  name              TEXT NOT NULL,
+  version           TEXT,
+  license_concluded TEXT,
+  license_declared  TEXT
+);
+CREATE INDEX IF NOT EXISTS sbom_component_repo ON sbom_component(repo);
+CREATE INDEX IF NOT EXISTS sbom_component_purl ON sbom_component(purl);
+CREATE TABLE IF NOT EXISTS sbom_change (
+  id                INTEGER PRIMARY KEY,
+  repo              TEXT NOT NULL,
+  release_tag       TEXT NOT NULL,
+  change            TEXT NOT NULL CHECK (change IN ('added','removed')),
+  manifest          TEXT NOT NULL,
+  ecosystem         TEXT NOT NULL,
+  purl              TEXT,
+  name              TEXT NOT NULL,
+  version           TEXT,
+  license           TEXT,
+  source_repository TEXT,
+  scope             TEXT NOT NULL CHECK (scope IN ('runtime','development','unknown')),
+  advisories_json   TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS sbom_change_repo ON sbom_change(repo);
+CREATE INDEX IF NOT EXISTS sbom_change_purl ON sbom_change(purl);
+CREATE TABLE IF NOT EXISTS package_evidence (
+  purl          TEXT PRIMARY KEY,
+  state         TEXT NOT NULL CHECK (state IN ('attested','partial','unverified','none','not_covered')),
+  reason        TEXT,
+  repository    TEXT,
+  files_asked   INTEGER NOT NULL DEFAULT 0,
+  files_total   INTEGER NOT NULL DEFAULT 0,
+  roots_version TEXT NOT NULL,
+  checked_at    INTEGER NOT NULL
+);
+```
+
 ## V121 — honeytokens (Phase 12 Wave 4, 2026-12-23)
 
 Authoritative source: `packages/gateway/src/index/honeytoken-v121-sql.ts` (`simpleStep(120, 121, …)` in `index/migrations/steps-v114-plus.ts`). Read and written only by `honeytoken/store.ts`. A decoy's value is never stored: `hash` is its BLAKE3 keyed with the Vault item `honeytoken.salt`, and `salt_check` tells whether the Vault still holds that salt. A removed decoy keeps its `honeytoken` row, so an old alert still says what was seen.

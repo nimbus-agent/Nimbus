@@ -146,6 +146,16 @@ describe("createRecoveringVault", () => {
     expect(ledger.keys()).toEqual([]);
   });
 
+  test("holdsNothing is passed on only when the inner vault has it", async () => {
+    expect(setup(new FakeInnerVault()).vault.holdsNothing).toBeUndefined();
+    const inner = Object.assign(new FakeInnerVault(), {
+      holdsNothing: async (key: string) => key === "nope.key",
+    });
+    const { vault } = setup(inner);
+    expect(await vault.holdsNothing?.("nope.key")).toBe(true);
+    expect(await vault.holdsNothing?.("github.pat")).toBe(false);
+  });
+
   test("works without a logger", async () => {
     const inner = new FakeInnerVault();
     inner.foreign.add(POLICY_SIGNING_PRIVKEY);

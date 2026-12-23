@@ -64,6 +64,7 @@ import { iacAwsJitOptions, iacCostMeshOptions, userMcpCanConfineFrom } from "./i
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
+import { registerSupplyChainSyncable } from "./supply-chain-boot.ts";
 import { registerTrivySyncable, trivyShutdownOf } from "./trivy-boot.ts";
 
 /**
@@ -429,6 +430,15 @@ export async function createSchedulerWithMesh(
         isConnectorAllowed,
       })
     : undefined;
+  const supplyChain = syncEnabled
+    ? registerSupplyChainSyncable({
+        syncScheduler: policyFilteredRegistrar,
+        db,
+        paths,
+        isConnectorAllowed,
+        vault,
+      })
+    : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how
   // far `syncScheduler.start()` may sit from the guard that wraps it.
   const briefingSnapshotIntervalMinutes = (): number =>
@@ -468,6 +478,6 @@ export async function createSchedulerWithMesh(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
-    trivyShutdown: trivyShutdownOf(trivyRunner),
+    syncShutdowns: { trivy: trivyShutdownOf(trivyRunner), supplyChain },
   };
 }

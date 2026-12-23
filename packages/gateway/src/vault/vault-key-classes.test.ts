@@ -103,6 +103,7 @@ test("shared keys fan out", () => {
     "github",
     "github_actions",
     "github_billing",
+    "supply_chain",
   ]);
   expect(connectorsForVaultKeys(["google.oauth"])).toEqual(
     [...(SHARED_CREDENTIAL_SERVICES["google.oauth"] ?? [])].sort(),

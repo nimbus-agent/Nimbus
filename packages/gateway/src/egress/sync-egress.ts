@@ -57,7 +57,7 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
 }
 
 /**
- * The sole append site for `sync` egress rows (I29, D22(b)) — shared by FIVE of that class's
+ * The sole append site for `sync` egress rows (I29, D22(b)) — shared by SIX of that class's
  * appenders: `sync/scheduler.ts`'s per-RUN `appendSyncEgress` (one row before `connector.sync(...)`
  * in `runJob`), `sync/targeted-fetch.ts`'s per-CALL `appendEgress` (one row before `fetchOne`),
  * `multimodal/cloud-url-resolver.ts`'s `resolveCloudByteUrl` (one row before the CREDENTIALED
@@ -70,7 +70,9 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
  * `method='connector.credentialProbe'`, destination = the service id, before the pre-store
  * credential probe that `nimbus connector auth` — and local-auth adoption — sends to
  * github/gitlab/bitbucket/jira/jenkins; a service with no probe makes no request and appends
- * nothing). The cloud-bytes pair is the reason a single Photos/OneDrive candidate produces TWO
+ * nothing), and the supply-chain sync's evidence step (`platform/assemble/supply-chain-boot.ts`,
+ * `method='supply_chain.evidence'`, destination `npm_registry` or `pypi`: one row per registry per
+ * run, before the first package name goes to it). The cloud-bytes pair is the reason a single Photos/OneDrive candidate produces TWO
  * rows: it makes two real outbound requests, and one row covering both would have meant a
  * candidate that failed at RESOLVE left no row at all for a request that had already gone out.
  * `packages/gateway/src/platform/assemble.ts` (through its `platform/assemble/` helpers) is the
@@ -82,30 +84,30 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
  * `clips/clip-token-store.ts`'s `assertClipLabelAllowed`). The next two seams are wired together by
  * `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps`, whose single
  * `MediaCloudDeps.appendEgress` closure reaches both (`media-pass.ts` hands it to the resolver and
- * to the byte fetch alike). The fifth is called directly from `verifyBeforeStoreWithScopes` (or its
- * injected `appendProbeEgress` test seam). None of the five callers imports the raw
+ * to the byte fetch alike). The sixth is a closure the supply-chain boot injects. The fifth is called directly from `verifyBeforeStoreWithScopes` (or its
+ * injected `appendProbeEgress` test seam). None of the six callers imports the raw
  * `appendEgressEntry` (D22(b) confines that identifier to this directory).
  *
  * `per-run` is the honest coverage granularity for the `sync` class as a whole (see the `sync`
  * paragraph on `THIS_BINARY_COVERAGE` in `egress-coverage.ts`): a scheduled sync is a paginated run
  * that can make many upstream calls and appends exactly ONE row for the whole run, a targeted
  * fetch appends one row for its one call, each cloud resolve/byte-fetch appends one row per
- * request, and the credential probe appends one row per probe — the weakest of the five shapes is
+ * request, and the credential probe appends one row per probe — the weakest of the six shapes is
  * what the coverage vector must claim, and `per-run` is that shape.
  *
  * A `destination` in `LOCAL_ONLY_SYNC_SERVICES`, or one that is a registered user MCP server
  * (`isRegisteredUserMcpService`), is a no-op — deliberately, and checked HERE rather
- * than at any call site, so all five appenders (and any future one) enforce the rule identically
+ * than at any call site, so all six appenders (and any future one) enforce the rule identically
  * instead of each needing its own copy of the exclusion list. Returns `undefined` in that case too,
  * so a caller cannot distinguish "skipped" from "appended" and is never tempted to branch on it.
  *
- * Called BEFORE the outbound call by all five callers; throwing here aborts the caller's
+ * Called BEFORE the outbound call by all six callers; throwing here aborts the caller's
  * run/fetch before any connector call is made — fail-closed, no row means no dispatch. Returns
  * `undefined`, never `void`: the callers' own seam types (`sync/targeted-fetch.ts`'s `appendEgress`
  * especially) are typed to return `undefined` so that an `async` implementation assigned there is a
  * compile error — see that file's doc comment for why an async append would break the fail-closed
  * property. Matching that return type here, rather than `void`, keeps this function assignable to
- * any of the five seams without a wrapping arrow function hiding an accidental async leak.
+ * any of the six seams without a wrapping arrow function hiding an accidental async leak.
  */
 export function recordSyncEgress(
   db: Database,

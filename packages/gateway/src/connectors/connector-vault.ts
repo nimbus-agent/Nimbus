@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { countItemsForAnyService } from "../sync/scheduler-store.ts";
-import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import type { NimbusVault, VaultProbe } from "../vault/nimbus-vault.ts";
 import {
   type ConnectorServiceId,
   GOOGLE_CONNECTOR_SERVICES,
@@ -111,6 +111,17 @@ export async function readConnectorSecret<S extends ConnectorServiceId>(
   return vault.get(fullKey);
 }
 
+/** What the Vault can say about the key without reading it; `absent` where it cannot tell. */
+export async function probeConnectorSecret<S extends ConnectorServiceId>(
+  vault: NimbusVault,
+  serviceId: S,
+  keyName: ConnectorSecretKeyOf<S>,
+): Promise<VaultProbe> {
+  const key = `${serviceId}.${keyName}`;
+  if (vault.probeReadable !== undefined) return vault.probeReadable(key);
+  return (await vault.holdsNothing?.(key)) === false ? "locked" : "absent";
+}
+
 export async function writeConnectorSecret<S extends ConnectorServiceId>(
   vault: NimbusVault,
   serviceId: S,
@@ -146,7 +157,7 @@ function buildSharedCredentialServices(): Readonly<Record<string, readonly Conne
   const out: Record<string, readonly ConnectorServiceId[]> = {
     [sharedOAuthKey("google")]: [...GOOGLE_SERVICES] as ConnectorServiceId[],
     [sharedOAuthKey("microsoft")]: [...MICROSOFT_SERVICES] as ConnectorServiceId[],
-    "github.pat": ["github", "github_actions", "github_billing"],
+    "github.pat": ["github", "github_actions", "github_billing", "supply_chain"],
   };
   for (const map of [GOOGLE_SERVICE_VAULT_KEYS, MICROSOFT_SERVICE_VAULT_KEYS]) {
     for (const [service, key] of Object.entries(map)) {

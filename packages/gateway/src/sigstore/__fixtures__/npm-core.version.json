@@ -1,0 +1,17 @@
+{
+  "name": "@sigstore/core",
+  "version": "4.0.2",
+  "repository": {
+    "url": "git+https://github.com/sigstore/sigstore-js.git",
+    "type": "git"
+  },
+  "dist": {
+    "integrity": "sha512-wf6WUZeztW4jUqCqFoofr9kcIKbDjhgIU1nddbb8H7Iwug36vOJkcvS5/6inmjjlLqgsHiHkfYh0ty0WQNBVTA==",
+    "attestations": {
+      "url": "https://registry.npmjs.org/-/npm/v1/attestations/@sigstore%2fcore@4.0.2",
+      "provenance": {
+        "predicateType": "https://slsa.dev/provenance/v1"
+      }
+    }
+  }
+}

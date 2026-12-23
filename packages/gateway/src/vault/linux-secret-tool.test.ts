@@ -45,13 +45,14 @@ if (mode === "fail") {
   writeFileSync(storePath, JSON.stringify(store));
 } else if (cmd === "lookup") {
   const entry = store[attr("nimbus-key")];
-  if (entry === undefined) process.exitCode = 1;
+  if (entry === undefined || entry.locked) process.exitCode = 1;
   else process.stdout.write(entry.value + "\\n");
 } else if (cmd === "clear") {
   delete store[attr("nimbus-key")];
   writeFileSync(storePath, JSON.stringify(store));
 } else if (cmd === "search") {
   for (const [key, entry] of Object.entries(store)) {
+    if ((attr("nimbus-key") ?? key) !== key) continue;
     process.stdout.write("[/org/freedesktop/secrets/collection/login/" + key + "]\\n");
     process.stdout.write("label = " + entry.label + "\\nsecret = " + entry.value + "\\n");
     process.stderr.write("attribute.application = nimbus\\nattribute.nimbus-key = " + key + "\\n");
@@ -67,7 +68,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-type FakeStore = Record<string, { label: string; value: string }>;
+type FakeStore = Record<string, { label: string; value: string; locked?: boolean }>;
 
 function fakeSecretTool(mode: "ok" | "fail" | "exit0" = "ok"): {
   command: SecretToolCommand;
@@ -169,6 +170,24 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     const vault = new LinuxSecretToolVault(fake.command);
     expect(await vault.listKeys()).toEqual(["legacy.key"]);
     expect(await vault.listKeys("other.")).toEqual([]);
+  });
+
+  test("holdsNothing tells a missing item from a lookup that failed, and never says a value", async () => {
+    const fake = fakeSecretTool();
+    fake.seed({
+      "github.pat": { label: "Nimbus: github.pat", value: "v" },
+      "jira.token": { label: "Nimbus: jira.token", value: "v", locked: true },
+    });
+    const vault = new LinuxSecretToolVault(fake.command);
+    expect(await vault.holdsNothing("github.api_base")).toBe(true);
+    expect(await vault.holdsNothing("github.pat")).toBe(false);
+    // Its unlock was cancelled: a lookup is as silent as for one that is not there.
+    expect(await vault.get("jira.token")).toBeNull();
+    expect(await vault.holdsNothing("jira.token")).toBe(false);
+    const failing = new LinuxSecretToolVault(fakeSecretTool("fail").command);
+    expect(await failing.holdsNothing("github.api_base")).toBe(false);
+    const absentTool = new LinuxSecretToolVault(() => [join(tmpdir(), "no-such-secret-tool")]);
+    expect(await absentTool.holdsNothing("github.api_base")).toBe(false);
   });
 
   test("a failing secret-tool: set rejects without echoing the secret; reads degrade", async () => {
