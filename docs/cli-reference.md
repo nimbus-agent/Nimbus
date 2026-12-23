@@ -2829,7 +2829,7 @@ Every key is optional, but a target must name at least one thing to cover. A bad
 
 **The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
 
-**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, and repositories with no Trivy finding at all. With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
+**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
 
 **Stated bounds.** Not run against a real Wiz tenant. One cluster, Deployments only. No identity over-permissions and no attack paths. **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection, rewritten by a local model only.
 
@@ -3232,10 +3232,13 @@ never as signed.
 
 **What it does not cover.** Only attestations that GitHub, npm or PyPI hand over are read; Rekor is not
 searched by hash. Only npm and PyPI are asked about dependencies, at most 200 versions a run and each again
-after 30 days. At most 30 files of a release are checked, and 5,000 packages read.
+after 30 days. At most 30 files of a release are checked, and 5,000 packages read. A file whose
+attestation could not be fetched is left out and counted in the step's note. npm provenance older than SLSA v1
+is stored as unverified. While PyPI has its provenance switched off, what was known stays.
 
-`nimbus connector remove github` stops a run and deletes everything it stored. `nimbus data delete --service
-supply_chain` deletes the data alone; the next run reads it again while a repository is listed.
+`nimbus connector remove github` stops a run and deletes everything it stored. As with every removed
+connector, syncing starts again only after you store a token **and restart the gateway**. `nimbus data delete
+--service supply_chain` deletes the data alone, and a run in progress stores nothing more; the next run reads it again while a repository is listed.
 
 ### Access review (`[access_review]`)
 
@@ -5051,6 +5054,33 @@ aws_role_arn = "arn:aws:iam::123456789012:role/NimbusDeploy"
 - **You also need** the `aws` command line tool and a region of the role's own partition (`nimbus vault set aws.default_region`).
 - **There is no fallback.** If the setting is not one valid role ARN, or AWS refuses, does not answer or returns something unusable, the run is refused. The stored key is never used in its place. AWS's own error text is not shown; the message says what to check.
 - **Limits.** Nimbus does not end a session early, so one that leaked would work until it expires (at most an hour). To cut it off sooner, use "Revoke active sessions" on the role in the AWS console; that ends every session of the role issued until then. A named `profile` inside a Terraform `provider "aws"` block does not work, because the run cannot read your AWS config files; use the provider's `assume_role` block for a second role. Azure and Google Cloud runs still get the stored credential.
+
+**From HashiCorp Vault instead.** If you already run HashiCorp Vault with its AWS secrets engine, the gateway can ask it for each run's credential, and you need no AWS key in Nimbus at all. Set this in place of `aws_role_arn`, and restart the gateway:
+
+```toml
+[iac]
+aws_vault_path = "aws/creds/nimbus-deploy"        # <mount>/creds/<role> or <mount>/sts/<role>
+vault_addr = "https://vault.example.com:8200"     # https, or http on this machine only
+# vault_namespace = "admin"                       # only if you use namespaces
+```
+
+```bash
+nimbus vault set hashicorp_vault.token
+nimbus vault set aws.default_region
+```
+
+- **The token's policy** needs two rules, for the path you set:
+
+  ```hcl
+  path "aws/creds/nimbus-deploy" { capabilities = ["read"] }
+  path "sys/leases/revoke/aws/creds/nimbus-deploy/*" { capabilities = ["update"] }
+  ```
+
+- **What happens to the credential.** For an `iam_user` role, HashiCorp Vault makes an IAM user for the run, and the gateway revokes it as soon as the run is over, which deletes the user. The run starts 10 seconds later than usual, because AWS does not accept a new key at once. For the STS role types the credential ends by itself within the hour.
+- **If it cannot be revoked** (a missing policy rule, a server that is down), the gateway keeps the lease on record, tries again later, also after a restart, and the next approval says how many are waiting. `nimbus audit` shows each attempt as `credential.jit.revoke` with the lease id, so you can revoke it yourself with `vault lease revoke <id>`.
+- **Set a short lease.** `vault write aws/config/lease lease=1h lease_max=1h`. The default is 32 days, and a credential the gateway never learned of (the answer was lost, or the gateway was killed at that moment) lives that long.
+- **You also need** the `vault` command line tool. If your server uses a private certificate authority, the operating system must trust it. A standby server that redirects is refused: name the active node or a load balancer.
+- As with a role, there is no fallback: any failure refuses the run.
 
 **What is refused, and the fixed text the model gets.** Before any child exists: `iac: the working directory is not an approved directory`, `iac: no cloud credential is granted for this change`, `iac: another run is using this working directory`, `iac: the working directory must be an absolute path` (and the other `iac: the input ...` shape checks), `preflight: the write has no typed confirmation` and `This channel cannot collect the typed confirmation this action requires.` (a ChatOps channel). In the prepare step: `prepare: the prepare read failed`, `prepare: the plan would change nothing`, `prepare: the change is too large to show in full`, `prepare: the plan could not be fixed and shown`. Refused on the model door alone: a CloudFormation deploy with `CAPABILITY_IAM` or `CAPABILITY_NAMED_IAM` (`iac: IAM capabilities are not available to the model; the owner applies those themselves`). Never offered to the model: `iac_terraform_destroy` (you run it yourself with the typed text `iac/destroy <dir>`), `iac_terraform_apply_refresh_only` (accept drift into state; typed text `iac/accept-drift <dir>`; `prepare: the plan changes infrastructure, so it cannot be accepted as drift` when the plan is not refresh-only), and Pulumi (`iac.pulumi.up: refused (saved update plans are experimental, OR-W34-2)` on every door). A Terraform apply that outlives 30 minutes is killed and reports that the infrastructure may be partly changed.
 

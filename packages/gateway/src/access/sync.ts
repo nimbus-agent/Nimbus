@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { AccessReviewConfig } from "../config/access-review-toml.ts";
 import type { StrictConfig } from "../config/strict-section.ts";
 import { awsCredentialsExtra } from "../connectors/_lib/aws-cli.ts";
+import { ErasedDuringRunError } from "../db/erasure-watch.ts";
 import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
@@ -105,9 +106,10 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
   const run = async (ctx: SyncContext): Promise<void> => {
     const refusal = accessReviewRefusal(options.config());
     if (refusal !== null) throw new Error(refusal);
+    // Opened before the first wait: rows erased from here on do not come back.
+    const store = options.openStore(signal);
     if ((await awsCredentialsExtra(ctx)) === null) return;
     const aws = awsIam((options.awsCall ?? awsCallOf)(ctx, signal));
-    const store = options.openStore(signal);
     const account = await aws.account();
     store.begin(account, now());
     try {
@@ -139,7 +141,7 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
         const current = run(ctx);
         running = current.catch(() => {});
         await current.catch((e: unknown) => {
-          if (!signal.aborted) throw e;
+          if (!signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
         });
       }
       return syncNoopResult(cursor, t0);

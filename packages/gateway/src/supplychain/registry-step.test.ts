@@ -83,7 +83,7 @@ describe("what npm and PyPI answer", () => {
   ).urls;
   const only = (urls: unknown[]) => ({ [URLS.pypi]: reply({ urls }) });
 
-  test("PyPI: attested, partial, failing, switched off and no files", async () => {
+  test("PyPI: attested, partial, failing and no files", async () => {
     const source = files.filter((f) => f.packagetype === "sdist");
     expect(await run(only(source), PYPI_PURL)).toMatchObject({
       state: "attested",
@@ -100,10 +100,26 @@ describe("what npm and PyPI answer", () => {
       state: "unverified",
       reason: "subject_mismatch",
     });
-    expect(await run({ [URLS.pypiSource]: reply({}, 403) }, PYPI_PURL)).toMatchObject({
-      state: "none",
-    });
     expect(await run(only([]), PYPI_PURL)).toMatchObject({ state: "not_covered" });
+  });
+
+  test("PyPI: provenance switched off for now changes nothing that is known, and says so", async () => {
+    const h = start();
+    await h.sync();
+    const known = evidenceOf(h, PYPI_PURL);
+    expect(known).toBeDefined();
+    h.options.now += 31 * 86_400_000;
+    h.answers[URLS.pypiSource] = reply({}, 403);
+    await h.sync();
+    expect(evidenceOf(h, PYPI_PURL)).toEqual(known);
+    expect(gapOf(h, "registries")).toBe(GAPS.versionsLeft(1));
+  });
+
+  test("npm: provenance of an older version is there and unverified, not absent", async () => {
+    const older = { predicateType: "https://slsa.dev/provenance/v0.2", bundle: {} };
+    expect(
+      await run({ [URLS.npmAttestations]: reply({ attestations: [older] }) }, NPM_PURL),
+    ).toMatchObject({ state: "unverified", reason: "other_predicate" });
   });
 
   test("PyPI: a publisher that is not GitHub", async () => {

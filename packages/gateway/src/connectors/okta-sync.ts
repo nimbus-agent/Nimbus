@@ -4,6 +4,7 @@
  * were stored and always names a next page, so the cursor is that page's address and a pass ends on an empty one.
  * A request that fails is a failed sync; no event is ever logged.
  */
+import { ErasedDuringRunError } from "../db/erasure-watch.ts";
 import type { IdentityEventStore } from "../identity-events/store.ts";
 import {
   IDENTITY_EVENT_KEEP_MS,
@@ -115,7 +116,7 @@ interface Run {
 }
 
 async function request(run: Run, url: string): Promise<Response> {
-  await run.ctx.rateLimiter.acquire(SERVICE_ID);
+  await run.ctx.rateLimiter.acquire(SERVICE_ID, 1, run.signal);
   return run.fetch(url, {
     headers: { Authorization: `SSWS ${run.token}`, Accept: "application/json" },
     redirect: "manual",
@@ -193,6 +194,8 @@ export function createOktaSyncable(options: OktaSyncableOptions): Syncable {
     signal: AbortSignal,
   ): Promise<SyncResult> => {
     const t0 = performance.now();
+    // Opened before the first wait: rows erased from here on do not come back.
+    const store = options.openStore(signal);
     await options.ensureOktaMcpRunning();
     const url = (await ctx.getSecret("org_url"))?.trim() ?? "";
     const token = (await ctx.getSecret("token"))?.trim() ?? "";
@@ -202,7 +205,6 @@ export function createOktaSyncable(options: OktaSyncableOptions): Syncable {
       throw new Error("okta: okta.org_url is not the bare https address of an Okta organisation");
     }
     const now = options.now ?? Date.now;
-    const store = options.openStore(signal);
     const stored = decodeCursor(cursor);
     const from = stored?.origin === origin ? stored : null;
     if (stored !== null && from === null) store.clear();
@@ -225,7 +227,12 @@ export function createOktaSyncable(options: OktaSyncableOptions): Syncable {
     defaultIntervalMs: 10 * 60 * 1000,
     initialSyncDepthDays: 7,
     sync(ctx, cursor) {
-      const current = run(ctx, cursor, stopRun.signal);
+      const t0 = performance.now();
+      const current = run(ctx, cursor, stopRun.signal).catch((e: unknown) => {
+        // The owner erased the events in mid-run: the next run begins as the first one did.
+        if (e instanceof ErasedDuringRunError) return syncNoopResult(null, t0);
+        throw e;
+      });
       running = current.catch(() => {});
       return current;
     },

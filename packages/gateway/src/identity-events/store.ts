@@ -1,8 +1,9 @@
 /**
- * The one writer and the one reader of `identity_event` (I72, static D58). Nothing is written once the run's signal is aborted: a
- * removal that deletes the rows must not see them come back.
+ * The one writer and the one reader of `identity_event` (I72, static D58). Nothing is written once the run's signal is aborted or
+ * the rows were erased since the store was opened: they must not come back.
  */
 import type { Database } from "bun:sqlite";
+import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
 import { dbRun, dbStmtRun } from "../db/write.ts";
 import { findHoneytokensIn, redactHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
@@ -18,7 +19,9 @@ export interface IdentityEventStore {
 
 /** Erases everything the sync stored when the service being removed is Okta. */
 export function eraseIdentityEventsForService(db: Database, service: string): void {
-  if (service === IDENTITY_EVENT_SERVICE_ID) dbRun(db, "DELETE FROM identity_event");
+  if (service !== IDENTITY_EVENT_SERVICE_ID) return;
+  noteErasure(IDENTITY_EVENT_SERVICE_ID);
+  dbRun(db, "DELETE FROM identity_event");
 }
 
 /** I69: a planted decoy typed as a user name, or used from elsewhere, is reported and not kept. */
@@ -32,8 +35,10 @@ function withoutDecoys(event: IdentityEvent): IdentityEvent {
 const flag = (value: boolean | null): number | null => (value === null ? null : Number(value));
 
 export function identityEventStore(db: Database, signal: AbortSignal): IdentityEventStore {
+  const assertNotErased = watchErasure(IDENTITY_EVENT_SERVICE_ID);
   const write = <T>(work: () => T): T => {
     signal.throwIfAborted();
+    assertNotErased();
     return db.transaction(work)();
   };
   return {

@@ -19,7 +19,7 @@ import { assertNeverBrief } from "./brief-kinds.ts";
 import { depsUpdateDisclosures } from "./deps-disclosures.ts";
 import { excellenceDisclosures } from "./excellence-disclosures.ts";
 import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sections.ts";
-import { postureDisclosures } from "./posture-disclosures.ts";
+import { postureDisclosures, postureSummaryViolations } from "./posture-disclosures.ts";
 import { depsUpdateHeadLines } from "./render.ts";
 import { securityDisclosures } from "./security-disclosures.ts";
 import { securityIncidentDisclosures } from "./security-incident-disclosures.ts";
@@ -221,6 +221,9 @@ export function contractViolations(brief: SynthInput, markdown: string): string[
     for (const anchor of missingAnchors(body, anchors)) {
       out.push(`section "${scope.heading}" dropped required phrase "${anchor}"`);
     }
+  }
+  if (brief.kind === "posture") {
+    out.push(...postureSummaryViolations(brief, sectionBody(markdown, "## Summary") ?? ""));
   }
   return out;
 }

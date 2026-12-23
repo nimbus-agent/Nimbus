@@ -62,19 +62,26 @@ function laneSummary(
     low: 0,
     info: 0,
   };
-  const counts = new Map<string, number>();
+  // By name and place: two repositories can each have a `main.tf`, two accounts a bucket of one name.
+  const counts = new Map<string, { resource: string; place: string; count: number }>();
   let total = 0;
   for (const { finding: f } of ranked) {
     if (f.lane !== lane) continue;
     total += 1;
     bySeverity[f.severity] += 1;
-    counts.set(f.resource, (counts.get(f.resource) ?? 0) + 1);
+    const key = JSON.stringify([f.resource, f.place]);
+    const { count } = counts.get(key) ?? { count: 0 };
+    counts.set(key, { resource: f.resource, place: f.place, count: count + 1 });
   }
   // `ranked` is in score order and the sort is stable, so equal counts keep the riskier resource first.
-  const topResources = [...counts]
-    .sort((a, b) => b[1] - a[1])
+  const topResources = [...counts.values()]
+    .sort((a, b) => b.count - a.count)
     .slice(0, TOP_RESOURCES)
-    .map(([resource, count]) => ({ resource: hardenedPlain(resource, NAME_MAX), count }));
+    .map(({ resource, place, count }) => ({
+      resource: hardenedPlain(resource, NAME_MAX),
+      place: hardenedPlain(place, NAME_MAX),
+      count,
+    }));
   return { covered, total, bySeverity, topResources };
 }
 
@@ -162,6 +169,11 @@ function gapsOf(
   return gaps;
 }
 
+function unplacedLack(cloud: PostureScope["cloud"]): PostureBrief["coverage"]["wizUnplacedLack"] {
+  if (typeof cloud !== "object" || cloud.projects.length === 0) return "account";
+  return cloud.accounts.length === 0 ? "project" : "account or project";
+}
+
 export function buildPostureBrief(
   db: Database,
   input: PostureInput,
@@ -190,7 +202,6 @@ export function buildPostureBrief(
   const wizState = sources.find((s) => s.source === "wiz")?.state;
   const wizRead =
     wizState !== undefined && wizState !== "not_connected" && wizState !== "never_synced";
-  const byProjectOnly = typeof scope.cloud === "object" && scope.cloud.accounts.length === 0;
   return {
     kind: "posture",
     agentVersion: 1,
@@ -217,9 +228,10 @@ export function buildPostureBrief(
       sources,
       wizOpenWalk: wizRead ? wizOpenWalk(db) : null,
       wizUnplaced: wiz.unplaced,
-      wizUnplacedLack: byProjectOnly ? "project" : "account",
+      wizUnplacedLack: unplacedLack(scope.cloud),
       uncheckedWorkloads: workloads.unchecked,
-      reposWithoutFindings: trivy.reposWithoutFindings.map((r) => hardenedPlain(r, ID_MAX)),
+      trivyUnplaced: trivy.unplaced,
+      reposNotRead: trivy.reposNotRead.map((r) => hardenedPlain(r, ID_MAX)),
     },
   };
 }

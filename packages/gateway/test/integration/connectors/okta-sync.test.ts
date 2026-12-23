@@ -260,4 +260,16 @@ describe("where the events are (I72)", () => {
     expect(stored()).toEqual([]);
     expect((await syncable(paged(1)).sync(ctx, null)).hasMore).toBe(false);
   });
+
+  test("erasing the events in mid-run ends the run, and the next one begins from the first day", async () => {
+    const s = syncable((url) => {
+      if (url.searchParams.get("after") === "1") eraseIdentityEventsForService(db, "okta");
+      return paged(2)(url, {});
+    });
+    const out = await s.sync(ctx, null);
+    expect(out).toMatchObject({ cursor: null, hasMore: false });
+    expect(stored()).toEqual([]);
+    await syncable(paged(1)).sync(ctx, out.cursor);
+    expect(stored()).toEqual([{ uuid: "u0" }]);
+  });
 });
