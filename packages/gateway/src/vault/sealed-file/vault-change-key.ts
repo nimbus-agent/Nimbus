@@ -6,6 +6,7 @@ import { bytesEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import { type MachineKey, readMachineKey } from "./machine-key.ts";
 import { assertNewPassphrase, MAX_PASSPHRASE_BYTES, splitOldAndNew } from "./passphrase-source.ts";
 import { assertVaultFolder, SealedFileVault, sealedVaultDir } from "./sealed-file-vault.ts";
+import type { VaultKey } from "./sealed-format.ts";
 import { acquireStoreLock, type StoreLock } from "./store-lock.ts";
 import {
   assertPathCanBeConfigured,
@@ -89,44 +90,46 @@ function changeConfiguredKeyFile(
   }
 }
 
+/**
+ * False when the store already opened with the new key and only had to be made durable: an earlier
+ * run may have stopped between the two. Then the old key is not looked at, so do not call it right.
+ */
+function changeOrFinish(vaultDir: string, old: VaultKey, next: VaultKey): boolean {
+  const lock = lockStore(vaultDir);
+  try {
+    if (SealedFileVault.changeKey(vaultDir, old, next, lock)) return true;
+    if (!SealedFileVault.opens(vaultDir, next)) throw new PlatformInitError(WRONG_OLD);
+    syncFolder(vaultDir);
+    return false;
+  } finally {
+    lock.release();
+  }
+}
+
 /** systemd supplies the key, so there is no config to follow: the owner replaces the credential. */
 function changeSystemdKey(
   vaultDir: string,
   oldPath: string,
   newPath: string,
   paths: PlatformPaths,
-): void {
+): boolean {
   const next = machineKey(newPath, paths);
   const old = machineKey(oldPath, paths);
   try {
     if (bytesEqualConstantTime(old, next)) throw new PlatformInitError(SAME);
-    const lock = lockStore(vaultDir);
-    try {
-      if (!SealedFileVault.changeKey(vaultDir, old, next, lock)) {
-        throw new PlatformInitError(WRONG_OLD);
-      }
-    } finally {
-      lock.release();
-    }
+    return changeOrFinish(vaultDir, old, next);
   } finally {
     old.fill(0);
     next.fill(0);
   }
 }
 
-async function changePassphrase(vaultDir: string, deps: VaultSetupDeps): Promise<void> {
+async function changePassphrase(vaultDir: string, deps: VaultSetupDeps): Promise<boolean> {
   const { old, next } = splitOldAndNew(await deps.secret(2 * MAX_PASSPHRASE_BYTES + 1));
   try {
     assertNewPassphrase(next);
     if (bytesEqualConstantTime(old, next)) throw new PlatformInitError(SAME);
-    const lock = lockStore(vaultDir);
-    try {
-      if (!SealedFileVault.changeKey(vaultDir, { passphrase: old }, { passphrase: next }, lock)) {
-        throw new PlatformInitError(WRONG_OLD);
-      }
-    } finally {
-      lock.release();
-    }
+    return changeOrFinish(vaultDir, { passphrase: old }, { passphrase: next });
   } finally {
     old.fill(0);
     next.fill(0);
@@ -134,6 +137,7 @@ async function changePassphrase(vaultDir: string, deps: VaultSetupDeps): Promise
 }
 
 const OLD_COPIES = "The old one still opens copies made before now.";
+const ALREADY = "The vault already opened with the new one, so only that is confirmed.";
 
 /** `nimbus vault change-key`. It never changes which KIND of key opens the store. */
 export async function changeVaultKey(args: ChangeKeyArgs, deps: VaultSetupDeps): Promise<void> {
@@ -149,8 +153,8 @@ export async function changeVaultKey(args: ChangeKeyArgs, deps: VaultSetupDeps):
     if (keyFile !== undefined || newKeyFile !== undefined) {
       throw new PlatformInitError("This vault opens with a passphrase, so it takes no key file.");
     }
-    await changePassphrase(vaultDir, deps);
-    deps.out(`The passphrase is changed. ${OLD_COPIES}`);
+    const changed = await changePassphrase(vaultDir, deps);
+    deps.out(changed ? `The passphrase is changed. ${OLD_COPIES}` : ALREADY);
     return;
   }
   if (newKeyFile === undefined) throw new PlatformInitError("--new-key-file is needed.");
@@ -169,9 +173,9 @@ export async function changeVaultKey(args: ChangeKeyArgs, deps: VaultSetupDeps):
       "systemd holds this vault's key: give the old one with --key-file.",
     );
   }
-  changeSystemdKey(vaultDir, keyFile, newKeyFile, deps.paths);
+  const changed = changeSystemdKey(vaultDir, keyFile, newKeyFile, deps.paths);
   deps.out(
-    `The vault's key is changed. Give systemd the new one as the credential \`nimbus-vault-key\` before you start Nimbus. ${OLD_COPIES}`,
+    `${changed ? "The vault's key is changed." : ALREADY} Give systemd the new one as the credential \`nimbus-vault-key\` before you start Nimbus. ${OLD_COPIES}`,
   );
 }
 

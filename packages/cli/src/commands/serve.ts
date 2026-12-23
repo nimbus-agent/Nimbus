@@ -3,6 +3,7 @@ import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
 import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import { awaitSpawnedGateway } from "./start.ts";
 
 export function takeFlag(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -26,7 +27,10 @@ export function parseServeArgs(args: string[], envHttpPort?: string): ServeArgs 
   return { kind: "serve", port };
 }
 
-export async function runServe(args: string[]): Promise<void> {
+export async function runServe(
+  args: string[],
+  awaitReady: typeof awaitSpawnedGateway = awaitSpawnedGateway,
+): Promise<void> {
   const parsed = parseServeArgs(args, process.env["NIMBUS_HTTP_PORT"]);
   if (parsed.kind === "help") {
     console.log(`nimbus serve — start Gateway with local read-only HTTP API
@@ -61,18 +65,26 @@ The HTTP server binds 127.0.0.1 only. Set a different port with --port or NIMBUS
   const s = statusSpinner();
   s.start("Starting Gateway with HTTP sidecar");
   try {
-    const { pid, logPath } = await spawnGateway(paths, {
+    const spawned = await spawnGateway(paths, {
       extraEnv: { NIMBUS_HTTP_PORT: String(port) },
       passphrase,
     });
-    s.stop(`Gateway started (pid ${String(pid)})`);
+    const outcome = await awaitReady(paths, spawned, s);
+    if (outcome === "another") {
+      console.error(
+        "That gateway may not serve the HTTP API. Run `nimbus stop`, then `nimbus serve` again.",
+      );
+      process.exitCode = 1;
+    }
+    if (outcome !== "ready") return;
+    s.stop(`Gateway started (pid ${String(spawned.pid)})`);
     console.log(`HTTP:   http://127.0.0.1:${String(port)}/v1/health`);
     console.log(
       "        /v1/items, /v1/people and /v1/audit need a client token with the `data` scope",
     );
     console.log("        (nimbus clip pair --label <name> --scopes data)");
     console.log(`Socket: ${paths.socketPath}`);
-    console.log(`Log:    ${logPath}`);
+    console.log(`Log:    ${spawned.logPath}`);
   } catch (e) {
     s.stop("Could not start Gateway");
     const msg = e instanceof Error ? e.message : String(e);

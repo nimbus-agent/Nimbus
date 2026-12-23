@@ -72,6 +72,22 @@ expect_code() {
 shows() { grep -qF -- "$1" "$OUT/last" || fail "the output does not show: $1"; }
 hides() { if grep -qE -- "$1" "$OUT/last"; then fail "the output shows: $1"; fi; }
 
+# Fails when grep finds the text, and also when it could not read everything: a match must win over an
+# unreadable file (-q), and a search that did not finish proves nothing. A process or a temporary file
+# that ends during the search is why it tries again.
+absent() {
+  local what="$1" code try
+  shift
+  for try in 1 2 3 4 5; do
+    code=0
+    grep -q "$@" 2> /dev/null || code=$?
+    [ "$code" != 0 ] || fail "$what the passphrase"
+    [ "$code" != 1 ] || return 0
+    sleep "$try"
+  done
+  fail "could not search everything for the passphrase"
+}
+
 apt-get update -qq
 apt-get install -y -qq git ca-certificates bubblewrap > /dev/null
 mkdir -p "$OUT" "$APP"
@@ -136,12 +152,20 @@ on_tty "nimbus start --no-wizard" "Vault passphrase" "$OLD" || fail "the passphr
 printf 'nimbus-gateway' > "$OUT/gateway"
 printf '%s' "$OLD" > "$OUT/old"
 grep -qazF -f "$OUT/gateway" /proc/[0-9]*/cmdline 2> /dev/null || fail "no gateway process to look at"
-if grep -lazF -f "$OUT/old" /proc/[0-9]*/cmdline /proc/[0-9]*/environ 2> /dev/null; then
-  fail "a process shows the passphrase"
-fi
-if grep -rlF -- "$OLD" /home/locked/.config /home/locked/.local 2> /dev/null; then
-  fail "a file holds the passphrase"
-fi
+absent "a process's arguments show" -azF -f "$OUT/old" /proc/[0-9]*/cmdline
+# Only a process's own user may read its environment in a container, root may not.
+# shellcheck disable=SC2016
+expect_code 0 'seen=no
+  for p in /proc/[0-9]*; do
+    [ -O "$p" ] || continue
+    code=0
+    grep -qazF -f /tmp/headless-smoke/old "$p/environ" 2> /dev/null || code=$?
+    if [ "$code" = 0 ]; then echo "$p has it in its environment"; exit 3; fi
+    grep -qazF -f /tmp/headless-smoke/gateway "$p/cmdline" 2> /dev/null || continue
+    if [ "$code" = 1 ]; then seen=yes; else echo "$p cannot be read"; exit 4; fi
+  done
+  [ "$seen" = yes ]'
+absent "a file holds" -rF -f "$OUT/old" /home/locked/.config /home/locked/.local
 expect_code 0 'nimbus vault list | sort > ~/before && test -s ~/before'
 if on_tty "nimbus vault change-key" "Current vault passphrase" "$OLD" \
   "New vault passphrase" "$NEW" "The same passphrase again" "$NEW"; then

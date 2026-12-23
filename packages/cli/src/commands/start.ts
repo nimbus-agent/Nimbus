@@ -299,6 +299,64 @@ function reportAnotherGateway(ownPid: number, otherPid: number): void {
   );
 }
 
+/**
+ * Waits until the gateway just spawned answers. A gateway that could not open its vault exits before
+ * that, so nothing may call it started sooner. Reports why, and sets the exit code, when it failed.
+ */
+export async function awaitSpawnedGateway(
+  paths: ReturnType<typeof getCliPlatformPaths>,
+  spawned: Awaited<ReturnType<typeof spawnGateway>>,
+  s: ReturnType<typeof statusSpinner>,
+  printFatal = true,
+): Promise<"ready" | "another" | "failed"> {
+  const { pid, logPath, logStartOffset } = spawned;
+  s.message("Waiting for Gateway IPC");
+  const readyTimeoutMs = resolveReadyWaitTimeoutMs();
+  const tailer = new GatewayLogTailer(logStartOffset);
+  let lastPreview = "";
+  const readyDeps = {
+    isAlive: isProcessAlive,
+    probe: probeSocketReachable,
+    statePid: async () => (await readGatewayState(paths))?.pid,
+  };
+  const ready = await waitForGatewayReady(
+    paths.socketPath,
+    pid,
+    readyTimeoutMs,
+    (elapsedMs) => {
+      const next = tailer.pollLatest(logPath);
+      if (next !== null && next.length > 0) {
+        lastPreview = next;
+      }
+      const elapsedSec = Math.round(elapsedMs / 1000);
+      const suffix = lastPreview === "" ? "" : ` — ${truncatePreview(lastPreview)}`;
+      s.message(`Waiting for Gateway IPC (${String(elapsedSec)}s)${suffix}`);
+    },
+    { ...readyDeps, sleep, now: Date.now },
+  );
+  if (!ready) {
+    const outcome = await classifyNotReady(paths.socketPath, pid, readyDeps);
+    if (outcome.kind === "another") {
+      s.stop("Gateway already running");
+      reportAnotherGateway(pid, outcome.pid);
+      return "another";
+    }
+    s.stop("Gateway did not become ready");
+    await reportGatewayNotReady(
+      paths,
+      pid,
+      logPath,
+      logStartOffset,
+      readyTimeoutMs,
+      outcome.ownsState,
+      printFatal,
+    );
+    process.exitCode = 1;
+    return "failed";
+  }
+  return "ready";
+}
+
 export type RunStartOptions = {
   /** Print the error that stopped the gateway. False for a caller that prints it itself. */
   readonly printFatal?: boolean;
@@ -325,14 +383,9 @@ export async function runStart(args: string[], opts: RunStartOptions = {}): Prom
   const s = statusSpinner();
   s.start("Starting Gateway");
 
-  let pid: number | undefined;
-  let logPath: string | undefined;
-  let logStartOffset = 0;
+  let spawned: Awaited<ReturnType<typeof spawnGateway>>;
   try {
-    const spawned = await spawnGateway(paths, { passphrase });
-    pid = spawned.pid;
-    logPath = spawned.logPath;
-    logStartOffset = spawned.logStartOffset;
+    spawned = await spawnGateway(paths, { passphrase });
   } catch (e) {
     s.stop("Could not start Gateway");
     const msg = e instanceof Error ? e.message : String(e);
@@ -341,55 +394,11 @@ export async function runStart(args: string[], opts: RunStartOptions = {}): Prom
     return;
   }
 
-  s.message("Waiting for Gateway IPC");
-  const readyTimeoutMs = resolveReadyWaitTimeoutMs();
-  const tailer = new GatewayLogTailer(logStartOffset);
-  let lastPreview = "";
-  const tailedLogPath = logPath;
-  const readyDeps = {
-    isAlive: isProcessAlive,
-    probe: probeSocketReachable,
-    statePid: async () => (await readGatewayState(paths))?.pid,
-  };
-  const ready = await waitForGatewayReady(
-    paths.socketPath,
-    pid,
-    readyTimeoutMs,
-    (elapsedMs) => {
-      const next = tailer.pollLatest(tailedLogPath);
-      if (next !== null && next.length > 0) {
-        lastPreview = next;
-      }
-      const elapsedSec = Math.round(elapsedMs / 1000);
-      const suffix = lastPreview === "" ? "" : ` — ${truncatePreview(lastPreview)}`;
-      s.message(`Waiting for Gateway IPC (${String(elapsedSec)}s)${suffix}`);
-    },
-    { ...readyDeps, sleep, now: Date.now },
-  );
-  if (!ready) {
-    const outcome = await classifyNotReady(paths.socketPath, pid, readyDeps);
-    if (outcome.kind === "another") {
-      s.stop("Gateway already running");
-      reportAnotherGateway(pid, outcome.pid);
-      return;
-    }
-    s.stop("Gateway did not become ready");
-    await reportGatewayNotReady(
-      paths,
-      pid,
-      logPath,
-      logStartOffset,
-      readyTimeoutMs,
-      outcome.ownsState,
-      opts.printFatal ?? true,
-    );
-    process.exitCode = 1;
-    return;
-  }
+  if ((await awaitSpawnedGateway(paths, spawned, s, opts.printFatal ?? true)) !== "ready") return;
 
-  s.stop(`Gateway started (pid ${String(pid)})`);
+  s.stop(`Gateway started (pid ${String(spawned.pid)})`);
   console.log(`Socket: ${paths.socketPath}`);
-  console.log(`Log:    ${logPath}`);
+  console.log(`Log:    ${spawned.logPath}`);
   if (!wantsNoWizard(args)) {
     await maybePrintFirstRunHints(paths);
   }

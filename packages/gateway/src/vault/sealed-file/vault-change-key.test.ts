@@ -103,14 +103,16 @@ describe("change-key on a passphrase store", () => {
   );
 
   test(
-    "a wrong old one changes nothing, even when the new one is the current passphrase",
+    "a wrong old one changes nothing, and is not called right when the new one is already current",
     async () => {
       await makeStore(pass("correct horse battery"));
       configure('key_source = "passphrase"');
       const before = storeText();
       await expect(
-        changeVaultKey({}, deps("not the passphrase\0correct horse battery")),
+        changeVaultKey({}, deps("not the passphrase\0another long phrase")),
       ).rejects.toThrow(/Nothing was changed/);
+      await changeVaultKey({}, deps("not the passphrase\0correct horse battery"));
+      expect(lines).toEqual([expect.stringContaining("already opened with the new one")]);
       expect(storeText()).toBe(before);
       expect(fs.existsSync(join(vaultDir, `${SEALED_FILE}.tmp`))).toBe(false);
     },
@@ -242,10 +244,26 @@ describe.skipIf(process.platform === "win32")("change-key on a store with a key 
   test("for systemd both files are given, a wrong old one fails, and the config stays", async () => {
     configure('key_source = "systemd-credential"');
     const both = { keyFile: oldFile, newKeyFile: newFile };
-    await expect(changeVaultKey({ keyFile: newFile, newKeyFile: oldFile }, deps())).rejects.toThrow(
+    const third = join(root, "third.key");
+    fs.writeFileSync(third, randomBytes(32).toString("base64"), { mode: 0o600 });
+    await expect(changeVaultKey({ ...both, keyFile: third }, deps())).rejects.toThrow(
       /Nothing was changed/,
     );
+    // Stopped after the store changed and before it was durable: the same command finishes it.
+    const sync = fs.fsyncSync;
+    const spy = spyOn(fs, "fsyncSync").mockImplementation((fd) => {
+      if (fs.fstatSync(fd).isDirectory()) throw new Error("EIO");
+      sync(fd);
+    });
+    try {
+      for (let i = 0; i < 2; i += 1) {
+        await expect(changeVaultKey(both, deps())).rejects.toThrow("EIO");
+      }
+    } finally {
+      spy.mockRestore();
+    }
     await changeVaultKey(both, deps());
+    expect(lines.join()).toMatch(/already opened with the new one/);
     expect(SealedFileVault.opens(vaultDir, keyOf(newFile))).toBe(true);
     expect(named()).toMatchObject({ source: { kind: "systemd-credential" } });
     expect(lines.join()).toMatch(/before you start Nimbus/);

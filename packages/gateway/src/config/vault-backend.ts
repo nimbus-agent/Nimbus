@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 import { PlatformInitError } from "../platform/errors.ts";
+import { syncFolder } from "../platform/open-file.ts";
 import {
   hasUnterminatedString,
   isTableHeader,
@@ -151,6 +152,7 @@ export function writeSealedVaultTable(configDir: string, source: SealedKeySource
     join(configDir, file),
     `${before}${[SECTION, 'backend = "sealed-file"', key].join(eol)}${eol}`,
   );
+  syncFolder(configDir);
 }
 
 /**
@@ -179,5 +181,8 @@ export function prepareVaultKeyFileChange(
   if (entries?.get("key_file") !== next) {
     bad(file, "key_file could not be changed; name the new file there by hand");
   }
-  return () => writeUtf8FileAtomicReplace(join(configDir, file), text);
+  return () => {
+    writeUtf8FileAtomicReplace(join(configDir, file), text);
+    syncFolder(configDir);
+  };
 }
