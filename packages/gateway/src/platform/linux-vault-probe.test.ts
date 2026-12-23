@@ -5,6 +5,7 @@ import { PlatformInitError } from "./errors.ts";
 import {
   assertLinuxSecretToolAvailable,
   describeLinuxVaultState,
+  HEADLESS_KEYRING_COMMAND,
   isFatalLinuxVaultState,
   LINUX_VAULT_PROBE_ATTRS,
   type LinuxProbeCommandResult,
@@ -262,7 +263,7 @@ describe("describeLinuxVaultState", () => {
     expect(msg).toContain("secret-tool not found");
     expect(msg).toContain("libsecret-tools");
     // The install hint must NOT be reused for the runtime failures.
-    expect(msg).not.toContain("dbus-run-session");
+    expect(msg).not.toContain(HEADLESS_KEYRING_COMMAND);
   });
 
   const runtimeFailures: LinuxVaultState[] = [
@@ -273,10 +274,18 @@ describe("describeLinuxVaultState", () => {
   it.each(runtimeFailures)("names the real cause and an actionable remedy for %s", (state) => {
     const msg = describeLinuxVaultState(state, "");
     expect(msg).toContain("D-Bus");
-    expect(msg).toContain("dbus-run-session");
-    expect(msg).toContain("gnome-keyring-daemon --unlock");
+    expect(msg).toContain(HEADLESS_KEYRING_COMMAND);
     // "just install libsecret" was the misleading old message.
     expect(msg).not.toContain("secret-tool not found");
+  });
+
+  it("gives unverified no command: only the means to check are missing", () => {
+    expect(describeLinuxVaultState("unverified", "")).not.toContain(HEADLESS_KEYRING_COMMAND);
+  });
+
+  it("says the command cannot unlock a keyring that has a password", () => {
+    expect(describeLinuxVaultState("locked", "")).toContain("If your keyring has a password");
+    expect(describeLinuxVaultState("no-collection", "")).not.toContain("has a password");
   });
 
   it("includes the underlying diagnostic when one is available", () => {

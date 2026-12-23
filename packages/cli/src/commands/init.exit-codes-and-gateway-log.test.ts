@@ -80,6 +80,30 @@ test("gatewayLogLines says so rather than implying an empty log is a clean one",
   expect(gatewayLogLines(null).join("\n")).toContain("no Gateway log");
 });
 
+test("gatewayLogLines prints a fatal message whole, in place of the tail of stack frames", () => {
+  const command = `  ${"x".repeat(300)}`;
+  const lines = gatewayLogLines({
+    path: "/logs/g.log",
+    lines: ["at main"],
+    fatal: ["No bus.", command],
+  });
+  expect(lines).toEqual(["No bus.", command, "", "Gateway log: /logs/g.log"]);
+  expect(gatewayLogLines({ path: "/logs/g.log", lines: [], fatal: ["No bus."] })[0]).toBe(
+    "No bus.",
+  );
+});
+
+test("readGatewayLogTail carries the fatal message of the newest launch", () => {
+  const logDir = join(fixture.dir, "logs-fatal");
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(
+    join(logDir, "gateway-2026-12-23.log"),
+    "--- x nimbus: spawning gateway (g) ---\n[2026-12-23T06:21:36.049Z] [gateway] fatal: PlatformInitError: No bus.\nRun this.\n    at main (g:1:1)\n",
+    "utf8",
+  );
+  expect(readGatewayLogTail(logDir)?.fatal).toEqual(["No bus.", "Run this."]);
+});
+
 // ---------------------------------------------------- readGatewayLogTail
 
 test("readGatewayLogTail returns null when there is no log directory at all", () => {
