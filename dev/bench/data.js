@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798033091313,
+  "lastUpdate": 1798033603681,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "142459d8641a61308458cd4ca9f237ed8a6cbdf5",
-          "message": "chore: release main (#1924)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.34.0</summary>\n\n##\n[10.34.0](https://github.com/nimbus-agent/Nimbus/compare/v10.33.0...v10.34.0)\n(2026-11-06)\n\n\n### Features\n\n* **gateway:** offer the GitHub and GitLab branch and PR/MR writes,\nrefused on both doors for mentions, quick actions and remote content\n([#1923](https://github.com/nimbus-agent/Nimbus/issues/1923))\n([a73ae94](https://github.com/nimbus-agent/Nimbus/commit/a73ae947f760b031d6f14d307259b6d8661b9848))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T14:59:14Z",
-          "tree_id": "2c2d1b52eb8ab9836431334c7dcea075fc418b14",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/142459d8641a61308458cd4ca9f237ed8a6cbdf5"
-        },
-        "date": 1793978109196,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 225.9792531499952,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 222.65681525000036,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 218.23383454999384,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ca951a2f87896eff3eeb169bfd1dc51554d85ba9",
+          "message": "ci: free the macOS runners, and judge the nightly macOS bench (#2549)\n\nPRs were waiting for macOS runners. GitHub runs at most five macOS jobs\nat once for the whole organization, on the Team plan too, and on\n2026-12-23 44% of the macOS minutes went to two jobs that no merge\nrequires.\n\n**What changes**\n\n- **PRs are not benchmarked on macOS.** That job took about 35 minutes\non most gateway PRs. Ubuntu and Windows still run.\n- **The nightly macOS benchmark is now judged.** Nothing read its result\nbefore, so dropping the PR run alone would have hidden macOS slowdowns.\n`scripts/perf/nightly-gate.ts` applies the PR's own rule and opens one\n`perf-drift` issue per slower surface. It fails the run when it cannot\nread or report a result.\n- **Release PRs that only change version strings skip the three desktop\nupgrade smokes**, as they already skip the tests. The new\n`_release-only.yml` asks the same question as `ci.yml`, judged by the\nbase commit's script; a test holds the two equal. Manual runs, ordinary\nPRs and errors still run the smokes.\n- **Fixed on the way:** nightly runs of the same commit shared a\ndownload folder, so `gh` refused the second one and the baseline lost\nthat night.\n\n**Limits:** a macOS-only slowdown is reported after it merged, and the\nnightly check covers the surfaces the PR check covered, not the trend\nsurfaces. No required check changes.\n\n**Tested:** unit tests for the gate, the triggers and the skip\nconditions; `actionlint` on the five workflows; and the gate run by hand\non real nightly results with issue creation switched off. The nightly\njob itself first runs after this merges.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T15:37:26+02:00",
+          "tree_id": "9c457f93ce61038e59380185f5e8c79e9de25094",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ca951a2f87896eff3eeb169bfd1dc51554d85ba9"
+        },
+        "date": 1798033597597,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 199.38097210000416,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 198.278501949997,
             "unit": "ms"
           }
         ]
