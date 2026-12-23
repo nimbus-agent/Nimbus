@@ -282,6 +282,32 @@ describe("the readers", () => {
     expect(lines(FEEDBACK, input, none).at(-1)).toBe("Feedback so far: (none)");
   });
 
+  test("CloudHealth: what a sparse reply leaves out is said, never guessed", () => {
+    const input = { anomalyId: ANOMALY, feedback: "YES" };
+    expect(lines(FEEDBACK, input, { id: ANOMALY, accountId: "123" })).toEqual([
+      "Account: 123",
+      "Feedback so far: (unknown)",
+    ]);
+    const sparse = {
+      id: ANOMALY,
+      dimensions: [{ name: "Region" }, { value: "x" }],
+      feedback: [{}, { feedback: "NO" }],
+    };
+    expect(lines(FEEDBACK, input, sparse)).toEqual([
+      "Found in: Region: ?, ?: x",
+      "Feedback so far: (unknown), NO",
+    ]);
+    const budget = { budgetId: CLOUDHEALTH_BUDGET, entries: [{ month: "2027-01", amount: 1 }] };
+    const amounts = (entries: unknown) =>
+      lines("cloudhealth_budget_update", budget, { id: CLOUDHEALTH_BUDGET, entries }).slice(-2);
+    const unread = "Amounts to set: 2027-01: (unknown: not all stored amounts were read) -> 1";
+    expect(amounts(undefined)).toEqual([
+      unread,
+      "Other amounts, unchanged: 0 (and an unknown number not in the reply)",
+    ]);
+    expect(amounts([{ amount: 5 }])[0]).toBe(unread);
+  });
+
   test("the recommendation, with its status and snooze date, old and new", async () => {
     const at = async (over: Record<string, unknown>, input: Record<string, unknown>) =>
       lines(
