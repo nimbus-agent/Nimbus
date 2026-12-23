@@ -97,7 +97,8 @@ describe("the steer table", () => {
     expect(Number.isInteger(STEER_TABLE_VERSION) && STEER_TABLE_VERSION > 0).toBe(true);
     // Version 2: the customer-data guard's owner commands (I67); version 3: `guard show` and `guard
     // uninstall` (the commit hook), so installed v1 and v2 kits read as drifted (ruling R12).
-    expect(STEER_TABLE_VERSION).toBe(3);
+    // Version 4: `nimbus honeytoken`.
+    expect(STEER_TABLE_VERSION).toBe(4);
     const keys = [
       ...STEER_ROWS.map((r) => r.argv.join(" ")),
       ...OWNER_COMMANDS.map((c) => c.join(" ")),
@@ -142,6 +143,7 @@ describe("decideCommand", () => {
       "nimbus guard allow x",
       "nimbus guard show zendesk:1",
       "nimbus guard uninstall --repo .",
+      "nimbus honeytoken remove 0a1b2c3d",
       'nimbus search "refund"',
       "nimbus ask what changed",
       "nimbus query --service zendesk --type ticket --json",

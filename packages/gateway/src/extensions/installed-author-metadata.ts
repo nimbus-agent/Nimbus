@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type AuthorMetadataView, authorMetadataView } from "@nimbus-dev/registry-format";
-import pino from "pino";
 import type { ExtensionRow } from "../automation/extension-store.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import { resolveExtensionManifestPath } from "./manifest.ts";
 
-const log = pino({
+const log = scrubbedPino({
   name: "installed-author-metadata",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

@@ -408,7 +408,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `scripts/structure-audit/lib.ts` | Shared B3 helpers — `REPO_ROOT`, `stripComments`, `countAnyInSource`, `iterateSourceFiles` |
 | `scripts/structure-audit/check-doc-references.ts` | Doc-ref drift audit (broken `[text](path)` and backtick path refs) over CLAUDE/GEMINI + all of `docs/` + the skills; `DOCS_EXCLUDED_PREFIXES` names the few docs that are out and why |
-| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D54 — derive the range from the file, it has read low three times) |
+| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D55 — derive the range from the file, it has read low three times) |
 | `scripts/structure-audit/check-openapi-drift.ts` | OpenAPI drift detector — `v1.yaml` vs `HTTP_ROUTES` |
 | `docs/structure-audit/baseline.md` | Phase 1 baseline reference; per-dimension state + Phase 2 thresholds |
 
@@ -426,6 +426,8 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 
 | File | Purpose |
 |---|---|
+| `packages/gateway/src/honeytoken/{decoy,match,report,service,store}.ts` | Honeytokens (I69): the fake values, the matcher every site calls, the sighting queue, plant/remove/ack, the V121 tables; `honeytoken-boot.ts` runs before the guard's boot, `http-check.ts` wraps the HTTP `fetch`, `plant-file.ts` holds the file rules |
+| `packages/gateway/src/ipc/honeytoken-rpc.ts`, `packages/cli/src/commands/honeytoken.ts` | `honeytoken.*` (proven `cli`/`ui` connections only) and `nimbus honeytoken` |
 | `packages/gateway/src/guard/{extract,guard-hash,guard-salt}.ts` | Candidate extraction, the salted BLAKE3 fingerprint, the Vault salt |
 | `packages/gateway/src/guard/{own-domains,customer-mark}.ts` | Who is the owner; which item is a customer's |
 | `packages/gateway/src/guard/fingerprints.ts` | `refreshItemFingerprints`, `writeItemFingerprints`, the delete helpers, `markGuardStale` |
@@ -527,7 +529,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I68 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I69 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |

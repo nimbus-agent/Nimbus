@@ -5,6 +5,7 @@ import { GatewayNotRunningError } from "../lib/with-gateway-ipc.ts";
 import {
   BLOCKED_LINE,
   CHECK_FAILED_LINE,
+  HONEYTOKEN_LINE,
   NEW_MATCH_NOTE,
   REBUILDING_LINE,
 } from "./guard-staged.ts";
@@ -78,6 +79,27 @@ describe("check-staged", () => {
       expect(first.repoGitDir).toBe(git(repo, "rev-parse", "--absolute-git-dir").trim());
       expect(first.checkId).toBeUndefined();
       expect(r.opts).toEqual([{}]);
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
+    "a planted decoy blocks, named by line, and the allowance is not spent",
+    async () => {
+      stage("notes.txt", "KEY=x\n");
+      const honeytokens: unknown = [{ file: "notes.txt", line: 1 }];
+      const reply = { checkId: "check-1", allowed: false, matches: [], total: 0 };
+      const gw = fakeGuardGateway({
+        allowed: true,
+        override: { "guard.checkStaged": () => ({ ...reply, blocked: "honeytoken", honeytokens }) },
+      });
+      const r = await checkStaged(gw);
+      expect([r.code, r.err]).toEqual([1, `notes.txt:1\n${HONEYTOKEN_LINE}\n`]);
+      expect(gw.methods()).toEqual(["guard.checkStaged"]);
+      const odd = fakeGuardGateway({
+        override: { "guard.checkStaged": () => ({ ...reply, blocked: "honeytoken" }) },
+      });
+      expect((await checkStaged(odd)).code).toBe(1);
     },
     GIT_TIMEOUT_MS,
   );

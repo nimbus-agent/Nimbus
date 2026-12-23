@@ -13,7 +13,7 @@ import { matchText } from "../guard/match.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
-import { blocksOf, type GuardStagedLine, lineAt } from "./guard-commit-lines.ts";
+import { blocksOf, type GuardStagedLine, honeytokenLines, lineAt } from "./guard-commit-lines.ts";
 import {
   evictOverLimit,
   GUARD_CHECK_TTL_MS,
@@ -101,6 +101,7 @@ export interface GuardStagedMatch {
  * `GUARD_STAGED_MAX_MATCHES` of the locations new to the check; `total` counts every new one (so the totals of
  * a check's replies add up exactly), `truncated` says some were left out.
  * `blocked: "rebuilding"`: the fingerprints are out of date (or not set up), so nothing was checked.
+ * `blocked: "honeytoken"` (I69): a planted decoy is in the lines `honeytokens` names; the check cannot pass.
  */
 export type GuardCheckStagedResult =
   | {
@@ -110,14 +111,13 @@ export type GuardCheckStagedResult =
       total: number;
       truncated: boolean;
     }
-  | {
-      checkId: string;
-      allowed: false;
-      matches: [];
-      total: 0;
-      truncated: false;
-      blocked: "rebuilding";
-    };
+  | (NothingChecked & { checkId: string } & (
+        | { blocked: "rebuilding" }
+        | { blocked: "honeytoken"; honeytokens: { file: string; line: number }[] }
+      ));
+
+const NOTHING_CHECKED = { allowed: false, matches: [], total: 0, truncated: false } as const;
+type NothingChecked = typeof NOTHING_CHECKED;
 
 /** The most records one allowance may cover: more than the owner can read is not an approval (ruling R6). */
 export const GUARD_ALLOW_MAX_RECORDS = 200;
@@ -299,17 +299,15 @@ function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedRe
   const given = checkIdOf("guard.checkStaged", p, false);
   const checkId = given ?? startCheck(deps, repo.key);
   const check = pendingFor(deps, checkId, repo.key);
+  const honeytokens = honeytokenLines(added, GUARD_STAGED_MAX_MATCHES);
+  if (honeytokens.length > 0) {
+    check.honeytoken = true;
+    return { ...NOTHING_CHECKED, checkId, blocked: "honeytoken", honeytokens };
+  }
   const ctx = deps.context();
   if (ctx === undefined || guardIsOutOfDate(deps.db, ctx.salt)) {
     deps.state.pending.delete(checkId);
-    return {
-      checkId,
-      allowed: false,
-      matches: [],
-      total: 0,
-      truncated: false,
-      blocked: "rebuilding",
-    };
+    return { ...NOTHING_CHECKED, checkId, blocked: "rebuilding" };
   }
   const matches: GuardStagedMatch[] = [];
   let total = 0;
@@ -347,12 +345,13 @@ function checkStaged(params: unknown, deps: GuardCommitDeps): GuardCheckStagedRe
 function consumeAllow(
   params: unknown,
   deps: GuardCommitDeps,
-): { allowed: boolean; blocked?: "rebuilding" } {
+): { allowed: boolean; blocked?: "rebuilding" | "honeytoken" } {
   const p = paramsOf("guard.consumeAllow", params, ["repoGitDir", "checkId"]);
   const repo = repoOf("guard.consumeAllow", p, deps.platform ?? process.platform);
   const checkId = checkIdOf("guard.consumeAllow", p, true) ?? "";
   const check = pendingFor(deps, checkId, repo.key);
   deps.state.pending.delete(checkId);
+  if (check.honeytoken === true) return { allowed: false, blocked: "honeytoken" };
   const ctx = deps.context();
   if (ctx === undefined || guardIsOutOfDate(deps.db, ctx.salt)) {
     return { allowed: false, blocked: "rebuilding" };

@@ -1,7 +1,6 @@
 /** `registry.install`: its parameters and wiring, the verified install, and what it answers or refuses with. */
 
 import { RegistryError } from "@nimbus-dev/registry-format";
-import pino from "pino";
 import { installedConnectorRequirementStatuses } from "../../extensions/connector-requirements.ts";
 import { accessEvidence, approvalFields } from "../../extensions/extension-evidence.ts";
 import {
@@ -16,13 +15,14 @@ import {
 } from "../../extensions/registry/install-from-registry.ts";
 import { TrustBlockError } from "../../extensions/trust/trust-blocks.ts";
 import { freshenTrustFeed, trustFeedNote } from "../../extensions/trust/trust-freshen.ts";
+import { scrubbedPino } from "../../platform/gateway-log-file.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import { emitGatewayEvent } from "../gateway-events.ts";
 import { RpcMethodError } from "../server/rpc-error.ts";
 import { FINGERPRINT_RE, invalidParams, requireFetch, stringParam } from "./params.ts";
 import type { Hit, RegistryFetchBag, RegistryOwnerGate, RegistryRpcOptions } from "./types.ts";
 
-const registryRpcLog = pino({
+const registryRpcLog = scrubbedPino({
   name: "registry-rpc",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

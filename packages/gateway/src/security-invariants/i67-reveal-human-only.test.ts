@@ -196,11 +196,15 @@ describe("I67 — guard.reveal is a human-only, typed, owner-only HITL action", 
     expect(stripComments(read("engine/executor.ts"))).toMatch(
       /const guard = guardConfirmPlan\(action\.type\);\s*if \(guard !== undefined\) return guard;/,
     );
-    // Only the dispatcher imports the approval (the executor reads the leaf).
+    // Only the dispatchers import the approval (the executor reads the leaf).
     const importers = sourceFiles(SRC)
       .filter((f) => /from "[./]*\/?(?:guard\/)?guard-actions\.ts"/.test(readFileSync(f, "utf8")))
-      .map((f) => relative(SRC, f).replaceAll("\\", "/"));
-    expect(importers).toEqual(["ipc/server/dispatchers/guard-rpcs.ts"]);
+      .map((f) => relative(SRC, f).replaceAll("\\", "/"))
+      .sort();
+    expect(importers).toEqual([
+      "ipc/server/dispatchers/guard-rpcs.ts",
+      "ipc/server/dispatchers/honeytoken-rpcs.ts", // I69: ending an alert
+    ]);
     // The reveal is written only after an approval, and only by the reveal handler.
     const rpc = stripComments(read("ipc/guard-rpc.ts"));
     const handler = rpc.slice(

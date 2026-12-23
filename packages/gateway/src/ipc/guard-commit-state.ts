@@ -27,6 +27,8 @@ export interface GuardPendingCheck extends GuardMatchSet {
    * chunk (a resent run, an overlapping piece) is counted once in the replies' `total`s.
    */
   readonly seen: Set<string>;
+  /** I69: a chunk held a planted decoy, so no allowance lets this commit through. */
+  honeytoken?: true;
 }
 
 export interface GuardCommitState {

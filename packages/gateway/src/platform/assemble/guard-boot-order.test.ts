@@ -22,12 +22,13 @@ function guardOrderViolations(assembleSrc: string, bootVaultSrc: string): string
   const src = stripComments(assembleSrc);
   const problems: string[] = [];
   const open = src.indexOf("openGatewaySqlite(");
-  const guard = src.indexOf("bootGuard(");
+  const guard = src.indexOf("bootOutboundChecks(");
   if (open === -1) problems.push("openGatewaySqlite( does not appear");
-  if (guard === -1) problems.push("bootGuard( does not appear");
-  else if (src.indexOf("bootGuard(", guard + 1) !== -1) problems.push("bootGuard( appears twice");
+  if (guard === -1) problems.push("bootOutboundChecks( does not appear");
+  else if (src.indexOf("bootOutboundChecks(", guard + 1) !== -1)
+    problems.push("bootOutboundChecks( appears twice");
   if (open !== -1 && guard !== -1 && !(open < guard)) {
-    problems.push("bootGuard runs before openGatewaySqlite");
+    problems.push("bootOutboundChecks runs before openGatewaySqlite");
   }
   if (src.includes("ensureGuardSalt(")) problems.push("assemble.ts resolves the salt itself");
   if (stripComments(bootVaultSrc).includes("ensureGuardSalt(")) {
@@ -43,18 +44,27 @@ describe("assemble.ts guard boot order", () => {
     expect(guardOrderViolations(assembleSrc, bootVaultSrc)).toEqual([]);
   });
 
+  test("the honeytokens are loaded before the guard's rebuild starts (I69)", () => {
+    const boot = stripComments(
+      readFileSync(join(import.meta.dir, "..", "..", "honeytoken", "honeytoken-boot.ts"), "utf8"),
+    );
+    const start = boot.indexOf("honeytokens.start(");
+    expect(start).toBeGreaterThan(-1);
+    expect(boot.indexOf("await bootGuard(")).toBeGreaterThan(start);
+  });
+
   test("the order check can fail", () => {
     const open = "const { db } = openGatewaySqlite(p);";
-    const guard = "const salt = await bootGuard(db, vault);";
+    const guard = "const salt = await bootOutboundChecks(db, vault);";
     expect(guardOrderViolations([open, guard].join("\n"), "")).toEqual([]);
     expect(guardOrderViolations([guard, open].join("\n"), "")).toEqual([
-      "bootGuard runs before openGatewaySqlite",
+      "bootOutboundChecks runs before openGatewaySqlite",
     ]);
     expect(guardOrderViolations([open, guard, guard].join("\n"), "")).toEqual([
-      "bootGuard( appears twice",
+      "bootOutboundChecks( appears twice",
     ]);
     expect(guardOrderViolations([open, `// ${guard}`].join("\n"), "")).toEqual([
-      "bootGuard( does not appear",
+      "bootOutboundChecks( does not appear",
     ]);
     expect(guardOrderViolations([guard].join("\n"), "")).toEqual([
       "openGatewaySqlite( does not appear",
