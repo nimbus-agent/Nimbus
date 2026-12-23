@@ -236,6 +236,18 @@ describe("the use reports", () => {
     expect(state(x).uses.size).toBe(0);
   });
 
+  test("a service on two pages is stored once, with its latest use", async () => {
+    const x = start();
+    let page = 0;
+    details(x, () => {
+      page += 1;
+      const use = [{ s3: 9 }, { s3: null }, { s3: 7 }][page - 1] ?? {};
+      return answer({ ...reportBody(use), IsTruncated: page < 3, Marker: "m" });
+    });
+    await x.sync();
+    expect(state(x).uses.get(POLICY)).toEqual([{ service: "s3", action: "", lastUsedAt: 9 }]);
+  });
+
   test("a failure on page two keeps the rows of the last whole report", async () => {
     const x = start();
     await x.sync();

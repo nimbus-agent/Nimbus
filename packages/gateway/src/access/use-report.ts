@@ -64,14 +64,20 @@ export async function readUseReport(
     await wait(POLL_MS);
     return finished();
   };
-  const rows: UseRow[] = [];
+  const rows = new Map<string, UseRow>();
   const collect = async (page: Awaited<ReturnType<typeof finished>>, count: number) => {
     if (field(page.body, "JobStatus") !== "COMPLETED") throw unreadable();
-    rows.push(...objectsOf(page.body, "ServicesLastAccessed").flatMap(rowsOf));
+    for (const row of objectsOf(page.body, "ServicesLastAccessed").flatMap(rowsOf)) {
+      // One service on two pages is one service, and its latest use counts.
+      const key = `${row.service}:${row.action}`;
+      const known = rows.get(key)?.lastUsedAt ?? null;
+      const later = known === null || (row.lastUsedAt ?? 0) > known;
+      rows.set(key, later ? row : { ...row, lastUsedAt: known });
+    }
     if (page.next === null) return;
     if (count >= MAX_PAGES) throw failed("the use report is longer than this release reads");
     await collect(await aws.reportPage(job, page.next), count + 1);
   };
   await collect(await finished(), 1);
-  return { startedAt, rows };
+  return { startedAt, rows: [...rows.values()] };
 }
