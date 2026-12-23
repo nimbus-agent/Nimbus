@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797987601644,
+  "lastUpdate": 1797989279038,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "babdf72ad44e58c5ab0b0841d94af1986157b462",
-          "message": "feat(gateway): the model can propose an Obsidian daily-note append; the sandbox may write only today's note (#1911)\n\nPhase 9.7 Project B, PR B4b: the model can propose an Obsidian\ndaily-note append. This is the last Project B write.\n\nThe append is HITL-gated and shows the end of the note it writes. It is\noffered only after the owner re-approves with `nimbus connector writes\nenable obsidian`. Its sandbox is widened so that it can write exactly\none file per vault: today's daily note.\n\n**The grant (owner rulings OR-B4-1 and 2026-11-05)**\n- **When it exists.** Write access exists only while the owner's `enable\nobsidian` approval includes the append. Without that approval the\nObsidian spawn is unchanged.\n- **What it covers.** It covers today's daily-note FILE in each\ndiscovered vault, and nothing else:\n  - not the vault;\n- not `.obsidian`, including plugins, which Obsidian runs with full user\nrights;\n  - not `.git`, including its hooks;\n  - not another note, and not a new file.\n\nAn earlier draft granted the whole vault. The final review showed that\nthis let a compromised connector plant `.obsidian/plugins/*/main.js` or\na git hook, and the owner narrowed it.\n- **Resolving the file.** The gateway resolves the path with the\nappend's own resolver (UTC date). It creates the folder and an empty\nnote on the host with `O_EXCL`/`O_NOFOLLOW`. It refuses a link, a\nnon-file, a second hard link (`nlink > 1`), and any path in `.obsidian`\nor `.git` in any letter case.\n- **The gateway declares the grant.** It states that each grant is a\nfile (`canonicalWriteFiles`). The wrapper refuses the spawn unless each\ndeclared path is still a regular file with one link. Nothing is guessed\nfrom what is on disk.\n- **Per OS:**\n  - **Linux:** a bwrap bind of that file.\n- **macOS:** `(allow file-write-data (literal <file>))` only. There is\nno create, unlink or rename, so the child cannot unlink the note and\nhard-link another file into its place.\n- **Windows:** `--grant-write-file`. The helper refuses anything that is\nnot a regular file and grants a non-inheritable ACE with no DELETE\nright.\n- **Day rollover.** The first spawn decision after the UTC date changes\ndetaches the old client, grants the new note and revokes yesterday's.\nUntil then the sandbox refuses the new file, so it fails closed.\n- **Revoke and ledger (Windows).**\n- Disabling detaches the old client immediately and revokes its access\nat once; it never waits on a draining tool call.\n- A persisted ledger in `<configDir>`, not `dataDir`, records every\ngranted file. Every revoke covers the ledger, so a gateway restart\nleaves no stale write access.\n  - The revoke times out after 180 s and fails closed.\n- The helper takes a lock around every DACL read-modify-write, so a\nconcurrent grant cannot restore a revoked ACE.\n  - Users without the approval pay nothing new.\n- **The enable prompt.** It names each vault's file pattern and says\nnothing else becomes writable, including in any vault made later.\n\n**The append row**\n- It shows a typed preview.\n- Its before-state reads the tail of today's note through connectors\n0.5.0's `obsidian_daily_note_get`. That read is realpath-contained,\ncapped at 16 KiB, and never shown to the model.\n- It is offered to the model, which brings the totals to 38 offerable,\n56 templated and 23 readers. The act door is unchanged at 43/117/1.\n\n**Also fixed**\n- Gateway indexing no longer follows a link below a root. It also never\nreads a note through a link swapped in after the walk: it uses\n`O_NOFOLLOW` plus a dev/ino check, and refuses reparse points on win32.\n- Vault discovery for the grant skips links. It needs a real `.obsidian`\nfolder and is bounded in depth and size.\n\n**Stated bounds (I15)**\n- The child can rewrite or truncate today's note, which is the one file\nit holds.\n- On macOS, a HOST process that swaps today's note for a hard link after\nthe spawn makes that file writable through the path. The child itself\ncannot.\n- On Linux, a folder swapped in between the wrapper's check and the bind\nis not caught; again, the child cannot do this.\n- While the grant is on, each spawn creates today's empty note in every\nvault.\n\n**Tests**\n- A real sandbox on each OS:\n  - today's note is written the connector's way;\n- refused: `.obsidian/plugins/x/main.js`, `community-plugins.json`,\n`.git/hooks/pre-commit`, another note, a new note, the root, a sibling\nand a link out;\n- rename onto, deletion of, and deletion beside today's note are all\nrefused, each with an unsandboxed control;\n  - with the grant off after a revoke, nothing is written;\n- on macOS, the unlink-then-hard-link and symlink or folder swap\nattempts against a plugin's `main.js` are refused.\n- Results:\n  - Windows: 28/28.\n  - Linux under real bwrap (WSL): 98/98.\n- The macOS cases run on the macOS CI leg; this PR is their first real\nrun.\n- Every confinement change was red-proved, including rebuilding the\nhelper without each check.\n\n**Not breaking.** Nothing is granted or offered until the owner re-runs\n`enable obsidian` and approves. Every append still prompts.\n\n**Docs:** the five core docs (CLAUDE.md and GEMINI.md, roadmap,\narchitecture, README, cli-reference); SECURITY-INVARIANTS I15 (scope,\nper-OS behaviour, bounds), I53 and I28; `docs/sandbox.md`; the Obsidian\nconnector page; the sandbox and mcp-sink skills; and the CHANGELOG.\n\n**Verification**\n- `preflight:fast`, `typecheck` and `typecheck:tests` (0 new) pass, as\ndo `audit:doc-refs`, `audit:status-drift` and\n`audit:platform-test-gaps`.\n- `verify:docker --changed`: the only red is the suite's own \"sandbox\nprerequisite present on CI\" check, because the container has no working\nbwrap. The CI Linux leg installs it.\n- The whole-branch review and two re-reviews were each answered, ending\nwith this file-only design.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEwpdoFU8rCxeon9x9\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an Obsidian daily-note append option. Each append requires\napproval, and enabling Obsidian writes permits changes only to the\ncurrent UTC daily note in eligible vaults.\n* Approval prompts show the proposed text and relevant details from the\nexisting note.\n* **Security**\n* Writes to linked, protected, or out-of-scope files are refused.\nObsidian indexing no longer follows links below configured roots.\n* **Documentation**\n* Updated guidance to describe the new write option, approval flow, and\nrestrictions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-05T22:40:45Z",
-          "tree_id": "e58f03f6d1d57e33db5ff20e726dd03c4bd96eae",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/babdf72ad44e58c5ab0b0841d94af1986157b462"
-        },
-        "date": 1793918932773,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 218.4956441000035,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 217.78117464999778,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 184.06380679999748,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c0a9a8cee95766743e21bdae6ea45d50baf72b7",
+          "message": "fix(connectors): Wiz and Kubernetes syncs report their failures and index what posture needs (#2532)\n\nPhase 12 Wave 2, slice 1 of `nimbus posture`: the two syncs it will read\nfrom must tell the truth first.\n\n## What was wrong\n\n- **Wiz:** a refused login, a refused query (GraphQL `errors`), an HTTP\nerror and an unreadable body were all recorded as a successful sync with\n0 items. The query itself (`issues { entity … sourceRule { id name } }`)\nmatches none of the three published clients I compared it with (Palo\nAlto's Cortex XSOAR, Elastic's and Port's Wiz integrations). They all\nask `issuesV2` with `entitySnapshot` and one fragment per rule type.\n- **Wiz, the cap:** open and closed issues shared one 2,000-issue walk,\nso a long history could crowd out open issues.\n- **Kubernetes:** a failing `kubectl` was a successful empty sync, and a\ndeleted Deployment was never removed.\n\n## What changes\n\n- Every failure throws, so the scheduler records it. 401/403 is an\nauthentication failure and 429 honours `Retry-After`. Messages from Wiz\nare stripped and capped; `kubectl`'s own words are not repeated.\n- Wiz issues carry the cloud account, region, resource, rule type and\nhighest business impact. Tags are customer text, so only a service tag's\nvalue is stored.\n- Open issues are read first, in a walk of their own. Whether that walk\nwas cut is kept in the cursor.\n- Each Deployment carries the names of six failed checks and a service\nlabel, never an env value, argument or image. A Deployment is removed\nonly after a listing that was read in full.\n\n## Bounds\n\n- **Wiz's schema is not public, and the new query has not been run\nagainst a real Wiz tenant.**\n- 2,000 open and 2,000 closed Wiz issues per sync. Deployments only.\n- The connector package's own Wiz tools use the old query too; that\nneeds a separate PR in `nimbus-mcp-servers`.\n\nNo schema change, HITL type, IPC method or invariant.\n\n**Who must act:** nobody. A Wiz or Kubernetes connector that now reports\nan error was failing before too.\n\n## Verification\n\n`preflight:fast` and `typecheck:tests` pass, and so do the gateway unit\ntests and the connector, index, sync, security and invariant suites\n(19,832 tests, 0 failures). The Wiz tests run against a local fake\nserver.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Wiz findings now include richer resource, account, business-impact,\nand service details, with open and closed issues synced separately.\n* Kubernetes Deployment records now include detected security-check\nfindings, such as privileged containers and host networking.\n* **Bug Fixes**\n* Wiz authentication, query, and malformed-response failures now report\nerrors instead of appearing as successful empty syncs.\n* Kubernetes sync failures and invalid listings now report errors;\nincomplete listings no longer remove previously indexed workloads.\n* **Documentation**\n* Updated connector documentation to describe Kubernetes security-check\ndetails and excluded sensitive configuration values.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T01:20:47Z",
+          "tree_id": "d50ddec148ac5011cfe90c5cee54e28e1156b2a5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9c0a9a8cee95766743e21bdae6ea45d50baf72b7"
+        },
+        "date": 1797989274103,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.59195375000235,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.9280169499976,
             "unit": "ms"
           }
         ]
