@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798030041485,
+  "lastUpdate": 1798033091313,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a73ae947f760b031d6f14d307259b6d8661b9848",
-          "message": "feat(gateway): offer the GitHub and GitLab branch and PR/MR writes, refused on both doors for mentions, quick actions and remote content (#1923)\n\nPhase 9.7 PR C2, the second Wave 3 gateway PR. It makes the six GitHub\nand GitLab branch and PR/MR writes model-offerable, and the four creates\nproposable on the MCP act door. The model is offered 62 writes, up from\n56.\n\n## What changes\n\n- **Templates and before-readers** for `github_branch_create`,\n`github_pr_create`, `github_pr_update`, `gitlab_branch_create`,\n`gitlab_mr_create` and `gitlab_mr_update`. The template keys are checked\nagainst the installed 0.6.0 sources.\n- A branch create shows the sha that `fromRef` resolves to, and whether\nthe optional `expectedSha` matches.\n- A PR create reads the base only, so a fork head never makes the\nbefore-state unavailable, and says the head is not checked.\n- An update shows each field as new or unchanged, prints `RETARGETS`\nwhen the base or target branch changes, and is refused when it changes\nnothing.\n- A GitLab MR update also states the draft change: `MARKS READY`, `MARKS\nAS DRAFT` or unchanged, from GitLab's own title rule (`[Draft]`,\n`(Draft)` or `Draft:` at the start, case-insensitive, unfolded). When a\nfolded spelling such as a zero-width character or a fullwidth colon\nmakes that rule disagree with a looser reading, it says `UNCERTAIN`\nrather than \"unchanged\".\n- **Refusals on both doors**, all through the shared\n`messagingDestinationRefusal`, so the model door and the act door cannot\ndrift:\n  - broadcast mentions in the PR/MR title and body;\n- remote content in the forge-Markdown body (images, diagram loaders,\nincludes);\n- GitLab quick actions in an MR description. GitLab does not parse\ntitles.\n- **Proposability:** the four creates are proposable (47 proposable, 124\ndenied). The two updates stay `not_yet_offered`, because they cannot be\nundone and the act door shows no before-state. A branch create is\nproposable because it points at a commit already in the repository, so\nCI on it runs existing code, unlike a commit (OR-W34-6).\n\nCounts: 62 offerable, 70 templated, 35 before-readers, 7 guards, 24\nremote-content-scanned rows.\n\n## Reviews and gates\n\n- **Antigravity:** approved the plan in round 2, after nine findings:\ndeclared reader keys, base-only PR read, complete templates, fixtures,\npinned counts, selector-level tests for the dynamic lines, guard texts,\nthe id helper and the JSDoc.\n- **Adversarial review:** found no bypass on either door. It found that\nthe draft line could say \"unchanged\" when GitLab would mark the MR\nready, plus two stale doc counts and a loose test assertion. All are\nfixed and red-proved.\n- **Rebase:** onto main after C1 (#1921). The C1 doc fixes are kept: the\n`--token` in the PagerDuty example, and `status` counting approved\nwrites.\n- **Gates:** `preflight:fast`, `typecheck:tests`, security-invariants,\nthe connector-writes directory plus the capture-rpc and model-writes IPC\ntests (3,404), Istanbul coverage above the floors, and `verify:docker\n--changed`.\n\n## Docs\n\nThe five core docs, SECURITY-INVARIANTS (I53, I28 and I26), and the\nCHANGELOG.\n\nNo migration, no new invariant, no `!`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added previews for six GitHub and GitLab branch, pull-request, and\nmerge-request actions, including current-state details and changes such\nas retargeting or draft status.\n* Four create actions can now be proposed through MCP. The two update\nactions remain unavailable for MCP proposals.\n  * The model now offers 62 connector writes.\n\n* **Safety**\n* Proposals containing broadcast mentions, remote content in request\ndescriptions, or GitLab quick actions are refused.\n\n* **Documentation**\n* Updated the changelog, roadmap, and connector and command references\nwith the new actions and availability details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T13:39:50Z",
-          "tree_id": "53e3a63ef4d6db423b1248f06f0915e48eddf433",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a73ae947f760b031d6f14d307259b6d8661b9848"
-        },
-        "date": 1793973045679,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 293.10434234999667,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 286.4813878500048,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 274.8305140499891,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b3b1b081fce45883448c7ff49d97819345f97197",
+          "message": "chore: release main (#2546)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.16.0</summary>\n\n##\n[12.16.0](https://github.com/nimbus-agent/Nimbus/compare/v12.15.1...v12.16.0)\n(2026-12-23)\n\n\n### Features\n\n* **access:** what AWS IAM grants, and when each permission was last\nused ([#2545](https://github.com/nimbus-agent/Nimbus/issues/2545))\n([7dc7e14](https://github.com/nimbus-agent/Nimbus/commit/7dc7e14ac65a317593b1634e9af2825eb101bd4d))\n* **agents:** nimbus posture, the open cloud, runtime and IaC risks of\none target, ranked\n([#2536](https://github.com/nimbus-agent/Nimbus/issues/2536))\n([1bcf457](https://github.com/nimbus-agent/Nimbus/commit/1bcf457334132f4fe46f9ee1c0d8dac7056765eb))\n* **agents:** nimbus supply-chain, what changed since the last release\nand who vouches for it\n([#2541](https://github.com/nimbus-agent/Nimbus/issues/2541))\n([3dde758](https://github.com/nimbus-agent/Nimbus/commit/3dde75802c5f18a16327f30ea95286d0b4de09e0))\n* **guard:** ask for typed approval when a mail sends customer data to\nsomeone else (customer-data guard, slice 4)\n([#2526](https://github.com/nimbus-agent/Nimbus/issues/2526))\n([aed3375](https://github.com/nimbus-agent/Nimbus/commit/aed337545c082320ad05d04f5ae6076c82741976))\n* **honeytoken:** plant fake credentials and be told when one is used\n([#2535](https://github.com/nimbus-agent/Nimbus/issues/2535))\n([e66e930](https://github.com/nimbus-agent/Nimbus/commit/e66e930477829adbe7cd30c47c114f35e9bd9509))\n* **iac:** AWS credentials for infrastructure runs from HashiCorp Vault\n(just-in-time credentials, slice 2)\n([#2534](https://github.com/nimbus-agent/Nimbus/issues/2534))\n([d9b98c9](https://github.com/nimbus-agent/Nimbus/commit/d9b98c9b447f646f521910a9c876cabd4e78a50f))\n* **iac:** temporary AWS credentials for infrastructure runs\n(just-in-time credentials, slice 1)\n([#2529](https://github.com/nimbus-agent/Nimbus/issues/2529))\n([b1f0b88](https://github.com/nimbus-agent/Nimbus/commit/b1f0b88df7bde1c9129ada1615f68e5e48f6d0e5))\n* **ipc:** say which stream a consent request interrupts\n([#2543](https://github.com/nimbus-agent/Nimbus/issues/2543))\n([6eabb1f](https://github.com/nimbus-agent/Nimbus/commit/6eabb1f15406f28200d9ae33139498f833fcd7b5))\n* **supply-chain:** who vouches for what you ship, a daily sync (slice\n1) ([#2537](https://github.com/nimbus-agent/Nimbus/issues/2537))\n([23ac94b](https://github.com/nimbus-agent/Nimbus/commit/23ac94b6f4ffbc0011824cfba0f8669dbb7aa352))\n* **vault:** keep credentials in one encrypted file on Linux with no\nkeyring ([#2542](https://github.com/nimbus-agent/Nimbus/issues/2542))\n([cf2a134](https://github.com/nimbus-agent/Nimbus/commit/cf2a134051bd1d153347059bdd3af3d9f528d89d))\n\n\n### Bug Fixes\n\n* **cli:** show a headless Linux first run a fix that works\n([#2540](https://github.com/nimbus-agent/Nimbus/issues/2540))\n([562a998](https://github.com/nimbus-agent/Nimbus/commit/562a9985cfcbde1424eb861b38e9f71efb64c8bc))\n* **cli:** show and answer approval prompts in nimbus tui\n([#2538](https://github.com/nimbus-agent/Nimbus/issues/2538))\n([9e80efd](https://github.com/nimbus-agent/Nimbus/commit/9e80efd4bf5a63d87b85a934915267da0601e0ac))\n* **connectors:** Wiz and Kubernetes syncs report their failures and\nindex what posture needs\n([#2532](https://github.com/nimbus-agent/Nimbus/issues/2532))\n([9c0a9a8](https://github.com/nimbus-agent/Nimbus/commit/9c0a9a8cee95766743e21bdae6ea45d50baf72b7))\n* **deps:** move four packages past advisories published today\n([#2528](https://github.com/nimbus-agent/Nimbus/issues/2528))\n([1ba100c](https://github.com/nimbus-agent/Nimbus/commit/1ba100cef2182515879284b66be75ed8a5564654))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T15:30:13+02:00",
+          "tree_id": "0f004362f45c236547f75f9a9cf446f68b52c05b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b3b1b081fce45883448c7ff49d97819345f97197"
+        },
+        "date": 1798033084637,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 218.11211415000253,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 218.23383454999384,
             "unit": "ms"
           }
         ]
