@@ -1,13 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
-import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
-import { maxRegisteredIndexedSchemaVersion, runIndexedSchemaMigrations } from "./runner.ts";
-
-test("the schema constant and the registered chain reach 123", () => {
-  expect(CURRENT_SCHEMA_VERSION).toBe(123);
-  expect(maxRegisteredIndexedSchemaVersion()).toBe(123);
-});
+import { runIndexedSchemaMigrations } from "./runner.ts";
 
 test("a DB at 122 upgrades to 123, where an account's rows are its own", () => {
   const db = new Database(":memory:");

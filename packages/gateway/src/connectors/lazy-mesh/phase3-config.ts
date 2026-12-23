@@ -65,7 +65,9 @@ import {
 } from "./phase3-observability.ts";
 import {
   phase3AddDependencytrackMcp,
+  phase3AddFirehydrantMcp,
   phase3AddGitguardianMcp,
+  phase3AddOktaMcp,
   phase3AddSemgrepMcp,
   phase3AddSnykMcp,
   phase3AddSonarqubeMcp,
@@ -111,6 +113,7 @@ export {
   phase3AddElasticsearchMcp,
   phase3AddFastmailMcp,
   phase3AddFirebaseMcp,
+  phase3AddFirehydrantMcp,
   phase3AddFlagsmithMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
@@ -132,6 +135,7 @@ export {
   phase3AddMonteCarloMcp,
   phase3AddNetlifyMcp,
   phase3AddNewrelicMcp,
+  phase3AddOktaMcp,
   phase3AddOpencostMcp,
   phase3AddPipedriveMcp,
   phase3AddPowerBiMcp,
@@ -189,6 +193,8 @@ export async function buildPhase3Servers(
   await phase3AddSemgrepMcp(vault, servers, sandboxCwd);
   await phase3AddWizMcp(vault, servers, sandboxCwd);
   await phase3AddGitguardianMcp(vault, servers, sandboxCwd);
+  await phase3AddOktaMcp(vault, servers, sandboxCwd);
+  await phase3AddFirehydrantMcp(vault, servers, sandboxCwd);
   await phase3AddLaunchdarklyMcp(vault, servers, sandboxCwd);
   await phase3AddFlagsmithMcp(vault, servers, sandboxCwd);
   await phase3AddUnleashMcp(vault, servers, sandboxCwd);

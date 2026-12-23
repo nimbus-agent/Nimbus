@@ -2,6 +2,7 @@ import { eraseAccessReviewForService } from "../access/store.ts";
 import { dbRun } from "../db/write.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { deleteGuardRowsForItems } from "../guard/fingerprints.ts";
+import { eraseIdentityEventsForService } from "../identity-events/store.ts";
 import {
   eraseIncidentDataForService,
   previewIncidentErasure,
@@ -135,6 +136,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
     deleteRepoFilesForProvider(input.index.rawDb, input.service);
     eraseSupplyChainForService(input.index.rawDb, input.service);
     eraseAccessReviewForService(input.index.rawDb, input.service);
+    eraseIdentityEventsForService(input.index.rawDb, input.service);
     deleteBlameLinesForService(input.index.rawDb, input.service);
     eraseIncidentDataForService(input.index.rawDb, input.service);
     dbRun(

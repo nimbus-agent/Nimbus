@@ -9,6 +9,7 @@ import {
   phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
   phase3AddFirebaseMcp,
+  phase3AddFirehydrantMcp,
   phase3AddFlagsmithMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
@@ -20,6 +21,7 @@ import {
   phase3AddMlflowMcp,
   phase3AddMonteCarloMcp,
   phase3AddNetlifyMcp,
+  phase3AddOktaMcp,
   phase3AddOpencostMcp,
   phase3AddPowerBiMcp,
   phase3AddSemgrepMcp,
@@ -83,6 +85,8 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   semgrep: phase3AddSemgrepMcp,
   sonarqube: phase3AddSonarqubeMcp,
   gitguardian: phase3AddGitguardianMcp,
+  okta: phase3AddOktaMcp,
+  firehydrant: phase3AddFirehydrantMcp,
 };
 
 /**

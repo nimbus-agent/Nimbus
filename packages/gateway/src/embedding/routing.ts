@@ -105,6 +105,9 @@ export const LOCAL_ONLY_PROSE_TYPES: ReadonlySet<string> = new Set([
   // local MiniLM embedder and are never sent to a remote one. Retrieval quality on long notes is the
   // deliberate price, as for web clips.
   "zotero:note",
+  // An incident's own summary and description can name customers and hold evidence of an attack: the long
+  // cap keeps addresses and hashes late in the text searchable, and the text stays on the local embedder.
+  "firehydrant:response_incident",
   // Stack Overflow for Teams answers (stackoverflow-answer-mapping.ts): the paragraph-shaped half
   // of a private team's Q&A, so they get the long body cap; a 512-character cut would lose most of
   // an answer. They are a team's internal knowledge, written for colleagues and not for a vendor,

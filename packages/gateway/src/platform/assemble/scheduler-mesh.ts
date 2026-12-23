@@ -447,6 +447,7 @@ export async function createSchedulerWithMesh(
     );
   if (syncEnabled) {
     registerConnectorMeshSyncables(policyFilteredRegistrar, connectorMesh, {
+      db,
       pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
       workdayConfig: workdayCfg,
       briefingSnapshotIntervalMinutes,

@@ -34,6 +34,8 @@ export type Provider =
   | "semgrep"
   | "wiz"
   | "gitguardian"
+  | "okta"
+  | "firehydrant"
   | "launchdarkly"
   | "flagsmith"
   | "unleash"
@@ -145,6 +147,8 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   semgrep: { requestsPerMinute: 60, burstSize: 10 },
   wiz: { requestsPerMinute: 60, burstSize: 10 },
   gitguardian: { requestsPerMinute: 60, burstSize: 10 },
+  okta: { requestsPerMinute: 30, burstSize: 10 },
+  firehydrant: { requestsPerMinute: 60, burstSize: 10 },
   launchdarkly: { requestsPerMinute: 60, burstSize: 10 },
   flagsmith: { requestsPerMinute: 60, burstSize: 10 },
   unleash: { requestsPerMinute: 60, burstSize: 10 },

@@ -57,6 +57,8 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   semgrep: "uses a Semgrep PAT",
   wiz: "uses OAuth client_credentials",
   gitguardian: "uses an API key",
+  okta: "uses an API token",
+  firehydrant: "uses an API key",
   launchdarkly: "uses an API token",
   flagsmith: "uses an admin API token",
   unleash: "uses an admin or personal access token",
