@@ -293,6 +293,16 @@ nimbus audit verify [--full] [--since <id>]
 nimbus audit export --output <path.json>
 ```
 
+### Search quality
+
+```bash
+bun run bench:search-quality             # 50 known-answer questions over the demo data, real model, one score
+bun run bench:search-quality --misses    # also lists the questions whose answer was not first
+```
+
+Not in CI. Run it before and after a change to ranking, chunking or the embedding model. Set
+`NIMBUS_EMBEDDING_MODEL_DIR` to a folder that already holds the model to avoid the download.
+
 ### Phase 4 B2 — Perf bench
 
 ```bash
