@@ -70,6 +70,33 @@ async function findings({ seen, out }: ReturnType<typeof call>): Promise<Posture
   return (first.params as { findings: PostureBrief }).findings;
 }
 
+describe("the model step", () => {
+  test("the runner it is handed gets the brief, and one that fails leaves the brief as it was", async () => {
+    const seen: Seen[] = [];
+    const asked: string[] = [];
+    await dispatchAgentsRpc(
+      "agents.posture",
+      {},
+      {
+        db: open(),
+        notify: (method, p) => seen.push({ method, params: p }),
+        caller: { clientId: "c1", kind: "cli" },
+        runner: {
+          run: (prompt) => {
+            asked.push(prompt);
+            return Promise.reject(new Error("no local model"));
+          },
+        },
+      },
+    );
+    for (let i = 0; i < 200 && seen.length === 0; i++) await Bun.sleep(10);
+    expect(asked.join("")).toContain("# Posture");
+    expect(seen).toMatchObject([
+      { method: "posture.briefReady", params: { brief: expect.stringContaining("## Summary") } },
+    ]);
+  });
+});
+
 describe("agents.posture serves only the owner's cli and ui connections", () => {
   for (const kind of ["editor", "mcp", "http", "chatops", "fleet", "push", "unknown"] as const) {
     test(`a ${kind} caller is refused, with no notification`, async () => {
