@@ -4839,6 +4839,33 @@ aws_role_arn = "arn:aws:iam::123456789012:role/NimbusDeploy"
 - **There is no fallback.** If the setting is not one valid role ARN, or AWS refuses, does not answer or returns something unusable, the run is refused. The stored key is never used in its place. AWS's own error text is not shown; the message says what to check.
 - **Limits.** Nimbus does not end a session early, so one that leaked would work until it expires (at most an hour). To cut it off sooner, use "Revoke active sessions" on the role in the AWS console; that ends every session of the role issued until then. A named `profile` inside a Terraform `provider "aws"` block does not work, because the run cannot read your AWS config files; use the provider's `assume_role` block for a second role. Azure and Google Cloud runs still get the stored credential.
 
+**From HashiCorp Vault instead.** If you already run HashiCorp Vault with its AWS secrets engine, the gateway can ask it for each run's credential, and you need no AWS key in Nimbus at all. Set this in place of `aws_role_arn`, and restart the gateway:
+
+```toml
+[iac]
+aws_vault_path = "aws/creds/nimbus-deploy"        # <mount>/creds/<role> or <mount>/sts/<role>
+vault_addr = "https://vault.example.com:8200"     # https, or http on this machine only
+# vault_namespace = "admin"                       # only if you use namespaces
+```
+
+```bash
+nimbus vault set hashicorp_vault.token
+nimbus vault set aws.default_region
+```
+
+- **The token's policy** needs two rules, for the path you set:
+
+  ```hcl
+  path "aws/creds/nimbus-deploy" { capabilities = ["read"] }
+  path "sys/leases/revoke/aws/creds/nimbus-deploy/*" { capabilities = ["update"] }
+  ```
+
+- **What happens to the credential.** For an `iam_user` role, HashiCorp Vault makes an IAM user for the run, and the gateway revokes it as soon as the run is over, which deletes the user. The run starts 10 seconds later than usual, because AWS does not accept a new key at once. For the STS role types the credential ends by itself within the hour.
+- **If it cannot be revoked** (a missing policy rule, a server that is down), the gateway keeps the lease on record, tries again later, also after a restart, and the next approval says how many are waiting. `nimbus audit` shows each attempt as `credential.jit.revoke` with the lease id, so you can revoke it yourself with `vault lease revoke <id>`.
+- **Set a short lease.** `vault write aws/config/lease lease=1h lease_max=1h`. The default is 32 days, and a credential the gateway never learned of (the answer was lost, or the gateway was killed at that moment) lives that long.
+- **You also need** the `vault` command line tool. If your server uses a private certificate authority, the operating system must trust it. A standby server that redirects is refused: name the active node or a load balancer.
+- As with a role, there is no fallback: any failure refuses the run.
+
 **What is refused, and the fixed text the model gets.** Before any child exists: `iac: the working directory is not an approved directory`, `iac: no cloud credential is granted for this change`, `iac: another run is using this working directory`, `iac: the working directory must be an absolute path` (and the other `iac: the input ...` shape checks), `preflight: the write has no typed confirmation` and `This channel cannot collect the typed confirmation this action requires.` (a ChatOps channel). In the prepare step: `prepare: the prepare read failed`, `prepare: the plan would change nothing`, `prepare: the change is too large to show in full`, `prepare: the plan could not be fixed and shown`. Refused on the model door alone: a CloudFormation deploy with `CAPABILITY_IAM` or `CAPABILITY_NAMED_IAM` (`iac: IAM capabilities are not available to the model; the owner applies those themselves`). Never offered to the model: `iac_terraform_destroy` (you run it yourself with the typed text `iac/destroy <dir>`), `iac_terraform_apply_refresh_only` (accept drift into state; typed text `iac/accept-drift <dir>`; `prepare: the plan changes infrastructure, so it cannot be accepted as drift` when the plan is not refresh-only), and Pulumi (`iac.pulumi.up: refused (saved update plans are experimental, OR-W34-2)` on every door). A Terraform apply that outlives 30 minutes is killed and reports that the infrastructure may be partly changed.
 
 #### Kubernetes (`enable kubernetes`)
