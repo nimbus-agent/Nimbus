@@ -2349,12 +2349,12 @@ Status of the first three criteria (2026-11-10): met. Every row is driven throug
 
 #### Wave 2 — Cloud & Container Security Posture
 
-- [ ] **Wiz** — CSPM findings, attack-path graph, identity over-permissions; `wiz.issue.assign`, `wiz.issue.resolve` HITL — **read side (issues) shipped in [Phase 5](#phase-5--the-extended-surface-) on 2026-05-24; what remains here: the attack-path graph, identity over-permissions and the two writes.**
+- [ ] **Wiz** — *(2026-12-22: the sync asks for issues the way the published Wiz clients do, with the cloud account, resource and business impact of each, and a failed login or query is a failed sync instead of an empty one)* CSPM findings, attack-path graph, identity over-permissions; `wiz.issue.assign`, `wiz.issue.resolve` HITL — **read side (issues) shipped in [Phase 5](#phase-5--the-extended-surface-) on 2026-05-24; what remains here: the attack-path graph, identity over-permissions and the two writes.**
 - [ ] **Prisma Cloud** — CSPM, CWPP, CIEM; `prisma.alert.acknowledge` HITL
 - [ ] **Trivy** (open source, offline) — container/image scan, IaC scan, license check; read-only — **local repository scans (dependency vulnerabilities and IaC misconfigurations, sandboxed, opt-in) shipped 2026-12-14 (Phase 12 Wave 1 slice 3); what remains here: the container/image scan and the license check.**
 - [ ] **Checkov** — IaC misconfig findings (Terraform, CloudFormation, Helm, Kubernetes manifests); `checkov.finding.suppress` HITL
 - [ ] **Sysdig / Falco** — runtime threat detections, policy violations; `sysdig.alert.silence` HITL
-- [ ] **`nimbus posture <cloud-account|cluster>`** — built-in agent ranking by exploitability × blast radius × asset criticality; emits `agents.posture.briefReady`
+- [ ] **`nimbus posture <cloud-account|cluster>`** *(in progress: slice 1, 2026-12-22, made the Wiz and Kubernetes syncs index what it ranks by and report their failures; slice 2 is the brief)* — built-in agent ranking by exploitability × blast radius × asset criticality; emits `agents.posture.briefReady`
 
 #### Wave 3 — Incident Response & SOC
 
