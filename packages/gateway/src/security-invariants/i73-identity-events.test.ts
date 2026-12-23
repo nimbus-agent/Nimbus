@@ -9,13 +9,18 @@ import { join } from "node:path";
 import { checkIdentityEvents } from "../../../../scripts/structure-audit/invariants/identity-events.ts";
 import { read } from "../../test/helpers/security-invariants.ts";
 import { LOCAL_ONLY_SYNTHESIS_METHODS } from "../agents/_lib/agent-synthesis-runner.ts";
-import { eraseIdentityEventsForService, identityEventStore } from "../identity-events/store.ts";
+import {
+  eraseIdentityEventsForService,
+  identityEventStore,
+  startIdentityEventRetention,
+} from "../identity-events/store.ts";
 import type { IdentityEvent } from "../identity-events/types.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { dispatchAgentsRpc, resolveExternalAgentMethod } from "../ipc/agents-rpc.ts";
 import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 import { isReadOnlyToolId, isReplayableToolId } from "../share/read-tool-registry.ts";
 
+const ORG = "https://acme.okta.com";
 const EVENT: IdentityEvent = {
   uuid: "uuid-zq1",
   published: 1,
@@ -39,7 +44,7 @@ let db: Database;
 beforeEach(() => {
   db = new Database(":memory:");
   LocalIndex.ensureSchema(db);
-  identityEventStore(db, new AbortController().signal).save([EVENT]);
+  identityEventStore(db, new AbortController().signal).save([EVENT], ORG);
 });
 afterEach(() => db.close());
 
@@ -87,12 +92,28 @@ describe("I73: an Okta event is in its one table", () => {
     expect(holders()).toEqual([]);
   });
 
+  test("it goes 90 days after it happened, with no sync at all, and a pass that fails says so", () => {
+    const old = Date.now() - 90 * 86_400_000;
+    db.run("UPDATE identity_event SET published = ?", [old + 60_000]);
+    const failed: unknown[] = [];
+    const pass = () => startIdentityEventRetention(db, (err) => failed.push(err))();
+    pass();
+    expect(holders()).toEqual(["identity_event"]);
+    db.run("UPDATE identity_event SET published = ?", [old - 1]);
+    pass();
+    expect(holders()).toEqual([]);
+    expect(failed).toEqual([]);
+    db.run("DROP TABLE identity_event");
+    pass();
+    expect(failed).toHaveLength(1);
+  });
+
   test("nothing is stored after the run was stopped for a removal", () => {
     const stop = new AbortController();
     const store = identityEventStore(db, stop.signal);
-    store.clear();
+    store.keepOnly("https://other.okta.com", false);
     stop.abort();
-    expect(() => store.save([EVENT])).toThrow();
+    expect(() => store.save([EVENT], ORG)).toThrow();
     expect(holders()).toEqual([]);
   });
 
@@ -119,6 +140,9 @@ test("I73, the static half: the real files pass, and a second reader of the tabl
     "commands/data-delete.ts",
     "index/item-store.ts",
     "index/identity-event-v124-sql.ts",
+    "index/okta-access-v125-sql.ts",
+    "index/migrations/column-steps.ts",
+    "platform/assemble/index-retention-sidecars.ts",
     "agents/_lib/security-incident-ref.ts",
     "agents/_lib/security-incident-queries.ts",
   ];

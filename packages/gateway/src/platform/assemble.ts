@@ -594,7 +594,7 @@ export async function assemblePlatformServices(
   sidecarStops.push(() => toolCallLogRetention.stop());
 
   // Item and schema history (IC1, V108) and orchestration run rows: the daily index retention passes.
-  startIndexRetentionSidecars({ db, paths, sidecarStops });
+  startIndexRetentionSidecars({ db, paths, sidecarStops, logger: syncLogger });
 
   // Incident record retention (IC3): `[incident] retention_days`, re-read per tick; a pruned record takes its pushed briefs.
   const incidentRetention = startIncidentRetention(db, {

@@ -2017,7 +2017,7 @@ CREATE TABLE IF NOT EXISTS access_use (
 
 ## V124 — identity events (Phase 12 Wave 3, 2026-12-23)
 
-Authoritative source: `packages/gateway/src/index/identity-event-v124-sql.ts` (`simpleStep(123, 124, …)` in `index/migrations/steps-v114-plus.ts`). One row for each event the Okta sync keeps. Written and erased only by `identity-events/store.ts` (I73, D59); rows go 90 days after `published`. `target_ids` and `target_types` are JSON arrays of the same length, at most 20 long. A null `is_proxy` means Okta did not say.
+Authoritative source: `packages/gateway/src/index/identity-event-v124-sql.ts` (`simpleStep(123, 124, …)` in `index/migrations/steps-v114-plus.ts`). One row for each event the Okta sync keeps. Written and erased only by `identity-events/store.ts` (I73, D59); rows go 90 days after `published`, by an hourly pass. V125 adds `origin TEXT`, the organization's address. `target_ids` and `target_types` are JSON arrays of the same length, at most 20 long. A null `is_proxy` means Okta did not say.
 
 ```sql
 CREATE TABLE IF NOT EXISTS identity_event (
@@ -2043,7 +2043,7 @@ CREATE INDEX IF NOT EXISTS identity_event_published ON identity_event(published)
 
 ## V125 — Okta application assignments (Phase 12 Wave 4, 2026-12-23)
 
-Authoritative source: `packages/gateway/src/index/okta-access-v125-sql.ts` (`simpleStep(124, 125, …)` in `index/migrations/steps-v114-plus.ts`). Written and erased only by `okta-access/store.ts` (I74, D60). `okta_access_run` has one row, for the organization. `last_used_on` and `sso_seen_on` are days since 1970 in UTC, never a time; `first_seen_at` is when Nimbus first saw the assignment, `created_at` is Okta's date. An application with `held_back = 1` has no assignment rows.
+Authoritative source: `packages/gateway/src/index/okta-access-v125-sql.ts` (`migrateIndexedV124ToV125` in `index/migrations/column-steps.ts`, which also adds `identity_event.origin`). Written and erased only by `okta-access/store.ts` (I74, D60). `okta_access_run` has one row, for the organization. `last_used_on` and `sso_seen_on` are days since 1970 in UTC, never a time; `first_seen_at` is when Nimbus first saw the assignment, `created_at` is Okta's date. An application with `held_back = 1` has no assignment rows.
 
 ```sql
 CREATE TABLE IF NOT EXISTS okta_access_run (

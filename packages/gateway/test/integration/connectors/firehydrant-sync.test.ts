@@ -143,6 +143,19 @@ describe("the windows", () => {
     expect(firehydrantIsBehind(caughtUp, NOW + 91 * DAY)).toBe(false);
   });
 
+  test("one whose count changes between two pages is asked for again, shorter", async () => {
+    const out = await sync(null, () =>
+      Response.json({
+        data: [incident(`i${String(asked.length)}`)],
+        pagination: { pages: 3, count: 500 - asked.length },
+      }),
+    );
+    expect(asked).toHaveLength(2);
+    expect(out).toMatchObject({ hasMore: true, itemsUpserted: 2 });
+    await sync(out.cursor, 1);
+    expect(window()).toEqual([NOW - 90 * DAY, NOW - 45 * DAY]);
+  });
+
   test("without a page count, a full page has another behind it", async () => {
     const full = Array.from({ length: 200 }, (_, i) => incident(`x${String(i)}`));
     await sync(null, () => Response.json({ data: asked.length === 1 ? full : [] }));

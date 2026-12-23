@@ -53,7 +53,7 @@ const event = (over: Partial<IdentityEvent> = {}): IdentityEvent => {
   };
 };
 const okta = (...list: IdentityEvent[]): void => {
-  identityEventStore(db, new AbortController().signal).save(list);
+  identityEventStore(db, new AbortController().signal).save(list, "https://acme.okta.com");
 };
 
 function item(

@@ -4,6 +4,8 @@
  * Who is assigned to which SAML or WS-Federation application, and the day of the last sign-in to it: a day number in
  * UTC, never a time. `first_seen_at` is when Nimbus first saw the assignment, `created_at` is Okta's own date.
  * `log_read_to` is up to when the log was read, `covered_from` since when it was read without a gap.
+ *
+ * It also adds `identity_event.origin`, the organization an event is from (I73 (c)). Null: stored before this version.
  */
 export const OKTA_ACCESS_V125_DESCRIPTION =
   "access review: Okta application assignments and the day of the last sign-in";
@@ -43,3 +45,6 @@ export const OKTA_ACCESS_V125_SQL: readonly string[] = [
   PRIMARY KEY (app_id, user_id)
 )`,
 ];
+
+export const IDENTITY_EVENT_ORIGIN_V125_ALTER_SQL =
+  "ALTER TABLE identity_event ADD COLUMN origin TEXT";

@@ -34,9 +34,19 @@ describe("startIndexRetentionSidecars", () => {
       },
       resolverFor(serviceConfig()),
     );
+    db.run(
+      "INSERT INTO identity_event (uuid, published, event_type) VALUES ('old', 1, 't'), ('new', ?, 't')",
+      [Date.now()],
+    );
     const stops: Array<() => void> = [];
-    startIndexRetentionSidecars({ db, paths: { configDir } as PlatformPaths, sidecarStops: stops });
-    expect(stops).toHaveLength(2);
+    startIndexRetentionSidecars({
+      db,
+      paths: { configDir } as PlatformPaths,
+      sidecarStops: stops,
+      logger: { warn: () => undefined },
+    });
+    expect(stops).toHaveLength(3);
+    expect(db.query("SELECT uuid FROM identity_event").all()).toEqual([{ uuid: "new" }]);
     await new Promise((r) => setTimeout(r, 50));
     expect((db.query("SELECT COUNT(*) AS n FROM item").get() as { n: number }).n).toBe(0);
     for (const stop of stops) stop();

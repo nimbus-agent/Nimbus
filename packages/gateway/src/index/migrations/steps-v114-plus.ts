@@ -17,14 +17,13 @@ import {
   IDENTITY_EVENT_V124_SQL,
 } from "../identity-event-v124-sql.ts";
 import { ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL } from "../item-author-v120-sql.ts";
-import { OKTA_ACCESS_V125_DESCRIPTION, OKTA_ACCESS_V125_SQL } from "../okta-access-v125-sql.ts";
 import {
   SECURITY_FINDING_V116_DESCRIPTION,
   SECURITY_FINDING_V116_SQL,
 } from "../security-finding-v116-sql.ts";
 import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session-meta-v115-sql.ts";
 import { SUPPLY_CHAIN_V122_DESCRIPTION, SUPPLY_CHAIN_V122_SQL } from "../supply-chain-v122-sql.ts";
-import { migrateIndexedV117ToV118 } from "./column-steps.ts";
+import { migrateIndexedV117ToV118, migrateIndexedV124ToV125 } from "./column-steps.ts";
 import { type IndexedSchemaStep, simpleStep } from "./step-helpers.ts";
 
 /** The declarative steps from V113 on. New steps are appended here. */
@@ -41,5 +40,6 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(121, 122, SUPPLY_CHAIN_V122_DESCRIPTION, SUPPLY_CHAIN_V122_SQL),
   simpleStep(122, 123, ACCESS_REVIEW_V123_DESCRIPTION, ACCESS_REVIEW_V123_SQL),
   simpleStep(123, 124, IDENTITY_EVENT_V124_DESCRIPTION, IDENTITY_EVENT_V124_SQL),
-  simpleStep(124, 125, OKTA_ACCESS_V125_DESCRIPTION, OKTA_ACCESS_V125_SQL),
+  // Probed, as V118: it adds `identity_event.origin`.
+  { fromVersion: 124, toVersion: 125, apply: migrateIndexedV124ToV125 },
 ];

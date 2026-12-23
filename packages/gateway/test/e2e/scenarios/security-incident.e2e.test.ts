@@ -34,7 +34,7 @@ test("nimbus incident security: 10,000 sign-in events and 5,000 findings in unde
     targetIds: [],
     targetTypes: [],
   }));
-  identityEventStore(db, new AbortController().signal).save(events);
+  identityEventStore(db, new AbortController().signal).save(events, "https://acme.okta.com");
   db.transaction(() => {
     for (let i = 0; i < 2500; i++) {
       snyk(db, { id: String(i), severity: "Critical" });

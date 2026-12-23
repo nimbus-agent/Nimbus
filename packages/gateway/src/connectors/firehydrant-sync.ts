@@ -89,7 +89,7 @@ interface Window {
 interface Read {
   readonly upserted: number;
   readonly bytes: number;
-  /** All pages of the window were read. */
+  /** All pages of the window were read, and none moved meanwhile. */
   readonly whole: boolean;
   readonly pages: number;
 }
@@ -108,19 +108,24 @@ async function readPage(run: Run, { from, to }: Window, page: number) {
   if (outcome.kind !== "ok") throw failureOf(outcome);
   const incidents = asRecord(outcome.parsed)?.["data"];
   if (!Array.isArray(incidents)) throw new Error("firehydrant: the answer has no incident list");
-  const pages = numberField(asRecord(asRecord(outcome.parsed)?.["pagination"]) ?? {}, "pages");
+  const pagination = asRecord(asRecord(outcome.parsed)?.["pagination"]) ?? {};
+  const pages = numberField(pagination, "pages");
   // Without the count, a full page may have another one behind it.
   const more = pages === undefined ? incidents.length === PAGE_SIZE : page < pages;
-  return { incidents, more, bytes: outcome.bytes };
+  return { incidents, more, bytes: outcome.bytes, count: numberField(pagination, "count") };
 }
 
 async function readWindow(run: Run, window: Window): Promise<Read> {
   let upserted = 0;
   let bytes = 0;
+  let count: number | undefined;
   for (let page = 1; page <= FIREHYDRANT_MAX_PAGES; page += 1) {
     const got = await readPage(run, window, page);
     bytes += got.bytes;
     upserted += upsertMapped(run.ctx, got.incidents, (i) => mapFirehydrantIncident(i, run.now));
+    // An incident updated in mid-read leaves the window, and one behind it moves to a page already read.
+    if (page > 1 && got.count !== count) return { upserted, bytes, whole: false, pages: page };
+    count = got.count;
     if (!got.more) return { upserted, bytes, whole: true, pages: page };
   }
   return { upserted, bytes, whole: false, pages: FIREHYDRANT_MAX_PAGES };

@@ -10,11 +10,13 @@ import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { IDENTITY_EVENT_KEEP_MS, IDENTITY_EVENT_SERVICE_ID, type IdentityEvent } from "./types.ts";
 
 export interface IdentityEventStore {
-  /** Stores what is not there yet and returns how many that was. */
-  save(events: readonly IdentityEvent[]): number;
-  prune(now: number): void;
-  /** For a change of organisation: the rows of the old one say nothing about the new one. */
-  clear(): void;
+  /** Stores what is not there yet of the organisation at `origin`, and returns how many that was. */
+  save(events: readonly IdentityEvent[], origin: string): number;
+  /**
+   * Deletes the rows of every other organisation. A row stored before V125 names none: it is this one's when the
+   * cursor is (`continues`), and goes when nothing says whose it is.
+   */
+  keepOnly(origin: string, continues: boolean): void;
 }
 
 /** Erases everything the sync stored when the service being removed is Okta. */
@@ -42,13 +44,13 @@ export function identityEventStore(db: Database, signal: AbortSignal): IdentityE
     return db.transaction(work)();
   };
   return {
-    save: (events) =>
+    save: (events, origin) =>
       write(() => {
         const insert = db.prepare(
           `INSERT OR IGNORE INTO identity_event (
              uuid, published, event_type, result, reason, severity, actor_id, actor_type, actor_login,
-             ip, country, as_org, is_proxy, threat_suspected, target_ids, target_types
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             ip, country, as_org, is_proxy, threat_suspected, target_ids, target_types, origin
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         try {
           let added = 0;
@@ -71,6 +73,7 @@ export function identityEventStore(db: Database, signal: AbortSignal): IdentityE
               flag(e.threatSuspected),
               JSON.stringify(e.targetIds),
               JSON.stringify(e.targetTypes),
+              origin,
             ).changes;
           }
           return added;
@@ -78,15 +81,40 @@ export function identityEventStore(db: Database, signal: AbortSignal): IdentityE
           insert.finalize();
         }
       }),
-    prune: (now) => {
-      write(() =>
-        dbRun(db, "DELETE FROM identity_event WHERE published < ?", [now - IDENTITY_EVENT_KEEP_MS]),
-      );
-    },
-    clear: () => {
-      write(() => dbRun(db, "DELETE FROM identity_event"));
+    keepOnly: (origin, continues) => {
+      write(() => {
+        if (continues) {
+          dbRun(db, "UPDATE identity_event SET origin = ? WHERE origin IS NULL", [origin]);
+        }
+        dbRun(db, "DELETE FROM identity_event WHERE origin IS NOT ?", [origin]);
+      });
     },
   };
+}
+
+const RETENTION_INTERVAL_MS = 3_600_000;
+
+/**
+ * Deletes the events older than 90 days, now and every hour. It does not wait for a sync: with Okta paused, its token
+ * expired or its credentials gone, no sync succeeds and the rows would stay.
+ */
+export function startIdentityEventRetention(
+  db: Database,
+  onError: (err: unknown) => void,
+  intervalMs = RETENTION_INTERVAL_MS,
+): () => void {
+  const pass = (): void => {
+    try {
+      dbRun(db, "DELETE FROM identity_event WHERE published < ?", [
+        Date.now() - IDENTITY_EVENT_KEEP_MS,
+      ]);
+    } catch (err) {
+      onError(err);
+    }
+  };
+  pass();
+  const timer = setInterval(pass, intervalMs);
+  return () => clearInterval(timer);
 }
 
 interface Row {

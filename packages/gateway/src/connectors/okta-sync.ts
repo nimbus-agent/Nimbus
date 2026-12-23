@@ -119,10 +119,13 @@ interface Pass {
 async function readPass(run: Run, from: OktaCursor | null): Promise<Pass> {
   const startedAt = run.now();
   let page = await openFirst(run, from);
-  let bytes = page.bytes;
   const { origin } = run;
+  let bytes = page.bytes;
   for (let read = 1; page.rows.length > 0; read += 1) {
-    run.store.save(page.rows.flatMap((e) => mapOktaEvent(e) ?? []));
+    run.store.save(
+      page.rows.flatMap((e) => mapOktaEvent(e) ?? []),
+      origin,
+    );
     if (read === OKTA_MAX_PAGES) {
       const readTo = from?.readTo ?? startedAt - FIRST_RUN_MS;
       return { cursor: { next: page.next, origin, readTo, cut: true }, bytes };
@@ -156,14 +159,13 @@ export function createOktaSyncable(options: OktaSyncableOptions): Syncable {
     const now = options.now ?? Date.now;
     const stored = decodeCursor(cursor);
     const from = stored?.origin === origin ? stored : null;
-    if (stored !== null && from === null) store.clear();
+    store.keepOnly(origin, from !== null);
     const fetchLog = options.fetch ?? oktaNetworkFetch;
     const turn = () => ctx.rateLimiter.acquire(SERVICE_ID, 1, signal);
     const pass = await readPass(
       { ctx, origin, token, turn, store, fetch: fetchLog, now, signal },
       from,
     );
-    store.prune(now());
     return {
       cursor: encodeNimbusJsonCursor(CURSOR_PREFIX, pass.cursor),
       itemsUpserted: 0,

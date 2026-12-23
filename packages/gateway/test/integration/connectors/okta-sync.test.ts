@@ -154,16 +154,36 @@ describe("a pass", () => {
     expect(stored()).toEqual([]);
   });
 
-  test("events older than 90 days go", async () => {
-    identityEventStore(db, new AbortController().signal);
-    const old = event("old", { published: new Date(NOW - 91 * DAY).toISOString() });
-    let first = true;
-    await syncable(() => {
-      const events = first ? [old, event("new")] : [];
-      first = false;
-      return page(events, `${LOGS}?after=1`);
-    }).sync(ctx, null);
-    expect(stored()).toEqual([{ uuid: "new" }]);
+  test("the rows of a first pass that failed half-way go with a change of organisation", async () => {
+    const half = syncable((url) =>
+      url.searchParams.has("after")
+        ? new Response("", { status: 500 })
+        : page([event("u0")], `${LOGS}?after=1`),
+    );
+    await expect(half.sync(ctx, null)).rejects.toThrow();
+    expect(stored()).toHaveLength(1);
+    await vault.set("okta.org_url", "https://other.okta.com");
+    await syncable(() =>
+      Response.json([], { headers: { link: `<https://other.okta.com/api/v1/logs>; rel="next"` } }),
+    ).sync(ctx, null);
+    expect(stored()).toEqual([]);
+  });
+
+  test("a full read again keeps this organisation's rows", async () => {
+    await syncable(paged(2)).sync(ctx, null);
+    await syncable(paged(0)).sync(ctx, null);
+    expect(stored()).toHaveLength(2);
+  });
+
+  test("a row that names no organisation is this one's only when the cursor is", async () => {
+    const { cursor } = await syncable(paged(1)).sync(ctx, null);
+    const unnamed = () => db.run("UPDATE identity_event SET origin = NULL");
+    unnamed();
+    await syncable(paged(0)).sync(ctx, cursor);
+    expect(stored()).toHaveLength(1);
+    unnamed();
+    await syncable(paged(0)).sync(ctx, null);
+    expect(stored()).toEqual([]);
   });
 });
 

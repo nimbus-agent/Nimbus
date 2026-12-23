@@ -14,7 +14,7 @@ The Okta connector reads the security events of your organization's System Log. 
 
 Every ten minutes the Gateway asks Okta for these events and no others: threats and breached credentials Okta reports, risk changes, locked accounts, suspicious activity a user reported, sign-in factors that were reset, removed or denied, admin rights given or taken, API tokens created or revoked, policy changes, suspensions, and sign-ins that **failed**. A sign-in that worked is never read.
 
-Of an event it keeps the time, the type, the outcome with its reason, the severity, who did it (id, type and login), the IP address, country and network, whether it came through a proxy, whether Okta suspected a threat, and the ids and types of its targets. The rows are deleted 90 days after the event, and at once when you remove the connector or point it at another organization. The first run reads the last seven days.
+Of an event it keeps the time, the type, the outcome with its reason, the severity, who did it (id, type and login), the IP address, country and network, whether it came through a proxy, whether Okta suspected a threat, and the ids and types of its targets. The rows are deleted 90 days after the event, even when Okta cannot be reached. They go at once when you remove the connector, and at the next sync when you point it at another organization. The first run reads the last seven days.
 
 ## Authenticate
 

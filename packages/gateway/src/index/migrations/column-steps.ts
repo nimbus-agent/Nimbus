@@ -15,6 +15,11 @@ import {
 } from "../item-parent-v113-sql.ts";
 import { LAN_PEER_PROTO_V95_SQL } from "../lan-peer-proto-v95-sql.ts";
 import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
+import {
+  IDENTITY_EVENT_ORIGIN_V125_ALTER_SQL,
+  OKTA_ACCESS_V125_DESCRIPTION,
+  OKTA_ACCESS_V125_SQL,
+} from "../okta-access-v125-sql.ts";
 import { PERSON_HANDLES_V5_ALTER_SQL } from "../person-handles-v5-sql.ts";
 import { PERSON_LINKED_V4_ALTER_SQL } from "../person-linked-v4-sql.ts";
 import {
@@ -218,5 +223,22 @@ export function migrateIndexedV117ToV118(db: Database, now: number): void {
     if (!present) dbExec(db, POLICY_FREEZE_V118_ALTER_SQL);
     dbExec(db, "PRAGMA user_version = 118");
     recordMigration(db, 118, POLICY_FREEZE_V118_DESCRIPTION, now);
+  })();
+}
+
+/** V125 - the Okta access review's tables, and `origin` on Okta's events. */
+export function migrateIndexedV124ToV125(db: Database, now: number): void {
+  db.transaction(() => {
+    for (const sql of OKTA_ACCESS_V125_SQL) dbExec(db, sql);
+    const probe = db.prepare("PRAGMA table_info(identity_event)");
+    let present: boolean;
+    try {
+      present = (probe.all() as Array<{ name: string }>).some((r) => r.name === "origin");
+    } finally {
+      probe.finalize();
+    }
+    if (!present) dbExec(db, IDENTITY_EVENT_ORIGIN_V125_ALTER_SQL);
+    dbExec(db, "PRAGMA user_version = 125");
+    recordMigration(db, 125, OKTA_ACCESS_V125_DESCRIPTION, now);
   })();
 }
