@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798036413368,
+  "lastUpdate": 1798036921466,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5ce066006c2d3e8ea9665125465cce2036cc78f7",
-          "message": "chore: release main (#1928)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.36.0</summary>\n\n##\n[10.36.0](https://github.com/nimbus-agent/Nimbus/compare/v10.35.0...v10.36.0)\n(2026-11-06)\n\n\n### Features\n\n* **gateway:** type-to-confirm on every Wave 4 prompt, on every door\n([#1927](https://github.com/nimbus-agent/Nimbus/issues/1927))\n([15073bc](https://github.com/nimbus-agent/Nimbus/commit/15073bce79506de5cad3c890169536687278f3ee))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T19:44:18Z",
-          "tree_id": "c2a82fdefd489194e1b85d92ca9876864910cccd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5ce066006c2d3e8ea9665125465cce2036cc78f7"
-        },
-        "date": 1793995196904,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 283.0741094499977,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.3131718999957,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.21918470000236,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9bac8bd3aa52b6d7301cacdffb828921015be7ab",
+          "message": "feat(llm): default to a local model that can answer questions (#2556)\n\n<!-- claude-projects-attribution: {\"github_login\":\"asafgolombek\"} -->\n_Requested by **Asaf** · [project\nthread](https://claude.ai/code/project/chan_01JpB5HSDZV4VBJkRJeUYhBB?thread=cmsg_01JpB5HSDZV4VBJkRJeUYhBB3jKvNjqMXdAXPABkq96FoN)_\n\n## Summary\n\nThe default local model was `llama3.2` (3.2B), which is under Nimbus's\nown `min_reasoning_params` of 7. Someone who installed Ollama and pulled\nthe default could therefore never get a question answered by it. The\ndefault is now `llama3.1` (8B).\n\n- With no `[llm] local_model` set, the local routes are\n`ollama/llama3.1`, then `ollama/llama3.2`, then `llamacpp/llama3.2`.\n- `llama3.2` stays as a second local route on purpose. It has always\nserved the tasks with no size floor (sorting a question, summaries).\nDropping it would have sent those prompts to a hosted vendor for anyone\nwho pulled only that model and enabled one.\n- The built-in llama.cpp route keeps its old name, so a `route_priority`\nor `[llm.tasks]` entry naming `llamacpp/llama3.2` still resolves.\n- A configured `local_model` behaves exactly as before, with no extra\nroute.\n\n**What an existing user may notice**, when no `local_model` is set:\n\n- With `llama3.1` already pulled and a hosted model enabled, questions\nnow go to the local model, because `prefer_local` is on by default.\n- With Ollama running but `llama3.1` not pulled, an answer can carry a\nnote saying so.\n- `nimbus llm status` shows one more row.\n- `llama3.1` is a larger download and needs more memory.\n\n## Related Issue\n\nNone.\n\n## Linked Discussion\n\nNone.\n\n## Type of Change\n\n- [ ] Bug fix (non-breaking change that fixes an issue)\n- [x] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`): left to CI, see Testing\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [ ] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached: not attached, only the model name\ninside existing code blocks changed\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\n## Testing\n\nOn Linux: `preflight:fast` and `typecheck:tests` pass, and so do the\ntests for the route order, a configured model, the old route names, and\n\"only `llama3.2` is pulled and a hosted model is enabled\", where small\ntasks stay local and questions go to the hosted model.\n\nI ran the gateway `llm`, `platform`, `config` and `engine` tests, not\nthe whole suite. In that run 5,937 passed and 8 failed. One was a test\npinning the old default, now updated. The other seven are outside this\nchange:\n\n- \"returns a full PlatformServices shape\" also fails on unmodified\n`main` in this container.\n- \"the moved plan is read-only\" was seen failing on unmodified `main`\nhere earlier.\n- Five `createSchedulerWithMesh` tests failed only in the parallel run\nand passed when their files were rerun alone. A sixth test in those\nfiles fails here with and without this change.\n\nNot run against a real Ollama.\n\n## Notes for Reviewers\n\n`GEMINI.md`, `CLAUDE.md`, the roadmap and the architecture doc do not\nname the default model, so they are unchanged.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T16:27:02+02:00",
+          "tree_id": "e7279a87386916094b027037dba8678307f6613e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9bac8bd3aa52b6d7301cacdffb828921015be7ab"
+        },
+        "date": 1798036914954,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 224.653381600001,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 228.18148309999742,
             "unit": "ms"
           }
         ]
