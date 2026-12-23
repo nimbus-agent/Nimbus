@@ -111,6 +111,10 @@ Scope is the package or area touched, e.g. `feat(gateway):`, `fix(cli):`, `docs(
 
 Because pull requests are squash-merged, what actually lands on `main` is the **PR title**, not your individual commit messages — so that is where the format matters. The `Validate PR title` check enforces it (scope must be lowercase); you can fix a failing title by editing it on the PR, no new push needed. Individual commit messages inside your branch are not checked.
 
+### Changelog entry
+
+A pull request that changes behaviour, a command or the docs of one adds a file to `docs/changelog.d/`; [its README](./changelog.d/README.md) has the format. Do not edit `docs/CHANGELOG.md`: the release bot moves the entries there after each release.
+
 ### Running Tests
 
 ```bash
