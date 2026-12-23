@@ -2,6 +2,14 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.19.0](https://github.com/nimbus-agent/Nimbus/compare/v12.18.0...v12.19.0) (2026-12-23)
+
+
+### Features
+
+* **agents:** nimbus incident security, what is known around one security incident ([#2575](https://github.com/nimbus-agent/Nimbus/issues/2575)) ([222cd9c](https://github.com/nimbus-agent/Nimbus/commit/222cd9c233665ec2c21706374d9e6b0ddcd196ed))
+* **search:** count items that hold only some of the words in semantic search ([#2573](https://github.com/nimbus-agent/Nimbus/issues/2573)) ([66faebd](https://github.com/nimbus-agent/Nimbus/commit/66faebde5fdc7205346641a975f6077633c8a7a9))
+
 ## [12.18.0](https://github.com/nimbus-agent/Nimbus/compare/v12.17.0...v12.18.0) (2026-12-23)
 
 
