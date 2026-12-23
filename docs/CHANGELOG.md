@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-23: `nimbus tui` shows approval prompts and answers them (#2170; no schema change, no new invariant, IPC method or HITL type).**
+  What changed: the terminal UI listened for a notification the gateway never sends, so an action that needed approval showed no prompt and was refused when it timed out. It now shows the gateway's own `consent.request` prompt inline, one at a time, and sends the owner's `a` or `r` back in the form the gateway accepts. If the gateway does not confirm an answer, the screen says so instead of showing it as approved.
+  Stated bounds: an action that needs a typed confirmation is declined with a message, since the banner takes single keys only; use `nimbus ask` for it. The sub-tasks pane still stays empty: nothing in the gateway emits `agent.subTaskProgress`.
+  Who must act: nobody.
 - **2026-12-23: infrastructure runs can get their AWS credential from HashiCorp Vault (Phase 12 Wave 5, just-in-time credentials, slice 2, the last; I68 and D54 widened; no schema change, no HITL type, no IPC method, no Tauri allowlist change).**
   What changed: with `[iac] aws_vault_path` and `vault_addr` in `nimbus.toml`, each Terraform and CloudFormation child gets a fresh AWS credential from HashiCorp Vault's AWS secrets engine, and no AWS key needs to be stored in Nimbus. A credential made for one run (an `iam_user` role) is revoked as soon as that run is over; one that could not be revoked stays on record, is tried again, also after a restart, and is counted in the next approval.
   Stated bounds: a credential the gateway never learned of lives until HashiCorp Vault ends its lease (32 days by default: set a short one); credentials of HashiCorp Vault's STS role types are not revoked, they expire; AWS infrastructure runs only.

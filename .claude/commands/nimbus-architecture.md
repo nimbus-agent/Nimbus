@@ -130,7 +130,7 @@ When writing any feature that performs a write, outgoing, or irreversible action
 - The tool **must** be in the `HITL_REQUIRED` frozen set in `executor.ts`
 - This is not optional and cannot be bypassed via config
 - The audit log entry is written **before** the action executes
-- For multi-agent flows the design is one consolidated request rather than per-sub-agent consent. The `agent.hitlBatch` notification that older text names for it is **not emitted** by the gateway today (only the TUI still subscribes to it); consent reaches the acting client as a unicast `consent.request`, answered with `consent.respond`
+- For multi-agent flows the design is one consolidated request rather than per-sub-agent consent. The `agent.hitlBatch` notification that older text names for it is **not emitted** by the gateway, and no client in this repo listens for it; consent reaches the acting client as a unicast `consent.request`, answered with `consent.respond`
 - Partial approval is supported: rejected actions mark dependent sub-tasks as `skipped`, not `failed`
 
 ---

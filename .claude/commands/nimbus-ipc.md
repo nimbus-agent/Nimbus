@@ -92,8 +92,8 @@ broadcast `agent.gasLimitReached`) as the multi-agent orchestration events, with
 payload, but nothing in `packages/gateway/src` emits the first two. A depth or tool-call limit makes
 `AgentCoordinator.run` throw a typed `AgentLimitError` (message prefix `ERR_AGENT_LIMIT_REACHED:`,
 surfacing as `<agent>.briefError` — no notification and no JSON-RPC error code), and consent
-reaches the acting client as a unicast `consent.request`, answered with `consent.respond`. The TUI
-still subscribes to `agent.hitlBatch` (`packages/cli/src/tui/use-gateway-events.ts`), so that listener never fires.
+reaches the acting client as a unicast `consent.request`, answered with `consent.respond` (in the TUI by
+`packages/cli/src/tui/use-consent.ts`).
 
 ---
 

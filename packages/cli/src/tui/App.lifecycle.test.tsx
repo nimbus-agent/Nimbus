@@ -192,29 +192,6 @@ describe("NIMBUS_BENCH first-frame marker", () => {
 });
 
 describe("notification payload validation", () => {
-  test("a batch whose requests hold a non-object entry is ignored; a valid one is shown", async () => {
-    const stub = new StubIpcClient({ results: BASE_RESULTS });
-    const app = renderApp(stub);
-    await flush();
-    stub.emit("agent.hitlBatch", { batchId: "b-null", requests: [null] });
-    stub.emit("agent.hitlBatch", { batchId: "b-str", requests: ["github.create_pr"] });
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-mixed",
-      requests: [{ actionId: "a-1", action: "github.create_pr", params: {} }, 42],
-    });
-    await flush();
-    expect(app.frame()).not.toContain("consent required");
-    expect(app.frame()).toContain("nimbus>");
-
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-ok",
-      requests: [{ actionId: "a-1", action: "github.create_pr", params: { repo: "acme/api" } }],
-    });
-    await flush();
-    expect(app.frame()).toContain("consent required");
-    expect(app.frame()).toContain("(1 of 1 pending)");
-  });
-
   test("malformed stream notifications are ignored; the stream carries on to its real end", async () => {
     const stub = new StubIpcClient({ results: BASE_RESULTS });
     const app = renderApp(stub);
