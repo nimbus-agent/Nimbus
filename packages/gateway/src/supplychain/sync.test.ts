@@ -4,7 +4,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
-import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
+import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
+import { RateLimitError, type SyncContext, UnauthenticatedError } from "../sync/types.ts";
 import { GAPS } from "./gaps.ts";
 import { eraseSupplyChainForService, readRepoStates } from "./store.ts";
 import { isSupplyChainRefusal } from "./sync.ts";
@@ -248,14 +249,32 @@ describe("removing, and what is never stored", () => {
   test("a removal does not wait for the limiter's pause", async () => {
     const h = start();
     const asked = Promise.withResolvers<void>();
-    h.ctx.rateLimiter.acquire = () => {
+    const limiter = new ProviderRateLimiter();
+    limiter.penalise("github", 600_000);
+    h.ctx.rateLimiter.acquire = (...args) => {
       asked.resolve();
-      return new Promise<void>(() => {});
+      return limiter.acquire(...args);
     };
     const run = h.sync();
     await asked.promise;
     await h.syncable.abortForRemoval?.();
     await run;
+    expect(h.calls).toEqual([]);
+  });
+
+  test("rows erased while the token is read are not written by that run", async () => {
+    const h = start();
+    const read = h.ctx.getSharedSecret;
+    const ctx: SyncContext = {
+      ...h.ctx,
+      getSharedSecret: async (family, key) => {
+        const value = await read(family, key);
+        eraseSupplyChainForService(h.db, "github");
+        return value;
+      },
+    };
+    await h.syncable.sync(ctx, null);
+    expect(readRepoStates(h.db)).toEqual([]);
     expect(h.calls).toEqual([]);
   });
 
