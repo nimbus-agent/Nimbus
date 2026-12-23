@@ -62,6 +62,32 @@ function isSymbolFile(name: string): boolean {
   return CODE_EXT.has(ext) || isScannedCodeFile(name);
 }
 
+/**
+ * The entries of a folder that the walk goes through, in name order: none for a folder that cannot
+ * be read, which makes the walk incomplete, and none for one that holds somebody else's code.
+ */
+function entriesToWalk(dir: string, depth: number, walk: CodeWalkStatus): Dirent[] {
+  const entries = readDirectoryDirentsOrUndefined(dir);
+  if (entries === undefined) {
+    walk.complete = false;
+    return [];
+  }
+  if (depth > 0 && isThirdPartyCodeDir(dir, entries)) {
+    return [];
+  }
+  return inNameOrder(entries);
+}
+
+/** Whether `exclude` names the entry itself or any folder between it and the root. */
+function isExcludedEntry(
+  root: string,
+  full: string,
+  name: string,
+  exclude: readonly string[],
+): boolean {
+  return exclude.includes(name) || isExcluded(relative(root, full), exclude);
+}
+
 function walkCodeFilesRecursive(
   root: string,
   exclude: readonly string[],
@@ -74,25 +100,13 @@ function walkCodeFilesRecursive(
   if (walk.capped === true || depth > 10) {
     return;
   }
-  const entries = readDirectoryDirentsOrUndefined(dir);
-  if (entries === undefined) {
-    walk.complete = false;
-    return;
-  }
-  if (depth > 0 && isThirdPartyCodeDir(dir, entries)) {
-    return;
-  }
-  for (const ent of inNameOrder(entries)) {
+  for (const ent of entriesToWalk(dir, depth, walk)) {
     if (walk.capped === true) {
       return;
     }
     const name = String(ent.name);
-    if (exclude.includes(name)) {
-      continue;
-    }
     const full = join(dir, name);
-    const rel = relative(root, full);
-    if (isExcluded(rel, exclude)) {
+    if (isExcludedEntry(root, full, name, exclude)) {
       continue;
     }
     if (ent.isDirectory()) {
@@ -119,10 +133,10 @@ export function listCodeFiles(
   root: string,
   exclude: readonly string[],
   maxFiles: number,
-  walk: CodeWalkStatus = { complete: true },
+  walk?: CodeWalkStatus,
 ): string[] {
   const found: string[] = [];
-  walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0, walk);
+  walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0, walk ?? { complete: true });
   return found;
 }
 

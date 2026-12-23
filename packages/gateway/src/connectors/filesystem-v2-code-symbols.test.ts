@@ -140,6 +140,30 @@ describe("Go", () => {
     ]);
   });
 
+  test.each([
+    ["func (DB ) Close() {}", ["DB.Close:method@1"]],
+    ["func (List [T]) Len() int {}", ["List.Len:method@1"]],
+    ["func (l List [T] ) Len() int {}", ["List.Len:method@1"]],
+    ["func\t( d\t*DB )\tGet() {}", ["DB.Get:method@1"]],
+    ["func(d DB)Get() {}", ["DB.Get:method@1"]],
+    ["func (_ DB) Get() {}", ["DB.Get:method@1"]],
+    ["func (D DB) Get() {}", ["DB.Get:method@1"]],
+    ["func (é *Été) Où() {}", ["Été.Où:method@1"]],
+    ["func (p *Pair[K, V]) swap() {}", []],
+    ["func (*db) Get() {}", []],
+    ["func (d * DB) Get() {}", []],
+    ["func (d **DB) Get() {}", []],
+    ["func (d DB E) Get() {}", []],
+    ["func (d pkg.DB) Get() {}", []],
+    ["func (d DB[T) Get() {}", []],
+    ["func (d DB[T][U]) Get() {}", []],
+    ["func (d DB", []],
+    ["func (d DB) (Get)", []],
+    [" func (d DB) Get() {}", []],
+  ])("the receiver of %j", (line, expected) => {
+    expect(scan("a.go", line)).toEqual(expected);
+  });
+
   test("grouped blocks give their own names only", () => {
     const source = src(
       "package p",

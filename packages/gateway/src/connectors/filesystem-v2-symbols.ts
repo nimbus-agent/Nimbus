@@ -83,6 +83,36 @@ function dropUnwalkedFiles(ctx: SyncContext, rk: string, walked: readonly string
   });
 }
 
+/** Drops the files a complete walk no longer lists; an incomplete walk deletes nothing. */
+function pruneAfterWalk(
+  ctx: SyncContext,
+  rk: string,
+  walk: CodeWalkStatus,
+  walked: readonly string[],
+): number {
+  if (walk.complete) return dropUnwalkedFiles(ctx, rk, walked);
+  ctx.logger.warn("filesystem: a code walk was incomplete; its stale code_symbol items kept");
+  return 0;
+}
+
+/** Logs the files past the root's limit, and those left for the next run. */
+function logFilesNotIndexed(
+  ctx: SyncContext,
+  walk: CodeWalkStatus,
+  maxFiles: number,
+  leftForLater: number,
+): void {
+  if (walk.capped === true) {
+    ctx.logger.warn(
+      { maxFiles },
+      "filesystem: a root has more code files than code_max_files; the rest are not indexed",
+    );
+  }
+  if (leftForLater > 0) {
+    ctx.logger.info({ files: leftForLater }, "filesystem: code files left for the next sync");
+  }
+}
+
 function readFileTextOrUndefined(fp: string): string | undefined {
   try {
     return readFileSync(fp, "utf8");
@@ -253,19 +283,7 @@ export async function syncFilesystemCodeSymbolsForRoot(
     // that makes "this mtime is in the map" mean "this content is in the index".
     mtimes[relNorm] = mtime;
   }
-  if (walk.complete) {
-    deleted += dropUnwalkedFiles(ctx, rk, walked);
-  } else {
-    ctx.logger.warn("filesystem: a code walk was incomplete; its stale code_symbol items kept");
-  }
-  if (walk.capped === true) {
-    ctx.logger.warn(
-      { maxFiles },
-      "filesystem: a root has more code files than code_max_files; the rest are not indexed",
-    );
-  }
-  if (leftForLater > 0) {
-    ctx.logger.info({ files: leftForLater }, "filesystem: code files left for the next sync");
-  }
+  deleted += pruneAfterWalk(ctx, rk, walk, walked);
+  logFilesNotIndexed(ctx, walk, maxFiles, leftForLater);
   return { upserted, bytes, deleted, mtimes };
 }

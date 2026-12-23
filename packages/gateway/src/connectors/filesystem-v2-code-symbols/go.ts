@@ -7,8 +7,10 @@ import { blankGo } from "./blank.ts";
 import type { CodeSymbol } from "./types.ts";
 
 const FUNCTION = /^func[ \t]+(\p{Lu}[\p{L}\p{N}_]*)/u;
-const METHOD =
-  /^func[ \t]*\([ \t]*(?:[\p{L}_][\p{L}\p{N}_]*[ \t]+)?\*?(\p{Lu}[\p{L}\p{N}_]*)(?:[ \t]*\[[^\]]*\])?[ \t]*\)[ \t]*(\p{Lu}[\p{L}\p{N}_]*)/u;
+/** A method's opening, up to and including its receiver's type name. */
+const RECEIVER = /^func[ \t]*\([ \t]*(?:[\p{L}_][\p{L}\p{N}_]*[ \t]+)?\*?(\p{Lu}[\p{L}\p{N}_]*)/u;
+/** What follows the receiver's type name: its type parameters, the `)` and the method's name. */
+const METHOD_NAME = /^(?:[ \t]*\[[^\]]*\])?[ \t]*\)[ \t]*(\p{Lu}[\p{L}\p{N}_]*)/u;
 const SINGLE = /^(const|var|type)[ \t]+([\p{L}_].*)$/u;
 const BLOCK_OPEN = /^(const|var|type)[ \t]*\([ \t]*$/;
 /** gofmt indents a block's own names by one tab and everything inside their values by more. */
@@ -28,11 +30,19 @@ function namesIn(rest: string, kind: string): Declared[] {
     .map((name) => ({ name, kind }));
 }
 
+/** `Type.Method` when the line declares an exported method of an exported type. */
+function methodName(line: string): string | null {
+  const receiver = RECEIVER.exec(line);
+  if (receiver === null) return null;
+  const method = METHOD_NAME.exec(line.slice(receiver[0].length));
+  return method === null ? null : `${receiver[1]}.${method[1]}`;
+}
+
 function topLevelNames(line: string): Declared[] {
   const fn = FUNCTION.exec(line)?.[1];
   if (fn !== undefined) return [{ name: fn, kind: "function" }];
-  const method = METHOD.exec(line);
-  if (method !== null) return [{ name: `${method[1]}.${method[2]}`, kind: "method" }];
+  const method = methodName(line);
+  if (method !== null) return [{ name: method, kind: "method" }];
   const single = SINGLE.exec(line);
   return single === null ? [] : namesIn(single[2] ?? "", single[1] ?? "");
 }
