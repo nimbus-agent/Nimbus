@@ -22,7 +22,7 @@ export const seedChange = (
   change,
   manifest: "package.json",
   ecosystem: "npm",
-  purl: `pkg:npm/${name.replace("@", "%40")}@${version}`,
+  purl: `pkg:npm/${name.replaceAll("@", "%40")}@${version}`,
   name,
   version,
   license: "MIT",
@@ -37,7 +37,7 @@ export const seedComponent = (
   version: string,
   more: Partial<Component> = {},
 ): Component => ({
-  purl: `pkg:npm/${name.replace("@", "%40")}@${version}`,
+  purl: `pkg:npm/${name.replaceAll("@", "%40")}@${version}`,
   ecosystem: "npm",
   name,
   version,
