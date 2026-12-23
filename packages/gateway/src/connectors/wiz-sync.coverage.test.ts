@@ -59,7 +59,7 @@ describe("endpoints", () => {
     const auth = "https://wiz.example.test/oauth/token";
     const api = "https://wiz.example.test/graphql";
     mock.respond("POST", auth, { access_token: "tok" });
-    mock.respond("POST", api, { data: { issues: { nodes: [], pageInfo: {} } } });
+    mock.respond("POST", api, { data: { issues: { nodes: [], pageInfo: { hasNextPage: false } } } });
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(
       db,
@@ -133,6 +133,23 @@ describe("issues query", () => {
         "no list of issues",
       );
       expect(mock.calls.filter((c) => c.url === DEFAULT_API)).toHaveLength(1);
+      db.close();
+    },
+  );
+
+  test.each([
+    ["missing", {}],
+    ["not a boolean", { hasNextPage: "false" }],
+  ])(
+    "a hasNextPage that is %s fails the sync: the list is not known to be whole",
+    async (_label, pageInfo) => {
+      mock.respond("POST", DEFAULT_AUTH, { access_token: "tok" });
+      mock.respond("POST", DEFAULT_API, { data: { issues: { nodes: [], pageInfo } } });
+      const db = createMemoryIndexDb();
+
+      await expect(createWizSyncable(ENSURE).sync(ctxFor(db), null)).rejects.toThrow(
+        "does not say whether more follow",
+      );
       db.close();
     },
   );
