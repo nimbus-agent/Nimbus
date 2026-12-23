@@ -145,6 +145,20 @@ describe("what is not known is said", () => {
     expect(stale).not.toContain("sqs:*");
   });
 
+  test("a Region AWS records no use in", async () => {
+    const x = start({ ...MIXED, regions: ["ca-west-1"] }, USE);
+    await x.syncFor(31);
+    const { text } = briefOf(x);
+    expect(text).toContain(
+      "_AWS records no use in ca-west-1, and this account has it switched on.",
+    );
+    expect(text).toContain("No permission is known to be unused for 30 days.");
+    expect(text).not.toContain("sqs:*");
+    x.account = MIXED;
+    await x.sync();
+    expect(briefOf(x).text).not.toContain("ca-west-1");
+  });
+
   test("a report that failed or never came, and a run that ended early", async () => {
     const x = start(MIXED, USE);
     x.answers = (args) =>

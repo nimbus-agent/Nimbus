@@ -3196,7 +3196,7 @@ private package without a scope, and any private PyPI package, **is sent** to np
 package whose address names another registry. Each run writes one egress row per registry before the first
 name goes there (`sync`, destination `npm_registry` or `pypi`, method `supply_chain.evidence`).
 
-A section with a mistake in it is refused whole: nothing runs, and `nimbus connector status supply_chain`
+A section with a mistake in it is refused whole: nothing runs, and `nimbus config explain supply_chain`
 names the mistake. A role pack cannot set it.
 
 **What "signed" means here.** The signature is checked on this machine, offline, against the Sigstore roots
@@ -3238,16 +3238,20 @@ aws = true
 | `ignore` | `[]` | IAM ARNs, at most five `*` in each. A policy that one of these users, roles or groups holds is never judged. List every role that is meant to look unused, such as a break-glass role. |
 
 The section also takes `[[access_review.terraform]]` entries (`account`, `repo`, `base`, `files`). They are
-checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus connector status
-aws_access` names the mistake. A role pack cannot set it.
+checked, and do nothing yet. A section with a mistake in it is refused whole, and `nimbus config explain
+access_review` names the mistake. A role pack cannot set it.
 
 **What the credential must be allowed to do:** `iam:GetAccountAuthorizationDetails`,
-`iam:GenerateServiceLastAccessedDetails` and `iam:GetServiceLastAccessedDetails`. When one is missing, the
+`iam:GenerateServiceLastAccessedDetails`, `iam:GetServiceLastAccessedDetails` and `account:ListRegions`. When one is missing, the
 sync fails and names it.
 
 **Nothing is reported in the first 30 days** (or `unused_days`). AWS gives no date for an inline policy or for
 an attachment, so Nimbus counts from the day it first saw that grant itself. An edited policy, a new holder,
-or a role made again under its old name starts the count again.
+or a role made again under its old name starts the count again. So does more than a week without a good
+read, for example with the computer off; a weekend does not.
+
+**Nothing is reported while a Region is on that AWS records no use in.** IAM tracks most Regions but not the
+newest, such as Calgary (`ca-west-1`): what is used there would look unused. Once no such Region is on, the days are counted from then.
 
 **What is never called unused:**
 
@@ -4488,10 +4492,10 @@ nimbus tui
 
 - `Up` / `Down` cycles history from `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
 - `Ctrl+C` once during a stream → cancels locally with `(canceled by user — LLM may continue in the background)` line; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
-- **Mid-stream HITL — does not work today.** The banner below is driven by an `agent.hitlBatch` notification that nothing in the gateway emits. The gateway asks for consent with a `consent.request` sent to the client that started the action, and the TUI has no handler for it, so a HITL-gated action started from the TUI gets no prompt and stays pending until the TUI exits, which rejects it. Use `nimbus ask`, which answers `consent.request`, for anything that needs approval. The intended interaction: a `──[ consent required ]──` banner appears inline; prompt switches to `nimbus[hitl]>` with single-keystroke capture:
+- **Mid-stream HITL** — when a running action needs approval, a `──[ consent required ]──` banner shows the gateway's whole prompt inline, and the prompt switches to `nimbus[hitl]>` with single-keystroke capture. Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the banner takes single keys only: use `nimbus ask` for it.
   - `a` — approve current action
   - `r` — reject current action
-  - `d` — show details (no-op; full payload is already shown)
+  - `d` — show details (no-op; the whole prompt is already shown)
   - `q` — reject all remaining actions and exit
 
 **Automatic fallback** (invokes `nimbus repl` instead, no Ink render) when any of these hold:

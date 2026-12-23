@@ -40,7 +40,10 @@ describe("createAskStreamHandler", () => {
       registry,
       randomId: () => "stream-test-1",
       sessionWriteNotification: (n) => notifications.push(n),
-      runWithRequestContext: async (_ctx, fn) => fn(),
+      runWithRequestContext: async (ctx, fn) => {
+        expect(ctx).toEqual({ askStream: { streamId: "stream-test-1", clientId: "client-1" } });
+        return fn();
+      },
       isOwnerConnection: () => true,
       agentInvokeHandler: async (ctx) => {
         ctx.sendChunk?.("hello");

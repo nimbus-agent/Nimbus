@@ -1565,7 +1565,7 @@ Invariant **I70**, static **D56**, schema **V122**. A daily read of what the own
 Invariant **I72**, static **D58**, schema **V123**. What AWS IAM grants in one account and when each grant was last used, for the least-privilege brief and drafts that follow. Settings and the AWS permissions it needs: [cli-reference § Access review](./cli-reference.md#access-review-access_review).
 
 - **The service.** `aws_access` is a companion of `aws`, wired as `aws_billing` is: no Vault key of its own, the `aws.*` keys through the shared grant, removed with the AWS connector. It registers at start only with `[access_review] aws = true`, never on a demo gateway, and runs every six hours. Setting `aws = false` erases its rows at the next start.
-- **A run** (`packages/gateway/src/access/sync.ts`): the account id, then the whole inventory of users, roles, groups and customer-managed policies (at most 50 pages and 64 MB, stored in one transaction after the last page), then IAM's own use reports, at most 100 and ten minutes a run, the one tried longest ago first. A failed inventory or a missing permission fails the sync with a fixed sentence; a single failed report is stored with its reason and the older one stays.
+- **A run** (`packages/gateway/src/access/sync.ts`): the account id, the Regions that are on, then the whole inventory of users, roles, groups and customer-managed policies (at most 50 pages and 64 MB, stored in one transaction after the last page), then IAM's own use reports, at most 100 and ten minutes a run, the one tried longest ago first. Every command of a run uses the credential read at its start. A failed inventory or a missing permission fails the sync with a fixed sentence; a single failed report is stored with its reason and the older one stays.
 - **What is stored.** Names, ARNs, AWS's ids, the action entries of `Allow` statements, and a hash of each document in one canonical form (`packages/gateway/src/iam-policy/canonical.ts`); no document, resource or condition. Of a report only the rows that bear on an entry of its policies are kept. Another account's rows go after a week.
 - **The rules** (`packages/gateway/src/access/unused.ts`) are pure: the stored rows, the settings and the time in, a verdict for each policy out. The `ignore` list is applied there, so a new line counts at once.
 - **The brief** (`packages/gateway/src/agents/access-review.ts`, `agents/_lib/access-review-*.ts`) is built from the stored rows and nothing else. The handler reads them once, refuses a name the inventory does not have, and passes in why the sync is not running, so the brief imports no connector code (D58). Riskiest first: services that give access (IAM, STS, KMS, Secrets Manager and the like), then whatever can write, then what only reads; within one of these the policy with the most holders. With no fresh inventory it says so above the summary and lists nothing.
@@ -2165,7 +2165,7 @@ The two coordinator caps are resolved once at boot by `engine/agent-limits.ts` �
 
 **Voice is not a shipped capability.** `packages/gateway/src/voice/` and `ipc/voice-rpc.ts` exist (STT via `whisper-cli`, TTS via `say` / SAPI / `espeak-ng`, an opt-in wake-word loop), but no production code constructs a `VoiceService`, so every `voice.*` IPC method falls through to `Method not found`, and there is no CLI or desktop entry point. It is recorded as dark code in [`ecosystem-roadmap.md` § Track 0](./ecosystem-roadmap.md#track-0--shipped-but-dark). Not to be confused with the `[persona] voice` key (answer register) or the local `whisper-cli` transcription `nimbus media understand` runs over audio/video files, both of which ship.
 
-**Rich TUI** (`nimbus tui`) — an Ink-based terminal layout over the **existing JSON-RPC 2.0 IPC socket** (no new Gateway API surface), using `@nimbus-dev/client` IPC transport. HITL consent is surfaced inline in the terminal pane, identical in behaviour to the existing CLI consent prompt.
+**Rich TUI** (`nimbus tui`) — an Ink-based terminal layout over the **existing JSON-RPC 2.0 IPC socket** (no new Gateway API surface), using `@nimbus-dev/client` IPC transport. HITL consent (`consent.request`) is surfaced inline in the terminal pane and answered with one key; a request that needs a typed confirmation is declined there, since only the line-mode CLI prompt can collect the text.
 
 ### Watchers
 
@@ -4408,9 +4408,12 @@ const streamReq: JSONRPCRequest = {
 // }) -> { toolCalls: ToolCallLogReadEntry[], hasMore: boolean, nextCursor: { calledAt, id } | null }
 
 // Consent gate — Gateway emits a consent request; client surfaces it to the user
-// Gateway → Client: { method: "consent.request", params: { requestId, prompt, details?, actionType?, confirmText? } }
+// Gateway → Client: { method: "consent.request", params: { requestId, prompt, details?, actionType?, confirmText?, streamId? } }
 //   (`actionType` is the HITL action type, e.g. "data.delete"; absent from an older gateway. A client keys
 //   its preview and default focus on it, and fails safe when it is absent.)
+//   (`streamId` is the `engine.askStream` run the prompt interrupts, so a client can show that answer as waiting. Sent only
+//   to the connection that started the stream, never in `hitl.requested`: `engine.cancelStream` takes a bare id from any caller.
+//   Absent for every other call, `agent.invoke` and `workflow.run` included, and from an older gateway.)
 //   (`confirmText` is present only for a Wave 4 connector write, `<service>/<verb> <target>` such as `github/merge acme/api#42`: the owner approves only by typing it exactly, and the
 //   prompt also ends with the fixed line `To approve, type exactly: <text>` so a client that ignores the field still shows it.)
 // Client → Gateway: { method: "consent.respond", params: { requestId, approved: true, typed? } }

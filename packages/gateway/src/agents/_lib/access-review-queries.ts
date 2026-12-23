@@ -165,7 +165,7 @@ export function buildAccessReviewBrief(
   const principals = state === undefined ? new Map<string, Principal>() : byArn(state);
   const review =
     state === undefined
-      ? { inventory: "none" as const, policies: [] }
+      ? { inventory: "none" as const, untrackedRegions: [], policies: [] }
       : reviewAccess(state, rules, now);
   const reviews = review.policies.filter(
     (r) => target === undefined || isNamed(r.policy, principals, target),
@@ -183,6 +183,7 @@ export function buildAccessReviewBrief(
     unusedDays: rules.unusedDays,
     inventory: review.inventory,
     inventoryAt: state?.run.inventoryAt ?? null,
+    untrackedRegions: review.untrackedRegions,
     terraformRepo: account === null ? null : ctx.terraformRepoOf(account),
     policies: cut(shown.toSorted(riskiestFirst), POLICIES_MAX, (r) => policyRow(r, principals)),
     unattached: cut(

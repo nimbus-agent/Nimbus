@@ -67,19 +67,30 @@ export function policyEntries(document: unknown): readonly PolicyEntry[] | undef
   return [...out.values()];
 }
 
-function readDocument(raw: unknown): Pick<Policy, "documentHash" | "entries"> {
+/** A policy as it was read, with the planted decoys anywhere in its document: that is not kept. */
+interface ReadPolicy extends Policy {
+  readonly documentDecoys: readonly string[];
+}
+export interface ReadInventory extends Inventory {
+  readonly policies: readonly ReadPolicy[];
+}
+
+function readDocument(
+  raw: unknown,
+): Pick<ReadPolicy, "documentHash" | "entries" | "documentDecoys"> {
   const document = documentOf(raw);
+  const documentDecoys = findHoneytokensIn(document ?? raw);
   const documentHash = policyDocumentHash(document);
   const entries = policyEntries(document);
   if (documentHash === undefined || entries === undefined)
-    return { documentHash: null, entries: [] };
-  return { documentHash, entries };
+    return { documentHash: null, entries: [], documentDecoys };
+  return { documentHash, entries, documentDecoys };
 }
 
 interface Holder extends Principal {
   readonly boundary: string | undefined;
   readonly attached: readonly string[];
-  readonly inline: readonly Policy[];
+  readonly inline: readonly ReadPolicy[];
 }
 
 const KINDS: readonly {
@@ -95,7 +106,7 @@ const KINDS: readonly {
 function readHolder(raw: Json, kind: PrincipalKind, prefix: string): Holder {
   const arn = required(raw, "Arn");
   const awsId = required(raw, `${prefix}Id`);
-  const inline = list(raw, `${prefix}PolicyList`).map((p): Policy => {
+  const inline = list(raw, `${prefix}PolicyList`).map((p): ReadPolicy => {
     const name = required(p, "PolicyName");
     return {
       key: `${arn}#${name}`,
@@ -148,7 +159,7 @@ interface HoldersByPolicy {
   readonly bounded: ReadonlyMap<string, readonly string[]>;
 }
 
-function readManaged(raw: Json, { attached, bounded }: HoldersByPolicy): Policy {
+function readManaged(raw: Json, { attached, bounded }: HoldersByPolicy): ReadPolicy {
   const arn = required(raw, "Arn");
   const defaultVersion = required(raw, "DefaultVersionId");
   const version = list(raw, "PolicyVersionList").find((v) => v["VersionId"] === defaultVersion);
@@ -171,7 +182,8 @@ function readManaged(raw: Json, { attached, bounded }: HoldersByPolicy): Policy 
 }
 
 /** Everything IAM lists, page by page; nothing is returned until the last page arrived. */
-export async function readInventory(aws: AwsIam): Promise<Inventory> {
+export async function readInventory(aws: AwsIam): Promise<ReadInventory> {
+  const untrackedRegions = await aws.untrackedRegions();
   const holders = new Map<string, Holder>();
   const policies = new Map<string, Json>();
   const from = async (marker: string | null, page: number, bytesBefore: number): Promise<void> => {
@@ -196,6 +208,7 @@ export async function readInventory(aws: AwsIam): Promise<Inventory> {
     bounded: grouped(all.flatMap((h) => (h.boundary === undefined ? [] : [[h.boundary, h.arn]]))),
   };
   return {
+    untrackedRegions,
     principals: all.map(({ arn, awsId, kind, name }) => ({ arn, awsId, kind, name })),
     policies: [
       ...[...policies.values()].map((raw) => readManaged(raw, byPolicy)),
@@ -209,25 +222,37 @@ export async function readInventory(aws: AwsIam): Promise<Inventory> {
  * principal or policy is left out whole: a text with the decoy taken out would be a false ARN. A
  * policy one of its holders is missing from can never be called unused.
  */
-export function withoutDecoys(inventory: Inventory): { kept: Inventory; heldBack: number } {
+export function withoutDecoys(inventory: ReadInventory): { kept: Inventory; heldBack: number } {
   let heldBack = 0;
-  const holdsNone = (value: unknown): boolean => {
-    const ids = findHoneytokensIn(value);
+  const holdsNone = (value: unknown, found: readonly string[] = []): boolean => {
+    const ids = [...new Set([...found, ...findHoneytokensIn(value)])];
     if (ids.length === 0) return true;
     reportHoneytokenHit(ids, "index", ACCESS_SERVICE_ID);
     heldBack += 1;
     return false;
   };
-  const principals = inventory.principals.filter(holdsNone);
+  const principals = inventory.principals.filter((p) => holdsNone(p));
   const known = new Set(principals.map((p) => p.arn));
+  const gone = inventory.policies.filter(
+    (p) => p.kind === "inline" && p.holders.some((h) => !known.has(h)),
+  );
+  // They go with their holder and are counted as one with it; a decoy inside is still told.
+  const inside = findHoneytokensIn(gone.map((p) => [p.name, p.entries])).concat(
+    gone.flatMap((p) => p.documentDecoys),
+  );
+  if (inside.length > 0) reportHoneytokenHit([...new Set(inside)], "index", ACCESS_SERVICE_ID);
   const policies = inventory.policies
     .filter((p) => p.kind === "managed" || p.holders.every((h) => known.has(h)))
     .map((p) => ({ policy: p, holders: p.holders.filter((h) => known.has(h)) }))
-    .map(({ policy, holders }) => ({
-      ...policy,
-      holders,
-      holdersUnclear: policy.holdersUnclear || holders.length !== policy.holders.length,
+    .map(({ policy: { documentDecoys, ...policy }, holders }) => ({
+      documentDecoys,
+      policy: {
+        ...policy,
+        holders,
+        holdersUnclear: policy.holdersUnclear || holders.length !== policy.holders.length,
+      },
     }))
-    .filter(holdsNone);
-  return { kept: { principals, policies }, heldBack };
+    .filter(({ policy, documentDecoys }) => holdsNone(policy, documentDecoys))
+    .map(({ policy }) => policy);
+  return { kept: { ...inventory, principals, policies }, heldBack };
 }

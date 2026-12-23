@@ -55,6 +55,8 @@ export interface AccessReviewBrief {
   unusedDays: number;
   inventory: AccessReview["inventory"];
   inventoryAt: number | null;
+  /** While one of these Regions is on, nothing is called unused. */
+  untrackedRegions: readonly string[];
   /** The Terraform repository of this account, when the owner named one. */
   terraformRepo: string | null;
   /** With a target every policy it names; without one, those with an unused entry, the riskiest first. */
