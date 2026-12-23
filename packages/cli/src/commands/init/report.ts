@@ -56,7 +56,7 @@ function reportGatewayUnavailable(deps: InitDeps, outsideRepo: boolean): void {
   deps.error("");
   deps.error("What to try:");
   deps.error("  nimbus doctor      # check the OS prerequisites the Gateway needs");
-  deps.error("  nimbus start       # start it again and read the error in full");
+  deps.error("  nimbus start       # start the Gateway on its own");
   deps.error("Then re-run: nimbus init");
 }
 

@@ -138,10 +138,10 @@ describe("doctorVaultLine — marks and messages", () => {
     }
   });
 
-  it("points no-session-bus and no-secret-service at the session wrapper, not --fix-keyring", () => {
+  it("points no-session-bus and no-secret-service at the keyring command, not --fix-keyring", () => {
     for (const s of [{ stderr: STDERR_NO_SESSION_BUS }, { stderr: STDERR_NO_PROVIDER }]) {
       const line = lineOf(s);
-      expect(line).toContain("dbus-run-session");
+      expect(line).toContain("dbus-daemon --session --fork");
       expect(line).toContain("gnome-keyring-daemon --unlock");
       expect(line).not.toContain("--fix-keyring");
     }
@@ -152,24 +152,24 @@ describe("doctorVaultLine — marks and messages", () => {
     expect(line).toContain("nimbus doctor --fix-keyring");
   });
 
-  it("uses --fix-keyring exclusively for no-collection — no session-wrapper text alongside it", () => {
+  it("uses --fix-keyring exclusively for no-collection — no keyring command alongside it", () => {
     const line = lineOf({ alias: { code: 0, stdout: ALIAS_NONE, stderr: "" } });
-    expect(line).not.toContain("dbus-run-session");
+    expect(line).not.toContain("dbus-daemon --session --fork");
     expect(line).not.toContain("gnome-keyring-daemon --unlock");
   });
 
-  it("gives unverified the session wrapper text too, not --fix-keyring", () => {
+  it("tells unverified only how to check, with no keyring command and no --fix-keyring", () => {
     const line = lineOf({ tools: [] });
     expect(line).toStartWith("[warn] Vault:");
-    expect(line).toContain("dbus-run-session");
-    expect(line).toContain("gnome-keyring-daemon --unlock");
+    expect(line).toContain("dbus-send");
+    expect(line).not.toContain("gnome-keyring-daemon --unlock");
     expect(line).not.toContain("--fix-keyring");
   });
 
-  it("tells locked that --fix-keyring will not help and gives the session wrapper instead", () => {
+  it("tells locked that --fix-keyring will not help and gives the keyring command instead", () => {
     const line = lineOf({ locked: { code: 0, stdout: LOCKED_TRUE, stderr: "" } });
     expect(line).toContain("--fix-keyring will not help");
-    expect(line).toContain("dbus-run-session");
+    expect(line).toContain("dbus-daemon --session --fork");
     expect(line).toContain("gnome-keyring-daemon --unlock");
   });
 
@@ -187,7 +187,6 @@ describe("doctorVaultLine — marks and messages", () => {
       { stderr: STDERR_NO_SESSION_BUS },
       { stderr: STDERR_NO_PROVIDER },
       { locked: { code: 0, stdout: LOCKED_TRUE, stderr: "" } },
-      { tools: [] }, // unverified
     ];
     const badRemedyClaims = [
       "gcr-prompter",
@@ -198,7 +197,7 @@ describe("doctorVaultLine — marks and messages", () => {
     ];
     for (const s of failures) {
       const line = lineOf(s);
-      const wrapperIdx = line.indexOf("dbus-run-session");
+      const wrapperIdx = line.indexOf("dbus-daemon --session --fork");
       expect(wrapperIdx).toBeGreaterThanOrEqual(0);
       const remedyText = line.slice(wrapperIdx);
       for (const claim of badRemedyClaims) {
