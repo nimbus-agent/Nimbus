@@ -5304,7 +5304,8 @@ Key sections:
 [llm]
 # Local-LLM routing.
 prefer_local       = true
-local_model        = "llama3.2" # Any pulled Ollama model name
+local_model        = "llama3.2" # Any pulled Ollama model name; `nimbus ask` needs one of at least min_reasoning_params
+# min_reasoning_params = 7          # billions of parameters; a smaller local model is not used to answer questions
 # llama.cpp HTTP base URL; not the filesystem path to the llama-server binary.
 # llamacpp_server_path = "http://127.0.0.1:8080"
 # enforce_air_gap   = false
@@ -5326,7 +5327,8 @@ endpoint = "https://telemetry.nimbus-agent.dev/v1/collect"
 
 [updater]
 # enabled = true
-# url = "https://releases.nimbus-agent.dev/latest.json"
+# url = "https://..."          # default: the update manifest of the latest GitHub release
+# check_on_startup = true       # one request to GitHub releases on each gateway start
 
 [lan]
 # enabled = false
@@ -7932,7 +7934,7 @@ The single positional argument is the prefix filter — there is no `--profile` 
 
 ---
 
-### `nimbus vault use sealed-file --key-file <path> [--systemd-credential] [--start-empty]`
+### `nimbus vault use sealed-file (--key-file <path> [--systemd-credential] | --passphrase) [--start-empty]`
 
 Linux only, for a machine with no keyring. Keeps credentials in one encrypted file, and writes the choice to `nimbus.toml`. Run it with the gateway stopped.
 
@@ -7943,15 +7945,29 @@ nimbus vault use sealed-file --key-file ~/nimbus.key
 
 - `--key-file <path>`: 32 random bytes in base64, in a file only you can access. Not in a Nimbus folder, not under `/etc` or `/usr`, and with no symbolic link in its path ([why](./SECURITY.md#sealed-vault-linux-opt-in)).
 - `--systemd-credential`: make the store from that file, but read the key from the systemd credential `nimbus-vault-key` at every start. Only systemd can then start the gateway; `nimbus start` and `nimbus update` say so and leave a running one alone.
+- `--passphrase`: no key file. It asks for a passphrase of at least 12 characters twice, and `nimbus start` asks for it at every start. Only a terminal can answer, so the desktop app, an editor or a script cannot start the gateway. `nimbus update` asks before it stops a running gateway, and the new version asks again.
 - `--start-empty`: go on although the system keyring holds Nimbus credentials, or cannot be checked. Without it the command stops and points to `nimbus data export`.
 
-The new store starts empty. When one is already there the command only reconnects `nimbus.toml` to it, and never overwrites it. Without the key nobody can recover the credentials.
+The new store starts empty. When one is already there the command only reconnects `nimbus.toml` to it, and never overwrites it. Without the key or passphrase nobody can recover the credentials.
 
 ```toml
 [vault]                              # nimbus.toml only; a profile cannot set it
 backend = "sealed-file"
 key_file = "/home/you/nimbus.key"    # or: key_source = "systemd-credential"
+                                     # or: key_source = "passphrase"
 ```
+
+### `nimbus vault change-key [--new-key-file <path>] [--key-file <old path>]`
+
+Changes what opens the sealed vault, and encrypts everything again under a new data key. Run it with the gateway stopped. It does not change the kind of key.
+
+```bash
+nimbus vault change-key                                 # passphrase: asks for the old one, then the new one twice
+nimbus vault change-key --new-key-file ~/nimbus-2.key   # key file: nimbus.toml then names the new file
+nimbus vault change-key --key-file old.key --new-key-file new.key   # systemd: then replace the credential
+```
+
+If it is interrupted while changing a key file, run the same command again to finish. It never deletes a key file; the old one still opens old copies of the store.
 
 ### `nimbus vault delete <key>`
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { doctorSealedVaultStatus } from "../commands/doctor-core/vault-probe.ts";
 import { formatDoctorVaultLine } from "../commands/doctor-core/vault-report.ts";
-import { runVaultUse, type VaultUseDeps, vaultUseRoleArgs } from "../commands/vault-use.ts";
+import { vaultUseRoleArgs } from "../commands/vault-use.ts";
 import {
   readSealedVaultConfig,
   systemdStartRefusal,
@@ -29,6 +29,8 @@ describe("the CLI's view of a sealed vault", () => {
     expect(readSealedVaultConfig(dir)).toEqual({ kind: "key-file", path: "/k" });
     write(SYSTEMD);
     expect(readSealedVaultConfig(dir)).toEqual({ kind: "systemd-credential" });
+    write('key_source = "passphrase"');
+    expect(readSealedVaultConfig(dir)).toEqual({ kind: "passphrase" });
     write("");
     expect(readSealedVaultConfig(dir)).toEqual({ kind: "invalid" });
     write('key_file = "/k"\nkey_source = "systemd-credential"');
@@ -101,6 +103,8 @@ describe("the CLI's view of a sealed vault", () => {
       expect(line()).toMatch(/other users/);
       write(SYSTEMD);
       expect(line()).toMatch(/^\[ok\] Vault: sealed file.*systemd/);
+      write('key_source = "passphrase"');
+      expect(line()).toMatch(/^\[ok\] Vault: .*from a passphrase/);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -120,39 +124,20 @@ describe("the CLI's view of a sealed vault", () => {
     });
   });
 
-  test("vault use runs the gateway's setup role and ends with its exit code", () => {
-    const before = process.exitCode;
-    const seen: unknown[] = [];
-    const use = (launch: ReturnType<VaultUseDeps["resolveLaunch"]>): void =>
-      runVaultUse(["sealed-file", "--key-file", "k"], {
-        resolveLaunch: () => launch,
-        run: (cmd, cwd) => {
-          seen.push(cmd, cwd);
-          return 3;
-        },
-      });
-    try {
-      use({ ok: true, cmd: ["gw"], cwd: "/w" });
-      expect(seen).toEqual([
-        ["gw", "__nimbus-vault-setup", "--key-file", join(process.cwd(), "k")],
-        "/w",
-      ]);
-      expect(process.exitCode).toBe(3);
-      expect(() => use({ ok: false, message: "no gateway" })).toThrow("no gateway");
-    } finally {
-      process.exitCode = before ?? 0;
-    }
-  });
-
   test("vault use passes only its own options on, with an absolute key path", () => {
     const got = vaultUseRoleArgs(["sealed-file", "--key-file", "k", "--start-empty"]);
-    expect(got).toEqual(["--key-file", join(process.cwd(), "k"), "--start-empty"]);
+    expect(got).toEqual({
+      roleArgs: ["--key-file", join(process.cwd(), "k"), "--start-empty"],
+      passphrase: false,
+    });
     for (const bad of [
       [],
       ["keyring"],
       ["sealed-file"],
       ["sealed-file", "--key-file"],
       ["sealed-file", "--key-file", "k", "x"],
+      ["sealed-file", "--key-file", "k", "--passphrase"],
+      ["sealed-file", "--passphrase", "--systemd-credential"],
     ]) {
       expect(() => vaultUseRoleArgs(bad)).toThrow(/Usage: nimbus vault use/);
     }

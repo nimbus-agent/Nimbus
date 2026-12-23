@@ -1,25 +1,94 @@
 ---
 title: First-run setup
-description: First run today is the CLI's nimbus init. This page also describes the desktop onboarding wizard, system tray and Quick Query hotkey, which ship with the desktop app — not released yet.
+description: From install to a first answer, with the CLI. Then the desktop app's onboarding wizard, system tray and Quick Query hotkey.
 ---
 
 import { Image } from "astro:assets";
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 import onboardingWelcomeImg from "../../../assets/onboarding-welcome.png";
 
-:::caution[The desktop app is not released yet]
-No desktop build has shipped, so the onboarding wizard, system tray and Quick Query hotkey
-described below cannot be used today. The `nimbus` CLI commands this page names do work now.
-First run is the CLI:
+[Install Nimbus](/user-guide/install/) first. The steps below use the CLI. If you installed the
+desktop app, its own first run is [further down](#desktop-app).
+
+---
+
+## See it work
 
 ```bash
-nimbus init                        # starts the Gateway and indexes the current repository
-nimbus connector auth github       # connect a service (or google_drive, slack, …)
-nimbus ask "what changed this week?"
+nimbus demo
 ```
 
-The rest of this page describes the desktop app as it is built, for when it ships.
-:::
+This builds a small made-up company in its own folder and walks through a live incident: the alert,
+the deploy and pull request before it, why one line changed, and who owns the code. It needs no
+account, API key or keyring, and never touches your real data. `nimbus demo reset` removes it.
+
+## Index your own repository
+
+```bash
+cd ~/code/your-project
+nimbus init
+```
+
+`nimbus init` starts the Gateway, indexes the repository, and prints a real line of your own code to
+try with `nimbus why`. On a Linux server, container or WSL it may first ask you to choose where
+credentials are kept: see [Headless Linux](/user-guide/install/#headless-linux-no-desktop-session).
+
+## Connect GitHub
+
+```bash
+nimbus connector detect --source gh   # reuse the gh CLI's login
+nimbus connector sync github
+nimbus why src/auth.ts:42             # now also shows the pull request
+```
+
+No `gh`? [Connect your first service](/user-guide/connect-your-first-service/) covers the token route.
+
+## Add a model
+
+Indexing, `nimbus why` and the other briefs need no LLM. `nimbus ask` does.
+
+**On your machine**, with [Ollama](https://ollama.com). Prompts stay local:
+
+```bash
+ollama pull llama3.1
+nimbus config set llm.local_model llama3.1
+nimbus stop && nimbus start
+```
+
+Use a model of 7B parameters or more. Nimbus does not answer questions with a smaller one, such as
+the 3B `llama3.2`, unless you lower `[llm] min_reasoning_params`.
+
+**Hosted**, with your own key. Prompts, and the indexed context sent with them, go to that vendor:
+
+```bash
+nimbus vault set anthropic.api_key    # asks for the key; it is stored in the Vault
+nimbus config edit                    # add the lines below
+```
+
+```toml
+[llm]
+prefer_local = false
+
+[llm.remote.anthropic]
+enabled = true
+model   = "claude-sonnet-5-6"
+```
+
+Then `nimbus stop && nimbus start`. `openai`, `gemini` and `xai` work the same way. A key in an
+environment variable is not read. `nimbus llm status` shows which models Nimbus can reach.
+
+Then ask:
+
+```bash
+nimbus ask "what changed in this repo this week?"
+```
+
+---
+
+## Desktop app
+
+The desktop app is [experimental](/user-guide/install/#desktop-app-experimental): it ships with each
+release but is not yet signed by Apple or Microsoft.
 
 When you start the Nimbus desktop app for the first time, it launches the
 headless Gateway, opens the onboarding wizard, registers a system tray icon,
@@ -131,9 +200,6 @@ good. From a terminal, `nimbus pack list` names the packs you can install.
 
 ## Skipping onboarding
 
-Desktop app only (the desktop app has not been released yet); from the CLI, add a connector with
-`nimbus connector auth <service>`.
-
 If you clicked **Skip** on the welcome page, you land on the dashboard with
 no connectors configured. The connector grid shows empty tiles. To add
 connectors later:
@@ -146,8 +212,7 @@ connectors later:
 
 ## System tray
 
-Desktop app only — the desktop app has not been released yet. From a terminal, `nimbus status` and
-`nimbus connector list` report the same health.
+From a terminal, `nimbus status` and `nimbus connector list` report the same health.
 
 The Nimbus system tray icon reflects the gateway and aggregate connector health:
 
@@ -173,7 +238,7 @@ Hover over the icon to see why it looks as it does, for example `Nimbus — gate
 
 ## Quick Query (global hotkey)
 
-Desktop app only — the desktop app has not been released yet. From a terminal, use `nimbus ask "<question>"`.
+From a terminal, use `nimbus ask "<question>"`.
 
 Quick Query is a frameless popup window that lets you ask Nimbus anything
 without switching away from your current application.

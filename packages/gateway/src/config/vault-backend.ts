@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 import { PlatformInitError } from "../platform/errors.ts";
+import { syncFolder } from "../platform/open-file.ts";
 import {
   hasUnterminatedString,
   isTableHeader,
@@ -13,7 +14,9 @@ import { writeUtf8FileAtomicReplace } from "./toml-section-writer.ts";
 /** Where the sealed vault's key comes from. Nimbus never makes or stores it. */
 export type SealedKeySource =
   | { readonly kind: "key-file"; readonly path: string }
-  | { readonly kind: "systemd-credential" };
+  | { readonly kind: "systemd-credential" }
+  /** Asked for in a terminal at every start, and handed over on a pipe. */
+  | { readonly kind: "passphrase" };
 
 export type VaultBackend =
   | { readonly kind: "system" }
@@ -89,14 +92,16 @@ function sourceOf(file: string, entries: ReadonlyMap<string, string>): SealedKey
   const path = entries.get("key_file");
   const named = entries.get("key_source");
   if ((path === undefined) === (named === undefined)) {
-    bad(file, 'give either key_file or key_source = "systemd-credential", and not both');
+    bad(file, "give either key_file or key_source, and not both");
   }
   if (path !== undefined) {
     if (!isAbsolute(path)) bad(file, "key_file must be an absolute path");
     return { kind: "key-file", path };
   }
-  if (named !== "systemd-credential") bad(file, 'key_source can only be "systemd-credential"');
-  return { kind: "systemd-credential" };
+  if (named !== "systemd-credential" && named !== "passphrase") {
+    bad(file, 'key_source can only be "systemd-credential" or "passphrase"');
+  }
+  return { kind: named };
 }
 
 /** A profile layer cannot choose the store. Saying so beats ignoring the line. */
@@ -141,12 +146,43 @@ export function writeSealedVaultTable(configDir: string, source: SealedKeySource
   const old = readText(join(configDir, file), file) ?? "";
   const eol = old.includes("\r\n") ? "\r\n" : "\n";
   const key =
-    source.kind === "key-file"
-      ? `key_file = "${source.path}"`
-      : 'key_source = "systemd-credential"';
+    source.kind === "key-file" ? `key_file = "${source.path}"` : `key_source = "${source.kind}"`;
   const before = old.trim() === "" ? "" : `${old.trimEnd()}${eol}${eol}`;
   writeUtf8FileAtomicReplace(
     join(configDir, file),
     `${before}${[SECTION, 'backend = "sealed-file"', key].join(eol)}${eol}`,
   );
+  syncFolder(configDir);
+}
+
+/**
+ * Prepares `key_file` to name `next` in place of `old`, leaving every other byte. Everything that can
+ * refuse does so here; the function it returns only writes, so a store is never re-keyed for a config
+ * that then cannot follow it.
+ */
+export function prepareVaultKeyFileChange(
+  configDir: string,
+  old: string,
+  next: string,
+): () => void {
+  const file = "nimbus.toml";
+  const lines = (readText(join(configDir, file), file) ?? "").split("\n");
+  let inside = false;
+  const changed = lines.map((line) => {
+    const t = stripComment(line.replace(/^\uFEFF/, "")).trim();
+    if (isTableHeader(t)) inside = t.replaceAll(/[\s"']/g, "") === SECTION;
+    if (!inside || !/^key_file\s*=/.test(t)) return line;
+    // `t` has no comment, so it says which quotes the value has; the first match is the value.
+    const value = t.includes(`"${old}"`) ? `"${old}"` : `'${old}'`;
+    return line.replace(value, () => `"${next}"`);
+  });
+  const text = changed.join("\n");
+  const entries = vaultEntries(file, text);
+  if (entries?.get("key_file") !== next) {
+    bad(file, "key_file could not be changed; name the new file there by hand");
+  }
+  return () => {
+    writeUtf8FileAtomicReplace(join(configDir, file), text);
+    syncFolder(configDir);
+  };
 }

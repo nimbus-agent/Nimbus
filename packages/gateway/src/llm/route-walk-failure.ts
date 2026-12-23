@@ -1,5 +1,5 @@
 import { AllRoutesFailedError, LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
-import type { NoRouteDetail, SkippedRoute } from "./route-failover.ts";
+import type { BelowFloorRoute, NoRouteDetail, SkippedRoute } from "./route-failover.ts";
 
 /** Only a TRANSPORT-class failure continues the route walk (auth/request errors fail the same at the next vendor). */
 export function isTransportFailure(err: unknown): err is LlmProviderError {
@@ -16,9 +16,14 @@ export function throwWalkFailure(
   skipped: SkippedRoute[],
   lastError: unknown,
   airGapBlocked: NoRouteDetail["airGapBlocked"],
+  belowFloor: readonly BelowFloorRoute[] = [],
 ): never {
   if (attemptedCount === 0) {
-    throw new NoLlmProviderError(task, { skipped, airGapBlocked });
+    throw new NoLlmProviderError(task, {
+      skipped,
+      airGapBlocked,
+      ...(belowFloor.length === 0 ? {} : { belowFloor }),
+    });
   }
   if (isTransportFailure(lastError)) {
     throw new AllRoutesFailedError(lastError, skipped);

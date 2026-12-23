@@ -85,7 +85,7 @@ describe("desktop-macos-upgrade-smoke.yml", () => {
   });
 
   test("one job on both macOS runners, a 90-minute timeout, fail-fast off, read-only contents", () => {
-    expect(Object.keys(smoke.doc.jobs)).toEqual(["upgrade-smoke"]);
+    expect(Object.keys(smoke.doc.jobs)).toEqual(["release-only", "upgrade-smoke"]);
     expect(job?.["runs-on"]).toBe("${{ matrix.runner }}");
     expect(job?.["timeout-minutes"]).toBe(90);
     expect(jobsWithoutTimeout(smoke.text)).toEqual([]);

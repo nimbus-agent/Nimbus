@@ -359,7 +359,7 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
   });
 
   test("one ubuntu-24.04 job with a 90-minute timeout and read-only contents", () => {
-    expect(Object.keys(smoke.doc.jobs)).toEqual(["upgrade-smoke"]);
+    expect(Object.keys(smoke.doc.jobs)).toEqual(["release-only", "upgrade-smoke"]);
     expect(job?.["runs-on"]).toBe("ubuntu-24.04");
     expect(job?.["timeout-minutes"]).toBe(90);
     expect(jobsWithoutTimeout(smoke.text)).toEqual([]);
