@@ -1,9 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  _addTestKdfProfile,
-  decryptVaultManifest,
-  encryptVaultManifest,
-} from "./data-vault-crypto.ts";
+import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
+import { decryptVaultManifest, encryptVaultManifest } from "./data-vault-crypto.ts";
 
 const PLAINTEXT = '[{"key":"github.pat","value":"secret_value_xyz"}]';
 const PASSPHRASE = "correct horse battery staple";

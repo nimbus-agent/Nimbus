@@ -9,7 +9,7 @@ import {
   type SecretInputIo,
 } from "../lib/secret-input.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { runVaultUse } from "./vault-use.ts";
+import { runVaultChangeKey, runVaultUse } from "./vault-use.ts";
 
 const VAULT_SET_USAGE =
   "Usage: nimbus vault set <key> (the value is read from a hidden prompt, or from stdin when stdin is not a terminal)";
@@ -104,7 +104,10 @@ export async function runVault(
       return;
     }
     case "use":
-      runVaultUse(rest);
+      await runVaultUse(rest);
+      return;
+    case "change-key":
+      await runVaultChangeKey(rest);
       return;
     default:
       throw new Error(`Unknown vault subcommand: ${sub ?? "(none)"}`);

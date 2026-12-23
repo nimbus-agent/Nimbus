@@ -2,6 +2,30 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.16.0](https://github.com/nimbus-agent/Nimbus/compare/v12.15.1...v12.16.0) (2026-12-23)
+
+
+### Features
+
+* **access:** what AWS IAM grants, and when each permission was last used ([#2545](https://github.com/nimbus-agent/Nimbus/issues/2545)) ([7dc7e14](https://github.com/nimbus-agent/Nimbus/commit/7dc7e14ac65a317593b1634e9af2825eb101bd4d))
+* **agents:** nimbus posture, the open cloud, runtime and IaC risks of one target, ranked ([#2536](https://github.com/nimbus-agent/Nimbus/issues/2536)) ([1bcf457](https://github.com/nimbus-agent/Nimbus/commit/1bcf457334132f4fe46f9ee1c0d8dac7056765eb))
+* **agents:** nimbus supply-chain, what changed since the last release and who vouches for it ([#2541](https://github.com/nimbus-agent/Nimbus/issues/2541)) ([3dde758](https://github.com/nimbus-agent/Nimbus/commit/3dde75802c5f18a16327f30ea95286d0b4de09e0))
+* **guard:** ask for typed approval when a mail sends customer data to someone else (customer-data guard, slice 4) ([#2526](https://github.com/nimbus-agent/Nimbus/issues/2526)) ([aed3375](https://github.com/nimbus-agent/Nimbus/commit/aed337545c082320ad05d04f5ae6076c82741976))
+* **honeytoken:** plant fake credentials and be told when one is used ([#2535](https://github.com/nimbus-agent/Nimbus/issues/2535)) ([e66e930](https://github.com/nimbus-agent/Nimbus/commit/e66e930477829adbe7cd30c47c114f35e9bd9509))
+* **iac:** AWS credentials for infrastructure runs from HashiCorp Vault (just-in-time credentials, slice 2) ([#2534](https://github.com/nimbus-agent/Nimbus/issues/2534)) ([d9b98c9](https://github.com/nimbus-agent/Nimbus/commit/d9b98c9b447f646f521910a9c876cabd4e78a50f))
+* **iac:** temporary AWS credentials for infrastructure runs (just-in-time credentials, slice 1) ([#2529](https://github.com/nimbus-agent/Nimbus/issues/2529)) ([b1f0b88](https://github.com/nimbus-agent/Nimbus/commit/b1f0b88df7bde1c9129ada1615f68e5e48f6d0e5))
+* **ipc:** say which stream a consent request interrupts ([#2543](https://github.com/nimbus-agent/Nimbus/issues/2543)) ([6eabb1f](https://github.com/nimbus-agent/Nimbus/commit/6eabb1f15406f28200d9ae33139498f833fcd7b5))
+* **supply-chain:** who vouches for what you ship, a daily sync (slice 1) ([#2537](https://github.com/nimbus-agent/Nimbus/issues/2537)) ([23ac94b](https://github.com/nimbus-agent/Nimbus/commit/23ac94b6f4ffbc0011824cfba0f8669dbb7aa352))
+* **vault:** keep credentials in one encrypted file on Linux with no keyring ([#2542](https://github.com/nimbus-agent/Nimbus/issues/2542)) ([cf2a134](https://github.com/nimbus-agent/Nimbus/commit/cf2a134051bd1d153347059bdd3af3d9f528d89d))
+
+
+### Bug Fixes
+
+* **cli:** show a headless Linux first run a fix that works ([#2540](https://github.com/nimbus-agent/Nimbus/issues/2540)) ([562a998](https://github.com/nimbus-agent/Nimbus/commit/562a9985cfcbde1424eb861b38e9f71efb64c8bc))
+* **cli:** show and answer approval prompts in nimbus tui ([#2538](https://github.com/nimbus-agent/Nimbus/issues/2538)) ([9e80efd](https://github.com/nimbus-agent/Nimbus/commit/9e80efd4bf5a63d87b85a934915267da0601e0ac))
+* **connectors:** Wiz and Kubernetes syncs report their failures and index what posture needs ([#2532](https://github.com/nimbus-agent/Nimbus/issues/2532)) ([9c0a9a8](https://github.com/nimbus-agent/Nimbus/commit/9c0a9a8cee95766743e21bdae6ea45d50baf72b7))
+* **deps:** move four packages past advisories published today ([#2528](https://github.com/nimbus-agent/Nimbus/issues/2528)) ([1ba100c](https://github.com/nimbus-agent/Nimbus/commit/1ba100cef2182515879284b66be75ed8a5564654))
+
 ## [12.15.1](https://github.com/nimbus-agent/Nimbus/compare/v12.15.0...v12.15.1) (2026-12-22)
 
 

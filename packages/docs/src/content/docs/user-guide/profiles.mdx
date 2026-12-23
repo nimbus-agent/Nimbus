@@ -126,13 +126,10 @@ came from, and `nimbus config get --effective <path>` shows the merged value.
 
 ## Active-profile indicator
 
-- **Tauri sidebar** (the desktop app has not been released yet) — the profile name appears in the page header and the
-  system tray tooltip.
+- **Desktop app** — the profile name appears in the page header; Settings → Profiles switches it.
 - **CLI** — `nimbus profile list` marks the active profile with `*`.
-- **System tray** (the desktop app has not been released yet) — the tray menu includes a profile-switcher submenu (shows
-  all profiles; click to switch and restart).
 
-Today, `nimbus profile list` and `nimbus profile switch <name>` are how you see and change the
+In a terminal, `nimbus profile list` and `nimbus profile switch <name>` show and change the
 active profile. When the Gateway emits a `profile.switched` IPC notification, the Tauri UI
 re-broadcasts it globally so all open windows (main window, quick query, HITL
 popup) pick up the new state simultaneously.

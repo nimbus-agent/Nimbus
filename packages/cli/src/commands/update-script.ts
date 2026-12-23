@@ -1,8 +1,8 @@
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
-import { updateRestartRefusal } from "../lib/sealed-vault.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 import type { InstallShape } from "../update/install-shape.ts";
 import { RELEASE_BASE } from "../update/release-download.ts";
+import { restartRefusal } from "../update/restart-refusal.ts";
 import {
   type GatewayControl,
   runInherited,
@@ -19,7 +19,7 @@ export interface ScriptUpdateWiring {
   readonly stop: () => Promise<void>;
   readonly isAlive: (pid: number) => boolean;
   /** Why this process could not start the gateway again after stopping it, or null. */
-  readonly restartRefusal?: () => string | null;
+  readonly restartRefusal?: () => Promise<string | null>;
   readonly update: (deps: ScriptUpdateDeps) => Promise<number>;
   readonly write: (text: string) => void;
 }
@@ -50,7 +50,7 @@ export function productionWiring(
       await reach.stopCli([]);
     },
     isAlive: isProcessAlive,
-    restartRefusal: () => updateRestartRefusal(reach.paths().configDir),
+    restartRefusal: () => restartRefusal(reach.paths()),
     update: runScriptUpdate,
     write: (text) => {
       reach.out.write(text);

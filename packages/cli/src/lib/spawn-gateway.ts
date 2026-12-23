@@ -6,6 +6,13 @@ import type { CliPlatformPaths } from "../paths.ts";
 import { resolveCliActiveProfileWithSource } from "./active-profile.ts";
 import { type GatewayLaunchPlan, resolveGatewayLaunch } from "./resolve-gateway-launch.ts";
 import { systemdStartRefusal } from "./sealed-vault.ts";
+import {
+  handOverSecret,
+  needsPassphrase,
+  PASSPHRASE_FD,
+  PASSPHRASE_FD_ENV,
+  PASSPHRASE_NEEDS_TERMINAL,
+} from "./vault-unlock.ts";
 
 function gatewayLogBasename(): string {
   const d = new Date();
@@ -36,15 +43,17 @@ export function stripInspectorEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export type SpawnGatewayOptions = {
   readonly extraEnv?: Readonly<Record<string, string>>;
+  /** What `readUnlockPassphrase` returned. Without it a passphrase vault refuses here. */
+  readonly passphrase?: string | undefined;
 };
 
 type SpawnedGateway = { pid: number; logPath: string; logStartOffset: number };
 
 /**
  * The outside world `spawnGateway` reaches, injectable for its tests alone — production callers
- * pass nothing and get the real launch resolver, `node:child_process`'s `spawn` and the host
- * platform. A real spawn cannot show a test the env, stdio and flags the child was given, cannot
- * be made to report no pid on demand, and takes only the host's side of the `win32` branch.
+ * pass nothing and get the real launch resolver and `node:child_process`'s `spawn`. A real
+ * spawn cannot show a test the env, stdio and flags the child was given, and cannot be made to report
+ * no pid on demand.
  */
 export type SpawnGatewayDeps = {
   readonly resolveLaunch: () => GatewayLaunchPlan;
@@ -52,20 +61,18 @@ export type SpawnGatewayDeps = {
     command: string,
     args: readonly string[],
     options: SpawnOptions,
-  ) => Pick<ChildProcess, "pid" | "unref">;
-  readonly platform: NodeJS.Platform;
+  ) => Pick<ChildProcess, "pid" | "unref"> & Partial<Pick<ChildProcess, "stdio" | "once">>;
 };
 
 const DEFAULT_SPAWN_GATEWAY_DEPS: SpawnGatewayDeps = {
   resolveLaunch: () => resolveGatewayLaunch(process.execPath, import.meta.url),
   spawn,
-  platform: process.platform,
 };
 
 /**
- * Launches the gateway detached, its stdout/stderr appended to today's log. All of the work is
- * synchronous; `Promise.try` keeps the contract an `async` function had — the spawn still happens
- * at call time, and a launch failure REJECTS rather than throwing at the caller.
+ * Launches the gateway detached, its stdout/stderr appended to today's log. All of the work but
+ * handing a passphrase over is synchronous, so the spawn happens at call time, and a launch failure
+ * REJECTS rather than throwing at the caller.
  */
 export function spawnGateway(
   paths: CliPlatformPaths,
@@ -75,11 +82,33 @@ export function spawnGateway(
   return Promise.try(() => launchGateway(paths, opts, deps));
 }
 
-function launchGateway(
+function gatewayChildEnv(
+  profile: ReturnType<typeof resolveCliActiveProfileWithSource>,
+  logPath: string,
+  extraEnv: SpawnGatewayOptions["extraEnv"],
+  sendsPassphrase: boolean,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = stripInspectorEnv(process.env);
+  env["NIMBUS_GATEWAY_LOG_PATH"] = logPath;
+  // Only a profile chosen by NIMBUS_PROFILE travels in the env. A marker/default profile must
+  // NOT: the gateway would then record source "env", and doctor / `config explain` could never
+  // say that a later `nimbus profile switch` needs a restart. It reads the marker itself.
+  if (profile.source === "env") {
+    env["NIMBUS_PROFILE"] = profile.name;
+  } else {
+    delete env["NIMBUS_PROFILE"];
+  }
+  Object.assign(env, extraEnv);
+  delete env[PASSPHRASE_FD_ENV];
+  if (sendsPassphrase) env[PASSPHRASE_FD_ENV] = String(PASSPHRASE_FD);
+  return env;
+}
+
+async function launchGateway(
   paths: CliPlatformPaths,
   opts: SpawnGatewayOptions,
   deps: SpawnGatewayDeps,
-): SpawnedGateway {
+): Promise<SpawnedGateway> {
   const launch = deps.resolveLaunch();
   if (!launch.ok) {
     throw new Error(launch.message);
@@ -89,6 +118,11 @@ function launchGateway(
   const refusal = paths.demo === true ? null : systemdStartRefusal(paths.configDir);
   if (refusal !== null) {
     throw new Error(refusal);
+  }
+  // Checked here too, so a caller that forgot to ask starts nothing rather than a gateway that dies.
+  const passphrase = needsPassphrase(paths) ? opts.passphrase : undefined;
+  if (needsPassphrase(paths) && passphrase === undefined) {
+    throw new Error(PASSPHRASE_NEEDS_TERMINAL);
   }
 
   // The gateway's own order (NIMBUS_PROFILE, then the marker), validated here so a bad name is
@@ -104,45 +138,32 @@ function launchGateway(
   const logFd = openSync(logPath, "a");
   const logStartOffset = fstatSync(logFd).size;
   let pid: number;
+  let child: ReturnType<SpawnGatewayDeps["spawn"]>;
   try {
     writeSync(
       logFd,
       `\n--- ${new Date().toISOString()} nimbus: spawning gateway (${launch.cmd.join(" ")}) ---\n`,
     );
-    const childEnv: NodeJS.ProcessEnv = stripInspectorEnv(process.env);
-    childEnv["NIMBUS_GATEWAY_LOG_PATH"] = logPath;
-    // Only a profile chosen by NIMBUS_PROFILE travels in the env. A marker/default profile must
-    // NOT: the gateway would then record source "env", and doctor / `config explain` could never
-    // say that a later `nimbus profile switch` needs a restart. It reads the marker itself.
-    if (profile.source === "env") {
-      childEnv["NIMBUS_PROFILE"] = profile.name;
-    } else {
-      delete childEnv["NIMBUS_PROFILE"];
-    }
-    if (opts.extraEnv !== undefined) {
-      for (const [k, v] of Object.entries(opts.extraEnv)) {
-        childEnv[k] = v;
-      }
-    }
     const spawnOpts: SpawnOptions = {
       cwd: launch.cwd,
-      stdio: ["ignore", logFd, logFd],
+      stdio: ["ignore", logFd, logFd, ...(passphrase === undefined ? [] : ["pipe" as const])],
       windowsHide: true,
-      env: childEnv,
+      env: gatewayChildEnv(profile, logPath, opts.extraEnv, passphrase !== undefined),
+      // Its own session: otherwise a terminal that closes right after the command, as with
+      // `ssh -t host nimbus start`, takes the gateway along.
+      detached: true,
     };
-    if (deps.platform === "win32") {
-      spawnOpts.detached = true;
-    }
-    const child = deps.spawn(executable, spawnArgs, spawnOpts);
+    child = deps.spawn(executable, spawnArgs, spawnOpts);
     const p = child.pid;
     if (p === undefined) {
       throw new Error("Gateway spawn did not return a process id");
     }
     pid = p;
-    child.unref();
   } finally {
     closeSync(logFd);
   }
+  if (passphrase !== undefined) await handOverSecret(child, passphrase);
+  child.unref();
 
   return { pid, logPath, logStartOffset };
 }

@@ -136,6 +136,7 @@ export const DOCS_TREE_GLOBS = ["docs/**/*.md"];
  *   would be the actual error. (`docs/superpowers/` sat here for the same
  *   reason until 2026-09-11, when the delivered plans and specs were pruned
  *   from HEAD; the prefix is gone rather than left behind naming nothing.)
+ * - `docs/changelog.d/` — entries waiting to move into `docs/CHANGELOG.md`, so the same applies.
  * - `docs/roadmap.md` — forward-looking. Naming `docs/compliance/samples/` in an
  *   acceptance criterion for unbuilt work is the criterion doing its job.
  * - `docs/ci-secrets.md` — its workflow paths are inside the upstream
@@ -148,6 +149,7 @@ export const DOCS_TREE_GLOBS = ["docs/**/*.md"];
  */
 export const DOCS_EXCLUDED_PREFIXES = [
   "docs/CHANGELOG.md",
+  "docs/changelog.d/",
   "docs/roadmap.md",
   "docs/ci-secrets.md",
   "docs/structure-audit/baseline.md",

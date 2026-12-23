@@ -133,12 +133,12 @@ prompt. The prompt shows a structured preview of the action: the action type,
 the target resource, and the full payload — not a LLM-generated summary but the
 actual parameters that will be sent to the connector.
 
-### Tauri desktop app (not released yet)
+### Desktop app
 
-The desktop app has not been released, so today the consent prompt reaches you in the CLI
-or the VS Code extension (below). In the desktop app as built, a dedicated HITL popup window appears above all other windows. It shows the
+A dedicated HITL popup window appears above all other windows. It shows the
 action type, a structured diff-style preview of the payload, and two buttons:
-**Approve** and **Reject**. The agent waits until you respond; no timeout.
+**Approve** and **Reject**. If nobody answers within two
+minutes, the action is refused and nothing runs.
 
 <Image src={hitlPopupImg} alt="HITL popup window showing a file.create action" />
 

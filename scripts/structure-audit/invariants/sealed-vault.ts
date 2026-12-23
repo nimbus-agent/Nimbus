@@ -7,9 +7,11 @@ import type { FileEntry, Violation } from "./_shared.ts";
 // Each clause names code by what it spells, in comment-stripped gateway source; test files are not
 // scanned. (a) `openSealedVault` and its module only in `vault/factory.ts`; (b) `readMachineKey` and
 // `SealedFileVault` only inside `vault/sealed-file/`; (c) `CREDENTIALS_DIRECTORY` only in
-// `machine-key.ts`, which removes it; (d) the setup role's sentinel only in `runtime-layout.ts`.
-// (e) every `Bun.spawn`/`Bun.spawnSync` call names `env`: without it Bun hands the child the environment
-// the process was STARTED with, so a variable (c) removed would still reach it. Node's `spawn` does not.
+// `machine-key.ts`, which removes it; (d) the passphrase descriptor's variable only in
+// `passphrase-source.ts`, which removes it, and in the sandbox's strip list; (e) the setup role's
+// sentinel only in `runtime-layout.ts`; (f) every `Bun.spawn`/`Bun.spawnSync` call names `env`: without
+// it Bun hands the child the environment the process was STARTED with, so a variable (c) or (d) removed
+// would still reach it. Node's `spawn` does not.
 // STATED BOUND: a composed name or an alias made inside an allowed file evades a text scan.
 const SRC = "packages/gateway/src/";
 const FOLDER = `${SRC}vault/sealed-file/`;
@@ -31,6 +33,11 @@ const CLAUSES: readonly Clause[] = [
     rule: "systemd-credential-confined",
     re: /\bCREDENTIALS_DIRECTORY\b/g,
     allowed: [`${FOLDER}machine-key.ts`],
+  },
+  {
+    rule: "vault-passphrase-fd-confined",
+    re: /\bNIMBUS_VAULT_PASSPHRASE_FD\b|\bPASSPHRASE_FD_ENV\b/g,
+    allowed: [`${FOLDER}passphrase-source.ts`, `${SRC}platform/sandbox/sandbox-policy.ts`],
   },
   {
     rule: "vault-setup-role-confined",

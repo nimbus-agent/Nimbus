@@ -75,10 +75,10 @@ describe("runBenchCiMain", () => {
       ]);
       const prevDir = join(dir, "prev");
       const fs = await import("node:fs/promises");
-      // The mocked `gh run download` writes nothing, so seed the per-sha artifact dir directly.
-      await fs.mkdir(join(prevDir, "deadbeef"), { recursive: true });
+      // The mocked `gh run download` writes nothing, so seed the per-run artifact dir directly.
+      await fs.mkdir(join(prevDir, "42"), { recursive: true });
       await fs.writeFile(
-        join(prevDir, "deadbeef", "run-history.jsonl"),
+        join(prevDir, "42", "run-history.jsonl"),
         `${JSON.stringify(passingLine)}\n`,
         "utf8",
       );
@@ -171,13 +171,13 @@ describe("runBenchCiMain", () => {
       const prevDir = join(dir, "prev");
       const fs = await import("node:fs/promises");
       for (let i = 0; i < baselineP95.length; i += 1) {
-        const shaDir = join(prevDir, `sha${i}`);
-        await fs.mkdir(shaDir, { recursive: true });
+        const runDir = join(prevDir, String(100 + i));
+        await fs.mkdir(runDir, { recursive: true });
         const line: HistoryLine = {
           ...passingLine,
           surfaces: { S1: { samples_count: 100, p95_ms: baselineP95[i] as number } },
         };
-        await fs.writeFile(join(shaDir, "run-history.jsonl"), `${JSON.stringify(line)}\n`, "utf8");
+        await fs.writeFile(join(runDir, "run-history.jsonl"), `${JSON.stringify(line)}\n`, "utf8");
       }
 
       const scripted = [
@@ -284,13 +284,13 @@ describe("runBenchCiMain", () => {
       const runs = [{ databaseId: 1, headSha: "s1" }];
       const prevDir = join(dir, "prev");
       const fs = await import("node:fs/promises");
-      await fs.mkdir(join(prevDir, "s1"), { recursive: true });
+      await fs.mkdir(join(prevDir, "1"), { recursive: true });
       const baseline: HistoryLine = {
         ...passingLine,
         surfaces: { "S2-a": { samples_count: 500, p95_ms: 50 } },
       };
       await fs.writeFile(
-        join(prevDir, "s1", "run-history.jsonl"),
+        join(prevDir, "1", "run-history.jsonl"),
         `${JSON.stringify(baseline)}\n`,
         "utf8",
       );
@@ -321,13 +321,13 @@ describe("runBenchCiMain", () => {
       const runs = [{ databaseId: 1, headSha: "s1" }];
       const prevDir = join(dir, "prev");
       const fs = await import("node:fs/promises");
-      await fs.mkdir(join(prevDir, "s1"), { recursive: true });
+      await fs.mkdir(join(prevDir, "1"), { recursive: true });
       const baseline: HistoryLine = {
         ...passingLine,
         surfaces: { "S2-a": { samples_count: 500, p95_ms: 50 } },
       };
       await fs.writeFile(
-        join(prevDir, "s1", "run-history.jsonl"),
+        join(prevDir, "1", "run-history.jsonl"),
         `${JSON.stringify(baseline)}\n`,
         "utf8",
       );

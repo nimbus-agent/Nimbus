@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildManifest } from "../db/backup-manifest.ts";
-import { encryptVaultManifestWithKey, type KdfParams } from "../db/data-vault-crypto.ts";
+import { encryptVaultManifestWithKey } from "../db/data-vault-crypto.ts";
 import { writeEncryptedIndexSnapshot } from "../db/index-snapshot.ts";
 import { ensureRecoverySeed } from "../db/recovery-seed.ts";
 import { packBundle } from "../db/tar-bundle.ts";
 import type { LocalIndex } from "../index/local-index.ts";
+import type { KdfParams } from "../util/argon2-kdf.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 export type RunDataExportInput = {

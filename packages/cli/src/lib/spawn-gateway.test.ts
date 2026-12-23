@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 
 import type { CliPlatformPaths } from "../paths.ts";
 import type { GatewayLaunchPlan } from "./resolve-gateway-launch.ts";
@@ -122,12 +123,52 @@ describe("spawnGateway — launch failure", () => {
         spawned += 1;
         throw new Error("spawned");
       },
-      platform: process.platform,
     };
     await expect(spawnGateway(paths, {}, deps)).rejects.toThrow(/only systemd can start/);
     expect(spawned).toBe(0);
     mkdirSync(paths.logDir, { recursive: true });
     await expect(spawnGateway({ ...paths, demo: true }, {}, deps)).rejects.toThrow("spawned");
+  });
+
+  it("a passphrase goes over descriptor 3 alone, and without one nothing is spawned", async () => {
+    const paths = makePaths(dir);
+    mkdirSync(paths.configDir, { recursive: true });
+    mkdirSync(paths.logDir, { recursive: true });
+    const toml = join(paths.configDir, "nimbus.toml");
+    writeFileSync(toml, '[vault]\nbackend = "sealed-file"\nkey_source = "passphrase"\n');
+    const events: string[] = [];
+    const calls: { args: readonly string[]; options: SpawnOptions }[] = [];
+    const pipe = new PassThrough();
+    pipe.on("data", (d: Buffer) => events.push(`pipe ${d.toString()}`));
+    const deps: SpawnGatewayDeps = {
+      resolveLaunch: () => ({ ok: true, cmd: ["gw"], cwd: dir }),
+      spawn: (_command, args, options) => {
+        calls.push({ args, options });
+        return {
+          pid: 42,
+          stdio: [null, null, null, pipe, null],
+          unref: () => void events.push("unref"),
+        };
+      },
+    };
+    await expect(spawnGateway(paths, {}, deps)).rejects.toThrow(/in a terminal to unlock/);
+    expect(calls).toEqual([]);
+    const { logPath } = await spawnGateway(paths, { passphrase: "correct horse" }, deps);
+    expect(events).toEqual(["pipe correct horse", "unref"]);
+    expect(calls[0]?.options.stdio).toHaveLength(4);
+    expect(calls[0]?.options.env?.["NIMBUS_VAULT_PASSPHRASE_FD"]).toBe("3");
+    expect(JSON.stringify(calls)).not.toContain("horse");
+    expect(readFileSync(logPath, "utf8")).not.toContain("horse");
+    // Another kind of store: nothing extra is opened, and an inherited name is dropped.
+    writeFileSync(toml, "");
+    process.env["NIMBUS_VAULT_PASSPHRASE_FD"] = "3";
+    try {
+      await spawnGateway(paths, { passphrase: "ignored" }, deps);
+    } finally {
+      delete process.env["NIMBUS_VAULT_PASSPHRASE_FD"];
+    }
+    expect(calls[1]?.options.stdio).toHaveLength(3);
+    expect(calls[1]?.options.env).not.toHaveProperty("NIMBUS_VAULT_PASSPHRASE_FD");
   });
 });
 
@@ -238,9 +279,8 @@ describe("spawnGateway — happy path via NIMBUS_GATEWAY_EXECUTABLE", () => {
   });
 });
 
-// The real-spawn cases above prove a child starts; they cannot see WHAT it was started with, and
-// the host decides which side of the `win32` branch they take. These inject the launch plan, the
-// spawn and the platform (`SpawnGatewayDeps`), so every leg checks both platforms' flags and the
+// The real-spawn cases above prove a child starts; they cannot see WHAT it was started with. These
+// inject the launch plan and the spawn (`SpawnGatewayDeps`), so every leg checks the flags and the
 // exact env the daemon receives — nothing here starts a process.
 describe("spawnGateway — the launch it hands the child (injected spawn)", () => {
   type SpawnCall = { command: string; args: string[]; options: SpawnOptions };
@@ -265,7 +305,6 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
   /** `child.pid` is what the fake spawn reports; `{ pid: undefined }` is a spawn that failed. */
   function fakeLaunch(
     plan: GatewayLaunchPlan,
-    platform: NodeJS.Platform,
     child: { readonly pid: number | undefined } = { pid: 4242 },
   ): { deps: SpawnGatewayDeps; spawns: SpawnCall[]; unrefs: () => number } {
     const spawns: SpawnCall[] = [];
@@ -281,7 +320,6 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
           },
         };
       },
-      platform,
     };
     return { deps, spawns, unrefs: () => unrefs };
   }
@@ -300,7 +338,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
 
   it("spawns the planned command in its cwd, output to today's log, hidden, then unrefs it", async () => {
     const paths = readyPaths();
-    const fake = fakeLaunch(SOURCE_PLAN, "linux");
+    const fake = fakeLaunch(SOURCE_PLAN);
     const result = await spawnGateway(paths, {}, fake.deps);
 
     expect(result.pid).toBe(4242);
@@ -326,17 +364,10 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     expect(fake.unrefs()).toBe(1);
   });
 
-  it("detaches the daemon on win32 only, whatever OS runs the test", async () => {
-    const onWindows = fakeLaunch(SOURCE_PLAN, "win32");
-    await spawnGateway(readyPaths(), {}, onWindows.deps);
-    expect(onWindows.spawns[0]?.options.detached).toBe(true);
-
-    for (const platform of ["linux", "darwin"] as const) {
-      const elsewhere = fakeLaunch(SOURCE_PLAN, platform);
-      await spawnGateway(readyPaths(), {}, elsewhere.deps);
-      expect(elsewhere.spawns).toHaveLength(1);
-      expect("detached" in (elsewhere.spawns[0]?.options ?? {})).toBe(false);
-    }
+  it("gives the daemon its own session, so a closing terminal does not end it", async () => {
+    const fake = fakeLaunch(SOURCE_PLAN);
+    await spawnGateway(readyPaths(), {}, fake.deps);
+    expect(fake.spawns[0]?.options.detached).toBe(true);
   });
 
   it("hands the child extraEnv, with the inspector variables stripped", async () => {
@@ -344,7 +375,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     mkdirSync(paths.configDir, { recursive: true });
     writeFileSync(join(paths.configDir, ".nimbus-profile"), "work\n", "utf8");
     process.env["NODE_INSPECT_RESUME_ON_START"] = "1";
-    const fake = fakeLaunch(SOURCE_PLAN, "linux");
+    const fake = fakeLaunch(SOURCE_PLAN);
     await spawnGateway(paths, { extraEnv: { NIMBUS_HTTP_PORT: "7475" } }, fake.deps);
 
     const env = fake.spawns[0]?.options.env ?? {};
@@ -361,7 +392,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     const profileFile = join(paths.configDir, ".nimbus-profile");
     for (const body of ["default\n", "   \n"]) {
       writeFileSync(profileFile, body, "utf8");
-      const fake = fakeLaunch(SOURCE_PLAN, "linux");
+      const fake = fakeLaunch(SOURCE_PLAN);
       await spawnGateway(paths, {}, fake.deps);
       expect("NIMBUS_PROFILE" in (fake.spawns[0]?.options.env ?? {})).toBe(false);
     }
@@ -374,7 +405,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     for (const shell of [undefined, "default", ""]) {
       if (shell === undefined) delete process.env["NIMBUS_PROFILE"];
       else process.env["NIMBUS_PROFILE"] = shell;
-      const fake = fakeLaunch(SOURCE_PLAN, "linux");
+      const fake = fakeLaunch(SOURCE_PLAN);
       await spawnGateway(paths, {}, fake.deps);
       expect("NIMBUS_PROFILE" in (fake.spawns[0]?.options.env ?? {})).toBe(false);
     }
@@ -385,7 +416,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     mkdirSync(paths.configDir, { recursive: true });
     writeFileSync(join(paths.configDir, ".nimbus-profile"), "home\n", "utf8");
     process.env["NIMBUS_PROFILE"] = "work";
-    const fake = fakeLaunch(SOURCE_PLAN, "linux");
+    const fake = fakeLaunch(SOURCE_PLAN);
     await spawnGateway(paths, {}, fake.deps);
     expect(fake.spawns[0]?.options.env?.["NIMBUS_PROFILE"]).toBe("work");
   });
@@ -394,7 +425,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     const paths = readyPaths();
     mkdirSync(paths.configDir, { recursive: true });
     writeFileSync(join(paths.configDir, ".nimbus-profile"), "bad name!\n", "utf8");
-    const fake = fakeLaunch(SOURCE_PLAN, "linux");
+    const fake = fakeLaunch(SOURCE_PLAN);
     await expect(spawnGateway(paths, {}, fake.deps)).rejects.toThrow(
       'Invalid profile name "bad name!" (from .nimbus-profile)',
     );
@@ -406,7 +437,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     mkdirSync(paths.configDir, { recursive: true });
     writeFileSync(join(paths.configDir, ".nimbus-profile"), "home\n", "utf8");
     process.env["NIMBUS_PROFILE"] = "../evil";
-    const fake = fakeLaunch(SOURCE_PLAN, "linux");
+    const fake = fakeLaunch(SOURCE_PLAN);
     await expect(spawnGateway(paths, {}, fake.deps)).rejects.toThrow(
       'Invalid profile name "../evil" (from NIMBUS_PROFILE)',
     );
@@ -417,7 +448,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
     const paths = readyPaths();
     const profileFile = join(paths.configDir, ".nimbus-profile");
     mkdirSync(profileFile, { recursive: true });
-    const fake = fakeLaunch(SOURCE_PLAN, "linux");
+    const fake = fakeLaunch(SOURCE_PLAN);
     await expect(spawnGateway(paths, {}, fake.deps)).rejects.toThrow(
       `could not read the profile marker ${profileFile}`,
     );
@@ -426,7 +457,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
 
   it("a spawn that returns no pid rejects, and the child is never unref'd or reported", async () => {
     const paths = readyPaths();
-    const fake = fakeLaunch(SOURCE_PLAN, "linux", { pid: undefined });
+    const fake = fakeLaunch(SOURCE_PLAN, { pid: undefined });
     await expect(spawnGateway(paths, {}, fake.deps)).rejects.toThrow(
       "Gateway spawn did not return a process id",
     );
@@ -437,7 +468,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
   it("an empty launch command is refused before the log is opened or anything spawned", async () => {
     for (const cmd of [[], [""]]) {
       const paths = readyPaths();
-      const fake = fakeLaunch({ ok: true, cmd }, "linux");
+      const fake = fakeLaunch({ ok: true, cmd });
       await expect(spawnGateway(paths, {}, fake.deps)).rejects.toThrow(
         "Gateway launch command is empty",
       );
@@ -448,7 +479,7 @@ describe("spawnGateway — the launch it hands the child (injected spawn)", () =
 
   it("a launch plan that is not ok rejects with its own message, before any log or spawn", async () => {
     const paths = readyPaths();
-    const fake = fakeLaunch({ ok: false, message: "no gateway binary anywhere" }, "linux");
+    const fake = fakeLaunch({ ok: false, message: "no gateway binary anywhere" });
     await expect(spawnGateway(paths, {}, fake.deps)).rejects.toThrow("no gateway binary anywhere");
     expect(fake.spawns).toHaveLength(0);
     expect(readdirSync(paths.logDir)).toEqual([]);

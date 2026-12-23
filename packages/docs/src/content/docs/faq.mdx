@@ -5,7 +5,13 @@ description: Common questions about Nimbus privacy, offline use, licensing, and 
 
 ### Is Nimbus really local? What does it send out?
 
-By default the only outbound traffic Nimbus generates is connector OAuth flows (one token exchange per service when you first connect) and the periodic API calls each connector makes to sync metadata from that service. Nothing else leaves your machine as part of normal operation.
+Your index and your credentials stay on your machine. Before you connect anything, a new gateway makes three kinds of request of its own, and none of them carries your data:
+
+- **The search model**, downloaded once from `huggingface.co` on the first start. `[embedding] enabled = false` in `nimbus.toml` turns it off, and search then matches keywords only.
+- **An update check** against GitHub releases on each start. `[updater] check_on_startup = false` turns it off.
+- **The Nimbus trust list** (revoked and taken-down extensions), read periodically from `nimbus-agent.github.io`.
+
+After that, traffic comes from what you set up: sign-in and sync for each service you connect, and your questions if you choose a hosted model. `nimbus prove` reports the outbound actions recorded in the egress ledger. The model download and the update check are not recorded there; the trust list is.
 
 Telemetry is **opt-in and disabled by default** (`[telemetry] enabled = false` in `nimbus.toml`). When enabled it sends aggregate counters only — sync durations, error rates, query latency percentiles. No content, no file names, no identifiers are ever included in telemetry payloads.
 
@@ -15,7 +21,7 @@ What air-gap mode does **not** cover, stated plainly because this answer used to
 
 ### Can I run Nimbus offline?
 
-Yes — with a local LLM. Install Ollama or llama.cpp, configure `[llm].local_model` in `nimbus.toml` to any local model name you have pulled, and set `[llm].prefer_local = true`. Nimbus routes open-ended `ask` answers through the local router and can answer from already-indexed context even when no remote classifier key is configured. Connector sync pauses automatically while the machine is offline and resumes on reconnect without data loss. Queries against already-indexed data continue working in full during an outage. The Tauri desktop UI — once it is released; no desktop build has shipped yet — is designed to show an offline banner for the current network state.
+Yes — with a local LLM. Install Ollama or llama.cpp, configure `[llm].local_model` in `nimbus.toml` to a local model of 7B parameters or more that you have pulled, and set `[llm].prefer_local = true`. Nimbus routes open-ended `ask` answers through the local router and can answer from already-indexed context even when no remote classifier key is configured. Connector sync pauses automatically while the machine is offline and resumes on reconnect without data loss. Queries against already-indexed data continue working in full during an outage.
 
 ### What's the difference between Nimbus and ChatGPT or Claude?
 
@@ -54,4 +60,4 @@ Stop the Gateway, remove your OS keystore entries for Nimbus (platform-specific)
 
 ### What is HITL?
 
-**Human-in-the-loop:** destructive or outbound actions (delete, send email, post to Slack, trigger CI, etc.) require explicit approval in the CLI or the VS Code extension (and, once it is released, the Tauri desktop UI — no desktop build has shipped yet). The consent gate is enforced in the Gateway executor, not by model instructions.
+**Human-in-the-loop:** destructive or outbound actions (delete, send email, post to Slack, trigger CI, etc.) require explicit approval in the CLI, the VS Code extension or the desktop app. The consent gate is enforced in the Gateway executor, not by model instructions.

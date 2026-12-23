@@ -82,7 +82,11 @@ export function applyGithubConnectorAuth(
   p.personalAccessToken = requirePatFromFlagsOrEnv(
     token,
     ["NIMBUS_GITHUB_PAT"],
-    "GitHub requires a PAT: nimbus connector auth github --token <pat>  (or set NIMBUS_GITHUB_PAT in the environment)",
+    [
+      "GitHub requires a PAT: nimbus connector auth github --token <pat>  (or set NIMBUS_GITHUB_PAT in the environment)",
+      "  Create one: https://github.com/settings/personal-access-tokens",
+      "  Already signed in with the gh CLI? Reuse that login: nimbus connector detect --source gh",
+    ].join("\n"),
   );
   // A GitHub Enterprise Server base. The gateway validates it (https only, no credentials, ...)
   // before anything is probed or stored, and a re-auth without it returns to github.com.

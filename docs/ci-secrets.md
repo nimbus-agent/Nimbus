@@ -34,7 +34,7 @@ Which secrets could move to environment scope as the workflows stand:
 | `WINGET_PAT` | `publish-package-managers:winget`, `publish-desktop-channels:winget` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
 | `APPLE_*` (7) | `release:build-gateway`, `release:build-cli`, `release:build-pkg`, `release-desktop:build-desktop`, `desktop-macos-signing-check` (all in `release` since Phase 9 slice 7a) |
-| `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `publish-desktop-channels:cask`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
+| `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `collect-changelog`, `publish-desktop-channels:cask`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
 
 Everything not listed (`SONAR_TOKEN`, `BENCHER_API_KEY`, `NIMBUS_CHECKS_TOKEN`,
 `CLA_BOT_*`, `SCORECARD_TOKEN`) is a CI secret with no release role and belongs
@@ -54,8 +54,8 @@ at repository scope.
 
 | Secret | Required for | Type | Used by |
 | --- | --- | --- | --- |
-| `RELEASE_BOT_CLIENT_ID` | Minting Nimbus Release Bot tokens | GitHub App client ID | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
-| `RELEASE_BOT_PRIVATE_KEY` | Minting Nimbus Release Bot tokens | GitHub App private key (PEM) | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
+| `RELEASE_BOT_CLIENT_ID` | Minting Nimbus Release Bot tokens | GitHub App client ID | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `collect-changelog.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
+| `RELEASE_BOT_PRIVATE_KEY` | Minting Nimbus Release Bot tokens | GitHub App private key (PEM) | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `collect-changelog.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
 | `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml`, `release-desktop.yml` |
 | `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml`, `release-desktop.yml` |
 | `UPDATER_SIGNING_KEY` | Signing the auto-updater manifest | Ed25519 private key | `release.yml` |

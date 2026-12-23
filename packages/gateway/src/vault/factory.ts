@@ -5,8 +5,11 @@ import { PlatformInitError } from "../platform/errors.ts";
 import type { PlatformPaths } from "../platform/paths.ts";
 import { EphemeralVault } from "./ephemeral.ts";
 import type { NimbusVault } from "./nimbus-vault.ts";
+import { takePassphraseFd } from "./sealed-file/passphrase-source.ts";
 
 export async function createNimbusVault(paths: PlatformPaths): Promise<NimbusVault> {
+  // First, whatever the store: no child may inherit it.
+  const passphraseFd = takePassphraseFd();
   // I41 clause 3: a demo-rooted process never opens the OS credential store. On macOS (Keychain,
   // fixed service `dev.nimbus`) and Linux (libsecret) that store is NOT under configDir, so path
   // isolation alone would hand a demo gateway the owner's real credentials.
@@ -25,6 +28,7 @@ export async function createNimbusVault(paths: PlatformPaths): Promise<NimbusVau
     return (await import("./sealed-file/open-sealed-vault.ts")).openSealedVault(
       paths,
       backend.source,
+      passphraseFd,
     );
   }
   switch (p) {

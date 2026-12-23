@@ -52,12 +52,14 @@ const PINO_REDACT_PATHS: readonly string[] = [
   "*.secret",
   "oauth.*",
   "*.password",
+  "*.passphrase",
   "*.key",
   "apiKey",
   "api_key",
   "token",
   "secret",
   "password",
+  "passphrase",
   "accessToken",
   "refreshToken",
   "bot_token",
@@ -119,6 +121,7 @@ const CREDENTIAL_LABELS: ReadonlySet<string> = new Set([
   "secret",
   "password",
   "passwd",
+  "passphrase",
 ]);
 
 /** A label-shaped word (at most one `_`/`-` join) and its `=`/`:` separator. */

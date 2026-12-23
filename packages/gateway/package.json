@@ -1,6 +1,6 @@
 {
   "name": "@nimbus/gateway",
-  "version": "12.15.1",
+  "version": "12.16.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",

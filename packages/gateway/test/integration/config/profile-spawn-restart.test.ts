@@ -59,7 +59,6 @@ async function childEnv(p: CliPlatformPaths): Promise<NodeJS.ProcessEnv> {
         captured = options.env;
         return { pid: 1, unref: () => {} };
       },
-      platform: "linux",
     },
   );
   return captured ?? {};

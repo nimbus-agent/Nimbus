@@ -28,6 +28,7 @@ const FAST: readonly Gate[] = [
   },
   { name: "lint (biome)", cmd: ["bun", "run", "lint"], tier: "fast" },
   { name: "lint:markdown", cmd: ["bun", "run", "lint:markdown"], tier: "fast" },
+  { name: "audit:changelog", cmd: ["bun", "run", "audit:changelog"], tier: "fast" },
   { name: "audit:doc-refs", cmd: ["bun", "run", "audit:doc-refs"], tier: "fast" },
   { name: "audit:openapi-drift", cmd: ["bun", "run", "audit:openapi-drift"], tier: "fast" },
   { name: "audit:boundaries", cmd: ["bun", "run", "audit:boundaries"], tier: "fast" },

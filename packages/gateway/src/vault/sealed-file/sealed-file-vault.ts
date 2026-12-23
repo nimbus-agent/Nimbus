@@ -20,11 +20,13 @@ import { compareVaultKeysAlphabetically, validateVaultKeyOrThrow } from "../key-
 import type { NimbusVault } from "../nimbus-vault.ts";
 import { factsOf, storeProblem } from "./file-rules.ts";
 import {
+  clearVaultKey,
+  encodeNewSealedFile,
   encodeSealedFile,
-  newSealedHandle,
   openSealedFile,
   type SealedHandle,
   SealedVaultUnreadableError,
+  type VaultKey,
 } from "./sealed-format.ts";
 import type { StoreLock } from "./store-lock.ts";
 
@@ -70,6 +72,17 @@ function writeTemp(vaultDir: string, text: string): string {
   return tmp;
 }
 
+/** One whole version for another. The caller syncs the folder once its own state follows the file. */
+function replaceStore(vaultDir: string, text: string): void {
+  const tmp = writeTemp(vaultDir, text);
+  try {
+    renameSync(tmp, join(vaultDir, SEALED_FILE));
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
 function readStore(vaultDir: string): string {
   const path = join(vaultDir, SEALED_FILE);
   let fd: number;
@@ -95,6 +108,21 @@ function readStore(vaultDir: string): string {
 }
 
 /**
+ * The opened store, or null when `key` is not the one or the file was changed. A store no other key
+ * would open either (made with the other kind, by a newer Nimbus, or damaged) is an error that says so.
+ */
+function tryOpen(vaultDir: string, key: VaultKey): ReturnType<typeof openSealedFile> | null {
+  assertVaultFolder(vaultDir);
+  try {
+    return openSealedFile(readStore(vaultDir), key);
+  } catch (e) {
+    if (!(e instanceof SealedVaultUnreadableError)) throw e;
+    if (e.mayBeWrongKey) return null;
+    throw new PlatformInitError(e.message);
+  }
+}
+
+/**
  * Credentials in one encrypted file, for a Linux machine with no keyring. Opened only when
  * `nimbus.toml` names it (I71). Entries live in memory; every change rewrites the whole file.
  */
@@ -116,9 +144,9 @@ export class SealedFileVault implements NimbusVault {
   }
 
   /** Makes an empty store. Refuses to replace one, even one that appears while this runs. */
-  static create(vaultDir: string, machineKey: Uint8Array, _lock: StoreLock): void {
+  static create(vaultDir: string, key: VaultKey, _lock: StoreLock): void {
     assertVaultFolder(vaultDir);
-    const tmp = writeTemp(vaultDir, encodeSealedFile(newSealedHandle(machineKey), new Map()));
+    const tmp = writeTemp(vaultDir, encodeNewSealedFile(key, new Map()));
     try {
       // A link, not a rename: it fails when the name is taken, where a rename would overwrite.
       linkSync(tmp, join(vaultDir, SEALED_FILE));
@@ -128,16 +156,37 @@ export class SealedFileVault implements NimbusVault {
     syncFolder(vaultDir);
   }
 
-  static open(vaultDir: string, machineKey: Uint8Array, lock: StoreLock): SealedFileVault {
+  /** Whether `key` opens the store. Takes no lock and never writes, so a gateway may be using it. */
+  static opens(vaultDir: string, key: VaultKey): boolean {
+    const opened = tryOpen(vaultDir, key);
+    opened?.handle.dek.fill(0);
+    return opened !== null;
+  }
+
+  /**
+   * Seals the same entries under `next` with a NEW data key, so the old key together with an old
+   * copy does not open what is written from here on. False, and nothing written, when `old` does
+   * not open the store.
+   */
+  static changeKey(vaultDir: string, old: VaultKey, next: VaultKey, _lock: StoreLock): boolean {
+    const opened = tryOpen(vaultDir, old);
+    if (opened === null) return false;
+    opened.handle.dek.fill(0);
+    replaceStore(vaultDir, encodeNewSealedFile(next, opened.entries));
+    syncFolder(vaultDir);
+    return true;
+  }
+
+  static open(vaultDir: string, key: VaultKey, lock: StoreLock): SealedFileVault {
     assertVaultFolder(vaultDir);
     try {
-      const { handle, entries } = openSealedFile(readStore(vaultDir), machineKey);
+      const { handle, entries } = openSealedFile(readStore(vaultDir), key);
       return new SealedFileVault(vaultDir, handle, entries, lock);
     } catch (e) {
       if (e instanceof SealedVaultUnreadableError) throw new PlatformInitError(e.message);
       throw e;
     } finally {
-      machineKey.fill(0);
+      clearVaultKey(key);
     }
   }
 
@@ -155,13 +204,7 @@ export class SealedFileVault implements NimbusVault {
         this.syncIfPending();
         return;
       }
-      const tmp = writeTemp(this.vaultDir, encodeSealedFile(this.handle, next));
-      try {
-        renameSync(tmp, join(this.vaultDir, SEALED_FILE));
-      } catch (e) {
-        rmSync(tmp, { force: true });
-        throw e;
-      }
+      replaceStore(this.vaultDir, encodeSealedFile(this.handle, next));
       // In place from here on, so memory follows the file even when the sync below fails.
       this.entries = next;
       this.syncPending = true;

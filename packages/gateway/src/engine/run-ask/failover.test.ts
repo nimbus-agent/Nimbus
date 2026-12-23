@@ -208,6 +208,8 @@ describe("the no-route refusal keeps the no-LLM guidance clients key on", () => 
     const msg = noRoute().message;
     expect(msg.startsWith("Nimbus needs an LLM for this command.")).toBe(true);
     expect(msg).toContain("ollama (llama3.2) unreachable");
+    expect(msg).toContain("ollama pull llama3.1");
+    expect(msg).toContain("nimbus vault set anthropic.api_key");
     expect(msg).not.toContain("network connection");
   });
 

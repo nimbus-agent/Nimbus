@@ -11,6 +11,7 @@ import { keyFileProblem, type SealedVaultPaths, storeProblem } from "./sealed-va
 export type SealedVaultConfig =
   | { readonly kind: "key-file"; readonly path: string }
   | { readonly kind: "systemd-credential" }
+  | { readonly kind: "passphrase" }
   | { readonly kind: "invalid" };
 
 const KEYS: ReadonlySet<string> = new Set(["backend", "key_file", "key_source"]);
@@ -45,7 +46,9 @@ export function readSealedVaultConfig(configDir: string): SealedVaultConfig | nu
   const source = table["key_source"];
   if (typeof path === "string" && isAbsolute(path) && source === undefined)
     return { kind: "key-file", path };
-  if (path === undefined && source === "systemd-credential") return { kind: "systemd-credential" };
+  if (path === undefined && (source === "systemd-credential" || source === "passphrase")) {
+    return { kind: source };
+  }
   return { kind: "invalid" };
 }
 
@@ -88,7 +91,7 @@ export function sealedVaultProblem(
   const uid = process.getuid?.() ?? -1;
   const store = storeProblem(paths.configDir, uid);
   if (store !== null) return `the sealed vault ${store}`;
-  if (config.kind === "systemd-credential") return null;
+  if (config.kind !== "key-file") return null;
   const key = keyFileProblem(config.path, paths, uid);
   return key === null ? null : `its key file ${key}`;
 }

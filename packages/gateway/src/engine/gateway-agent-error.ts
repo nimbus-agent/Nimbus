@@ -62,20 +62,28 @@ export const NO_LLM_SENTINEL = "Nimbus needs an LLM for this command.";
  * local and the hosted route matters: "set an API key" alone reads as "this
  * tool costs money", which is the single most damaging thing the funnel can
  * say — indexing, `nimbus why`, and the agent briefs need no LLM at all.
+ *
+ * Two facts it must keep: a vendor key is read from the Vault, never the environment, and the local
+ * model must clear `[llm] min_reasoning_params` (7), which the default `llama3.2` (3.2B) does not.
  */
-const NO_LLM_CONFIGURED_MESSAGE = [
-  NO_LLM_SENTINEL,
+const NO_LLM_SETUP = [
+  "  Local  — install Ollama (https://ollama.com), then:",
+  "             ollama pull llama3.1",
+  "             nimbus config set llm.local_model llama3.1",
   "",
-  "  Local  — install Ollama, then in nimbus.toml:",
-  "             [llm]",
-  "             prefer_local = true",
-  '             local_model  = "llama3.1"',
+  "  Hosted — store your key:  nimbus vault set anthropic.api_key",
+  "           then add to nimbus.toml (nimbus config edit):",
+  "             [llm.remote.anthropic]",
+  "             enabled = true",
+  '             model   = "<a model id from the vendor>"',
+  "           openai, gemini and xai work the same way.",
   "",
-  "  Hosted — set ANTHROPIC_API_KEY or OPENAI_API_KEY in the gateway's environment,",
-  "           then restart with: nimbus stop && nimbus start",
+  "Then restart: nimbus stop && nimbus start",
   "",
   "Indexing, `nimbus why`, and the agent briefs all work with no LLM configured.",
 ].join("\n");
+
+const NO_LLM_CONFIGURED_MESSAGE = `${NO_LLM_SENTINEL}\n\n${NO_LLM_SETUP}`;
 
 /**
  * The demo-root variant (I41). Starts with {@link NO_LLM_SENTINEL} verbatim — every client keys on
@@ -169,7 +177,7 @@ function buildAgentErrorMessage(init: AgentUnavailableInit): string {
       const named = `${init.detail ?? "no LLM route is available"}. Run: nimbus llm status (shows each route).`;
       return init.demo === true
         ? `${DEMO_NO_LLM_CONFIGURED_MESSAGE}\n\n${named}`
-        : `${NO_LLM_SENTINEL} ${named}`;
+        : `${NO_LLM_SENTINEL} ${named}\n\n${NO_LLM_SETUP}`;
     }
     case "air_gap":
       return "Air-gap mode is on ([llm] enforce_air_gap = true), so the remote intent classifier was not called. Configure a local model ([llm] local_model with Ollama or llama.cpp) to answer without leaving the machine, or unset enforce_air_gap.";
@@ -257,7 +265,8 @@ export function routeFailureError(e: unknown): GatewayAgentUnavailableError | un
     });
   }
   const d = e instanceof NoLlmProviderError ? e.detail : undefined;
-  if (d !== undefined && (d.skipped.length > 0 || d.airGapBlocked.length > 0)) {
+  const held = d === undefined ? 0 : d.airGapBlocked.length + (d.belowFloor?.length ?? 0);
+  if (d !== undefined && d.skipped.length + held > 0) {
     return new GatewayAgentUnavailableError({ reason: "no_route", detail: describeNoRoute(d) });
   }
   return undefined;

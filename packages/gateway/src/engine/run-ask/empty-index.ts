@@ -17,7 +17,7 @@ const EMPTY_INDEX_GUIDANCE = `No data indexed yet.
 
 To get started, connect a service and run an initial sync:
   nimbus connector auth github
-  nimbus connector auth google
+  nimbus connector auth google_drive
   nimbus connector auth slack
   nimbus connector list
   nimbus connector sync <service>

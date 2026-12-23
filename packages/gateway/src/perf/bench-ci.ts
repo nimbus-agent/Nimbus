@@ -77,7 +77,8 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function resolveBaseline(
+/** The median of recent `main` runs, or null. What could not be read is said on `stderr`. */
+export async function resolveBaseline(
   gh: GhCli,
   runner: RunnerKind,
   prevDir: string,
@@ -98,27 +99,27 @@ async function resolveBaseline(
   }
   if (runs.length === 0) return null;
 
-  mkdirSync(prevDir, { recursive: true });
-  const lines: HistoryLine[] = [];
-  for (const { databaseId, headSha } of runs) {
-    const dir = join(prevDir, headSha);
-    const artifactName = `perf-${runner}-${headSha}`;
-    let downloaded = false;
-    try {
-      mkdirSync(dir, { recursive: true });
-      downloaded = await gh.runDownloadArtifact({ runId: databaseId, name: artifactName, dir }); // NOSONAR S9382: _perf.yml's scheduled runs can share a headSha, and every download writes prevDir/<headSha> - concurrent downloads would race on one directory
-    } catch (err) {
-      stderr(`bench-ci: gh run download (${headSha}) failed: ${errMsg(err)}; skipping`);
-      continue;
-    }
-    if (!downloaded) continue;
-    try {
-      lines.push(parseHistoryFile(join(dir, "run-history.jsonl")));
-    } catch (err) {
-      stderr(`bench-ci: baseline artifact (${headSha}) unreadable: ${errMsg(err)}; skipping`);
-    }
-  }
-  return medianBaseline(lines);
+  // A folder per RUN: nightly runs of a quiet `main` share a headSha, and `gh` refuses to overwrite.
+  const lines = await Promise.all(
+    runs.map(async ({ databaseId, headSha }): Promise<HistoryLine | null> => {
+      const dir = join(prevDir, String(databaseId));
+      try {
+        mkdirSync(dir, { recursive: true });
+        const name = `perf-${runner}-${headSha}`;
+        if (!(await gh.runDownloadArtifact({ runId: databaseId, name, dir }))) return null;
+      } catch (err) {
+        stderr(`bench-ci: gh run download (${headSha}) failed: ${errMsg(err)}; skipping`);
+        return null;
+      }
+      try {
+        return parseHistoryFile(join(dir, "run-history.jsonl"));
+      } catch (err) {
+        stderr(`bench-ci: baseline artifact (${headSha}) unreadable: ${errMsg(err)}; skipping`);
+        return null;
+      }
+    }),
+  );
+  return medianBaseline(lines.filter((l) => l !== null));
 }
 
 async function upsertComment(

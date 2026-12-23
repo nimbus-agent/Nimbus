@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
-import { _addTestKdfProfile } from "../db/data-vault-crypto.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
 import { dispatchDataRpc } from "./data-rpc.ts";
 
 // A staged index loads at the next gateway start, and a restart rejects a waiting approval. The

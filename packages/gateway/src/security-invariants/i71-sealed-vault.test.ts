@@ -12,6 +12,7 @@ import { resetHiddenPathsForTests } from "../platform/sandbox/hidden-paths.ts";
 import { createLinuxSandboxRunner } from "../platform/sandbox/linux.ts";
 import { EphemeralVault } from "../vault/ephemeral.ts";
 import { createNimbusVault } from "../vault/factory.ts";
+import { openSealedVault } from "../vault/sealed-file/open-sealed-vault.ts";
 import { SealedFileVault } from "../vault/sealed-file/sealed-file-vault.ts";
 import { acquireStoreLock } from "../vault/sealed-file/store-lock.ts";
 
@@ -59,6 +60,15 @@ describe("I71 the sealed vault is opened only when nimbus.toml names it, and not
   test.skipIf(LINUX)("a sealed vault is refused, not ignored, off Linux", async () => {
     configure('backend = "sealed-file"\nkey_source = "systemd-credential"');
     await expect(createNimbusVault(paths)).rejects.toThrow(/Linux only/);
+  });
+
+  test("a passphrase store with no passphrase handed over is refused before it is touched", async () => {
+    for (const fd of [undefined, "7"]) {
+      await expect(openSealedVault(paths, { kind: "passphrase" }, fd)).rejects.toThrow(
+        /nimbus start. in a terminal|not handed over/,
+      );
+    }
+    expect(fs.readdirSync(join(paths.configDir, "vault"))).toEqual([]);
   });
 
   test.skipIf(!LINUX)("a store on disk that the config does not name is left alone", async () => {

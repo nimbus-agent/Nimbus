@@ -83,3 +83,8 @@ jobs:
       # alone would leave the gate unenforced on the merge path.
       - name: Audit root overrides drift
         run: bun run audit:override-drift
+
+      # Here and not in the Static job: that one is skipped on a documentation-only PR, and one bad
+      # entry would stop the collection after the next release.
+      - name: Changelog entries are well formed
+        run: bun run audit:changelog

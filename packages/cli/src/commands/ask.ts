@@ -135,7 +135,7 @@ async function reportIfNoConnectors(client: IPCClient): Promise<boolean> {
         "",
         "Authenticate at least one connector, then sync:",
         "  nimbus connector auth github",
-        "  nimbus connector auth google",
+        "  nimbus connector auth google_drive",
         "  nimbus connector list",
         "  nimbus connector sync <service>",
         "",

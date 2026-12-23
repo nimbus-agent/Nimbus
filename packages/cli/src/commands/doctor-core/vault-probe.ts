@@ -231,6 +231,13 @@ export function createDoctorVaultExec(timeoutMs: number = VAULT_PROBE_TIMEOUT_MS
 /** The demo gateway's Vault is an `EphemeralVault` — nothing to probe on disk or over D-Bus. */
 const DEMO_VAULT_LINE = "Vault: in-memory (demo root) — the OS credential store is not used";
 
+const SEALED_KEY_FROM = {
+  "key-file": "key from a key file",
+  "systemd-credential": "key from systemd",
+  passphrase: "key from a passphrase, asked for by nimbus start",
+  invalid: "",
+} as const;
+
 /** The configured sealed vault's status, or null when this install uses the system store. */
 export function doctorSealedVaultStatus(
   paths: SealedVaultPaths,
@@ -240,8 +247,7 @@ export function doctorSealedVaultStatus(
   if (config === null) return null;
   const problem = sealedVaultProblem(paths, config, os);
   if (problem !== null) return { state: "sealed-file-problem", exit: 2, detail: problem };
-  const source = config.kind === "systemd-credential" ? "systemd" : "a key file";
-  return { state: "sealed-file", exit: 0, detail: `key from ${source}` };
+  return { state: "sealed-file", exit: 0, detail: SEALED_KEY_FROM[config.kind] };
 }
 
 export function doctorPrintVaultCheck(demo: boolean, paths: SealedVaultPaths): number {
