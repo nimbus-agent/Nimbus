@@ -86,15 +86,19 @@ function restoreExecutableEnv(prev: string | undefined): void {
 describe("spawnGateway — launch failure", () => {
   let dir: string;
   let prevEnv: string | undefined;
+  let prevCredentials: string | undefined;
 
   beforeEach(() => {
     prevEnv = previousExecutableEnv();
+    prevCredentials = process.env["CREDENTIALS_DIRECTORY"];
+    delete process.env["CREDENTIALS_DIRECTORY"];
     dir = mkdtempSync(join(tmpdir(), "nimbus-spawn-fail-"));
     process.env["NIMBUS_GATEWAY_EXECUTABLE"] = join(dir, "no-such-binary");
   });
 
   afterEach(() => {
     restoreExecutableEnv(prevEnv);
+    if (prevCredentials !== undefined) process.env["CREDENTIALS_DIRECTORY"] = prevCredentials;
     rmSync(dir, { recursive: true, force: true });
   });
 

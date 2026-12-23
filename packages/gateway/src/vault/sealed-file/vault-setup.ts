@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path";
 import {
   readVaultBackend,
   type SealedKeySource,
+  type VaultBackend,
   writeSealedVaultTable,
 } from "../../config/vault-backend.ts";
 import { PlatformInitError } from "../../platform/errors.ts";
@@ -30,7 +31,8 @@ export type VaultSetupDeps = {
   readonly platform: NodeJS.Platform;
   readonly gatewayAnswers: () => Promise<boolean>;
   readonly keyringState: () => Promise<LinuxVaultState>;
-  readonly keyringKeys: () => Promise<readonly string[]>;
+  /** Null when they could not be listed, which is not the same as none. */
+  readonly keyringKeys: () => Promise<readonly string[] | null>;
   readonly out: (line: string) => void;
 };
 
@@ -73,21 +75,32 @@ const EXPORT_FIRST =
 async function assertNothingLeftInKeyring(deps: VaultSetupDeps): Promise<void> {
   const state = await deps.keyringState();
   if (NO_KEYRING.has(state)) return;
-  if (state !== "ok") {
+  const keys = state === "ok" ? await deps.keyringKeys() : null;
+  if (keys === null) {
     throw new PlatformInitError(
       `This machine has a keyring that Nimbus cannot look into, so it may hold credentials. ${EXPORT_FIRST}`,
     );
   }
-  const count = (await deps.keyringKeys()).length;
-  if (count > 0) {
+  if (keys.length > 0) {
     throw new PlatformInitError(
-      `The keyring holds ${String(count)} Nimbus credential(s), and the sealed vault starts empty. ${EXPORT_FIRST}`,
+      `The keyring holds ${String(keys.length)} Nimbus credential(s), and the sealed vault starts empty. ${EXPORT_FIRST}`,
     );
   }
 }
 
 function sameSource(a: SealedKeySource, b: SealedKeySource): boolean {
   return a.kind === "key-file" ? b.kind === "key-file" && a.path === b.path : a.kind === b.kind;
+}
+
+/** What `nimbus.toml` names now. Refuses when that is a sealed vault with another key source. */
+function assertNoOtherSource(deps: VaultSetupDeps, source: SealedKeySource): VaultBackend["kind"] {
+  const now = readVaultBackend(deps.paths.configDir);
+  if (now.kind === "sealed-file" && !sameSource(now.source, source)) {
+    throw new PlatformInitError(
+      "nimbus.toml already names a sealed vault with another key source. Change its [vault] table by hand.",
+    );
+  }
+  return now.kind;
 }
 
 /** Opens the store with the key, making it first when there is none. True when it was made now. */
@@ -120,19 +133,15 @@ export async function setUpSealedVault(args: VaultSetupArgs, deps: VaultSetupDep
     );
   }
   if (!existsSync(args.keyFile)) {
+    const quoted = args.keyFile.replaceAll("'", String.raw`'\''`);
     throw new PlatformInitError(
-      `There is no key file at ${args.keyFile}. Make one with:\n  (umask 077; head -c 32 /dev/urandom | base64 > '${args.keyFile.replaceAll("'", String.raw`'\''`)}')`,
+      `There is no key file at ${args.keyFile}. Make one with:\n  (umask 077; head -c 32 /dev/urandom | base64 > '${quoted}')`,
     );
   }
   const source: SealedKeySource = args.systemdCredential
     ? { kind: "systemd-credential" }
     : { kind: "key-file", path: args.keyFile };
-  const now = readVaultBackend(deps.paths.configDir);
-  if (now.kind === "sealed-file" && !sameSource(now.source, source)) {
-    throw new PlatformInitError(
-      "nimbus.toml already names a sealed vault with another key source. Change its [vault] table by hand.",
-    );
-  }
+  assertNoOtherSource(deps, source);
   if (await deps.gatewayAnswers()) {
     throw new PlatformInitError("The gateway is running. Stop it first (nimbus stop).");
   }
@@ -142,7 +151,9 @@ export async function setUpSealedVault(args: VaultSetupArgs, deps: VaultSetupDep
   let isNew: boolean;
   try {
     isNew = await makeOrReconnect(args, deps, key, lock);
-    if (now.kind === "system") writeSealedVaultTable(deps.paths.configDir, source);
+    // Read under the lock: another run may have written the table since the first look.
+    if (assertNoOtherSource(deps, source) === "system")
+      writeSealedVaultTable(deps.paths.configDir, source);
   } finally {
     lock.release();
   }

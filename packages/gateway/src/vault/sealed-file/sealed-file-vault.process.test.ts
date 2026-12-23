@@ -40,11 +40,15 @@ test("a second process is refused while one writes, and a kill leaves a store th
       windowsHide: true,
     });
     const reader = child.stdout.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain("ready");
-    expect(() => acquireStoreLock(dir)).toThrow(/Another Nimbus gateway/);
-    await Bun.sleep(20 + round * 13);
-    child.kill("SIGKILL");
-    await child.exited;
+    try {
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain("ready");
+      expect(() => acquireStoreLock(dir)).toThrow(/Another Nimbus gateway/);
+      await Bun.sleep(20 + round * 13);
+    } finally {
+      child.kill("SIGKILL");
+      await child.exited;
+      await reader.cancel();
+    }
     // The kernel dropped the dead process's lock, and the file is one whole version.
     const lock = acquireStoreLock(dir);
     try {

@@ -39,16 +39,40 @@ const CLAUSES: readonly Clause[] = [
   },
 ];
 
-/** The text of a call's arguments, from just after its opening parenthesis to the closing one. */
-function argumentsFrom(code: string, start: number): string {
+const QUOTES = "\"'`";
+
+/** Where the string that opens at `i` closes. A template's `${...}` counts as its text. */
+function endOfString(code: string, i: number): number {
+  const quote = code[i];
+  let end = i + 1;
+  while (end < code.length && code[end] !== quote) end += code[end] === "\\" ? 2 : 1;
+  return end;
+}
+
+/**
+ * The text a call's options object holds itself, from just after the call's opening parenthesis: no
+ * strings, and nothing nested, so an `env` that is a word in the command or sits behind a condition
+ * does not count.
+ */
+function ownOptions(code: string, start: number): string {
   let depth = 1;
-  let i = start;
-  for (; i < code.length && depth > 0; i += 1) {
+  let own = "";
+  let inObject = false;
+  for (let i = start; i < code.length && depth > 0; i += 1) {
     const ch = code[i] ?? "";
-    if ("([{".includes(ch)) depth += 1;
-    else if (")]}".includes(ch)) depth -= 1;
+    if (QUOTES.includes(ch)) {
+      i = endOfString(code, i);
+      continue;
+    }
+    if (")]}".includes(ch)) depth -= 1;
+    if (depth === 1) inObject = false;
+    if (inObject && depth === 2) own += ch;
+    if ("([{".includes(ch)) {
+      if (depth === 1) inObject = ch === "{";
+      depth += 1;
+    }
   }
-  return code.slice(start, i);
+  return own;
 }
 
 const isTestSupport = (relPath: string): boolean =>
@@ -57,7 +81,7 @@ const isTestSupport = (relPath: string): boolean =>
 function spawnsWithoutEnv(relPath: string, code: string): number[] {
   if (isTestSupport(relPath)) return [];
   return [...code.matchAll(/\bBun\.spawn(?:Sync)?\(/g)]
-    .filter((m) => !/\benv\b/.test(argumentsFrom(code, m.index + m[0].length)))
+    .filter((m) => !/(?:^|[,{])\s*env\s*(?:[:,]|$)/.test(ownOptions(code, m.index + m[0].length)))
     .map((m) => m.index);
 }
 

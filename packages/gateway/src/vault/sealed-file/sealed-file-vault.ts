@@ -15,6 +15,7 @@ import {
 import { join } from "node:path";
 
 import { PlatformInitError } from "../../platform/errors.ts";
+import { syncFolder } from "../../platform/open-file.ts";
 import { compareVaultKeysAlphabetically, validateVaultKeyOrThrow } from "../key-format.ts";
 import type { NimbusVault } from "../nimbus-vault.ts";
 import { factsOf, storeProblem } from "./file-rules.ts";
@@ -50,17 +51,6 @@ export function assertVaultFolder(vaultDir: string): void {
   if (bad !== null) throw new PlatformInitError(`Nimbus cannot use the vault folder: ${bad}.`);
 }
 
-/** A rename is only durable once its folder is synced. Windows cannot open a folder to sync it. */
-function syncFolder(dir: string): void {
-  if (process.platform === "win32") return;
-  const fd = openSync(dir, constants.O_RDONLY);
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /** Writes the whole text beside the store and syncs it. The caller puts it in place. */
 function writeTemp(vaultDir: string, text: string): string {
   const tmp = join(vaultDir, `${SEALED_FILE}.tmp`);
@@ -84,7 +74,9 @@ function readStore(vaultDir: string): string {
   const path = join(vaultDir, SEALED_FILE);
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    // Without blocking, or a FIFO put in its place would hang the start before it can be refused.
+    // biome-ignore format: one flag expression
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   } catch (e) {
     const code = e !== null && typeof e === "object" && "code" in e ? String(e.code) : "error";
     throw new PlatformInitError(
@@ -110,6 +102,8 @@ export class SealedFileVault implements NimbusVault {
   private entries: ReadonlyMap<string, string>;
   /** Changes run one at a time: each is built from the result of the one before it. */
   private queue: Promise<void> = Promise.resolve();
+  /** A file is in place whose folder is not synced yet: no change, or repeat of one, is done before it is. */
+  private syncPending = false;
 
   private constructor(
     private readonly vaultDir: string,
@@ -156,7 +150,11 @@ export class SealedFileVault implements NimbusVault {
   private change(apply: (next: Map<string, string>) => boolean): Promise<void> {
     const run = this.queue.then(() => {
       const next = new Map(this.entries);
-      if (!apply(next)) return;
+      if (!apply(next)) {
+        // A repeat of a change whose folder sync failed: it is in the file, but not yet durable.
+        this.syncIfPending();
+        return;
+      }
       const tmp = writeTemp(this.vaultDir, encodeSealedFile(this.handle, next));
       try {
         renameSync(tmp, join(this.vaultDir, SEALED_FILE));
@@ -166,10 +164,17 @@ export class SealedFileVault implements NimbusVault {
       }
       // In place from here on, so memory follows the file even when the sync below fails.
       this.entries = next;
-      syncFolder(this.vaultDir);
+      this.syncPending = true;
+      this.syncIfPending();
     });
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  private syncIfPending(): void {
+    if (!this.syncPending) return;
+    syncFolder(this.vaultDir);
+    this.syncPending = false;
   }
 
   async set(key: string, value: string): Promise<void> {

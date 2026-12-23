@@ -35,8 +35,10 @@ export async function runVaultSetupRole(args: readonly string[]): Promise<void> 
       platform: process.platform,
       gatewayAnswers: () => socketAnswers(paths.socketPath),
       keyringState: linuxKeyringState,
-      keyringKeys: () => new LinuxSecretToolVault().listKeys(),
-      out: (line) => void process.stdout.write(`${line}\n`),
+      keyringKeys: () => new LinuxSecretToolVault().listKeysOrNull(),
+      out: (line) => {
+        process.stdout.write(`${line}\n`);
+      },
     });
   } catch (e) {
     process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);

@@ -24,7 +24,10 @@ test("socketAnswers sees a listening gateway, and a missing socket as none", asy
 });
 
 describe("the setup role", () => {
-  const ENV = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", DEMO_ENV];
+  const MOVED = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"];
+  /** These win over the folders above, and could name the developer's real install. */
+  const CLEARED = [DEMO_ENV, "NIMBUS_CONFIG_DIR", "NIMBUS_GATEWAY_SOCKET"];
+  const ENV = [...MOVED, ...CLEARED];
   let root: string;
   let keyFile: string;
   let saved: (string | undefined)[];
@@ -36,7 +39,8 @@ describe("the setup role", () => {
     keyFile = join(root, "k");
     writeFileSync(keyFile, randomBytes(32).toString("base64"), { mode: 0o600 });
     saved = ENV.map(processEnvGet);
-    for (const name of ENV) processEnvSet(name, name === DEMO_ENV ? undefined : join(root, name));
+    for (const name of MOVED) processEnvSet(name, join(root, name));
+    for (const name of CLEARED) processEnvSet(name, undefined);
     exitBefore = process.exitCode;
     process.exitCode = 0;
   });

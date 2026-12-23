@@ -1,5 +1,7 @@
-import { constants, lstatSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+
+import { keyFileProblem, type SealedVaultPaths, storeProblem } from "./sealed-vault-rules.ts";
 
 /**
  * What the CLI may know about a sealed vault: which source its key comes from, read from
@@ -18,14 +20,16 @@ function vaultTable(configDir: string): Readonly<Record<string, unknown>> | "bro
   let text: string;
   try {
     text = readFileSync(join(configDir, "nimbus.toml"), "utf8");
-  } catch {
-    return null;
+  } catch (e) {
+    // Only a missing file means no table: the gateway refuses to start on one it cannot read.
+    return e instanceof Error && "code" in e && e.code === "ENOENT" ? null : "broken";
   }
   let parsed: unknown;
   try {
     parsed = Bun.TOML.parse(text);
   } catch {
-    return /^\s*(?:\[+\s*)?["']?vault(?![\w-])/m.test(text) ? "broken" : null;
+    const named = text.split("\n").some((line) => /^[\s["']*vault(?![\w-])/.test(line));
+    return named ? "broken" : null;
   }
   if (parsed === null || typeof parsed !== "object" || !("vault" in parsed)) return null;
   const { vault } = parsed;
@@ -73,32 +77,18 @@ export function updateRestartRefusal(
     : `${refusal} Stop the service, run \`nimbus update\`, then start it.`;
 }
 
-/** The first thing wrong with the store or key file that shows without opening either, or null. */
+/** The first thing wrong with the store or key file that shows without reading either, or null. */
 export function sealedVaultProblem(
-  configDir: string,
+  paths: SealedVaultPaths,
   config: SealedVaultConfig,
   os: NodeJS.Platform = process.platform,
 ): string | null {
   if (config.kind === "invalid") return "the [vault] table is not one the Gateway accepts";
   if (os !== "linux") return "a sealed vault is for Linux only";
-  const store = fileProblem(join(configDir, "vault", "sealed.json"));
+  const uid = process.getuid?.() ?? -1;
+  const store = storeProblem(paths.configDir, uid);
   if (store !== null) return `the sealed vault ${store}`;
   if (config.kind === "systemd-credential") return null;
-  const key = fileProblem(config.path);
+  const key = keyFileProblem(config.path, paths, uid);
   return key === null ? null : `its key file ${key}`;
-}
-
-function fileProblem(path: string): string | null {
-  try {
-    const st = lstatSync(path);
-    if (st.isSymbolicLink()) return "is a symbolic link";
-    if (!statSync(path).isFile()) return "is not a regular file";
-    if ((st.mode & (constants.S_IRWXG | constants.S_IRWXO)) !== 0) {
-      return "can be accessed by other users";
-    }
-    return null;
-  } catch (e) {
-    const code = e !== null && typeof e === "object" && "code" in e ? String(e.code) : "error";
-    return code === "ENOENT" ? "is missing" : `cannot be read (${code})`;
-  }
 }

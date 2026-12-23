@@ -28,7 +28,33 @@ function bad(file: string, why: string): never {
   );
 }
 
-/** The entries of `[vault]` in `text`, or null when there is no such table. Strict: see below. */
+/** Whether the header `t` opens `[vault]`. Refuses a table under it, which nothing here reads. */
+function opensVault(file: string, t: string): boolean {
+  const name = t.replaceAll(/[\s"']/g, "");
+  if (name !== SECTION && /^\[+vault[.\]]/.test(name))
+    bad(file, `${t} is not a table Nimbus knows`);
+  return name === SECTION;
+}
+
+/** Refuses a line that means `[vault]` in a form this reader does not take. */
+function refuseNearMiss(file: string, t: string, inside: boolean): void {
+  // `[vault` and `[vault] x` are headers gone wrong: skipping one would mean the system store.
+  if (/^\[+\s*["']?vault(?![\w-])/.test(t)) bad(file, `${t} is not a table header`);
+  // `vault.backend = ...` and `vault = {...}` say the same thing in another form.
+  if (!inside && /^["']?vault["']?\s*[.=]/.test(t)) bad(file, "write it as a [vault] table");
+}
+
+function addEntry(file: string, found: Map<string, string>, t: string, line: string): void {
+  const [, key, value] = /^([a-z_]+)\s*=\s*(".*"|'[^'"]*')$/.exec(t) ?? [];
+  if (key === undefined || value === undefined || hasUnterminatedString(line)) {
+    bad(file, 'a line is not key = "value"');
+  }
+  if (!KEYS.has(key)) bad(file, `${key} is not a key Nimbus knows`);
+  if (found.has(key)) bad(file, `${key} is there twice`);
+  found.set(key, value.startsWith("'") ? value.slice(1, -1) : parseString(value));
+}
+
+/** The entries of `[vault]` in `text`, or null when there is no such table. Strict on purpose. */
 function vaultEntries(file: string, text: string): Map<string, string> | null {
   let found: Map<string, string> | null = null;
   let inside = false;
@@ -36,26 +62,13 @@ function vaultEntries(file: string, text: string): Map<string, string> | null {
     const t = stripComment(line).trim();
     if (t === "") continue;
     if (isTableHeader(t)) {
-      const name = t.replaceAll(/[\s"']/g, "");
-      inside = name === SECTION;
+      inside = opensVault(file, t);
       if (inside && found !== null) bad(file, "the table is there twice");
       if (inside) found = new Map();
-      else if (/^\[+vault[.\]]/.test(name)) bad(file, `${t} is not a table Nimbus knows`);
       continue;
     }
-    // `[vault` and `[vault] x` are headers gone wrong: skipping one would mean the system store.
-    if (/^\[+\s*["']?vault(?![\w-])/.test(t)) bad(file, `${t} is not a table header`);
-    // `vault.backend = ...` and `vault = {...}` say the same thing in a form this reader does not take.
-    if (!inside && /^["']?vault["']?\s*[.=]/.test(t)) bad(file, "write it as a [vault] table");
-    if (!inside || found === null) continue;
-    const m = /^([a-z_]+)\s*=\s*(".*"|'[^'"]*')$/.exec(t);
-    const [, key, value] = m ?? [];
-    if (key === undefined || value === undefined || hasUnterminatedString(line)) {
-      bad(file, 'a line is not key = "value"');
-    }
-    if (!KEYS.has(key)) bad(file, `${key} is not a key Nimbus knows`);
-    if (found.has(key)) bad(file, `${key} is there twice`);
-    found.set(key, value.startsWith("'") ? value.slice(1, -1) : parseString(value));
+    refuseNearMiss(file, t, inside);
+    if (inside && found !== null) addEntry(file, found, t, line);
   }
   return found;
 }

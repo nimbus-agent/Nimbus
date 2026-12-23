@@ -372,6 +372,21 @@ describe("runDoctor --fix-keyring wiring", () => {
     expect(process.exitCode).toBe(0);
   });
 
+  it("--fix-keyring stops at a [vault] table the Gateway refuses", async () => {
+    const configDir = mkdtempSync(join(tmpdir(), "nimbus-doctor-sealed-"));
+    writeFileSync(join(configDir, "nimbus.toml"), '[vault]\nbackend = "sealed-file"\n');
+    try {
+      await runDoctor(
+        ["--fix-keyring"],
+        makeDeps({ getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, configDir }) }),
+      );
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+    expect(out.stderr).toMatch(/\[vault\] table.*fix or remove it/);
+    expect(process.exitCode).toBe(2);
+  });
+
   it("--fix-keyring --dry-run reports the plan without exit-2 refusal noise", async () => {
     await runDoctor(
       ["--fix-keyring", "--dry-run"],

@@ -148,7 +148,7 @@ The OS-native keystore is **not a barrier against malware running at the user's 
 
 | Attacker | Vault access |
 |---|---|
-| Off-host (stolen disk, copied `<configDir>` directory) | None. A Linux keyring is as strong as its password: one with an empty password, which is what the headless setup makes, is readable. The sealed vault: see its own table; macOS Keychain blobs require the user account; Windows DPAPI blobs are bound to the user-SID + machine-key (the per-installation entropy at `<configDir>/vault/.entropy` raises the bar further — see DPAPI subsection above). |
+| Off-host (stolen disk, copied `<configDir>` directory) | Depends on the store. A Linux keyring is as strong as its password: one with an empty password, which is what the headless setup makes, is readable. The sealed vault: see its own table. macOS Keychain blobs require the user account; Windows DPAPI blobs are bound to the user-SID + machine-key (the per-installation entropy at `<configDir>/vault/.entropy` raises the bar further — see DPAPI subsection above). |
 | Other UID on the same machine | Cannot read libsecret entries (D-Bus per-session isolation), cannot read macOS Keychain entries (ACL-protected), cannot read DPAPI blobs (key bound to the originating user). |
 | Same UID, separate process (malware, untrusted CLI tool) | Can call `secret-tool lookup` (Linux) or `security find-generic-password` (macOS) directly, bypassing the gateway entirely. The vault is a **soft barrier** at this level. |
 | Frontend renderer (Tauri webview) | Cannot reach the vault — `vault.*` IPC methods are absent from the compile-time `ALLOWED_METHODS` allowlist (invariant `I7`). |

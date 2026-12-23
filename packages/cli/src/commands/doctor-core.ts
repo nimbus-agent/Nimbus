@@ -89,6 +89,8 @@ export interface DoctorGatewayState {
   readonly pid: number;
 }
 
+const INVALID_VAULT_TABLE_LINE =
+  "[fail] --fix-keyring: nothing was done. The [vault] table in nimbus.toml is not one the Gateway accepts; fix or remove it first.";
 const SEALED_FIX_KEYRING_LINE =
   "[ok] --fix-keyring: not applicable — this install keeps its credentials in a sealed file, not a keyring.";
 
@@ -231,7 +233,13 @@ export async function runDoctor(args: string[], deps: DoctorCoreDeps): Promise<v
       process.exitCode = 1;
       return;
     }
-    if (readSealedVaultConfig(paths.configDir) !== null) {
+    const sealed = readSealedVaultConfig(paths.configDir);
+    if (sealed?.kind === "invalid") {
+      console.error(INVALID_VAULT_TABLE_LINE);
+      process.exitCode = 2;
+      return;
+    }
+    if (sealed !== null) {
       console.log(SEALED_FIX_KEYRING_LINE);
       process.exitCode = 0;
       return;
@@ -251,7 +259,7 @@ export async function runDoctor(args: string[], deps: DoctorCoreDeps): Promise<v
   console.log(`Data dir: ${paths.dataDir}`);
   console.log(`Gateway state file: ${deps.gatewayStatePath(paths)}`);
 
-  exit = Math.max(exit, doctorPrintVaultCheck(paths.demo === true, paths.configDir));
+  exit = Math.max(exit, doctorPrintVaultCheck(paths.demo === true, paths));
   exit = Math.max(exit, doctorPrintDiskEncryption(paths.dataDir, deps.diskEncryptionDeps));
   // The sandbox line is printed once. With a gateway running it waits for that gateway's own answer,
   // which outranks this process's probe (a copy of the gateway's start that can pass where the

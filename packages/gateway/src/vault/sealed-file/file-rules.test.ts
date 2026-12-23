@@ -72,8 +72,7 @@ describe("sealed vault file rules", () => {
     }
   });
 
-  test("foldersAbove goes from the nearest folder to the root", () => {
-    if (process.platform === "win32") return;
+  test.skipIf(process.platform === "win32")("foldersAbove goes from nearest to root", () => {
     expect(foldersAbove("/a/b/k")).toEqual(["/a/b", "/a", "/"]);
   });
 });

@@ -12,6 +12,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import type { SealedKeySource } from "../../config/vault-backend.ts";
 import { processEnvDelete, processEnvGet } from "../../platform/env-access.ts";
 import { PlatformInitError } from "../../platform/errors.ts";
+import { realPathOfOpen } from "../../platform/open-file.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
 import {
   credentialProblem,
@@ -49,13 +50,9 @@ function ownUid(): number {
   return process.getuid?.() ?? -1;
 }
 
-/**
- * Where the OPEN file is. Linux answers for the descriptor itself, so a folder swapped after the open
- * cannot make another file's path pass the checks.
- */
 function pathOfOpen(fd: number, path: string, what: string): string {
   try {
-    return realpathSync(process.platform === "linux" ? `/proc/self/fd/${String(fd)}` : path);
+    return realPathOfOpen(fd, path);
   } catch (e) {
     refuse(what, `its real path cannot be read (${errorCode(e)})`);
   }

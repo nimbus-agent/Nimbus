@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 import { resolveGatewayLaunch } from "../lib/resolve-gateway-launch.ts";
@@ -19,8 +18,14 @@ export type VaultUseDeps = {
 
 export const DEFAULT_DEPS: VaultUseDeps = {
   resolveLaunch: () => resolveGatewayLaunch(process.execPath, import.meta.url),
-  run: ([command = "", ...args], cwd) =>
-    spawnSync(command, args, { cwd, stdio: "inherit", windowsHide: true }).status ?? 1,
+  run: (cmd, cwd) =>
+    Bun.spawnSync({
+      cmd: [...cmd],
+      ...(cwd === undefined ? {} : { cwd }),
+      env: process.env,
+      stdio: ["inherit", "inherit", "inherit"],
+      windowsHide: true,
+    }).exitCode,
 };
 
 /** The role's options, with the key file made absolute: the role runs in another folder. */

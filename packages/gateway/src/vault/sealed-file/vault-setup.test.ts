@@ -98,7 +98,7 @@ describe("setUpSealedVault refuses before it writes anything", () => {
   });
 
   test.skipIf(!POSIX)("when a keyring holds credentials or cannot be looked into", async () => {
-    const run = (state: LinuxVaultState, keys: string[]): Promise<void> =>
+    const run = (state: LinuxVaultState, keys: string[] | null): Promise<void> =>
       setUpSealedVault(
         { ...args, keyFile },
         deps({ keyringState: async () => state, keyringKeys: async () => keys }),
@@ -106,6 +106,7 @@ describe("setUpSealedVault refuses before it writes anything", () => {
     await expect(run("ok", ["github.pat"])).rejects.toThrow(
       /holds 1 Nimbus credential.*data export/s,
     );
+    await expect(run("ok", null)).rejects.toThrow(/cannot look into/);
     await expect(run("locked", [])).rejects.toThrow(/cannot look into/);
     await expect(run("unverified", [])).rejects.toThrow(/cannot look into/);
     nothingWritten();
@@ -160,6 +161,16 @@ describe.skipIf(!POSIX)("setUpSealedVault", () => {
     await expect(setUpSealedVault({ ...args, keyFile }, deps())).rejects.toThrow(
       /another key source/,
     );
+  });
+
+  test("a table another run wrote meanwhile is not written twice", async () => {
+    const table = `[vault]\nbackend = "sealed-file"\nkey_file = "${keyFile}"\n`;
+    const keyringState = async (): Promise<LinuxVaultState> => {
+      writeFileSync(toml(), table);
+      return "no-session-bus";
+    };
+    await setUpSealedVault({ ...args, keyFile }, deps({ keyringState }));
+    expect(readFileSync(toml(), "utf8")).toBe(table);
   });
 
   test("--start-empty goes on past a keyring with credentials", async () => {

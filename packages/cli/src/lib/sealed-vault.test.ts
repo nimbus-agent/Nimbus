@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { doctorSealedVaultStatus } from "../commands/doctor-core/vault-probe.ts";
@@ -67,32 +67,57 @@ describe("the CLI's view of a sealed vault", () => {
   });
 
   test("doctor names what is missing, and never the key's path", () => {
-    expect(doctorSealedVaultStatus(dir, "linux")).toBeNull();
-    const key = join(dir, "secret-place.key").replaceAll("\\", "/");
-    write(`key_file = "${key}"`);
-    const line = (): string => {
-      const s = doctorSealedVaultStatus(dir, "linux");
-      return s === null ? "" : formatDoctorVaultLine(s);
-    };
-    expect(line()).toMatch(/^\[fail\] Vault: .*sealed vault is missing/);
-    expect(doctorSealedVaultStatus(dir, "darwin")).toMatchObject({
+    const paths = { configDir: dir, dataDir: join(dir, "data") };
+    expect(doctorSealedVaultStatus(paths, "linux")).toBeNull();
+    write('key_file = "/secret-place/k"');
+    expect(doctorSealedVaultStatus(paths, "linux")).toMatchObject({
+      detail: "the sealed vault is missing",
+    });
+    expect(doctorSealedVaultStatus(paths, "darwin")).toMatchObject({
       exit: 2,
       detail: "a sealed vault is for Linux only",
     });
-    mkdirSync(join(dir, "vault"));
+  });
+
+  // Windows files have no POSIX modes to pass the checks.
+  test.skipIf(process.platform === "win32")("doctor passes a store and key in order", () => {
+    const paths = { configDir: dir, dataDir: join(dir, "data") };
+    const line = (): string => {
+      const s = doctorSealedVaultStatus(paths, "linux");
+      return s === null ? "" : formatDoctorVaultLine(s);
+    };
+    mkdirSync(join(dir, "vault"), { mode: 0o700 });
     writeFileSync(join(dir, "vault", "sealed.json"), "{}", { mode: 0o600 });
-    expect(line()).toMatch(/key file is missing/);
-    expect(line()).not.toContain("secret-place");
-    writeFileSync(key, "x", { mode: 0o600 });
-    if (process.platform === "win32") return; // Windows files have no POSIX modes to pass the check.
-    expect(line()).toMatch(/^\[ok\] Vault: sealed file.*a key file/);
-    chmodSync(key, 0o644);
-    expect(line()).toMatch(/other users/);
+    // Under the home folder: a key in a folder others can write to is refused.
+    const home = realpathSync(mkdtempSync(join(homedir(), ".nimbus-secret-place-")));
+    const key = join(home, "k");
+    try {
+      write(`key_file = "${key}"`);
+      expect(line()).toMatch(/key file is missing/);
+      expect(line()).not.toContain("secret-place");
+      writeFileSync(key, "x", { mode: 0o600 });
+      expect(line()).toMatch(/^\[ok\] Vault: sealed file.*a key file/);
+      chmodSync(key, 0o644);
+      expect(line()).toMatch(/other users/);
+      write(SYSTEMD);
+      expect(line()).toMatch(/^\[ok\] Vault: sealed file.*systemd/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("a config that cannot be read is not taken for one with no table", () => {
+    mkdirSync(join(dir, "nimbus.toml"));
+    expect(readSealedVaultConfig(dir)).toEqual({ kind: "invalid" });
+    expect(updateRestartRefusal(dir, {})).toMatch(/cannot be read/);
   });
 
   test("doctor refuses a table that names no key source", () => {
     write("");
-    expect(doctorSealedVaultStatus(dir)).toMatchObject({ state: "sealed-file-problem", exit: 2 });
+    expect(doctorSealedVaultStatus({ configDir: dir, dataDir: dir })).toMatchObject({
+      state: "sealed-file-problem",
+      exit: 2,
+    });
   });
 
   test("vault use runs the gateway's setup role and ends with its exit code", () => {

@@ -3,6 +3,7 @@
 import { platform } from "node:os";
 
 import { readSealedVaultConfig, sealedVaultProblem } from "../../lib/sealed-vault.ts";
+import type { SealedVaultPaths } from "../../lib/sealed-vault-rules.ts";
 import {
   type DoctorVaultState,
   type DoctorVaultStatus,
@@ -232,25 +233,25 @@ const DEMO_VAULT_LINE = "Vault: in-memory (demo root) — the OS credential stor
 
 /** The configured sealed vault's status, or null when this install uses the system store. */
 export function doctorSealedVaultStatus(
-  configDir: string,
+  paths: SealedVaultPaths,
   os: NodeJS.Platform = platform(),
 ): DoctorVaultStatus | null {
-  const config = readSealedVaultConfig(configDir);
+  const config = readSealedVaultConfig(paths.configDir);
   if (config === null) return null;
-  const problem = sealedVaultProblem(configDir, config, os);
+  const problem = sealedVaultProblem(paths, config, os);
   if (problem !== null) return { state: "sealed-file-problem", exit: 2, detail: problem };
   const source = config.kind === "systemd-credential" ? "systemd" : "a key file";
   return { state: "sealed-file", exit: 0, detail: `key from ${source}` };
 }
 
-export function doctorPrintVaultCheck(demo: boolean, configDir: string): number {
+export function doctorPrintVaultCheck(demo: boolean, paths: SealedVaultPaths): number {
   if (demo) {
     console.log(DEMO_VAULT_LINE);
     return 0;
   }
   // One probe per run: the Secret Service reads shell out, so never re-probe
   // just to render the line.
-  const status = doctorSealedVaultStatus(configDir) ?? doctorVaultStatus(platform());
+  const status = doctorSealedVaultStatus(paths) ?? doctorVaultStatus(platform());
   console.log(formatDoctorVaultLine(status));
   return status.exit;
 }

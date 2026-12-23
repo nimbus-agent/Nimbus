@@ -131,13 +131,16 @@ describe("I71 the sealed vault is opened only when nimbus.toml names it, and not
       const { spawnSync } = await import("node:child_process");
       await createNimbusVault(${JSON.stringify(paths)});
       console.log("opened");
-      console.log(Bun.spawnSync({ cmd: ["env"], env: process.env }).stdout.toString());
-      console.log(spawnSync("env").stdout.toString());`;
+      const bun = Bun.spawnSync({ cmd: ["env"], env: process.env });
+      const node = spawnSync("env");
+      if (bun.exitCode !== 0 || node.status !== 0) throw new Error("a probe failed");
+      console.log(bun.stdout.toString(), node.stdout.toString(), "probed");`;
     const run = Bun.spawnSync({
       cmd: [process.execPath, "-e", script],
       env: { ...process.env, CREDENTIALS_DIRECTORY: creds },
     });
-    expect(run.stdout.toString()).toContain("opened");
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.toString()).toMatch(/opened.*PATH=.*PATH=.*probed/s);
     expect(run.stdout.toString()).not.toContain("CREDENTIALS_DIRECTORY");
   });
 

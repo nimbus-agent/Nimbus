@@ -92,6 +92,36 @@ describe("SealedFileVault", () => {
     expect(await again.get("slack.token")).toBe("after");
   });
 
+  test.skipIf(!POSIX)("a repeat after a failed folder sync finishes the sync first", async () => {
+    const v = fresh();
+    const real = fs.fsyncSync;
+    let failing = true;
+    let folderSyncs = 0;
+    const sync = spyOn(fs, "fsyncSync").mockImplementation((fd) => {
+      if (fs.fstatSync(fd).isDirectory()) {
+        folderSyncs += 1;
+        if (failing) throw new Error("EIO");
+      }
+      real(fd);
+    });
+    try {
+      await expect(v.set("github.pat", "new")).rejects.toThrow("EIO");
+      await expect(v.set("github.pat", "new")).rejects.toThrow("EIO");
+      failing = false;
+      await v.set("github.pat", "new");
+      expect(folderSyncs).toBe(3);
+      await v.set("github.pat", "new");
+      expect(folderSyncs).toBe(3);
+    } finally {
+      sync.mockRestore();
+    }
+  });
+
+  test.skipIf(!POSIX)("a FIFO in the store's place is refused, not waited for", () => {
+    Bun.spawnSync({ cmd: ["mkfifo", "-m", "600", join(dir, SEALED_FILE)], env: process.env });
+    expect(() => SealedFileVault.open(dir, key(), lock)).toThrow(/not a regular file/);
+  });
+
   test("a missing vault folder is named as such", () => {
     expect(() => assertVaultFolder(join(dir, "absent"))).toThrow(/does not exist/);
   });
