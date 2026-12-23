@@ -5,6 +5,7 @@ import {
   loadNimbusSecurityFromConfigDir,
 } from "../../../config/nimbus-toml.ts";
 import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
+import { githubHostFromVault } from "../../../connectors/github-host.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
 import { NamespaceStore } from "../../../federation/namespace-store.ts";
 import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
@@ -76,6 +77,7 @@ export async function tryDispatchLlmRpc(
  */
 const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
+  "agents.supplyChain",
   "agents.posture",
   "agents.depsUpdate",
 ]);
@@ -123,6 +125,7 @@ export async function tryDispatchAgentsRpc(
       caller,
       ...(runner === undefined ? {} : { runner }),
       runnerLocalOnly: ownerSecurity,
+      githubHost: () => githubHostFromVault(ctx.options.vault),
       ...(ctx.options.agentLatencyRecorder === undefined
         ? {}
         : { agentLatencyRecorder: ctx.options.agentLatencyRecorder }),

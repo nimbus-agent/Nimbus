@@ -89,6 +89,7 @@ export const COMMAND_NAMES = [
   "status",
   "stop",
   "tail",
+  "supply-chain",
   "team",
   "telemetry",
   "test",

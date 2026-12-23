@@ -33,7 +33,9 @@ const BRIEF_IMPORT =
 const isTest = (path: string): boolean =>
   /\.(?:test|test-helpers)\.ts$/.test(path) || path.includes("/testing/");
 const isBrief = (path: string): boolean =>
-  path === `${G}agents/supply-chain.ts` || path.startsWith(`${G}agents/_lib/supply-chain-`);
+  path === `${G}agents/supply-chain.ts` ||
+  path === `${G}agents/_lib/render/supply-chain.ts` ||
+  path.startsWith(`${G}agents/_lib/supply-chain-`);
 
 function found(file: FileEntry, rule: string, pattern: RegExp): Violation[] {
   const code = stripComments(file.contents);

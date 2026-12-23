@@ -105,11 +105,12 @@ describe("registryQuestion", () => {
       "pkg:npm/web@1.0.0?repository_url=https://npm.acme.example",
       "pkg:npm/a/../b@1.0.0",
       "pkg:npm/%2e%2e@1.0.0",
-      "pkg:npm/web@..%2Fx",
-      "pkg:pypi/requests@1.0%2F..%2F",
       "pkg:npm/a%20b@1.0.0",
     ]) {
       expect(kind(purl)).toBe("withheld");
+    }
+    for (const purl of ["pkg:npm/web@..%2Fx", "pkg:pypi/requests@1.0%2F..%2F"]) {
+      expect(kind(purl)).toBe("not_covered");
     }
   });
 

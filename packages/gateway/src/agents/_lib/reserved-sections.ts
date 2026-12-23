@@ -34,7 +34,12 @@ import {
   SECURITY_FIXABLE_HEADING,
   SECURITY_TOP_HEADING,
   SECURITY_UNATTRIBUTED_HEADING,
+  SUPPLY_CHANGES_HEADING,
+  SUPPLY_FILES_HEADING,
+  SUPPLY_LICENSES_HEADING,
+  SUPPLY_PROVENANCE_HEADING,
   securityReservedBlocks,
+  supplyChainReservedBlocks,
 } from "./render.ts";
 
 /** A disclosure-only section held back from the model and re-attached verbatim (I31). */
@@ -92,6 +97,13 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
       SECURITY_FIXABLE_HEADING,
       SECURITY_UNATTRIBUTED_HEADING,
       SECURITY_COVERAGE_HEADING,
+      GAPS_HEADING,
+    ],
+    supply_chain: [
+      SUPPLY_CHANGES_HEADING,
+      SUPPLY_FILES_HEADING,
+      SUPPLY_PROVENANCE_HEADING,
+      SUPPLY_LICENSES_HEADING,
       GAPS_HEADING,
     ],
     posture: [
@@ -213,6 +225,7 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
     );
   }
   if (brief.kind === "security") blocks.push(...securityReservedBlocks(brief));
+  if (brief.kind === "supply_chain") blocks.push(...supplyChainReservedBlocks(brief));
   if (brief.kind === "posture") blocks.push(...postureReservedBlocks(brief));
   if (brief.kind === "deps_update") blocks.push(...depsUpdateReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {

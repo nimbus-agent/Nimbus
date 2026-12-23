@@ -2896,6 +2896,32 @@ After each GitHub sync the gateway scores every **open dependency-bot PR it has 
 |---|---|---|
 | `watch_threshold` | `0.6` | The score (0–1) at or above which a newly seen bump PR is listed in the briefing. A value outside 0–1 or not a number falls back to the default and is reported. |
 
+### `nimbus supply-chain`
+
+The twenty-second built-in agent: **what changed since a repository's last release, and who vouches for what it ships**, from the local index only. List the repository under [`[supply_chain]`](#supply-chain-supply_chain) first; a daily read fills the index.
+
+```bash
+nimbus supply-chain acme/api              # a listed repository
+nimbus supply-chain checkout              # a service, for its listed repositories (at most 5; the rest are named)
+nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or sha256:<digest>
+```
+
+`--json` prints the typed findings instead of the brief. A target that means two things is refused, and the choices are named.
+
+| Section | What it says |
+|---|---|
+| Dependency changes | Added, removed and changed packages since the latest release, run-time ones first, with a known vulnerability that came in. At most 40. |
+| Release files | For each file: signed, attested by GitHub but not in the public log, no attestation, or failed and why. |
+| Who built the dependencies | Per ecosystem, how many are attested, are not, were not sent, or were not asked about yet. First come upgrades to check: the package's repository changed, or the earlier version was attested and the new one is not. |
+| Licenses | Packages against your `license_deny` or `license_allow`, and those that cannot be judged. Without a rule, only the most common ones. |
+| Gaps | What could not be read and when it last was. |
+
+**The license rule.** `MIT OR GPL-3.0` passes when either side does, `MIT AND GPL-3.0` only when both do. `GPL-2.0+` and `GPL-2.0-or-later` are the same, and a rule for `GPL-2.0` names both. An exception (`WITH`) counts for `license_allow` only when you list it. A license that is not stated, or is neither on the SPDX list nor in your rule, cannot be judged; it never passes silently. When the two license fields of a package differ, the worse result counts and both are shown.
+
+**What is old is not shown as new.** After a new release, its files and changes read "not checked yet" until the next run. A repository GitHub gave no answer about for 48 hours is named above the summary, as is a sync that is paused, refused or has not started.
+
+**Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it. Stated bounds: those of [the sync](#supply-chain-supply_chain), and "attested" says where a package was built, not that it is safe.
+
 ### `nimbus security triage`
 
 Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
@@ -3138,7 +3164,7 @@ repos = ["acme/api"]            # owner/name on github.com, at most 20
 | `repos` | `[]` | The repositories to read. The first one needs a gateway restart; after that the list is read at every run. A repository you take out loses what was stored about it. |
 | `registries` | `false` | Ask npm and PyPI who built each dependency. This sends them package names and versions. |
 | `private_packages` | `[]` | Package names never sent to a registry; `*` matches anything. |
-| `license_deny` / `license_allow` | none | SPDX licence ids for the brief's licence rule; `*` at the end is a prefix. Set one of the two. |
+| `license_deny` / `license_allow` | none | SPDX license ids for the rule [`nimbus supply-chain`](#nimbus-supply-chain) checks; `*` at the end is a prefix. Set one of the two. |
 
 **Before you set `registries = true`:** GitHub's data does not say which registry a package comes from. So a
 private package without a scope, and any private PyPI package, **is sent** to npm or PyPI unless

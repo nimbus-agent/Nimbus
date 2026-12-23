@@ -21,6 +21,7 @@ import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sect
 import { postureDisclosures, postureSummaryViolations } from "./posture-disclosures.ts";
 import { depsUpdateHeadLines } from "./render.ts";
 import { securityDisclosures } from "./security-disclosures.ts";
+import { supplyChainDisclosures } from "./supply-chain-disclosures.ts";
 
 /**
  * All SEVEN nullable negotiate lanes (`negotiate-types.ts:103-109`). `null` means the lane
@@ -142,6 +143,7 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   if (brief.kind === "excellence") return excellenceDisclosures(brief);
   // A scanner that is not connected contributes no findings; the preamble line says so, from the same builder the renderer calls.
   if (brief.kind === "security") return securityDisclosures(brief);
+  if (brief.kind === "supply_chain") return supplyChainDisclosures(brief);
   if (brief.kind === "posture") return postureDisclosures(brief);
   // The PR cap, the upstream read status, local-only synthesis and what a score means, from the renderer's builder.
   // The title and repositories line too (`depsUpdateHeadLines`): only `## Verdict` may be reworded, never the scope.
