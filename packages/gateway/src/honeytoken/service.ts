@@ -61,6 +61,8 @@ export interface RemoveResult {
 export interface HoneytokenServiceDeps {
   readonly db: Database;
   readonly vault: NimbusVault;
+  /** Nimbus's own data folder: a file that is being rewritten has its copy there. */
+  readonly dataDir: string;
   readonly git?: GitExitCode;
   readonly now?: () => number;
 }
@@ -70,6 +72,8 @@ export class HoneytokenService {
   private salt: Uint8Array | undefined;
   private saltReady: Promise<Uint8Array> | undefined;
   private state: HoneytokenDetection = "none_planted";
+  /** The Vault could not be read, which says nothing about the key: it is read again on the next request. */
+  private vaultUnread = false;
   private readonly notifiedAt = new Map<string, number>();
   private readonly now: () => number;
   private notifications: NotificationService | undefined;
@@ -81,12 +85,25 @@ export class HoneytokenService {
   /** Loads the decoys and binds the reporter. A Vault that cannot be read turns detection off, not the gateway. */
   async start(): Promise<HoneytokenDetection> {
     bindHoneytokenSink((sightings) => this.record(sightings));
+    return this.load();
+  }
+
+  /** Reads the Vault again when the last read failed. What was reported since the start stays queued. */
+  async recover(): Promise<void> {
+    if (this.vaultUnread) await this.load();
+  }
+
+  private async load(): Promise<HoneytokenDetection> {
     const checks = saltChecks(this.deps.db);
     if (checks.length === 0) {
       this.refresh();
       return this.state;
     }
-    const salt = await readHoneytokenSalt(this.deps.vault).catch(() => undefined);
+    this.vaultUnread = false;
+    const salt = await readHoneytokenSalt(this.deps.vault).catch(() => {
+      this.vaultUnread = true;
+      return undefined;
+    });
     if (salt === undefined || !saltMatches(salt, checks)) {
       this.state = "off";
       setActiveHoneytokens(undefined);
@@ -138,6 +155,8 @@ export class HoneytokenService {
   }
 
   async plant(file: string, kinds: readonly HoneytokenKind[]): Promise<PlantResult> {
+    await this.recover();
+    this.assertVaultRead();
     if (this.state === "off") {
       throw new HoneytokenServiceError(
         "honeytoken detection is off: the Vault no longer holds the key the planted ones were stored with. Remove them first (nimbus honeytoken list)",
@@ -178,8 +197,17 @@ export class HoneytokenService {
     };
   }
 
-  /** `undefined`: no such decoy. */
-  remove(id: string): RemoveResult | undefined {
+  private assertVaultRead(): void {
+    if (!this.vaultUnread) return;
+    throw new HoneytokenServiceError(
+      "honeytoken detection is off: the Vault could not be read. Unlock it and try again; the planted ones are still good, so do not delete them",
+    );
+  }
+
+  /** `undefined`: no such decoy. Throws while the Vault cannot be read: its key may still be good. */
+  async remove(id: string): Promise<RemoveResult | undefined> {
+    await this.recover();
+    this.assertVaultRead();
     const token = listHoneytokens(this.deps.db).find((t) => t.id === id);
     if (token === undefined) return undefined;
     const values = activeValues(this.deps.db).filter((v) => v.honeytokenId === id);
@@ -194,8 +222,11 @@ export class HoneytokenService {
           `the Vault no longer holds the key that tells a decoy from your own value; delete ${names.join(" and ")} by hand`,
         );
       }
-      lines = removeDecoyLines(token.file, names, (value) =>
-        hashes.has(bytesToHex(honeytokenHash(salt, value))),
+      lines = removeDecoyLines(
+        token.file,
+        names,
+        (value) => hashes.has(bytesToHex(honeytokenHash(salt, value))),
+        this.deps.dataDir,
       );
     } catch (e) {
       fileProblem = e instanceof Error ? e.message : "the file could not be changed";

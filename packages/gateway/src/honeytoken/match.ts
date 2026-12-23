@@ -99,7 +99,7 @@ function decodedView(text: string): View {
     out +=
       code === undefined
         ? (SIMPLE_ESCAPES[simple] ?? simple)
-        : String.fromCharCode(Number.parseInt(code, 16));
+        : String.fromCodePoint(Number.parseInt(code, 16));
     from = m.index + m[0].length;
   }
   copyTo(text.length);
@@ -192,7 +192,15 @@ function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
   }
   const out: Record<string, unknown> = {};
   copies.set(value, out);
-  for (const [k, v] of entriesOf(value)) out[redactHoneytokens(k)] = redactedCopy(v, copies);
+  for (const [k, v] of entriesOf(value)) {
+    // Defined, not assigned: a key named `__proto__` stays a key.
+    Object.defineProperty(out, redactHoneytokens(k), {
+      value: redactedCopy(v, copies),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
   return out;
 }
 

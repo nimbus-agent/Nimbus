@@ -53,7 +53,7 @@ beforeEach(async () => {
     proofLog: () => {},
     // `gateway.ping` answers with this: what an agent could be shown.
     getEmbeddingStatus: () => ({ seen: decoy.github }),
-    honeytokens: new HoneytokenService({ db, vault: createMockVault() }),
+    honeytokens: new HoneytokenService({ db, vault: createMockVault(), dataDir: "" }),
   });
   await server.start();
 });

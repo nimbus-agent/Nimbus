@@ -416,11 +416,11 @@ export class LanServer {
   }> {
     try {
       checkLanMethodAllowed(method, peer);
-      // I69: a peer's request that holds a decoy is refused unexplained, and no answer carries one.
+      // I69: a peer's request that holds a decoy is refused unexplained; `writeV2Reply` takes one out of any answer.
       if (caughtHoneytoken(params, "peer", method)) {
         return { id, error: { code: "ERR_INTERNAL", message: "Internal error" } };
       }
-      return { id, result: redactHoneytokensIn(await this.opts.onMessage(method, params, peer)) };
+      return { id, result: await this.opts.onMessage(method, params, peer) };
     } catch (err) {
       if (err instanceof LanError) {
         return { id, error: { code: `ERR_${String(err.rpcCode)}`, message: err.message } };
@@ -430,7 +430,8 @@ export class LanServer {
     }
   }
 
-  private writeV2Reply(socket: Socket<SessionState>, session: Session, response: object): void {
+  private writeV2Reply(socket: Socket<SessionState>, session: Session, reply: object): void {
+    const response = redactHoneytokensIn(reply); // I69: the id and an error can quote the request
     let bytes = new TextEncoder().encode(JSON.stringify(response));
     if (bytes.length > MAX_LOGICAL_MESSAGE) {
       const { id } = response as { id?: string | number };

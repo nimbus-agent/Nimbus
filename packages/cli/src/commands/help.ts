@@ -162,7 +162,7 @@ TEAM (multi-machine — optional)
   nimbus policy …           Signed org policy (tighten-only); freeze a possibly stolen anchor
   nimbus guard status|rebuild   Customer-data guard: fingerprint counts; rebuild them from the index
   nimbus guard reveal <item>    Show one item's customer data to agents for a while (typed approval)
-  nimbus honeytoken plant       Put fake credentials in .env.local; be told when one is used
+  nimbus honeytoken plant       Put fake credentials in .env.local; be told when Nimbus sees one
   nimbus honeytoken alerts      Where a planted credential was seen (list, ack <id>, remove <id>)
   nimbus panic [--plan]     Emergency revoke: cut every door, rotate keys; --plan prints the card
   nimbus chatops …          Slack/Teams operator surface

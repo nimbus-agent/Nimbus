@@ -156,9 +156,20 @@ async function mintAwsSession(
   recordCredentialEgress(jit.db, { sessionName, host, now: now() });
   // The endpoint is named outright, so a configured `endpoint_url` cannot send the request to a host the row does not name.
   const args = [
-    ...["sts", "assume-role", "--role-arn", arn, "--role-session-name", sessionName],
-    ...["--duration-seconds", String(seconds), "--region", region],
-    ...["--endpoint-url", `https://${host}`, "--output", "json"],
+    "sts",
+    "assume-role",
+    "--role-arn",
+    arn,
+    "--role-session-name",
+    sessionName,
+    "--duration-seconds",
+    String(seconds),
+    "--region",
+    region,
+    "--endpoint-url",
+    `https://${host}`,
+    "--output",
+    "json",
   ];
   if (CFN_READ_TOOLS.has(call.toolId)) args.push("--policy", CFN_READ_POLICY);
   const reply = await (jit.run ?? spawnCapture)([aws, ...args], {
