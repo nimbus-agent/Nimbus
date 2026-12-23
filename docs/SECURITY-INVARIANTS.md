@@ -2645,7 +2645,7 @@ In detail:
 
 ## I69 — a planted decoy never leaves through a Nimbus door, and each sighting is told
 
-**Statement:** A decoy credential registered by `nimbus honeytoken plant`, in any form `findHoneytokens` can read, is refused, or taken out, at every site below. Each refusal, log line and cloud item that held one writes a `honeytoken.hit` audit row and raises an alert that only a person's own answer ends. No record holds the value.
+**Statement:** A decoy credential registered by `nimbus honeytoken plant`, in any form `findHoneytokens` can read, is refused, or taken out, at every site below. Each refusal, log line and cloud item that held one writes a `honeytoken.hit` audit row and raises an alert that only a person's own answer ends. No record holds the value. The record is queued in memory and written a moment later, tried again when the write fails: a gateway that crashes in between loses the record, never the refusal.
 
 | Site | What happens |
 | --- | --- |

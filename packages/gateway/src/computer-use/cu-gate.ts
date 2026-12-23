@@ -760,17 +760,19 @@ async function runTerminalActionArm(
     // which spends the owner's budget on attempts nobody can learn from.
     return { outcome: audit.outcome, result: appended.reason };
   }
+  const held = appended.status === "buffered" ? appended.pending : appended.line;
+  const refused = honeytokenRefusal(ctx, held);
+  if (refused !== undefined) return refused;
   if (appended.status === "buffered") {
-    // NOTHING reached the shell and NOTHING was classified. A real, recorded outcome rather than
-    // a silent no-op: an auditor can see how a command was composed before it was approved.
+    // NOTHING reached the shell and NOTHING was classified: a real, recorded outcome, so an auditor
+    // can see how a command was composed before it was approved.
     // `classification` stays null, so `hitlStatusForOutcome` writes `not_required` — accurate
     // here, and forbidden only as the PAIR with `actuating`.
     audit.outcome = "buffered";
     audit.observedTarget = `terminal buffer now holds ${appended.pending.length} characters`;
     audit.stage = "done";
-    // The PENDING TEXT goes back to the caller. It is the caller's own bytes — nothing from the
-    // host, nothing untrusted — and without it a model composing across several calls cannot see
-    // what it has actually built, so it cannot tell a fresh start from an append onto a stale
+    // The PENDING TEXT goes back to the caller. It is the caller's own bytes, nothing from the host,
+    // and without it a model composing across several calls cannot see what it built, nor tell a fresh start from an append onto a stale
     // fragment (appending "ls" onto a pending "rm -rf" submits "rm -rfls").
     return { outcome: audit.outcome, result: appended.pending };
   }
@@ -778,8 +780,6 @@ async function runTerminalActionArm(
   // 3. CLASSIFY — from the COMPLETE line the gateway assembled, never from the model's
   //    description. Always `actuating` on this lane; there is no branch that returns otherwise.
   const line = appended.line;
-  const refused = honeytokenRefusal(ctx, line);
-  if (refused !== undefined) return refused;
   const verdict = classifyTerminalAction(line);
   audit.classification = verdict.cls;
   audit.observedTarget = line; // the VERBATIM line, which is what the owner reads and approves

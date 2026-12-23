@@ -25,16 +25,18 @@ import { HONEYTOKEN_SALT } from "./salt.ts";
 import { HONEYTOKEN_NOTIFY_EVERY_MS, HoneytokenService } from "./service.ts";
 
 let dir: string;
+let dataDir: string;
 let file: string;
 let db: Database;
 let vault: ReturnType<typeof createMockVault>;
 let service: HoneytokenService;
 
 const make = (over: object = {}): HoneytokenService =>
-  new HoneytokenService({ db, vault, git: async () => 1, ...over });
+  new HoneytokenService({ db, vault, dataDir, git: async () => 1, ...over });
 
 beforeEach(async () => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "nimbus-honeytoken-")));
+  dataDir = realpathSync(mkdtempSync(join(tmpdir(), "nimbus-honeytoken-data-")));
   file = join(dir, ".env.local");
   db = new Database(":memory:");
   LocalIndex.ensureSchema(db);
@@ -46,6 +48,7 @@ afterEach(() => {
   service.stop();
   db.close();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(dataDir, { recursive: true, force: true });
 });
 
 const read = (): string => readFileSync(file, "utf8");
@@ -136,7 +139,7 @@ describe("plant", () => {
     writeFileSync(join(dir, ".gitignore"), ".env*\n");
     writeFileSync(join(dir, ".env.shared"), "A=1\n");
     git("add", "-f", ".env.shared");
-    const real = new HoneytokenService({ db, vault });
+    const real = new HoneytokenService({ db, vault, dataDir });
     await expect(real.plant(join(dir, ".env.shared"), ["github"])).rejects.toThrow(
       "git does not ignore",
     );
@@ -174,20 +177,21 @@ describe("remove", () => {
     writeFileSync(file, "PORT=1\r\n");
     const [github, aws] = (await service.plant(file, ["github", "aws"])).planted;
     const before = planted();
-    const out = service.remove(github?.id ?? "");
+    const out = await service.remove(github?.id ?? "");
     expect(out).toMatchObject({ removedLines: 1, keptNames: [] });
     expect(planted()).toEqual(before.filter((l) => !l.startsWith("GITHUB_")));
     expect(read().startsWith("PORT=1\r\n")).toBe(true);
     expect(findHoneytokensIn(before[0])).toEqual([]);
     expect(service.list().map((t) => t.id)).toEqual([aws?.id ?? ""]);
-    expect(service.remove(github?.id ?? "")).toBeUndefined();
-    expect(readdirSync(dir)).toEqual([".env.local"]); // no temporary file left
+    expect(await service.remove(github?.id ?? "")).toBeUndefined();
+    expect(readdirSync(dir)).toEqual([".env.local"]);
+    expect(readdirSync(dataDir)).toEqual([]); // no copy left
   });
 
   test("a line whose value the owner changed stays; a file that is gone is no problem", async () => {
     const [first] = (await service.plant(file, ["github"])).planted;
     writeFileSync(file, "GITHUB_TOKEN_BACKUP=mine\n");
-    expect(service.remove(first?.id ?? "")).toMatchObject({
+    expect(await service.remove(first?.id ?? "")).toMatchObject({
       removedLines: 0,
       keptNames: ["GITHUB_TOKEN_BACKUP"],
     });
@@ -195,7 +199,10 @@ describe("remove", () => {
     rmSync(file);
     const [second] = (await service.plant(file, ["github"])).planted;
     rmSync(file);
-    expect(service.remove(second?.id ?? "")).toMatchObject({ removedLines: 0, keptNames: [] });
+    expect(await service.remove(second?.id ?? "")).toMatchObject({
+      removedLines: 0,
+      keptNames: [],
+    });
   });
 
   test("the rest of the file comes back byte for byte, with the permissions it had", async () => {
@@ -206,16 +213,34 @@ describe("remove", () => {
       if (process.platform !== "win32") chmodSync(f, 0o664);
     }
     const [t] = (await service.plant(file, ["github"])).planted;
-    expect(service.remove(t?.id ?? "")).toMatchObject({ removedLines: 1 });
+    expect(await service.remove(t?.id ?? "")).toMatchObject({ removedLines: 1 });
     expect(readFileSync(file).equals(own)).toBe(true);
     expect(statSync(file).mode).toBe(statSync(twin).mode);
+  });
+
+  test("an exported or quoted decoy is still its own line", async () => {
+    const [t] = (await service.plant(file, ["github"])).planted;
+    const value = read().trim().split("=")[1] ?? "";
+    writeFileSync(file, `A=1\n  export GITHUB_TOKEN_BACKUP = "${value}" \r\nB='2'\n`);
+    expect(await service.remove(t?.id ?? "")).toMatchObject({ removedLines: 1, keptNames: [] });
+    expect(read()).toBe("A=1\nB='2'\n");
+  });
+
+  test("when the copy cannot be made the file is untouched and nothing points at a copy", async () => {
+    const [t] = (await service.plant(file, ["github"])).planted;
+    const before = read();
+    rmSync(dataDir, { recursive: true });
+    const problem = (await service.remove(t?.id ?? ""))?.fileProblem;
+    expect(problem).toBeDefined();
+    expect(problem).not.toContain("its new content is in");
+    expect(read()).toBe(before);
   });
 
   test("a file that cannot be changed is said, and the decoy is forgotten all the same", async () => {
     const [t] = (await service.plant(file, ["github"])).planted;
     rmSync(file);
     mkdirSync(file);
-    expect(service.remove(t?.id ?? "")?.fileProblem).toContain("not a regular file");
+    expect((await service.remove(t?.id ?? ""))?.fileProblem).toContain("not a regular file");
     expect(service.list()).toEqual([]);
   });
 });
@@ -245,12 +270,35 @@ describe("start", () => {
     expect(await make().start()).toBe("off");
     vault.get = get;
     // Removing the decoy that cannot be looked for ends the state, and planting works again.
-    const removed = off.remove(t?.id ?? "");
+    const removed = await off.remove(t?.id ?? "");
     expect(removed).toMatchObject({ removedLines: 0, keptNames: [] });
     expect(removed?.fileProblem).toContain("delete GITHUB_TOKEN_BACKUP by hand");
     expect(off.detection()).toBe("none_planted");
     await off.plant(join(dir, "other"), ["github"]);
     expect(off.detection()).toBe("on");
+  });
+});
+
+describe("a Vault that could not be read", () => {
+  test("is read again on the next request, and nothing is lost in between", async () => {
+    const [t] = (await service.plant(file, ["github"])).planted;
+    const id = t?.id ?? "";
+    service.stop();
+    const get = vault.get;
+    vault.get = () => Promise.reject(new Error("locked"));
+    const again = make();
+    expect(await again.start()).toBe("off");
+    await expect(again.plant(join(dir, "other"), ["github"])).rejects.toThrow("Unlock it");
+    const call = (method: string) =>
+      dispatchHoneytokenRpc(method, method === "honeytoken.remove" ? { id } : {}, "cli", {
+        service: again,
+        approve: async () => "approved",
+      });
+    await expect(call("honeytoken.remove")).rejects.toThrow("ERR_HONEYTOKEN_NOT_REMOVED");
+    expect(again.list()).toHaveLength(1);
+    vault.get = get;
+    expect(await call("honeytoken.status")).toMatchObject({ value: { detection: "on" } });
+    expect(findHoneytokensIn(read())).toHaveLength(1);
   });
 });
 
@@ -305,7 +353,7 @@ describe("a sighting", () => {
     const [t] = (await service.plant(file, ["github"])).planted;
     caughtHoneytoken(read(), "model", "m");
     expect(service.alerts(false)).toHaveLength(1);
-    service.remove(t?.id ?? "");
+    await service.remove(t?.id ?? "");
     expect(service.alerts(false)).toMatchObject([{ honeytokenId: t?.id, kind: "github" }]);
   });
 });

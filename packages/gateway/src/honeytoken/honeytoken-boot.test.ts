@@ -36,7 +36,13 @@ afterEach(() => {
 async function boot(): Promise<{ service: HoneytokenService; errors: string[] }> {
   const errors: string[] = [];
   const log = { info: () => {}, error: (...args: unknown[]) => errors.push(String(args.at(-1))) };
-  const out = await bootOutboundChecks(db, vault, dir, stops, log as unknown as Logger);
+  const out = await bootOutboundChecks(
+    db,
+    vault,
+    { configDir: dir, dataDir: dir },
+    stops,
+    log as unknown as Logger,
+  );
   started.push(out.honeytokens);
   expect(out.guardSalt).toHaveLength(32);
   return { service: out.honeytokens, errors };

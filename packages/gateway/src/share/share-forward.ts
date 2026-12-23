@@ -49,7 +49,10 @@ export async function forwardShare(
 ): Promise<ForwardOutcome> {
   const share = deps.loadShare(req.contentHash);
   if (share === undefined) return { status: "rejected" };
-  if (caughtHoneytoken(share, "share", "share.forward")) return { status: "rejected" }; // I69
+  // I69: the hop this gateway adds holds its own label.
+  if (caughtHoneytoken([share, deps.label], "share", "share.forward")) {
+    return { status: "rejected" };
+  }
 
   const preview = {
     contentHash: share.contentHash,

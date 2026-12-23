@@ -18,10 +18,13 @@ import {
   DEFAULT_NIMBUS_CODE_EXECUTION_TOML,
   DEFAULT_NIMBUS_COMPUTER_USE_TOML,
 } from "../config/nimbus-toml.ts";
+import { escapeIdentifier } from "../db/write.ts";
 import { makeEgressSink } from "../egress/egress-ledger.ts";
+import { buildEgressEntry } from "../egress/egress-record.ts";
 import { wrapLedgeredEmbedder } from "../egress/embedding-egress.ts";
 import { wrapLedgeredMastraModel } from "../egress/mastra-model-egress.ts";
 import { wrapLedgeredProvider } from "../egress/model-egress.ts";
+import { withoutPayload } from "../engine/executor/honeytoken-refusal.ts";
 import { ToolExecutor } from "../engine/executor.ts";
 import { runExecution } from "../exec/exec-gate.ts";
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
@@ -32,9 +35,10 @@ import {
   plantForTest,
   unplantForTest,
 } from "../honeytoken/testing/planted.test-helpers.ts";
-import { upsertIndexedItem } from "../index/item-store.ts";
+import { upsertIndexedItem, upsertIndexedItemForSync } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import type { LlmProvider } from "../llm/types.ts";
+import { newCaptureId } from "../mcp-sink/capture-id.ts";
 import { createGatewayPinoLoggerForStream } from "../platform/gateway-log-file.ts";
 import { ToolgenBroker } from "../toolgen/toolgen-broker.ts";
 
@@ -60,7 +64,7 @@ function databaseText(): string {
   return tables
     .map(({ name }) => {
       try {
-        return JSON.stringify(db.query(`SELECT * FROM "${name}"`).all());
+        return JSON.stringify(db.query(`SELECT * FROM ${escapeIdentifier(name)}`).all());
       } catch {
         return ""; // a virtual table's shadow
       }
@@ -117,6 +121,29 @@ describe("the executor", () => {
     expect(decoy.sightings()).toMatchObject([
       { honeytokenId: "gh", place: "action", detail: "file.create" },
     ]);
+  });
+
+  test("the rows keep what they are joined by, and no decoy in the agent's label", async () => {
+    const engineProposal = { proposalId: "p1", reversibility: "reversible" as const };
+    const runbookStep = { runbook: decoy.github, step: 1, kind: "read" as const };
+    expect(
+      withoutPayload({ type: "x.y", payload: { a: decoy.github }, engineProposal, runbookStep }),
+    ).toEqual({
+      type: "x.y",
+      payload: { redacted: "honeytoken" },
+      engineProposal,
+      runbookStep: { ...runbookStep, runbook: "[REDACTED]" },
+    });
+    const entry = buildEgressEntry({
+      action: { type: "file.create", payload: {} },
+      agent: { captureId: newCaptureId(), label: decoy.awsSecret },
+      hitlStatus: "rejected",
+      resultStatus: "blocked",
+      sessionId: undefined,
+      now: 1,
+    });
+    expect(JSON.stringify(entry)).not.toContain(decoy.awsSecret);
+    expect(entry.payloadSummary).toContain("[REDACTED]");
   });
 
   test("a look-alike is asked about as usual", async () => {
@@ -225,6 +252,10 @@ describe("computer use", () => {
     expect((await write(`${decoy.github.slice(half)}\n`)).outcome).toBe("refused_before_consent");
     expect(spy.approvals).toBe(0);
     expect(lane.writes).toEqual([]);
+    // Nor is it handed back while the line is still open.
+    await write(`echo ${decoy.github.slice(0, half)}`);
+    const open = await write(decoy.github.slice(half));
+    expect(open).toEqual({ outcome: "refused_before_consent" });
     expect(databaseText()).not.toContain(decoy.github);
     expect(decoy.sightings().map((s) => s.place)).toContain("computer");
     // One session per process: an open one would refuse the next test file's.
@@ -371,6 +402,29 @@ describe("an indexed item", () => {
       body: "b [REDACTED]",
     });
     expect(decoy.sightings()).toMatchObject([{ place: "index", detail: "slack:1" }]);
+  });
+
+  test("two items whose ids differ only in decoys stay two, and each is embedded under its stored id", () => {
+    const embedded: string[] = [];
+    const ctx = {
+      db,
+      depth: "full" as const,
+      scheduleItemEmbedding: (i: string) => embedded.push(i),
+    };
+    for (const value of [decoy.github, decoy.awsSecret]) {
+      upsertIndexedItemForSync(ctx, {
+        service: "slack",
+        type: "message",
+        externalId: `log-group/${value}`,
+        title: "t",
+        modifiedAt: 1,
+        syncedAt: 1,
+      });
+    }
+    const stored = db.query<{ id: string }, []>("SELECT id FROM item ORDER BY rowid").all();
+    expect(stored.map((r) => r.id)).toEqual(embedded);
+    expect(new Set(embedded).size).toBe(2);
+    expect(databaseText()).not.toContain(decoy.github);
   });
 
   test("from a local folder: kept, not reported (the planted file itself may be indexed)", () => {

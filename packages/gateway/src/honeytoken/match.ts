@@ -192,7 +192,15 @@ function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
   }
   const out: Record<string, unknown> = {};
   copies.set(value, out);
-  for (const [k, v] of entriesOf(value)) out[redactHoneytokens(k)] = redactedCopy(v, copies);
+  for (const [k, v] of entriesOf(value)) {
+    // Defined, not assigned: a key named `__proto__` stays a key.
+    Object.defineProperty(out, redactHoneytokens(k), {
+      value: redactedCopy(v, copies),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
   return out;
 }
 

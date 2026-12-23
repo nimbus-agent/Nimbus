@@ -20,7 +20,12 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "nimbus-honeytoken-rpc-"));
   db = new Database(":memory:");
   LocalIndex.ensureSchema(db);
-  service = new HoneytokenService({ db, vault: createMockVault(), git: async () => 1 });
+  service = new HoneytokenService({
+    db,
+    vault: createMockVault(),
+    dataDir: "",
+    git: async () => 1,
+  });
   await service.start();
 });
 afterEach(() => {

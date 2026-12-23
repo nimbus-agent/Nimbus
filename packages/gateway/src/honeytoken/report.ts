@@ -35,25 +35,48 @@ export type HoneytokenSink = (sightings: readonly HoneytokenSighting[]) => void;
 const DETAIL_MAX = 200;
 let sink: HoneytokenSink | undefined;
 let queue: HoneytokenSighting[] = [];
+const RETRY_FIRST_MS = 1_000;
+const RETRY_MAX_MS = 60_000;
+let retryMs = RETRY_FIRST_MS;
+/** The one pending flush, the first try or a retry. */
+let pending: ReturnType<typeof setTimeout> | undefined;
+
+function cancelPending(): void {
+  clearTimeout(pending);
+  pending = undefined;
+}
+
+function flushIn(ms: number): void {
+  if (pending !== undefined) return;
+  pending = setTimeout(flushHoneytokenSightings, ms);
+  // A retry never keeps a process alive: shutdown flushes once more.
+  if (ms > 0) pending.unref();
+}
 
 /** Called by the boot; tests bind and unbind their own. */
 export function bindHoneytokenSink(next: HoneytokenSink | undefined): void {
   sink = next;
   queue = [];
+  retryMs = RETRY_FIRST_MS;
+  cancelPending();
 }
 
-/** Writes what is queued now. A sink that fails keeps its sightings for the next flush. */
+/** Writes what is queued now. A sink that fails keeps its sightings and is tried again, at most a minute later. */
 export function flushHoneytokenSightings(): void {
+  cancelPending();
   if (sink === undefined || queue.length === 0) return;
   const batch = queue;
   queue = [];
   try {
     sink(batch);
+    retryMs = RETRY_FIRST_MS;
   } catch {
     queue = [...batch, ...queue];
     process.stderr.write(
-      "nimbus: [honeytoken] a sighting could not be recorded; it is kept for the next one\n",
+      "nimbus: [honeytoken] a sighting could not be recorded; it is kept and tried again\n",
     );
+    flushIn(retryMs);
+    retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
   }
 }
 
@@ -68,7 +91,7 @@ export function reportHoneytokenHit(
   for (const honeytokenId of honeytokenIds) {
     queue.push({ honeytokenId, place, detail: where, at });
   }
-  setTimeout(flushHoneytokenSightings, 0);
+  flushIn(0);
 }
 
 /** Looks for a decoy in `value` and reports it. True when there is one: the caller refuses. */

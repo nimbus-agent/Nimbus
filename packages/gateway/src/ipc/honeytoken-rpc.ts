@@ -75,10 +75,13 @@ async function plant(params: unknown, service: HoneytokenService): Promise<Plant
   }
 }
 
-function remove(params: unknown, service: HoneytokenService): RemoveResult {
+async function remove(params: unknown, service: HoneytokenService): Promise<RemoveResult> {
   const { id } = paramsOf(params, ["id"]);
   if (typeof id !== "string") throw invalid("id must be the id nimbus honeytoken list shows");
-  const removed = service.remove(id);
+  const removed = await service.remove(id).catch((e: unknown) => {
+    if (!(e instanceof HoneytokenServiceError)) throw e;
+    throw new HoneytokenRpcError(-32000, `ERR_HONEYTOKEN_NOT_REMOVED: ${e.message}`);
+  });
   if (removed === undefined) {
     throw new HoneytokenRpcError(-32000, "ERR_HONEYTOKEN_UNKNOWN: no planted decoy has that id");
   }
@@ -136,11 +139,12 @@ export async function dispatchHoneytokenRpc(
     );
   }
   const { service } = deps;
+  await service.recover();
   switch (method) {
     case "honeytoken.plant":
       return { kind: "hit", value: await plant(params, service) };
     case "honeytoken.remove":
-      return { kind: "hit", value: remove(params, service) };
+      return { kind: "hit", value: await remove(params, service) };
     case "honeytoken.ack":
       return { kind: "hit", value: await ack(params, deps) };
     case "honeytoken.list":
