@@ -153,6 +153,10 @@ PRIVACY & AUDIT
                               List or render configured cost reports (Slack, Teams, email drafts); sends nothing
   nimbus cost report schedule <name> [--channel <kind>] [--json]
                               Save one scheduled workflow per report channel (cost-<report>-<kind>)
+  nimbus cost budget create <service> --file <budget.json> [--json]
+                              Make a budget at a cost vendor; you approve it by typing its name at the prompt
+  nimbus cost anomaly answer <id> yes|no|expected [--json]
+                              Tell CloudHealth whether a cost anomaly was expected; it cannot be taken back
   nimbus data export|import|delete   Encrypted bundle export/import; per-service deletion
   nimbus vault set|get|delete|list   Secrets (OS credential store — never config, never logs)
   nimbus vault use sealed-file --key-file <path> | --passphrase   Linux without a keyring: one encrypted file

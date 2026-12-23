@@ -43,6 +43,8 @@ const DEMO_REFUSED_METHODS: ReadonlySet<string> = new Set([
   "security.triage",
   // The same for a real account or incident.
   "security.respond",
+  // A budget or an anomaly answer lands in a real vendor account.
+  "cost.ownerWrite",
   // It writes a branch, a commit and a pull request to a real repository; the executors are never bound here.
   "access.draft",
   // A decoy is written into a real folder; the demo root holds nothing worth watching for.

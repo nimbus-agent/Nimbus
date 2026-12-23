@@ -27,6 +27,7 @@ import {
   tryDispatchUpdaterRpc,
   tryDispatchVoiceRpc,
 } from "./core-rpcs.ts";
+import { tryDispatchCostOwnerWriteRpc } from "./cost-owner-write-rpcs.ts";
 import { tryDispatchDepsRpc } from "./deps-rpcs.ts";
 import { tryDispatchGuardRpc } from "./guard-rpcs.ts";
 import { tryDispatchHoneytokenRpc } from "./honeytoken-rpcs.ts";
@@ -117,6 +118,9 @@ async function dispatchPhase4CoreGroup(
   if (triageOutcome !== phase4RpcSkipped) return triageOutcome;
   const respondOutcome = await tryDispatchSecurityRespondRpc(ctx, method, params, clientId);
   if (respondOutcome !== phase4RpcSkipped) return respondOutcome;
+  // Not in the platform table with the other `cost.*` methods: this one asks the owner, through the executor slot.
+  const costWriteOutcome = await tryDispatchCostOwnerWriteRpc(ctx, method, params, clientId);
+  if (costWriteOutcome !== phase4RpcSkipped) return costWriteOutcome;
   const accessOutcome = await tryDispatchAccessRpc(ctx, method, params, clientId);
   if (accessOutcome !== phase4RpcSkipped) return accessOutcome;
   return tryDispatchFederationRpc(ctx, method, params);
