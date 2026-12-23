@@ -21,6 +21,8 @@ import type { PackageEvidence } from "./types.ts";
 
 const VERSIONS_PER_RUN = 200;
 const WHEELS_MAX = 4;
+/** Every version of it; an older one than v1 is there, and is not checked here. */
+const SLSA_PROVENANCE = "https://slsa.dev/provenance/";
 const INTEGRITY_TYPE = "application/vnd.pypi.integrity.v1+json";
 
 /** A failure judged with older roots is judged again once a release brings newer ones. */
@@ -83,7 +85,7 @@ function sha512Of(integrity: unknown): SubjectDigest | undefined {
 }
 
 async function npmEvidence(client: SupplyChainClient, asked: Asked): Promise<PackageEvidence> {
-  const name = asked.name.replace("/", "%2f");
+  const name = asked.name.replaceAll("/", "%2f");
   const version = encodeURIComponent(asked.version);
   const reply = await client.registry("npm", `/${name}/${version}`);
   if (reply.status === 404) return evidence("not_covered", { reason: "not_found" });
@@ -95,11 +97,13 @@ async function npmEvidence(client: SupplyChainClient, asked: Asked): Promise<Pac
 
   const listed = await client.registry("npm", `/-/npm/v1/attestations/${name}@${version}`);
   if (listed.status === 404) return evidence("none", files);
-  const bundle = objects(field(replyJson(listed, "npm"), "attestations")).find(
-    (a) => a["predicateType"] === SLSA_PROVENANCE_V1,
-  )?.["bundle"];
-  // npm signs every publish itself; that says nothing of who built it.
-  if (bundle === undefined) return evidence("none", files);
+  // npm signs every publish itself; that says nothing of who built it, so only provenance counts.
+  const provenance = objects(field(replyJson(listed, "npm"), "attestations")).filter(
+    (a) => text(a["predicateType"])?.startsWith(SLSA_PROVENANCE) === true,
+  );
+  if (provenance.length === 0) return evidence("none", files);
+  const bundle = provenance.find((a) => a["predicateType"] === SLSA_PROVENANCE_V1)?.["bundle"];
+  if (bundle === undefined) return evidence("unverified", { ...files, reason: "other_predicate" });
   if (repository === null) return evidence("unverified", { ...files, reason: "no_repository" });
   const subject = sha512Of(field(published, "dist", "integrity"));
   if (subject === undefined) return evidence("unverified", { ...files, reason: "bad_integrity" });
@@ -110,6 +114,7 @@ async function npmEvidence(client: SupplyChainClient, asked: Asked): Promise<Pac
 }
 
 type FileAnswer =
+  | { readonly kind: "withheld" }
   | { readonly kind: "none" }
   | { readonly kind: "attested"; readonly repository: string }
   | { readonly kind: "failed"; readonly reason: Reason; readonly repository: string | null };
@@ -161,7 +166,11 @@ function versionEvidence(answers: readonly FileAnswer[], filesTotal: number): Pa
   return evidence(answers.length < filesTotal ? "partial" : "attested", { ...files, repository });
 }
 
-async function pypiEvidence(client: SupplyChainClient, asked: Asked): Promise<PackageEvidence> {
+/** Undefined when PyPI has its provenance switched off for now: nothing is known, so nothing is stored. */
+async function pypiEvidence(
+  client: SupplyChainClient,
+  asked: Asked,
+): Promise<PackageEvidence | undefined> {
   const { name } = asked;
   const version = encodeURIComponent(asked.version);
   const reply = await client.registry("pypi", `/pypi/${name}/${version}/json`);
@@ -181,11 +190,12 @@ async function pypiEvidence(client: SupplyChainClient, asked: Asked): Promise<Pa
     async ({ filename, sha256 }): Promise<FileAnswer> => {
       const path = `/integrity/${name}/${version}/${encodeURIComponent(filename)}/provenance`;
       const provenance = await client.registry("pypi", path, INTEGRITY_TYPE);
-      // 403: the project switched attestations off. Both mean this file has none.
-      if (provenance.status === 404 || provenance.status === 403) return { kind: "none" };
+      if (provenance.status === 404) return { kind: "none" };
+      if (provenance.status === 403) return { kind: "withheld" };
       return judgePypiFile(replyJson(provenance, "PyPI"), sha256);
     },
   );
+  if (answers.some((a) => a.kind === "withheld")) return undefined;
   return versionEvidence(answers, sources.length + wheels.length);
 }
 
@@ -203,6 +213,7 @@ export async function readRegistries(
     const question = registryQuestion(purl, known);
     return question.kind === "ask" ? [{ purl, question }] : [];
   });
+  let withheld = 0;
   await inOrder(questions.slice(0, VERSIONS_PER_RUN), async ({ purl, question }) => {
     const ask = question.type === "npm" ? npmEvidence : pypiEvidence;
     // One package with an answer that cannot be read must not keep the rest from being asked.
@@ -210,7 +221,8 @@ export async function readRegistries(
       if (e instanceof AnswerGap) return evidence("unverified", { reason: "unreadable" });
       throw e;
     });
-    store.saveEvidence(purl, answer, ROOTS_VERSION, now());
+    if (answer === undefined) withheld += 1;
+    else store.saveEvidence(purl, answer, ROOTS_VERSION, now());
   });
-  return Math.max(0, questions.length - VERSIONS_PER_RUN);
+  return withheld + Math.max(0, questions.length - VERSIONS_PER_RUN);
 }

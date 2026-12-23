@@ -15,7 +15,7 @@
     "packages/gateway/src/connectors/connector-writes/d1-golden.test-helpers.ts": 501,
     "packages/gateway/src/connectors/connector-writes/model-write-refusals.test.ts": 948,
     "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts": 814,
-    "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 890,
+    "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 886,
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/engine/executor.ts": 1875,
     "packages/gateway/src/engine/run-ask.ts": 827,

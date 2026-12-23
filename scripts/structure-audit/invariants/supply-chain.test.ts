@@ -26,10 +26,13 @@ describe("D56 - the supply-chain evidence keeps its doors", () => {
     ["engine/x.ts", 'const h = "https://registry.npmjs.org/a";', "supply-chain-host"],
     ["engine/x.ts", 'x("dgpproduction.blob.core.windows.net")', "supply-chain-host"],
     ["supplychain/sync.ts", "await fetch(url);", "supply-chain-network"],
+    ["supplychain/sync.ts", "await deps.fetch(url);", "supply-chain-network"],
     ["supplychain/sync.ts", 'import http from "node:http";', "supply-chain-network"],
     ["engine/x.ts", "dbRun(db, `INSERT INTO sbom_artifact (id)`)", "supply-chain-writer"],
     ["engine/x.ts", "q('INSERT OR REPLACE INTO package_evidence')", "supply-chain-writer"],
     ["engine/x.ts", "q('update supply_repo_state set x = 1')", "supply-chain-writer"],
+    ["engine/x.ts", "q('DELETE FROM \"sbom_artifact\"')", "supply-chain-writer"],
+    ["engine/x.ts", 'q("DELETE FROM \\"sbom_artifact\\"")', "supply-chain-writer"],
     ["agents/supply-chain.ts", 'import { x } from "../egress/a.ts";', "supply-chain-brief"],
     [
       "agents/_lib/supply-chain-facts.ts",
@@ -52,10 +55,14 @@ describe("D56 - the supply-chain evidence keeps its doors", () => {
   test("a request that would follow a redirect, and an erasure that is gone", () => {
     const [fetches, ...erasers] = clean;
     if (fetches === undefined) throw new Error("no fetch file");
-    const follows = { ...fetches, contents: "deps.fetch(url, {});" };
-    expect(checkSupplyChain([follows, ...erasers]).map((v) => v.rule)).toEqual([
-      "supply-chain-host",
-    ]);
+    for (const contents of [
+      "deps.fetch(url, {});",
+      'const unused = { redirect: "manual" }; deps.fetch(url, {});',
+    ]) {
+      expect(checkSupplyChain([{ ...fetches, contents }, ...erasers]).map((v) => v.rule)).toEqual([
+        "supply-chain-host",
+      ]);
+    }
     expect(checkSupplyChain([fetches]).map((v) => v.rule)).toEqual([
       "supply-chain-erase",
       "supply-chain-erase",

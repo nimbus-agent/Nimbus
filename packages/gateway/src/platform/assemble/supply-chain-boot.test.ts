@@ -11,6 +11,7 @@ import {
 import { writeConnectorSecret } from "../../connectors/connector-vault.ts";
 import { readRepoStates, supplyChainStore } from "../../supplychain/store.ts";
 import { setPaused } from "../../sync/scheduler-store.ts";
+import { createMemoryVault } from "../../testing/bun-test-support.ts";
 import { registerSupplyChainSyncable } from "./supply-chain-boot.ts";
 
 const ID = "supply_chain";
@@ -31,6 +32,7 @@ const again = (s: SchedulerHarness) =>
     db: s.db,
     paths: s.paths,
     isConnectorAllowed: () => true,
+    vault: createMemoryVault(),
   });
 
 describe("what registers", () => {

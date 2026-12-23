@@ -48,7 +48,7 @@ cluster = maybe
     [in1('accounts = "1"'), "accounts must be a one-line array"],
     [in1("accounts = ["), "accounts must be a one-line array"],
     [in1('repos = ["acme/infra"]'), "'acme/infra' must be <github"],
-    [in1("cluster = yes"), "cluster must be true or false"],
+    ["[posture.target.a]\ncluster = yes\n", "cluster must be true or false"],
     [in1('criticality = "urgent"'), "criticality must be"],
     [in1('criticality = "high'), "cannot read"],
     [in1("just words"), "cannot read: just words"],
@@ -58,6 +58,10 @@ cluster = maybe
     ["[posture.target.]\n", "is not a [posture.target.<id>] table"],
     ["[posture]\n", "is not a [posture.target.<id>] table"],
     ["[posture.target.a\ncluster = true\n", "unclosed table header"],
+    [in1("accounts = ['aws-prod']"), "write each value in double quotes"],
+    ["[posture.target.'prod']\ncluster = true\n", "is not a [posture.target.<id>] table"],
+    ["[[posture.target.a]]\ncluster = true\n", "is not a [posture.target.<id>] table"],
+    [in1("cluster = true"), "cluster is set twice"],
   ])("a bad entry is refused by name, never skipped: %j", (source, message) => {
     expect(() => parsePostureTargets(source)).toThrow(message);
   });
