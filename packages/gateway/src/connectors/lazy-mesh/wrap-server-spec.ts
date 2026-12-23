@@ -1,5 +1,6 @@
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { selfSpawn } from "../../platform/runtime-layout.ts";
+import { assertHiddenPathsStayHidden } from "../../platform/sandbox/hidden-paths.ts";
 import { sandboxCwdFor } from "../../platform/sandbox/sandbox-cwd.ts";
 import {
   declaresNetwork,
@@ -30,6 +31,8 @@ function wrapWithCwd(
   wrapperEnv: Readonly<Record<string, string>> = {},
   iacProfile = false,
 ): ServerSpec {
+  // Here and not in the wrapper: the wrapper is another process and does not know the hidden paths.
+  assertHiddenPathsStayHidden(manifest, cwd);
   const { command, args } = selfSpawn("sandbox", [spec.command, ...spec.args]);
   return {
     command,

@@ -1,6 +1,9 @@
 /** The read-only Linux Secret Service probe behind `nimbus doctor`'s Vault line. */
 
 import { platform } from "node:os";
+
+import { readSealedVaultConfig, sealedVaultProblem } from "../../lib/sealed-vault.ts";
+import type { SealedVaultPaths } from "../../lib/sealed-vault-rules.ts";
 import {
   type DoctorVaultState,
   type DoctorVaultStatus,
@@ -228,14 +231,27 @@ export function createDoctorVaultExec(timeoutMs: number = VAULT_PROBE_TIMEOUT_MS
 /** The demo gateway's Vault is an `EphemeralVault` — nothing to probe on disk or over D-Bus. */
 const DEMO_VAULT_LINE = "Vault: in-memory (demo root) — the OS credential store is not used";
 
-export function doctorPrintVaultCheck(demo: boolean): number {
+/** The configured sealed vault's status, or null when this install uses the system store. */
+export function doctorSealedVaultStatus(
+  paths: SealedVaultPaths,
+  os: NodeJS.Platform = platform(),
+): DoctorVaultStatus | null {
+  const config = readSealedVaultConfig(paths.configDir);
+  if (config === null) return null;
+  const problem = sealedVaultProblem(paths, config, os);
+  if (problem !== null) return { state: "sealed-file-problem", exit: 2, detail: problem };
+  const source = config.kind === "systemd-credential" ? "systemd" : "a key file";
+  return { state: "sealed-file", exit: 0, detail: `key from ${source}` };
+}
+
+export function doctorPrintVaultCheck(demo: boolean, paths: SealedVaultPaths): number {
   if (demo) {
     console.log(DEMO_VAULT_LINE);
     return 0;
   }
   // One probe per run: the Secret Service reads shell out, so never re-probe
   // just to render the line.
-  const status = doctorVaultStatus(platform());
+  const status = doctorSealedVaultStatus(paths) ?? doctorVaultStatus(platform());
   console.log(formatDoctorVaultLine(status));
   return status.exit;
 }
