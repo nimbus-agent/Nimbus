@@ -171,4 +171,47 @@ describe("snyk-sync against Bun.serve fake API", () => {
     expect(globex["severity"]).toBe("critical");
     expect(globex["cve_id"]).toBe("CVE-2022-0778");
   });
+
+  test("120 open vulnerabilities in 20 projects are indexed in under 60 s", async () => {
+    const plain = globalThis.fetch;
+    // Each organization has 10 projects, each project 6 vulnerabilities.
+    globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+      const res = await plain(input, init);
+      const { projects, issues } = (await res.clone().json()) as {
+        projects?: { id: string; name: string }[];
+        issues?: { id: string; issueData: { id: string } }[];
+      };
+      if (projects !== undefined) {
+        const ten = Array.from({ length: 10 }, (_, n) =>
+          projects.map((p) => ({ ...p, id: `${p.id}-${String(n)}` })),
+        );
+        return Response.json({ projects: ten.flat() });
+      }
+      if (issues !== undefined) {
+        const six = Array.from({ length: 6 }, (_, n) =>
+          issues.map((v) => {
+            const id = `${v.id}-${String(n)}`;
+            return { ...v, id, issueData: { ...v.issueData, id } };
+          }),
+        );
+        return Response.json({ issues: six.flat() });
+      }
+      return res;
+    };
+    const syncable = createSnykSyncable({ ensureSnykMcpRunning: async () => {} });
+    const start = performance.now();
+    let cursor: string | null = null;
+    let more = true;
+    for (let pass = 0; more && pass < 50; pass++) {
+      const result = await syncable.sync(h.ctx, cursor);
+      cursor = result.cursor;
+      more = result.hasMore;
+    }
+    expect(more).toBe(false);
+    expect(performance.now() - start).toBeLessThan(60_000);
+    const n = h.db
+      .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM item WHERE service = 'snyk'")
+      .get();
+    expect(n?.n).toBe(120);
+  }, 90_000);
 });
