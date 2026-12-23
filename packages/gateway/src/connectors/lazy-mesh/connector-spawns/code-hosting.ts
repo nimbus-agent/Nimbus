@@ -1,10 +1,10 @@
 // Spawners for the source-hosting services: GitHub, GitLab and Bitbucket.
 
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
-import { stripTrailingSlashes } from "../../../string/strip-trailing-slashes.ts";
 import { readBitbucketVaultCredential } from "../../bitbucket-credential.ts";
 import { readConnectorSecret } from "../../connector-vault.ts";
 import { readGithubCredentialPair } from "../../github-api-base.ts";
+import { GITLAB_API_BASE_RULE, resolveGitlabApiBase } from "../../gitlab-api-base.ts";
 import { manifestForFirstParty } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
@@ -81,8 +81,17 @@ export async function ensureGitlabMcp(ctx: MeshSpawnContext): Promise<void> {
     return;
   }
   const apiBase = await readConnectorSecret(ctx.vault, "gitlab", "api_base");
-  const trimmedBase =
-    apiBase !== null && apiBase.trim() !== "" ? stripTrailingSlashes(apiBase) : null;
+  const usableBase = resolveGitlabApiBase(apiBase);
+  // The connector accepts a plain-http base, so an unusable one must stop here: no spawn, and the
+  // token never reaches a child that would send it unencrypted (or to gitlab.com instead).
+  if (usableBase === null) {
+    ctx.logger?.warn(
+      { service: "gitlab" },
+      `gitlab: ${GITLAB_API_BASE_RULE}; not starting the connector`,
+    );
+    return;
+  }
+  const trimmedBase = apiBase !== null && apiBase.trim() !== "" ? usableBase : null;
   const gitlabServerEnv = extensionProcessEnv(
     trimmedBase === null
       ? { GITLAB_PAT: pat }

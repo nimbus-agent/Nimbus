@@ -366,11 +366,7 @@ pub async fn hitl_resolved(
     approved: bool,
 ) -> Result<(), String> {
     state.remove(&request_id);
-    crate::profile_switch::on_inbox_changed(&app);
-    let _ = app.emit(
-        "consent://resolved",
-        json!({ "request_id": request_id, "approved": approved }),
-    );
+    crate::bridge_notifications::announce_settled(&app, &request_id, approved);
     Ok(())
 }
 

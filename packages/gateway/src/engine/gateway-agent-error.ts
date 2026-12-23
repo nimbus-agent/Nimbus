@@ -64,7 +64,7 @@ export const NO_LLM_SENTINEL = "Nimbus needs an LLM for this command.";
  * say — indexing, `nimbus why`, and the agent briefs need no LLM at all.
  *
  * Two facts it must keep: a vendor key is read from the Vault, never the environment, and the local
- * model must clear `[llm] min_reasoning_params` (7), which the default `llama3.2` (3.2B) does not.
+ * model must clear `[llm] min_reasoning_params` (7), which `llama3.2` (3.2B, the default until 2026-12-23) does not.
  */
 const NO_LLM_SETUP = [
   "  Local  — install Ollama (https://ollama.com), then:",

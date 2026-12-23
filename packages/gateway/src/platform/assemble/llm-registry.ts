@@ -4,6 +4,7 @@ import {
   loadNimbusLlmFromConfigDir,
   type NimbusLlmLocalRoute,
   type NimbusLlmToml,
+  PREVIOUS_DEFAULT_LOCAL_MODEL,
 } from "../../config/nimbus-toml.ts";
 import { isLoopbackBaseUrl } from "../../llm/base-url-locality.ts";
 import { LlamaCppProvider } from "../../llm/llamacpp-provider.ts";
@@ -213,6 +214,23 @@ function dropUnresolvableRoutePriorityEntries(
   return kept;
 }
 
+/** The built-in Ollama route's models, first choice first; see {@link PREVIOUS_DEFAULT_LOCAL_MODEL}. */
+function builtInOllamaModels(llmToml: NimbusLlmToml, effectiveLocalModel: string): string[] {
+  return llmToml.localModelConfigured === true
+    ? [effectiveLocalModel]
+    : [effectiveLocalModel, PREVIOUS_DEFAULT_LOCAL_MODEL];
+}
+
+/**
+ * The built-in llama.cpp route's model. Only a label (the server answers with the weights it was
+ * started with), so with no `local_model` it keeps the name it has always had: a `route_priority`
+ * or `[llm.tasks]` entry naming `llamacpp/llama3.2` would otherwise be dropped, and the next route
+ * in that list may be a hosted one.
+ */
+function builtInLlamacppModel(llmToml: NimbusLlmToml): string {
+  return llmToml.localModelConfigured === true ? llmToml.localModel : PREVIOUS_DEFAULT_LOCAL_MODEL;
+}
+
 /** Load the [llm] config from the active TOML, apply the model overrides, and build the provider
  *  registry — one route per `[llm.local.<name>]` entry when any are configured, else today's two
  *  built-in Ollama + llama.cpp providers (unchanged behaviour). Also runs the validation Task 8
@@ -257,7 +275,10 @@ export async function buildLlmRegistryFromToml(
       ? [...validatedLocalRoutes.values()].map((route) =>
           makeRouteId(route.runtime === "llamacpp" ? "llamacpp" : "ollama", route.model),
         )
-      : [makeRouteId("ollama", effectiveLocalModel), makeRouteId("llamacpp", effectiveLocalModel)];
+      : [
+          ...builtInOllamaModels(llmToml, effectiveLocalModel).map((m) => makeRouteId("ollama", m)),
+          makeRouteId("llamacpp", builtInLlamacppModel(llmToml)),
+        ];
 
   // REMOTE route ids belong in this set too, and leaving them out was a real bug: the vendor
   // loop registers them AFTER the router is constructed, but `routePriority` is frozen into
@@ -354,10 +375,13 @@ function registerLocalRoutes(
     return;
   }
 
-  llmRegistry.addRoute(
-    new OllamaProvider(OLLAMA_DEFAULT_BASE_URL, effectiveLocalModel, llmToml.localContextTokens),
-    effectiveLocalModel,
-  );
+  for (const model of builtInOllamaModels(llmToml, effectiveLocalModel)) {
+    llmRegistry.addRoute(
+      new OllamaProvider(OLLAMA_DEFAULT_BASE_URL, model, llmToml.localContextTokens),
+      model,
+    );
+  }
+  const llamacppModel = builtInLlamacppModel(llmToml);
   const llamacppBaseUrl = llmToml.llamacppServerPath.trim();
   // The legacy single-route path reaches the same hazard through a different key: an
   // `[llm] llamacpp_server_path` pointed at a LAN box also produces a non-local provider now,
@@ -369,8 +393,8 @@ function registerLocalRoutes(
     );
   }
   llmRegistry.addRoute(
-    new LlamaCppProvider(llamacppBaseUrl === "" ? undefined : llamacppBaseUrl, effectiveLocalModel),
-    effectiveLocalModel,
+    new LlamaCppProvider(llamacppBaseUrl === "" ? undefined : llamacppBaseUrl, llamacppModel),
+    llamacppModel,
   );
 }
 

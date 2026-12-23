@@ -115,6 +115,52 @@ describe("handleConnectorAuth — gitlab", () => {
     await assertVaultKey(vault, "gitlab.api_base", "https://gitlab.corp.example");
   });
 
+  test("an http apiBaseUrl is refused before the probe, and the stored pair is kept", async () => {
+    await vault.set("gitlab.pat", "fixture-gl-old");
+    await vault.set("gitlab.api_base", "https://old.example/api/v4");
+    const sent: string[] = [];
+    const ctx = {
+      ...makeCtx(
+        {
+          service: "gitlab",
+          personalAccessToken: "fixture-gl-http",
+          apiBaseUrl: "http://gitlab.corp.example/api/v4",
+        },
+        vault,
+        localIndex,
+      ),
+      appendProbeEgress: () => {
+        sent.push("egress");
+      },
+      runCredentialProbe: async () => {
+        sent.push("probe");
+        return null;
+      },
+    };
+    await expect(handleConnectorAuth(ctx)).rejects.toMatchObject({
+      rpcCode: -32602,
+      message:
+        "Invalid GitLab URL: the GitLab API base URL must be https (http only to this machine) and carry no user, query or fragment. Nothing was stored.",
+    });
+    expect(sent).toEqual([]);
+    await assertVaultKey(vault, "gitlab.pat", "fixture-gl-old");
+    await assertVaultKey(vault, "gitlab.api_base", "https://old.example/api/v4");
+  });
+
+  test("an http apiBaseUrl on this machine is accepted", async () => {
+    const ctx = makeCtx(
+      {
+        service: "gitlab",
+        personalAccessToken: "fixture-gl-local",
+        apiBaseUrl: "http://localhost:8080/api/v4",
+      },
+      vault,
+      localIndex,
+    );
+    await handleConnectorAuth(ctx);
+    await assertVaultKey(vault, "gitlab.api_base", "http://localhost:8080/api/v4");
+  });
+
   test("happy path: omitting apiBaseUrl removes gitlab.api_base if present", async () => {
     await vault.set("gitlab.api_base", "https://old.example");
     const fixture = "fixture-gl-3";

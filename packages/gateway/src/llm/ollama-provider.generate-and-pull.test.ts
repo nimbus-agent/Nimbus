@@ -100,7 +100,7 @@ describe("OllamaProvider", () => {
 
     expect(bodies).toHaveLength(2);
     const expected = (stream: boolean) => ({
-      model: "llama3.2",
+      model: "llama3.1",
       prompt: "find my notes",
       system: "reply with JSON",
       stream,

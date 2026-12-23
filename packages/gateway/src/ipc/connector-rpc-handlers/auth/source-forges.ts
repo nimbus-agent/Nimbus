@@ -4,6 +4,11 @@ import {
   deleteConnectorSecret,
   writeConnectorSecret,
 } from "../../../connectors/connector-vault.ts";
+import {
+  GITLAB_API_BASE_RULE,
+  GITLAB_DEFAULT_API_BASE,
+  resolveGitlabApiBase,
+} from "../../../connectors/gitlab-api-base.ts";
 import { stripTrailingSlashes } from "../../../string/strip-trailing-slashes.ts";
 import { ConnectorRpcError } from "../../connector-rpc-shared.ts";
 import { registerAndSucceed, verifyBeforeStore } from "../auth-verify.ts";
@@ -21,7 +26,14 @@ export async function connectorAuthGitlab(
   const hasCustomBase = typeof baseRaw === "string" && baseRaw.trim() !== "";
   const normalizedBase = hasCustomBase
     ? stripTrailingSlashes((baseRaw as string).trim())
-    : "https://gitlab.com/api/v4";
+    : GITLAB_DEFAULT_API_BASE;
+  // Before the probe, which already sends the token to this base.
+  if (resolveGitlabApiBase(normalizedBase) === null) {
+    throw new ConnectorRpcError(
+      -32602,
+      `Invalid GitLab URL: ${GITLAB_API_BASE_RULE}. Nothing was stored.`,
+    );
+  }
   const verified = await verifyBeforeStore(ctx, "gitlab", {
     pat: token,
     api_base: normalizedBase,

@@ -279,18 +279,28 @@ describe("targeted fetch closure", () => {
   describe("the http exception", () => {
     const gitlabHttp = {
       "gitlab.pat": "glpat",
-      "gitlab.api_base": "http://gitlab.internal:8080/api/v4",
+      "gitlab.api_base": "http://localhost:8080/api/v4",
     };
 
     test("a self-hosted service's own http origin is accepted", async () => {
       const h = boot(await vaultWith(gitlabHttp));
-      const url = "http://gitlab.internal:8080/group/proj/-/merge_requests/3";
+      const url = "http://localhost:8080/group/proj/-/merge_requests/3";
       expect(await h.fetchItem(url)).toEqual({ status: "indexed", itemId: "item-gitlab" });
+    });
+
+    test("a GitLab stored over http on another machine is refused before the ledger", async () => {
+      const h = boot(
+        await vaultWith({ ...gitlabHttp, "gitlab.api_base": "http://gitlab.internal:8080/api/v4" }),
+      );
+      const url = "http://gitlab.internal:8080/group/proj/-/merge_requests/3";
+      expect(await h.fetchItem(url)).toEqual({ status: "unsupported_url" });
+      expect(h.fetched).toEqual([]);
+      expect(ledger()).toEqual([]);
     });
 
     test("an http URL on another port of the same host is refused", async () => {
       const h = boot(await vaultWith(gitlabHttp));
-      const url = "http://gitlab.internal:9999/group/proj/-/merge_requests/3";
+      const url = "http://localhost:9999/group/proj/-/merge_requests/3";
       const out = await h.fetchItem(url);
       expect(["not_configured", "unsupported_url"]).toContain(out.status);
       expect(h.fetched).toEqual([]);
@@ -308,7 +318,7 @@ describe("targeted fetch closure", () => {
     test("revoking the credential removes the exception on the next call (nothing is cached)", async () => {
       const vault = await vaultWith(gitlabHttp);
       const h = boot(vault);
-      const url = "http://gitlab.internal:8080/group/proj/-/merge_requests/3";
+      const url = "http://localhost:8080/group/proj/-/merge_requests/3";
       expect((await h.fetchItem(url)).status).toBe("indexed");
       await vault.delete("gitlab.pat");
       expect(await h.fetchItem(url)).toEqual({ status: "not_configured" });

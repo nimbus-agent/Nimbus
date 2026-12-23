@@ -14,7 +14,6 @@ import {
 import { decodeGitlabCursor, encodeGitlabCursor } from "./_lib/gitlab/cursor.ts";
 import {
   gitlabMrExternalId,
-  normalisedApiBase,
   syncGitlabEventsPages,
   upsertFromMergeRequestEvent,
   webOriginFromApiBase,
@@ -23,6 +22,7 @@ import { syncGitlabPipelinesForIndexedProjects } from "./_lib/gitlab/pipelines.t
 import { runGitlabReviewPass } from "./_lib/gitlab/review-pass.ts";
 import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
 import { fetchOneRecord } from "./fetch-one-record.ts";
+import { GITLAB_API_BASE_RULE, resolveGitlabApiBase } from "./gitlab-api-base.ts";
 import { runForgePrFilePassBestEffort } from "./pr-file-pass.ts";
 import { gitlabRepoFileFetcher, gitlabRepoProbe } from "./repo-file-fetchers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -103,7 +103,11 @@ async function fetchOneMergeRequest(ctx: SyncContext, url: string): Promise<Fetc
   if (pat === null || pat === "") {
     return { status: "not_found", reason: "no_credential" };
   }
-  const apiBase = normalisedApiBase(await ctx.getSecret("api_base"));
+  const apiBase = resolveGitlabApiBase(await ctx.getSecret("api_base"));
+  if (apiBase === null) {
+    ctx.logger.warn({ service: SERVICE_ID }, `gitlab: ${GITLAB_API_BASE_RULE}; making no request`);
+    return { status: "not_found", reason: "no_credential" };
+  }
   const detailUrl = `${apiBase}/projects/${encodeURIComponent(pathWithNamespace)}/merge_requests/${requestedIid}`;
   const fetched = await fetchOneRecord(() =>
     // Bounds this single-item fetch so `POST /v1/items/fetch` can never hang on a stalled upstream
@@ -285,7 +289,13 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
         return syncNoopResult(cursor, t0);
       }
 
-      const apiBase = normalisedApiBase(await ctx.getSecret("api_base"));
+      const apiBase = resolveGitlabApiBase(await ctx.getSecret("api_base"));
+      if (apiBase === null) {
+        // Thrown, not a no-op: a silent return would be recorded as a successful sync.
+        throw new Error(
+          `gitlab: ${GITLAB_API_BASE_RULE}; run nimbus connector auth gitlab again with an https --api-base`,
+        );
+      }
       const webOrigin = webOriginFromApiBase(apiBase);
 
       const prev = decodeGitlabCursor(cursor);
