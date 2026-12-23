@@ -5,6 +5,7 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { isModelOfferableRow } from "./model-offerable.ts";
 import { remoteContentScannedKeys, remoteContentScannedRows } from "./model-write-refusals.ts";
@@ -48,10 +49,12 @@ const NOT_SCANNED_REMOTE: Readonly<Record<string, string>> = {
 function schemaTextKeys(toolId: string): readonly string[] {
   const out = new Set<string>();
   for (const r of SCAN.registrations.filter((x) => x.id === toolId)) {
-    const file = stripComments(SOURCES.find((src) => src.rel === r.file)?.text ?? "");
-    let text = file.slice(r.span[0], r.span[1] + 1);
+    const own = stripComments(SOURCES.find((src) => src.rel === r.file)?.text ?? "");
+    let text = own.slice(r.span[0], r.span[1] + 1);
+    // The registering file first, then the rest of its connector: a schema may live in either.
+    const file = `${own}\n${stripComments(installedConnectorSource(r.file.split("/")[1] ?? ""))}`;
     // The schema named in the call (`const <name> = z.object(...)` or `= base.extend(...)`) in the
-    // same file, followed through `.extend` bases (`outlookDraftCreateArgs = outlookMailSendArgs.extend`).
+    // same connector, followed through `.extend` bases (`outlookDraftCreateArgs = outlookMailSendArgs.extend`).
     const seen = new Set<string>();
     let pending = text;
     while (pending !== "") {

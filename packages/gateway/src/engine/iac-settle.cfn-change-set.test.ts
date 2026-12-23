@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { installedConnectorsPackageRoot } from "../connectors/testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../connectors/testing/installed-connector-source.ts";
 import { expectLinearGrowth } from "../testing/linear-growth.ts";
 import { type BoundWriteCapabilities, settleCfnChangeSet } from "./iac-settle.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step.ts";
@@ -267,10 +265,7 @@ describe("settleCfnChangeSet", () => {
 });
 
 describe("the connector's writers (source pins, so the fixtures cannot drift from them)", () => {
-  const src = readFileSync(
-    join(installedConnectorsPackageRoot(), "connectors", "iac", "src", "tools.ts"),
-    "utf8",
-  );
+  const src = installedConnectorSource("iac");
 
   test("the Terraform plan reply is {planId, planFile, planSha256, hasChanges: code === 2}", () => {
     expect(src).toContain("jsonResult({ planId, planFile, planSha256, hasChanges: r.code === 2 })");
@@ -282,7 +277,10 @@ describe("the connector's writers (source pins, so the fixtures cannot drift fro
   });
 
   test("the change set reply carries exactly the keys the CFN settler cross-checks", () => {
-    const m = /const reply = \{([^}]*)\};/u.exec(src);
+    // The reply that carries the template's hash (the read of a change set has one of its own).
+    const m = [...src.matchAll(/const reply = \{([^}]*)\};/gu)].find((x) =>
+      (x[1] ?? "").includes("templateSha256"),
+    );
     const keys = (m?.[1] ?? "")
       .split(",")
       .map((k) => k.trim().split(":")[0]?.trim())

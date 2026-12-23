@@ -1,15 +1,13 @@
 // The Bitbucket pull request comment row (`@nimbus-dev/connectors` PR 106): its typed preview, its
 // drift keys against the installed connector's schema, its offer (Wave 2, like the GitHub and
 // GitLab comments), its before-state reader, its reversibility and its door refusals.
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
+import { describe, expect, test } from "bun:test";
 import { HITL_REQUIRED } from "../../engine/executor.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import type { ChatopsPolicy } from "../../policy/types.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
-import { installedConnectorsPackageRoot } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { beforeReaderProblems } from "./before-reader.ts";
 import { selectBitbucketPrIdentity } from "./bitbucket-comment-rows.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
@@ -95,10 +93,7 @@ describe("bitbucket_pr_comment_create: the row", () => {
       "repoFull",
     ]);
     // The connector's own schema: `repoFullArg` (repoFull) extended with these four keys.
-    const src = readFileSync(
-      join(installedConnectorsPackageRoot(), "connectors", "bitbucket", "src", "tools.ts"),
-      "utf8",
-    );
+    const src = installedConnectorSource("bitbucket");
     expect(src).toContain(`"${ID}"`);
     const at = src.indexOf("const bitbucketPrCommentCreateSchema = repoFullArg.extend({");
     expect(at).toBeGreaterThan(-1);

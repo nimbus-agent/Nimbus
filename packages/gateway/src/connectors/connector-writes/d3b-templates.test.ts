@@ -6,9 +6,9 @@
 // (checked against the installed source below). The tests named "documented shape" use the
 // vendors' documented JSON for `vercel_get`, `netlify_get` and `firebase_get`, which the connector
 // returns raw and which are NOT verified against a live account.
+
 import { describe, expect, test } from "bun:test";
 import { dirname } from "node:path";
-
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { isReadOnlyToolId } from "../../share/read-tool-registry.ts";
 import { isConnectorWriteToolId } from "../connector-write-registry.ts";
@@ -21,6 +21,7 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { beforeReaderProblems } from "./before-reader.ts";
 import { renderConfirmText } from "./confirm.ts";
 import { DEPLOY_MOBILE_ROWS } from "./deploy-mobile.ts";
@@ -86,7 +87,7 @@ function writeRegistration(toolId: string): { file: string; keys: string[] } {
   const call = code.slice(reg.span[0], reg.span[1] + 1);
   return {
     file: reg.file,
-    keys: declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call)),
+    keys: declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file)),
   };
 }
 
@@ -165,19 +166,19 @@ describe("D3b rows: shape and offerability", () => {
   test("the connector projections the fixtures follow still carry these keys (installed source)", () => {
     const text = (rel: string): string => sources.find((s) => s.rel.endsWith(rel))?.text ?? "";
     for (const k of ["slug", "status_text", "branch", "triggered_workflow", "triggered_at"]) {
-      expect(text("bitrise/src/tools.ts"), k).toContain(k);
+      expect(installedConnectorSource("bitrise"), k).toContain(k);
     }
     for (const k of ["workflowId", "index", "createdAt", "finishedAt", "scanned"]) {
-      expect(text("codemagic/src/tools.ts"), k).toContain(k);
+      expect(installedConnectorSource("codemagic"), k).toContain(k);
     }
     for (const k of ["isInternalGroup", "publicLinkEnabled", "groups"]) {
-      expect(text("testflight/src/tools.ts"), k).toContain(k);
+      expect(installedConnectorSource("testflight"), k).toContain(k);
     }
     for (const k of ["commit_ref", "context", "published_at", "error_message"]) {
-      expect(text("netlify/src/tools.ts"), k).toContain(k);
+      expect(installedConnectorSource("netlify"), k).toContain(k);
     }
     for (const k of ["readyState", "production", "projectId"]) {
-      expect(text("vercel/src/tools.ts"), k).toContain(k);
+      expect(installedConnectorSource("vercel"), k).toContain(k);
     }
     // The production branch the Netlify guard reads is the one the connector's own search reads.
     expect(text("netlify/src/search-filter.ts")).toContain('"build_settings", "repo_branch"');

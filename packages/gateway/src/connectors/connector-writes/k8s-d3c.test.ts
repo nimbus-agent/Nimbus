@@ -31,7 +31,7 @@ function declaredKeys(toolId: string): string[] {
   if (reg === undefined) throw new Error(`${toolId}: not a registered write`);
   const code = codeByFile.get(reg.file) ?? "";
   const call = code.slice(reg.span[0], reg.span[1] + 1);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call)).sort();
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file)).sort();
 }
 
 function rowOf(toolId: string): ConnectorWriteRow {
