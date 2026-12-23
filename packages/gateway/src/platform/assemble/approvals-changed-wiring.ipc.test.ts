@@ -106,7 +106,7 @@ test("the capture gate's hooks: the toast keeps its fixed text, and the event wa
   const q = captureQueueHooks((title, body) => toasts.push(`${title}|${body}`));
   q.hooks.onActionProposed?.(3);
   expect(toasts).toEqual([
-    "Nimbus: agent proposals waiting|3 agent proposals waiting. Review with: nimbus approvals",
+    "Nimbus: agent proposals waiting|3 agent proposals waiting. Review in the Nimbus app or with: nimbus approvals",
   ]);
   const sent: unknown[] = [];
   q.hooks.onActionQueueChanged?.({ pending: 1, nextExpiresAt: 9 });

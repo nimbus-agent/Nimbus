@@ -33,7 +33,7 @@ describe("agent enable: the prompt", () => {
     expect(p).toContain("Up to wave: 4");
     expect(p).toContain("Door: outside agents (MCP)");
     expect(p).not.toContain("takes effect in a later release");
-    expect(p).toContain("Each proposal still asks you, at `nimbus approvals`.");
+    expect(p).toContain("Each proposal still asks you, at `nimbus approvals` or in the desktop app.");
     expect(p).toContain("An agent holding its own credentials can act without Nimbus.");
     const approved = listDoorApprovals(fixture.db, "agent", "github");
     expect(approved.length).toBeGreaterThan(5);
