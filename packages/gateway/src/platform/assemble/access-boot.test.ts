@@ -10,8 +10,9 @@ import {
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
 import { readAccessState } from "../../access/read.ts";
 import { accessStore } from "../../access/store.ts";
+import { allow, arn, harness } from "../../access/testing/access-sync.test-helpers.ts";
 import { writeConnectorSecret } from "../../connectors/connector-vault.ts";
-import { registerAccessSyncable } from "./access-boot.ts";
+import { accessWatchOf, registerAccessSyncable } from "./access-boot.ts";
 
 const ID = "aws_access";
 const ON = "[access_review]\naws = true\n";
@@ -75,4 +76,33 @@ test("a pause its own check recorded is lifted at the next start", async () => {
   await s.vault.delete("aws.profile");
   expect(again(s, ON)).toBeDefined();
   expect(statusOf(s)?.status).not.toBe("paused");
+});
+
+test("the notification is shown once the section reads, and only a shown one is remembered", async () => {
+  const x = harness(
+    {
+      roles: [{ name: "app", attached: ["p"] }],
+      policies: [{ name: "p", document: allow("s3:*") }],
+    },
+    { [arn("policy/p")]: { s3: null } },
+  );
+  try {
+    await x.syncFor(31);
+    const shown: string[] = [];
+    const store = accessStore(x.db, new AbortController().signal);
+    const look = (reads: boolean, delivers: boolean) =>
+      accessWatchOf(
+        x.db,
+        () => (reads ? { kind: "ok", config: x.config } : { kind: "error", message: "a mistake" }),
+        { show: async (title) => void shown.push(title), delivers },
+      )(store, x.now);
+    await look(false, true);
+    expect(shown).toEqual([]);
+    await look(true, false);
+    expect(readAccessState(x.db)?.run.noticeAt).toBeNull();
+    await look(true, true);
+    expect(readAccessState(x.db)?.run.noticeAt).toBe(x.now);
+  } finally {
+    x.db.close();
+  }
 });
