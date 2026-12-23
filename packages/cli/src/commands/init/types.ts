@@ -16,8 +16,15 @@ export type InitPlan =
  */
 export type DemoSymbolLike = { file: string; line: number; name: string };
 
-/** The tail of the gateway log, with the path it came from. */
-export type GatewayLogTail = { path: string; lines: readonly string[] };
+/**
+ * The tail of the gateway log, with the path it came from. `fatal` is the whole message of the error
+ * that stopped the newest launch, when the log holds one.
+ */
+export type GatewayLogTail = {
+  path: string;
+  lines: readonly string[];
+  fatal?: readonly string[];
+};
 
 /**
  * What actually happened. `runInit` derives both the report and the exit code

@@ -12,7 +12,7 @@ import {
   summarizeLocalLogins,
 } from "../connector-detect.ts";
 import { installPackInteractive } from "../pack.ts";
-import { runStart } from "../start.ts";
+import { type RunStartOptions, runStart } from "../start.ts";
 import { runWow } from "../wow.ts";
 import { readGatewayLogTail } from "./gateway-log.ts";
 import type { DemoSymbolLike, InitDeps } from "./types.ts";
@@ -88,7 +88,7 @@ export function asDemoSymbol(value: unknown): DemoSymbolLike | null {
  * `confirm` prompts on the terminal, and `runWow` tours whatever gateway is up.
  */
 export type InitEffects = {
-  readonly runStart: (args: string[]) => Promise<void>;
+  readonly runStart: (args: string[], opts?: RunStartOptions) => Promise<void>;
   readonly connectorDetectDeps: (paths: CliPlatformPaths) => ConnectorDetectDeps;
   readonly confirm: (opts: { message: string; initialValue: boolean }) => Promise<unknown>;
   readonly runWow: (args: string[]) => Promise<void>;
@@ -133,7 +133,8 @@ export function defaultInitDeps(
       // failure through process.exitCode, so clear it first — what is read
       // back afterwards has to be runStart's own verdict and nothing else.
       process.exitCode = 0;
-      await effects.runStart(["--no-wizard"]);
+      // init prints the fatal error itself, beside its own next steps.
+      await effects.runStart(["--no-wizard"], { printFatal: false });
       const startFailed = (process.exitCode ?? 0) !== 0;
       // Clear it again either way: runInit derives init's own code from the
       // outcome, and a stale 1 here would shadow the more specific one.
