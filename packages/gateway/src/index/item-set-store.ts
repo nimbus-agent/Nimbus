@@ -77,10 +77,22 @@ function endMsOf(meta: Record<string, unknown> | undefined): number | undefined 
   return typeof end === "number" && Number.isFinite(end) ? end : undefined;
 }
 
+/** A `ReplaceItemSetMetadataMatch` with its values as a set: one lookup per row, not one scan. */
+type MetadataSet = { readonly key: string; readonly values: ReadonlySet<string> };
+
+type Narrowing = Pick<ReplaceItemSetOptions, "endBeforeMs" | "externalIdPrefix"> & {
+  readonly metadataIn: MetadataSet | undefined;
+  readonly metadataNotIn: MetadataSet | undefined;
+};
+
+function metadataSet(match: ReplaceItemSetMetadataMatch | undefined): MetadataSet | undefined {
+  return match === undefined ? undefined : { key: match.key, values: new Set(match.values) };
+}
+
 /** Whether `meta[key]` is a string that `values` lists. */
-function listedIn(meta: Record<string, unknown>, match: ReplaceItemSetMetadataMatch): boolean {
+function listedIn(meta: Record<string, unknown>, match: MetadataSet): boolean {
   const value = Object.hasOwn(meta, match.key) ? meta[match.key] : undefined;
-  return typeof value === "string" && match.values.includes(value);
+  return typeof value === "string" && match.values.has(value);
 }
 
 function validateMetadataMatch(match: ReplaceItemSetMetadataMatch | undefined): void {
@@ -122,7 +134,7 @@ function validate(
 }
 
 /** The metadata-reading narrowings; each one only ever removes a row from the candidates. */
-function metadataNarrowingKeeps(row: CandidateRow, opts: ReplaceItemSetOptions): boolean {
+function metadataNarrowingKeeps(row: CandidateRow, opts: Narrowing): boolean {
   const meta = metadataOf(row.metadata);
   if (opts.endBeforeMs !== undefined) {
     const end = endMsOf(meta);
@@ -137,17 +149,23 @@ function metadataNarrowingKeeps(row: CandidateRow, opts: ReplaceItemSetOptions):
   return true;
 }
 
-function isCandidate(
-  row: CandidateRow,
-  keepSet: ReadonlySet<string>,
-  opts: ReplaceItemSetOptions,
-): boolean {
+function isCandidate(row: CandidateRow, keepSet: ReadonlySet<string>, opts: Narrowing): boolean {
   if (keepSet.has(row.external_id)) return false;
   if (opts.externalIdPrefix !== undefined && !row.external_id.startsWith(opts.externalIdPrefix)) {
     return false;
   }
   return metadataNarrowingKeeps(row, opts);
 }
+
+/**
+ * The rows of one (service, type) whose `external_id` starts with ?3. The range lets SQLite seek in
+ * UNIQUE(service, external_id) instead of reading every row of the type (`+type` keeps it off the
+ * type index); `substr` then drops anything else the range lets through.
+ */
+export const ITEM_SET_PREFIX_SQL =
+  "SELECT id, external_id, metadata FROM item WHERE service = ?1 AND +type = ?2 " +
+  "AND external_id >= ?3 AND external_id < ?3 || char(1114111) " +
+  "AND substr(external_id, 1, length(?3)) = ?3";
 
 /**
  * Deletes the rows of (`service`, `type`) that are CANDIDATES and whose `external_id` is not in
@@ -171,8 +189,8 @@ export function replaceItemSetRows(
   const keepSet = new Set(keep);
   // The prefix narrows in SQL too, so a caller that prunes one file's rows at a time (the
   // filesystem symbol pass) loads only those rows rather than the whole (service, type) set.
-  // `substr` over `length(?)` counts characters on both sides and needs no `LIKE` escaping; the
-  // JS `startsWith` in `isCandidate` stays the narrowing of record. SQLite's `length()` stops at the
+  // `substr` over `length(?)` counts characters on both sides and needs no `LIKE`
+  // escaping; the JS `startsWith` in `isCandidate` stays the narrowing of record. SQLite's `length()` stops at the
   // first NUL, so a prefix containing one skips the SQL narrowing (it would match nothing there).
   const prefix = opts.externalIdPrefix;
   const rows = (
@@ -180,13 +198,14 @@ export function replaceItemSetRows(
       ? db
           .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
           .all(service, type)
-      : db
-          .query(
-            "SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ? AND substr(external_id, 1, length(?3)) = ?3",
-          )
-          .all(service, type, prefix)
+      : db.query(ITEM_SET_PREFIX_SQL).all(service, type, prefix)
   ) as CandidateRow[];
-  const doomed = rows.filter((row) => isCandidate(row, keepSet, opts));
+  const narrowing: Narrowing = {
+    ...opts,
+    metadataIn: metadataSet(opts.metadataIn),
+    metadataNotIn: metadataSet(opts.metadataNotIn),
+  };
+  const doomed = rows.filter((row) => isCandidate(row, keepSet, narrowing));
   if (doomed.length === 0) return 0;
   db.transaction(() => {
     for (const row of doomed) deleteItemByPrimaryKey(db, row.id);

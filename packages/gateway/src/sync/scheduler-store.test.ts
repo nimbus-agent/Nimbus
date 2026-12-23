@@ -20,6 +20,7 @@ import {
   insertSyncTelemetry,
   listAllSchedulerStates,
   listRecentSyncTelemetry,
+  listSchedulerDueRows,
   loadSchedulerState,
   setIntervalMs,
   setNextSyncAt,
@@ -154,6 +155,22 @@ describe("listAllSchedulerStates", () => {
       ["github", "backoff"],
       ["zendesk", "ok"],
     ]);
+  });
+});
+
+describe("listSchedulerDueRows", () => {
+  test("lists the same services as listAllSchedulerStates, without the cursor", () => {
+    rawState("zendesk", "ok");
+    rawState("bitbucket", "mystery");
+    rawState("github", "backoff");
+    const rows = listSchedulerDueRows(db);
+    expect(rows.map((r) => [r.service_id, r.status])).toEqual([
+      ["github", "backoff"],
+      ["zendesk", "ok"],
+    ]);
+    for (const row of rows) {
+      expect(Object.keys(row).sort()).toEqual(["next_sync_at", "paused", "service_id", "status"]);
+    }
   });
 });
 
