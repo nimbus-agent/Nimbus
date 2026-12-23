@@ -51,7 +51,7 @@ nimbus/
 |---|---|
 | `platform/` | Platform Abstraction Layer — `PlatformServices` interface + `win32`, `darwin`, `linux` impls |
 | `engine/` | Mastra agent, router, planner, HITL executor, coordinator, sub-agents |
-| `vault/` | `NimbusVault` interface + DPAPI / Keychain / libsecret impls |
+| `vault/` | `NimbusVault` interface + DPAPI / Keychain / libsecret impls, and the opt-in Linux sealed file (`sealed-file/`, I71) |
 | `db/` | SQLite write chokepoint (`write.ts`, I14), audit chain, verify/repair/snapshot, health, latency ring buffer — the schema and its migrations live in `index/` |
 | `connectors/` | Connector registry, lazy mesh, health model, health history |
 | `sync/` | Delta sync scheduler, connectivity probe, rate limiter |

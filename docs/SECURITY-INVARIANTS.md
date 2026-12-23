@@ -2743,6 +2743,22 @@ In detail:
 - **For npm and PyPI the publisher writes both the claim and the signature.** "Attested" means built where the package says it was.
 - **The roots are the release's own.** After a rotation, new signatures read as unverified until a newer Nimbus, which asks again.
 
+## I71 — the sealed vault opens only when `nimbus.toml` names it, and nothing falls back
+
+**Rule.** On Linux the owner may keep credentials in one encrypted file instead of the keyring. That store is opened only when the base `nimbus.toml` names it. Every failure stops the gateway: a `[vault]` table that does not parse, a missing, changed or foreign store, a wrong key, a refused key file, a second gateway. No sandboxed child is given the vault folder or the key.
+
+**Why.** Opening the other store on a failure would show every credential as missing, and Nimbus would then write new ones into the wrong place. A key that a connector can read protects nothing.
+
+**Wiring.** `config/vault-backend.ts` `readVaultBackend` (strict, base file only: a pack or profile cannot choose); `vault/factory.ts` (demo first, then the named store); `vault/sealed-file/machine-key.ts` (one descriptor opened with `O_NOFOLLOW` and `O_NONBLOCK` and judged by `fstat`, no symbolic link anywhere in its path, the folders above it, the refused locations, `CREDENTIALS_DIRECTORY` removed from the environment); `store-lock.ts`; `sealed-file-vault.ts`; `platform/sandbox/hidden-paths.ts` `assertHiddenPathsStayHidden`, called by `wrapWithCwd` in `connectors/lazy-mesh/wrap-server-spec.ts` and by the Linux runner's `spawn`. All under `packages/gateway/src/`.
+
+**Stated bounds.** A process running as the owner, and root, can read the key file or the gateway's memory. The folders above the key are checked once, at the start; the file itself is found again through the open descriptor, so a swapped folder cannot make another file's path pass. The hidden-path check is made in the gateway when it builds the spawn; a link swapped in later is not seen. A damaged store and a wrong key give the same message, since they cannot be told apart.
+
+**Enforced by:** `packages/gateway/src/security-invariants/i71-sealed-vault.test.ts`; the unit tests beside each file; `scripts/ci/headless-linux-smoke.sh` step 3 (the released binaries in a container with no keyring).
+
+**Anti-patterns.** Reading `[vault]` through the layered config; treating a parse error as "not set"; adding a source that makes the key and keeps it beside the store; binding a new host folder into every sandbox without adding it to `ALWAYS_BOUND_ROOTS`.
+
+**Static rule:** **D57** (see its section below).
+
 ## I72 — the access review changes nothing in AWS, and says "unused" only when it is known
 
 **Statement:**
@@ -3138,6 +3154,18 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 - **`supply-chain-pack`.** `config/pack-settable.ts` does not name `supply_chain`.
 
 **Stated bounds.** A text scan: a host or a table name put together at run time evades it. The I70 tests prove what the checks decide. `supplychain/fetch.ts` is a rule anchor.
+
+## D57 — who may open the sealed vault (tied to I71)
+
+**Statement.** (`scripts/structure-audit/invariants/sealed-vault.ts`, `checkSealedVaultConfinement`; reported in `invariants/report-4.ts`.) Over non-test gateway source, comments stripped:
+
+- **`sealed-vault-one-opener`.** `openSealedVault` is named only by its own module and `vault/factory.ts`.
+- **`sealed-vault-key-confined`.** `readMachineKey` and `SealedFileVault` are named only inside `vault/sealed-file/`.
+- **`systemd-credential-confined`.** `CREDENTIALS_DIRECTORY` is named only by `machine-key.ts`, which removes it.
+- **`vault-setup-role-confined`.** `__nimbus-vault-setup` is spelled only by `platform/runtime-layout.ts`.
+- **`spawn-env-named`.** Every `Bun.spawn` and `Bun.spawnSync` call names `env`. Without it Bun gives the child the environment the process was started with, so a variable the gateway removed would still reach it.
+
+**Stated bounds.** A text scan: a composed name or an alias made in an allowed file evades it, and the I71 tests are authoritative. `open-sealed-vault.ts` is a rule anchor.
 
 ## D58 — the access review only reads AWS (Phase 12 Wave 4; tied to I72)
 

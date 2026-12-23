@@ -279,7 +279,8 @@ is the other no-`sudo` route: a portable single file.
 
 **Headless box** — server, container, SSH session or WSL? `libsecret` also needs
 a D-Bus session and an unlocked keyring, which those machines usually lack. Run
-`nimbus doctor`; it names which piece is missing. Full recipe:
+`nimbus doctor`; it names which piece is missing. Or keep credentials in one
+encrypted file and skip the keyring. Both recipes:
 [Headless Linux](https://nimbus-agent.dev/user-guide/install/#headless-linux-no-desktop-session).
 
 </details>

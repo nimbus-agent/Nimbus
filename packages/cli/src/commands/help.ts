@@ -154,7 +154,8 @@ PRIVACY & AUDIT
   nimbus cost report schedule <name> [--channel <kind>] [--json]
                               Save one scheduled workflow per report channel (cost-<report>-<kind>)
   nimbus data export|import|delete   Encrypted bundle export/import; per-service deletion
-  nimbus vault set|get|delete|list   Secrets (OS keyring only — never config, never logs)
+  nimbus vault set|get|delete|list   Secrets (OS credential store — never config, never logs)
+  nimbus vault use sealed-file --key-file <path>   Linux without a keyring: one encrypted file
   nimbus telemetry show | disable
 
 SHARING

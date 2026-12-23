@@ -36,6 +36,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/access/aws-iam.ts", // D58 -- the one module with IAM commands, four reads (I72)
   "packages/gateway/src/identity-events/store.ts", // D59 -- the one writer of Okta's events (I73)
   "packages/gateway/src/supplychain/fetch.ts", // D56 -- the one module that asks npm, PyPI and GitHub's storage (I70)
+  "packages/gateway/src/vault/sealed-file/open-sealed-vault.ts", // D57 -- the gateway's one way into the sealed vault (I71)
   "packages/gateway/src/runbook/runbook-run.ts", // D46(g) -- the one builder of a runbook step (IC6)
   "packages/gateway/src/incident-update/update-send.ts", // D46(e) -- the owner's incident update post, a linked owner action (IC9b)
   "packages/gateway/src/finops/cost-series.ts", // D48 — FinOps cost code is inert
