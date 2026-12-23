@@ -1,4 +1,5 @@
 import { intro, outro } from "@clack/prompts";
+import { runAccessCli } from "./commands/access.ts";
 import {
   printHelp,
   runAdmin,
@@ -179,6 +180,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   preflight: runPreflightCli,
   search: runSearch,
   posture: runPostureCli,
+  access: runAccessCli,
   security: runSecurity,
   "supply-chain": runSupplyChainCli,
   session: runSession,

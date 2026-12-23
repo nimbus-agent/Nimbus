@@ -16,6 +16,7 @@ import {
 } from "./markdown-sections.ts";
 import {
   type RenderOpts,
+  renderAccessReview,
   renderCatchup,
   renderChangelog,
   renderConflict,
@@ -174,6 +175,8 @@ function deterministicRender(brief: SynthInput, opts?: RenderOpts): string {
       return renderSecurity(brief, opts);
     case brief.kind === "supply_chain":
       return renderSupplyChain(brief, opts);
+    case brief.kind === "access_review":
+      return renderAccessReview(brief, opts);
     case brief.kind === "posture":
       return renderPosture(brief, opts);
     case brief.kind === "deps_update":

@@ -139,6 +139,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   "agents.posture",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages.
   "agents.supplyChain",
+  "agents.accessReview",
   // Phase 12 slice 7: live GitHub searches on the owner's token (I66) and a map of the owner's importing files.
   "agents.depsUpdate",
   "connector.addMcp", // full method — arbitrary command execution over network

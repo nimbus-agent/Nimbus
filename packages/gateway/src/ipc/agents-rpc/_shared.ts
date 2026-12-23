@@ -70,6 +70,7 @@ export function newSessionId(
     | "excellence"
     | "security"
     | "supply"
+    | "access"
     | "posture"
     | "deps"
     | "ghost"

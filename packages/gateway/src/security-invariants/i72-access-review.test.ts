@@ -18,7 +18,10 @@ import {
   inventoryBody,
 } from "../access/testing/access-sync.test-helpers.ts";
 import { DAY_MS } from "../access/unused.ts";
+import { LOCAL_ONLY_SYNTHESIS_METHODS } from "../agents/_lib/agent-synthesis-runner.ts";
 import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
+import { EXTERNAL_AGENT_NAMES } from "../ipc/agents-rpc.ts";
+import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 
 let h: Harness | undefined;
 afterEach(() => {
@@ -54,7 +57,16 @@ describe("I72: nothing in AWS is changed", () => {
   });
 
   test("the static half: other commands and other writers are caught, the real files pass", async () => {
-    const paths = ["access/aws-iam.ts", "access/unused.ts", "access/read.ts", "access/store.ts"];
+    const paths = [
+      "access/aws-iam.ts",
+      "access/unused.ts",
+      "access/read.ts",
+      "access/store.ts",
+      "access/watch.ts",
+      "agents/access-review.ts",
+      "agents/_lib/access-review-queries.ts",
+      "agents/_lib/render/access-review.ts",
+    ];
     const erasers = ["commands/data-delete.ts", "index/item-store.ts"];
     const files = await Promise.all(
       [...paths, ...erasers].map(async (p) => {
@@ -69,6 +81,12 @@ describe("I72: nothing in AWS is changed", () => {
     expect(checkAccessReview([worse, ...others]).map((v) => v.rule)).toEqual([
       "access-aws-command",
     ]);
+    const asks = files.map((f) =>
+      f.relPath.endsWith("access-review-queries.ts")
+        ? { ...f, contents: `${f.contents}\nfetch("https://x.example");` }
+        : f,
+    );
+    expect(checkAccessReview(asks).map((v) => v.rule)).toEqual(["access-rules-pure"]);
   });
 });
 
@@ -98,6 +116,22 @@ describe("I72: unused is only said when it is known", () => {
     x.config = { ...x.config, ignore: [arn("role/glass")] };
     await x.syncFor(31);
     expect(findings(x)).toBe(0);
+  });
+});
+
+describe("I72: the brief is the owner's alone", () => {
+  test("no external surface, no LAN, no remote model, and its kind check comes first", async () => {
+    expect(EXTERNAL_AGENT_NAMES).not.toContain("accessReview");
+    expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.accessReview")).toBe(true);
+    expect(() =>
+      checkLanMethodAllowed("agents.accessReview", { peerId: "p", writeAllowed: true }),
+    ).toThrow(/not callable over LAN/);
+    const handler = await read("packages/gateway/src/ipc/agents-rpc/handlers-access-review.ts");
+    const body = handler.slice(handler.indexOf("export async function handleAccessReview"));
+    const kindCheck = body.indexOf("isOwnerWriteKind(");
+    expect(kindCheck).toBeGreaterThan(-1);
+    expect(body.indexOf("requireAccessReviewParams(")).toBeGreaterThan(kindCheck);
+    expect(body).not.toContain("runner");
   });
 });
 

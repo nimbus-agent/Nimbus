@@ -15,6 +15,10 @@ import {
 import { INCIDENT_FRESHNESS_HEADING, renderIncidentFreshness } from "./incident-render.ts";
 import { UPDATE_TEXT_HEADING, updateTextBlock } from "./incident-update-brief-render.ts";
 import {
+  ACCESS_BOUNDS_HEADING,
+  ACCESS_NOT_JUDGED_HEADING,
+  ACCESS_UNUSED_HEADING,
+  accessReviewReservedBlocks,
   DEPS_PULL_REQUESTS_HEADING,
   DEPS_VERDICT_FACTS_HEADING,
   depsUpdateReservedBlocks,
@@ -104,6 +108,12 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
       SUPPLY_FILES_HEADING,
       SUPPLY_PROVENANCE_HEADING,
       SUPPLY_LICENSES_HEADING,
+      GAPS_HEADING,
+    ],
+    access_review: [
+      ACCESS_UNUSED_HEADING,
+      ACCESS_NOT_JUDGED_HEADING,
+      ACCESS_BOUNDS_HEADING,
       GAPS_HEADING,
     ],
     posture: [
@@ -226,6 +236,7 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
   }
   if (brief.kind === "security") blocks.push(...securityReservedBlocks(brief));
   if (brief.kind === "supply_chain") blocks.push(...supplyChainReservedBlocks(brief));
+  if (brief.kind === "access_review") blocks.push(...accessReviewReservedBlocks(brief));
   if (brief.kind === "posture") blocks.push(...postureReservedBlocks(brief));
   if (brief.kind === "deps_update") blocks.push(...depsUpdateReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {

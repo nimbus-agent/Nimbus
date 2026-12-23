@@ -1,0 +1,51 @@
+import { runAgentCli } from "../lib/agent-cli-dispatcher.ts";
+
+/** Local structural stand-in for the gateway's `AccessReviewBrief`; `--json` prints the object verbatim. */
+export type AccessReviewBriefLike = {
+  kind: "access_review";
+  policies: { rows: unknown[]; total: number };
+  gaps: { category: string; detail: string }[];
+};
+
+export function isAccessReviewBriefLike(v: unknown): v is AccessReviewBriefLike {
+  if (v === null || typeof v !== "object") return false;
+  const b = v as Record<string, unknown>;
+  const policies = b["policies"] as { rows?: unknown } | null | undefined;
+  return b["kind"] === "access_review" && Array.isArray(policies?.rows) && Array.isArray(b["gaps"]);
+}
+
+export const ACCESS_USAGE = [
+  "Usage: nimbus access unused [<policy or principal>] [--json]",
+  "  unused     AWS permissions nobody used for `unused_days` ([access_review] in nimbus.toml)",
+  "  <policy or principal>   the name or ARN of one policy, user, role or group",
+  "  --json     print structured findings instead of the brief",
+  "  --         everything after it is a name, for one that starts with -",
+].join("\n");
+
+export type AccessArgs = { readonly target: string | undefined; readonly json: boolean };
+
+/** Strict: another subcommand, an unknown flag or a second target is refused with the usage text. */
+export function parseAccessArgs(all: readonly string[]): AccessArgs {
+  const end = all.includes("--") ? all.indexOf("--") : all.length;
+  const args = all.slice(0, end);
+  if (args.includes("--help") || args.includes("-h")) throw new Error(ACCESS_USAGE);
+  const flag = args.find((a) => a.startsWith("-") && a !== "--json");
+  if (flag !== undefined) throw new Error(`Unknown flag: ${flag}\n${ACCESS_USAGE}`);
+  const [sub, target, extra] = args.filter((a) => a !== "--json").concat(all.slice(end + 1));
+  if (sub !== "unused" || target?.trim() === "") throw new Error(ACCESS_USAGE);
+  if (extra !== undefined) throw new Error(`Unexpected argument: ${extra}\n${ACCESS_USAGE}`);
+  return { target, json: args.includes("--json") };
+}
+
+export async function runAccessCli(args: readonly string[]): Promise<void> {
+  const { target, json } = parseAccessArgs(args);
+  await runAgentCli({
+    agentName: "accessReview",
+    ipcMethod: "agents.accessReview",
+    callParams: target === undefined ? {} : { target },
+    guard: isAccessReviewBriefLike,
+    json,
+    // `agents.accessReview` serves only a `cli`/`ui` connection, so the brief connection declares itself first.
+    declareCli: true,
+  });
+}

@@ -92,7 +92,11 @@ export interface AccessState {
   readonly uses: ReadonlyMap<string, readonly UseRow[]>;
 }
 
-/** The part of an inline policy's key before its last `#` (a path may hold one, a name may not), or a managed policy's ARN: whose use counts for it. */
-export function reportSubjectOf(policy: Pick<Policy, "key" | "kind">): string {
-  return policy.kind === "managed" ? policy.key : policy.key.slice(0, policy.key.lastIndexOf("#"));
+/** Whose use counts for it: a managed policy's own, or that of the one holder of an inline policy. */
+export function reportSubjectOf({
+  key,
+  kind,
+  holders,
+}: Pick<Policy, "key" | "kind" | "holders">): string {
+  return kind === "managed" ? key : (holders[0] ?? key);
 }

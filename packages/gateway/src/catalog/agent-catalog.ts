@@ -173,6 +173,13 @@ export const AGENT_CATALOG = Object.freeze({
     roles: ["engineer", "manager"],
     params: [req("target", "string", "Repository, service or release file")],
   }),
+  "agents.accessReview": entry({
+    displayName: "Unused access",
+    description: "Which AWS permissions nobody used for 30 days or more, and who holds them.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [opt("target", "string", "Policy, user, role or group")],
+  }),
   "agents.posture": entry({
     displayName: "Posture",
     description:

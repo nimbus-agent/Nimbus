@@ -1,3 +1,4 @@
+import type { AccessReviewBrief } from "./access-review-types.ts";
 import type { BriefingBrief } from "./briefing-types.ts";
 import type { ChangelogBrief } from "./changelog-types.ts";
 import type { DecisionsBrief } from "./decisions-types.ts";
@@ -52,6 +53,7 @@ export type SynthInput =
   | ExcellenceBrief
   | SecurityBrief
   | SupplyChainBrief
+  | AccessReviewBrief
   | PostureBrief
   | DepsUpdateBrief
   | BriefingBrief

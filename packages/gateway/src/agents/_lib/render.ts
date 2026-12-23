@@ -1,5 +1,12 @@
 export type { RenderOpts } from "./render/_shared.ts";
 export { renderGaps } from "./render/_shared.ts";
+export {
+  ACCESS_BOUNDS_HEADING,
+  ACCESS_NOT_JUDGED_HEADING,
+  ACCESS_UNUSED_HEADING,
+  accessReviewReservedBlocks,
+  renderAccessReview,
+} from "./render/access-review.ts";
 export { renderChangelog } from "./render/changelog.ts";
 export { renderDecisions } from "./render/decisions.ts";
 export { DEPS_AUDIT_BOUNDS, renderDepsAuditHistory } from "./render/deps-audit-history.ts";
