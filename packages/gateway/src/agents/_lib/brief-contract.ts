@@ -18,6 +18,7 @@ import { assertNeverBrief } from "./brief-kinds.ts";
 import { depsUpdateDisclosures } from "./deps-disclosures.ts";
 import { excellenceDisclosures } from "./excellence-disclosures.ts";
 import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sections.ts";
+import { postureDisclosures, postureSummaryViolations } from "./posture-disclosures.ts";
 import { depsUpdateHeadLines } from "./render.ts";
 import { securityDisclosures } from "./security-disclosures.ts";
 
@@ -141,6 +142,7 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   if (brief.kind === "excellence") return excellenceDisclosures(brief);
   // A scanner that is not connected contributes no findings; the preamble line says so, from the same builder the renderer calls.
   if (brief.kind === "security") return securityDisclosures(brief);
+  if (brief.kind === "posture") return postureDisclosures(brief);
   // The PR cap, the upstream read status, local-only synthesis and what a score means, from the renderer's builder.
   // The title and repositories line too (`depsUpdateHeadLines`): only `## Verdict` may be reworded, never the scope.
   if (brief.kind === "deps_update") {
@@ -213,6 +215,9 @@ export function contractViolations(brief: SynthInput, markdown: string): string[
     for (const anchor of missingAnchors(body, anchors)) {
       out.push(`section "${scope.heading}" dropped required phrase "${anchor}"`);
     }
+  }
+  if (brief.kind === "posture") {
+    out.push(...postureSummaryViolations(brief, sectionBody(markdown, "## Summary") ?? ""));
   }
   return out;
 }

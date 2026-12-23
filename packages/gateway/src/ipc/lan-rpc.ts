@@ -135,6 +135,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   // Phase 12 slice 2: a full-method entry (the `agents` namespace stays admitted). A ranked map of
   // exploitable weaknesses is exfiltration-class, for the reason the `security` namespace is.
   "agents.security",
+  // Phase 12 Wave 2: the same, for cloud accounts and clusters.
+  "agents.posture",
   // Phase 12 slice 7: live GitHub searches on the owner's token (I66) and a map of the owner's importing files.
   "agents.depsUpdate",
   "connector.addMcp", // full method — arbitrary command execution over network
