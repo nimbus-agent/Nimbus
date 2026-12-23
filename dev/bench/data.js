@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798044714920,
+  "lastUpdate": 1798049037564,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "945d45998e53c29c4a66c0943a1c792f88f1e758",
-          "message": "chore: release main (#1939)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.39.0</summary>\n\n##\n[10.39.0](https://github.com/nimbus-agent/Nimbus/compare/v10.38.1...v10.39.0)\n(2026-11-08)\n\n\n### Features\n\n* **gateway:** one GitHub Enterprise Server instance through\ngithub.api_base\n([#1936](https://github.com/nimbus-agent/Nimbus/issues/1936))\n([7686d74](https://github.com/nimbus-agent/Nimbus/commit/7686d74e52bee5b67f4d3161db705a1bcdbd2133))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-08T08:24:57+02:00",
-          "tree_id": "3625e2eb02e1d5d050e7d56b079acd0fc29c682c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/945d45998e53c29c4a66c0943a1c792f88f1e758"
-        },
-        "date": 1794119756187,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.7561565999957,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 310.11826375000675,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 285.8871130499945,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3001273884029e2f70fec4891b91377edc84980a",
+          "message": "docs(changelog): collect entries (#2578)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T17:54:18Z",
+          "tree_id": "683b0690f6dde4f9e6900c05a34469af2e600caa",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3001273884029e2f70fec4891b91377edc84980a"
+        },
+        "date": 1798049029880,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 276.0712899500004,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 276.45027609999704,
             "unit": "ms"
           }
         ]
