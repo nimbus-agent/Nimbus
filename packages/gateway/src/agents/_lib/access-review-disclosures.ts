@@ -1,0 +1,19 @@
+// What kept the access review from being whole or fresh, said above `## Summary` (I31). The renderer and
+// `brief-contract.ts` both call `accessReviewDisclosures`.
+import type { AccessReviewBrief } from "./access-review-types.ts";
+import type { Disclosure } from "./brief-disclosures.ts";
+import { isoDay } from "./render/_shared.ts";
+
+function inventoryLine({ inventory, inventoryAt }: AccessReviewBrief): string | null {
+  if (inventoryAt === null) {
+    return "What IAM grants has not been read whole yet: nothing below is known.";
+  }
+  if (inventory === "fresh") return null;
+  return `What IAM grants was last read whole on ${isoDay(inventoryAt)}. That is too old to call anything unused.`;
+}
+
+export function accessReviewDisclosures(brief: AccessReviewBrief): readonly Disclosure[] {
+  return [brief.syncProblem, inventoryLine(brief)]
+    .filter((l) => l !== null)
+    .map((l) => ({ scope: { kind: "preamble" }, line: `_${l}_`, anchors: [l] }));
+}

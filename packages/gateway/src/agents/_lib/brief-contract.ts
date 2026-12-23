@@ -1,3 +1,4 @@
+import { accessReviewDisclosures } from "./access-review-disclosures.ts";
 import type { Disclosure } from "./brief-disclosures.ts";
 import {
   changelogDisclosures,
@@ -144,6 +145,7 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   // A scanner that is not connected contributes no findings; the preamble line says so, from the same builder the renderer calls.
   if (brief.kind === "security") return securityDisclosures(brief);
   if (brief.kind === "supply_chain") return supplyChainDisclosures(brief);
+  if (brief.kind === "access_review") return accessReviewDisclosures(brief);
   if (brief.kind === "posture") return postureDisclosures(brief);
   // The PR cap, the upstream read status, local-only synthesis and what a score means, from the renderer's builder.
   // The title and repositories line too (`depsUpdateHeadLines`): only `## Verdict` may be reworded, never the scope.

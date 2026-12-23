@@ -17,6 +17,7 @@ import type { AccessStore, ReportSubject } from "./store.ts";
 import { ACCESS_SERVICE_ID } from "./types.ts";
 import { relevantUse } from "./unused.ts";
 import { type ReportDeps, readUseReport } from "./use-report.ts";
+import type { AccessWatch } from "./watch.ts";
 
 export const ACCESS_INTERVAL_MS = 6 * 3_600_000;
 const REPORTS_PER_RUN = 100;
@@ -39,6 +40,8 @@ export interface AccessSyncDeps {
   /** Read at every run, so an edit takes effect on the next one. */
   readonly config: () => StrictConfig<AccessReviewConfig>;
   readonly openStore: (signal: AbortSignal) => AccessStore;
+  /** Called after a whole run. */
+  readonly watch?: AccessWatch;
   readonly awsCall?: (ctx: SyncContext, signal: AbortSignal) => AwsCall;
   readonly now?: () => number;
   readonly wait?: (ms: number) => Promise<void>;
@@ -117,6 +120,7 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
       throw e;
     }
     await readReports({ aws, now, wait, store, account, signal });
+    await options.watch?.(store, now());
   };
 
   const stop = async (): Promise<void> => {

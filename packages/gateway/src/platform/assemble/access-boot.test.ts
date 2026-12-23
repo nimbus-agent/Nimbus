@@ -32,6 +32,7 @@ const again = (s: SchedulerHarness, toml: string) => {
     db: s.db,
     paths: s.paths,
     isConnectorAllowed: () => true,
+    notifications: { show: async () => {} },
   });
 };
 

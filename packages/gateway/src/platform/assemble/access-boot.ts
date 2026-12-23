@@ -2,6 +2,7 @@
 // turns AWS on, never in a demo-rooted gateway (I41), and only while the org connector allowlist admits it (I22).
 // Turning it on needs a restart; after that the section is read at every run.
 import type { Database } from "bun:sqlite";
+import { readAccessState } from "../../access/read.ts";
 import { accessStore, eraseAccessReviewForService } from "../../access/store.ts";
 import {
   type AccessSyncable,
@@ -9,9 +10,12 @@ import {
   isAccessReviewRefusal,
 } from "../../access/sync.ts";
 import { ACCESS_SERVICE_ID } from "../../access/types.ts";
+import { createAccessWatch } from "../../access/watch.ts";
 import { loadAccessReviewConfig } from "../../config/access-review-toml.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { showWithOutcome } from "../notifications/notifications-runtime.ts";
 import type { PlatformPaths } from "../paths.ts";
+import type { NotificationService } from "../types.ts";
 import { liftOwnPause } from "./own-pause.ts";
 
 /** Returns what gateway shutdown stops, or undefined when nothing was registered. */
@@ -20,6 +24,7 @@ export function registerAccessSyncable(args: {
   readonly db: Database;
   readonly paths: Pick<PlatformPaths, "configDir" | "demo">;
   readonly isConnectorAllowed: (serviceId: string) => boolean;
+  readonly notifications: Pick<NotificationService, "show" | "delivers">;
 }): Pick<AccessSyncable, "stop"> | undefined {
   const { db, paths } = args;
   if (paths.demo === true || !args.isConnectorAllowed(ACCESS_SERVICE_ID)) return undefined;
@@ -33,6 +38,15 @@ export function registerAccessSyncable(args: {
   }
   const syncable = createAccessSyncable({
     config,
+    watch: createAccessWatch({
+      state: () => readAccessState(db),
+      rules: () => {
+        const now = config();
+        return now.kind === "ok" ? now.config : undefined;
+      },
+      notify: async (title, body) =>
+        (await showWithOutcome(args.notifications, title, body)) === "delivered",
+    }),
     openStore: (signal) => accessStore(db, signal),
   });
   args.syncScheduler.register(syncable);

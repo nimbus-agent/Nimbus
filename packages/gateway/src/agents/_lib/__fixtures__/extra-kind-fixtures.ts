@@ -4,6 +4,7 @@
 import { buildRecordKindFixtures } from "../../../incident/__fixtures__/data-brief.ts";
 import type { ExcellenceBrief } from "../excellence-types.ts";
 import type { SecurityBrief, SecurityFindingLine } from "../security-types.ts";
+import { buildAccessReviewFixture } from "./access-review-fixture.ts";
 import { buildDepsUpdateFixture } from "./deps-brief-fixture.ts";
 import { buildPostureFixture } from "./posture-seed.ts";
 import { buildSupplyChainFixture } from "./supply-chain-seed.ts";
@@ -88,6 +89,7 @@ export function buildExtraKindFixtures() {
     security: buildSecurityFixture(),
     supply_chain: buildSupplyChainFixture(),
     posture: buildPostureFixture(),
+    access_review: buildAccessReviewFixture(),
     deps_update: buildDepsUpdateFixture(),
   };
 }

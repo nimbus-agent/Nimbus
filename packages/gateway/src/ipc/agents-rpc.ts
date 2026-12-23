@@ -8,6 +8,7 @@ import {
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
 import type { AgentsRpcContext } from "./agents-rpc/_shared.ts";
+import { handleAccessReview } from "./agents-rpc/handlers-access-review.ts";
 import {
   handleDecisions,
   handleGlossary,
@@ -63,6 +64,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.excellence": handleExcellence,
   "agents.security": handleSecurity,
   "agents.supplyChain": handleSupplyChain,
+  "agents.accessReview": handleAccessReview,
   "agents.posture": handlePosture,
   "agents.depsUpdate": handleDepsUpdate,
   "agents.ghost": handleGhost,
@@ -171,6 +173,7 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.posture",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages. Local socket only.
   "agents.supplyChain",
+  "agents.accessReview",
   // Phase 12 slice 7: it makes live GitHub searches (I66) and maps which of the owner's files import a package;
   // a network caller must not be able to spend the owner's GitHub quota or read that map. Local socket only.
   "agents.depsUpdate",
@@ -224,6 +227,7 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // `fleet-digest-extractors/` and none is written; deferred until one is.
   "agents.security": "deferred",
   "agents.supplyChain": "deferred",
+  "agents.accessReview": "deferred",
   "agents.posture": "deferred",
   // Phase 12 slice 7: each run makes up to five live GitHub searches (I66, egress-ledgered) on the owner's token.
   // A nightly sweep would spend that quota unattended; the index-only watcher is slice 8's `deps-watch`.

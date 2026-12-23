@@ -4,6 +4,7 @@ export const COMMAND_NAMES = [
   "approvals",
   "approve",
   "ask",
+  "access",
   "audit",
   "bench",
   "captures",

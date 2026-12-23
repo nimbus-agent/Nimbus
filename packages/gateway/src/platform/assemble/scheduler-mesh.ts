@@ -433,7 +433,9 @@ export async function createSchedulerWithMesh(
     : undefined;
   const reviewed = { syncScheduler: policyFilteredRegistrar, db, paths, isConnectorAllowed };
   const supplyChain = syncEnabled ? registerSupplyChainSyncable(reviewed) : undefined;
-  const awsAccess = syncEnabled ? registerAccessSyncable(reviewed) : undefined;
+  const awsAccess = syncEnabled
+    ? registerAccessSyncable({ ...reviewed, notifications })
+    : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how
   // far `syncScheduler.start()` may sit from the guard that wraps it.
   const briefingSnapshotIntervalMinutes = (): number =>

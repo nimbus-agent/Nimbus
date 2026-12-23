@@ -3,7 +3,7 @@
 //       (`sts get-caller-identity` also in the cost reader), and that file runs the four and no other.
 //   `access-writer`: the seven tables are written in `access/store.ts` only.
 //   `access-erase`: both ways a connector's data goes away call the one erasure function.
-//   `access-rules-pure`: the modules that decide what is unused and read the rows reach no network and no connector.
+//   `access-rules-pure`: the modules that decide what is unused, read the rows, watch and build the brief reach no network and no connector.
 //   `access-pack`: a role pack cannot set `[access_review]`.
 // Stated bound: a text scan; a command word built at run time evades it. The I71 tests prove the behaviour.
 
@@ -14,7 +14,15 @@ const G = "packages/gateway/src/";
 const AWS = `${G}access/aws-iam.ts`;
 const COST = `${G}connectors/aws-cost-explorer.ts`;
 const STORE = `${G}access/store.ts`;
-const PURE = new Set([`${G}access/unused.ts`, `${G}access/read.ts`, `${G}access/types.ts`]);
+const PURE = new Set([
+  `${G}access/unused.ts`,
+  `${G}access/read.ts`,
+  `${G}access/types.ts`,
+  `${G}access/watch.ts`,
+]);
+/** The brief too: it is handed what `read.ts` read. */
+const BRIEF =
+  /^packages\/gateway\/src\/agents\/(?:access-review|_lib\/access-review-[\w-]+|_lib\/render\/access-review)\.ts$/;
 const ERASERS = [`${G}commands/data-delete.ts`, `${G}index/item-store.ts`];
 const PACK = `${G}config/pack-settable.ts`;
 
@@ -64,7 +72,7 @@ function inFile(file: FileEntry): Violation[] {
     if (path !== COST) out.push(...found("access-aws-command", IDENTITY));
   }
   if (path !== STORE) out.push(...found("access-writer", WRITE));
-  if (PURE.has(path)) out.push(...found("access-rules-pure", REACHES_OUT));
+  if (PURE.has(path) || BRIEF.test(path)) out.push(...found("access-rules-pure", REACHES_OUT));
   if (path === PACK) out.push(...found("access-pack", /access_review/g));
   return out;
 }

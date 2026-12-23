@@ -84,27 +84,28 @@ describe("agents.security with no per-client send", () => {
     db.close();
   });
 
-  test("agents.supplyChain is unicast too: with no per-client send its brief is dropped", async () => {
-    const configDir = mkdtempSync(join(tmpdir(), "nimbus-supply-"));
-    writeFileSync(join(configDir, "nimbus.toml"), '[supply_chain]\nrepos = ["acme/api"]\n');
-    const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
-    const broadcasts: string[] = [];
-    const ctx = ctxWithoutNotifyClient(db, broadcasts, configDir);
-    const out = (await tryDispatchAgentsRpc(
-      ctx,
-      "agents.supplyChain",
-      { target: "acme/api" },
-      "c1",
-    )) as {
-      sessionId: string;
-    };
-    expect(out.sessionId).toMatch(/^supply_/);
-    await ctx.sent;
-    expect(broadcasts).toEqual([]);
-    db.close();
-    rmSync(configDir, { recursive: true, force: true });
-  });
+  test.each([
+    ["supplyChain", '[supply_chain]\nrepos = ["acme/api"]\n', { target: "acme/api" }, /^supply_/],
+    ["accessReview", "[access_review]\naws = true\n", {}, /^access_/],
+  ])(
+    "agents.%s is unicast too: with no per-client send its brief is dropped",
+    async (name, toml, params, session) => {
+      const configDir = mkdtempSync(join(tmpdir(), "nimbus-unicast-"));
+      writeFileSync(join(configDir, "nimbus.toml"), toml);
+      const db = new Database(":memory:");
+      runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+      const broadcasts: string[] = [];
+      const ctx = ctxWithoutNotifyClient(db, broadcasts, configDir);
+      const out = (await tryDispatchAgentsRpc(ctx, `agents.${name}`, params, "c1")) as {
+        sessionId: string;
+      };
+      expect(out.sessionId).toMatch(session);
+      await ctx.sent;
+      expect(broadcasts).toEqual([]);
+      db.close();
+      rmSync(configDir, { recursive: true, force: true });
+    },
+  );
 
   test("another agent still broadcasts (the unicast set is the owner-only briefs)", async () => {
     const db = new Database(":memory:");
