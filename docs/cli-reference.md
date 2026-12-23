@@ -3293,6 +3293,33 @@ fresh report are not judged. This has not been run against a real AWS account ye
 `nimbus connector remove aws` stops a run and deletes everything it stored. `nimbus data delete --service
 aws_access` deletes the data alone; the 30 days then start again.
 
+### Okta and FireHydrant
+
+Two connectors for security incidents. Neither has a section in `nimbus.toml`; each starts when its keys are in the Vault.
+
+```bash
+nimbus vault set okta.org_url        # https://<your organization>.okta.com, or your custom domain
+nimbus vault set okta.token          # an API token
+nimbus vault set firehydrant.token   # a FireHydrant bot token
+```
+
+**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked. The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I72](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
+
+**FireHydrant.** Nimbus indexes your incidents (name, summary, description, severity, priority, milestones, services, environments, tags), 90 days back at first. No person's name or email address is kept.
+
+**The four writes.** One command, `nimbus security respond`:
+
+```bash
+nimbus security respond suspend 00u118oQYT4TBGuay0g4 --login dana@example.com
+nimbus security respond unsuspend 00u118oQYT4TBGuay0g4 --login dana@example.com
+nimbus security respond resolve <firehydrant incident id>
+nimbus security respond close <firehydrant incident id>
+```
+
+It needs a terminal, and takes no `--yes` and no scripted consent. Nimbus reads the account or the incident first and shows its state in the approval prompt; for Okta you approve by typing `okta/suspend <login>` (or `okta/unsuspend <login>`). `--login` must be the login of that user id, or Okta's connector refuses before the change. An account is suspended only from `ACTIVE`, and an incident that is already resolved or closed is refused. FireHydrant's email to subscribers is not sent. Exit code 0 means the change was sent and a read afterwards showed it. `Sent, but not confirmed` (exit code 1) means it was sent and not seen: check it in Okta or FireHydrant. `--json` prints the reply. No model, workflow step, standing rule or outside agent can make one of these changes (a runbook can, one approved step at a time, on an incident-engine record).
+
+**Stated bounds.** Neither was run against a real account. Okta documents that a suspension ends the account's Okta sessions; whether tokens and sessions already open in other apps end with it is not confirmed. An incident too busy to read in one-hour windows is marked as cut.
+
 ### GitHub watched repositories (`[github]`)
 
 The GitHub sync also looks for pull requests opened by Dependabot and Renovate on a set of watched

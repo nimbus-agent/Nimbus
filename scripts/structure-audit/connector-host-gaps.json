@@ -14,6 +14,12 @@
   },
   "literalGaps": [
     {
+      "connector": "okta",
+      "host": "example.okta.com",
+      "kind": "not called",
+      "reason": "The example in the message that refuses a malformed OKTA_ORG_URL; the host is the one the owner stores (org-url.ts)."
+    },
+    {
       "connector": "sonarqube",
       "host": "sonarqube.us",
       "kind": "not called",
@@ -550,6 +556,15 @@
       "decision": "addUrlAndSecretMcp adds the stored URL's host, labelled the owner's.",
       "covers": {
         "env": ["MLFLOW_HOST"],
+        "cli": [],
+        "dynamicUrls": []
+      }
+    },
+    "okta": {
+      "reaches": "OKTA_ORG_URL only.",
+      "decision": "The mesh adds the stored organization's host, labelled the owner's.",
+      "covers": {
+        "env": ["OKTA_ORG_URL"],
         "cli": [],
         "dynamicUrls": []
       }

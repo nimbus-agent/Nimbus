@@ -41,6 +41,8 @@ const DEMO_REFUSED_METHODS: ReadonlySet<string> = new Set([
   "items.fetch",
   // A security triage changes a real finding in a real scanner (Phase 12 slice 5); the executor is never bound here either.
   "security.triage",
+  // The same for a real account or incident.
+  "security.respond",
   // It writes a branch, a commit and a pull request to a real repository; the executors are never bound here.
   "access.draft",
   // A decoy is written into a real folder; the demo root holds nothing worth watching for.

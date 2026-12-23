@@ -69,6 +69,10 @@ beforeEach(async () => {
     ...buildSyncCapabilities({ vault, db, depth: "full" }, "firehydrant"),
     logger: pino({ level: "silent" }),
     rateLimiter: new NoWait(),
+    depth: "full",
+    sandboxCwd: "",
+    credentialFor: () => ({ credential: "personal" }),
+    runTeamList: async () => [],
   };
 });
 afterEach(() => {

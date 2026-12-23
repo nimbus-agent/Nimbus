@@ -9,10 +9,11 @@ import {
   runSecurityBrief,
   type SecurityBriefArgs,
 } from "./security-brief.ts";
+import { runSecurityRespondCommand } from "./security-respond.ts";
 import { runSecurityTriageCommand } from "./security-triage.ts";
 
 export interface SecurityArgs {
-  readonly subcommand: "scan" | "help" | "triage" | "brief";
+  readonly subcommand: "scan" | "help" | "triage" | "respond" | "brief";
   readonly json: boolean;
   readonly failOnFinding: boolean;
   readonly extended: boolean;
@@ -21,9 +22,11 @@ export interface SecurityArgs {
   readonly brief?: SecurityBriefArgs;
   /** The words after `triage`, parsed by `security-triage.ts`. */
   readonly triage?: readonly string[];
+  /** The words after `respond`, parsed by `security-respond.ts`. */
+  readonly respond?: readonly string[];
 }
 
-// `scan`, `help` and `triage` are reserved first words; a repository with one of those names is
+// `scan`, `help`, `triage` and `respond` are reserved first words; a repository with one of those names is
 // reached with `--repo`.
 
 export function parseSecurityArgs(args: string[]): SecurityArgs {
@@ -33,6 +36,7 @@ export function parseSecurityArgs(args: string[]): SecurityArgs {
     return { subcommand: "help", ...none };
   }
   if (sub === "triage") return { subcommand: "triage", ...none, triage: args.slice(1) };
+  if (sub === "respond") return { subcommand: "respond", ...none, respond: args.slice(1) };
   if (sub !== "scan") {
     const brief = parseSecurityBriefArgs(args);
     return { subcommand: "brief", json: brief.json, failOnFinding: false, extended: false, brief };
@@ -239,9 +243,11 @@ export function helpText(): string {
     "  nimbus security [<target>] [options]   Ranked open findings of a service, repo or team",
     "  nimbus security scan [options]         Scan already-indexed content for likely secrets",
     "  nimbus security triage <finding> <verb> Triage one finding in its scanner, after your approval",
+    "  nimbus security respond <change> <id>  Suspend an Okta account, or resolve or close a FireHydrant",
+    "                                         incident, after your approval",
     "",
     "<target> is a service id, else a repository (github:owner/name or owner/name).",
-    "A repository named scan, help or triage is reached with --repo.",
+    "A repository named scan, help, triage or respond is reached with --repo.",
     "",
     "Brief options (nimbus security [<target>]):",
     "  --service <id>        A declared service id (scan --service takes a connector id instead)",
@@ -385,6 +391,9 @@ export async function runSecurity(
   if (parsed.subcommand === "help") {
     process.stdout.write(`${helpText()}\n`);
     return;
+  }
+  if (parsed.subcommand === "respond") {
+    process.exit(await runSecurityRespondCommand(parsed.respond ?? []));
   }
   if (parsed.subcommand === "triage") {
     const code = await (deps.runTriage ?? runSecurityTriageCommand)(parsed.triage ?? []);

@@ -2013,3 +2013,29 @@ CREATE TABLE IF NOT EXISTS access_use (
   PRIMARY KEY (account, subject, service, action)
 );
 ```
+
+## V124 — identity events (Phase 12 Wave 3, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/identity-event-v124-sql.ts` (`simpleStep(123, 124, …)` in `index/migrations/steps-v114-plus.ts`). One row for each event the Okta sync keeps. Written and erased only by `identity-events/store.ts` (I72, D58); rows go 90 days after `published`. `target_ids` and `target_types` are JSON arrays of the same length, at most 20 long. A null `is_proxy` means Okta did not say.
+
+```sql
+CREATE TABLE IF NOT EXISTS identity_event (
+  uuid             TEXT PRIMARY KEY,
+  published        INTEGER NOT NULL,
+  event_type       TEXT NOT NULL,
+  result           TEXT,
+  reason           TEXT,
+  severity         TEXT,
+  actor_id         TEXT,
+  actor_type       TEXT,
+  actor_login      TEXT,
+  ip               TEXT,
+  country          TEXT,
+  as_org           TEXT,
+  is_proxy         INTEGER,
+  threat_suspected INTEGER NOT NULL DEFAULT 0,
+  target_ids       TEXT NOT NULL DEFAULT '[]',
+  target_types     TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS identity_event_published ON identity_event(published);
+```

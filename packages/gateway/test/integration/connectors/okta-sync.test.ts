@@ -63,6 +63,10 @@ beforeEach(async () => {
     ...buildSyncCapabilities({ vault, db, depth: "full" }, "okta"),
     logger: pino({ level: "trace" }, { write: (line: string) => (logged += line) }),
     rateLimiter: new NoWait(),
+    depth: "full",
+    sandboxCwd: "",
+    credentialFor: () => ({ credential: "personal" }),
+    runTeamList: async () => [],
   };
 });
 afterEach(() => {

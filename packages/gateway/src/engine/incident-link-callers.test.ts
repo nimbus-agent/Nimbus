@@ -70,8 +70,10 @@ describe("4.1 census: only eight files touch an action's incident link", () => {
     const hits = walk(SRC)
       .filter((f) => {
         const s = strip(readFileSync(f, "utf8"));
+        // Not a link: FireHydrant's action types, `firehydrant.incident.close`.
         return (
-          /\bPlannedAction\b/.test(s) && /\bIncidentLink\b|\bincident\s*:|\.incident\b/.test(s)
+          /\bPlannedAction\b/.test(s) &&
+          /\bIncidentLink\b|\bincident\s*:|(?<!"firehydrant)\.incident\b/.test(s)
         );
       })
       .map((f) => relative(SRC, f).split("\\").join("/"))
