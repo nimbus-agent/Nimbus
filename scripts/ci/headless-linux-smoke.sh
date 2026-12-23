@@ -15,7 +15,7 @@ APP=/opt/nimbus
 fail() {
   echo "::error::headless Linux: $1"
   [ -f "$OUT/last" ] && cat "$OUT/last"
-  for f in /home/dev/.local/share/nimbus/logs/gateway-*.log; do
+  for f in /home/*/.local/share/nimbus/logs/gateway-*.log; do
     if [ -f "$f" ]; then
       echo "== $f =="
       tail -60 "$f"
@@ -24,10 +24,11 @@ fail() {
   exit 1
 }
 
-# Runs a script as the user, in a login-less shell with nothing inherited. Output goes to $OUT/last.
+WHO=dev
+# Runs a script as $WHO, in a login-less shell with nothing inherited. Output goes to $OUT/last.
 as_dev() {
   local code=0
-  runuser -u dev -- env -i HOME=/home/dev "PATH=$APP:/usr/local/bin:/usr/bin:/bin" \
+  runuser -u "$WHO" -- env -i "HOME=/home/$WHO" "PATH=$APP:/usr/local/bin:/usr/bin:/bin" \
     bash -c "cd ~/repo && $1" > "$OUT/last" 2>&1 < /dev/null || code=$?
   return "$code"
 }
@@ -43,18 +44,21 @@ hides() { if grep -qE -- "$1" "$OUT/last"; then fail "the output shows: $1"; fi;
 
 apt-get update -qq
 apt-get install -y -qq git ca-certificates bubblewrap > /dev/null
-useradd --create-home dev
 mkdir -p "$OUT" "$APP"
 cp "$STAGE"/nimbus* "$STAGE"/vec0.so "$APP/"
 chmod -R a+rX "$APP"
-runuser -u dev -- bash -c '
-  mkdir ~/repo && cd ~/repo && git init -q
-  echo "export function hello(): string { return \"hi\"; }" > hello.ts
-  git add . && git -c user.name=dev -c user.email=dev@example.invalid commit -qm init'
+for u in dev sealed; do
+  useradd --create-home "$u"
+  runuser -u "$u" -- bash -c '
+    mkdir ~/repo && cd ~/repo && git init -q
+    echo "export function hello(): string { return \"hi\"; }" > hello.ts
+    git add . && git -c user.name=dev -c user.email=dev@example.invalid commit -qm init'
+done
 
 echo "1. No secret-tool: init names the package and offers the demo."
 expect_code 2 "nimbus init"
 shows "Install libsecret-tools"
+shows "nimbus vault use sealed-file"
 shows "nimbus demo"
 hides '^[[:space:]|]*at .*nimbus-gateway'
 
@@ -62,7 +66,29 @@ echo "2. The demo it offers works on this machine."
 expect_code 0 "nimbus demo"
 as_dev "nimbus demo reset" || fail "nimbus demo reset failed"
 
-echo "3. secret-tool but no session bus: init and start both show the whole fix."
+echo "3. Still no keyring at all: a sealed vault is enough, and it is the same one after a restart."
+WHO=sealed
+# shellcheck disable=SC2016
+expect_code 0 '(umask 077; head -c 32 /dev/urandom | base64 > ~/nimbus.key)
+  nimbus vault use sealed-file --key-file ~/nimbus.key'
+shows "It starts empty"
+expect_code 0 "nimbus init"
+shows "Try it:"
+hides "indexing did not complete"
+as_dev "nimbus doctor" || true
+shows "[ok] Vault: sealed file"
+expect_code 0 'nimbus vault list | sort > ~/before && test -s ~/before && nimbus stop'
+expect_code 0 'cp ~/nimbus.key ~/right.key && head -c 32 /dev/urandom | base64 > ~/nimbus.key'
+expect_code 1 "nimbus start --no-wizard"
+shows "The sealed vault did not open"
+expect_code 0 "rm ~/nimbus.key"
+expect_code 1 "nimbus start --no-wizard"
+shows "the file does not exist"
+expect_code 0 'mv ~/right.key ~/nimbus.key && nimbus start --no-wizard && nimbus vault list | sort > ~/after
+  cmp ~/before ~/after && nimbus stop'
+WHO=dev
+
+echo "4. secret-tool but no session bus: init and start both show the whole fix."
 apt-get install -y -qq libsecret-tools gnome-keyring dbus-daemon dbus-bin > /dev/null
 for cmd in "nimbus start" "nimbus init"; do
   code=0
@@ -77,13 +103,13 @@ FIX="$(grep -m1 -E '^[[:space:]]*DBUS_SESSION_BUS_ADDRESS=' "$OUT/last" | sed 's
 printf '%s\n' "$FIX" > "$OUT/fix.sh"
 chmod a+rx "$OUT" "$OUT/fix.sh"
 
-echo "4. The printed command, run as printed, makes init index the repository."
+echo "5. The printed command, run as printed, makes init index the repository."
 # shellcheck disable=SC2016 # expanded by the user's shell, not here
 expect_code 0 '. /tmp/headless-smoke/fix.sh && echo "$DBUS_SESSION_BUS_ADDRESS" > ~/bus && nimbus init'
 shows "Try it:"
 hides "indexing did not complete"
 
-echo "5. That shell is gone; the gateway it left behind can still reach the keyring."
+echo "6. That shell is gone; the gateway it left behind can still reach the keyring."
 # The bus address the GATEWAY holds, not one this script remembers: a dead bus there is the bug.
 # shellcheck disable=SC2016
 expect_code 0 'pid="$(grep -o "\"pid\": *[0-9]*" ~/.local/share/nimbus/gateway.json | grep -o "[0-9]*$")"

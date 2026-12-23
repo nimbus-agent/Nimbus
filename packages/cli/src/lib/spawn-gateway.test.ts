@@ -86,15 +86,19 @@ function restoreExecutableEnv(prev: string | undefined): void {
 describe("spawnGateway — launch failure", () => {
   let dir: string;
   let prevEnv: string | undefined;
+  let prevCredentials: string | undefined;
 
   beforeEach(() => {
     prevEnv = previousExecutableEnv();
+    prevCredentials = process.env["CREDENTIALS_DIRECTORY"];
+    delete process.env["CREDENTIALS_DIRECTORY"];
     dir = mkdtempSync(join(tmpdir(), "nimbus-spawn-fail-"));
     process.env["NIMBUS_GATEWAY_EXECUTABLE"] = join(dir, "no-such-binary");
   });
 
   afterEach(() => {
     restoreExecutableEnv(prevEnv);
+    if (prevCredentials !== undefined) process.env["CREDENTIALS_DIRECTORY"] = prevCredentials;
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -102,6 +106,28 @@ describe("spawnGateway — launch failure", () => {
     const paths = makePaths(dir);
     mkdirSync(paths.logDir, { recursive: true });
     await expect(spawnGateway(paths)).rejects.toThrow(/NIMBUS_GATEWAY_EXECUTABLE/);
+  });
+
+  it("a vault key that only systemd hands out refuses before anything is spawned", async () => {
+    const paths = makePaths(dir);
+    mkdirSync(paths.configDir, { recursive: true });
+    writeFileSync(
+      join(paths.configDir, "nimbus.toml"),
+      '[vault]\nbackend = "sealed-file"\nkey_source = "systemd-credential"\n',
+    );
+    let spawned = 0;
+    const deps: SpawnGatewayDeps = {
+      resolveLaunch: () => ({ ok: true, cmd: ["gw"], cwd: dir }),
+      spawn: () => {
+        spawned += 1;
+        throw new Error("spawned");
+      },
+      platform: process.platform,
+    };
+    await expect(spawnGateway(paths, {}, deps)).rejects.toThrow(/only systemd can start/);
+    expect(spawned).toBe(0);
+    mkdirSync(paths.logDir, { recursive: true });
+    await expect(spawnGateway({ ...paths, demo: true }, {}, deps)).rejects.toThrow("spawned");
   });
 });
 

@@ -30,6 +30,8 @@ export interface GatewayControl {
   runningPid(): Promise<number | undefined>;
   stop(): Promise<void>;
   isAlive(pid: number): boolean;
+  /** Why this process could not start the gateway again after stopping it, or null. */
+  restartRefusal?(): string | null;
 }
 
 /** Runs a program with inherited stdio and resolves with its exit code. */
@@ -169,6 +171,12 @@ async function stopGatewayForUpdate(
 ): Promise<{ readonly stopped: boolean; readonly pid: number | undefined }> {
   const pid = await deps.gateway.runningPid();
   if (pid === undefined) return { stopped: true, pid: undefined };
+  const refusal = deps.gateway.restartRefusal?.() ?? null;
+  if (refusal !== null) {
+    // Said before the stop: an update that could not start the gateway again would leave it down.
+    deps.log(`${refusal} Nothing was installed.`);
+    return { stopped: false, pid };
+  }
   deps.log("Stopping the gateway…");
   await deps.gateway.stop();
   const sleep = deps.sleep ?? sleepMs;

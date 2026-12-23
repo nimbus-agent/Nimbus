@@ -39,7 +39,12 @@ export class NativeTtsProvider implements TtsProvider {
 
   async speak(text: string): Promise<void> {
     const cmd = buildTtsCommand(this.platform, text);
-    const proc = Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore", windowsHide: true });
+    const proc = Bun.spawn(cmd, {
+      stdout: "ignore",
+      stderr: "ignore",
+      windowsHide: true,
+      env: process.env,
+    });
     const exitCode = await proc.exited;
     if (exitCode !== 0) {
       throw new Error(`TTS exited with code ${exitCode}`);
@@ -87,6 +92,7 @@ export class PiperTtsProvider implements TtsProvider {
       stdout: "pipe",
       stderr: "ignore",
       windowsHide: true,
+      env: process.env,
     });
 
     const player = Bun.spawn(playerCmd, {
@@ -94,6 +100,7 @@ export class PiperTtsProvider implements TtsProvider {
       stdout: "ignore",
       stderr: "ignore",
       windowsHide: true,
+      env: process.env,
     });
 
     const [piperCode, playerCode] = await Promise.all([proc.exited, player.exited]);

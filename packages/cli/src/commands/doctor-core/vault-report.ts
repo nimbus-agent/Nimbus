@@ -13,7 +13,9 @@ export type DoctorVaultState =
   | "no-secret-service"
   | "no-collection"
   | "locked"
-  | "unverified";
+  | "unverified"
+  | "sealed-file"
+  | "sealed-file-problem";
 
 export interface DoctorVaultStatus {
   readonly state: DoctorVaultState;
@@ -96,6 +98,11 @@ export const VAULT_REPORT: Readonly<Record<DoctorVaultState, { mark: string; tex
   unverified: {
     mark: "[warn]",
     text: `a Secret Service provider answered but its keyring state could not be verified — install busctl (systemd) or dbus-send (dbus) for a complete check.`,
+  },
+  "sealed-file": { mark: "[ok]", text: "sealed file; the system keyring is not used." },
+  "sealed-file-problem": {
+    mark: "[fail]",
+    text: "nimbus.toml names a sealed vault that cannot be opened, so the Gateway will not start.",
   },
 };
 

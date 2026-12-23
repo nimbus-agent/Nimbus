@@ -174,6 +174,15 @@ describe("runScriptUpdate", () => {
     expect(h.events).toEqual(["stop"]);
   });
 
+  test("a gateway this process could not start again is left running, and nothing is installed", async () => {
+    const h = harness({ pid: 7 });
+    h.deps.gateway.restartRefusal = () => "Only systemd can start it.";
+    expect(await runScriptUpdate(h.deps)).toBe(1);
+    expect(h.events).toEqual([]);
+    expect(h.lines.join("\n")).toContain("Only systemd can start it.");
+    expect(h.lines.join("\n")).toContain("Nothing was installed");
+  });
+
   test("a failed script is reported with its exit code and nothing is restarted", async () => {
     const h = harness({ pid: 7 }, [3]);
     expect(await runScriptUpdate(h.deps)).toBe(3);

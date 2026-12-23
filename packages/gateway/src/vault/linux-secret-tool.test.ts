@@ -186,8 +186,12 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     expect(await vault.holdsNothing("jira.token")).toBe(false);
     const failing = new LinuxSecretToolVault(fakeSecretTool("fail").command);
     expect(await failing.holdsNothing("github.api_base")).toBe(false);
+    expect(await failing.listKeysOrNull()).toBeNull();
     const absentTool = new LinuxSecretToolVault(() => [join(tmpdir(), "no-such-secret-tool")]);
     expect(await absentTool.holdsNothing("github.api_base")).toBe(false);
+    expect(await absentTool.listKeysOrNull()).toBeNull();
+    expect(await vault.listKeysOrNull()).toEqual(await vault.listKeys());
+    expect(await vault.listKeysOrNull()).toContain("github.pat");
   });
 
   test("a failing secret-tool: set rejects without echoing the secret; reads degrade", async () => {

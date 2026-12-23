@@ -1,3 +1,4 @@
+import { readVaultBackend } from "../config/vault-backend.ts";
 import { resolveSecretToolExecutable } from "../vault/linux.ts";
 import { assemblePlatformServices } from "./assemble.ts";
 import { PlatformInitError } from "./errors.ts";
@@ -275,6 +276,9 @@ const LOCKED_NOTE =
 /** `nimbus demo` runs on an in-memory vault (I41), so it is the way in when the keyring is not. */
 const DEMO_HINT = "To try Nimbus on sample data first, with no keyring at all, run: nimbus demo";
 
+const SEALED_HINT =
+  "To do without a keyring, keep credentials in one encrypted file: nimbus vault use sealed-file --key-file <path>";
+
 /** Neither needs a keyring session: one lacks the tool, the other only lacks a way to check. */
 const STATES_WITHOUT_REMEDY: ReadonlySet<LinuxVaultState> = new Set<LinuxVaultState>([
   "ok",
@@ -326,6 +330,7 @@ function createDefaultProbeExec(): LinuxVaultProbeExec {
           stdout: "ignore",
           stderr: "pipe",
           timeout: PROBE_TIMEOUT_MS,
+          env: process.env,
         });
         return { code: p.exitCode, stderr: p.stderr.toString() };
       } catch (err) {
@@ -341,6 +346,7 @@ function createDefaultProbeExec(): LinuxVaultProbeExec {
           stdout: "pipe",
           stderr: "pipe",
           timeout: PROBE_TIMEOUT_MS,
+          env: process.env,
         });
         return { code: p.exitCode, stdout: p.stdout.toString(), stderr: p.stderr.toString() };
       } catch (err) {
@@ -358,7 +364,7 @@ export function assertLinuxSecretToolAvailable(
   const probe = probeLinuxVault(exec);
   if (isFatalLinuxVaultState(probe.state, exec.hasInteractiveDisplay())) {
     throw new PlatformInitError(
-      `${describeLinuxVaultState(probe.state, probe.detail)}\n${DEMO_HINT}`,
+      `${describeLinuxVaultState(probe.state, probe.detail)}\n${SEALED_HINT}\n${DEMO_HINT}`,
     );
   }
   if (probe.state !== "ok") {
@@ -369,8 +375,10 @@ export function assertLinuxSecretToolAvailable(
 }
 
 export async function create(): Promise<PlatformServices> {
+  // The demo is decided first (I41). A sealed vault needs no keyring, and a `[vault]` table that
+  // cannot be read stops the start here (I71).
   const paths = createLinuxPaths();
-  if (paths.demo !== true) {
+  if (paths.demo !== true && readVaultBackend(paths.configDir).kind === "system") {
     assertLinuxSecretToolAvailable();
   }
   return assemblePlatformServices(paths);

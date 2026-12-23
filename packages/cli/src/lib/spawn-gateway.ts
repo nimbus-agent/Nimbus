@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { CliPlatformPaths } from "../paths.ts";
 import { resolveCliActiveProfileWithSource } from "./active-profile.ts";
 import { type GatewayLaunchPlan, resolveGatewayLaunch } from "./resolve-gateway-launch.ts";
+import { systemdStartRefusal } from "./sealed-vault.ts";
 
 function gatewayLogBasename(): string {
   const d = new Date();
@@ -82,6 +83,12 @@ function launchGateway(
   const launch = deps.resolveLaunch();
   if (!launch.ok) {
     throw new Error(launch.message);
+  }
+
+  // A demo gateway keeps its credentials in memory, whatever `[vault]` says (I41).
+  const refusal = paths.demo === true ? null : systemdStartRefusal(paths.configDir);
+  if (refusal !== null) {
+    throw new Error(refusal);
   }
 
   // The gateway's own order (NIMBUS_PROFILE, then the marker), validated here so a bad name is
