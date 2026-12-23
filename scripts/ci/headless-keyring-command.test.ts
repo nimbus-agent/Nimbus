@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HEADLESS_KEYRING_COMMAND as cliCommand } from "../../packages/cli/src/lib/headless-keyring.ts";
-import { HEADLESS_KEYRING_COMMAND as gatewayCommand } from "../../packages/gateway/src/platform/linux.ts";
 
 const root = join(import.meta.dir, "..", "..");
 const read = (p: string): string => readFileSync(join(root, p), "utf8");
+
+/** Read as text: importing the gateway module would pull the whole gateway into the scripts type check. */
+function commandIn(p: string): string {
+  const command = /HEADLESS_KEYRING_COMMAND = String\.raw`([^`]+)`/.exec(read(p))?.[1];
+  if (command === undefined) throw new Error(`no HEADLESS_KEYRING_COMMAND in ${p}`);
+  return command;
+}
+const cliCommand = commandIn("packages/cli/src/lib/headless-keyring.ts");
+const gatewayCommand = commandIn("packages/gateway/src/platform/linux.ts");
 
 describe("the headless keyring command", () => {
   test("is the same in the gateway and the CLI", () => {
