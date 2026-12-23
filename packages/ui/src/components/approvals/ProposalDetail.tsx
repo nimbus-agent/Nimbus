@@ -116,11 +116,7 @@ function Actions(props: { readonly p: Detail; readonly onSettled: () => void }):
       {waiting && p.typedConfirm && (
         <p className="text-xs">High-risk action: you will be asked to type a confirmation.</p>
       )}
-      {message !== null && (
-        <p role="status" className="text-xs">
-          {showInvisible(message)}
-        </p>
-      )}
+      {message !== null && <output className="block text-xs">{showInvisible(message)}</output>}
     </section>
   );
 }
