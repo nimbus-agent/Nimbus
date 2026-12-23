@@ -9,6 +9,8 @@ import type { PackageEvidence } from "../../supplychain/types.ts";
 export interface SupplyChainScope {
   readonly repos: readonly string[];
   readonly file: string | null;
+  /** Listed repositories of the service that are over the limit: the brief says nothing of them. */
+  readonly leftOut: readonly string[];
 }
 
 /** Why the sync itself is not running, in words, or null. */
@@ -51,6 +53,7 @@ export type ProvenanceState = PackageEvidence["state"] | "withheld" | "not_asked
 
 /** An upgrade that looks like a package changing hands. */
 export interface SuspectUpgrade {
+  readonly ecosystem: string;
   readonly name: string;
   readonly from: string;
   readonly to: string;
@@ -77,7 +80,7 @@ export interface SupplyChainPart {
   readonly release: string | null;
   /** False: GitHub never said which release is the latest, so a null `release` means nothing. */
   readonly releaseKnown: boolean;
-  /** Null: this repository was never read. */
+  /** The last time GitHub answered one of its questions. Null: this repository was never read. */
   readonly readAt: number | null;
   /** Null: not known for this release. */
   readonly changes: (Cut<ChangeRow> & Readonly<Record<ChangeKind, number>>) | null;
@@ -109,7 +112,7 @@ export interface SupplyChainBrief {
   generatedAt: number;
   latencyMs: number;
   gaps: GapNote[];
-  query: { repos: readonly string[]; file: string | null };
+  query: SupplyChainScope;
   syncProblem: SupplyChainSyncProblem;
   /** Whether npm and PyPI are asked about dependencies. */
   registries: boolean;

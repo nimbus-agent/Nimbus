@@ -2902,7 +2902,7 @@ The twenty-second built-in agent: **what changed since a repository's last relea
 
 ```bash
 nimbus supply-chain acme/api              # a listed repository
-nimbus supply-chain checkout              # a service, for its listed repositories (at most 5)
+nimbus supply-chain checkout              # a service, for its listed repositories (at most 5; the rest are named)
 nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or sha256:<digest>
 ```
 
@@ -2916,9 +2916,9 @@ nimbus supply-chain api-linux-x64.tar.gz  # one file of the latest release, or s
 | Licenses | Packages against your `license_deny` or `license_allow`, and those that cannot be judged. Without a rule, only the most common ones. |
 | Gaps | What could not be read and when it last was. |
 
-**The license rule.** `MIT OR GPL-3.0` passes when either side does, `MIT AND GPL-3.0` only when both do. `GPL-2.0+` and `GPL-2.0-or-later` are the same, and a rule for `GPL-2.0` names both. An exception (`WITH`) counts for `license_allow` only when you list it. A license that is not stated, or is a custom one you do not list, cannot be judged; it never passes silently. When the two license fields of a package differ, the worse result counts and both are shown.
+**The license rule.** `MIT OR GPL-3.0` passes when either side does, `MIT AND GPL-3.0` only when both do. `GPL-2.0+` and `GPL-2.0-or-later` are the same, and a rule for `GPL-2.0` names both. An exception (`WITH`) counts for `license_allow` only when you list it. A license that is not stated, or is neither on the SPDX list nor in your rule, cannot be judged; it never passes silently. When the two license fields of a package differ, the worse result counts and both are shown.
 
-**What is old is not shown as new.** After a new release, its files and changes read "not checked yet" until the next run. A repository not read for 48 hours is named above the summary, as is a sync that is paused, refused or has not started.
+**What is old is not shown as new.** After a new release, its files and changes read "not checked yet" until the next run. A repository GitHub gave no answer about for 48 hours is named above the summary, as is a sync that is paused, refused or has not started.
 
 **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection. No model, local or remote, ever sees it. Stated bounds: those of [the sync](#supply-chain-supply_chain), and "attested" says where a package was built, not that it is safe.
 
