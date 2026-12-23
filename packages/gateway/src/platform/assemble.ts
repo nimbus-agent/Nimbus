@@ -1397,7 +1397,7 @@ export async function assemblePlatformServices(
   ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
   const depsRead = createDepsReadExecutorSlot(); // I66: the deps-update upstream read, bound the same way
   ipcOpts.depsRead = depsRead;
-  const accessDraft = createAccessDraftSlot(); // I71 (f): `access.draft`, bound the same way
+  const accessDraft = createAccessDraftSlot(); // I72 (f): `access.draft`, bound the same way
   ipcOpts.accessDraft = accessDraft;
   const remediation = createRemediation({
     db,

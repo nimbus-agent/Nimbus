@@ -1,5 +1,5 @@
 /**
- * `[access_review]` (Phase 12 Wave 4, invariant I71):
+ * `[access_review]` (Phase 12 Wave 4, invariant I72):
  *
  * ```toml
  * [access_review]

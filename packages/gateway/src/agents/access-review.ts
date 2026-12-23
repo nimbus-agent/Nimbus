@@ -1,4 +1,4 @@
-// `nimbus access unused` (Phase 12 Wave 4, I71): which AWS permissions nobody used. Read-only and from the index
+// `nimbus access unused` (Phase 12 Wave 4, I72): which AWS permissions nobody used. Read-only and from the index
 // alone; no model ever sees it, so there is no synthesis runner to pass.
 
 import { buildAccessReviewBrief } from "./_lib/access-review-queries.ts";

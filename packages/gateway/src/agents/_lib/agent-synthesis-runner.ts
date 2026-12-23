@@ -38,7 +38,7 @@ export function briefKindForMethod(method: string): string {
 export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
   // The handlers of these two pass no runner at all; they are here so that one added by mistake could not be a remote
-  // one (I70, I71).
+  // one (I70, I72).
   "agents.supplyChain",
   "agents.accessReview",
   "agents.posture",
