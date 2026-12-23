@@ -2690,7 +2690,7 @@ In detail:
 - **Only what passes through Nimbus.** Other programs' traffic, files and environment are not watched. A decoy used elsewhere is seen only if it later shows up in something Nimbus indexes.
 - **Only readable forms.** Plain, percent-encoded or JSON-escaped. A value that is split, encoded another way or encrypted is not found, nor is an AWS secret with other letters or digits joined to it; a value streamed in pieces to an unproven `cli`, `ui` or `editor` connection is not put together first.
 - **Not every text.** A child's arguments and input are checked only through the sites above; text that a connector's depth setting leaves out, and items written outside `upsertIndexedItem`, are not.
-- **Detection can be off.** If the Vault no longer holds the salt, nothing is matched; `nimbus status` and `nimbus doctor` say so, and `nimbus honeytoken remove` asks the owner to delete the lines by hand, since a decoy can no longer be told from their own value.
+- **Detection can be off.** If the Vault no longer holds the salt, nothing is matched; `nimbus status` and `nimbus doctor` say so, and `nimbus honeytoken remove` asks the owner to delete the lines by hand, since a decoy can no longer be told from their own value. A Vault that cannot be read when the gateway starts is read again every minute; until it answers, a planted value is not looked for.
 - **An encrypted data export** the owner makes is not searched.
 - **A program that can read the owner's key file is the owner** (I62's own bound).
 

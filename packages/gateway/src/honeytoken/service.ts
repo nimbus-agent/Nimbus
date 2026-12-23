@@ -34,6 +34,9 @@ import {
 /** One OS notification per decoy in this long, however often it is seen. */
 export const HONEYTOKEN_NOTIFY_EVERY_MS = 10 * 60 * 1000;
 
+/** While the Vault cannot be read, it is tried again this often. */
+export const HONEYTOKEN_RETRY_MS = 60 * 1000;
+
 /** `off`: decoys are registered but cannot be looked for, and the status says so. */
 export type HoneytokenDetection = "none_planted" | "on" | "off";
 
@@ -65,6 +68,7 @@ export interface HoneytokenServiceDeps {
   readonly dataDir: string;
   readonly git?: GitExitCode;
   readonly now?: () => number;
+  readonly retryMs?: number;
 }
 
 /** Plants, forgets and looks for decoys. One per gateway, started before anything listens or syncs. */
@@ -72,8 +76,10 @@ export class HoneytokenService {
   private salt: Uint8Array | undefined;
   private saltReady: Promise<Uint8Array> | undefined;
   private state: HoneytokenDetection = "none_planted";
-  /** The Vault could not be read, which says nothing about the key: it is read again on the next request. */
+  /** The Vault could not be read, which says nothing about the key: it is read again on the next request and by a timer. */
   private vaultUnread = false;
+  private loading: Promise<unknown> | undefined;
+  private retry: ReturnType<typeof setTimeout> | undefined;
   private readonly notifiedAt = new Map<string, number>();
   private readonly now: () => number;
   private notifications: NotificationService | undefined;
@@ -90,7 +96,22 @@ export class HoneytokenService {
 
   /** Reads the Vault again when the last read failed. What was reported since the start stays queued. */
   async recover(): Promise<void> {
-    if (this.vaultUnread) await this.load();
+    if (!this.vaultUnread) return;
+    // One read for all who wait: a second caller must not go on before the answer is known.
+    this.loading ??= this.load().finally(() => {
+      this.loading = undefined;
+    });
+    await this.loading;
+  }
+
+  /** Nothing tells the gateway that a locked Vault was opened, and a decoy may be used before anyone asks. */
+  private retryLater(): void {
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => {
+      // The index is closed when the gateway is stopping; then there is nothing left to look for.
+      void this.recover().catch(() => undefined);
+    }, this.deps.retryMs ?? HONEYTOKEN_RETRY_MS);
+    this.retry.unref();
   }
 
   private async load(): Promise<HoneytokenDetection> {
@@ -99,11 +120,13 @@ export class HoneytokenService {
       this.refresh();
       return this.state;
     }
-    this.vaultUnread = false;
+    let unread = false;
     const salt = await readHoneytokenSalt(this.deps.vault).catch(() => {
-      this.vaultUnread = true;
+      unread = true;
       return undefined;
     });
+    this.vaultUnread = unread;
+    if (unread) this.retryLater();
     if (salt === undefined || !saltMatches(salt, checks)) {
       this.state = "off";
       setActiveHoneytokens(undefined);
@@ -121,6 +144,7 @@ export class HoneytokenService {
 
   /** For tests. At shutdown the gateway only flushes: a sync that is still running must stay checked. */
   stop(): void {
+    clearTimeout(this.retry);
     flushHoneytokenSightings();
     bindHoneytokenSink(undefined);
     setActiveHoneytokens(undefined);
