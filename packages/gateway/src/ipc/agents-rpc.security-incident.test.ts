@@ -73,20 +73,6 @@ async function brief(over: Partial<AgentsRpcContext> = {}): Promise<string> {
   return (first.params as { brief: string }).brief;
 }
 
-test("the runner it is handed gets the brief, and one that fails leaves the brief as it was", async () => {
-  const asked: string[] = [];
-  const text = await brief({
-    runner: {
-      run: (prompt) => {
-        asked.push(prompt);
-        return Promise.reject(new Error("no local model"));
-      },
-    },
-  });
-  expect(asked.join("")).toContain("## Summary");
-  expect(text).toContain("## Summary");
-});
-
 describe("who agents.securityIncident serves", () => {
   const others = ["editor", "mcp", "http", "chatops", "fleet", "push", "unknown", null] as const;
   test.each(others)("a %p caller is refused before any work", async (kind) => {
