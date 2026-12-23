@@ -4929,17 +4929,17 @@ user_mcp_model_access = false
 
 Only `false` carries meaning, matching `nimbus exec`'s lockoff. It is enforced where the model's tool list is built: no `--model` server is listed, so nothing is offered on any path, and a gateway that cannot read the resolved policy treats model access as locked off. It is read per turn: a turn already in flight keeps the tool list it built, and the lock-off takes effect from the next turn. The registration and the `model_access` flag are left as they are. `nimbus connector tools` and `nimbus connector call` are owner-initiated, not model access, and keep working.
 
----
-
 **Pinned tool definitions (since 2026-12-23).** The first time your model uses a `--model` server, Nimbus records the description and input schema of each tool it lists. After that, a tool whose definition changed, or that is new, is withheld from the model until you approve it by name:
 
 ```bash
 nimbus connector tools mcp_notes                                     # marks what is withheld
 nimbus connector writes enable mcp_notes --door model                # lists each tool and its state, asks nothing
-nimbus connector writes enable mcp_notes --door model --approve add  # a person must answer
+nimbus connector writes enable mcp_notes --door model --approve add  # shows the text and input schema; a person must answer
 ```
 
 A tool that changed stays withheld even if it changes back. The gateway log names each withheld tool once. A server whose descriptions differ at every start (a date, a list of projects) is withheld at every change; there is no opt-out. The first use is trusted as it is, and the check covers what the server lists, not what its code does. Extensions (`ext_*`) are not covered: their code is pinned by its digest instead. Removing the server removes the record.
+
+---
 
 ### `nimbus connector tools <mcp_id> [--json]`
 

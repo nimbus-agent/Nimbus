@@ -47,6 +47,10 @@ import {
   USER_MCP_SERVICE_ID_PATTERN,
   userMcpToolSegmentOk,
 } from "../../connectors/user-mcp-store.ts";
+import {
+  offeredInputJsonSchema,
+  USER_MCP_DESCRIPTION_MAX,
+} from "../../engine/user-mcp-agent-tools.ts";
 import { MCP_ACTION_CAPABILITY } from "../../mcp-sink/capture-capability.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
@@ -87,6 +91,10 @@ export const USER_MCP_LIST_TOOLS_MAX = 200;
 /** The first characters of the server's description the prompt shows per tool. */
 const PROMPT_DESCRIPTION_MAX = 200;
 
+/** The same for the model door, whose prompt is what shows the owner a changed text: all the model may read. */
+const MODEL_PROMPT_DESCRIPTION_MAX = USER_MCP_DESCRIPTION_MAX;
+const MODEL_PROMPT_SCHEMA_MAX = 4000;
+
 /** How one tool stands against the owner's current approval of it. */
 export type UserMcpToolState = "will_be_approved" | "already_approved" | "reapproved_changed";
 
@@ -96,6 +104,8 @@ export interface UserMcpToolLine {
   sha12: string;
   /** The server's own description, cut to {@link PROMPT_DESCRIPTION_MAX} characters. */
   description: string;
+  /** Model door only: the input schema the model is offered, as JSON. */
+  inputSchema?: string;
 }
 
 export interface UserMcpAgentEnableReply {
@@ -192,6 +202,27 @@ function cutDescription(s: string, max: number): string {
   return s.length <= max ? s : Array.from(s).slice(0, max).join("");
 }
 
+/** {@link cutDescription} for text whose cut the owner must know about. */
+function cutAndSay(s: string, max: number): string {
+  const cut = cutDescription(s, max);
+  const more = s.length - cut.length;
+  return more === 0 ? s : `${cut} [cut here; ${String(more)} more characters]`;
+}
+
+/** What the prompt shows of a tool's own text. */
+function shownText(
+  door: WriteDoor,
+  entry: unknown,
+): Pick<UserMcpToolLine, "description" | "inputSchema"> {
+  const text = listedDescription(entry);
+  if (door === "agent") return { description: cutDescription(text, PROMPT_DESCRIPTION_MAX) };
+  const schema = offeredInputJsonSchema((entry as { inputSchema?: unknown }).inputSchema);
+  return {
+    description: cutAndSay(text, MODEL_PROMPT_DESCRIPTION_MAX),
+    inputSchema: cutAndSay(JSON.stringify(schema), MODEL_PROMPT_SCHEMA_MAX),
+  };
+}
+
 /** Every tool the listing holds, by bare name (the server's own prefix removed), sorted. */
 function listedToolNames(serviceId: string, listed: Readonly<Record<string, unknown>>): string[] {
   const prefix = `${serviceId}_`;
@@ -207,7 +238,7 @@ export async function handleUserMcpAgentWritesEnable(
   door: WriteDoor,
 ): Promise<UserMcpAgentEnableReply> {
   // 1. The caller: a connection that declared `cli` or `ui`, and a gate to ask.
-  const executor = requireAgentEnableCaller(deps);
+  const executor = requireAgentEnableCaller(deps, door);
   // 2. The arguments.
   const service = requireUserMcpServiceParam(rec);
   refuseWaveParam(rec);
@@ -248,14 +279,14 @@ export async function handleUserMcpAgentWritesEnable(
     toolId: l.toolId,
     definitionSha256: fullHash(door, listed, service, l.toolId),
   }));
-  commitApprovals(deps, door, service, registration.created_at, entries, others);
+  const alsoPinned = commitApprovals(deps, door, service, registration.created_at, entries, others);
   return {
     service,
     door,
     listOnly: false,
     approved: entries.length,
     writes: lines.map((l) => ({ toolId: l.toolId, sha12: l.sha12 })),
-    ...(others.length === 0 ? {} : { alsoPinned: others.length }),
+    ...(alsoPinned === 0 ? {} : { alsoPinned }),
   };
 }
 
@@ -311,7 +342,7 @@ function toolLineOf(
     toolId: tool,
     state: stateOf(existing.get(tool), sha),
     sha12: sha12(sha),
-    description: cutDescription(listedDescription(entry), PROMPT_DESCRIPTION_MAX),
+    ...shownText(door, entry),
   };
 }
 
@@ -400,7 +431,7 @@ function enablePayloadOf(
 /**
  * Step 8. The owner may have removed or re-registered the server while the prompt was open, or org
  * policy may have changed: approvals are written only for the registration they were shown and
- * only while policy still allows them. ONE transaction.
+ * only while policy still allows them. ONE transaction. Returns how many of `others` were written.
  */
 function commitApprovals(
   deps: UserMcpAgentWritesDeps,
@@ -409,9 +440,9 @@ function commitApprovals(
   shownRegisteredAt: number,
   entries: readonly DoorApprovalEntry[],
   others: readonly DoorApprovalEntry[],
-): void {
+): number {
   const now = deps.now();
-  deps.db.transaction(() => {
+  return deps.db.transaction(() => {
     // Policy may have changed during the listing or the owner's prompt: read it again, now.
     requireUserMcpDoorPolicy(deps, door);
     const current = getUserMcpConnector(deps.db, service);
@@ -424,6 +455,7 @@ function commitApprovals(
     // A turn may have pinned the server while the prompt was open: those pins stand.
     const alsoPin = listDoorApprovals(deps.db, door, service).length === 0 ? others : [];
     upsertDoorApprovals(deps.db, door, service, [...entries, ...alsoPin], now);
+    return alsoPin.length;
   })();
 }
 

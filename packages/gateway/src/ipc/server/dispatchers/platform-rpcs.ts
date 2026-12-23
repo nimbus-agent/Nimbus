@@ -113,7 +113,6 @@ function userMcpCallExecutor(
   );
 }
 
-/** `connector.auth` needs a way to open the browser; every other method runs without one. */
 /**
  * Whether a `connector.writesEnable` must be answered by a person: every approval for outside agents,
  * and approving a user MCP server's tools for the model (I42), which can lift a suspension.
@@ -128,6 +127,7 @@ export function enableNeedsPerson(params: Record<string, unknown> | undefined): 
   );
 }
 
+/** `connector.auth` needs a way to open the browser; every other method runs without one. */
 function requireOpenUrlFor(
   method: string,
   openUrl: CreateIpcServerOptions["openUrl"],
@@ -183,7 +183,7 @@ export async function tryDispatchConnectorRpc(
     };
     // Phase 28 AD3a-1: approving connector writes for OUTSIDE AGENTS takes a person. Only that
     // enable gets the human-only channel (`--yes`, a script, a delegate, a remote or an old client
-    // answer becomes a decline); the model door's enable keeps the consent it always had.
+    // answer becomes a decline); a first-party model enable keeps the consent it always had.
     let agentAnswerNonHuman = false;
     // So does approving a user MCP server's tools for the model again after they changed (I42).
     const agentEnable = method === "connector.writesEnable" && enableNeedsPerson(asRecord(params));

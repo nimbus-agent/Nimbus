@@ -2,7 +2,8 @@
 // The owner's per-door approval list for connector writes (V97 `connector_write_door_approval`,
 // Phase 28 AD3a-1, static rule D49(b)): which write tools the owner approved BY NAME for an outside
 // agent, each with the SHA-256 of the tool's listed definition at approval. This module is the ONLY
-// one that names the table (besides its DDL file); every write goes through `dbRun` (I14).
+// one that names the table (besides its DDL file); every write goes through `dbRun` (I14). Rows of the
+// `model` door are the pinned definitions of `--model` user MCP servers (I42, `model-tool-pins.ts`).
 //
 // A suspension is sticky: `markDoorToolSuspended` sets it once and only a re-approval
 // (`upsertDoorApprovals`) clears it, so a server that changes a definition and changes it back does

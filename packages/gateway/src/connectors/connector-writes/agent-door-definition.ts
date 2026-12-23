@@ -3,7 +3,8 @@
 // live listing and is the ONE place a mismatch is marked (sticky) and audited. `status`, the submit
 // path, the approval path and the consent-side veto all call it, so a suspension is recorded once,
 // by the first observer, with one `connector.writes.agent.suspend` audit row written in the same
-// transaction as the mark.
+// transaction as the mark. The model door's pins (I42, `model-tool-pins.ts`) are marked through
+// `recordDoorSuspension` too, with `connector.writes.model.suspend`.
 //
 // Five outcomes for an approved, not-yet-suspended tool:
 //   - `ok`         the listed definition hashes to the approved value;

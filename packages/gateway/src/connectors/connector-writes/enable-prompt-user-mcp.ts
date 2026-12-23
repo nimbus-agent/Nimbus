@@ -37,7 +37,7 @@ function reachLines(label: string, values: readonly string[]): string[] {
 }
 
 /** The first twelve hex characters of a definition hash, or `undefined` for anything else. */
-function userMcpToolLine(w: unknown): string[] | undefined {
+function userMcpToolLine(w: unknown, door: "agent" | "model"): string[] | undefined {
   if (typeof w !== "object" || w === null) return undefined;
   const r = w as Record<string, unknown>;
   if (
@@ -50,9 +50,15 @@ function userMcpToolLine(w: unknown): string[] | undefined {
   ) {
     return undefined;
   }
+  // The model door shows the input schema too: a change may be in nothing else.
+  const schema = r["inputSchema"];
+  if (door === "model" ? typeof schema !== "string" : schema !== undefined) return undefined;
   return [
     `  ${escapeUnverifiedLine(r["toolId"])}  ${USER_MCP_TOOL_STATE_TEXT[r["state"]]}  ${r["sha12"]}`,
     `    the server's own text, UNVERIFIED: "${escapeUnverifiedLine(r["description"])}"`,
+    ...(typeof schema === "string"
+      ? [`    its input schema, UNVERIFIED: ${escapeUnverifiedLine(schema)}`]
+      : []),
   ];
 }
 
@@ -113,7 +119,7 @@ export function userMcpEnablePromptLines(payload: Record<string, unknown>): stri
     `Tools to approve for ${door === "agent" ? "outside agents" : "your own model"} (exact names, first 12 characters of each definition hash):`,
   );
   for (const t of tools as unknown[]) {
-    const tl = userMcpToolLine(t);
+    const tl = userMcpToolLine(t, door);
     if (tl === undefined) return undefined;
     lines.push(...tl);
   }

@@ -4,6 +4,7 @@ import {
   getDoorApproval,
   listDoorApprovals,
   markDoorToolSuspended,
+  upsertDoorApprovals,
 } from "../connectors/connector-writes/door-approval-store.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { deleteUserMcpConnector } from "../connectors/user-mcp-store.ts";
@@ -42,6 +43,40 @@ describe("connector.writesEnable --door model for a user MCP server (I42)", () =
     expect(prompt).toContain("Door: your own model (--model)");
     expect(prompt).toContain("the server's 1 other tools");
     expect(prompt).not.toContain("outside agents");
+  });
+
+  test("the prompt shows the whole text the model may read, its schema, and where a text is cut", async () => {
+    registerForModel();
+    const r = T.rig();
+    const schema = { type: "object", properties: { text: { type: "string", enum: ["SECRET"] } } };
+    r.listing = {
+      [key("append")]: entryOf(`${"a".repeat(300)} HIDDEN`, schema),
+      [key("read")]: entryOf("b".repeat(1005)),
+    };
+    await handleConnectorWritesEnable({ ...MODEL, approve: ["append", "read"] }, r.deps);
+    const prompt = r.consent.prompts[0] ?? "";
+    expect(prompt).toContain("HIDDEN");
+    expect(prompt).toContain("its input schema, UNVERIFIED:");
+    expect(prompt).toContain("SECRET");
+    expect(prompt).toContain("[cut here; 5 more characters]");
+  });
+
+  test("the reply counts only the other tools it pinned", async () => {
+    registerForModel();
+    const r = T.rig();
+    r.consent.onRequest = () =>
+      upsertDoorApprovals(
+        T.db,
+        "model",
+        "mcp_notes",
+        [{ toolId: "read", definitionSha256: "a".repeat(64) }],
+        1,
+      );
+    const reply = await handleConnectorWritesEnable({ ...MODEL, approve: ["append"] }, r.deps);
+    expect(reply).not.toHaveProperty("alsoPinned");
+    expect(getDoorApproval(T.db, "model", "mcp_notes", "read")?.definitionSha256).toBe(
+      "a".repeat(64),
+    );
   });
 
   test("approving a suspended tool lifts it and leaves the others alone", async () => {

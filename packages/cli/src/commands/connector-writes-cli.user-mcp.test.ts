@@ -186,6 +186,14 @@ describe("connector writes enable mcp_<id> --door agent", () => {
     });
   }
 
+  it("a plain disable says that the model's own access is not changed", async () => {
+    const h = harness({ removed: true });
+    await runConnectorWrites(["disable", "mcp_notes"], h.deps);
+    expect(h.logs).toHaveLength(1);
+    expect(h.logs[0]).toContain("Agent approvals removed for mcp_notes.");
+    expect(h.logs[0]).toContain("does not change what your own model may use");
+  });
+
   it("--door model approves for the owner's own model, as a person", async () => {
     const h = harness({
       service: "mcp_notes",
