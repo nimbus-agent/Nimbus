@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798034702181,
+  "lastUpdate": 1798036413368,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "15073bce79506de5cad3c890169536687278f3ee",
-          "message": "feat(gateway): type-to-confirm on every Wave 4 prompt, on every door (#1927)\n\nPhase 9.7 PR D0a, the first Wave 4 framework PR. A Wave 4 connector\nwrite, on every door, is approved only when the owner types its confirm\ntext (owner ruling OR-W34-4).\n\n## What changes\n\n- **Confirm targets.** All 39 Wave 4 rows declare a `confirm` template.\nThe confirm text is `<service>/<verb> <target>`, for example\n`github/merge acme/api#42`, `iac/destroy C:\\infra\\prod` or\n`kubernetes/scale web to 3`.\n- Each template names its effect, so two actions on the same target\nnever share a text.\n- Placeholders must be required, non-secret input fields; this is\nchecked against the installed 0.6.0 sources and by a sensitive-name\ncheck.\n- Opaque-id deletes confirm on the id's last 8 characters (owner ruling\nOR-W34-8).\n- The text is printable ASCII, backslash included so Windows paths work,\nand at most 200 characters.\n- A target value that would display differently from what is sent\n(leading, trailing or doubled spaces, Unicode whitespace) is refused\nbefore the prompt.\n- **The gate**, in `engine/executor.ts`, runs as named phases in order:\n`captureBeforePhase`, `renderConfirmPhase`, `approvalPhase`.\n- A Wave 4 action is approved only when `requestConfirmedApproval`\nreturns typed text exactly equal to the confirm text, with no trimming\nand no case folding.\n- A channel without that method denies; `requestApproval` is never used\nfor Wave 4.\n- A delegate counts only with matching typed text, and a path that\ncannot carry text falls back to the local owner.\n- The audit row records `confirm:\nmatched|mismatched|unsupported_channel`.\n- **Tool/type pairing**, a fix the review found. It predates this PR. A\nconnector write tool now runs only under its own action type, checked in\nthe gate before the HITL branch and again in the dispatcher. Before\nthis, `payload.mcpToolId` could name a Wave 4 tool under another HITL\ntype, for example a ChatOps `run pipeline.trigger mcpToolId=jenkins_…`,\nand run it behind a plain approval.\n- **Doors:**\n- **CLI:** asks `Type exactly <text> to approve`. `--yes` and scripted\nconsent deny Wave 4 with a fixed line.\n- **Desktop:** the popup's Approve button is enabled only on an exact\nmatch, and Enter never approves. Tauri `PendingHitl` carries\n`confirm_text`, and `ALLOWED_METHODS` is unchanged.\n  - **MCP act door:** forwards the method with its provenance prompt.\n- **ChatOps:** denies Wave 4 with a fixed reply until the modal arrives\nin D0c.\n- **Wire, additive.** `consent.request` carries `confirmText` and\n`consent.respond` takes `typed`, at most 512 characters. A client that\nnever sends `typed` is denied, which fails closed.\n- **Invariants.** The I53 and I20 amendments, and static rule D41, which\nconfines the comparison and the confirmed-approval calls to\n`engine/executor.ts` and pins the plain prompt inside the no-confirm\nbranch. Each has its enforcement tests, under the triple rule.\n\n## Reviews and gates\n\n- **Antigravity** approved the plan in round 2.\n- **The adversarial review** found the tool/type pairing hole, a\nnon-injective text, texts without the effect, a stale audit field after\na failed delegate, and a textual D41 pin. All are fixed and red-proved.\n- **Gates:** `preflight:fast`, `typecheck:tests`, security-invariants,\nthe connectors, engine, ipc, chatops, tribal, mcp-sink and federation\ndirectories, the HITL-write e2e scenarios, `bun test packages/cli\n--parallel`, the UI hitl tests and `cargo test` for the bridge, and\n`engine/executor.ts` at 100% branch coverage (189/189) over the whole\ngateway tree.\n- **`verify:docker --changed`:** its only failures are the UI vitest\nfile run under `bun test`, a harness artefact.\n\n## Docs\n\nThe five core docs, SECURITY-INVARIANTS and the CHANGELOG.\n\nNo migration, no `!`. A scripted or `--yes` run that reaches a Wave 4\nwrite now stops at that write, as the owner ruled. Nothing without a\nWave 4 write changes. Deferred, with its reason in the roadmap: the\n`@nimbus-dev/client` `typed?` field, since a client that never sends\n`typed` is denied on Wave 4, which is the safe direction.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Wave 4 connector writes require you to enter the exact confirmation\ntext shown before they can proceed.\n* The desktop approval screen displays the required text and enables\napproval only when your entry matches exactly.\n* Delegated approvals must provide the same exact text. Confirmation\ntext identifies the requested operation and target.\n* Model-offered Wave 4 writes require a preview, a before-state reader,\nand a confirmation target.\n* **Bug Fixes**\n* Connector writes are rejected if submitted under a mismatched action\ntype.\n* Channels that cannot collect typed confirmation—including ChatOps and\nscripted consent—cannot approve these writes.\n* **Documentation**\n* Updated security guidance, CLI references, and changelog details for\ntyped confirmations and expanded invariant coverage.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-06T19:38:25Z",
-          "tree_id": "ce5bd09f55c99e9fa292be49df104af2e6450b3f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/15073bce79506de5cad3c890169536687278f3ee"
-        },
-        "date": 1793994543121,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 285.85851124999607,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 287.25864599999807,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.63970890000056,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42621435dcc2af105ff7bbd6d9e42d5020e29454",
+          "message": "fix(connectors): never send the GitLab token over plain http (#2539)\n\n<!-- claude-projects-attribution: {\"github_login\":\"asafgolombek\"} -->\n_Requested by **Asaf** · [project\nthread](https://claude.ai/code/project/chan_01JpB5HSDZV4VBJkRJeUYhBB?thread=cmsg_01JpB5HSDZV4VBJkRJeUYhBB1FKcZC9g2acWhpv1qL3h1e)_\n\n## Summary\n\nThe GitLab token was sent to whatever `gitlab.api_base` was stored,\n`http://` included. Now a base must be https, with http allowed only for\n`localhost`, `127.0.0.1` and `::1`:\n\n- **Sign-in:** `nimbus connector auth gitlab` refuses the base with\n`-32602` before the egress row and the probe, and leaves any stored\ncredential as it was.\n- **Sync:** the stored base is checked on each run, because a base saved\nearlier or with `nimbus vault set` was never checked. The sync fails\nwith the reason rather than reporting an empty success.\n- **Single merge request fetch:** no request, and an `http:` URL on such\nan instance is refused before an egress row is written.\n- **GitLab tools process** (not in the issue): it accepts plain http by\ndesign, so the gateway no longer starts it with such a base.\n\nAll four use one check, `resolveGitlabApiBase`, built on the existing\n`safeBase`. The GitLab cost sync had its own copy of the rule and now\nuses this one.\n\nWho must act: a self-hosted GitLab connected over `http://` stops\nsyncing. Serve it over https and run `nimbus connector auth gitlab\n--api-base https://<host>/api/v4` again. The old token has crossed the\nnetwork unencrypted, so replace it.\n\n## Related Issue\n\nCloses #2200\n\n## Type of Change\n\n- [x] Bug fix\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes\n- [ ] All existing tests pass (`bun test`): the affected suites were\nrun, not the whole repository; CI runs the rest\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures (the messages never name the stored\nhost)\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (none added)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage\n\n- [x] New or changed source files are covered by tests\n\n## Testing\n\nOn Linux: `bun run preflight:fast` passed, and so did the GitLab,\nconnector sign-in, connector spawn, targeted-fetch and\nsecurity-invariant suites. Before the fix, a throwaway test with a fake\ntoken showed sign-in, sync and the single fetch all sending it to an\n`http://` host.\n\n## Notes for Reviewers\n\n- This ships as a normal fix, not a major version, by the owner's\ndecision.\n- `safeBase` also refuses a base with a user name, a query or a\nfragment, which GitLab sign-in accepted before.\n- Redirects from an https GitLab are not changed here.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T16:26:15+02:00",
+          "tree_id": "9c4e9c8fc364eade944190bb8fba232c951e2b9f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/42621435dcc2af105ff7bbd6d9e42d5020e29454"
+        },
+        "date": 1798036408486,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.17313229999817,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.21918470000236,
             "unit": "ms"
           }
         ]
