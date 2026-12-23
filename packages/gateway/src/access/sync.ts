@@ -106,9 +106,10 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
   const run = async (ctx: SyncContext): Promise<void> => {
     const refusal = accessReviewRefusal(options.config());
     if (refusal !== null) throw new Error(refusal);
+    // Opened before the first wait: rows erased from here on do not come back.
+    const store = options.openStore(signal);
     if ((await awsCredentialsExtra(ctx)) === null) return;
     const aws = awsIam((options.awsCall ?? awsCallOf)(ctx, signal));
-    const store = options.openStore(signal);
     const account = await aws.account();
     store.begin(account, now());
     try {

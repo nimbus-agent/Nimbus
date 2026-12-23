@@ -113,11 +113,12 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
     const refusal = supplyChainRefusal(loaded);
     if (loaded.kind === "error" || refusal !== null) throw new Error(refusal ?? CONFIG_REFUSED);
     const { config } = loaded;
+    // Opened before the first wait: rows erased from here on do not come back.
+    const store = options.openStore(stopping.signal);
     const token = (await ctx.getSharedSecret("github", "pat"))?.trim() ?? "";
     // Asked after the token is read: a sign-in to an Enterprise Server stores the address first, so a
     // token of one read here comes with its address, and is not sent to github.com.
     if (token === "" || (await options.githubHost()) !== "dotcom") return;
-    const store = options.openStore(stopping.signal);
     const client = supplyChainClient({
       ctx,
       token,
