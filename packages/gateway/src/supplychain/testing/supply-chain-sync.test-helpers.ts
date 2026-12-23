@@ -109,6 +109,7 @@ export interface Harness {
   readonly db: Database;
   readonly calls: { readonly url: string; readonly init: RequestInit }[];
   readonly ledger: string[];
+  readonly waits: number[];
   readonly answers: Answers;
   readonly options: {
     config: SupplyChainConfig;
@@ -127,6 +128,7 @@ export function harness(config: Partial<SupplyChainConfig> = {}): Harness {
   const db = createMemoryIndexDb();
   const calls: Harness["calls"] = [];
   const ledger: string[] = [];
+  const waits: number[] = [];
   const answers = goodAnswers();
   const options: Harness["options"] = {
     config: {
@@ -152,6 +154,9 @@ export function harness(config: Partial<SupplyChainConfig> = {}): Harness {
     },
     canVerifySignatures: () => options.verifies,
     now: () => options.now,
+    wait: async (ms) => {
+      waits.push(ms);
+    },
     fetch: async (url, init) => {
       init.signal?.throwIfAborted();
       calls.push({ url, init });
@@ -163,6 +168,7 @@ export function harness(config: Partial<SupplyChainConfig> = {}): Harness {
     db,
     calls,
     ledger,
+    waits,
     answers,
     options,
     syncable,

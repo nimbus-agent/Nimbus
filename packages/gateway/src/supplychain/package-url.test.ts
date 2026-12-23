@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { matchesPattern, parsePackageUrl, pypiName, registryQuestion } from "./package-url.ts";
+import {
+  matchesPattern,
+  parsePackageUrl,
+  pypiName,
+  registryQuestion,
+  withVersion,
+} from "./package-url.ts";
 import { githubRepositoryOf, isRepositoryName } from "./repository-name.ts";
 
 describe("parsePackageUrl", () => {
@@ -20,6 +26,21 @@ describe("parsePackageUrl", () => {
       expect(parsePackageUrl(bad)).toBeUndefined();
     }
   });
+});
+
+test("withVersion completes an exact version, and nothing else", () => {
+  expect(withVersion("pkg:npm/%40a/b", "1.0.0")).toBe("pkg:npm/%40a/b@1.0.0");
+  expect(withVersion("pkg:pypi/six", "1.16")).toBe("pkg:pypi/six@1.16");
+  for (const [purl, version] of [
+    ["pkg:npm/b@2.0.0", "1.0.0"],
+    ["pkg:npm/b", "^1.0.0"],
+    ["pkg:pypi/six", ">= 2,< 4"],
+    ["pkg:npm/b?repository_url=x", "1.0.0"],
+    ["pkg:golang/a/b", "v1.0.0"],
+    ["pkg:npm/b", null],
+  ] as const) {
+    expect(withVersion(purl, version)).toBe(purl);
+  }
 });
 
 describe("matchesPattern", () => {

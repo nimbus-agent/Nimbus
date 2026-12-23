@@ -12,7 +12,7 @@ import {
 } from "./fetch.ts";
 import { GAPS, StepGap } from "./gaps.ts";
 import { field, isJson, type Json, objects, text } from "./json-read.ts";
-import { parsePackageUrl } from "./package-url.ts";
+import { parsePackageUrl, withVersion } from "./package-url.ts";
 import type { SupplyChainStore } from "./store.ts";
 import type { Component, DependencyChange, FileProvenance, RepoState } from "./types.ts";
 
@@ -20,6 +20,8 @@ const CHANGE_PAGES_MAX = 10;
 const PACKAGES_MAX = 5_000;
 const FILES_MAX = 30;
 const ATTESTATIONS_MAX = 10;
+const REPORT_TRIES = 7;
+const REPORT_WAIT_MS = 10_000;
 const SHA256 = /^sha256:([0-9a-f]{64})$/i;
 const REPORT_ID = /\/fetch-report\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
@@ -27,6 +29,8 @@ export interface StepDeps {
   readonly client: SupplyChainClient;
   readonly store: SupplyChainStore;
   readonly now: () => number;
+  /** Ends early, by throwing, when the run is stopped. */
+  readonly wait: (ms: number) => Promise<void>;
 }
 
 /** What the step could not cover although it worked. */
@@ -73,14 +77,16 @@ const SCOPES = ["runtime", "development"] as const;
 function changeOf(entry: Json): DependencyChange | undefined {
   const change = entry["change_type"];
   const name = text(entry["name"]);
+  const purl = text(entry["package_url"]);
+  const version = text(entry["version"]);
   if ((change !== "added" && change !== "removed") || name === null) return undefined;
   return {
     change,
     name,
     manifest: text(entry["manifest"]) ?? "",
     ecosystem: text(entry["ecosystem"]) ?? "",
-    purl: text(entry["package_url"]),
-    version: text(entry["version"]),
+    purl: purl === null ? null : withVersion(purl, version),
+    version,
     license: text(entry["license"]),
     sourceRepository: text(entry["source_repository_url"]),
     scope: SCOPES.find((s) => s === entry["scope"]) ?? "unknown",
@@ -139,14 +145,14 @@ export async function readChanges(
   return cut ? GAPS.changesCut : undefined;
 }
 
-function componentOf(entry: Json): Component | undefined {
+function componentOf(entry: Json, repo: string): Component | undefined {
   const name = text(entry["name"]);
   if (name === null) return undefined;
   const reference = objects(entry["externalRefs"]).find((r) => r["referenceType"] === "purl");
   const purl = text(reference?.["referenceLocator"]);
   const parsed = purl === null ? undefined : parsePackageUrl(purl);
   // The repository itself is the first package of its own list.
-  if (parsed?.type === "github" || name.startsWith("com.github.")) return undefined;
+  if (parsed?.type === "github" && parsed.name.toLowerCase() === repo) return undefined;
   return {
     name: parsed?.name ?? name,
     purl,
@@ -176,6 +182,19 @@ async function reportBody(
   throw new StepGap(GAPS.status("GitHub", reply.status));
 }
 
+/** GitHub was seen to need about ten seconds; one that takes longer is read on the next run. */
+async function writtenReport(
+  deps: StepDeps,
+  repo: string,
+  id: string,
+  tries: number,
+): Promise<Uint8Array | undefined> {
+  const body = await reportBody(deps, repo, id);
+  if (body !== undefined || tries <= 1) return body;
+  await deps.wait(REPORT_WAIT_MS);
+  return writtenReport(deps, repo, id, tries - 1);
+}
+
 async function newReportId({ client, store }: StepDeps, repo: string): Promise<string> {
   const reply = await client.github(under(repo, "/dependency-graph/sbom/generate-report"));
   if (reply.status === 403 || reply.status === 404) throw new StepGap(GAPS.packagesRefused);
@@ -193,12 +212,12 @@ async function newReportId({ client, store }: StepDeps, repo: string): Promise<s
 export async function readPackages(deps: StepDeps, state: RepoState): Promise<Partly> {
   const { repo } = state;
   const id = state.sbomReportId ?? (await newReportId(deps, repo));
-  const body = await reportBody(deps, repo, id);
+  const body = await writtenReport(deps, repo, id, REPORT_TRIES);
   if (body === undefined) throw new StepGap(GAPS.packagesPending);
   const report = parseJson(body, "GitHub");
   const packages = field(report, "packages") ?? field(report, "sbom", "packages");
   if (!Array.isArray(packages)) throw new StepGap(GAPS.unreadable("GitHub"));
-  const components = objects(packages).flatMap((p) => componentOf(p) ?? []);
+  const components = objects(packages).flatMap((p) => componentOf(p, repo) ?? []);
   deps.store.saveComponents(repo, components.slice(0, PACKAGES_MAX));
   const left = components.length - PACKAGES_MAX;
   return left > 0 ? GAPS.packagesCut(left) : undefined;

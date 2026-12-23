@@ -25,6 +25,7 @@ import {
   checkSqliteRuntimeInit,
   checkToolgenVaultKeyConfinement,
 } from "./sqlite-listeners-egress-graph.ts";
+import { checkSupplyChain } from "./supply-chain.ts";
 import { checkTrivyAppenderConfinement } from "./trivy-egress.ts";
 
 export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): number {
@@ -198,6 +199,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D55 a place a planted decoy could leave through no longer looks for one, or a gateway logger built without scrubbedPino (rule ${e.rule}); I69 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkSupplyChain(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D56 the supply-chain evidence reached, stored or read outside its one module (rule ${e.rule}); I70 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

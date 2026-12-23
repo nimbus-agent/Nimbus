@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createRpcFixture, type RpcFixture } from "../../../test/helpers/rpc-harness.ts";
+import { readRepoStates, supplyChainStore } from "../../supplychain/store.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
 import { handleConnectorRemove } from "./removal.ts";
 
@@ -54,4 +55,36 @@ describe("removing a connector that has companion syncables", () => {
     expect(out.value).toMatchObject({ ok: true, itemsDeleted: all.length });
     expect(unregistered.sort()).toEqual([...all].sort());
   });
+});
+
+test("removing GitHub stops a supply-chain run first, then erases what it stored", async () => {
+  const db = fixture.localIndex.getDatabase();
+  fixture.localIndex.ensureConnectorSchedulerRegistration("github", 60_000, 1_700_000_000_000);
+  const stopping = new AbortController();
+  const store = supplyChainStore(db, stopping.signal);
+  store.attempt("acme/web", 1);
+  let stopped = false;
+  const syncable = {
+    abortForRemoval: async () => {
+      stopping.abort();
+      stopped = true;
+    },
+  };
+  const out = await handleConnectorRemove({
+    rec: { serviceId: "github" },
+    vault: fixture.vault,
+    localIndex: fixture.localIndex,
+    openUrl: async () => {},
+    syncScheduler: {
+      unregister: () => {},
+      syncableFor: (id: string) => (id === "supply_chain" ? syncable : undefined),
+    } as unknown as ConnectorRpcHandlerContext["syncScheduler"],
+    connectorMesh: undefined,
+    notify: fixture.notify,
+  });
+  expect(out.value).toMatchObject({ ok: true });
+  expect(stopped).toBe(true);
+  expect(readRepoStates(db)).toEqual([]);
+  // The run that was on its way can write nothing more.
+  expect(() => store.attempt("acme/web", 2)).toThrow();
 });

@@ -4,11 +4,12 @@
  * packages. A step that fails leaves what it stored before and says why; the others still run.
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import type { StrictConfig } from "../config/strict-section.ts";
 import type { SupplyChainConfig } from "../config/supply-chain-toml.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { inOrder } from "../util/in-order.ts";
-import { type FetchLike, supplyChainClient } from "./fetch.ts";
+import { type FetchLike, networkFetch, supplyChainClient } from "./fetch.ts";
 import { GAPS, StepGap } from "./gaps.ts";
 import {
   type Partly,
@@ -44,6 +45,7 @@ export interface SupplyChainSyncDeps {
   readonly canVerifySignatures: () => boolean;
   readonly fetch?: FetchLike;
   readonly now?: () => number;
+  readonly wait?: StepDeps["wait"];
 }
 
 export type SupplyChainSyncable = Syncable & {
@@ -115,9 +117,11 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
       token,
       signal: stopping.signal,
       appendEvidenceEgress: options.appendEvidenceEgress,
-      fetch: options.fetch ?? ((url, init) => fetch(url, init)),
+      fetch: options.fetch ?? networkFetch,
     });
-    const deps: StepDeps = { client, store, now };
+    const wait =
+      options.wait ?? ((ms: number) => delay(ms, undefined, { signal: stopping.signal }));
+    const deps: StepDeps = { client, store, now, wait };
     const runStep = stepRunner(store, now);
     const repos = store.begin(config.repos);
     await inOrder(repos, (repo) =>

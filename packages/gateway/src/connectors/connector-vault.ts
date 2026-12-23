@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { countItemsForAnyService } from "../sync/scheduler-store.ts";
-import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import type { NimbusVault, VaultProbe } from "../vault/nimbus-vault.ts";
 import {
   type ConnectorServiceId,
   GOOGLE_CONNECTOR_SERVICES,
@@ -109,6 +109,15 @@ export async function readConnectorSecret<S extends ConnectorServiceId>(
 ): Promise<string | null> {
   const fullKey = `${serviceId}.${keyName}`;
   return vault.get(fullKey);
+}
+
+/** What the Vault can say about the key without reading it; `absent` where it cannot tell. */
+export async function probeConnectorSecret<S extends ConnectorServiceId>(
+  vault: NimbusVault,
+  serviceId: S,
+  keyName: ConnectorSecretKeyOf<S>,
+): Promise<VaultProbe> {
+  return (await vault.probeReadable?.(`${serviceId}.${keyName}`)) ?? "absent";
 }
 
 export async function writeConnectorSecret<S extends ConnectorServiceId>(

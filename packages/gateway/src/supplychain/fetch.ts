@@ -16,6 +16,9 @@ import { decodeSnappy } from "./snappy.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
+/** The real network; tests give their own. */
+export const networkFetch: FetchLike = (url, init) => fetch(url, init);
+
 export interface Reply {
   readonly status: number;
   readonly headers: Headers;
@@ -28,8 +31,11 @@ const REGISTRY: Readonly<Record<RegistryEcosystem, string>> = {
   npm: "https://registry.npmjs.org",
   pypi: "https://pypi.org",
 };
-/** Where GitHub was seen to keep attestation bundles and SBOM reports. */
-const BLOB_HOST = "tmaproduction.blob.core.windows.net";
+/** Where GitHub was seen to keep attestation bundles and package reports, in that order. */
+const BLOB_HOSTS: readonly string[] = [
+  "tmaproduction.blob.core.windows.net",
+  "dgpproduction.blob.core.windows.net",
+];
 const BLOB_SUFFIX = ".githubusercontent.com";
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -116,10 +122,11 @@ export function supplyChainClient(deps: ClientDeps): SupplyChainClient {
 
   const githubBlob: SupplyChainClient["githubBlob"] = async (address, limits) => {
     const url = URL.parse(address);
-    const known = url?.hostname === BLOB_HOST || url?.hostname.endsWith(BLOB_SUFFIX) === true;
+    const host = url?.hostname ?? "";
+    const known = BLOB_HOSTS.includes(host) || host.endsWith(BLOB_SUFFIX);
     const plain = url?.protocol === "https:" && url.port === "" && url.username === "";
     if (url === null || !known || !plain || url.password !== "") {
-      throw new StepGap(GAPS.otherHost(url?.hostname ?? "an address that is not a URL"));
+      throw new StepGap(GAPS.otherHost(host || "an address that is not a URL"));
     }
     const reply = await request(url.href, "GitHub's storage", {}, limits);
     if (reply.status !== 200) throw new StepGap(GAPS.status("GitHub's storage", reply.status));

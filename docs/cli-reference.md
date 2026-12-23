@@ -3079,6 +3079,52 @@ licenses, and Trivy's messages, descriptions and code excerpts are never read. A
 the last scan reports it; Trivy has no suppressed state here. Trivy's container image, SBOM and license
 scans are not run.
 
+### Supply chain (`[supply_chain]`)
+
+Once a day Nimbus reads what your repositories ship and who vouches for it: the latest release, what
+changed in the dependencies since then, the package list, and the build provenance of the release files.
+It uses the stored `github` token, needs no Vault key of its own, and works with github.com only: a token
+for GitHub Enterprise Server is never sent to github.com, so nothing runs with one.
+
+**Off by default.** Nothing registers until you list a repository:
+
+```toml
+[supply_chain]
+repos = ["acme/api"]            # owner/name on github.com, at most 20
+# registries = true             # default false; see below before you turn it on
+# private_packages = ["@acme/*", "acme-*"]   # never sent to a registry
+# license_deny = ["AGPL-3.0-*", "SSPL-1.0"]  # or license_allow, not both
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `repos` | `[]` | The repositories to read. The first one needs a gateway restart; after that the list is read at every run. A repository you take out loses what was stored about it. |
+| `registries` | `false` | Ask npm and PyPI who built each dependency. This sends them package names and versions. |
+| `private_packages` | `[]` | Package names never sent to a registry; `*` matches anything. |
+| `license_deny` / `license_allow` | none | SPDX licence ids for the brief's licence rule; `*` at the end is a prefix. Set one of the two. |
+
+**Before you set `registries = true`:** GitHub's data does not say which registry a package comes from. So a
+private package without a scope, and any private PyPI package, **is sent** to npm or PyPI unless
+`private_packages` lists it. An npm scope equal to the owner of a listed repository is never sent, nor is a
+package whose address names another registry. Each run writes one egress row per registry before the first
+name goes there (`sync`, destination `npm_registry` or `pypi`, method `supply_chain.evidence`).
+
+A section with a mistake in it is refused whole: nothing runs, and `nimbus connector status supply_chain`
+names the mistake. A role pack cannot set it.
+
+**What "signed" means here.** The signature is checked on this machine, offline, against the Sigstore roots
+built into Nimbus. A release file is signed only when the signature is good, names that exact file, comes
+from a GitHub workflow of the repository you listed, and is in the public Rekor log. Attestations of private
+repositories come from GitHub's own Sigstore instance, which has no public log: they are kept as verified,
+never as signed.
+
+**What it does not cover.** Only attestations that GitHub, npm or PyPI hand over are read; Rekor is not
+searched by hash. Only npm and PyPI are asked about dependencies, at most 200 versions a run and each again
+after 30 days. At most 30 files of a release are checked, and 5,000 packages read.
+
+`nimbus connector remove github` stops a run and deletes everything it stored. `nimbus data delete --service
+supply_chain` deletes the data alone; the next run reads it again while a repository is listed.
+
 ### GitHub watched repositories (`[github]`)
 
 The GitHub sync also looks for pull requests opened by Dependabot and Renovate on a set of watched

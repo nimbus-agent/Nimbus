@@ -333,7 +333,8 @@ export function stripStringLiterals(src: string): string {
  */
 export function countAnyInSource(src: string): number {
   const stripped = stripStringLiterals(stripComments(src));
-  const matches = stripped.match(/\bany\b/g);
+  // `AbortSignal.any` and `Promise.any` are members, not the type; `[...any[]]` is the type.
+  const matches = stripped.match(/(?<!\w\.)\bany\b/g);
   return matches ? matches.length : 0;
 }
 

@@ -59,6 +59,15 @@ function inGrammar(type: string, name: string, version: string): boolean {
     : PYPI_NAME.test(name) && PYPI_VERSION.test(version);
 }
 
+/** `purl` with `version` put in where it has none: GitHub leaves it out of some it removes. */
+export function withVersion(purl: string, version: string | null): string {
+  const parsed = parsePackageUrl(purl);
+  if (parsed === undefined || version === null || parsed.version !== undefined) return purl;
+  const known = parsed.type === "npm" || parsed.type === "pypi";
+  if (!known || parsed.qualified || !inGrammar(parsed.type, parsed.name, version)) return purl;
+  return `${purl}@${encodeURIComponent(version)}`;
+}
+
 /** Whether `name` fits `pattern`, where `*` stands for any run of characters. Linear: no regex. */
 export function matchesPattern(pattern: string, name: string): boolean {
   const [first = "", ...rest] = pattern.split("*");
