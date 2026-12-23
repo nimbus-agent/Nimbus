@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { NimbusFilesystemRootToml } from "../../config/filesystem-toml.ts";
+import { escapeLikeWildcards } from "./match-token.ts";
 import type { WhyRefInput, WhySubject } from "./why-types.ts";
 
 const LINE_SUFFIX_RE = /^(.+):(\d+)$/;
@@ -76,22 +77,23 @@ function lookupSymbol(
          FROM graph_entity e
          JOIN item i ON i.id = e.external_id
         WHERE e.type = 'symbol' AND json_extract(e.metadata, '$.name') = ?
+        ORDER BY length(e.label) ASC, e.id ASC
         LIMIT 1`,
     )
     .get(token) ??
     db
       .query(
-        `SELECT json_extract(e.metadata, '$.file')     AS file,
+        String.raw`SELECT json_extract(e.metadata, '$.file')     AS file,
                 json_extract(e.metadata, '$.repoRoot') AS repo_root,
                 json_extract(e.metadata, '$.name')     AS name,
                 CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) AS start_line
            FROM graph_entity e
            JOIN item i ON i.id = e.external_id
-          WHERE e.type = 'symbol' AND e.label LIKE '%' || ? || '%'
+          WHERE e.type = 'symbol' AND e.label LIKE '%' || ? || '%' ESCAPE '\'
           ORDER BY length(e.label) ASC, e.id ASC
           LIMIT 1`,
       )
-      .get(token)) as {
+      .get(escapeLikeWildcards(token))) as {
     file?: string;
     repo_root?: string;
     name?: string;

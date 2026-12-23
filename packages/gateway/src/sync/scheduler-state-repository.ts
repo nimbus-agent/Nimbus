@@ -4,8 +4,9 @@ import {
   clearSchedulerCursor,
   countItemsForService,
   insertSyncTelemetry,
-  listAllSchedulerStates,
+  listSchedulerDueRows,
   loadSchedulerState,
+  type SchedulerDueRow,
   type SchedulerStateRow,
   type SchedulerStateUpdate,
   setIntervalMs,
@@ -16,13 +17,14 @@ import {
   upsertSchedulerRegistration,
 } from "./scheduler-store.ts";
 
-export type { SchedulerStateRow } from "./scheduler-store.ts";
+export type { SchedulerDueRow, SchedulerStateRow } from "./scheduler-store.ts";
 
 export type SchedulerTelemetryInsert = Parameters<typeof insertSyncTelemetry>[1];
 
 export interface SchedulerStateRepository {
   loadState(serviceId: string): SchedulerStateRow | null;
-  listAllStates(): SchedulerStateRow[];
+  /** Every service without its cursor: the dispatcher reads this on each tick. */
+  listDueRows(): SchedulerDueRow[];
   upsertRegistration(
     serviceId: string,
     intervalMs: number,
@@ -48,8 +50,8 @@ export class SqliteSchedulerStateRepository implements SchedulerStateRepository 
     return loadSchedulerState(this.db, serviceId);
   }
 
-  listAllStates(): SchedulerStateRow[] {
-    return listAllSchedulerStates(this.db);
+  listDueRows(): SchedulerDueRow[] {
+    return listSchedulerDueRows(this.db);
   }
 
   upsertRegistration(
