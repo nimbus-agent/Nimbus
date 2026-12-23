@@ -18,6 +18,14 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-23: each PR adds its own changelog file (repository only; no change to the app).**
+  What changed: a PR adds `docs/changelog.d/<date>-<topic>.md` instead of editing the top of this file, where every merge put all other open PRs in conflict. After each release `collect-changelog.yml` opens a release-bot PR that moves the entries here. `bun run audit:changelog` checks them, on documentation-only PRs too.
+  Stated bounds: between releases the newest entries are only in the folder.
+  Who must act: contributors, who follow `docs/changelog.d/README.md`.
+- **2026-12-23: PRs wait less for a macOS runner (CI only; no change to the app).**
+  What changed: GitHub runs at most five macOS jobs at once for the whole organization, and 44% of that day's macOS minutes went to two jobs that no merge requires. A PR is no longer benchmarked on macOS; the nightly run is judged by the same rule instead, and a slowdown opens a `perf-drift` issue. The three desktop upgrade smokes skip a release PR that changes only version strings, as the test jobs already did.
+  Stated bounds: a macOS-only slowdown is reported after it merged. The nightly check covers the surfaces the PR check covered (gate class), not the trend surfaces.
+  Who must act: nobody.
 - **2026-12-23: what AWS IAM grants, and when each permission was last used (Phase 12 Wave 4, least privilege, slice 1 of 3; new service `aws_access`; schema V123; new invariant I72, static D58; no HITL type, no IPC method, no new egress class, no Tauri allowlist change).**
   What changed: with `[access_review] aws = true`, Nimbus reads every six hours which users, roles, groups and customer-managed policies the AWS account has, and IAM's own reports of when each service and action was last used. The rules that decide what counts as unused ship with it: only after Nimbus itself watched a grant for 30 days, only from whole and fresh answers, and never in a policy that an ignored role, a service-linked role or a group holds, or that is a permissions boundary. Nothing in AWS is changed. The brief that shows the result and the Terraform pull request come in the next slices.
   Also: `spawnCapture` can cap a command's output and end it when a sync stops; the section loaders of `config explain` have their own module.
