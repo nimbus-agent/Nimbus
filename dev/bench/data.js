@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798053519638,
+  "lastUpdate": 1798054183695,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b70372899406180f8289d5ce1248753db11cd81f",
-          "message": "chore: release main (#1944)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.41.0</summary>\n\n##\n[10.41.0](https://github.com/nimbus-agent/Nimbus/compare/v10.40.0...v10.41.0)\n(2026-11-08)\n\n\n### Features\n\n* **gateway:** the model can propose a GitHub or GitLab commit, approved\nover a full gateway-rendered diff with a bound head\n([#1943](https://github.com/nimbus-agent/Nimbus/issues/1943))\n([4dbe6ab](https://github.com/nimbus-agent/Nimbus/commit/4dbe6ab5cf46282cf7deed06df2eecb626c594b7))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-08T18:00:27Z",
-          "tree_id": "62f5cb9a7665ed84b3ee014d62f4cc794a9cdfb6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b70372899406180f8289d5ce1248753db11cd81f"
-        },
-        "date": 1794161295651,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 218.07653050000152,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 217.26204404999515,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.77966360000227,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "efbe9ae13d1efe1a31cbc23cad9360ea77f4c963",
+          "message": "chore: release main (#2574)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.19.0</summary>\n\n##\n[12.19.0](https://github.com/nimbus-agent/Nimbus/compare/v12.18.0...v12.19.0)\n(2026-12-23)\n\n\n### Features\n\n* **agents:** nimbus incident security, what is known around one\nsecurity incident\n([#2575](https://github.com/nimbus-agent/Nimbus/issues/2575))\n([222cd9c](https://github.com/nimbus-agent/Nimbus/commit/222cd9c233665ec2c21706374d9e6b0ddcd196ed))\n* **search:** count items that hold only some of the words in semantic\nsearch ([#2573](https://github.com/nimbus-agent/Nimbus/issues/2573))\n([66faebd](https://github.com/nimbus-agent/Nimbus/commit/66faebde5fdc7205346641a975f6077633c8a7a9))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T21:11:50+02:00",
+          "tree_id": "b9f23bf39082fc92d98c45eb2b06500abca813e3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/efbe9ae13d1efe1a31cbc23cad9360ea77f4c963"
+        },
+        "date": 1798054176932,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.7287438000014,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 281.0539907999984,
             "unit": "ms"
           }
         ]
