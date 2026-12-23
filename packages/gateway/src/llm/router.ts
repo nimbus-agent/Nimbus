@@ -1,6 +1,12 @@
 import type { LlmProviderError } from "./provider-error.ts";
 import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availability.ts";
-import { addSkipped, type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
+import {
+  addSkipped,
+  type BelowFloorRoute,
+  type SkippedRoute,
+  skippedRoute,
+  watchStreaming,
+} from "./route-failover.ts";
 import { makeRouteId } from "./route-id.ts";
 import { isTransportFailure, throwWalkFailure } from "./route-walk-failure.ts";
 import { CONTEXT_OVERFLOW_THRESHOLD, fitPromptOrFallback } from "./router/context-fit.ts";
@@ -229,6 +235,18 @@ export class LlmRouter {
       .map((r) => r.routeId);
   }
 
+  /** Routes only the capability floor held back: named in the no-route error so the owner learns why. */
+  private belowFloorRoutes(task: LlmTaskType): BelowFloorRoute[] {
+    const minimum = this.config.minReasoningParams;
+    return this.routes().flatMap((r) => {
+      const parameterCount = r.meta.parameterCount;
+      if (parameterCount === undefined || this.meetsFloor(r, task)) return [];
+      if (this.config.enforceAirGap && !r.provider.isLocal) return [];
+      const { providerId } = r.provider;
+      return [{ providerId, modelName: r.modelName, parameterCount, minimum }];
+    });
+  }
+
   /**
    * Walks the task's priority order, trying each eligible route until one answers.
    *
@@ -294,7 +312,14 @@ export class LlmRouter {
     // `attempted.size`, not a visited flag: a walk whose every candidate was already invoked via
     // a fallback redirect has still tried something, and must report THAT failure rather than the
     // misleading "no provider available".
-    throwWalkFailure(opts.task, attempted.size, skipped, lastError, this.airGapBlockedRoutes());
+    throwWalkFailure(
+      opts.task,
+      attempted.size,
+      skipped,
+      lastError,
+      this.airGapBlockedRoutes(),
+      this.belowFloorRoutes(opts.task),
+    );
   }
 
   // The next route, in priority order, the overflowing prompt fits in. The SAME gates as the walk

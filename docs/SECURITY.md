@@ -118,17 +118,21 @@ There is no code path that writes credentials to disk in plaintext, includes the
 
 For a server, container or WSL install with no keyring. `nimbus vault use sealed-file --key-file <path>` keeps every credential in `<configDir>/vault/sealed.json`: one AES-256-GCM blob, so the names are encrypted too, under a random data key wrapped by a key derived from yours. Nimbus never picks this store by itself and never falls back to or from it (I71).
 
-The key is 32 random bytes that you supply, in a file only you can read or as a systemd credential. Nimbus refuses a key file inside its own folders, in a folder others can write to, behind a symbolic link, or under `/etc`, `/usr`, `/bin`, `/sbin` or `/lib*`, which every sandboxed connector can read. A secret mounted world-readable or as a link (the default for Docker and Kubernetes secrets) is therefore refused.
+The key comes from you, in one of two ways. **A key file** is 32 random bytes, in a file only you can read or as a systemd credential. Nimbus refuses a key file inside its own folders, in a folder others can write to, behind a symbolic link, or under `/etc`, `/usr`, `/bin`, `/sbin` or `/lib*`, which every sandboxed connector can read. A secret mounted world-readable or as a link (the default for Docker and Kubernetes secrets) is therefore refused.
 
-| Attacker | Sealed vault |
-|---|---|
-| Copy of the Nimbus folder, or a backup of it | protected, unless the key is in the same copy |
-| Stolen disk | protected only if the key is not on that disk, or is a systemd credential sealed to the TPM |
-| Whole machine stolen | not protected, unless the TPM policy also needs a measured boot or a PIN |
-| Another user without root | file modes only |
-| root, or a process running as you | not protected, even while Nimbus is stopped |
+**A passphrase** (`nimbus vault use sealed-file --passphrase`, at least 12 characters) is asked for in a terminal at every start and stretched with Argon2id. It is stored nowhere. The command hands it to the gateway over a pipe, never in arguments, the environment, a file or a log. With no terminal (the desktop app, an editor, a script, CI) Nimbus refuses to start, so a machine that must start unattended needs a key file.
 
-Swap, a hibernation image and a core dump can hold a decrypted credential, as with every store; use full-disk encryption. Nobody can recover the store without its key: keep a `nimbus data export`.
+`nimbus vault change-key` changes either one and encrypts everything again under a new data key. An old copy of the store still opens with the old key, so revoke the credentials themselves if that copy may have leaked.
+
+| Attacker | Key file or systemd | Passphrase |
+|---|---|---|
+| Copy of the Nimbus folder, or a backup of it | protected, unless the key is in the same copy | as strong as the passphrase, which can be guessed offline |
+| Stolen disk | protected only if the key is not on that disk, or is a systemd credential sealed to the TPM | as strong as the passphrase |
+| Whole machine stolen | not protected, unless the TPM policy also needs a measured boot or a PIN | as strong as the passphrase, if the machine was off |
+| Another user without root | file modes only | file modes, then the passphrase |
+| root, or a process running as you | not protected, even while Nimbus is stopped | not protected while Nimbus runs or you type it |
+
+Swap, a hibernation image and a core dump can hold a decrypted credential, as with every store; use full-disk encryption. Nobody can recover the store without its key or passphrase: keep a `nimbus data export`.
 
 #### DPAPI optional entropy (Windows)
 
@@ -167,7 +171,7 @@ Every destructive, outgoing, or irreversible action — delete, send, move, merg
 
 - **Not a prompt instruction.** The gate is a function call in the executor. A model that generates a plan to "skip confirmation" produces a plan that does not execute — there is no code path to bypass.
 - **Not runtime-configurable.** The set is declared as a module-level constant and is not writable via configuration files, IPC calls, or extension APIs.
-- **No timeout.** The executor awaits the consent channel unconditionally. There is no timer that auto-approves.
+- **Silence is a refusal.** A local prompt nobody answers within two minutes is refused and audited as `no answer`. There is no timer that auto-approves.
 - **Audit-first.** The HITL decision (approved, rejected, or not required) is written to the audit log **before** the connector is called.
 
 Every action Nimbus takes under a HITL approval is recorded with the action type, payload, decision, and timestamp. The audit log is append-only and locally stored in SQLite.

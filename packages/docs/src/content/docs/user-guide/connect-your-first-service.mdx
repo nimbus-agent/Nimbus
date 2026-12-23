@@ -8,16 +8,15 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 import driveConnectedImg from "../../../assets/connectors/drive-connected.png";
 
 Nimbus indexes your data locally — but first it needs permission to read from
-your cloud services. This page walks through adding your first connector,
-using Google Drive as the worked example.
+your cloud services. This page connects GitHub first, then Google Drive.
 
 ---
 
 ## Pick a service
 
-For a first connector, **Google Drive** or **GitHub** are the easiest starting
-points. Both have straightforward OAuth flows and produce visible index activity
-within seconds of authorisation.
+Start with **GitHub**: it takes one command if you use the `gh` CLI, or one token if you do not.
+Services that sign in through the browser (Google, Slack, Microsoft, Notion) take longer, because
+you first create an OAuth client of your own with that vendor.
 
 Nimbus supports the following services:
 
@@ -39,16 +38,42 @@ For per-service setup details, scopes, and known limitations, see the
 
 ---
 
-## Worked example: Google Drive
+## GitHub
 
-:::caution[The desktop app is not released yet]
-The Settings steps below describe the desktop app, which has not shipped. Today, connect a
-service from the CLI — the same OAuth flow opens in your browser:
+```bash
+nimbus connector detect --source gh
+```
+
+This finds the login the `gh` CLI already has and asks before it uses it. Without `gh`, create a
+[personal access token](https://github.com/settings/personal-access-tokens) that can read the
+repositories you want indexed:
+
+```bash
+nimbus connector auth github --token <your_PAT>
+```
+
+Nimbus checks the token with GitHub and stores it in the Vault. Then index and look:
+
+```bash
+nimbus connector sync github
+nimbus connector status github
+nimbus why src/auth.ts:42        # the pull request behind a line, once the sync has it
+```
+
+More on what is read: [GitHub connector](/connectors/github/).
+
+---
+
+## Google Drive
+
+Google sign-in needs an OAuth client ID of your own, in `NIMBUS_OAUTH_GOOGLE_CLIENT_ID` where the
+Gateway starts. Run this without one and it prints how to create it:
 
 ```bash
 nimbus connector auth google_drive
 ```
-:::
+
+The steps below do the same in the desktop app.
 
 ### 1. Open the Connectors panel
 
@@ -131,8 +156,7 @@ and location (if you opt in to location data in the connector settings).
 You can adjust the per-connector sync interval with
 `nimbus connector set-interval <service> <duration>` (for example
 `nimbus connector set-interval google_drive 5m`). The desktop app's
-**Settings → Connectors → (connector name) → Sync interval** does the same once
-the desktop app is released.
+**Settings → Connectors → (connector name) → Sync interval** does the same.
 
 ---
 
@@ -147,8 +171,7 @@ last-synced time. There is no limit to the number of connectors you can configur
 ## Disconnecting or removing a connector
 
 To remove a connector, run `nimbus connector remove <service>` (the desktop
-app's **Settings → Connectors → (connector name) → Remove** does the same once
-the desktop app is released):
+app's **Settings → Connectors → (connector name) → Remove** does the same):
 
 1. `nimbus connector remove google_drive`
 2. Nimbus asks you to confirm before deleting

@@ -6,7 +6,7 @@ Nimbus is a **local-first AI agent framework**: a headless Bun Gateway that keep
 
 **Runtime:** Bun v1.4+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
 
-**Latest release:** `v12.15.1` <!-- x-release-please-version -->
+**Latest release:** `v12.16.0` <!-- x-release-please-version -->
 
 The line above is rewritten by release-please (an `extra-files` entry in `.release-please-config.json`); `audit:release-please` fails if it disagrees with the manifest. Keep it on its own line.
 
@@ -20,7 +20,7 @@ Companion file: [`CLAUDE.md`](./CLAUDE.md) is the canonical source; both must st
 - **Invariants I1–I72; schema V123.**
 - **Several shipped capabilities are deliberately narrower than their names** (model access to generated tools and computer-use, remote vision, fleet idle detection, brief `## Gaps`). Read the claim in code and `docs/roadmap.md` before relying on one.
 
-Canonical sources: dated log [`docs/CHANGELOG.md`](./docs/CHANGELOG.md); status, acceptance criteria, owner rulings and stated bounds [`docs/roadmap.md`](./docs/roadmap.md); invariant detail [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md). **Do not grow this section into a changelog again** — record a shipped slice in those files, and here only when the summary above becomes false.
+Canonical sources: dated log [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) (add your entry as a new file in [`docs/changelog.d/`](./docs/changelog.d/README.md), never by editing the log); status, acceptance criteria, owner rulings and stated bounds [`docs/roadmap.md`](./docs/roadmap.md); invariant detail [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md). **Do not grow this section into a changelog again** — record a shipped slice in those files, and here only when the summary above becomes false.
 
 ---
 
@@ -114,7 +114,7 @@ Each live invariant (I1–I72) has a production wiring site + an enforcement tes
 | I68 | with a source set under `[iac]` (`aws_role_arn`, or `aws_vault_path` + `vault_addr` for HashiCorp Vault), an infrastructure child gets its own temporary AWS credential, ledgered before the request, and never the stored key or the HashiCorp token; every failure refuses, nothing falls back; a revocable one is revoked when the child is gone (D54) | `connectors/lazy-mesh/iac-runner/iac-aws-credentials.ts` |
 | I69 | a planted decoy credential (`nimbus honeytoken plant`) that the matcher can read never leaves through a Nimbus door: actions, code, computer use, generated tools, IPC, HTTP, remote models, child environments and guarded commits refuse it, logs and cloud-synced items store it redacted; each sighting is audited and raises an alert only a person can end (D55) | `honeytoken/match.ts`, `honeytoken/report.ts` |
 | I70 | a release file is `is_signed` only when its attestation verified offline for the owner-listed repository and is in the public Rekor log; a package name goes to npm or PyPI only with `[supply_chain] registries = true`, after its egress row, never one the owner withheld; the GitHub token goes to api.github.com alone, no redirect followed; the brief is served only to `cli`/`ui`, never to a model (D56) | `sigstore/verify-attestation.ts`, `supplychain/{fetch,store,registry-step}.ts`, `ipc/agents-rpc/handlers-supply-chain.ts` |
-| I71 | the sealed vault (Linux, opt-in: credentials in one encrypted file, key from a private key file or systemd) opens only when the base `nimbus.toml` names it; a broken table, missing or changed store, wrong key or refused key file stops the gateway, never another store; no sandboxed child is given its folder or key (D57) | `vault/factory.ts`, `vault/sealed-file/` |
+| I71 | the sealed vault (Linux, opt-in: credentials in one encrypted file, key from a private key file, systemd, or a passphrase typed at each start) opens only when the base `nimbus.toml` names it; a broken table, missing or changed store, wrong key or refused key file stops the gateway, never another store; no sandboxed child is given its folder or key, and the passphrase travels only over a pipe, never in arguments, the environment, a file or a log (D57) | `vault/factory.ts`, `vault/sealed-file/` |
 | I72 | the AWS access review only reads: five fixed `sts`/`iam`/`account` read commands, nothing in AWS is changed; an action entry is called unused only from a complete inventory and a completed use report, both under 48 h old, with only tracked Regions on, after Nimbus itself watched the document and every attachment for `unused_days`, and never in a policy an ignored or service-linked role, a group or a permissions boundary has; a planted decoy is never stored; `access.draft` reads only the listed files and opens a pull request only for a proven edit, a person approving each of three writes, never merging | `access/aws-iam.ts`, `access/unused.ts`, `access/store.ts`, `access/draft.ts` |
 
 Paths are relative to `packages/gateway/src/` unless they start with `ui/`.

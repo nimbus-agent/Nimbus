@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readVaultBackend } from "./vault-backend.ts";
+import { prepareVaultKeyFileChange, readVaultBackend } from "./vault-backend.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -67,6 +67,40 @@ describe("readVaultBackend", () => {
       kind: "sealed-file",
       source: { kind: "key-file", path: KEY },
     });
+  });
+
+  test("a passphrase is a key source, and never beside a key file", () => {
+    const table = '[vault]\nbackend = "sealed-file"\nkey_source = "passphrase"\n';
+    expect(read(table)).toEqual({ kind: "sealed-file", source: { kind: "passphrase" } });
+    expect(() => read(`${table}key_file = "${KEY}"\n`)).toThrow(/not both/);
+  });
+
+  test("changing key_file touches that value and nothing else", () => {
+    const other = `[tls]\nkey_file = "${KEY}"\n`;
+    const text = (k: string): string =>
+      `# mine\r\n${other}[vault] # v\r\nbackend = "sealed-file"\r\nkey_file = ${k} # here\r\n[llm]\nkey_file = "${KEY}"\n`;
+    for (const quoted of [`"${KEY}"`, `'${KEY}'`]) {
+      read(text(quoted));
+      prepareVaultKeyFileChange(dir, KEY, `${KEY}2$&`)();
+      expect(readFileSync(join(dir, "nimbus.toml"), "utf8")).toBe(text(`"${KEY}2$&"`));
+    }
+  });
+
+  test("a byte order mark stays, and a comment that repeats the old path is not touched", () => {
+    const text = (v: string): string =>
+      `\uFEFF[vault]\nbackend = "sealed-file"\nkey_file = ${v} # was "${KEY}" or '${KEY}'\n`;
+    for (const quoted of [`"${KEY}"`, `'${KEY}'`]) {
+      read(text(quoted));
+      prepareVaultKeyFileChange(dir, KEY, `${KEY}2`)();
+      expect(readFileSync(join(dir, "nimbus.toml"), "utf8")).toBe(text(`"${KEY}2"`));
+    }
+  });
+
+  test("a key_file that cannot be changed refuses before anything is written", () => {
+    read(`[vault]\nbackend = "sealed-file"\nkey_file = "${KEY}"\n`);
+    expect(() => prepareVaultKeyFileChange(dir, `${KEY}x`, "/new")).toThrow(/by hand/);
+    rmSync(join(dir, "nimbus.toml"));
+    expect(() => prepareVaultKeyFileChange(dir, KEY, "/new")).toThrow(/by hand/);
   });
 
   test("a spaced or quoted header is the same table", () => {
