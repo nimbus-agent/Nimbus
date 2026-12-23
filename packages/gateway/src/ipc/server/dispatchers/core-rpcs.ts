@@ -80,7 +80,6 @@ const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.supplyChain",
   "agents.accessReview",
   "agents.posture",
-  "agents.securityIncident",
   "agents.depsUpdate",
 ]);
 

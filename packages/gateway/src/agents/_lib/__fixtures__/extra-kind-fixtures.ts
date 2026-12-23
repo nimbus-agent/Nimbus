@@ -7,7 +7,6 @@ import type { SecurityBrief, SecurityFindingLine } from "../security-types.ts";
 import { buildAccessReviewFixture } from "./access-review-fixture.ts";
 import { buildDepsUpdateFixture } from "./deps-brief-fixture.ts";
 import { buildPostureFixture } from "./posture-seed.ts";
-import { buildSecurityIncidentFixture } from "./security-incident-fixture.ts";
 import { buildSupplyChainFixture } from "./supply-chain-seed.ts";
 
 const EXCELLENCE: ExcellenceBrief = {
@@ -90,7 +89,6 @@ export function buildExtraKindFixtures() {
     security: buildSecurityFixture(),
     supply_chain: buildSupplyChainFixture(),
     posture: buildPostureFixture(),
-    security_incident: buildSecurityIncidentFixture(),
     access_review: buildAccessReviewFixture(),
     deps_update: buildDepsUpdateFixture(),
   };

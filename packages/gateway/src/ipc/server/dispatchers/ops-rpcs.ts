@@ -1,5 +1,4 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
-import { loadNimbusSecurityFromConfigDir } from "../../../config/nimbus-toml.ts";
 import { resolvePrereviewOwner } from "../../../prreview/prreview-owner.ts";
 import { isOwnerReadKind } from "../../_lib/owner-kinds.ts";
 import { BriefingRpcError, dispatchBriefingRpc } from "../../briefing-rpc.ts";
@@ -19,9 +18,6 @@ import { dispatchStatuspageRpc, StatuspageRpcError } from "../../statuspage-rpc.
 import { dispatchUpdateSynthesisRpc } from "../../update-synthesis-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
-
-const projectReposOf = (configDir: string | undefined): Readonly<Record<string, string>> =>
-  configDir === undefined ? {} : loadNimbusSecurityFromConfigDir(configDir).securityProjectRepos;
 
 /** The classes a `*-rpc.ts` module throws for a refusal the client must see with its own code. */
 type CodedRefusal = Error & {
@@ -162,12 +158,10 @@ export async function tryDispatchIncidentRpc(
   const rpc = ctx.options.incidentRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
   return answerOf(IncidentRpcError, () =>
-    dispatchIncidentRpc(
-      method,
-      params,
-      { projectRepos: () => projectReposOf(ctx.options.configDir), ...rpc },
-      { kind: ctx.getClientKind(clientId), clientId },
-    ),
+    dispatchIncidentRpc(method, params, rpc, {
+      kind: ctx.getClientKind(clientId),
+      clientId,
+    }),
   );
 }
 

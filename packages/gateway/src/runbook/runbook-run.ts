@@ -155,17 +155,6 @@ export function runbookMatches(rb: Runbook, record: IncidentRecordV1): boolean {
   return true;
 }
 
-/** The names of the owner's runbooks that match a record, and how many files were refused. For a brief to name. */
-export function matchingRunbooks(
-  configDir: string | undefined,
-  record: IncidentRecordV1,
-): { readonly names: readonly string[]; readonly refusedFiles: number } {
-  if (configDir === undefined) return { names: [], refusedFiles: 0 };
-  const { runbooks, errors } = loadRunbooks(configDir);
-  const names = runbooks.filter((rb) => runbookMatches(rb, record)).map((rb) => rb.name);
-  return { names, refusedFiles: errors.length };
-}
-
 function requireStep(rb: Runbook, n: number): RunbookStep {
   const step = Number.isInteger(n) ? rb.steps[n - 1] : undefined;
   if (step === undefined) {

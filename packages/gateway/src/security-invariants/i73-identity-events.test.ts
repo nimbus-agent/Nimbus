@@ -7,11 +7,9 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { checkIdentityEvents } from "../../../../scripts/structure-audit/invariants/identity-events.ts";
 import { read } from "../../test/helpers/security-invariants.ts";
-import { LOCAL_ONLY_SYNTHESIS_METHODS } from "../agents/_lib/agent-synthesis-runner.ts";
 import { eraseIdentityEventsForService, identityEventStore } from "../identity-events/store.ts";
 import type { IdentityEvent } from "../identity-events/types.ts";
 import { LocalIndex } from "../index/local-index.ts";
-import { dispatchAgentsRpc, resolveExternalAgentMethod } from "../ipc/agents-rpc.ts";
 import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 import { isReadOnlyToolId, isReplayableToolId } from "../share/read-tool-registry.ts";
 
@@ -52,22 +50,6 @@ function holders(): string[] {
     .map((t) => t.name)
     .filter((name) => values.test(JSON.stringify(db.query(`SELECT * FROM "${name}"`).all())));
 }
-
-test("I73: the brief that reads the events is served to the owner's own surfaces alone", async () => {
-  expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.securityIncident")).toBe(true);
-  expect(resolveExternalAgentMethod("securityIncident")).toBeNull();
-  expect(() =>
-    checkLanMethodAllowed("agents.securityIncident", { peerId: "p", writeAllowed: true }),
-  ).toThrow(/not callable over LAN/);
-  for (const kind of ["editor", "mcp", "http", "chatops", "fleet", "push", "unknown"] as const) {
-    const asked = dispatchAgentsRpc(
-      "agents.securityIncident",
-      { id: "okta:uuid-zq1" },
-      { db, notify: () => {}, caller: { clientId: "c", kind } },
-    );
-    await expect(asked).rejects.toThrow("ERR_AGENT_FORBIDDEN_CLIENT");
-  }
-});
 
 describe("I73: an Okta event is in its one table", () => {
   test("storing one puts its values in no other table, so no search, embedding or audit row has them", () => {
@@ -113,8 +95,6 @@ test("I73, the static half: the real files pass, and a second reader of the tabl
     "commands/data-delete.ts",
     "index/item-store.ts",
     "index/identity-event-v124-sql.ts",
-    "agents/_lib/security-incident-ref.ts",
-    "agents/_lib/security-incident-queries.ts",
   ];
   const files = await Promise.all(
     paths.map(async (p) => {

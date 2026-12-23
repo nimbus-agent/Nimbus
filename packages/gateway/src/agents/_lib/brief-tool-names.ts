@@ -30,7 +30,6 @@ export const TOOL_NAME_BY_KIND: Readonly<Record<SynthInput["kind"], string>> = {
   supply_chain: "agents.supplyChain",
   access_review: "agents.accessReview",
   posture: "agents.posture",
-  security_incident: "agents.securityIncident",
   // A local model only (U0, `LOCAL_ONLY_SYNTHESIS_METHODS`).
   deps_update: "agents.depsUpdate",
   // Never sent anywhere: the briefing calls `synthesize` with no runner (OR-10-8), so no tool envelope exists.

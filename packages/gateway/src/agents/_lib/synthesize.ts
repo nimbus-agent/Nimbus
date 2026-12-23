@@ -36,7 +36,6 @@ import {
   renderPreflight,
   renderPremortem,
   renderSecurity,
-  renderSecurityIncident,
   renderStandup,
   renderSupplyChain,
   renderWhy,
@@ -180,8 +179,6 @@ function deterministicRender(brief: SynthInput, opts?: RenderOpts): string {
       return renderAccessReview(brief, opts);
     case brief.kind === "posture":
       return renderPosture(brief, opts);
-    case brief.kind === "security_incident":
-      return renderSecurityIncident(brief, opts);
     case brief.kind === "deps_update":
       return renderDepsUpdate(brief, opts);
     case brief.kind === "briefing":

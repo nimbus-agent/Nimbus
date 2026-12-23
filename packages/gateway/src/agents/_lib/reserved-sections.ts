@@ -36,14 +36,12 @@ import {
   SECURITY_BY_SERVICE_HEADING,
   SECURITY_COVERAGE_HEADING,
   SECURITY_FIXABLE_HEADING,
-  SECURITY_INCIDENT_HEADINGS,
   SECURITY_TOP_HEADING,
   SECURITY_UNATTRIBUTED_HEADING,
   SUPPLY_CHANGES_HEADING,
   SUPPLY_FILES_HEADING,
   SUPPLY_LICENSES_HEADING,
   SUPPLY_PROVENANCE_HEADING,
-  securityIncidentReservedBlocks,
   securityReservedBlocks,
   supplyChainReservedBlocks,
 } from "./render.ts";
@@ -118,7 +116,6 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
       ACCESS_BOUNDS_HEADING,
       GAPS_HEADING,
     ],
-    security_incident: [...Object.values(SECURITY_INCIDENT_HEADINGS), GAPS_HEADING],
     posture: [
       POSTURE_TOP_HEADING,
       POSTURE_CLOUD_HEADING,
@@ -241,7 +238,6 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
   if (brief.kind === "supply_chain") blocks.push(...supplyChainReservedBlocks(brief));
   if (brief.kind === "access_review") blocks.push(...accessReviewReservedBlocks(brief));
   if (brief.kind === "posture") blocks.push(...postureReservedBlocks(brief));
-  if (brief.kind === "security_incident") blocks.push(...securityIncidentReservedBlocks(brief));
   if (brief.kind === "deps_update") blocks.push(...depsUpdateReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {
     // Only in list mode. `term` mode renders one entry as prose the model is meant to improve,

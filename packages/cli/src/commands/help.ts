@@ -125,7 +125,6 @@ PRIVACY & AUDIT
   nimbus eval --installed [--threshold <n>] [--json]
                               Evaluate every enabled extension (one approval); compare with the registry's score
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
-  nimbus incident security <id>  Indicators, related sign-ins and exposed services of one incident (local socket only)
   nimbus supply-chain <target>  What changed since the last release, and who vouches for it
   nimbus access unused [<policy or principal>]
                               AWS permissions nobody used for 30 days or more

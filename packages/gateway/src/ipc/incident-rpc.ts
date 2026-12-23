@@ -107,7 +107,7 @@ export async function dispatchIncidentRpc(
   };
   return dispatchByMethod<IncidentRpcCtx, unknown>(method, params, ctx, {
     "incident.list": read((raw) => list(ctx, raw)),
-    "incident.get": read((raw) => get(ctx, raw, caller.kind)),
+    "incident.get": read((raw) => get(ctx, raw)),
     "incident.timeline": read((raw) => timeline(ctx, raw)),
     "incident.investigate": async (raw) => {
       requireOwnerKind(caller.kind);

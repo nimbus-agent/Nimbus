@@ -27,7 +27,6 @@ import type { OncallBrief } from "./oncall-types.ts";
 import type { OwnershipBrief } from "./ownership-types.ts";
 import type { PostureBrief } from "./posture-types.ts";
 import type { PremortemBrief } from "./premortem-types.ts";
-import type { SecurityIncidentBrief } from "./security-incident-types.ts";
 import type { SecurityBrief } from "./security-types.ts";
 import type { StandupBrief } from "./standup-types.ts";
 import type { SupplyChainBrief } from "./supply-chain-types.ts";
@@ -56,7 +55,6 @@ export type SynthInput =
   | SupplyChainBrief
   | AccessReviewBrief
   | PostureBrief
-  | SecurityIncidentBrief
   | DepsUpdateBrief
   | BriefingBrief
   | IncidentBrief

@@ -1,5 +1,5 @@
 /**
- * `agents.security`, `agents.posture` and `agents.securityIncident` through the real IPC server: the ready and error notifications reach only the
+ * `agents.security` and `agents.posture` through the real IPC server: the ready and error notifications reach only the
  * session that asked, never every connection.
  */
 
@@ -41,7 +41,7 @@ async function boot(): Promise<{ path: string; db: Database }> {
   const db = new Database(":memory:");
   runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   snyk(db, { id: "1" });
-  wiz(db, "2", { type: "THREAT_DETECTION", resource_service: "pay" });
+  wiz(db, "2");
   dbs.push(db);
   const server = createIpcServer({
     listenPath: path,
@@ -60,11 +60,7 @@ async function rpc(client: LineClient, method: string, params: unknown) {
   return await client.next((m) => m["id"] === id);
 }
 
-describe.each<[string, Record<string, unknown>]>([
-  ["security", {}],
-  ["posture", {}],
-  ["securityIncident", { id: "wiz:2" }],
-])("agents.%s notifications are unicast", (agent, params) => {
+describe.each(["security", "posture"])("agents.%s notifications are unicast", (agent) => {
   const isReady = (m: Record<string, unknown>) => m["method"] === `${agent}.briefReady`;
   const isError = (m: Record<string, unknown>) => m["method"] === `${agent}.briefError`;
 
@@ -75,7 +71,7 @@ describe.each<[string, Record<string, unknown>]>([
     await rpc(caller, "session.declareKind", { kind: "cli" });
     await rpc(other, "session.declareKind", { kind: "ui" });
 
-    const reply = await rpc(caller, `agents.${agent}`, params);
+    const reply = await rpc(caller, `agents.${agent}`, {});
     const sessionId = (reply["result"] as { sessionId: string }).sessionId;
     const ready = await caller.next(isReady);
     expect((ready["params"] as { sessionId: string }).sessionId).toBe(sessionId);
@@ -95,7 +91,7 @@ describe.each<[string, Record<string, unknown>]>([
     db.run("DROP TABLE security_finding_advisory");
     db.run("DROP TABLE security_finding");
 
-    const reply = await rpc(caller, `agents.${agent}`, params);
+    const reply = await rpc(caller, `agents.${agent}`, {});
     const sessionId = (reply["result"] as { sessionId: string }).sessionId;
     const err = await caller.next(isError);
     expect((err["params"] as { sessionId: string }).sessionId).toBe(sessionId);

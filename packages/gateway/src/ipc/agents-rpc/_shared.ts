@@ -72,7 +72,6 @@ export function newSessionId(
     | "supply"
     | "access"
     | "posture"
-    | "secincident"
     | "deps"
     | "ghost"
     | "glossary"
