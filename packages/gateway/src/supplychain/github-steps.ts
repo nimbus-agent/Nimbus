@@ -11,7 +11,7 @@ import {
   type SupplyChainClient,
 } from "./fetch.ts";
 import { GAPS, StepGap } from "./gaps.ts";
-import { field, isJson, type Json, objects, text } from "./json-read.ts";
+import { field, isJson, type Json, listed, objects, text } from "./json-read.ts";
 import { parsePackageUrl, withVersion } from "./package-url.ts";
 import type { SupplyChainStore } from "./store.ts";
 import type {
@@ -282,10 +282,10 @@ async function provenanceOf(
   const query = `?per_page=${String(ATTESTATIONS_MAX)}&predicate_type=${encodeURIComponent(SLSA_PROVENANCE_V1)}`;
   const reply = await client.github(under(repo, `/attestations/sha256:${hex}${query}`));
   if (reply.status === 404) return { provenance: NO_PROVENANCE };
-  const listed = objects(field(okJson(reply, GAPS.attestationsRefused), "attestations"));
+  const stored = listed(field(okJson(reply, GAPS.attestationsRefused), "attestations"), "GitHub");
   let best = NO_PROVENANCE;
   let gap: string | undefined;
-  await inOrder(listed.slice(0, ATTESTATIONS_MAX), async (entry) => {
+  await inOrder(stored.slice(0, ATTESTATIONS_MAX), async (entry) => {
     if (best.logged) return;
     try {
       const next = judged(await bundleOf(client, entry), repo, hex);
