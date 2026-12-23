@@ -105,8 +105,7 @@ import type {
   PlannedAction,
 } from "./types.ts";
 
-// The facade: what this path exported before the split (the prompt display and the type predicates
-// now live in `executor/`, importable only from here).
+// The facade: what this path exported before the split into `executor/` (importable only from here).
 export {
   isStandingRuleActionType,
   isUserMcpActionType,
@@ -154,8 +153,7 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "repo.branch.delete",
   "repo.tag.create",
   "repo.commit.push",
-  // Per-connector git-host types (`repo.*` stays: dropping a generic type ungates its emitters);
-  // the prefix is `serviceOf()`'s I29 egress destination and I20 delegation scope.
+  // Per-connector git-host types (`repo.*` stays: dropping it ungates its emitters); the prefix is `serviceOf()`'s I29 destination and I20 scope.
   "github.pr.merge",
   "github.pr.close",
   "github.issue.create",
@@ -220,6 +218,8 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "gcp.recommendation.mark_dismissed",
   "cloudzero.insight.update",
   "cloudzero.recommendation.update",
+  "cloudhealth.anomaly.update",
+  "flexera.recommendation.update",
   // Wave 7 — files + cloud.
   "google_drive.file.create",
   "google_drive.file.move",
@@ -306,6 +306,15 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "cloudzero.budget.create",
   "cloudzero.budget.update",
   "cloudzero.budget.delete",
+  "datadog.budget.create",
+  "datadog.budget.update",
+  "datadog.budget.delete",
+  "cloudhealth.budget.create",
+  "cloudhealth.budget.update",
+  "cloudhealth.budget.delete",
+  "flexera.budget.create",
+  "flexera.budget.update",
+  "flexera.budget.delete",
   "iac.terraform.apply",
   "iac.terraform.destroy",
   "iac.terraform.apply_refresh_only",
@@ -335,37 +344,30 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "incident.resolve",
   "data.delete",
   "connector.remove",
-  // Local-auth reuse (gh, aws, kubectl): a secret the owner never typed, so consent lives here (NN 2),
-  // one type for every source (I3). Gate site: connectors/local-auth/adopt-local-auth.ts.
+  // Local-auth reuse (gh, aws, kubectl): a secret the owner never typed (NN 2), one type for every source (I3). Gate site: connectors/local-auth/adopt-local-auth.ts.
   "connector.adoptLocalAuth",
   "extension.autoUpdate",
   "extension.downgrade",
   "extension.install",
   // Extension runtime § 4.4: consent to RUN unattended, apart from install. Gate site: extensions/approve-run.ts.
   "extension.run",
-  // connector-unbundling spec § 7.2: the ONE owner decision that moves a bundled connector to its
-  // signed extension — install + run grant + credential grant together. Gate site:
-  // extensions/migration/migration-engine.ts (`migrationConsentViaGate`). Never delegable (I20).
+  // connector-unbundling spec § 7.2: the ONE owner decision that moves a bundled connector to its signed extension (install, run and credential
+  // grants together). Gate site: extensions/migration/migration-engine.ts (`migrationConsentViaGate`). Never delegable (I20).
   "extension.migrate",
-  // `nimbus eval --extension` (offline, no credentials). Gate site: extensions/installed-eval.ts,
-  // via ipc/server/dispatchers.ts's gate-only executor. Never delegable (the extension.* rule).
+  // `nimbus eval --extension` (offline, no credentials). Gate site: extensions/installed-eval.ts, via dispatchers.ts's gate-only executor. Never delegable.
   "extension.eval",
-  // Adding a registry pins a trust root later installs verify against. Gate site: ipc/registry-rpc.ts,
-  // via ipc/server/dispatchers.ts's gate-only executor. Never delegable (see tryDelegatedApproval).
+  // Adding a registry pins a trust root. Gate site: ipc/registry-rpc.ts, via dispatchers.ts's gate-only executor. Never delegable (see tryDelegatedApproval).
   "registry.add",
-  // Role-pack install (Project 3 PR 2) writes settings to the owner's config layer. Gate site:
-  // packs/pack-install.ts, via the same gate-only executor. Never delegable (see tryDelegatedApproval).
+  // Role-pack install writes the owner's config layer. Gate site: packs/pack-install.ts, via the same gate-only executor. Never delegable (see tryDelegatedApproval).
   "pack.install",
   // Phase 9.7 S4 connector write opt-in. Gate site: the `connector.writes.enable` IPC handler (I20).
   "connector.writes.enable",
-  // Phase 10 SA3 (I55): creating a standing rule, and resuming a paused one. Gate site: ipc/standing-rpc.ts,
-  // no delegation (I20), and refused unless the owner's own prompt answered (`answerSource`).
+  // Phase 10 SA3 (I55): creating or resuming a standing rule. Gate site: ipc/standing-rpc.ts, no delegation (I20), refused unless the owner's own prompt answered (`answerSource`).
   "standing.rule.create",
   "standing.rule.resume",
   // Signed workflow import (I59). Gate site: ipc/workflow-import-rpc.ts via owner-only-approval.ts (I20).
   "workflow.import",
-  // Model access to a saved generated tool (S4, I60), approved by a person over the verbatim input.
-  // Gate site: toolgen/toolgen-model-door.ts through `engine/owner-only-approval.ts` (I20).
+  // Model access to a saved generated tool (I60), approved by a person over the verbatim input. Gate site: toolgen/toolgen-model-door.ts via `engine/owner-only-approval.ts` (I20).
   "tool.model.invoke",
   "connector.addMcp",
   "data.export",
@@ -394,11 +396,9 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "flux.helmrelease.reconcile",
   "mlflow.model.promote",
   "mlflow.model.transition_stage",
-  // Phase 6 Slice 8 — outbound share publish is owner-HITL-gated (I27); the share-gate
-  // (share/share-gate.ts) redacts → owner HITL → signs → persists → audits.
+  // Phase 6 Slice 8 — outbound share publish (I27): share/share-gate.ts redacts → owner HITL → signs → persists → audits.
   "share.publish",
-  // Phase 7 (now Phase 8) egress-ledger — the sole retention-edit mutation (I29) is owner-HITL-gated;
-  // the egress.prune RPC consults the owner consent broker before pruning the ledger.
+  // Phase 8 egress-ledger — the sole retention-edit mutation (I29): the egress.prune RPC asks the owner before pruning the ledger.
   "egress.prune",
   // Customer-data guard (I67): a reveal to agents, or one commit allowed past the hook; typed confirm and
   // a person's answer only. Gate site: guard/guard-actions.ts, via ipc/server/dispatchers/guard-rpcs.ts.

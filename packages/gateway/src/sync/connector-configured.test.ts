@@ -169,6 +169,15 @@ describe("isConnectorConfigured", () => {
       };
       expect(await isConnectorConfigured(vault, "supply_chain")).toBe(false);
     });
+    test("a keyring that could not say whether an address is stored counts as one that holds it", async () => {
+      const asks = (nothing: boolean) =>
+        isConnectorConfigured(
+          { ...fakeVault({ "github.pat": "t" }), holdsNothing: async () => nothing },
+          "supply_chain",
+        );
+      expect(await asks(true)).toBe(true);
+      expect(await asks(false)).toBe(false);
+    });
   });
 
   describe("bigquery/cloud_logging/vertex_ai — the shared gcp.* credential pair", () => {

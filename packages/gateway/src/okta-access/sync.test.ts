@@ -403,6 +403,19 @@ describe("stopping, removing and turning off", () => {
     expect(() => store.startLog(1)).toThrow();
   });
 
+  test("rows erased in mid-run do not come back, and the next run reads again", async () => {
+    const x = start([CRM]);
+    x.fault = () => {
+      eraseOktaAccessForService(x.db, "okta");
+      return undefined;
+    };
+    await x.sync();
+    expect(x.state()).toBeUndefined();
+    x.fault = () => undefined;
+    await x.sync();
+    expect(x.state()).toBeDefined();
+  });
+
   test("the rows go with Okta or with the sync, and with nothing else", async () => {
     const x = start([CRM]);
     for (const service of ["okta", "okta_access"]) {

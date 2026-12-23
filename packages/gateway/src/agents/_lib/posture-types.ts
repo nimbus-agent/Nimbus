@@ -89,7 +89,7 @@ export type PostureLaneSummary = {
   covered: boolean;
   total: number;
   bySeverity: Readonly<Record<FindingSeverity, number>>;
-  topResources: readonly { resource: string; count: number }[];
+  topResources: readonly { resource: string; place: string; count: number }[];
 };
 
 export type PostureBrief = {
@@ -121,10 +121,12 @@ export type PostureBrief = {
     wizOpenWalk: "cut" | "whole" | "unknown" | null;
     /** Open Wiz findings outside the scope that lack the account or project the scope is matched on. */
     wizUnplaced: number;
-    wizUnplacedLack: "account" | "project";
+    wizUnplacedLack: "account" | "project" | "account or project";
     /** Workloads indexed before their checks were. */
     uncheckedWorkloads: number;
-    /** Repositories of the target with no Trivy finding in any state. */
-    reposWithoutFindings: readonly string[];
+    /** Open Trivy misconfigurations of a repository that no forge address and no `[security.project_repos]` entry names. */
+    trivyUnplaced: number;
+    /** Repositories of the target that the last Trivy pass did not read whole, or did not see. */
+    reposNotRead: readonly string[];
   };
 };

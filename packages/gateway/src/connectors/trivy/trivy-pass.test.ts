@@ -21,6 +21,7 @@ import {
   type Workspace,
   workspace,
 } from "./trivy-pass.test-helpers.ts";
+import { decodeTrivyRepoReads } from "./trivy-read-repos.ts";
 import { trivyFixtureReport } from "./trivy-report.test-helpers.ts";
 import { createTrivySyncable } from "./trivy-syncable.ts";
 
@@ -128,6 +129,32 @@ describe("a full pass", () => {
       new Set(["github:acme/pay", "gitlab:grp/sub/web"]),
     );
   });
+
+  test("the cursor says which repositories were read whole: not one that failed, was cut or was never reached", async () => {
+    REMOTES[pay] = "https://github.com/acme/pay.git";
+    try {
+      const whole = [
+        { name: "github:acme/pay", whole: true },
+        { name: `trivy:${web}`, whole: true },
+      ];
+      expect(decodeTrivyRepoReads((await run()).cursor)).toEqual(whole);
+      runner.scripts.delete(web);
+      expect(decodeTrivyRepoReads((await run()).cursor)[1]?.whole).toBe(false);
+      const cut = await run(syncable({ maxFindingsPerRepo: 1 }));
+      expect(decodeTrivyRepoReads(cut.cursor).map((r) => r.whole)).toEqual([false, false]);
+      runner.afterScan = (_repo, stop) => stop();
+      expect(decodeTrivyRepoReads((await run()).cursor).map((r) => r.whole)).toEqual([true, false]);
+    } finally {
+      delete REMOTES[pay];
+    }
+  });
+
+  test.each([null, "", "nimbus-wiz1:e30", "nimbus-trivy1:e30"])(
+    "cursor %j names no repository",
+    (c) => {
+      expect(decodeTrivyRepoReads(c)).toEqual([]);
+    },
+  );
 
   test("a repository with no forge remote stores repo_urn null", async () => {
     await run();

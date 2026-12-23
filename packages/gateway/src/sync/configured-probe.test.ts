@@ -82,6 +82,15 @@ describe("probeConnectorConfigured", () => {
     expect(seen).toEqual(["github.pat"]);
   });
 
+  test("the recording vault forwards holdsNothing only when the inner vault has one", async () => {
+    expect(recordingVault(createMemoryVault(), []).holdsNothing).toBeUndefined();
+    const inner = createMemoryVault();
+    inner.holdsNothing = async (key) => key === "a.b";
+    const wrapped = recordingVault(inner, []);
+    expect(await wrapped.holdsNothing?.("a.b")).toBe(true);
+    expect(await wrapped.holdsNothing?.("c.d")).toBe(false);
+  });
+
   test("a derived connector is classified by the keys its probe read", async () => {
     const c = probeCtx({}, ["aws.access_key_id"]);
     const err = await probeConnectorConfigured({ ...c, vaultLedger: c.ledger }, "athena").catch(

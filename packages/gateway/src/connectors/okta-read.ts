@@ -10,6 +10,9 @@ const NAMES_A_NEXT_PAGE = /\brel\s*=\s*"?next\b/i;
 
 export type OktaFetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** The real network; tests give their own. */
+export const oktaNetworkFetch: OktaFetch = (url, init) => globalThis.fetch(url, init);
+
 export interface OktaOrg {
   readonly origin: string;
   readonly token: string;

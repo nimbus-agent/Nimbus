@@ -21,8 +21,8 @@ describe("githubIsDotcomFromVault", () => {
     expect(await githubIsDotcomFromVault(failing)()).toBe(false);
   });
 
-  test("an address that is stored but cannot be read is not github.com (macOS after a rebuild)", async () => {
-    const answers = { absent: true, readable: true, unreadable: false, locked: false } as const;
+  test("an address that is stored but was not returned is not github.com (macOS after a rebuild)", async () => {
+    const answers = { absent: true, readable: false, unreadable: false, locked: false } as const;
     for (const [probe, dotcom] of Object.entries(answers)) {
       const vault = { get: async () => null, probeReadable: async () => probe };
       const check = githubIsDotcomFromVault(vault as unknown as NimbusVault);

@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
+import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
@@ -333,4 +334,29 @@ describe("grant-driven re-offer (§ 19.1)", () => {
     createGrant(db, { itemId, modality: "image", modelVendor: "openai", nowMs: 1000 });
     expect(() => findCandidates(db, { limit: 10, remoteVendor: "openai" })).not.toThrow();
   });
+});
+
+test("a file with a planted decoy in its path is understood once, not on every pass (I69)", () => {
+  const { github } = plantForTest();
+  try {
+    addMedia(`/m/${github}.mp4`);
+    addMedia("/m/z.mp4");
+    const [c] = findCandidates(db, { limit: 10 });
+    if (c === undefined) throw new Error("expected a candidate");
+    writeUnderstanding(
+      db,
+      c,
+      { text: "t", model: "m", isLocal: true },
+      2000,
+      undefined,
+      "original",
+    );
+    expect(findCandidates(db, { limit: 10 }).map((x) => x.title)).toEqual(["z.mp4"]);
+    db.run(
+      "UPDATE item SET metadata = json_set(metadata, '$.understandingVersion', 0) WHERE type = 'video_understanding'",
+    );
+    expect(findCandidates(db, { limit: 10, service: "filesystem" })).toHaveLength(2);
+  } finally {
+    unplantForTest();
+  }
 });

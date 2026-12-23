@@ -1,45 +1,36 @@
 // packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-jit-aws.ts
-// The AWS credential of an iac child (Phase 12 Wave 5, invariant I68; static D54): the stored one, or, when the owner
-// set `[iac] aws_role_arn`, a temporary one the gateway asks AWS STS for, one per child. With a role set the stored
-// credential is given to the `aws sts assume-role` command alone and never to an iac child, and every failure refuses
-// the call: nothing here falls back from the role to the stored key.
+// The stored AWS credential and the AWS STS sessions made from it (Phase 12 Wave 5, invariant I68; static D54). With
+// `[iac] aws_role_arn` set the stored credential is given to the `aws sts assume-role` command alone and never to an iac
+// child, and every failure refuses the call: nothing here falls back from the role to the stored key.
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
-import type { IacAwsRole } from "../../../config/iac-aws-role.ts";
 import { appendAuditEntry } from "../../../db/audit-chain.ts";
 import { recordCredentialEgress } from "../../../egress/credential-egress.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { spawnCapture } from "../../../platform/spawn-capture.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
-import type { IacGrants } from "../../connector-writes/iac-grants.ts";
-import { IAC_EXIT_WAIT_MS, iacEscalationGraceMs } from "../../connector-writes/iac-limits.ts";
 import { asRecord } from "../../unknown-record.ts";
 import { loadAwsCreds } from "../phase3-shared.ts";
 import { CFN_READ_TOOLS } from "./iac-cfn.ts";
+import {
+  childAwsEnv,
+  type IacAwsCall,
+  isVisible,
+  MAX_SESSION_S,
+  sessionSecondsFor,
+} from "./iac-jit-session.ts";
 import { IAC_RUNNER_REFUSALS } from "./iac-refusals.ts";
 
-/** What the boot gives the runner: the owner's setting, frozen for the process, and the database of the two records. */
-export interface IacAwsJit {
-  readonly role: IacAwsRole;
+export interface StsDeps {
   readonly db: Database;
-  /** Test seam; production: `spawnCapture`. */
+  readonly vault: NimbusVault;
+  readonly platform: NodeJS.Platform;
+  readonly resolveAws: () => string | undefined;
+  readonly isStopping: () => boolean;
   readonly run?: typeof spawnCapture;
   readonly now?: () => number;
 }
 
-export interface AwsRunContext {
-  readonly vault: NimbusVault;
-  readonly platform: NodeJS.Platform;
-  /** Absent: no role can be set (a mesh built without the boot's options). */
-  readonly jit?: IacAwsJit | undefined;
-  readonly resolveAws: () => string | undefined;
-  readonly isStopping: () => boolean;
-}
-
-/** STS's own minimum, and the most a session made from another role's session can last. */
-const MIN_SESSION_S = 900;
-const MAX_SESSION_S = 3600;
-const SESSION_SLACK_MS = 120_000;
 const STS_TIMEOUT_MS = 30_000;
 
 /** A CloudFormation read's session may only read, whatever the role allows. */
@@ -53,12 +44,6 @@ const CFN_READ_POLICY = JSON.stringify({
     },
   ],
 });
-
-/** Long enough for the tool's budget, its forced stop and its exit, so a run never outlives its credential. */
-export function sessionSecondsFor(toolId: string, budgetMs: number): number {
-  const ms = budgetMs + iacEscalationGraceMs(toolId) + IAC_EXIT_WAIT_MS + SESSION_SLACK_MS;
-  return Math.max(MIN_SESSION_S, Math.ceil(ms / 1000));
-}
 
 function partitionOf(region: string): string {
   if (region.startsWith("cn-")) return "aws-cn";
@@ -81,57 +66,40 @@ export async function awsCredentialFacts(
   return { ok, region };
 }
 
-/**
- * Why a run that needs an AWS credential cannot get one, for the preflight (so the owner is never asked to approve a
- * run that must fail); `undefined` when it can. Asks AWS nothing.
- */
-export async function awsJitRefusal(
-  ctx: AwsRunContext,
-  grants: Pick<IacGrants, "clouds">,
+/** The stored credential's variables, for a run with no source set; `undefined` when none is usable. */
+export async function storedAwsEnv(
+  vault: NimbusVault,
+): Promise<Record<string, string> | undefined> {
+  const stored = await loadAwsCreds(vault);
+  if (!stored.ok) return undefined;
+  return stored.env;
+}
+
+/** Why AWS STS cannot be asked for a session, seen without asking; `undefined` when it can. */
+export async function stsRefusal(
+  vault: NimbusVault,
+  arn: string,
+  resolveAws: () => string | undefined,
   region?: string,
 ): Promise<string | undefined> {
-  const role = ctx.jit?.role ?? { kind: "off" };
-  if (role.kind === "off" || !grants.clouds.includes("aws")) return undefined;
-  if (ctx.isStopping()) return IAC_RUNNER_REFUSALS.stopping;
-  if (role.kind === "invalid") return IAC_RUNNER_REFUSALS.jitInvalidRole;
-  const stored = await awsCredentialFacts(ctx.vault);
+  const stored = await awsCredentialFacts(vault);
   if (!stored.ok) return IAC_RUNNER_REFUSALS.noCredential;
-  if (stsHostFor(role.arn, region ?? stored.region) === undefined) {
+  if (stsHostFor(arn, region ?? stored.region) === undefined)
     return IAC_RUNNER_REFUSALS.jitNoRegion;
-  }
-  return ctx.resolveAws() === undefined ? IAC_RUNNER_REFUSALS.jitNoCli : undefined;
+  return resolveAws() === undefined ? IAC_RUNNER_REFUSALS.jitNoCli : undefined;
 }
 
-/**
- * The AWS variables of one child. `undefined`: no role is set and no usable credential is stored. With a role set it
- * is a fresh session or a throw with a fixed text.
- */
-export async function awsEnvForRun(
-  ctx: AwsRunContext,
-  call: { readonly toolId: string; readonly budgetMs: number; readonly region?: string },
-): Promise<Record<string, string> | undefined> {
-  const { jit } = ctx;
-  if (jit === undefined || jit.role.kind === "off") {
-    const stored = await loadAwsCreds(ctx.vault);
-    if (!stored.ok) return undefined;
-    return stored.env;
-  }
-  if (jit.role.kind !== "role") throw new Error(IAC_RUNNER_REFUSALS.jitInvalidRole);
-  return mintAwsSession(ctx, jit, jit.role.arn, call);
-}
-
-async function mintAwsSession(
-  ctx: AwsRunContext,
-  jit: IacAwsJit,
+export async function mintAwsSession(
+  jit: StsDeps,
   arn: string,
-  call: { readonly toolId: string; readonly budgetMs: number; readonly region?: string },
+  call: IacAwsCall,
 ): Promise<Record<string, string>> {
   const now = jit.now ?? Date.now;
-  const stored = await loadAwsCreds(ctx.vault);
+  const stored = await loadAwsCreds(jit.vault);
   const region = call.region ?? stored.region;
   const host = stsHostFor(arn, region);
-  const aws = ctx.resolveAws();
-  const seconds = sessionSecondsFor(call.toolId, call.budgetMs);
+  const aws = jit.resolveAws();
+  const seconds = sessionSecondsFor(call);
   if (!stored.ok) throw new Error(IAC_RUNNER_REFUSALS.noCredential);
   if (host === undefined) throw new Error(IAC_RUNNER_REFUSALS.jitNoRegion);
   if (aws === undefined) throw new Error(IAC_RUNNER_REFUSALS.jitNoCli);
@@ -143,6 +111,7 @@ async function mintAwsSession(
       actionType: "credential.jit.mint",
       hitlStatus: "not_required",
       actionJson: JSON.stringify({
+        source: "sts",
         outcome,
         toolId: call.toolId,
         role: arn,
@@ -153,7 +122,12 @@ async function mintAwsSession(
     });
   };
   // I29: the row before the request; a failed append throws and nothing is asked.
-  recordCredentialEgress(jit.db, { sessionName, host, now: now() });
+  recordCredentialEgress(jit.db, {
+    method: "sts.assume_role",
+    sourceId: sessionName,
+    host,
+    now: now(),
+  });
   // The endpoint is named outright, so a configured `endpoint_url` cannot send the request to a host the row does not name.
   const args = [
     "sts",
@@ -190,19 +164,8 @@ async function mintAwsSession(
   }
   audit("minted", session.expiresAt);
   // The gateway began to stop while AWS answered: no child may start.
-  if (ctx.isStopping()) throw new Error(IAC_RUNNER_REFUSALS.stopping);
-  const nowhere = ctx.platform === "win32" ? "NUL" : "/dev/null";
-  return {
-    AWS_ACCESS_KEY_ID: session.id,
-    AWS_SECRET_ACCESS_KEY: session.secret,
-    AWS_SESSION_TOKEN: session.token,
-    AWS_REGION: region,
-    AWS_DEFAULT_REGION: region,
-    // An SDK in the child does not go looking for another credential.
-    AWS_CONFIG_FILE: nowhere,
-    AWS_SHARED_CREDENTIALS_FILE: nowhere,
-    AWS_EC2_METADATA_DISABLED: "true",
-  };
+  if (jit.isStopping()) throw new Error(IAC_RUNNER_REFUSALS.stopping);
+  return childAwsEnv(jit.platform, region, session);
 }
 
 interface Session {
@@ -213,7 +176,6 @@ interface Session {
 }
 
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-const isVisible = (v: unknown): v is string => typeof v === "string" && /^[\x21-\x7e]+$/.test(v);
 
 function parseSession(stdout: string): Session | undefined {
   let parsed: unknown;
@@ -231,13 +193,4 @@ function parseSession(stdout: string): Session | undefined {
   if (typeof expiration !== "string" || !ISO_TIME.test(expiration)) return undefined;
   const expiresAt = Date.parse(expiration);
   return Number.isFinite(expiresAt) ? { id, secret, token, expiresAt } : undefined;
-}
-
-/**
- * What an approval says about the credential of the run it approves; `undefined` when it carries no temporary one.
- * `gotAws` is what the prepared child was given, not what the grants say now: the owner can change those meanwhile.
- */
-export function awsCredentialNote(jit: IacAwsJit | undefined, gotAws: boolean): string | undefined {
-  if (jit?.role.kind !== "role" || !gotAws) return undefined;
-  return `temporary, from role ${jit.role.arn}`;
 }

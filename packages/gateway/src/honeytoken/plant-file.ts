@@ -128,8 +128,9 @@ export function writeDecoyLines(path: string, values: readonly DecoyValue[]): vo
   if (text.includes("\0") || /^(?:\xff\xfe|\xfe\xff)/.test(text)) {
     throw new HoneytokenFileError(`${path} is not a plain text file (it may be UTF-16)`);
   }
+  // No blank that crosses a line: over a run of empty lines that would take the square of their number.
   const taken = values.find((v) =>
-    new RegExp(String.raw`^\s*(?:export\s+)?${v.name}\s*=`, "m").test(text),
+    new RegExp(String.raw`^[^\S\r\n]*(?:export[^\S\r\n]+)?${v.name}[^\S\r\n]*=`, "m").test(text),
   );
   if (taken !== undefined) throw new HoneytokenFileError(`${path} already sets ${taken.name}`);
   const fd = openSame(path, seen, constants.O_WRONLY);

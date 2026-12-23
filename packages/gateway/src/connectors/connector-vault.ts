@@ -117,7 +117,9 @@ export async function probeConnectorSecret<S extends ConnectorServiceId>(
   serviceId: S,
   keyName: ConnectorSecretKeyOf<S>,
 ): Promise<VaultProbe> {
-  return (await vault.probeReadable?.(`${serviceId}.${keyName}`)) ?? "absent";
+  const key = `${serviceId}.${keyName}`;
+  if (vault.probeReadable !== undefined) return vault.probeReadable(key);
+  return (await vault.holdsNothing?.(key)) === false ? "locked" : "absent";
 }
 
 export async function writeConnectorSecret<S extends ConnectorServiceId>(

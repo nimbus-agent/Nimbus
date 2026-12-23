@@ -129,3 +129,20 @@ test("a key named __proto__ stays in the redacted copy", () => {
   const copy = redactHoneytokensIn(JSON.parse(`{"__proto__":{"a":1},"t":"${token}"}`));
   expect(JSON.stringify(copy)).toBe('{"__proto__":{"a":1},"t":"[REDACTED]"}');
 });
+
+test("keys that read the same once redacted all stay", () => {
+  const { GITHUB_TOKEN_BACKUP: token = "" } = planted("github");
+  const copy = redactHoneytokensIn({ [token]: "a", "[REDACTED]": "b", "[REDACTED]#2": "c" });
+  expect(Object.values(copy)).toEqual(["a", "b", "c"]);
+  const named = Object.assign(new Error(token), { name: "Mine" });
+  expect(Object.keys(redactHoneytokensIn(named) as object)).toEqual(["name", "message", "stack"]);
+});
+
+test("the text of a URL object is read and replaced", () => {
+  const { GITHUB_TOKEN_BACKUP: token } = planted("github");
+  const url = new URL(`https://example.test/?key=${token}`);
+  expect(findHoneytokensIn({ url })).toEqual(["github-1"]);
+  expect(redactHoneytokensIn({ url }) as unknown).toEqual({
+    url: "https://example.test/?key=[REDACTED]",
+  });
+});

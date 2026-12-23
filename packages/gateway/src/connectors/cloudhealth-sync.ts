@@ -1,4 +1,4 @@
-// Phase 8 S5a-4: CloudHealth's daily AWS cost report as cost lines (service `cloudhealth`, gateway-only).
+// Phase 8 S5a-4: CloudHealth's daily AWS cost report as cost lines (service `cloudhealth`, a sync of the gateway's own).
 //
 // One request per run: `GET /olap_reports/cost/history?interval=daily` with the time, AWS-Account and
 // AWS-Service-Category dimensions and the cost measure, no time filter (CloudHealth returns its own daily window).

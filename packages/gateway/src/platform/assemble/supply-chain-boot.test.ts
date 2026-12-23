@@ -8,9 +8,11 @@ import {
   type HarnessOptions,
   type SchedulerHarness,
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
+import { syncTestContext } from "../../connectors/connector-sync-test-helpers.ts";
 import { writeConnectorSecret } from "../../connectors/connector-vault.ts";
 import { readRepoStates, supplyChainStore } from "../../supplychain/store.ts";
 import { setPaused } from "../../sync/scheduler-store.ts";
+import { createMemoryVault } from "../../testing/bun-test-support.ts";
 import { registerSupplyChainSyncable } from "./supply-chain-boot.ts";
 
 const ID = "supply_chain";
@@ -31,6 +33,7 @@ const again = (s: SchedulerHarness) =>
     db: s.db,
     paths: s.paths,
     isConnectorAllowed: () => true,
+    vault: createMemoryVault(),
   });
 
 describe("what registers", () => {
@@ -83,4 +86,22 @@ describe("a pause", () => {
 test("the gateway's shutdown stops it", async () => {
   const s = await boot({ toml: LISTED });
   expect(s.out.syncShutdowns.supplyChain).toBeDefined();
+});
+
+test("a token that became an Enterprise Server's is asked about, and nothing is sent", async () => {
+  const s = await boot({ toml: LISTED });
+  await writeConnectorSecret(s.vault, "github", "pat", "ghp_test");
+  await writeConnectorSecret(s.vault, "github", "api_base", "https://ghe.acme.example/api/v3");
+  const ctx = syncTestContext(s.db, s.vault, ID);
+  let asked = 0;
+  // The step before every request to GitHub: a request that got here would be refused, not sent.
+  ctx.rateLimiter.acquire = async () => {
+    asked += 1;
+    throw new Error("GitHub was asked");
+  };
+  const run = () => s.out.syncScheduler.syncableFor(ID)?.sync(ctx, null);
+  await run();
+  expect(asked).toBe(0);
+  await s.vault.delete("github.api_base");
+  await expect(run()).rejects.toThrow("GitHub was asked");
 });

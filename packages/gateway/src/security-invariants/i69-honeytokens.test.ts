@@ -345,10 +345,17 @@ describe("a remote model", () => {
     await expect(embedder.embed(["a", decoy.github])).rejects.toBeInstanceOf(
       HoneytokenBlockedError,
     );
+    // The model's own name leaves with the request.
+    await expect(
+      wrapLedgeredProvider(db, provider, decoy.github).generate({ task: "reasoning", prompt: "" }),
+    ).rejects.toBeInstanceOf(HoneytokenBlockedError);
+    expect(JSON.stringify(db.query("SELECT * FROM egress_ledger").all())).not.toContain(
+      decoy.github,
+    );
     await Bun.sleep(0);
     expect(sent).toBe(0);
     expect(egress()).toEqual(
-      Array.from({ length: 3 }, () => ({ destination: "openai", result_status: "blocked" })),
+      Array.from({ length: 4 }, () => ({ destination: "openai", result_status: "blocked" })),
     );
     await generate(lookAlike());
     expect(sent).toBe(1);

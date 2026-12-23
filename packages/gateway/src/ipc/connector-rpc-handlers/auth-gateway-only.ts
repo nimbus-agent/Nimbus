@@ -1,4 +1,4 @@
-// The `connector.auth` handlers of the gateway-only read connectors (no MCP server), each in its own
+// The `connector.auth` handlers of the connectors the gateway syncs itself, each in its own
 // file: Backstage (Phase 8 S1c), Statsig (S2b) and
 // Snowflake key-pair auth for usage attribution (S4b), CloudHealth and Flexera One (S5a-4), and
 // Cloud Carbon Footprint (S5a-1) and Climatiq (S5a-2). One map, so `auth.ts` takes one entry.

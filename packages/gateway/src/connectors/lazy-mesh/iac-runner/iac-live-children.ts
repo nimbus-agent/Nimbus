@@ -141,4 +141,12 @@ export class IacLiveChildren {
       (o) => o.workdir !== undefined && workdirsOverlap(o.workdir, workdir, platform),
     );
   }
+
+  /** May a child of an earlier gateway still be running? Yes, too, while the record of them cannot be read. */
+  mayHaveOrphans(): boolean {
+    this.sweep();
+    if (this.liveRecordRefusal() !== undefined) return true;
+    this.orphans = this.orphans.filter((o) => this.pidAlive(o.pid));
+    return this.orphans.length > 0;
+  }
 }

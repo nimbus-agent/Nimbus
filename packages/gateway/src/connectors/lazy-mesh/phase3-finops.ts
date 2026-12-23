@@ -1,6 +1,8 @@
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { FLEXERA_ORG_ID_RE, parseFlexeraRegion } from "../_lib/flexera-token.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
+import { FLEXERA_HOSTS } from "./finops-manifests.ts";
 import {
   manifestForFirstParty,
   manifestWithExtraNetworkHosts,
@@ -131,6 +133,64 @@ export async function phase3AddCloudzeroMcp(
       }),
     },
     manifestForFirstParty("cloudzero"),
+    sandboxCwd,
+  );
+}
+
+/**
+ * CloudHealth (connectors 0.36.0): eight reads and four writes (HITL rows in
+ * `connector-writes/cloudhealth-cost.ts`), on the key the daily cost sync already uses
+ * (`cloudhealth.api_key`). A blank key registers nothing. The child is sandboxed to CloudHealth's
+ * REST and GraphQL hosts (I15, static D10): vendor constants, nothing owner-configured.
+ */
+export async function phase3AddCloudhealthMcp(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+): Promise<void> {
+  const key = (await readConnectorSecret(vault, "cloudhealth", "api_key"))?.trim() ?? "";
+  if (key === "") {
+    return;
+  }
+  servers["cloudhealth"] = wrapServerSpec(
+    {
+      ...connectorSpawn("cloudhealth"),
+      env: extensionProcessEnv({ CLOUDHEALTH_API_KEY: key }),
+    },
+    manifestForFirstParty("cloudhealth"),
+    sandboxCwd,
+  );
+}
+
+/**
+ * Flexera One (connectors 0.36.0): ten reads and four writes (HITL rows in
+ * `connector-writes/flexera-cost.ts`), on the credentials the daily cost sync already uses. Without a
+ * refresh token and a well-formed organization id, or with a stored region that is not us, eu or au,
+ * it registers nothing. The child is sandboxed to the stored region's three hosts and no other
+ * region's (I15, static D10): vendor constants, chosen by the region and never built from it.
+ */
+export async function phase3AddFlexeraMcp(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+): Promise<void> {
+  const token = (await readConnectorSecret(vault, "flexera", "refresh_token"))?.trim() ?? "";
+  const orgId = (await readConnectorSecret(vault, "flexera", "org_id"))?.trim() ?? "";
+  const region = parseFlexeraRegion(await readConnectorSecret(vault, "flexera", "region"));
+  if (token === "" || !FLEXERA_ORG_ID_RE.test(orgId) || region === null) {
+    return;
+  }
+  const base = manifestForFirstParty("flexera");
+  servers["flexera"] = wrapServerSpec(
+    {
+      ...connectorSpawn("flexera"),
+      env: extensionProcessEnv({
+        FLEXERA_REFRESH_TOKEN: token,
+        FLEXERA_ORG_ID: orgId,
+        FLEXERA_REGION: region,
+      }),
+    },
+    { ...base, permissions: { ...base.permissions, network: [...FLEXERA_HOSTS[region]] } },
     sandboxCwd,
   );
 }

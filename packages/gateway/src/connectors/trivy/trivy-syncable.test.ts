@@ -6,6 +6,7 @@ import type { SyncContext } from "../../sync/types.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
 import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connector-sync-test-helpers.ts";
 import { fakeRunner, itemRows, workspace } from "./trivy-pass.test-helpers.ts";
+import { decodeTrivyRepoReads } from "./trivy-read-repos.ts";
 import { trivyFixtureReport } from "./trivy-report.test-helpers.ts";
 import { createTrivySyncable, TRIVY_DEFAULT_INTERVAL_MS } from "./trivy-syncable.ts";
 
@@ -60,7 +61,7 @@ describe("createTrivySyncable", () => {
     const r = await build("/opt/trivy", null, runner).sync(ctx, "c0");
     expect(acquired).toEqual(["trivy"]);
     expect(updated).toBe(1);
-    expect(r.cursor).toBeNull();
+    expect(decodeTrivyRepoReads(r.cursor).every((x) => x.whole)).toBe(true);
     expect(r.itemsUpserted).toBe(0);
     expect(r.itemsDeleted).toBe(0);
     expect(r.hasMore).toBe(false);

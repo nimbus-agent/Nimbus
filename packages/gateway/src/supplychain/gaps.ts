@@ -20,6 +20,8 @@ export const GAPS = {
   filesCut: (left: number) => `${String(left)} more release files were not checked`,
   filesWithoutDigest: (count: number) =>
     `${String(count)} release files have no digest at GitHub, so they cannot be checked`,
+  filesUnread: (count: number, why: string) =>
+    `${String(count)} release files could not be checked (${why})`,
   attestationsRefused: "GitHub does not show this repository's attestations to the stored token",
   cannotVerify: "this build cannot verify signatures",
   versionsLeft: (left: number) => `${String(left)} package versions are asked on a later run`,

@@ -4,6 +4,7 @@ import type { Database } from "bun:sqlite";
 
 import { transitionHealth } from "../../../connectors/health.ts";
 import { encodeNimbusJsonCursor } from "../../../connectors/nimbus-json-cursor.ts";
+import { encodeTrivyRepoReads } from "../../../connectors/trivy/trivy-read-repos.ts";
 import { dbRun } from "../../../db/write.ts";
 import { upsertIndexedItem } from "../../../index/item-store.ts";
 import type { PostureBrief, PostureLine } from "../posture-types.ts";
@@ -74,6 +75,14 @@ export function trivyMisconfig(
   });
 }
 
+/** What the last Trivy pass read, by repository URN or `trivy:<path>`. Call it after `synced`. */
+export function trivyRead(db: Database, reads: Readonly<Record<string, boolean>>): void {
+  const cursor = encodeTrivyRepoReads(
+    Object.entries(reads).map(([name, whole]) => ({ name, whole })),
+  );
+  dbRun(db, "UPDATE scheduler_state SET cursor = ? WHERE service_id = 'trivy'", [cursor]);
+}
+
 /** A source whose last sync succeeded; for Wiz, one that read every open issue unless `openTruncated` says otherwise. */
 export function synced(db: Database, source: string, openTruncated: boolean | null = false): void {
   transitionHealth(db, source, { type: "sync_success" });
@@ -120,7 +129,7 @@ export function buildPostureFixture(over: Partial<PostureBrief> = {}): PostureBr
         covered: true,
         total: 1,
         bySeverity: { ...NONE, high: 1 },
-        topResources: [{ resource: "bucket-1", count: 1 }],
+        topResources: [{ resource: "bucket-1", place: "aws-prod, eu-west-1", count: 1 }],
       },
       runtime: { covered: true, total: 0, bySeverity: NONE, topResources: [] },
       iac: { covered: false, total: 0, bySeverity: NONE, topResources: [] },
@@ -134,7 +143,8 @@ export function buildPostureFixture(over: Partial<PostureBrief> = {}): PostureBr
       wizUnplaced: 0,
       wizUnplacedLack: "account",
       uncheckedWorkloads: 0,
-      reposWithoutFindings: [],
+      trivyUnplaced: 0,
+      reposNotRead: [],
     },
     ...over,
   };

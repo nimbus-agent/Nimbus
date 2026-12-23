@@ -8,6 +8,7 @@ import {
   createStubVault,
   syncTestContext,
 } from "../../connectors/connector-sync-test-helpers.ts";
+import type { GithubHost } from "../../connectors/github-host.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { supplyChainStore } from "../store.ts";
 import { createSupplyChainSyncable, type SupplyChainSyncable } from "../sync.ts";
@@ -115,6 +116,7 @@ export interface Harness {
     config: SupplyChainConfig;
     now: number;
     verifies: boolean;
+    host: GithubHost;
     ledgerFails: boolean;
   };
   readonly syncable: SupplyChainSyncable;
@@ -140,6 +142,7 @@ export function harness(config: Partial<SupplyChainConfig> = {}): Harness {
     },
     now: Date.UTC(2026, 11, 23),
     verifies: true,
+    host: "dotcom",
     ledgerFails: false,
   };
   const ctx = syncTestContext(db, createStubVault({ "github.pat": TOKEN }), "supply_chain");
@@ -153,6 +156,7 @@ export function harness(config: Partial<SupplyChainConfig> = {}): Harness {
       ledger.push(destination);
     },
     canVerifySignatures: () => options.verifies,
+    githubHost: async () => options.host,
     now: () => options.now,
     wait: async (ms) => {
       waits.push(ms);

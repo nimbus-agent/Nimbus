@@ -163,6 +163,7 @@ function entriesOf(value: object): [string, unknown][] {
 /** Every string inside `value`, object keys included. A cycle is walked once; binary data is not read. */
 function* stringsIn(value: unknown, seen: Set<object>): Generator<string> {
   if (typeof value === "string") yield value;
+  if (value instanceof URL) yield value.href;
   if (value === null || typeof value !== "object" || seen.has(value)) return;
   seen.add(value);
   for (const [k, v] of entriesOf(value)) {
@@ -181,6 +182,8 @@ export function findHoneytokensIn(value: unknown): readonly string[] {
 
 function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
   if (typeof value === "string") return redactHoneytokens(value);
+  // Its text is on no property of its own, and it is written as its address wherever it is written.
+  if (value instanceof URL) return redactHoneytokens(value.href);
   if (value === null || typeof value !== "object" || ArrayBuffer.isView(value)) return value;
   const known = copies.get(value);
   if (known !== undefined) return known;
@@ -192,9 +195,16 @@ function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
   }
   const out: Record<string, unknown> = {};
   copies.set(value, out);
+  const read = new Set<string>();
   for (const [k, v] of entriesOf(value)) {
+    // An error can list its name, message or stack a second time.
+    if (read.has(k)) continue;
+    read.add(k);
+    const clean = redactHoneytokens(k);
+    let key = clean;
+    for (let n = 2; Object.hasOwn(out, key); n += 1) key = `${clean}#${String(n)}`;
     // Defined, not assigned: a key named `__proto__` stays a key.
-    Object.defineProperty(out, redactHoneytokens(k), {
+    Object.defineProperty(out, key, {
       value: redactedCopy(v, copies),
       enumerable: true,
       configurable: true,

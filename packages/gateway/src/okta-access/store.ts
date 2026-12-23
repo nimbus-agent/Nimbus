@@ -1,8 +1,10 @@
 /**
  * The one writer of the V125 tables (I73, static D59). A list replaces the one before it whole, in one transaction, and
- * nothing is written once the run's signal is aborted: a removal that deletes the rows must not see them come back.
+ * nothing is written once the run's signal is aborted or the rows were erased since the store was opened: they must not
+ * come back.
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
 import { dbRun, dbStmtRun } from "../db/write.ts";
 import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
@@ -17,10 +19,15 @@ import {
 
 const TABLES = ["okta_access_run", "okta_access_app", "okta_access_assignment"] as const;
 
+function eraseAll(db: Database): void {
+  for (const table of TABLES) dbRun(db, `DELETE FROM ${table}`);
+}
+
 /** Erases everything the sync stored, when the service being removed is Okta or the sync itself. */
 export function eraseOktaAccessForService(db: Database, service: string): void {
   if (service !== OKTA_ACCESS_SERVICE_ID && service !== "okta") return;
-  for (const table of TABLES) dbRun(db, `DELETE FROM ${table}`);
+  noteErasure(OKTA_ACCESS_SERVICE_ID);
+  eraseAll(db);
 }
 
 /** One page of the log, and where the next one is. */
@@ -147,8 +154,10 @@ function saveUses(db: Database, uses: readonly OktaUse[]): void {
 }
 
 export function oktaAccessStore(db: Database, signal: AbortSignal): OktaAccessStore {
+  const assertNotErased = watchErasure(OKTA_ACCESS_SERVICE_ID);
   const write = <T>(work: () => T): T => {
     signal.throwIfAborted();
+    assertNotErased();
     return db.transaction(work)();
   };
   const run = (sql: string, ...values: SQLQueryBindings[]): void =>
@@ -160,7 +169,7 @@ export function oktaAccessStore(db: Database, signal: AbortSignal): OktaAccessSt
       write(() => {
         const was = readOktaAccessRun(db);
         if (was?.origin === origin) return was;
-        eraseOktaAccessForService(db, OKTA_ACCESS_SERVICE_ID);
+        eraseAll(db);
         dbRun(db, "INSERT INTO okta_access_run (origin) VALUES (?)", [origin]);
         const made = readOktaAccessRun(db);
         if (made === undefined) throw new Error("okta: the run could not be stored");

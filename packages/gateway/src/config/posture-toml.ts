@@ -45,11 +45,17 @@ function shown(text: string): string {
 }
 
 function strings(label: string, raw: string): string[] {
+  let values: string[];
   try {
-    return parseStringArray(raw);
+    values = parseStringArray(raw);
   } catch {
     throw new TypeError(`${label} must be a one-line array of strings (got: ${shown(raw)})`);
   }
+  // This parser reads double quotes only: 'x' would keep its quotes and match nothing.
+  if (values.some((v) => v.startsWith("'"))) {
+    throw new TypeError(`${label}: write each value in double quotes (got: ${shown(raw)})`);
+  }
+  return values;
 }
 
 function repoUrn(label: string, raw: string): string {
@@ -95,7 +101,7 @@ function applyKey(t: Draft, key: string, raw: string): void {
 
 function openTarget(header: string, seen: ReadonlyMap<string, Draft>): Draft {
   const id = header.startsWith(PREFIX) ? parseString(header.slice(PREFIX.length, -1)) : "";
-  if (id.trim() === "") {
+  if (id.trim() === "" || id.startsWith("'")) {
     throw new TypeError(`${shown(header)} is not a [posture.target.<id>] table`);
   }
   if (seen.has(id)) throw new TypeError(`[posture.target.${shown(id)}] is declared twice`);
@@ -104,18 +110,22 @@ function openTarget(header: string, seen: ReadonlyMap<string, Draft>): Draft {
 
 /** The target a table header starts: undefined for a table that is not a posture one. */
 function targetAt(header: string, targets: Map<string, Draft>): Draft | undefined {
-  if (!/^\[\s*posture\b/.test(header)) return undefined;
+  if (!/^\[\[?\s*posture\b/.test(header)) return undefined;
   if (!isTableHeader(header)) throw new TypeError(`unclosed table header: ${shown(header)}`);
   const target = openTarget(header, targets);
   targets.set(target.id, target);
   return target;
 }
 
-function applyLine(target: Draft, line: string, text: string): void {
+function applyLine(target: Draft, keys: Set<string>, line: string, text: string): void {
   const kv = hasUnterminatedString(line) ? undefined : splitKeyValue(text);
   if (kv === undefined) {
     throw new TypeError(`[posture.target.${shown(target.id)}]: cannot read: ${shown(text)}`);
   }
+  if (keys.has(kv.key)) {
+    throw new TypeError(`[posture.target.${shown(target.id)}] ${shown(kv.key)} is set twice`);
+  }
+  keys.add(kv.key);
   applyKey(target, kv.key, kv.valRaw);
 }
 
@@ -131,12 +141,15 @@ function assertCoversSomething(t: Draft): void {
 export function parsePostureTargets(source: string): PostureTarget[] {
   const targets = new Map<string, Draft>();
   let current: Draft | undefined;
+  let keys = new Set<string>();
   for (const line of source.split(/\r?\n/)) {
     const text = stripComment(line).trim();
     if (text === "") continue;
     const opened = targetAt(text, targets);
-    if (opened !== undefined || isTableHeader(text)) current = opened;
-    else if (current !== undefined) applyLine(current, line, text);
+    if (opened !== undefined || isTableHeader(text)) {
+      current = opened;
+      keys = new Set();
+    } else if (current !== undefined) applyLine(current, keys, line, text);
   }
   for (const t of targets.values()) assertCoversSomething(t);
   return [...targets.values()];

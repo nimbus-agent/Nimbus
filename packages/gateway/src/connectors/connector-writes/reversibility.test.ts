@@ -268,6 +268,10 @@ describe("reversibility: the irreversible rows and the default", () => {
     "vantage_budget_delete",
     "kubecost_budget_delete",
     "cloudzero_budget_delete",
+    "datadog_budget_delete",
+    "cloudhealth_budget_delete",
+    "flexera_budget_delete",
+    "cloudhealth_cost_anomaly_feedback_update",
   ];
 
   test.each(IRREVERSIBLE)("%s is declared irreversible, with a reason", (toolId) => {
@@ -277,7 +281,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the twenty-eight reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts)", () => {
+  test("the table holds exactly the thirty-two reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts, the 0.36.0 Datadog, CloudHealth and Flexera rows in cost-undo-0-36.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
@@ -295,10 +299,14 @@ describe("reversibility: the irreversible rows and the default", () => {
       "azure_advisor_recommendation_postpone",
       "azure_advisor_recommendation_reactivate",
       "azure_budget_update",
+      "cloudhealth_budget_update",
       "cloudzero_budget_update",
       "cloudzero_insight_update",
       "cloudzero_recommendation_update",
+      "datadog_budget_update",
       "flagsmith_feature_state_set",
+      "flexera_budget_update",
+      "flexera_recommendation_update",
       "gcp_budget_update",
       "gitguardian_incident_set_status",
       "kubecost_budget_update",

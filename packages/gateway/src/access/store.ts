@@ -1,9 +1,10 @@
 /**
  * The one writer of the V123 tables (static D57). An inventory or a report replaces the one before
- * it whole, in one transaction, and nothing is written once the run's signal is aborted: a removal
- * that deletes the rows must not see them come back.
+ * it whole, in one transaction, and nothing is written once the run's signal is aborted or the
+ * rows were erased since the store was opened: they must not come back.
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
 import { dbRun, dbStmtRun } from "../db/write.ts";
 import { readAttachments, readPolicies, readPrincipals } from "./read.ts";
 import {
@@ -47,6 +48,7 @@ function insertAll(
 /** Erases everything the sync stored, when the service being removed is AWS or the sync itself. */
 export function eraseAccessReviewForService(db: Database, service: string): void {
   if (service !== ACCESS_SERVICE_ID && service !== "aws") return;
+  noteErasure(ACCESS_SERVICE_ID);
   for (const table of TABLES) dbRun(db, `DELETE FROM ${table}`);
 }
 
@@ -217,8 +219,10 @@ function replaceSubjects(db: Database, account: string, subjects: ReadonlySet<st
 }
 
 export function accessStore(db: Database, signal: AbortSignal): AccessStore {
+  const assertNotErased = watchErasure(ACCESS_SERVICE_ID);
   const write = (work: () => void): void => {
     signal.throwIfAborted();
+    assertNotErased();
     db.transaction(work)();
   };
   return {

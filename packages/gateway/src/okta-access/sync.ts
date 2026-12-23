@@ -6,7 +6,13 @@
 import type { AccessReviewConfig } from "../config/access-review-toml.ts";
 import type { StrictConfig } from "../config/strict-section.ts";
 import { oktaOrgOrigin } from "../connectors/okta-org.ts";
-import { type OktaFetch, type OktaOrg, readOktaList } from "../connectors/okta-read.ts";
+import {
+  type OktaFetch,
+  type OktaOrg,
+  oktaNetworkFetch,
+  readOktaList,
+} from "../connectors/okta-read.ts";
+import { ErasedDuringRunError } from "../db/erasure-watch.ts";
 import {
   RateLimitError,
   type Syncable,
@@ -133,17 +139,18 @@ export function createOktaAccessSyncable(options: OktaAccessSyncDeps): OktaAcces
   const stopping = new AbortController();
   const { signal } = stopping;
   const now = options.now ?? Date.now;
-  const fetch = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
+  const fetch = options.fetch ?? oktaNetworkFetch;
   let running: Promise<unknown> = Promise.resolve();
 
   /** Whether another run should go on at once. */
   const run = async (ctx: SyncContext): Promise<boolean> => {
     const refusal = oktaAccessRefusal(options.config());
     if (refusal !== null) throw new Error(refusal);
+    // Opened before the first wait: rows erased from here on do not come back.
+    const store = options.openStore(signal);
     const own = await credentials(ctx);
     if (own === null) return false;
-    const store = options.openStore(signal);
-    const turn = () => ctx.rateLimiter.acquire("okta");
+    const turn = () => ctx.rateLimiter.acquire("okta", 1, signal);
     const reader: LogReader = { org: { ...own, turn, fetch, signal }, store, now };
     const before = store.begin(own.origin);
     await readApps(reader, before);
@@ -175,7 +182,7 @@ export function createOktaAccessSyncable(options: OktaAccessSyncDeps): OktaAcces
         const current = run(ctx);
         running = current.catch(() => {});
         hasMore = await current.catch((e: unknown) => {
-          if (!signal.aborted) throw e;
+          if (!signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
           return false;
         });
       }

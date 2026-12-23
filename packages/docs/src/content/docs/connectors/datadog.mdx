@@ -1,9 +1,9 @@
 ---
 title: Datadog
-description: Index Datadog monitors and read incident metadata. Read-only.
+description: Index Datadog monitors, read incidents and Cloud Cost, and change Cloud Cost budgets behind HITL.
 ---
 
-The Datadog connector indexes monitor definitions into the local SQLite index and exposes read tools for monitors and incidents. Read-only — there are no write tools today.
+The Datadog connector indexes monitor definitions into the local SQLite index and exposes read tools for monitors, incidents and Datadog Cloud Cost. It creates, changes and deletes Cloud Cost budgets, behind the Gateway HITL gate. The Cloud Cost reply shapes were written from Datadog's API reference, not from a live account.
 
 ---
 
@@ -26,10 +26,32 @@ Stored in the Vault as `datadog.api_key`, `datadog.app_key`, and `datadog.site` 
 |---|---|
 | `datadog_incident_list` | List incidents (Incidents v2 API). |
 | `datadog_monitor_list` | List monitors. |
+| `datadog_cost_list` | Cloud cost by UTC day, grouped by up to four tag keys. |
+| `datadog_cost_metric_list` | The cost metrics with data in a month. |
+| `datadog_cost_tag_key_list` | The tag keys cost can be grouped and filtered by. |
+| `datadog_cost_anomaly_list` | Cost anomalies in a time window. |
+| `datadog_cost_anomaly_get` | One cost anomaly, by its id. |
+| `datadog_cost_recommendation_list` | Cost recommendations, largest saving first. |
+| `datadog_budget_list` | The budgets, without entries or spend. |
+| `datadog_budget_get` | One budget, by its id, with its entries and this month's spend. |
+
+The Cloud Cost tools need `cloud_cost_management_read` on the application key (`datadog_cost_list` also `timeseries_query`), and the budget writes `ccm_budget_write`.
 
 ## Write tools (HITL-gated)
 
-_No write tools — this connector is read-only._
+Every tool below requires interactive consent through the Gateway HITL gate before it executes.
+
+| Tool | Purpose |
+|---|---|
+| `datadog_budget_create` | Create a Cloud Cost budget with whole monthly amounts, optionally per tag value. |
+| `datadog_budget_update` | Change a budget's name or some of its amounts. Every amount not given stays. |
+| `datadog_budget_delete` | Delete a budget and any custom forecast on it. Datadog cannot restore them. |
+
+The three budget writes are Wave 4. An update or delete is approved by typing the budget's whole id (`datadog/delete budget <id>`); a create, by typing its name, since the id exists only once the budget does. The create is never offered to the model: there is nothing to show you before it runs. The update and delete are offered after `nimbus connector writes enable datadog --wave 4` and your approval of each by name, and before either runs you see the budget as it stands, with the old and new value of each amount an update sets.
+
+A write that is never offered to the model runs only as an action step of a runbook you wrote (`nimbus incident runbook`), with its values typed into the runbook file.
+
+A budget update can be undone through Nimbus by another update that restores the old name and amounts, except when it added an amount the budget did not have, an old amount is not a whole number of at least 1, or the old values are too many to record. A budget delete cannot be undone.
 
 ## Platform notes
 

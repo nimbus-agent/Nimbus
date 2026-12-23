@@ -168,6 +168,18 @@ export class LinuxSecretToolVault implements NimbusVault {
     }
   }
 
+  /** `secret-tool lookup` exits 1 without a word for a missing item, and says why for a failure. */
+  async holdsNothing(key: string): Promise<boolean> {
+    validateVaultKeyOrThrow(key);
+    try {
+      const args = ["lookup", "application", "nimbus", "nimbus-key", key];
+      const r = await spawnSecretTool(this.command, args, { captureStderr: true });
+      return r.code === 1 && r.stdout === "" && r.stderr.trim() === "";
+    } catch {
+      return false;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     validateVaultKeyOrThrow(key);
     try {

@@ -6,6 +6,7 @@ import { readRepoStates } from "./store.ts";
 import {
   BUNDLE_URL,
   change,
+  FILE_SHA256,
   type Harness,
   harness,
   NPM_PURL,
@@ -123,6 +124,22 @@ describe("the package list", () => {
   });
 });
 
+test("a next page named by the repository's id is asked at the listed repository", async () => {
+  const h = start();
+  h.answers[URLS.compare] = reply([change("added", NPM_PURL)], 200, {
+    link: `<https://api.github.com/repositories/42/dependency-graph/compare/${TAG}...trunk?page=2>; rel="next"`,
+  });
+  h.answers[`${URLS.compare}?page=2`] = reply([change("removed", NPM_PURL)]);
+  await h.sync();
+  expect(h.rows("SELECT change FROM sbom_change")).toHaveLength(2);
+  expect(gapOf(h, "changes")).toBeNull();
+  h.answers[URLS.compare] = reply([], 200, {
+    link: '<https://api.github.com/repositories/42/issues?page=2>; rel="next"',
+  });
+  await h.sync();
+  expect(gapOf(h, "changes")).toBe(GAPS.changesCut);
+});
+
 describe("who built the release files", () => {
   const listed = (bundles: unknown[]) => reply({ attestations: bundles });
   const other = { bundle: { mediaType: "x" } };
@@ -137,6 +154,34 @@ describe("who built the release files", () => {
       await h.sync();
       expect(h.rows("SELECT is_signed FROM sbom_artifact")).toEqual([{ is_signed: 1 }]);
     }
+  });
+
+  test("a bundle that cannot be fetched leaves out its own file only", async () => {
+    const h = start();
+    const lost = "https://tmaproduction.blob.core.windows.net/attestations/2.json.sn";
+    const second = "a".repeat(64);
+    const ofSecond = URLS.attestations.replace(FILE_SHA256, second);
+    h.answers[URLS.latest] = reply({
+      tag_name: TAG,
+      assets: [
+        { name: "b", digest: `sha256:${second}` },
+        { name: "gh.tar.gz", digest: `sha256:${FILE_SHA256}` },
+      ],
+    });
+    h.answers[lost] = reply({}, 500);
+    h.answers[ofSecond] = listed([{ bundle_url: lost }]);
+    // The lost one does not hide the good one of the same file either.
+    h.answers[URLS.attestations] = listed([{ bundle_url: lost }, { bundle_url: BUNDLE_URL }]);
+    await h.sync();
+    const why = GAPS.status("GitHub's storage", 500);
+    const stored = () => h.rows("SELECT name, is_signed FROM sbom_artifact");
+    expect(gapOf(h, "artifacts")).toBe(GAPS.filesUnread(1, why));
+    expect(stored()).toEqual([{ name: "gh.tar.gz", is_signed: 1 }]);
+    // With none left to check the step failed, and what it knew stays.
+    h.answers[URLS.attestations] = listed([{ bundle_url: lost }]);
+    await h.sync();
+    expect(gapOf(h, "artifacts")).toBe(why);
+    expect(stored()).toHaveLength(1);
   });
 
   test("only bad ones read as failed, none at all as none", async () => {

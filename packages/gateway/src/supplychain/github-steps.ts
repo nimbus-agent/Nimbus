@@ -14,7 +14,13 @@ import { GAPS, StepGap } from "./gaps.ts";
 import { field, isJson, type Json, objects, text } from "./json-read.ts";
 import { parsePackageUrl, withVersion } from "./package-url.ts";
 import type { SupplyChainStore } from "./store.ts";
-import type { Component, DependencyChange, FileProvenance, RepoState } from "./types.ts";
+import type {
+  Component,
+  DependencyChange,
+  FileProvenance,
+  ReleaseFile,
+  RepoState,
+} from "./types.ts";
 
 const CHANGE_PAGES_MAX = 10;
 const PACKAGES_MAX = 5_000;
@@ -97,15 +103,17 @@ function changeOf(entry: Json): DependencyChange | undefined {
   };
 }
 
+/** The path below the repository, which a `Link` header can name by its id instead of its name. */
+const endpointOf = (url: URL): string =>
+  url.pathname.replace(/^\/(?:repos\/[^/]+\/[^/]+|repositories\/\d+)(?=\/)/, "");
+
 /** The next page's path on the same API and the same endpoint, from a `Link` header. */
 function nextPage(link: string | null, path: string): string | undefined {
   const address = /<([^>]+)>\s*;\s*rel="next"/.exec(link ?? "")?.[1];
   const next = address === undefined ? null : URL.parse(address);
   const here = new URL(`${GITHUB_API}${path}`);
-  if (next === null || next.origin !== here.origin || next.pathname !== here.pathname) {
-    return undefined;
-  }
-  return `${next.pathname}${next.search}`;
+  if (next?.origin !== here.origin || endpointOf(next) !== endpointOf(here)) return undefined;
+  return `${here.pathname}${next.search}`;
 }
 
 interface ChangeList {
@@ -270,18 +278,27 @@ async function provenanceOf(
   { client }: StepDeps,
   repo: string,
   hex: string,
-): Promise<FileProvenance> {
+): Promise<{ readonly provenance: FileProvenance; readonly gap?: string }> {
   const query = `?per_page=${String(ATTESTATIONS_MAX)}&predicate_type=${encodeURIComponent(SLSA_PROVENANCE_V1)}`;
   const reply = await client.github(under(repo, `/attestations/sha256:${hex}${query}`));
-  if (reply.status === 404) return NO_PROVENANCE;
+  if (reply.status === 404) return { provenance: NO_PROVENANCE };
   const listed = objects(field(okJson(reply, GAPS.attestationsRefused), "attestations"));
   let best = NO_PROVENANCE;
+  let gap: string | undefined;
   await inOrder(listed.slice(0, ATTESTATIONS_MAX), async (entry) => {
     if (best.logged) return;
-    const next = judged(await bundleOf(client, entry), repo, hex);
-    if (worth(next) > worth(best)) best = next;
+    try {
+      const next = judged(await bundleOf(client, entry), repo, hex);
+      if (worth(next) > worth(best)) best = next;
+    } catch (e) {
+      if (!(e instanceof StepGap)) throw e;
+      gap = e.gap;
+    }
   });
-  return best;
+  // An attestation that was not fetched could have been the good one; a verified one needs no other.
+  return best.state === "verified" || gap === undefined
+    ? { provenance: best }
+    : { provenance: best, gap };
 }
 
 /** Who built each file of the release. */
@@ -291,15 +308,21 @@ export async function readFiles(deps: StepDeps, repo: string, release: Release):
     const sha256 = SHA256.exec(String(asset["digest"]))?.[1]?.toLowerCase();
     return name === null || sha256 === undefined ? [] : [{ name, sha256 }];
   });
-  const checked = await inOrder(files.slice(0, FILES_MAX), async (file) => ({
-    ...file,
-    ...(await provenanceOf(deps, repo, file.sha256)),
-  }));
+  const checked: ReleaseFile[] = [];
+  const unread: string[] = [];
+  await inOrder(files.slice(0, FILES_MAX), async (file) => {
+    const { provenance, gap } = await provenanceOf(deps, repo, file.sha256);
+    if (gap === undefined) checked.push({ ...file, ...provenance });
+    else unread.push(gap);
+  });
+  // Nothing could be checked: the step failed, and what it stored for this release before stays.
+  if (checked.length === 0 && unread[0] !== undefined) throw new StepGap(unread[0]);
   deps.store.saveArtifacts(repo, release.tag, checked, deps.now());
-  const left = files.length - checked.length;
+  const left = files.length - FILES_MAX;
   const without = release.assets.length - files.length;
   const notes = [
     ...(left > 0 ? [GAPS.filesCut(left)] : []),
+    ...(unread[0] === undefined ? [] : [GAPS.filesUnread(unread.length, unread[0])]),
     ...(without > 0 ? [GAPS.filesWithoutDigest(without)] : []),
   ];
   return notes.length > 0 ? notes.join("; ") : undefined;

@@ -28,12 +28,14 @@ const PATHS = new Set(["/api/v1/apps", "/api/v1/apps/${appId}/users", "/api/v1/l
 
 const TABLE = /\bokta_access_(?:run|app|assignment)\b/g;
 const WRITE =
-  /(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+okta_access_(?:run|app|assignment)\b/gi;
+  /(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+(?:\\?["'`[])?okta_access_(?:run|app|assignment)\b/gi;
 const EVENT = /user\.authentication\.sso/g;
 const API_PATH = /["'`](\/api\/[^"'`?]*)/g;
-const OWN_REQUEST = /(?<![.\w])(?:fetch|Bun\.fetch|connectorFetch)\s*\(|\bmethod\s*:/g;
+const OWN_REQUEST = /\b(?:fetch|connectorFetch)\s*\(|\bmethod\s*:/g;
+/** The file that asks: its own two fetches are the way out, and neither may name a method. */
+const NAMES_A_METHOD = /(?<![.\w])(?:fetch|connectorFetch)\s*\(|\bmethod\s*:/g;
 const REACHES_OUT =
-  /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|(?<![.\w])(?:fetch|Bun\.fetch|connectorFetch|spawnCapture)\s*\(|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
+  /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|\b(?:fetch|connectorFetch|spawnCapture)\s*\(|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
 
 const isTest = (path: string): boolean =>
   /\.(?:test|test-helpers)\.ts$/.test(path) || path.includes("/testing/");
@@ -54,7 +56,8 @@ function inFile(file: FileEntry): Violation[] {
     ...(TABLE_FILES.has(path) ? [] : found("okta-access-reader", TABLE)),
     ...(path === ANSWERS ? [] : found("okta-access-event", EVENT)),
     ...(home ? found("okta-access-request", API_PATH).filter((v) => !PATHS.has(v.snippet)) : []),
-    ...(home || path === REQUEST ? found("okta-access-request", OWN_REQUEST) : []),
+    ...(home ? found("okta-access-request", OWN_REQUEST) : []),
+    ...(path === REQUEST ? found("okta-access-request", NAMES_A_METHOD) : []),
     ...(PURE.has(path) ? found("okta-access-pure", REACHES_OUT) : []),
   ];
 }

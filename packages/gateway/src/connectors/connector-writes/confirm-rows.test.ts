@@ -93,8 +93,8 @@ function altPlaceholders(r: ConnectorWriteRow): string[] {
 }
 
 describe("every wave 4 row declares a type-to-confirm target", () => {
-  test("there are 78 wave 4 rows, each with a confirm template that parses", () => {
-    expect(WAVE4).toHaveLength(78);
+  test("there are 87 wave 4 rows, each with a confirm template that parses", () => {
+    expect(WAVE4).toHaveLength(87);
     for (const r of WAVE4) {
       expect(r.confirm, r.toolId).toBeDefined();
       expect(parseConfirmTemplate(r.confirm?.template ?? "").ok, r.toolId).toBe(true);

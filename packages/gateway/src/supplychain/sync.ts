@@ -7,6 +7,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { StrictConfig } from "../config/strict-section.ts";
 import type { SupplyChainConfig } from "../config/supply-chain-toml.ts";
+import type { GithubHost } from "../connectors/github-host.ts";
+import { ErasedDuringRunError } from "../db/erasure-watch.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { inOrder } from "../util/in-order.ts";
 import { type FetchLike, networkFetch, supplyChainClient } from "./fetch.ts";
@@ -43,6 +45,8 @@ export interface SupplyChainSyncDeps {
   readonly openStore: (signal: AbortSignal) => SupplyChainStore;
   readonly appendEvidenceEgress: (destination: string) => void;
   readonly canVerifySignatures: () => boolean;
+  /** Which GitHub the stored token is for. */
+  readonly githubHost: () => Promise<GithubHost>;
   readonly fetch?: FetchLike;
   readonly now?: () => number;
   readonly wait?: StepDeps["wait"];
@@ -109,9 +113,12 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
     const refusal = supplyChainRefusal(loaded);
     if (loaded.kind === "error" || refusal !== null) throw new Error(refusal ?? CONFIG_REFUSED);
     const { config } = loaded;
-    const token = (await ctx.getSharedSecret("github", "pat"))?.trim() ?? "";
-    if (token === "") return;
+    // Opened before the first wait: rows erased from here on do not come back.
     const store = options.openStore(stopping.signal);
+    const token = (await ctx.getSharedSecret("github", "pat"))?.trim() ?? "";
+    // Asked after the token is read: a sign-in to an Enterprise Server stores the address first, so a
+    // token of one read here comes with its address, and is not sent to github.com.
+    if (token === "" || (await options.githubHost()) !== "dotcom") return;
     const client = supplyChainClient({
       ctx,
       token,
@@ -147,7 +154,7 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
         const current = run(ctx);
         running = current.catch(() => {});
         await current.catch((e: unknown) => {
-          if (!stopping.signal.aborted) throw e;
+          if (!stopping.signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
         });
       }
       return syncNoopResult(cursor, t0);

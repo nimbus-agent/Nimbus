@@ -12,10 +12,10 @@ import type { PlanResource } from "../../connector-writes/iac-plan-preview.ts";
 import type { K8sGrant } from "../../connector-writes/k8s-grants.ts";
 import type { KubeFs } from "../../connector-writes/kubeconfig-facts.ts";
 import type { InfracostResult } from "../../iac-infracost-parse.ts";
+import type { IacAwsJit } from "./iac-aws-credentials.ts";
 import type { IacChildSpawner } from "./iac-child.ts";
 import type { IacGrantLedger } from "./iac-grant-ledger.ts";
 import type { IacBinary } from "./iac-install-reads.ts";
-import type { IacAwsJit } from "./iac-jit-aws.ts";
 
 export interface IacRunnerDeps {
   readonly paths: Pick<PlatformPaths, "sandboxDir" | "configDir" | "dataDir">;
@@ -24,7 +24,7 @@ export interface IacRunnerDeps {
   /** The owner's V85 approval, read fresh for every call. */
   readonly grants: () => IacGrants;
   readonly pathDeps: IacPathDeps;
-  /** `[iac] aws_role_arn` as read at boot, and the database of its records (I68). Production always gives it. */
+  /** The temporary AWS credential source as read at boot, and the database of its records (I68). Production always gives it. */
   readonly awsJit?: IacAwsJit;
   /** Test seam; production: `spawnIacChild`. */
   readonly spawnChild?: IacChildSpawner;

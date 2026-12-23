@@ -64,6 +64,9 @@ export const PLATFORM_VAULT_KEYS = [
   // Phase 8 S5c: read per Terraform approval by `connectors/lazy-mesh/iac-cost-runner.ts`, passed
   // only to the sandboxed Infracost child's env.
   "infracost.api_key",
+  // Phase 12 Wave 5: read per infrastructure child by `connectors/lazy-mesh/iac-runner/iac-jit-vault.ts` (I68, D54),
+  // passed only to the `vault` command's env, never to the child.
+  "hashicorp_vault.token",
 ] as const;
 
 const SPAWN_RE = /\b(?:Bun\.spawn|Bun\.spawnSync|child_process\.spawn|spawn)\s*\(/;

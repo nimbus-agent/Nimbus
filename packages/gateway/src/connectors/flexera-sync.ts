@@ -1,4 +1,4 @@
-// Phase 8 S5a-4b: Flexera One's cost data as cost lines (service `flexera`, gateway-only, daily).
+// Phase 8 S5a-4b: Flexera One's cost data as cost lines (service `flexera`, a sync of the gateway's own, daily).
 //
 // Per run (`runCostAccounts` over the one org): exchange the refresh token, read the org's currency
 // (`settings/currency_code`) and its top-level billing centres (`billing_centers?view=allocation_table`), once,

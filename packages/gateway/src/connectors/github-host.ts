@@ -16,9 +16,9 @@ export async function githubHostFromVault(vault: NimbusVault): Promise<GithubHos
       const base = resolveGithubBase(stored);
       return base.ok && base.host === null ? "dotcom" : "enterprise";
     }
-    // The macOS Vault gives null for an item it may not read, as it does for one that is not there.
+    // The macOS and Linux Vaults give null for an item they could not read, as for one that is not there.
     const probe = await probeConnectorSecret(vault, "github", "api_base");
-    return probe === "absent" || probe === "readable" ? "dotcom" : "unreadable";
+    return probe === "absent" ? "dotcom" : "unreadable";
   } catch {
     return "unreadable";
   }

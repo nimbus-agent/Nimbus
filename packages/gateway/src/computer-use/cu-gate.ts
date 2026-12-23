@@ -750,30 +750,30 @@ async function runTerminalActionArm(
   //    bidirectional override, an over-long line or a second command after the submit is refused,
   //    never prompted, and leaves the buffer untouched.
   audit.stage = "buffer";
+  const before = handle.buffer.pending();
   const appended = handle.buffer.append(req.text ?? "");
   if (appended.status === "refused") {
     audit.outcome = "refused_out_of_envelope";
     audit.observedTarget = `terminal_write refused: ${appended.reason}`;
     audit.stage = "done";
-    // The REASON travels back to the caller, not just the outcome. Without it the model sees a
-    // bare `refused_out_of_envelope` for four distinct conditions and can only retry blindly —
-    // which spends the owner's budget on attempts nobody can learn from.
+    // The REASON travels back too: a bare `refused_out_of_envelope` for four distinct conditions leaves
+    // the model to retry blindly, on the owner's budget.
     return { outcome: audit.outcome, result: appended.reason };
   }
   const held = appended.status === "buffered" ? appended.pending : appended.line;
   const refused = honeytokenRefusal(ctx, held);
-  if (refused !== undefined) return refused;
+  if (refused !== undefined) {
+    handle.buffer.restore(before);
+    return refused;
+  }
   if (appended.status === "buffered") {
-    // NOTHING reached the shell and NOTHING was classified: a real, recorded outcome, so an auditor
-    // can see how a command was composed before it was approved.
-    // `classification` stays null, so `hitlStatusForOutcome` writes `not_required` — accurate
-    // here, and forbidden only as the PAIR with `actuating`.
+    // NOTHING reached the shell and NOTHING was classified, but it is recorded, so an auditor can see how
+    // a command was composed. `classification` stays null: `hitlStatusForOutcome` writes `not_required`.
     audit.outcome = "buffered";
     audit.observedTarget = `terminal buffer now holds ${appended.pending.length} characters`;
     audit.stage = "done";
-    // The PENDING TEXT goes back to the caller. It is the caller's own bytes, nothing from the host,
-    // and without it a model composing across several calls cannot see what it built, nor tell a fresh start from an append onto a stale
-    // fragment (appending "ls" onto a pending "rm -rf" submits "rm -rfls").
+    // The caller's own PENDING TEXT goes back, so a model composing across calls can tell a fresh start
+    // from an append onto a stale fragment ("ls" onto a pending "rm -rf" submits "rm -rfls").
     return { outcome: audit.outcome, result: appended.pending };
   }
 

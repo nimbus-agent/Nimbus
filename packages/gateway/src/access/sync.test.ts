@@ -352,6 +352,27 @@ describe("ending it", () => {
     expect(readAccessState(x.db)).toBeUndefined();
   });
 
+  test("rows erased during the inventory do not come back, and the next run reads again", async () => {
+    const x = start();
+    x.onCall = (args) => {
+      if (args[1] === "get-account-authorization-details") eraseAccessReviewForService(x.db, "aws");
+    };
+    await x.sync();
+    expect(readAccessState(x.db)).toBeUndefined();
+    x.onCall = () => {};
+    await x.sync();
+    expect(state(x).policies).toHaveLength(1);
+  });
+
+  test("rows erased while the account is asked for are not written by that run", async () => {
+    const x = start();
+    x.onCall = (args) => {
+      if (args[1] === "get-caller-identity") eraseAccessReviewForService(x.db, "aws");
+    };
+    await x.sync();
+    expect(readAccessState(x.db)).toBeUndefined();
+  });
+
   test("only the removal of AWS or of the review erases it", async () => {
     const x = start();
     await x.sync();
