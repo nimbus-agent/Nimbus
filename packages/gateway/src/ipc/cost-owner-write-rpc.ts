@@ -176,10 +176,8 @@ function createdOf(result: unknown): string | undefined {
 
 function failed(message: string, isCreate: boolean): CostOwnerWriteRpcError {
   const text = cleanErrorText(message);
-  return new CostOwnerWriteRpcError(
-    -32000,
-    `ERR_COST_OWNER_WRITE_FAILED: ${isCreate ? `${text} (${MAYBE_CREATED})` : text}`,
-  );
+  const detail = isCreate ? `${text} (${MAYBE_CREATED})` : text;
+  return new CostOwnerWriteRpcError(-32000, `ERR_COST_OWNER_WRITE_FAILED: ${detail}`);
 }
 
 async function send(p: Request, ctx: CostOwnerWriteRpcCtx, clientId: string) {
