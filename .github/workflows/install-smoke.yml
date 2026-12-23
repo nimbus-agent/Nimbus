@@ -8,6 +8,7 @@ on:
       - "scripts/package-linux-installers.ts"
       - "scripts/package-linux-installers/**"
       - "scripts/release/connector-handshake-smoke.ts"
+      - "scripts/ci/headless-linux-smoke.sh"
       - ".github/workflows/install-smoke.yml"
       - ".github/workflows/release.yml"
       - "packages/gateway/src/**"
@@ -218,6 +219,16 @@ jobs:
           cp scripts/install/unix/uninstall.sh "$STAGE/"
           chmod +x "$STAGE/install.sh" "$STAGE/uninstall.sh"
           echo "STAGE=$STAGE" >> "$GITHUB_ENV"
+
+      # The runner has the keyring provided above, so it cannot show what a server, a container or
+      # WSL shows. A clean container has no secret-tool, no session bus and no keyring.
+      - name: Linux — first run with no desktop session
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          docker run --rm -v "$STAGE:/stage:ro" \
+            -v "$PWD/scripts/ci/headless-linux-smoke.sh:/smoke.sh:ro" \
+            ubuntu:24.04 bash /smoke.sh /stage
 
       - name: Run install.sh + verify (Unix)
         if: runner.os != 'Windows'

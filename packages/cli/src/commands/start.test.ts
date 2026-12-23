@@ -157,6 +157,50 @@ describe("runStart dispatcher", () => {
   });
 });
 
+describe("reportGatewayNotReady", () => {
+  const FATAL =
+    "[2026-12-23T06:21:36.049Z] [gateway] fatal: PlatformInitError: No bus.\nRun this.\n    at main (g:1:1)\n";
+  let dir: string;
+  beforeEach(() => {
+    out.reset();
+    setFixture({ processAlive: false });
+    dir = mkdtempSync(join(tmpdir(), "nimbus-not-ready-"));
+  });
+  afterEach(() => {
+    clearFixture();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function report(log: string, printFatal: boolean): Promise<string[]> {
+    const logPath = join(dir, "g.log");
+    writeFileSync(logPath, log);
+    const paths = { socketPath: FAKE_SOCKET_PATH } as Parameters<
+      typeof mod.reportGatewayNotReady
+    >[0];
+    await mod.reportGatewayNotReady(paths, 4242, logPath, 0, 1000, false, printFatal);
+    return out.stderr.split("\n").filter((l) => l.length > 0);
+  }
+
+  it("prints the fatal message before the log path, without the stack", async () => {
+    const lines = await report(FATAL, true);
+    expect(lines.slice(1)).toEqual(["No bus.", "Run this.", `Log: ${join(dir, "g.log")}`]);
+  });
+
+  it("leaves the fatal message to a caller that prints it itself", async () => {
+    expect((await report(FATAL, false)).join("\n")).not.toContain("No bus.");
+  });
+
+  it("ends with the newer-index refusal, printed once", async () => {
+    const refusal = "ERR_INDEX_SCHEMA_NEWER: newer. The index was not changed.";
+    const lines = await report(
+      `[2026-12-23T06:21:36.049Z] [gateway] fatal: IndexSchemaNewerError: ${refusal}\n`,
+      true,
+    );
+    expect(lines.filter((l) => l === refusal)).toHaveLength(1);
+    expect(lines.at(-1)).toBe(refusal);
+  });
+});
+
 describe("waitForGatewayReady", () => {
   // The gateway binds its socket BEFORE it writes gateway.json (gateway-main.ts). Every other
   // command reads that file first and reports "Gateway is not running" when it is absent, so a

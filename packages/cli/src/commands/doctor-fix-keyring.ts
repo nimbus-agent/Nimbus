@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { HEADLESS_KEYRING_COMMAND } from "../lib/headless-keyring.ts";
 import type { DoctorVaultExec } from "./doctor-core.ts";
 
 // ---------------------------------------------------------------------------
@@ -280,9 +281,8 @@ export function fixKeyring(deps: FixKeyringDeps, opts: { dryRun: boolean }): Fix
 
   lines.push(
     "[ok] --fix-keyring: keyring created and unlocked; verified with a live secret-tool store+lookup round-trip.",
-    "Note: every future `nimbus start` still needs to run inside its own D-Bus session/unlock " +
-      "(e.g. dbus-run-session -- bash -c 'echo \"\" | gnome-keyring-daemon --unlock --components=secrets; nimbus start') " +
-      "— this command only removed the from-scratch creation race, not the ongoing session requirement.",
+    "Note: without a desktop session, Nimbus still needs a live bus and an unlocked keyring. Run this in the " +
+      `shell you start Nimbus from, and again after a reboot: ${HEADLESS_KEYRING_COMMAND}`,
   );
   return { exit: 0, lines };
 }

@@ -246,12 +246,41 @@ export function isFatalLinuxVaultState(
   return state === "locked" && !hasInteractiveDisplay;
 }
 
+/**
+ * The one command that gives a machine with no desktop session a working keyring.
+ *
+ * The bus is forked rather than wrapped in `dbus-run-session`: that wrapper ends its bus as soon as
+ * its command returns, and `nimbus start` returns at once, so the detached gateway was left with a
+ * dead bus and every later Vault operation failed. The `sleep` covers the moment between the daemon
+ * going to the background and it owning `org.freedesktop.secrets`.
+ *
+ * `packages/cli/src/lib/headless-keyring.ts` carries the same text (the CLI never imports gateway
+ * code) and `scripts/ci/headless-keyring-command.test.ts` holds the copies and the docs equal.
+ */
+export const HEADLESS_KEYRING_COMMAND = String.raw`DBUS_SESSION_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)" && export DBUS_SESSION_BUS_ADDRESS && printf '\n' | gnome-keyring-daemon --unlock --components=secrets && sleep 1`;
+
 const HEADLESS_REMEDY = [
   "Nimbus keeps credentials in the OS keyring through libsecret, which needs BOTH a",
-  "D-Bus session bus AND an unlocked Secret Service keyring — installing secret-tool",
-  "alone is not enough. On a headless machine, start Nimbus inside a session:",
-  "  dbus-run-session -- bash -c 'echo \"\" | gnome-keyring-daemon --unlock --components=secrets; nimbus start'",
+  "D-Bus session bus AND an unlocked keyring; installing secret-tool alone is not enough.",
+  "On a machine with no desktop session, install gnome-keyring, then run this in the shell",
+  "you start Nimbus from:",
+  `  ${HEADLESS_KEYRING_COMMAND}`,
+  "Then run your nimbus command again in that shell. A keyring created this way has an empty",
+  "password, so it is not encrypted on disk. Repeat this after a reboot.",
 ].join("\n");
+
+const LOCKED_NOTE =
+  "If your keyring has a password, that command cannot unlock it: give gnome-keyring-daemon --unlock the password on stdin instead.";
+
+/** `nimbus demo` runs on an in-memory vault (I41), so it is the way in when the keyring is not. */
+const DEMO_HINT = "To try Nimbus on sample data first, with no keyring at all, run: nimbus demo";
+
+/** Neither needs a keyring session: one lacks the tool, the other only lacks a way to check. */
+const STATES_WITHOUT_REMEDY: ReadonlySet<LinuxVaultState> = new Set<LinuxVaultState>([
+  "ok",
+  "not-installed",
+  "unverified",
+]);
 
 const STATE_HEADLINES: Readonly<Record<LinuxVaultState, string>> = {
   ok: "Linux Vault backend is available.",
@@ -270,8 +299,11 @@ const STATE_HEADLINES: Readonly<Record<LinuxVaultState, string>> = {
 
 export function describeLinuxVaultState(state: LinuxVaultState, detail: string): string {
   const parts = [STATE_HEADLINES[state]];
-  if (state !== "ok" && state !== "not-installed") {
+  if (!STATES_WITHOUT_REMEDY.has(state)) {
     parts.push(HEADLESS_REMEDY);
+  }
+  if (state === "locked") {
+    parts.push(LOCKED_NOTE);
   }
   if (detail.length > 0) {
     parts.push(`Diagnostic: ${detail}`);
@@ -325,7 +357,9 @@ export function assertLinuxSecretToolAvailable(
 ): void {
   const probe = probeLinuxVault(exec);
   if (isFatalLinuxVaultState(probe.state, exec.hasInteractiveDisplay())) {
-    throw new PlatformInitError(describeLinuxVaultState(probe.state, probe.detail));
+    throw new PlatformInitError(
+      `${describeLinuxVaultState(probe.state, probe.detail)}\n${DEMO_HINT}`,
+    );
   }
   if (probe.state !== "ok") {
     // Runs before the gateway logger exists (this is a preflight for
