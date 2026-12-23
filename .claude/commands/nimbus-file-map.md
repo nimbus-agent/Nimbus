@@ -432,7 +432,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/iam-policy/canonical.ts` | One form and one hash for an IAM policy document |
 | `packages/gateway/src/supplychain/{sync,github-steps,registry-step,fetch,store}.ts` | The `supply_chain` sync (I70): the run, the steps at GitHub, npm and PyPI, the only way out (D56), the only writer of the V122 tables; `platform/assemble/supply-chain-boot.ts` registers it, `config/supply-chain-toml.ts` reads `[supply_chain]` |
 | `packages/gateway/src/agents/supply-chain.ts`, `agents/_lib/supply-chain-{types,target,rows,changes,queries,disclosures}.ts`, `agents/_lib/render/supply-chain.ts`, `supplychain/license-rule.ts`, `ipc/agents-rpc/{handlers,params}-supply-chain.ts`, `packages/cli/src/commands/supply-chain.ts` | `nimbus supply-chain <target>` (I70): the brief over the V122 tables, and how a license is judged |
-| `packages/gateway/src/sigstore/{verify-attestation,self-test}.ts` | The one offline Sigstore check (I70, and I51 through `extensions/registry/provenance-verify.ts`) and whether this build can do it |
+| `packages/gateway/src/sigstore/{verify-attestation,can-verify}.ts` | The one offline Sigstore check (I70, and I51 through `extensions/registry/provenance-verify.ts`) and whether this build can do it |
 | `packages/gateway/src/ipc/honeytoken-rpc.ts`, `packages/cli/src/commands/honeytoken.ts` | `honeytoken.*` (proven `cli`/`ui` connections only) and `nimbus honeytoken` |
 | `packages/gateway/src/guard/{extract,guard-hash,guard-salt}.ts` | Candidate extraction, the salted BLAKE3 fingerprint, the Vault salt |
 | `packages/gateway/src/guard/{own-domains,customer-mark}.ts` | Who is the owner; which item is a customer's |
