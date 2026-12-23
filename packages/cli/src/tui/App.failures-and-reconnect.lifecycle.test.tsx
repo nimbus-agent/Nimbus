@@ -84,64 +84,6 @@ describe("failure arms of submit, stream and consent", () => {
     expect(frame.split("\n").filter((l) => l.includes("partial answer"))).toHaveLength(1);
     expect(frame).toContain("nimbus>");
   });
-
-  test("a failing consent.respond after the last decision is logged; the outcome still renders", async () => {
-    const stub = new StubIpcClient({
-      results: BASE_RESULTS,
-      errors: { "consent.respond": new Error("gateway went away") },
-    });
-    const app = renderApp(stub);
-    await flush();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-1",
-      requests: [{ actionId: "a-1", action: "github.merge_pr", params: { num: 7 } }],
-    });
-    await flush();
-    app.type("a");
-    await flush();
-    expect(stub.calls.filter((c) => c.method === "consent.respond")).toHaveLength(1);
-    expect(app.logs.filter((l) => l.fields["event"] === "tui.consent.error")).toEqual([
-      {
-        level: "debug",
-        fields: { event: "tui.consent.error", err: "Error: gateway went away" },
-        msg: "consent failed",
-      },
-    ]);
-    expect(app.frame()).toContain("✓ approved all");
-    expect(app.frame()).not.toContain("consent required");
-  });
-
-  test("'q' rejects everything and exits even when that consent.respond fails", async () => {
-    const stub = new StubIpcClient({
-      results: BASE_RESULTS,
-      errors: { "consent.respond": new Error("gateway went away") },
-    });
-    const app = renderApp(stub);
-    await flush();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-q",
-      requests: [
-        { actionId: "a-1", action: "act1", params: {} },
-        { actionId: "a-2", action: "act2", params: {} },
-      ],
-    });
-    await flush();
-    app.type("q");
-    await flush();
-    expect(app.exits()).toBe(1);
-    expect(stub.calls.filter((c) => c.method === "consent.respond")).toEqual([
-      {
-        method: "consent.respond",
-        params: {
-          batchId: "b-q",
-          decisions: [
-            { actionId: "a-1", approved: false },
-            { actionId: "a-2", approved: false },
-          ],
-        },
-      },
-    ]);
-  });
 });
 
 describe("Ctrl+C", () => {

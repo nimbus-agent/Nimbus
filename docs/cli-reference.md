@@ -4416,10 +4416,10 @@ nimbus tui
 
 - `Up` / `Down` cycles history from `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
 - `Ctrl+C` once during a stream → cancels locally with `(canceled by user — LLM may continue in the background)` line; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
-- **Mid-stream HITL — does not work today.** The banner below is driven by an `agent.hitlBatch` notification that nothing in the gateway emits. The gateway asks for consent with a `consent.request` sent to the client that started the action, and the TUI has no handler for it, so a HITL-gated action started from the TUI gets no prompt and stays pending until the TUI exits, which rejects it. Use `nimbus ask`, which answers `consent.request`, for anything that needs approval. The intended interaction: a `──[ consent required ]──` banner appears inline; prompt switches to `nimbus[hitl]>` with single-keystroke capture:
+- **Mid-stream HITL** — when a running action needs approval, a `──[ consent required ]──` banner shows the gateway's whole prompt inline, and the prompt switches to `nimbus[hitl]>` with single-keystroke capture. Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the banner takes single keys only: use `nimbus ask` for it.
   - `a` — approve current action
   - `r` — reject current action
-  - `d` — show details (no-op; full payload is already shown)
+  - `d` — show details (no-op; the whole prompt is already shown)
   - `q` — reject all remaining actions and exit
 
 **Automatic fallback** (invokes `nimbus repl` instead, no Ink render) when any of these hold:

@@ -2154,7 +2154,7 @@ The two coordinator caps are resolved once at boot by `engine/agent-limits.ts` �
 
 **Voice is not a shipped capability.** `packages/gateway/src/voice/` and `ipc/voice-rpc.ts` exist (STT via `whisper-cli`, TTS via `say` / SAPI / `espeak-ng`, an opt-in wake-word loop), but no production code constructs a `VoiceService`, so every `voice.*` IPC method falls through to `Method not found`, and there is no CLI or desktop entry point. It is recorded as dark code in [`ecosystem-roadmap.md` § Track 0](./ecosystem-roadmap.md#track-0--shipped-but-dark). Not to be confused with the `[persona] voice` key (answer register) or the local `whisper-cli` transcription `nimbus media understand` runs over audio/video files, both of which ship.
 
-**Rich TUI** (`nimbus tui`) — an Ink-based terminal layout over the **existing JSON-RPC 2.0 IPC socket** (no new Gateway API surface), using `@nimbus-dev/client` IPC transport. HITL consent is surfaced inline in the terminal pane, identical in behaviour to the existing CLI consent prompt.
+**Rich TUI** (`nimbus tui`) — an Ink-based terminal layout over the **existing JSON-RPC 2.0 IPC socket** (no new Gateway API surface), using `@nimbus-dev/client` IPC transport. HITL consent (`consent.request`) is surfaced inline in the terminal pane and answered with one key; a request that needs a typed confirmation is declined there, since only the line-mode CLI prompt can collect the text.
 
 ### Watchers
 
