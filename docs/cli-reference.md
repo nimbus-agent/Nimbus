@@ -2963,7 +2963,7 @@ You approve three steps at the terminal, one by one: the branch, the commit, the
 
 **It drafts only what it can prove.** The policy has to be written out in full, as `jsonencode({ ... })` or a JSON heredoc, in one `aws_iam_policy`, `aws_iam_role_policy` or `aws_iam_user_policy` resource of a listed file, and its text has to be the same as the live policy. After the edit the new text is read again and has to be the old policy without exactly those permissions. It stops, and says why, for variables or functions in the document, an `aws_iam_policy_document` data source, two resources that could write the policy, a policy nothing would be left of, a file over 32 KiB, a listed file that is missing or cannot be read whole, and a GitHub Enterprise Server.
 
-The branch, commit and pull request name the policy and its permissions, and no account id, ARN, user or role.
+The branch, commit and pull request name the policy and its permissions, and no account id, ARN, user or role. An account id inside the policy's own name is left out; the rest of the name is shown as it is in your file.
 
 | Exit code | Meaning |
 |---|---|

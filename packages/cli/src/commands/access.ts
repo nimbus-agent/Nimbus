@@ -1,4 +1,5 @@
 import { runAgentCli } from "../lib/agent-cli-dispatcher.ts";
+import { isHelpRequest } from "../lib/command-help.ts";
 import { ACCESS_DRAFT_USAGE, runAccessDraftCommand } from "./access-draft.ts";
 
 /** Local structural stand-in for the gateway's `AccessReviewBrief`; `--json` prints the object verbatim. */
@@ -44,7 +45,7 @@ export async function runAccessCli(
   runDraft: typeof runAccessDraftCommand = runAccessDraftCommand,
 ): Promise<void> {
   const [sub, ...rest] = args;
-  if (sub === "draft" && !rest.includes("--help") && !rest.includes("-h")) {
+  if (sub === "draft" && !isHelpRequest(rest)) {
     const code = await runDraft(rest);
     if (code !== 0) process.exit(code);
     return;
