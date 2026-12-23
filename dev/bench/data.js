@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798041717412,
+  "lastUpdate": 1798042238498,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "062cfaff52b4ff82982daf7cd02745048496c592",
-          "message": "fix(gateway): the Teams webhook acks before it processes, and dedupes every activity on its id (#1933)\n\nThis is the ChatOps follow-up recorded during D0c. It fixes the Teams\nwebhook, which waited for the whole approval before answering.\n\n**Problem**\n- `POST /v1/messaging/teams/events` waited on the ChatOps handler before\nit answered.\n- A write gated on the owner's approval waits for far longer than the\nroughly 15 seconds Bot Framework allows, so Microsoft redelivered the\nactivity.\n- Only confirm-card submits were deduplicated. A redelivered plain\nmessage could therefore start a second write request.\n\n**Fix**\n- The route answers `200` as soon as the Bot Framework JWT validates,\nand runs the handler afterwards.\n- A handler fault after the answer is audited as\n`messaging.teams.inbound_rejected` with reason `internal_error` and\nresult code 500, instead of being returned to Microsoft.\n- An invalid JWT is still answered `401` and never reaches the handler.\n- `TeamsWebhookAdapter` deduplicates every message and submit on its\nactivity id, using a bounded set. A message with no id was already never\nhandled.\n\n**Tests**\n- `ipc/http-write-routes-edges.test.ts`:\n  - the route answers before the handler settles;\n  - a rejecting handler is still answered and audited;\n  - a handler that throws synchronously is still answered and audited.\n- `chatops/transport/teams-webhook-adapter.test.ts`:\n  - a redelivered plain message reaches the handler once;\n  - a message with no id is never handled;\n- an activity dropped while the adapter is stopped is not marked as\nseen.\n- Each test was red-proved by reverting its fix: the route test hangs,\nand the dedupe test fails.\n\n**Gates, run locally**\n- preflight:fast, typecheck:tests, `security-invariants.test.ts`,\n`scripts/structure-audit` and verify:docker --changed.\n- Istanbul coverage: `teams-webhook-adapter.ts` 100% of lines and 98.3%\nof branches; `http-write-routes.ts` 98.0% of lines and 97.2% of\nbranches.\n\n**Invariants and docs:** no invariant change and no migration. The\nCHANGELOG entry and the cli-reference route row are updated. CLAUDE.md,\nGEMINI.md, the roadmap, architecture and docs/README are unchanged: none\nof them describe the route's ack timing.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-07T17:41:19Z",
-          "tree_id": "06110d06e7bdc128db4c8446dd38d1534d0e0227",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/062cfaff52b4ff82982daf7cd02745048496c592"
-        },
-        "date": 1794074139231,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 287.8581660999962,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 293.33781344999807,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 288.25556434999817,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bc1bab28125db602a4dddf922a45f798b81f6cfc",
+          "message": "test(connectors): read a connector whole, wherever its tools live (#2567)\n\nThe tests that compare the gateway's write rows with the installed\n`@nimbus-dev/connectors` source read one fixed file per connector\n(`src/tools.ts`). Connectors 0.36.0 splits the tools of several\nconnectors over more files, so those tests would fail on the next pin.\n\nThey now read a connector's whole source through one helper,\n`packages/gateway/src/connectors/testing/installed-connector-source.ts`.\nThey pass with the pinned 0.33.0 and with 0.36.0.\n\nTests only; the app does not change. This is the first of three parts of\n#2565, which was too large to be reviewed as one.\n\nChecks: `preflight:fast`, and the changed tests against both versions.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFbodnrQF1jfFuGrxZ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Improved connector checks to inspect source files across each\ninstalled connector, helping catch schema and registration mismatches\nwhen definitions span multiple files.\n* Expanded coverage for resolving schema declarations, including cases\nwhere declarations are ambiguous or belong to another connector.\n* Updated source checks to better handle varied formatting and multiple\nmatching declarations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T17:58:51+02:00",
+          "tree_id": "ed4311423a7066add25bb3b03cdd3717e224c7d1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/bc1bab28125db602a4dddf922a45f798b81f6cfc"
+        },
+        "date": 1798042232044,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 235.87909495000056,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 233.9352193499959,
             "unit": "ms"
           }
         ]
