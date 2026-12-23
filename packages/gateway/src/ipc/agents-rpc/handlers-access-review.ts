@@ -1,4 +1,4 @@
-// `agents.accessReview`: which AWS permissions nobody used (I71). Only a `cli` or `ui` caller is served, checked before
+// `agents.accessReview`: which AWS permissions nobody used (I72). Only a `cli` or `ui` caller is served, checked before
 // any work: the method is in `EXTERNAL_EXCLUDED_AGENT_METHODS` and `FORBIDDEN_OVER_LAN`, and its notifications are
 // unicast. No synthesis runner is passed on, so no model sees it, whatever `[agents].synthesis` says.
 

@@ -1,4 +1,4 @@
-// Static rule D58 (Phase 12 Wave 3, invariant I72): Okta's events stay in one table with few doors.
+// Static rule D59 (Phase 12 Wave 3, invariant I73): Okta's events stay in one table with few doors.
 import { describe, expect, test } from "bun:test";
 import { checkIdentityEvents } from "./identity-events.ts";
 
@@ -12,7 +12,7 @@ const clean = [
 const rulesWith = (path: string, contents: string): string[] =>
   checkIdentityEvents([...clean, { relPath: G + path, contents }]).map((v) => v.rule);
 
-describe("D58 - Okta's events stay in one table with few doors", () => {
+describe("D59 - Okta's events stay in one table with few doors", () => {
   test("a clean tree has nothing to report, and an erasure that is gone is", () => {
     expect(checkIdentityEvents(clean)).toEqual([]);
     expect(checkIdentityEvents([]).map((v) => v.rule)).toEqual([

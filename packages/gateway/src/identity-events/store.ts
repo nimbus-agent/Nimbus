@@ -1,5 +1,5 @@
 /**
- * The one writer and the one reader of `identity_event` (I72, static D58). Nothing is written once the run's signal is aborted or
+ * The one writer and the one reader of `identity_event` (I73, static D59). Nothing is written once the run's signal is aborted or
  * the rows were erased since the store was opened: they must not come back.
  */
 import type { Database } from "bun:sqlite";

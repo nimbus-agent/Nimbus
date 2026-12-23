@@ -3308,7 +3308,7 @@ nimbus vault set okta.token          # an API token
 nimbus vault set firehydrant.token   # a FireHydrant bot token
 ```
 
-**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked. The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I72](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
+**Okta.** Nimbus reads the security events of the System Log: threats Okta reports, locked accounts, changed or denied sign-in factors, admin rights given or taken, API tokens, policy changes, suspensions, and sign-ins that failed. It never reads a sign-in that worked. The events are kept for 90 days in a table of their own: `nimbus search`, `nimbus ask`, shares, other people's gateways and outside agents do not see them ([I73](./SECURITY-INVARIANTS.md)). A token of an account with the Read-only or the Report administrator role is enough to read; suspending an account needs a role that may do that. OAuth service apps are not supported.
 
 **FireHydrant.** Nimbus indexes your incidents (name, summary, description, severity, priority, milestones, services, environments, tags), 90 days back at first. No person's name or email address is kept.
 

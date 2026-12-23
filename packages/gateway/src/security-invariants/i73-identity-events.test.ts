@@ -1,6 +1,6 @@
 /**
- * I72 (Phase 12 Wave 3): what Okta's log says about colleagues stays in one table that the owner's own surfaces read.
- * No search, agent, HTTP client, LAN peer, embedding, log or share is given any of it. The static half is D58; the
+ * I73 (Phase 12 Wave 3): what Okta's log says about colleagues stays in one table that the owner's own surfaces read.
+ * No search, agent, HTTP client, LAN peer, embedding, log or share is given any of it. The static half is D59; the
  * sync itself is tested in `test/integration/connectors/okta-sync.test.ts`.
  */
 import { Database } from "bun:sqlite";
@@ -53,7 +53,7 @@ function holders(): string[] {
     .filter((name) => values.test(JSON.stringify(db.query(`SELECT * FROM "${name}"`).all())));
 }
 
-test("I72: the brief that reads the events is served to the owner's own surfaces alone", async () => {
+test("I73: the brief that reads the events is served to the owner's own surfaces alone", async () => {
   expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.securityIncident")).toBe(true);
   expect(resolveExternalAgentMethod("securityIncident")).toBeNull();
   expect(() =>
@@ -69,7 +69,7 @@ test("I72: the brief that reads the events is served to the owner's own surfaces
   }
 });
 
-describe("I72: an Okta event is in its one table", () => {
+describe("I73: an Okta event is in its one table", () => {
   test("storing one puts its values in no other table, so no search, embedding or audit row has them", () => {
     expect(holders()).toEqual(["identity_event"]);
   });
@@ -97,7 +97,7 @@ describe("I72: an Okta event is in its one table", () => {
   });
 });
 
-test("I72: the read of one Okta user is for the owner's approval prompt, never for a share file", () => {
+test("I73: the read of one Okta user is for the owner's approval prompt, never for a share file", () => {
   expect(isReadOnlyToolId("okta_user_get")).toBe(true);
   for (const id of ["okta_user_get", "okta_okta_user_get", "okta_user_suspend"]) {
     expect(isReplayableToolId(id)).toBe(false);
@@ -105,7 +105,7 @@ test("I72: the read of one Okta user is for the owner's approval prompt, never f
   expect(isReplayableToolId("jira_issue_get")).toBe(true);
 });
 
-test("I72, the static half: the real files pass, and a second reader of the table is caught", async () => {
+test("I73, the static half: the real files pass, and a second reader of the table is caught", async () => {
   const paths = [
     "identity-events/store.ts",
     "connectors/okta-sync.ts",

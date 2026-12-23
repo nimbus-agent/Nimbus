@@ -37,7 +37,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   // the owner's cloud credentials in an approved workdir with no prompt; the ruling confines it to the
   // owner's CLI, so a paired peer may neither start one nor read the findings (`iac.driftLatest`).
   "iac",
-  // I71 (f): the whole namespace. `access.draft` writes to the owner's repository on their approval.
+  // I72 (f): the whole namespace. `access.draft` writes to the owner's repository on their approval.
   "access",
   // Phase 10 long-term episodic memory (OR-S4-MEM, I61) - the WHOLE namespace. `memory.list` returns digests of
   // the owner's private conversations and `memory.forget` deletes them; both are the owner's own CLI and
@@ -139,7 +139,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   "agents.security",
   // Phase 12 Wave 2: the same, for cloud accounts and clusters.
   "agents.posture",
-  // Phase 12 Wave 3 (I72): the sign-ins of colleagues.
+  // Phase 12 Wave 3 (I73): the sign-ins of colleagues.
   "agents.securityIncident",
   // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages.
   "agents.supplyChain",
@@ -189,7 +189,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   "migration.accept",
   "migration.decline",
   "migration.retry",
-  // The owner's own SQL reads any table, those included whose namespace is refused here by name (I61, I71, I72).
+  // The owner's own SQL reads any table, those included whose namespace is refused here by name (I61, I72, I73).
   // The LAN server routes federation methods only; naming it keeps that true if it ever routes more.
   "index.querySql",
   "index.reembed", // T6 PR 3 — write-class index method (writes embedding_chunk + vec_items_*)

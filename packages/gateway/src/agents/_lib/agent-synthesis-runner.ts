@@ -38,11 +38,11 @@ export function briefKindForMethod(method: string): string {
 export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set([
   "agents.security",
   // The handlers of these two pass no runner at all; they are here so that one added by mistake could not be a remote
-  // one (I70, I71).
+  // one (I70, I72).
   "agents.supplyChain",
   "agents.accessReview",
   "agents.posture",
-  // Phase 12 Wave 3 (I72): it is about colleagues' sign-ins.
+  // Phase 12 Wave 3 (I73): it is about colleagues' sign-ins.
   "agents.securityIncident",
   // Owner ruling U0 (2026-12-15): the deps-update verdict is written by a local model only. Its brief names the
   // owner's dependencies, the files that import them, open findings and incidents, so no remote model sees it.

@@ -1,5 +1,5 @@
 /**
- * The two executors of `nimbus access draft` (I71 (f), static D57). Built once by `gateway-main.ts` and
+ * The two executors of `nimbus access draft` (I72 (f), static D58). Built once by `gateway-main.ts` and
  * bound into the platform's slot, only on a gateway that is not demo-rooted (I41).
  *
  * - The reader asks nobody: every approval request is denied, so an org policy that wants one for the

@@ -167,7 +167,7 @@ export interface PlatformServices {
    * demo-rooted (I41); unbound, `agents.depsUpdate` makes no upstream call.
    */
   depsRead: DepsReadExecutorSlot;
-  /** I71 (f): the executors of `nimbus access draft`, bound by `gateway-main.ts` off a demo root only (I41). */
+  /** I72 (f): the executors of `nimbus access draft`, bound by `gateway-main.ts` off a demo root only (I41). */
   accessDraft: AccessDraftSlot;
   /**
    * IaC drift D2 (OR-DRIFT-1): hands `iac.driftCheck` / `iac.driftLatest` their runner (`gateway-main.ts`, which

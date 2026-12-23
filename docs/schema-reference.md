@@ -1945,7 +1945,7 @@ END;
 
 ## V123 — access review (Phase 12 Wave 4, 2026-12-23)
 
-Authoritative source: `packages/gateway/src/index/access-review-v123-sql.ts` (`simpleStep(122, 123, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `access/store.ts` (D57). `hash_since` and `first_seen_at` are when Nimbus first saw that document and that attachment; they start again when `aws_id` changes. `noticed_at` (a policy) and `notice_at` (the account) say what the notification about unused permissions already covered (`access/watch.ts`). `policy_key` is a managed policy's ARN, or the holder's ARN, `#` and the name of an inline policy. In `access_use` an empty `action` is the service as a whole, and a null `last_used_at` means IAM listed it and recorded no use.
+Authoritative source: `packages/gateway/src/index/access-review-v123-sql.ts` (`simpleStep(122, 123, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `access/store.ts` (D58). `hash_since` and `first_seen_at` are when Nimbus first saw that document and that attachment; they start again when `aws_id` changes. `noticed_at` (a policy) and `notice_at` (the account) say what the notification about unused permissions already covered (`access/watch.ts`). `policy_key` is a managed policy's ARN, or the holder's ARN, `#` and the name of an inline policy. In `access_use` an empty `action` is the service as a whole, and a null `last_used_at` means IAM listed it and recorded no use.
 
 ```sql
 CREATE TABLE IF NOT EXISTS access_run (
@@ -2016,7 +2016,7 @@ CREATE TABLE IF NOT EXISTS access_use (
 
 ## V124 — identity events (Phase 12 Wave 3, 2026-12-23)
 
-Authoritative source: `packages/gateway/src/index/identity-event-v124-sql.ts` (`simpleStep(123, 124, …)` in `index/migrations/steps-v114-plus.ts`). One row for each event the Okta sync keeps. Written and erased only by `identity-events/store.ts` (I72, D58); rows go 90 days after `published`. `target_ids` and `target_types` are JSON arrays of the same length, at most 20 long. A null `is_proxy` means Okta did not say.
+Authoritative source: `packages/gateway/src/index/identity-event-v124-sql.ts` (`simpleStep(123, 124, …)` in `index/migrations/steps-v114-plus.ts`). One row for each event the Okta sync keeps. Written and erased only by `identity-events/store.ts` (I73, D59); rows go 90 days after `published`. `target_ids` and `target_types` are JSON arrays of the same length, at most 20 long. A null `is_proxy` means Okta did not say.
 
 ```sql
 CREATE TABLE IF NOT EXISTS identity_event (

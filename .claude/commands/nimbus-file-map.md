@@ -410,7 +410,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `scripts/structure-audit/lib.ts` | Shared B3 helpers — `REPO_ROOT`, `stripComments`, `countAnyInSource`, `iterateSourceFiles` |
 | `scripts/structure-audit/check-doc-references.ts` | Doc-ref drift audit (broken `[text](path)` and backtick path refs) over CLAUDE/GEMINI + all of `docs/` + the skills; `DOCS_EXCLUDED_PREFIXES` names the few docs that are out and why |
-| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D58 — derive the range from the file, it has read low three times) |
+| `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D59 — derive the range from the file, it has read low three times) |
 | `scripts/structure-audit/check-openapi-drift.ts` | OpenAPI drift detector — `v1.yaml` vs `HTTP_ROUTES` |
 | `docs/structure-audit/baseline.md` | Phase 1 baseline reference; per-dimension state + Phase 2 thresholds |
 
@@ -429,10 +429,10 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/honeytoken/{decoy,match,report,service,store}.ts` | Honeytokens (I69): the fake values, the matcher every site calls, the sighting queue, plant/remove/ack, the V121 tables; `honeytoken-boot.ts` runs before the guard's boot, `http-check.ts` wraps the HTTP `fetch`, `plant-file.ts` holds the file rules |
-| `packages/gateway/src/access/{sync,aws-iam,inventory,use-report,store,read,unused}.ts` | The `aws_access` sync (I71): the run, the four AWS reads (D57), what IAM grants, one use report, the only writer, the reader, and the rules for "unused" |
-| `packages/gateway/src/agents/access-review.ts`, `agents/_lib/access-review-{types,queries,disclosures}.ts`, `agents/_lib/render/access-review.ts`, `access/watch.ts` | The `nimbus access unused` brief (I71) and the one notification a day about newly unused permissions |
-| `packages/gateway/src/access/{draft,draft-plan}.ts`, `access/terraform/*.ts`, `engine/access-{read,draft-executor}.ts`, `platform/access-draft-slot.ts`, `ipc/access-rpc.ts`, `packages/cli/src/commands/access-draft.ts` | `nimbus access draft` (I71 (f)): the plan and its words, the Terraform reader and editor, the read's one allowed input, the two executors, the IPC door |
-| `packages/gateway/src/connectors/{okta-sync,okta-events,okta-org}.ts`, `identity-events/store.ts`, `index/identity-event-v124-sql.ts` | The Okta System Log sync (I72): which events are read and what is kept of one, the address check, the only writer of `identity_event`, the erasure |
+| `packages/gateway/src/access/{sync,aws-iam,inventory,use-report,store,read,unused}.ts` | The `aws_access` sync (I72): the run, the four AWS reads (D58), what IAM grants, one use report, the only writer, the reader, and the rules for "unused" |
+| `packages/gateway/src/agents/access-review.ts`, `agents/_lib/access-review-{types,queries,disclosures}.ts`, `agents/_lib/render/access-review.ts`, `access/watch.ts` | The `nimbus access unused` brief (I72) and the one notification a day about newly unused permissions |
+| `packages/gateway/src/access/{draft,draft-plan}.ts`, `access/terraform/*.ts`, `engine/access-{read,draft-executor}.ts`, `platform/access-draft-slot.ts`, `ipc/access-rpc.ts`, `packages/cli/src/commands/access-draft.ts` | `nimbus access draft` (I72 (f)): the plan and its words, the Terraform reader and editor, the read's one allowed input, the two executors, the IPC door |
+| `packages/gateway/src/connectors/{okta-sync,okta-events,okta-org}.ts`, `identity-events/store.ts`, `index/identity-event-v124-sql.ts` | The Okta System Log sync (I73): which events are read and what is kept of one, the address check, the only writer of `identity_event`, the erasure |
 | `packages/gateway/src/agents/security-incident.ts`, `agents/_lib/security-incident-{types,ref,indicators,services,queries,disclosures}.ts`, `agents/_lib/render/security-incident.ts`, `ipc/agents-rpc/{handlers,params}-security-incident.ts`, `packages/cli/src/commands/incident-security.ts` | The `nimbus incident security <id>` brief (Phase 12 Wave 3), the one reader of `identity_event` |
 | `packages/gateway/src/connectors/{firehydrant-sync,firehydrant-incident-mapping}.ts`, `connectors/connector-writes/security-response.ts` | The FireHydrant incident sync (`response_incident` items) and the four incident writes (Okta suspend and unsuspend, FireHydrant resolve and close) |
 | `packages/gateway/src/iam-policy/canonical.ts` | One form and one hash for an IAM policy document |
@@ -541,7 +541,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I72 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I73 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |

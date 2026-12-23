@@ -1,4 +1,4 @@
-/** One security event of an identity provider (I72): the whole of what is kept of it. */
+/** One security event of an identity provider (I73): the whole of what is kept of it. */
 export interface IdentityEvent {
   readonly uuid: string;
   readonly published: number;

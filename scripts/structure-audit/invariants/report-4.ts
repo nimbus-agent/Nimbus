@@ -218,7 +218,7 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     const v = checkAccessReview(files);
     for (const e of v) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D57 the access review runs another AWS command, or its rows are written or read outside their one module (rule ${e.rule}); I71 regression: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D58 the access review runs another AWS command, or its rows are written or read outside their one module (rule ${e.rule}); I72 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;
@@ -227,7 +227,7 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     const v = checkIdentityEvents(files);
     for (const e of v) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D58 Okta's events stored, read or indexed outside their one table and its doors (rule ${e.rule}); I72 regression: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D59 Okta's events stored, read or indexed outside their one table and its doors (rule ${e.rule}); I73 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

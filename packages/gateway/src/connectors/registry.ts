@@ -238,7 +238,7 @@ export function createConnectorDispatcher(
     prepareToolIds?: ReadonlySet<string>;
     /** Test seam: the runner's injected budgets and graces, so the race stays above them. */
     iacTiming?: IacDispatchTiming;
-    /** I71 (f): the files an access draft may read; without it, none. */
+    /** I72 (f): the files an access draft may read; without it, none. */
     accessReadFiles?: () => readonly AccessReadFiles[];
   },
 ): ConnectorDispatcher {
@@ -390,7 +390,7 @@ function assertDepsReadIsIssueSearch(actionType: string, resolvedKey: string): v
   );
 }
 
-/** I71 (f) at the dispatcher: the access draft's read reaches the file reader, for one listed entry, and nothing else. */
+/** I72 (f) at the dispatcher: the access draft's read reaches the file reader, for one listed entry, and nothing else. */
 function assertAccessReadIsListed(
   actionType: string,
   resolvedKey: string,

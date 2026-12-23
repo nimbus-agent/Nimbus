@@ -23,7 +23,7 @@
 //       (`agents/_lib/deps-watch*.ts`, tests excluded) imports nothing from `chatops/`, `connectors/` (not even a
 //       type), `egress/`, `federation/` or `share/`, and uses no network primitive: it scores from the index alone;
 //   `run-ask-executor-internals-confined`: `NEVER_ASKED_CONSENT` and `newExecutorOnChannel`, exported from
-//       `engine/run-ask.ts` for the deps-read builder, only in `engine/run-ask.ts`, `engine/deps-read-executor.ts` and `engine/access-draft-executor.ts` (I71),
+//       `engine/run-ask.ts` for the deps-read builder, only in `engine/run-ask.ts`, `engine/deps-read-executor.ts` and `engine/access-draft-executor.ts` (I72),
 //       so the next read-only executor is a reviewed addition to this list rather than an ad hoc import.
 // Stated bounds: a text scan, so a dynamically composed name or type evades it, and a second use inside an allowed
 // file is exempt whole-file. The other halves are behavioural and pinned in `security-invariants/i66-deps-read.test.ts`:
@@ -51,7 +51,7 @@ const WIRING: readonly string[] = [
 const SUFFIX_RE = /\.deps\.read\b/g;
 const RUN_ASK = `${SRC}engine/run-ask.ts`;
 const BUILDER = `${SRC}engine/deps-read-executor.ts`;
-/** I71 (f): the access draft's reader (never asked) and writer (a person is asked). */
+/** I72 (f): the access draft's reader (never asked) and writer (a person is asked). */
 const ACCESS_BUILDER = `${SRC}engine/access-draft-executor.ts`;
 const DEPS_AGENT_RE = /^packages\/gateway\/src\/agents\/(?:_lib\/deps-[\w.-]+|deps-update)\.ts$/;
 /** The deps-watch pass (slice 8, W4): index only, so it may not name the reader's entry point either. */

@@ -1,5 +1,5 @@
 /**
- * Tells the owner once when permissions of a policy first count as unused (I71). It reads the stored
+ * Tells the owner once when permissions of a policy first count as unused (I72). It reads the stored
  * rows alone, and what it says is a number and a command: a notification shows on a locked screen.
  */
 import type { AccessStore } from "./store.ts";
