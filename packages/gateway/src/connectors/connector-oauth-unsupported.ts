@@ -23,8 +23,10 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   bigquery_jobs: "uses the same GCP credentials as gcp",
   snowflake_usage: "uses the Snowflake key pair stored by nimbus connector auth snowflake",
   databricks_usage: "uses the same Databricks host and token as databricks",
-  cloudhealth: "uses a CloudHealth API key (read-only cost reports)",
-  flexera: "uses a Flexera One refresh token (read-only cost data)",
+  cloudhealth:
+    "uses a CloudHealth API key (the budget and anomaly feedback writes act as the user it belongs to)",
+  flexera:
+    "uses a Flexera One refresh token (it can do what its user may; the budget and status writes need their own roles)",
   climatiq: "uses a Climatiq API key (estimates carbon from your own spend)",
   cloud_carbon_footprint:
     "reads a self-hosted Cloud Carbon Footprint API by its address (no account)",
@@ -57,6 +59,8 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   semgrep: "uses a Semgrep PAT",
   wiz: "uses OAuth client_credentials",
   gitguardian: "uses an API key",
+  okta: "uses an API token",
+  firehydrant: "uses an API key",
   launchdarkly: "uses an API token",
   flagsmith: "uses an admin API token",
   unleash: "uses an admin or personal access token",

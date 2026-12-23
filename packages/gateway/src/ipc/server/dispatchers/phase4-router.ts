@@ -74,6 +74,7 @@ import {
 } from "./ops-rpcs.ts";
 import { tryDispatchPanicRpc } from "./panic-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
+import { tryDispatchSecurityRespondRpc } from "./security-respond-rpcs.ts";
 import { tryDispatchServicesRpc } from "./services-rpcs.ts";
 import {
   tryDispatchAdminRpc,
@@ -114,6 +115,8 @@ async function dispatchPhase4CoreGroup(
   if (securityOutcome !== phase4RpcSkipped) return securityOutcome;
   const triageOutcome = await tryDispatchSecurityTriageRpc(ctx, method, params, clientId);
   if (triageOutcome !== phase4RpcSkipped) return triageOutcome;
+  const respondOutcome = await tryDispatchSecurityRespondRpc(ctx, method, params, clientId);
+  if (respondOutcome !== phase4RpcSkipped) return respondOutcome;
   const accessOutcome = await tryDispatchAccessRpc(ctx, method, params, clientId);
   if (accessOutcome !== phase4RpcSkipped) return accessOutcome;
   return tryDispatchFederationRpc(ctx, method, params);

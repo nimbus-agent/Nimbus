@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
@@ -90,19 +91,21 @@ describe("registerLocalDataSyncables", () => {
 });
 
 describe("registerSecuritySyncables", () => {
-  test("registers semgrep, wiz and gitguardian, in that order, touching no mesh at registration", () => {
+  test("registers the scanners, firehydrant and okta, in that order, touching no mesh at registration", () => {
     const { ids, calls } = record((s, m) =>
-      registerSecuritySyncables(s, () => m.ensurePhase3BundleRunning()),
+      registerSecuritySyncables(s, () => m.ensurePhase3BundleRunning(), new Database(":memory:")),
     );
-    expect(ids).toEqual(["semgrep", "wiz", "gitguardian"]);
+    expect(ids).toEqual(["semgrep", "wiz", "gitguardian", "firehydrant", "okta"]);
     expect(calls).toEqual({ phase3: 0, apple: 0 });
   });
 
   test("every one of them starts the phase-3 bundle on sync", async () => {
     const { syncables, calls } = record((s, m) =>
-      registerSecuritySyncables(s, () => m.ensurePhase3BundleRunning()),
+      registerSecuritySyncables(s, () => m.ensurePhase3BundleRunning(), new Database(":memory:")),
     );
     expect(await hooksPerSync(syncables, calls)).toEqual([
+      { phase3: 1, apple: 0 },
+      { phase3: 1, apple: 0 },
       { phase3: 1, apple: 0 },
       { phase3: 1, apple: 0 },
       { phase3: 1, apple: 0 },

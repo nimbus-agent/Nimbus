@@ -46,7 +46,7 @@ export interface TriageArgs {
 }
 
 /** `--yes`, `-y` and any spelling of `--script-consent-source`: a person approves, nothing else. */
-function isConsentShortcut(a: string): boolean {
+export function isConsentShortcut(a: string): boolean {
   return a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
 }
 

@@ -111,6 +111,8 @@ const TABLE = {
   semgrep: generic(API_TOKEN),
   wiz: generic("service account client secret"),
   gitguardian: generic(API_KEY),
+  okta: generic("API token"),
+  firehydrant: generic(API_KEY),
   launchdarkly: generic(TOKEN),
   flagsmith: generic(TOKEN),
   unleash: generic(TOKEN),

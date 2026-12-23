@@ -1,0 +1,37 @@
+---
+title: FireHydrant
+description: Index FireHydrant incidents with their severity, milestones and services, and resolve or close one behind your approval.
+---
+
+The FireHydrant connector indexes your incidents into the local SQLite index, so `nimbus search` and `nimbus ask` find them next to your code and tickets.
+
+---
+
+## What's indexed
+
+- **Service id:** `firehydrant`
+- **Item type:** `response_incident` (a type of its own, so it is never read as a PagerDuty incident)
+
+Each incident keeps its number, name, summary and description, its severity, priority and current milestone, when it started, was resolved and was closed, its services, environments and tags, and its link. No person's name or email address is kept as a field. The text is embedded only by the model on your machine. The first run reads incidents updated in the last 90 days.
+
+## Authenticate
+
+```bash
+nimbus vault set firehydrant.token
+```
+
+Use a FireHydrant bot token. It is sent only to `api.firehydrant.io`.
+
+## Resolve or close: two writes behind your approval
+
+```bash
+nimbus security respond resolve <incident id>
+nimbus security respond close <incident id>
+```
+
+The approval prompt shows the incident's name, severity, current milestone, services and the tickets still open. FireHydrant's email to subscribers is not sent. An incident that is already resolved or closed is refused. No model and no outside agent can propose either.
+
+## Limits
+
+- Not run against a real FireHydrant account yet.
+- Runbooks, retrospectives and other changes to an incident are not supported, and an incident here does not open a record in the incident engine.
