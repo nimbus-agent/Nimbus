@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
-import { _addTestKdfProfile } from "../db/data-vault-crypto.ts";
 import { packBundle, unpackBundle } from "../db/tar-bundle.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
 import { runDataExport } from "./data-export.ts";
 import { DataImportVersionError, parseVaultEntries, runDataImport } from "./data-import.ts";
 

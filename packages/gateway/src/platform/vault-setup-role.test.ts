@@ -43,6 +43,7 @@ describe("the setup role", () => {
     for (const name of CLEARED) processEnvSet(name, undefined);
     exitBefore = process.exitCode;
     process.exitCode = 0;
+    typed = undefined;
   });
   afterEach(() => {
     ENV.forEach((name, i) => {
@@ -52,7 +53,10 @@ describe("the setup role", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
+  let typed: string | undefined;
   async function run(...args: string[]): Promise<{ code: unknown; said: string }> {
+    const secret = typed;
     let said = "";
     const keep = (text: unknown): boolean => {
       said += String(text);
@@ -63,7 +67,7 @@ describe("the setup role", () => {
       spyOn(process.stderr, "write").mockImplementation(keep),
     ];
     try {
-      await runVaultSetupRole(args);
+      await runVaultSetupRole(args, secret === undefined ? undefined : async () => bytes(secret));
     } finally {
       for (const s of spies) s.mockRestore();
     }
@@ -71,7 +75,7 @@ describe("the setup role", () => {
   }
 
   test.skipIf(process.platform !== "linux")("makes the store and names it", async () => {
-    const { code, said } = await run("--key-file", keyFile, "--start-empty");
+    const { code, said } = await run("create", "--key-file", keyFile, "--start-empty");
     expect(said).toMatch(/It starts empty/);
     expect(code).toBe(0);
     const config = join(root, "XDG_CONFIG_HOME", "nimbus");
@@ -81,9 +85,38 @@ describe("the setup role", () => {
 
   test("a demo is refused with one line and exit code 1, and nothing is made", async () => {
     processEnvSet(DEMO_ENV, "1");
-    const { code, said } = await run("--key-file", "/k", "--start-empty");
+    const { code, said } = await run("create", "--key-file", "/k", "--start-empty");
     expect(said).toMatch(process.platform === "linux" ? /^The demo keeps/ : /for Linux only/);
     expect(code).toBe(1);
     expect(existsSync(join(root, "XDG_CONFIG_HOME"))).toBe(false);
+  });
+
+  test.skipIf(process.platform !== "linux")("changes the key of the store it made", async () => {
+    await run("create", "--key-file", keyFile, "--start-empty");
+    const next = join(root, "k2");
+    writeFileSync(next, randomBytes(32).toString("base64"), { mode: 0o600 });
+    expect((await run("change-key", "--new-key-file", next)).said).toMatch(/key is now/);
+    const config = join(root, "XDG_CONFIG_HOME", "nimbus", "nimbus.toml");
+    expect(readFileSync(config, "utf8")).toContain(next);
+  });
+
+  test.skipIf(process.platform !== "linux")(
+    "a check tells the right passphrase from a wrong one",
+    async () => {
+      typed = "correct horse battery";
+      expect((await run("create", "--passphrase", "--start-empty")).code).toBe(0);
+      expect(await run("check")).toEqual({ code: 0, said: "" });
+      typed = "wrong horse battery";
+      expect(await run("check")).toEqual({
+        code: 1,
+        said: "That passphrase does not open the sealed vault.\n",
+      });
+    },
+    120_000,
+  );
+
+  test("a check with no passphrase handed over, and an unknown operation, are refused", async () => {
+    expect(await run("check")).toEqual({ code: 1, said: expect.stringMatching(/passphrase/) });
+    expect(await run("open")).toEqual({ code: 1, said: "Unknown operation: open\n" });
   });
 });

@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { runDataExport } from "../../../src/commands/data-export.ts";
 import { runDataImport } from "../../../src/commands/data-import.ts";
 import { verifyAuditChain } from "../../../src/db/audit-verify.ts";
-import { _addTestKdfProfile } from "../../../src/db/data-vault-crypto.ts";
 import type { LocalIndex } from "../../../src/index/local-index.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
+import { _addTestKdfProfile } from "../../../src/util/argon2-kdf.ts";
 import { memVault, newIndex } from "../../fixtures/data-test-helpers.ts";
 
 let _restoreTestKdf: () => void;
