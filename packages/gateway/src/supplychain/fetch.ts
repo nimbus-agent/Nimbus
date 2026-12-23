@@ -79,19 +79,6 @@ export function parseJson(body: Uint8Array, from: string): unknown {
   }
 }
 
-/** `work`, or the signal's reason as soon as it is aborted; `work` itself goes on to its end. */
-async function orAborted(work: Promise<void>, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  const { promise: aborted, reject } = Promise.withResolvers<never>();
-  const onAbort = (): void => reject(signal.reason);
-  signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    await Promise.race([work, aborted]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-}
-
 const RESET_MAX_MS = 3_600_000;
 
 /** When GitHub takes requests again: `retry-after`, else the reset of a used-up quota, else in a minute. */
@@ -162,7 +149,7 @@ export function supplyChainClient(deps: ClientDeps): SupplyChainClient {
   return {
     async github(path, limits) {
       // Another GitHub sync can hold the limiter through a long pause; a stop does not wait for it.
-      await orAborted(deps.ctx.rateLimiter.acquire("github"), deps.signal);
+      await deps.ctx.rateLimiter.acquire("github", 1, deps.signal);
       const headers = {
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
