@@ -25,3 +25,11 @@ export const SECRET_IPC_METHODS: ReadonlySet<string> = new Set([
   "data.import",
   "federation.pair",
 ]);
+
+/**
+ * Whether `method` runs only on a proven connection: the secret-carrying ones, and all of `honeytoken.*`, which say
+ * which local files hold planted decoys and can remove them, so they would disarm the detector (I69).
+ */
+export function needsProvenConnection(method: string): boolean {
+  return SECRET_IPC_METHODS.has(method) || method.startsWith("honeytoken.");
+}

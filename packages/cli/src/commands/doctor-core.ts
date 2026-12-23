@@ -1,8 +1,8 @@
 import { platform } from "node:os";
-
 import type { IPCClient } from "../ipc-client/index.ts";
 import { nimbusCommand } from "../lib/demo-hint.ts";
 import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
+import { honeytokenNoticeLines, readHoneytokenNotice } from "../lib/honeytoken-notice.ts";
 import type { CliPlatformPaths } from "../paths.ts";
 import { doctorPrintBunCheck } from "./doctor-bun-check.ts";
 import {
@@ -119,6 +119,10 @@ async function doctorRunGatewayRpcs(
     {},
   );
   let exit = doctorPrintConfigValidation(val);
+  for (const line of honeytokenNoticeLines(await readHoneytokenNotice(client))) {
+    console.log(`[warn] ${line}`);
+    exit = Math.max(exit, 1);
+  }
 
   const snap = await client.call<{
     index?: { totalItems?: unknown };

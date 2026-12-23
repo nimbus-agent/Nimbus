@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { hashChannelId } from "../chatops/channel-salt.ts";
 import { toWireText } from "../chatops/escape-outbound.ts";
 import type { ChatCard, ChatPlatform } from "../chatops/types.ts";
+import { caughtHoneytoken, HoneytokenBlockedError } from "../honeytoken/report.ts";
 import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
 import { redactEgressSummary } from "./egress-record.ts";
@@ -81,6 +82,8 @@ export function buildLedgeredChatPosts(
       // Escaped HERE, before the append: the row must count the bytes that actually leave, and
       // this is the one decorator every post passes through (D17).
       const wire = toWireText(platform, text);
+      if (caughtHoneytoken([text, card], "chat", METHOD_FOR[kind]))
+        throw new HoneytokenBlockedError(); // I69
       try {
         appendEgressEntry(db, {
           timestamp: now(),
@@ -143,6 +146,7 @@ export function buildLedgeredConfirmModal(
 ): ConfirmModalOpen {
   return async (channelId, triggerId, view): Promise<void> => {
     assertNotPanicLatched(panicLatch);
+    if (caughtHoneytoken(view, "chat", "chatops.confirmModal")) throw new HoneytokenBlockedError(); // I69
     try {
       appendEgressEntry(db, {
         timestamp: now(),

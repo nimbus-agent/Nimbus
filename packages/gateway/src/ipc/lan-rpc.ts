@@ -280,6 +280,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   // Customer-data guard (Phase 12 Wave 5) - the WHOLE namespace. `guard.rebuild` rewrites every fingerprint
   // and `guard.status` describes what the owner holds about customers: the owner's CLI and desktop only.
   "guard",
+  "honeytoken", // which decoys are planted, and where: it would tell a thief what not to use
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

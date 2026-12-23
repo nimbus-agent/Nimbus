@@ -29,6 +29,13 @@ describe.skipIf(process.platform !== "win32")("owner-only file (Windows)", () =>
     expect(verifyOwnerOnlyFileWin32(p)).toBe(true);
   });
 
+  test("empty contents make an empty owner-only file", () => {
+    const p = join(dir, "empty");
+    writeOwnerOnlyFileWin32(p, "");
+    expect(readFileSync(p, "utf8")).toBe("");
+    expect(verifyOwnerOnlyFileWin32(p)).toBe(true);
+  });
+
   test("an existing file is never overwritten (CREATE_NEW)", () => {
     const p = join(dir, "k.key");
     writeFileSync(p, "planted");

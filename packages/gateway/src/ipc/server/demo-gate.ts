@@ -41,6 +41,8 @@ const DEMO_REFUSED_METHODS: ReadonlySet<string> = new Set([
   "items.fetch",
   // A security triage changes a real finding in a real scanner (Phase 12 slice 5); the executor is never bound here either.
   "security.triage",
+  // A decoy is written into a real folder; the demo root holds nothing worth watching for.
+  "honeytoken.plant",
   // `nimbus panic` rotates keys and empties stores; a demo root has nothing to close (`panic.plan` stays a read).
   "panic.run",
   // `nimbus team revoke-peer` revokes grants and removes a pairing; its peer-side twin of panic.run.

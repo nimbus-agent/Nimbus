@@ -3,9 +3,10 @@
 
 import { validateAndNormalizePermissions } from "@nimbus-dev/registry-format";
 import pino from "pino";
+import { scrubbedPino } from "../../platform/gateway-log-file.ts";
 
 // To stderr: a stdout line in a process with an MCP stdio channel corrupts it. See sandbox/linux.ts.
-const log = pino(
+const log = scrubbedPino(
   { name: "connector-manifests", level: process.env["NIMBUS_LOG_LEVEL"] ?? "warn" },
   pino.destination(2),
 );

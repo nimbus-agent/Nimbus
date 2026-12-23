@@ -1,4 +1,6 @@
 import type { Socket, TCPSocketListener } from "bun";
+import { redactHoneytokensIn } from "../honeytoken/match.ts";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import { isLoopbackHost } from "../llm/base-url-locality.ts";
 import { registerListener } from "../locality/listener-registry.ts";
 import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
@@ -414,6 +416,10 @@ export class LanServer {
   }> {
     try {
       checkLanMethodAllowed(method, peer);
+      // I69: a peer's request that holds a decoy is refused unexplained; `writeV2Reply` takes one out of any answer.
+      if (caughtHoneytoken(params, "peer", method)) {
+        return { id, error: { code: "ERR_INTERNAL", message: "Internal error" } };
+      }
       return { id, result: await this.opts.onMessage(method, params, peer) };
     } catch (err) {
       if (err instanceof LanError) {
@@ -424,7 +430,8 @@ export class LanServer {
     }
   }
 
-  private writeV2Reply(socket: Socket<SessionState>, session: Session, response: object): void {
+  private writeV2Reply(socket: Socket<SessionState>, session: Session, reply: object): void {
+    const response = redactHoneytokensIn(reply); // I69: the id and an error can quote the request
     let bytes = new TextEncoder().encode(JSON.stringify(response));
     if (bytes.length > MAX_LOGICAL_MESSAGE) {
       const { id } = response as { id?: string | number };

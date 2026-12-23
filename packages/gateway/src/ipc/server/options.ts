@@ -19,6 +19,7 @@ import type { TrustFeedHandle } from "../../extensions/trust/trust-feed-boot.ts"
 import type { DiscoveryProvider } from "../../federation/discovery.ts";
 import type { PeerPairing } from "../../federation/peer-pairing.ts";
 import type { GlossaryRefresher } from "../../glossary/glossary-refresh.ts";
+import type { HoneytokenService } from "../../honeytoken/service.ts";
 import type { IdentityStore } from "../../identity/identity-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { LiveInvestigator } from "../../investigation/investigation-live.ts";
@@ -79,6 +80,8 @@ export type CreateIpcServerOptions = {
   /** macOS Vault recovery: keys this build could not read this run (`vault.get`, doctor). */
   vaultLedger?: UnreadableVaultLedger;
   version: string;
+  /** The planted decoys (I69); absent only in tests that do not need them. */
+  honeytokens?: HoneytokenService;
   localIndex?: LocalIndex;
   // Targeted fetch-on-miss over IPC (`items.fetch`) and the `fetchable` predicate for `items.resolve`:
   // the SAME closures the HTTP sidecar gets (see `wireTargetedFetch`). Absent => items.fetch answers -32001.

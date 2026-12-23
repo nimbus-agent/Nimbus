@@ -1,13 +1,13 @@
 /** What the gateway says at boot about a degraded sandbox and about embeddings. */
 
-import pino from "pino";
 import type { EmbeddingReadiness } from "../embedding/embedding-readiness.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 
 export function emitSandboxPostureBannerIfDegraded(runner: SandboxRunner): void {
   if (runner.isFullyActive()) return;
   const reason = runner.degradedReason() ?? "unknown";
-  const logger = pino({ name: "sandbox-startup" });
+  const logger = scrubbedPino({ name: "sandbox-startup" });
   logger.warn(
     {
       platform: runner.platform,

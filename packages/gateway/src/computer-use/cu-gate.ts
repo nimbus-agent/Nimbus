@@ -14,6 +14,7 @@ import {
   buildBrowserActionInput,
   describeObservedTarget,
 } from "./cu-gate/browser-input.ts";
+import { assertNoHoneytoken, auditedDescription, honeytokenRefusal } from "./cu-gate/honeytoken.ts";
 import { kindBelongsToLane } from "./cu-gate/kinds.ts";
 import {
   appendSessionAudit,
@@ -201,6 +202,7 @@ export async function openSession(
     // 1-3. Local kill-switch, org policy (I22), lane allow-list — every refusal decidable
     // WITHOUT the owner, so a disabled capability never advertises itself by prompting.
     assertOpenAllowedBeforeConsent(req, deps);
+    assertNoHoneytoken(req);
 
     // 4. PER-LANE PREPARATION — everything decidable WITHOUT the owner: the launch policy and its
     // confinement assertion, the presence check for whatever this lane needs installed, and the
@@ -480,17 +482,12 @@ async function runActionExclusive(
   live: LiveSession,
 ): Promise<RunActionOutput> {
   const { session, lane, openDeps } = live;
-  const modelDescription = req.modelDescription ?? null;
+  const modelDescription = auditedDescription(req);
 
-  // 0. (fix round 1, I-3.1; lane re-check added per review finding) Re-check the local
-  // kill-switch, org policy, AND the lane allow-list on EVERY action, using THIS call's deps — a
-  // tightening org policy (I22), the local config flipping to disabled, OR the owner removing
-  // this session's lane from `allowed_lanes` must stop a LIVE session, not merely refuse a NEW
-  // one; checking only `enabled`/`capabilitiesDisabled` here (and lane membership only in
-  // `openSession`) let a live session coast to its full budget/wall-clock ceiling even after the
-  // owner revoked its lane — `openSession` refusing a NEW session for the same configuration
-  // while the live-session path stayed silent about it. No `seq` is consumed: this is decided
-  // before `consumeAction`, same as every other pre-budget refusal.
+  // 0. Re-check the local kill-switch, org policy (I22) AND the lane allow-list on EVERY action,
+  // using THIS call's deps: tightening any of them must stop a LIVE session, not merely refuse a
+  // NEW one. No `seq` is consumed: this is decided before `consumeAction`, same as every other
+  // pre-budget refusal.
   if (!stillAllowedByPolicy(deps, session.envelope.lane)) {
     const reason = policyRefusalReason(deps, session.envelope.lane);
     session.close("terminated_policy", openDeps.now());
@@ -523,10 +520,8 @@ async function runActionExclusive(
   // budget slot — decided HERE, before `consumeAction`, exactly like every other pre-budget
   // refusal.
   //
-  // Without it the request would reach `buildBrowserActionInput` holding a terminal handle and
-  // throw — safely, but recorded as a generic failure rather than as the refusal it is. And
-  // `refused_out_of_envelope` is the tag whose CLUSTER is the highest-value alert this feature
-  // emits: a model steered toward a lane it was not granted is exactly what it exists to surface.
+  // Without it the request would throw later and be recorded as a generic failure. The
+  // `refused_out_of_envelope` tag is the alert: a model steered toward a lane it was not granted.
   if (!kindBelongsToLane(req.kind, session.envelope.lane)) {
     await finalizeSession({
       deps: openDeps,
@@ -635,6 +630,8 @@ async function runActionExclusive(
   };
 
   try {
+    const refused = honeytokenRefusal(arm, req);
+    if (refused !== undefined) return refused;
     return lane.kind === "terminal"
       ? await runTerminalActionArm(lane, arm)
       : await runBrowserActionArm(lane, arm);
@@ -753,28 +750,30 @@ async function runTerminalActionArm(
   //    bidirectional override, an over-long line or a second command after the submit is refused,
   //    never prompted, and leaves the buffer untouched.
   audit.stage = "buffer";
+  const before = handle.buffer.pending();
   const appended = handle.buffer.append(req.text ?? "");
   if (appended.status === "refused") {
     audit.outcome = "refused_out_of_envelope";
     audit.observedTarget = `terminal_write refused: ${appended.reason}`;
     audit.stage = "done";
-    // The REASON travels back to the caller, not just the outcome. Without it the model sees a
-    // bare `refused_out_of_envelope` for four distinct conditions and can only retry blindly —
-    // which spends the owner's budget on attempts nobody can learn from.
+    // The REASON travels back too: a bare `refused_out_of_envelope` for four distinct conditions leaves
+    // the model to retry blindly, on the owner's budget.
     return { outcome: audit.outcome, result: appended.reason };
   }
+  const held = appended.status === "buffered" ? appended.pending : appended.line;
+  const refused = honeytokenRefusal(ctx, held);
+  if (refused !== undefined) {
+    handle.buffer.restore(before);
+    return refused;
+  }
   if (appended.status === "buffered") {
-    // NOTHING reached the shell and NOTHING was classified. A real, recorded outcome rather than
-    // a silent no-op: an auditor can see how a command was composed before it was approved.
-    // `classification` stays null, so `hitlStatusForOutcome` writes `not_required` — accurate
-    // here, and forbidden only as the PAIR with `actuating`.
+    // NOTHING reached the shell and NOTHING was classified, but it is recorded, so an auditor can see how
+    // a command was composed. `classification` stays null: `hitlStatusForOutcome` writes `not_required`.
     audit.outcome = "buffered";
     audit.observedTarget = `terminal buffer now holds ${appended.pending.length} characters`;
     audit.stage = "done";
-    // The PENDING TEXT goes back to the caller. It is the caller's own bytes — nothing from the
-    // host, nothing untrusted — and without it a model composing across several calls cannot see
-    // what it has actually built, so it cannot tell a fresh start from an append onto a stale
-    // fragment (appending "ls" onto a pending "rm -rf" submits "rm -rfls").
+    // The caller's own PENDING TEXT goes back, so a model composing across calls can tell a fresh start
+    // from an append onto a stale fragment ("ls" onto a pending "rm -rf" submits "rm -rfls").
     return { outcome: audit.outcome, result: appended.pending };
   }
 

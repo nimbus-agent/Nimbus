@@ -12,6 +12,7 @@ import {
   markGuardStaleAndRepair,
   refreshItemFingerprints,
 } from "../guard/fingerprints.ts";
+import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
 import {
   deleteSecurityFindingsForItems,
   deleteSecurityFindingsForService,
@@ -89,9 +90,10 @@ export type IndexedItemBodyInput =
   | { bodyPreview?: string; body?: undefined; bodyTruncated?: undefined }
   | { body: string; bodyPreview?: undefined; bodyTruncated?: boolean };
 
-export function upsertIndexedItem(
+/** Returns the id the item is stored under, which I69 may have changed. */
+function storeItem(
   db: Database,
-  row: {
+  input: {
     service: string;
     type: string;
     externalId: string;
@@ -107,7 +109,9 @@ export function upsertIndexedItem(
     parentItemId?: string;
   } & IndexedItemBodyInput,
   resolveServiceId?: ResolveServiceId,
-): void {
+): string {
+  // I69 first: the preview, the resolve key, the graph, findings and fingerprints are all made from `row`.
+  const row = withoutHoneytokens(input);
   const id = itemPrimaryKey(row.service, row.externalId);
   const meta = JSON.stringify(row.metadata ?? {});
   if (Buffer.byteLength(meta, "utf8") > RAW_META_MAX_BYTES) {
@@ -227,9 +231,18 @@ export function upsertIndexedItem(
     );
     markGuardStaleAndRepair(db);
   }
+  return id;
 }
 
-export type BodyRow = Parameters<typeof upsertIndexedItem>[1];
+export type BodyRow = Parameters<typeof storeItem>[1];
+
+export function upsertIndexedItem(
+  db: Database,
+  input: BodyRow,
+  resolveServiceId?: ResolveServiceId,
+): void {
+  storeItem(db, input, resolveServiceId);
+}
 
 /**
  * Coerce a connector's body input to the connector's configured depth.
@@ -282,12 +295,11 @@ export interface UpsertSyncDeps {
 }
 
 export function upsertIndexedItemForSync(ctx: UpsertSyncDeps, row: BodyRow): void {
-  upsertIndexedItem(ctx.db, applyDepth(ctx.depth, row), ctx.resolveServiceId);
+  const id = storeItem(ctx.db, applyDepth(ctx.depth, row), ctx.resolveServiceId);
   // A type in EMBEDDING_EXCLUDED_TYPES (embedding/embedding-exclusions.ts) is never scheduled.
   if (isEmbeddingExcludedType(row.type)) {
     return;
   }
-  const id = itemPrimaryKey(row.service, row.externalId);
   ctx.scheduleItemEmbedding?.(id);
 }
 

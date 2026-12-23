@@ -1,8 +1,8 @@
-import pino from "pino";
 import { asRecord } from "../../../connectors/unknown-record.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../../index/local-index.ts";
 import { processListeners } from "../../../locality/listener-registry.ts";
 import { activePackSuggestedConnectors } from "../../../packs/pack-install.ts";
+import { scrubbedPino } from "../../../platform/gateway-log-file.ts";
 import { GATEWAY_VERSION } from "../../../version.ts";
 import { CatalogRpcError, dispatchCatalogRpc } from "../../catalog-rpc.ts";
 import { dispatchChatopsRpc } from "../../chatops-rpc.ts";
@@ -214,7 +214,7 @@ export async function tryDispatchIndexRegraphRpc(
     const out = await dispatchIndexRegraphRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-      logger: pino({ level: "info" }),
+      logger: scrubbedPino({ level: "info" }),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

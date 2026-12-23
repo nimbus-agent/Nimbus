@@ -1,7 +1,7 @@
-import pino from "pino";
 import { isLoopbackHost } from "../llm/base-url-locality.ts";
 import { registerListener } from "../locality/listener-registry.ts";
 import { rejectNonLoopbackHost } from "../locality/loopback-host-guard.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { validateVaultKeyOrThrow } from "../vault/key-format.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
@@ -45,7 +45,10 @@ const CALLBACK_PATH = "/oauth/callback";
  * user through the thrown error and the browser page, which are ephemeral, rather than through a
  * file that persists.
  */
-const pkceLog = pino({ name: "oauth-pkce", level: process.env["NIMBUS_LOG_LEVEL"] ?? "info" });
+const pkceLog = scrubbedPino({
+  name: "oauth-pkce",
+  level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
+});
 const AUTH_TIMEOUT_MS = 5 * 60_000;
 
 function assertValidPort(p: number): void {

@@ -41,14 +41,14 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 describe("I67 — a stand-in never goes out literally", () => {
-  test("executor.ts: the stand-in refusal is the FIRST of runGateChecks' ordered checks", async () => {
+  test("executor.ts: the stand-in refusal is the first of runGateChecks' ordered checks after I69's", async () => {
     const head = await bodyStart(
       "packages/gateway/src/engine/executor.ts",
       /private\s+async\s+runGateChecks\s*\([^)]*\)\s*:\s*Promise<HitlStatus>/,
-      200,
+      400,
     );
     expect(head.trimStart()).toStartWith(
-      "if (isOutsideOrigin(action) && containsStandIn(action.payload)) { return refuseGate(record, STAND_IN_REFUSAL); }",
+      'if (caughtHoneytoken(action, "action", action.type)) { record.honeytoken = true; return refuseGate(record, HONEYTOKEN_REFUSAL); } else if (isOutsideOrigin(action) && containsStandIn(action.payload)) { return refuseGate(record, STAND_IN_REFUSAL); }',
     );
   });
 

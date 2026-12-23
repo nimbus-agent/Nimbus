@@ -8,6 +8,7 @@ import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkDepsReadConfinement } from "./deps-read.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
+import { checkHoneytokenSites } from "./honeytoken-sites.ts";
 import { checkIacAwsCredentialConfinement } from "./iac-aws-credential.ts";
 import { checkIacCostAppenderConfinement } from "./iac-cost-egress.ts";
 import {
@@ -188,6 +189,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D54 an iac child's AWS credential read or minted outside connectors/lazy-mesh/iac-runner/iac-jit-aws.ts (rule ${e.rule}); I68 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkHoneytokenSites(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D55 a place a planted decoy could leave through no longer looks for one, or a gateway logger built without scrubbedPino (rule ${e.rule}); I69 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

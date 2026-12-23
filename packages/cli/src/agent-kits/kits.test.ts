@@ -19,8 +19,8 @@ const EVERY: Array<[KitId, KitScope]> = KIT_IDS.flatMap((kit) =>
 
 function fileOf(plan: KitPlan, suffix: string) {
   const f = plan.files.find((x) => x.path.endsWith(suffix));
-  if (f === undefined) throw new Error(`no planned file ends with ${suffix}`);
-  return f;
+  if (f !== undefined) return f;
+  throw new Error(`no planned file ends with ${suffix}`);
 }
 
 async function install(m: ReturnType<typeof fakeMachine>, kit: KitId, scope: KitScope) {
@@ -166,6 +166,7 @@ describe("claude-code", () => {
           "Bash(nimbus guard reveal *)",
           "Bash(nimbus guard show *)",
           "Bash(nimbus guard uninstall *)",
+          "Bash(nimbus honeytoken *)",
           "Bash(nimbus search *)",
           "Bash(nimbus ask *)",
           "Bash(nimbus query *)",
@@ -175,20 +176,11 @@ describe("claude-code", () => {
       },
     });
     expect(plan.manual).toHaveLength(1);
-    expect(plan.manual[0]?.argv).toEqual([
-      "claude",
-      "mcp",
-      "add",
-      "--scope",
-      "user",
-      "nimbus",
-      "--",
-      "nimbus",
-      "mcp-server",
-      "--stdio",
-      "--agent",
-      "claude-code",
-    ]);
+    expect(plan.manual[0]?.argv).toEqual(
+      "claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code".split(
+        " ",
+      ),
+    );
   });
 
   test("CLAUDE_CONFIG_DIR moves the settings file", () => {
