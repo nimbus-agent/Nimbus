@@ -176,7 +176,7 @@ export function prepareVaultKeyFileChange(
   });
   const text = changed.join("\n");
   const entries = vaultEntries(file, text);
-  if (entries === null || entries.get("key_file") !== next) {
+  if (entries?.get("key_file") !== next) {
     bad(file, "key_file could not be changed; name the new file there by hand");
   }
   return () => writeUtf8FileAtomicReplace(join(configDir, file), text);

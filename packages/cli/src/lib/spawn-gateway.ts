@@ -82,6 +82,28 @@ export function spawnGateway(
   return Promise.try(() => launchGateway(paths, opts, deps));
 }
 
+function gatewayChildEnv(
+  profile: ReturnType<typeof resolveCliActiveProfileWithSource>,
+  logPath: string,
+  extraEnv: SpawnGatewayOptions["extraEnv"],
+  sendsPassphrase: boolean,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = stripInspectorEnv(process.env);
+  env["NIMBUS_GATEWAY_LOG_PATH"] = logPath;
+  // Only a profile chosen by NIMBUS_PROFILE travels in the env. A marker/default profile must
+  // NOT: the gateway would then record source "env", and doctor / `config explain` could never
+  // say that a later `nimbus profile switch` needs a restart. It reads the marker itself.
+  if (profile.source === "env") {
+    env["NIMBUS_PROFILE"] = profile.name;
+  } else {
+    delete env["NIMBUS_PROFILE"];
+  }
+  Object.assign(env, extraEnv);
+  delete env[PASSPHRASE_FD_ENV];
+  if (sendsPassphrase) env[PASSPHRASE_FD_ENV] = String(PASSPHRASE_FD);
+  return env;
+}
+
 async function launchGateway(
   paths: CliPlatformPaths,
   opts: SpawnGatewayOptions,
@@ -122,28 +144,11 @@ async function launchGateway(
       logFd,
       `\n--- ${new Date().toISOString()} nimbus: spawning gateway (${launch.cmd.join(" ")}) ---\n`,
     );
-    const childEnv: NodeJS.ProcessEnv = stripInspectorEnv(process.env);
-    childEnv["NIMBUS_GATEWAY_LOG_PATH"] = logPath;
-    // Only a profile chosen by NIMBUS_PROFILE travels in the env. A marker/default profile must
-    // NOT: the gateway would then record source "env", and doctor / `config explain` could never
-    // say that a later `nimbus profile switch` needs a restart. It reads the marker itself.
-    if (profile.source === "env") {
-      childEnv["NIMBUS_PROFILE"] = profile.name;
-    } else {
-      delete childEnv["NIMBUS_PROFILE"];
-    }
-    if (opts.extraEnv !== undefined) {
-      for (const [k, v] of Object.entries(opts.extraEnv)) {
-        childEnv[k] = v;
-      }
-    }
-    delete childEnv[PASSPHRASE_FD_ENV];
-    if (passphrase !== undefined) childEnv[PASSPHRASE_FD_ENV] = String(PASSPHRASE_FD);
     const spawnOpts: SpawnOptions = {
       cwd: launch.cwd,
       stdio: ["ignore", logFd, logFd, ...(passphrase === undefined ? [] : ["pipe" as const])],
       windowsHide: true,
-      env: childEnv,
+      env: gatewayChildEnv(profile, logPath, opts.extraEnv, passphrase !== undefined),
       // Its own session: otherwise a terminal that closes right after the command, as with
       // `ssh -t host nimbus start`, takes the gateway along.
       detached: true,
