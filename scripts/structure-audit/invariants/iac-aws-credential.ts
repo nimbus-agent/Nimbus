@@ -1,0 +1,39 @@
+// Static rule D54 (Phase 12 Wave 5, invariant I68): the AWS credential of an iac child comes from one module.
+// docs/SECURITY-INVARIANTS.md describes it.
+import { stripComments } from "../lib.ts";
+import type { FileEntry, Violation } from "./_shared.ts";
+
+const SRC = "packages/gateway/src/";
+export const IAC_AWS_SOURCE = `${SRC}connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`;
+const EGRESS = `${SRC}egress/credential-egress.ts`;
+const RUNNER_TREE = `${SRC}connectors/lazy-mesh/iac-runner`;
+
+// (a) The `credential` appender is named by its module and the credential source alone: anywhere else it is a request the
+//     source does not make, or a forged row. (b) `iac-runner.ts` and its folder read the stored AWS credential, by
+//     helper or by Vault key, in the source alone, which answers with a session or a refusal once a role is set.
+// Stated bound: a text scan over comment-stripped source; an alias evades it. The runtime half is the I68 test, which
+// looks for the stored secret in every child's environment.
+const APPENDER = /\brecordCredentialEgress\b/g;
+const STORED =
+  /\bloadAwsCreds\b|\bawsCredentialsExtra\b|readConnectorSecret\s*\([^)]*["'`]aws["'`]|["'`]aws\.(?:access_key_id|secret_access_key|profile)["'`]/g;
+
+function hits(f: FileEntry, re: RegExp, rule: string): Violation[] {
+  const stripped = stripComments(f.contents);
+  const original = f.contents.split("\n");
+  return [...stripped.matchAll(re)].map((m) => {
+    const line = stripped.slice(0, m.index).split("\n").length;
+    return { rule, file: f.relPath, line, snippet: (original[line - 1] ?? "").trim() };
+  });
+}
+
+export function checkIacAwsCredentialConfinement(files: readonly FileEntry[]): Violation[] {
+  return files.flatMap((f) => {
+    if (!f.relPath.startsWith(SRC) || f.relPath.endsWith(".test.ts")) return [];
+    if (f.relPath === IAC_AWS_SOURCE) return [];
+    const inRunner = f.relPath === `${RUNNER_TREE}.ts` || f.relPath.startsWith(`${RUNNER_TREE}/`);
+    return [
+      ...(f.relPath === EGRESS ? [] : hits(f, APPENDER, "credential-appender-confined")),
+      ...(inRunner ? hits(f, STORED, "iac-stored-aws-credential-confined") : []),
+    ];
+  });
+}

@@ -30,6 +30,7 @@ export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
   "clip_fetch",
+  "credential",
   "http",
   "iac_cost",
   "mcp",
@@ -46,7 +47,7 @@ export type CoverageClass = (typeof COVERAGE_CLASSES)[number];
 export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
 
 /**
- * What THIS binary is built to observe. ELEVEN classes are non-`none`: `task` (the executor's
+ * What THIS binary is built to observe. TWELVE classes are non-`none`: `task` (the executor's
  * gated-action append, `engine/executor.ts`); `mcp` and `http` — the two external transports an
  * agent brief can be served over, sharing ONE appender (`egress/agent-brief-egress.ts`, selected
  * per transport by the total `EGRESS_BEARING_CLIENT_KINDS` map); `sync` (a connector sync run, a
@@ -253,6 +254,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // `clips/pdf/pdf-fetch.ts`, which appends a row before every hop of a PDF clip download.
   // Per this file's own rule, never ahead of that landing.
   clip_fetch: "per-call",
+  // RAISED from "none" in the same commit that gave `recordCredentialEgress` its one caller,
+  // `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`: one row before each request to AWS STS.
+  credential: "per-call",
 };
 
 /**
@@ -274,6 +278,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   tool: "none",
   iac_cost: "none",
   clip_fetch: "none",
+  credential: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */
