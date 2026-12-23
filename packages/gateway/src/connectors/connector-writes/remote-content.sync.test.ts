@@ -14,14 +14,15 @@
  *      `text/plain`; the gateway does not sniff content).
  * Each pin has a guard that its matcher fails a mutated snippet.
  */
-import { describe, expect, test } from "bun:test";
 
+import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import {
   installedConnectorsPackageRoot,
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 
 const SOURCES = readConnectorPackageSources(installedConnectorsPackageRoot());
 const SCAN = scanWriteToolRegistrations(SOURCES);
@@ -38,13 +39,11 @@ function registration(id: string, connector: string): string {
   return stripComments(src?.text ?? "").slice(r.span[0], r.span[1] + 1);
 }
 
-/** The comment-free text of the source file that registers `id` (for module-level helpers). */
-function registeringFile(id: string, connector: string): string {
-  const r = SCAN.registrations.find((x) => x.id === id && x.origin.split("/")[1] === connector);
-  return stripComments(SOURCES.find((s) => s.rel === r?.file)?.text ?? "");
-}
-
 const compact = (s: string): string => s.split(/\s+/).join(" ");
+
+/** One connector's whole comment-free source: a helper a tool calls may live in another file. */
+const connectorText = (connector: string): string =>
+  compact(stripComments(installedConnectorSource(connector)));
 
 /** Source text with `#{` written for a template substitution (keeps `${` out of string literals). */
 const tpl = (s: string): string => s.split("#{").join(`${"$"}{`);
@@ -104,9 +103,7 @@ describe("remote-content: the installed connectors send each body as the rule re
 
   test('(b) the Outlook draft sends HTML only for contentType "html"', () => {
     registration("outlook_draft_create", "outlook");
-    expect(
-      OUTLOOK_HTML_ONLY.test(compact(registeringFile("outlook_draft_create", "outlook"))),
-    ).toBe(true);
+    expect(OUTLOOK_HTML_ONLY.test(connectorText("outlook"))).toBe(true);
   });
 
   test("(c) every Confluence write sends storage; the append sends old + new", () => {
@@ -132,9 +129,7 @@ describe("remote-content: the installed connectors send each body as the rule re
   test("(e) the Drive create sends its type (text/plain when unset) and the content as is", () => {
     expect(driveSendsTypeAndContent(registration("gdrive_file_create", "google-drive"))).toBe(true);
     // The media part's Content-Type is the same `mime`.
-    expect(compact(registeringFile("gdrive_file_create", "google-drive"))).toContain(
-      tpl("`Content-Type: #{mediaMime}`"),
-    );
+    expect(connectorText("google-drive")).toContain(tpl("`Content-Type: #{mediaMime}`"));
   });
 
   test("guard: each matcher fails a mutated snippet", () => {
@@ -231,7 +226,7 @@ describe("remote-content (B3w): the installed connectors send each new body as t
   });
 
   test("(g) Teams posts only { body: { contentType, content } }, and both tools pass parsed.contentType", () => {
-    const file = packageFile("connectors/teams/src/tools.ts");
+    const file = connectorText("teams");
     expect(teamsSendsBodyOnly(file)).toBe(true);
     for (const id of ["teams_message_post", "teams_message_post_chat"]) {
       expect(compact(registration(id, "teams")), id).toContain("parsed.contentType");
@@ -300,12 +295,8 @@ describe("remote-content (B3w): the installed connectors send each new body as t
   });
 
   test("(k) the plain-text sends: Gmail, Fastmail, IMAP/ProtonMail and Apple send text/plain", () => {
-    expect(packageFile("connectors/gmail/src/tools.ts")).toContain(
-      '"Content-Type: text/plain; charset=UTF-8"',
-    );
-    expect(packageFile("connectors/fastmail/src/jmap-client.ts")).toContain(
-      'bodyStructure: { type: "text/plain"',
-    );
+    expect(connectorText("gmail")).toContain('"Content-Type: text/plain; charset=UTF-8"');
+    expect(connectorText("fastmail")).toContain('bodyStructure: { type: "text/plain"');
     const imap = packageFile("shared/imapflow-adapter.ts");
     expect(imap).toContain("text: input.body,");
     expect(/\bhtml\s*:/.test(imap)).toBe(false);
