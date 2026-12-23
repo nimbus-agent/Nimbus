@@ -6,6 +6,7 @@ import type { SyncContext } from "../sync/types.ts";
 import {
   CODE_EXT,
   CODE_MAX_FILES_DEFAULT,
+  inNameOrder,
   isExcluded,
   isThirdPartyCodeDir,
 } from "./filesystem-v2-code-files.ts";
@@ -212,7 +213,7 @@ function walkImportFiles(walk: ImportWalk, dir: string, depth: number): void {
   const entries = attempt(walk.state, () => walk.readers.readdir(dir));
   if (entries === undefined) return;
   if (depth > 0 && isThirdPartyCodeDir(dir, entries)) return;
-  for (const ent of entries) {
+  for (const ent of inNameOrder(entries)) {
     if (walk.found.length >= walk.maxFiles) return;
     const name = String(ent.name);
     if (walk.exclude.includes(name)) continue;

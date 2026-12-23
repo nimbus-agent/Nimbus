@@ -2,6 +2,7 @@ import type { Dirent } from "node:fs";
 import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
+import { compareCodeUnits } from "../security/findings/normalize.ts";
 import { isScannedCodeFile } from "./filesystem-v2-code-symbols.ts";
 
 /**
@@ -36,6 +37,14 @@ export function isThirdPartyCodeDir(dir: string, entries: readonly { name: strin
   if (name === "__pycache__" || name === "site-packages") return true;
   const marker = name === "vendor" ? "modules.txt" : "pyvenv.cfg";
   return entries.some((e) => String(e.name) === marker);
+}
+
+/**
+ * A folder's entries in name order. The file system's own order differs between systems, and with a
+ * file limit it would decide which files are indexed.
+ */
+export function inNameOrder<T extends { readonly name: string }>(entries: readonly T[]): T[] {
+  return [...entries].sort((a, b) => compareCodeUnits(String(a.name), String(b.name)));
 }
 
 export function readDirectoryDirentsOrUndefined(dir: string): Dirent[] | undefined {
@@ -73,7 +82,7 @@ function walkCodeFilesRecursive(
   if (depth > 0 && isThirdPartyCodeDir(dir, entries)) {
     return;
   }
-  for (const ent of entries) {
+  for (const ent of inNameOrder(entries)) {
     if (walk.capped === true) {
       return;
     }

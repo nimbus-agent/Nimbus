@@ -9,7 +9,7 @@ import {
   EMPTY_NIMBUS_VAULT,
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
-import { type CodeWalkStatus, listCodeFiles } from "./filesystem-v2-code-files.ts";
+import { type CodeWalkStatus, inNameOrder, listCodeFiles } from "./filesystem-v2-code-files.ts";
 import { type CodeMtimeMap, syncFilesystemCodeSymbolsForRoot } from "./filesystem-v2-symbols.ts";
 import { createFilesystemV2Syncable } from "./filesystem-v2-sync.ts";
 
@@ -147,6 +147,17 @@ describe("the per-run blame limit", () => {
 });
 
 describe("the code walk", () => {
+  test("a folder's entries are walked in name order, whatever order the system lists them in", () => {
+    const listed = ["f2.py", "a", "f10.py", "B.py", "f1.py"].map((name) => ({ name }));
+    expect(inNameOrder(listed).map((e) => e.name)).toEqual([
+      "B.py",
+      "a",
+      "f1.py",
+      "f10.py",
+      "f2.py",
+    ]);
+  });
+
   test("installed and vendored code is skipped even with an empty exclude; the import pass agrees", async () => {
     const code = "import requests\ndef f(): ...\n";
     const dir = tempRoot({
