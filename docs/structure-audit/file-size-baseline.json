@@ -27,7 +27,7 @@
     "packages/gateway/src/ipc/server/dispatchers-chain.test.ts": 1001,
     "packages/gateway/src/ipc/server/dispatchers-coverage.test.ts": 1399,
     "packages/gateway/src/ipc/server/dispatchers-rethrow-and-miss.test.ts": 501,
-    "packages/gateway/src/platform/assemble.ts": 1909,
+    "packages/gateway/src/platform/assemble.ts": 1903,
     "packages/gateway/test/e2e/extension-runtime.e2e.test.ts": 776,
     "packages/gateway/test/e2e/migration.e2e.test.ts": 628,
     "packages/gateway/test/e2e/readwise-cutover.e2e.test.ts": 1179,

@@ -196,6 +196,18 @@ function reportMatches(io: StagedIo, sent: SentCheck, lines: readonly string[]):
   io.err(`${lines.join("\n")}\n`);
 }
 
+type Blocked = Extract<Awaited<ReturnType<typeof sendChunks>>, { blocked: unknown }>;
+
+/** Why the check itself was refused: a planted decoy, by place only, or an index being rebuilt. */
+function reportBlocked(io: StagedIo, sent: Blocked): void {
+  if (sent.blocked !== "honeytoken") {
+    io.err(`${REBUILDING_LINE}\n`);
+    return;
+  }
+  for (const p of sent.honeytokens) io.err(`${printable(p.file)}:${String(p.line)}\n`);
+  io.err(`${HONEYTOKEN_LINE}\n`);
+}
+
 /**
  * Checks the added lines on a connection; returns the exit code. With `commit` (what the hook runs, ruling
  * R14) the check is always ended with ONE `guard.consumeAllow` (ruling R13): the gateway lets a clean check
@@ -213,9 +225,7 @@ export async function checkStagedWithClient(
   await declareCliClientKind(c);
   const sent = await sendChunks(c, repoGitDir, added);
   if ("blocked" in sent) {
-    const places = sent.blocked === "honeytoken" ? sent.honeytokens : [];
-    for (const p of places) io.err(`${printable(p.file)}:${String(p.line)}\n`);
-    io.err(`${sent.blocked === "honeytoken" ? HONEYTOKEN_LINE : REBUILDING_LINE}\n`);
+    reportBlocked(io, sent);
     return 1;
   }
   if (sent.checkId === undefined) return 0;

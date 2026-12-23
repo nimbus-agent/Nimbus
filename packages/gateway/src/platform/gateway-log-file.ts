@@ -5,7 +5,6 @@ import type { DestinationStream, Logger } from "pino";
 import pino from "pino";
 
 import { redactForLog } from "../honeytoken/log-redact.ts";
-import { redactHoneytokens } from "../honeytoken/match.ts";
 import { processEnvGet } from "./env-access.ts";
 import {
   OWNER_ONLY_DIR_MODE,
@@ -330,7 +329,7 @@ export function emergencyGatewayLogForPlatform(err: unknown, os: NodeJS.Platform
     tightenToOwnerOnly(path);
     // Scrubbed like every pino line (`pinoLogFormatter`): a fatal stack can quote a token.
     const msg = scrubRedactedValuePatterns(
-      redactHoneytokens(err instanceof Error ? (err.stack ?? err.message) : String(err)),
+      String(redactForLog(err instanceof Error ? (err.stack ?? err.message) : String(err))),
     );
     appendFileSync(path, `[${new Date().toISOString()}] [gateway] fatal: ${msg}\n`, {
       encoding: "utf8",

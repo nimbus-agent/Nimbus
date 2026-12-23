@@ -123,3 +123,9 @@ describe("redaction", () => {
     expect(copy.self).toBe(copy);
   });
 });
+
+test("a key named __proto__ stays in the redacted copy", () => {
+  const { GITHUB_TOKEN_BACKUP: token } = planted("github");
+  const copy = redactHoneytokensIn(JSON.parse(`{"__proto__":{"a":1},"t":"${token}"}`));
+  expect(JSON.stringify(copy)).toBe('{"__proto__":{"a":1},"t":"[REDACTED]"}');
+});

@@ -13,7 +13,7 @@ const refused = (status: number, error: string): Response => Response.json({ err
 function routeOf(path: string): string {
   return path
     .split("/")
-    .map((part) => (/^[a-z][a-z0-9.-]{0,24}$/.test(part) ? part : part === "" ? "" : "*"))
+    .map((part) => (/^(?:[a-z][a-z0-9.-]{0,24})?$/.test(part) ? part : "*"))
     .join("/");
 }
 

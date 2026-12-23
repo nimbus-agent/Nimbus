@@ -199,7 +199,8 @@ describe("I67 — guard.reveal is a human-only, typed, owner-only HITL action", 
     // Only the dispatchers import the approval (the executor reads the leaf).
     const importers = sourceFiles(SRC)
       .filter((f) => /from "[./]*\/?(?:guard\/)?guard-actions\.ts"/.test(readFileSync(f, "utf8")))
-      .map((f) => relative(SRC, f).replaceAll("\\", "/"));
+      .map((f) => relative(SRC, f).replaceAll("\\", "/"))
+      .sort();
     expect(importers).toEqual([
       "ipc/server/dispatchers/guard-rpcs.ts",
       "ipc/server/dispatchers/honeytoken-rpcs.ts", // I69: ending an alert

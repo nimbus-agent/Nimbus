@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { redactHoneytokens } from "../honeytoken/match.ts";
 import { caughtHoneytoken, HoneytokenBlockedError } from "../honeytoken/report.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
 import { redactEgressSummary } from "./egress-record.ts";
@@ -15,6 +16,8 @@ export function refuseHoneytokenEgress(
   if (!caughtHoneytoken(request, "model", row.destination)) return;
   appendEgressEntry(db, {
     ...row,
+    // The owner's own model name could hold one too.
+    sourceId: redactHoneytokens(row.sourceId),
     sourceType: "model",
     payloadSummary: redactEgressSummary({ redacted: "honeytoken" }),
     hitlStatus: "not_required",

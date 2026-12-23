@@ -38,8 +38,10 @@ function wizWalkLine(walk: PostureBrief["coverage"]["wizOpenWalk"]): string | nu
 }
 
 /** `one` or `many` with the count before it, or no line for none. */
-const counted = (n: number, one: string, many: string): string | null =>
-  n === 0 ? null : `${String(n)} ${n === 1 ? one : many}`;
+function counted(n: number, one: string, many: string): string | null {
+  if (n === 0) return null;
+  return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
+}
 
 export function postureDisclosures(b: Pick<PostureBrief, "coverage">): readonly Disclosure[] {
   const c = b.coverage;

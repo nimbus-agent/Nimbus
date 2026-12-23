@@ -90,7 +90,7 @@ export async function createShare(
 
   // I69: refused before the owner is shown it; the audit row below keeps no content.
   const approved =
-    !caughtHoneytoken(previewPayload, "share", "share.publish") &&
+    !caughtHoneytoken([previewPayload, deps.label], "share", "share.publish") &&
     (await deps.requestApproval(previewPayload, applied));
   if (!approved) {
     deps.recordAudit({

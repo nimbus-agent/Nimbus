@@ -102,6 +102,31 @@ function openTarget(header: string, seen: ReadonlyMap<string, Draft>): Draft {
   return { id, accounts: [], wizProjects: [], repos: [], cluster: false, criticality: null };
 }
 
+/** The target a table header starts: undefined for a table that is not a posture one. */
+function targetAt(header: string, targets: Map<string, Draft>): Draft | undefined {
+  if (!/^\[\s*posture\b/.test(header)) return undefined;
+  if (!isTableHeader(header)) throw new TypeError(`unclosed table header: ${shown(header)}`);
+  const target = openTarget(header, targets);
+  targets.set(target.id, target);
+  return target;
+}
+
+function applyLine(target: Draft, line: string, text: string): void {
+  const kv = hasUnterminatedString(line) ? undefined : splitKeyValue(text);
+  if (kv === undefined) {
+    throw new TypeError(`[posture.target.${shown(target.id)}]: cannot read: ${shown(text)}`);
+  }
+  applyKey(target, kv.key, kv.valRaw);
+}
+
+function assertCoversSomething(t: Draft): void {
+  if (t.accounts.length + t.wizProjects.length + t.repos.length === 0 && !t.cluster) {
+    throw new TypeError(
+      `[posture.target.${shown(t.id)}] covers nothing: set accounts, wiz_projects, repos or cluster`,
+    );
+  }
+}
+
 /** Every declared target, in file order. Throws a `TypeError` that names the first bad entry. */
 export function parsePostureTargets(source: string): PostureTarget[] {
   const targets = new Map<string, Draft>();
@@ -109,27 +134,11 @@ export function parsePostureTargets(source: string): PostureTarget[] {
   for (const line of source.split(/\r?\n/)) {
     const text = stripComment(line).trim();
     if (text === "") continue;
-    if (/^\[\s*posture\b/.test(text)) {
-      if (!isTableHeader(text)) throw new TypeError(`unclosed table header: ${shown(text)}`);
-      current = openTarget(text, targets);
-      targets.set(current.id, current);
-      continue;
-    }
-    if (isTableHeader(text)) current = undefined;
-    if (current === undefined) continue;
-    const kv = hasUnterminatedString(line) ? undefined : splitKeyValue(text);
-    if (kv === undefined) {
-      throw new TypeError(`[posture.target.${shown(current.id)}]: cannot read: ${shown(text)}`);
-    }
-    applyKey(current, kv.key, kv.valRaw);
+    const opened = targetAt(text, targets);
+    if (opened !== undefined || isTableHeader(text)) current = opened;
+    else if (current !== undefined) applyLine(current, line, text);
   }
-  for (const t of targets.values()) {
-    if (t.accounts.length + t.wizProjects.length + t.repos.length === 0 && !t.cluster) {
-      throw new TypeError(
-        `[posture.target.${shown(t.id)}] covers nothing: set accounts, wiz_projects, repos or cluster`,
-      );
-    }
-  }
+  for (const t of targets.values()) assertCoversSomething(t);
   return [...targets.values()];
 }
 

@@ -328,13 +328,7 @@ export async function assemblePlatformServices(
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
   // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
-  const outboundChecks = await bootOutboundChecks(
-    db,
-    vault,
-    paths.configDir,
-    sidecarStops,
-    syncLogger,
-  );
+  const outboundChecks = await bootOutboundChecks(db, vault, paths, sidecarStops, syncLogger);
   // I29: record what THIS binary observes before any egress. Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
   // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.

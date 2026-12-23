@@ -24,11 +24,15 @@ describe("D55 - every site looks for a planted decoy", () => {
     }
   });
 
-  test("a call that is only in a comment, or a file that is gone, does not count", () => {
+  test("a call that is only in a comment or a string, or a file that is gone, does not count", () => {
     const commented = clean().map((f) =>
       f.relPath.endsWith("spawn-env.ts") ? { ...f, contents: `// ${f.contents}` } : f,
     );
     expect(checkHoneytokenSites(commented)).toHaveLength(1);
+    const quoted = clean().map((f) =>
+      f.relPath.endsWith("spawn-env.ts") ? { ...f, contents: `const s = "caughtHoneytoken(";` } : f,
+    );
+    expect(checkHoneytokenSites(quoted)).toHaveLength(1);
     expect(checkHoneytokenSites([])).toHaveLength(HONEYTOKEN_SITES.length);
   });
 
@@ -36,12 +40,21 @@ describe("D55 - every site looks for a planted decoy", () => {
     const bare = "\nconst log = pino({ name: 'x' });\n";
     const at = (relPath: string) => checkHoneytokenSites([...clean(), { relPath, contents: bare }]);
     expect(at(`${G}engine/x.ts`)).toMatchObject([{ rule: "honeytoken-bare-logger", line: 2 }]);
+    for (const gap of [" ", "\n  "]) {
+      const contents = `const log = pino${gap}({});`;
+      expect(
+        checkHoneytokenSites([...clean(), { relPath: `${G}engine/x.ts`, contents }]),
+      ).toHaveLength(1);
+    }
     expect(at(`${G}engine/x.test.ts`)).toEqual([]);
     expect(at("packages/cli/src/x.ts")).toEqual([]);
     expect(
       checkHoneytokenSites([
         ...clean(),
-        { relPath: `${G}engine/x.ts`, contents: "scrubbedPino({}); pino.destination(2);" },
+        {
+          relPath: `${G}engine/x.ts`,
+          contents: "scrubbedPino({}); pino.destination(2); f('pino({})');",
+        },
       ]),
     ).toEqual([]);
   });
