@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
 import { bootGuard } from "../guard/guard-boot.ts";
+import type { PlatformPaths } from "../platform/paths.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { flushHoneytokenSightings } from "./report.ts";
 import { HoneytokenService } from "./service.ts";
@@ -13,13 +14,15 @@ import { HoneytokenService } from "./service.ts";
 export async function bootOutboundChecks(
   db: Database,
   vault: NimbusVault,
-  configDir: string,
+  { configDir, dataDir }: Pick<PlatformPaths, "configDir" | "dataDir">,
   sidecarStops: Array<() => void>,
   log: Logger,
 ): Promise<{ guardSalt: Uint8Array; honeytokens: HoneytokenService }> {
-  const honeytokens = new HoneytokenService({ db, vault });
+  const honeytokens = new HoneytokenService({ db, vault, dataDir });
   if ((await honeytokens.start()) === "off") {
-    log.error("honeytoken detection is off: the Vault does not hold the key the planted ones need");
+    log.error(
+      "honeytoken detection is off: the Vault could not be read, or does not hold the key the planted ones need",
+    );
   }
   sidecarStops.push(flushHoneytokenSightings);
   return { guardSalt: await bootGuard(db, vault, configDir, sidecarStops, log), honeytokens };

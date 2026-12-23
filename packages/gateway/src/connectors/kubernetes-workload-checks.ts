@@ -1,7 +1,7 @@
 // The security-relevant facts of one Deployment, computed from the spec `kubectl` returned (Phase 12 Wave 2). Only the
 // fixed ids below and one service label leave this file: never an env value, an argument, an image or an annotation.
 import { compareCodeUnits } from "../security/findings/normalize.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord } from "./unknown-record.ts";
 
 export type WorkloadCheck =
   | "host-network"
@@ -52,8 +52,10 @@ export function workloadChecks(deployment: Obj): WorkloadCheck[] | undefined {
 export function workloadServiceLabel(deployment: Obj): string | null {
   for (const holder of [podTemplate(deployment), deployment]) {
     const labels = asRecord(asRecord(holder?.["metadata"])?.["labels"]) ?? {};
-    const label = stringField(labels, "app.kubernetes.io/name") ?? stringField(labels, "app");
-    if (label !== undefined && label !== "") return label.slice(0, LABEL_MAX);
+    const label = [labels["app.kubernetes.io/name"], labels["app"]].find(
+      (l) => typeof l === "string" && l !== "",
+    );
+    if (typeof label === "string") return label.slice(0, LABEL_MAX);
   }
   return null;
 }

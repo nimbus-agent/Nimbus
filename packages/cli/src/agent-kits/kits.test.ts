@@ -176,8 +176,10 @@ describe("claude-code", () => {
       },
     });
     expect(plan.manual).toHaveLength(1);
-    expect(plan.manual[0]?.argv.join(" ")).toBe(
-      "claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code",
+    expect(plan.manual[0]?.argv).toEqual(
+      "claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code".split(
+        " ",
+      ),
     );
   });
 

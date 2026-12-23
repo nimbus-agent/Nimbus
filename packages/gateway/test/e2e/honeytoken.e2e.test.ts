@@ -252,8 +252,10 @@ describe("nimbus honeytoken e2e (real gateway subprocess + real CLI)", () => {
       let bytes: Buffer;
       try {
         bytes = readFileSync(f);
-      } catch {
-        continue; // locked by the running gateway on Windows (a -shm file)
+      } catch (e) {
+        // Only the shared-memory file SQLite holds locked on Windows may stay unread.
+        if (process.platform === "win32" && f.endsWith("-shm")) continue;
+        throw e;
       }
       expect([f, bytes.includes(value)]).toEqual([f, false]);
     }

@@ -4,7 +4,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,10 +53,10 @@ describe("I69 - a chat post", () => {
     };
     const posts = buildLedgeredChatPosts(db, raw, salt);
     const modal = buildLedgeredConfirmModal(db, raw, salt);
-    expect(posts.reply("slack", "C1", `it is ${decoy.github}`)).rejects.toBeInstanceOf(
+    await expect(posts.reply("slack", "C1", `it is ${decoy.github}`)).rejects.toBeInstanceOf(
       HoneytokenBlockedError,
     );
-    expect(modal("C1", "t", { text: decoy.awsSecret })).rejects.toBeInstanceOf(
+    await expect(modal("C1", "t", { text: decoy.awsSecret })).rejects.toBeInstanceOf(
       HoneytokenBlockedError,
     );
     await Bun.sleep(0);
@@ -72,7 +72,7 @@ describe("I69 - a chat post", () => {
 });
 
 describe("a share", () => {
-  const create = async (text: string) => {
+  const create = async (text: string, label = "l") => {
     let asked = 0;
     const audit: string[] = [];
     const out = await createShare(
@@ -80,7 +80,7 @@ describe("a share", () => {
       {
         db,
         vault: createMockVault(),
-        label: "l",
+        label,
         now: () => 1,
         collectSession: () => ({ turns: [], toolCalls: [] }),
         buildRecipe: () => ({ steps: [{ text }] }),
@@ -100,6 +100,7 @@ describe("a share", () => {
     expect(out.audit).toStartWith("rejected ");
     expect(out.audit).not.toContain(decoy.awsSecret);
     expect(decoy.sightings()).toMatchObject([{ place: "share", detail: "share.publish" }]);
+    expect(await create("nothing", decoy.github)).toMatchObject({ status: "rejected", asked: 0 });
     expect(await create("nothing")).toMatchObject({ status: "ok", asked: 1 });
   });
 
@@ -121,14 +122,14 @@ describe("a share", () => {
         kp.privkeyB64,
         kp.pubkeyB64,
       );
-    const forward = async (text: string) => {
+    const forward = async (text: string, label = "l") => {
       const file = share(text);
       let asked = 0;
       const out = await forwardShare(
         { contentHash: file.contentHash, recipientPubkey: "p" },
         {
           now: () => 1,
-          label: "l",
+          label,
           loadShare: () => file,
           shareKeypair: async () => kp,
           requestApproval: async () => {
@@ -144,6 +145,7 @@ describe("a share", () => {
       return { status: out.status, asked };
     };
     expect(await forward(decoy.github)).toEqual({ status: "rejected", asked: 0 });
+    expect(await forward("nothing", decoy.github)).toEqual({ status: "rejected", asked: 0 });
     expect(await forward("nothing")).toEqual({ status: "ok", asked: 1 });
   });
 });
@@ -163,6 +165,11 @@ describe("a LAN peer", () => {
     expect(decoy.sightings()).toMatchObject([{ place: "peer", detail: "federation.ping" }]);
     sendV2Request(x, { id: 2, method: "federation.ping", params: { q: lookAlike() } });
     expect(await readV2Reply(x)).toEqual({ id: 2, result: { seen: "[REDACTED]" } });
+    // The id and a refusal both quote the request.
+    sendV2Request(x, { id: decoy.github, method: `honeytoken.${decoy.awsSecret}` });
+    const quoted = JSON.stringify(await readV2Reply(x));
+    expect(quoted).toContain('"id":"[REDACTED]"');
+    expect(quoted).not.toContain(decoy.awsSecret);
     x.conn.close();
   });
 });
@@ -170,22 +177,22 @@ describe("a LAN peer", () => {
 describe("the last line of a gateway that died", () => {
   test("does not hold a decoy", () => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-i69-fatal-"));
-    const keys = ["LOCALAPPDATA", "APPDATA", "HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"];
-    const saved = keys.map((k) => [k, process.env[k]] as const);
+    // The Windows arm, on every OS: its folders come from two variables. The writer is the same for all.
+    const saved = ["LOCALAPPDATA", "APPDATA"].map((k) => [k, process.env[k]] as const);
     try {
-      for (const k of keys) process.env[k] = root;
-      const path = platformDailyLogPath(process.platform) ?? "";
+      for (const [k] of saved) process.env[k] = root;
+      const path = platformDailyLogPath("win32") ?? "";
       expect(path.startsWith(root)).toBe(true);
-      emergencyGatewayLogForPlatform(new Error(`bad key ${decoy.awsSecret}`), process.platform);
+      emergencyGatewayLogForPlatform(new Error(`bad key ${decoy.awsSecret}`), "win32");
       const text = readFileSync(path, "utf8");
       expect(text).toContain("bad key [REDACTED]");
       expect(text).not.toContain(decoy.awsSecret);
+      expect(decoy.sightings()).toMatchObject([{ place: "log" }]);
     } finally {
       for (const [k, v] of saved) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      expect(readdirSync(root).length).toBeGreaterThan(0);
       rmSync(root, { recursive: true, force: true });
     }
   });
