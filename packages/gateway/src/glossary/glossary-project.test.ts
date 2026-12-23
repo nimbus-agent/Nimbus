@@ -125,7 +125,7 @@ test("a local-only term projects under glossary_term_local with the same item id
 test("a term that holds a planted decoy is stored without it, and still found and removed (I69)", () => {
   const { github } = plantForTest();
   try {
-    const termKey = github.replace("g", "%67");
+    const termKey = `%67${github.slice(1)}`; // its first letter, "g", percent-encoded
     const id = projectTerm(db, term({ termKey }), 1000, "glossary_term");
     expect(id).not.toContain(github.slice(1));
     expect(id).toBe(glossaryItemId(termKey));
