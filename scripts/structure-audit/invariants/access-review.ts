@@ -8,7 +8,7 @@
 // Stated bound: a text scan; a command word built at run time evades it. The I71 tests prove the behaviour.
 
 import { stripComments } from "../lib.ts";
-import type { FileEntry, Violation } from "./_shared.ts";
+import { type FileEntry, sqlWriteTo, type Violation } from "./_shared.ts";
 
 const G = "packages/gateway/src/";
 const AWS = `${G}access/aws-iam.ts`;
@@ -36,11 +36,7 @@ const IAM_COMMAND =
   /["'`]iam["'`]\s*,|(?:get-account-authorization|(?:generate|get)-service-last-accessed)-details/g;
 const IDENTITY = /["'`]get-caller-identity["'`]/g;
 const COMMAND = /["'`](iam|sts)["'`]\s*,\s*(?:["'`]([\w-]+)["'`])?/g;
-const TABLE = "access_(?:run|principal|policy|attachment|entry|subject|use)";
-const WRITE = new RegExp(
-  String.raw`(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|REPLACE\s+INTO)\s+(?:\\?["'\x60[])?${TABLE}\b`,
-  "gi",
-);
+const WRITE = sqlWriteTo("access_(?:run|principal|policy|attachment|entry|subject|use)");
 const REACHES_OUT =
   /["'](?:\.\.\/)+(?:connectors|egress|chatops|federation|share)\/[^"']*["']|\b(?:fetch|connectorFetch|spawnCapture|awsCliJson)\s*\(|["'](?:node:)?(?:https?|http2|net|tls|dgram|child_process)["']/g;
 

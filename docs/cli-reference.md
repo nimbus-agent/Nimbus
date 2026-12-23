@@ -3209,7 +3209,8 @@ never as signed.
 searched by hash. Only npm and PyPI are asked about dependencies, at most 200 versions a run and each again
 after 30 days. At most 30 files of a release are checked, and 5,000 packages read. A file whose
 attestation could not be fetched is left out and counted in the step's note. npm provenance older than SLSA v1
-is stored as unverified. While PyPI has its provenance switched off, what was known stays.
+is stored as unverified. While PyPI has its provenance switched off, or when an
+answer cannot be read, what was known stays and the version is asked again on the next run.
 
 `nimbus connector remove github` stops a run and deletes everything it stored. As with every removed
 connector, syncing starts again only after you store a token **and restart the gateway**. `nimbus data delete
