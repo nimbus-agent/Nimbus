@@ -198,13 +198,15 @@ describe("remove", () => {
 
   test("the rest of the file comes back byte for byte, with the permissions it had", async () => {
     const own = Buffer.from("NAME=caf\xe9\r\nX=\x80\n", "latin1");
-    writeFileSync(file, own);
-    if (process.platform !== "win32") chmodSync(file, 0o664);
-    const mode = statSync(file).mode;
+    const twin = join(dir, "twin");
+    for (const f of [file, twin]) {
+      writeFileSync(f, own);
+      if (process.platform !== "win32") chmodSync(f, 0o664);
+    }
     const [t] = (await service.plant(file, ["github"])).planted;
     expect(service.remove(t?.id ?? "")).toMatchObject({ removedLines: 1 });
     expect(readFileSync(file).equals(own)).toBe(true);
-    expect(statSync(file).mode).toBe(mode);
+    expect(statSync(file).mode).toBe(statSync(twin).mode);
   });
 
   test("a file that cannot be changed is said, and the decoy is forgotten all the same", async () => {
