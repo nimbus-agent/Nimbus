@@ -204,6 +204,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "sonarqube.issue.transition",
   "sonarqube.hotspot.change_status",
   "gitguardian.incident.set_status",
+  "firehydrant.incident.resolve",
+  "firehydrant.incident.close",
+  "okta.user.suspend",
+  "okta.user.unsuspend",
   "jira.ops.alert.acknowledge",
   "jira.ops.alert.close",
   "aws.cost.allocation_tag.update",
@@ -401,15 +405,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "guard.reveal",
   "guard.allow",
   "honeytoken.acknowledge", // I69: ends an alert; the same gate site and the same answers
-  // S2 toolgen persistence (I40) — RESERVED, not load-bearing today. Saving a generated tool is
-  // owner-approved, but through `toolgen-save-gate.ts`'s own `ToolgenSaveConsentBroker`, NOT this
-  // executor: nothing constructs an action of type `tool.save`, so this membership is inert and
-  // I40's guarantee does not rest on it.
-  //
-  // Kept because the design reserved the name (pruned spec: `git log --diff-filter=D -- docs/superpowers/`).
-  // The three sibling capability gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate`
-  // (I39) — are deliberately ABSENT from this set for the same structural reason: they too prompt through
-  // their own brokers. Do not read this entry as "the save gate consults HITL_REQUIRED"; it does not.
+  // I40: a RESERVED name, and inert. Nothing constructs an action of type `tool.save`: saving a generated
+  // tool asks through `toolgen-save-gate.ts`'s own broker, as `code.execute` (I33), `computer.action` (I35)
+  // and `tool.generate` (I39) do through theirs, which are deliberately ABSENT here. So this entry does not
+  // mean that the save gate consults HITL_REQUIRED.
   "tool.save",
 ]);
 

@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { LazyMeshToolMap } from "../connectors/lazy-mesh/tool-map.ts";
 import { isOwnerCodeServerToolKey } from "../connectors/owner-code-server.ts";
 import { asRecord } from "../connectors/unknown-record.ts";
-import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
+import { isReplayableToolId } from "../share/read-tool-registry.ts";
 import { buildRecipeFromSession } from "../share/recipe.ts";
 import { replayShare, type ToolRunOutcome } from "../share/recipe-runner.ts";
 import { serializeShareFileToYaml } from "../share/recipe-yaml.ts";
@@ -228,7 +228,7 @@ async function runReplayTool(
   toolId: string,
   params: unknown,
 ): Promise<ToolRunOutcome> {
-  // I42, second layer: `isReadOnlyToolId` already refuses every user-MCP key, so the replay runner
+  // I42, second layer: `isReplayableToolId` already refuses every user-MCP key, so the replay runner
   // never hands one here today. This keeps a user-registered server's tool unrunnable from a share
   // even if the classifier is ever broadened — such a tool counts as absent from the replay map.
   if (isOwnerCodeServerToolKey(toolId)) {
@@ -384,7 +384,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
     // force-spawn every credential connector and every user-registered MCP server.
     let toolsPromise: Promise<LazyMeshToolMap> | undefined;
     const report = await replayShare(share, {
-      isReadOnly: isReadOnlyToolId,
+      isReadOnly: isReplayableToolId,
       run: async (toolId, p) => {
         toolsPromise ??= ctx.listReplayTools();
         return runReplayTool(await toolsPromise, toolId, p);

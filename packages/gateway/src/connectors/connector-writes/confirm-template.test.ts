@@ -5,6 +5,7 @@ import {
   confirmTemplateKeys,
   IDENTIFIER_PLACEHOLDERS,
   isConfirmChar,
+  isConfirmValueChar,
   isCredentialLikePlaceholder,
   isSensitiveFieldName,
   parseConfirmTemplate,
@@ -91,6 +92,15 @@ describe("isConfirmChar", () => {
     for (const c of ["(", ")", "~", "\t", "\n", "é", "…", "%", "+"]) {
       expect(isConfirmChar(c.codePointAt(0) ?? 0)).toBe(false);
     }
+  });
+  test("a value may also hold + and ', which a template may not", () => {
+    for (const c of ["+", "'", "a", "="]) {
+      expect(isConfirmValueChar(c.codePointAt(0) ?? 0)).toBe(true);
+    }
+    for (const c of ["(", "%", "\u2019", "\n"]) {
+      expect(isConfirmValueChar(c.codePointAt(0) ?? 0)).toBe(false);
+    }
+    expect(parseConfirmTemplate("add+{a}").ok).toBe(false);
   });
   test("the cap is 200", () => {
     expect(CONFIRM_MAX_LENGTH).toBe(200);

@@ -227,6 +227,9 @@ describe("reversibility: six reversible rows, each proven by a recorded before-s
 
 describe("reversibility: the irreversible rows and the default", () => {
   const IRREVERSIBLE = [
+    "firehydrant_incident_close",
+    "firehydrant_incident_resolve",
+    "okta_user_unsuspend",
     "pd_incident_acknowledge",
     "pd_incident_resolve",
     "pd_incident_escalate",
@@ -274,7 +277,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the twenty-seven reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts)", () => {
+  test("the table holds exactly the twenty-eight reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
@@ -300,6 +303,7 @@ describe("reversibility: the irreversible rows and the default", () => {
       "gitguardian_incident_set_status",
       "kubecost_budget_update",
       "launchdarkly_flag_toggle",
+      "okta_user_suspend",
       "semgrep_finding_triage",
       "sonarqube_hotspot_review",
       "sonarqube_issue_transition",

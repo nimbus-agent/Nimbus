@@ -21,6 +21,7 @@ import { MAIL_CALENDAR_ROWS } from "./mail-calendar.ts";
 import { MESSAGING_ROWS } from "./messaging.ts";
 import { applyReversibility } from "./reversibility.ts";
 import { SECURITY_ROWS } from "./security.ts";
+import { SECURITY_RESPONSE_ROWS } from "./security-response.ts";
 import { TICKETS_ROWS } from "./tickets.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 import { UNLEASH_SPLIT_ROWS } from "./unleash-split-rows.ts";
@@ -53,4 +54,5 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,
   ...SECURITY_ROWS,
+  ...SECURITY_RESPONSE_ROWS,
 ]);

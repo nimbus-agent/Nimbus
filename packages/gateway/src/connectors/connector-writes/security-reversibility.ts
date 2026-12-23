@@ -4,7 +4,7 @@
 // before reader captured (`security.ts`), under the normalized-status ruling: the inverse restores the
 // status (and the reason or resolution that goes with it), never a vendor's history. A call that changed
 // nothing, or whose needed capture is `none`, has no inverse (`invert` returns `undefined`; it never guesses).
-import { positiveIntegerArg } from "./before-select.ts";
+import { beforeReplyJson, positiveIntegerArg, requiredStringAt } from "./before-select.ts";
 import {
   CAPTURE_NONE,
   gitguardianCaptures,
@@ -15,7 +15,7 @@ import {
 } from "./security.ts";
 import type { BeforeCaptures, ReversibilityDecl } from "./types.ts";
 
-type ReversibilityEntry = { readonly decl: ReversibilityDecl; readonly captures: BeforeCaptures };
+type ReversibilityEntry = { readonly decl: ReversibilityDecl; readonly captures?: BeforeCaptures };
 
 const asText = (v: unknown): string | undefined =>
   typeof v === "string" && v !== "" ? v : undefined;
@@ -200,10 +200,32 @@ function gitguardianDecl(): ReversibilityDecl {
   };
 }
 
-/** The four entries of the one reversibility table, by tool id. */
+const lasting = (reason: string): ReversibilityEntry => ({
+  decl: { class: "irreversible", reason },
+});
+const OKTA_CAPTURES: BeforeCaptures = {
+  keys: ["status"],
+  pick: (reply) => ({ status: requiredStringAt(beforeReplyJson(reply), ["status"]) }),
+};
+const FIREHYDRANT_OVER = lasting("a FireHydrant incident cannot be reopened through Nimbus");
+
+/** The entries of the one reversibility table for the security triage and incident rows, by tool id. */
 export const SECURITY_REVERSIBILITY: Readonly<Record<string, ReversibilityEntry>> = Object.freeze({
   semgrep_finding_triage: { captures: SEMGREP_CAPTURES, decl: semgrepDecl() },
   sonarqube_issue_transition: { captures: SONAR_ISSUE_CAPTURES, decl: sonarIssueDecl() },
   sonarqube_hotspot_review: { captures: SONAR_HOTSPOT_CAPTURES, decl: sonarHotspotDecl() },
   gitguardian_incident_set_status: { captures: GITGUARDIAN_CAPTURES, decl: gitguardianDecl() },
+  okta_user_suspend: {
+    captures: OKTA_CAPTURES,
+    decl: {
+      class: "reversible",
+      inverse: "okta_user_unsuspend",
+      fromBefore: ["status"],
+      invert: ({ userId, login }, before) =>
+        before["status"] === "ACTIVE" ? { userId, login } : undefined,
+    },
+  },
+  okta_user_unsuspend: lasting("a sign-in made after a suspension is lifted cannot be undone"),
+  firehydrant_incident_resolve: FIREHYDRANT_OVER,
+  firehydrant_incident_close: FIREHYDRANT_OVER,
 });

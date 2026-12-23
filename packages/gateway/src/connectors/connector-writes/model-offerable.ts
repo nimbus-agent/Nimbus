@@ -29,6 +29,11 @@ const KUBECOST_COST_CREATE =
 const CLOUDZERO_COST_CREATE =
   "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.33.0 ruling)";
 
+const OKTA_ACCOUNT =
+  "taking a colleague's access away, or giving it back, stays the owner's own act (Phase 12 security incident)";
+const FIREHYDRANT_END =
+  "declaring an incident over stays the owner's own act (Phase 12 security incident)";
+
 /**
  * Why a row is never offered to the model, keyed by tool id (a row's identity). The seven mail
  * sends are owner ruling OR-W34-1 (spec § 15, 2026-11-06; OR-B3w-1 for Outlook): no mail send is
@@ -71,6 +76,10 @@ export const MODEL_NEVER_OFFERED_REASONS: Readonly<Record<string, string>> = Obj
   vantage_budget_create: VANTAGE_COST_CREATE,
   kubecost_budget_create: KUBECOST_COST_CREATE,
   cloudzero_budget_create: CLOUDZERO_COST_CREATE,
+  okta_user_suspend: OKTA_ACCOUNT,
+  okta_user_unsuspend: OKTA_ACCOUNT,
+  firehydrant_incident_resolve: FIREHYDRANT_END,
+  firehydrant_incident_close: FIREHYDRANT_END,
 });
 
 /** The tool ids of {@link MODEL_NEVER_OFFERED_REASONS}: a row in this set is never offered. */
