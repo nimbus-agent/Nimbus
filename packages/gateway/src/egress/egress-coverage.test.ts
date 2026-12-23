@@ -57,7 +57,7 @@ describe("coverage vector", () => {
     // cloud byte-fetch ATTEMPT — so one Photos candidate contributes two rows for its two real
     // requests — and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` appends
     // once before the pre-store credential probe sent to github/gitlab/bitbucket/jira/jenkins.
-    // The vector reports the weakest of the five, matching how `weakestCoverage` merges
+    // The vector reports the weakest of the six, matching how `weakestCoverage` merges
     // markers from different binaries. `model` is per-call and now backed by FOUR appenders: the
     // route-table provider wrapper (`egress/model-egress.ts`'s `wrapLedgeredProvider`, applied at
     // `LlmRegistry.addRoute`), the Mastra engine agent (`egress/mastra-model-egress.ts`'s

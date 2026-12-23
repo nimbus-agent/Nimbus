@@ -1,0 +1,22 @@
+{
+  "info": {
+    "name": "sampleproject",
+    "version": "4.0.0"
+  },
+  "urls": [
+    {
+      "filename": "sampleproject-4.0.0-py3-none-any.whl",
+      "packagetype": "bdist_wheel",
+      "digests": {
+        "sha256": "c23e447ea90d796d1e645c35c4b2de125040add12a845825546f91c93f391b6b"
+      }
+    },
+    {
+      "filename": "sampleproject-4.0.0.tar.gz",
+      "packagetype": "sdist",
+      "digests": {
+        "sha256": "0ace7980f82c5815ede4cd7bf9f6693684cec2ae47b9b7ade9add533b8627c6b"
+      }
+    }
+  ]
+}

@@ -10,8 +10,7 @@
  * records it `not_required` and writes its audit row and its I29 egress row before the dispatch; an org policy that
  * requires approval for it makes the read fail closed, because nobody is asked.
  */
-import { readConnectorSecret } from "../connectors/connector-vault.ts";
-import { resolveGithubBase } from "../connectors/github-api-base.ts";
+import { githubHostFromVault } from "../connectors/github-host.ts";
 import type { NimbusVault } from "../vault/index.ts";
 import type { ToolExecutor } from "./executor.ts";
 import { type ExecutorBuildParams, NEVER_ASKED_CONSENT, newExecutorOnChannel } from "./run-ask.ts";
@@ -22,7 +21,7 @@ export type DepsReadExecutorParams = Omit<ExecutorBuildParams, "clientId" | "con
 /** The slot's value: the read-only executor and the GitHub-base check, built together. */
 export interface DepsReadHandle {
   readonly executor: Pick<ToolExecutor, "execute">;
-  /** True only when the Vault names no `github.api_base` (github.com); false for GHES, an invalid base or a read error. */
+  /** True only when the Vault names no `github.api_base` (github.com); false for GHES, an invalid base or one that cannot be read. */
   readonly githubIsDotcom: () => Promise<boolean>;
 }
 
@@ -33,15 +32,7 @@ export function buildDepsReadExecutor(p: DepsReadExecutorParams): ToolExecutor {
 
 /** Reads `github.api_base` on every call (the owner may change it); fails closed to false. */
 export function githubIsDotcomFromVault(vault: NimbusVault): () => Promise<boolean> {
-  return async () => {
-    try {
-      const raw = await readConnectorSecret(vault, "github", "api_base");
-      const base = resolveGithubBase(raw);
-      return base.ok && base.host === null;
-    } catch {
-      return false;
-    }
-  };
+  return async () => (await githubHostFromVault(vault)) === "dotcom";
 }
 
 /** The handle `gateway-main.ts` binds: {@link buildDepsReadExecutor} and {@link githubIsDotcomFromVault}. */

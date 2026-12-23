@@ -19,6 +19,7 @@ import {
   syncSecurityFindingFromItem,
 } from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
+import { eraseSupplyChainForService } from "../supplychain/store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
@@ -413,6 +414,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     deleteSchemaHistoryForService(db, service);
     deleteCostLinesBySource(db, service);
     deleteRepoFilesForProvider(db, service);
+    eraseSupplyChainForService(db, service);
   })();
 }
 

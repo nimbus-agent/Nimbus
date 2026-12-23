@@ -684,7 +684,7 @@ export async function assemblePlatformServices(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
-    trivyShutdown,
+    syncShutdowns,
   } = await createSchedulerWithMesh({
     paths,
     vault,
@@ -712,7 +712,7 @@ export async function assemblePlatformServices(
     premortemRefresher,
     depsWatchRefresher,
     oncallPush,
-    trivyShutdown,
+    syncShutdowns,
   });
 
   // Trust layer (I48): when a statement newly blocks an installed extension, stop its client and

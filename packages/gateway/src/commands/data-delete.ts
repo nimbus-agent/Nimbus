@@ -13,6 +13,7 @@ import { deleteSchemaHistoryForService } from "../index/schema-history.ts";
 import { countBlameLinesForService, deleteBlameLinesForService } from "../security/blame-store.ts";
 import { deleteSecurityFindingsForService } from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
+import { eraseSupplyChainForService } from "../supplychain/store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 export type DataDeletePreflight = {
@@ -131,6 +132,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
     deleteChatReadMarkersForService(input.index.rawDb, input.service);
     deleteCostLinesBySource(input.index.rawDb, input.service);
     deleteRepoFilesForProvider(input.index.rawDb, input.service);
+    eraseSupplyChainForService(input.index.rawDb, input.service);
     deleteBlameLinesForService(input.index.rawDb, input.service);
     eraseIncidentDataForService(input.index.rawDb, input.service);
     dbRun(
