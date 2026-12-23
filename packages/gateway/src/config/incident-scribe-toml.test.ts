@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import { SECTION_LOADERS } from "./config-explain.ts";
 import { parseNimbusTomlIncidentScribe } from "./incident-scribe-toml.ts";
+import { SECTION_LOADERS } from "./section-loaders.ts";
 
 describe("[incident.scribe]", () => {
   test("is off by default and when the section is absent", () => {
