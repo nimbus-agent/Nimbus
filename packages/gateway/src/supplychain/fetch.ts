@@ -3,6 +3,7 @@
  * a host; no redirect is followed; a reply is read up to a cap and a request ends at its timeout.
  * The GitHub token goes to api.github.com alone.
  */
+import { GithubStyleHeaders } from "../connectors/_lib/rate-limit-observer.ts";
 import { penaliseForRetryAfter } from "../connectors/retry-after.ts";
 import {
   RateLimitError,
@@ -78,6 +79,31 @@ export function parseJson(body: Uint8Array, from: string): unknown {
   }
 }
 
+/** `work`, or the signal's reason as soon as it is aborted; `work` itself goes on to its end. */
+async function orAborted(work: Promise<void>, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  const { promise: aborted, reject } = Promise.withResolvers<never>();
+  const onAbort = (): void => reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+const RESET_MAX_MS = 3_600_000;
+
+/** When GitHub takes requests again: `retry-after`, else the reset of a used-up quota, else in a minute. */
+function retryAt(headers: Headers): Date {
+  const after = headers.get("retry-after");
+  const quota = after === null ? new GithubStyleHeaders().observe(headers) : null;
+  const ahead = (quota?.resetAtMs ?? 0) - Date.now();
+  if (quota?.remaining === 0 && ahead > 0)
+    return new Date(Date.now() + Math.min(ahead, RESET_MAX_MS));
+  return retryAfterDateFromHeader(after, 60);
+}
+
 export interface SupplyChainClient {
   /** `path` starts with `/`; every variable part of it is already encoded. */
   github(path: string, limits?: Limits): Promise<Reply>;
@@ -135,7 +161,8 @@ export function supplyChainClient(deps: ClientDeps): SupplyChainClient {
 
   return {
     async github(path, limits) {
-      await deps.ctx.rateLimiter.acquire("github");
+      // Another GitHub sync can hold the limiter through a long pause; a stop does not wait for it.
+      await orAborted(deps.ctx.rateLimiter.acquire("github"), deps.signal);
       const headers = {
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -147,7 +174,7 @@ export function supplyChainClient(deps: ClientDeps): SupplyChainClient {
         reply.headers.get("x-ratelimit-remaining") === "0" || reply.headers.has("retry-after");
       if (reply.status === 429 || (reply.status === 403 && limited)) {
         penaliseForRetryAfter(deps.ctx, "github", new Response(null, { headers: reply.headers }));
-        throw new RateLimitError(retryAfterDateFromHeader(reply.headers.get("retry-after"), 60));
+        throw new RateLimitError(retryAt(reply.headers));
       }
       return reply;
     },

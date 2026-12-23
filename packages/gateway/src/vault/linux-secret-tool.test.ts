@@ -171,6 +171,18 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     expect(await vault.listKeys("other.")).toEqual([]);
   });
 
+  test("holdsNothing tells a missing item from a lookup that failed, and never says a value", async () => {
+    const fake = fakeSecretTool();
+    fake.seed({ "github.pat": { label: "Nimbus: github.pat", value: "v" } });
+    const vault = new LinuxSecretToolVault(fake.command);
+    expect(await vault.holdsNothing("github.api_base")).toBe(true);
+    expect(await vault.holdsNothing("github.pat")).toBe(false);
+    const failing = new LinuxSecretToolVault(fakeSecretTool("fail").command);
+    expect(await failing.holdsNothing("github.api_base")).toBe(false);
+    const absentTool = new LinuxSecretToolVault(() => [join(tmpdir(), "no-such-secret-tool")]);
+    expect(await absentTool.holdsNothing("github.api_base")).toBe(false);
+  });
+
   test("a failing secret-tool: set rejects without echoing the secret; reads degrade", async () => {
     const fake = fakeSecretTool("fail");
     const vault = new LinuxSecretToolVault(fake.command);

@@ -436,6 +436,7 @@ export async function createSchedulerWithMesh(
         db,
         paths,
         isConnectorAllowed,
+        vault,
       })
     : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how

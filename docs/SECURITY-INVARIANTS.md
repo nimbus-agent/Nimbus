@@ -2708,7 +2708,7 @@ In detail:
 
 - **(a)** `sbom_artifact.is_signed` is 1 only when the file's attestation verified on this machine, names exactly this file, was signed by a GitHub Actions workflow of the repository the owner listed in `[supply_chain] repos`, and carries an entry of the public Rekor log. The expected repository is the owner's own config, never the answer that is being checked, so nothing is trusted on first use. The table's own CHECK refuses any other row.
 - **(b)** A package name goes to npm or PyPI only with `[supply_chain] registries = true`, after an egress row for that registry was appended in the same run, and never for a name in `private_packages`, a scope equal to a listed repository's owner, a package URL that names another registry, or a name or version outside the registry's own grammar.
-- **(c)** The stored token goes to `api.github.com` alone. No redirect is followed: the one place that may point elsewhere is GitHub's storage, whose address is checked against a fixed list and read without the token.
+- **(c)** The stored token goes to `api.github.com` alone, and only while the Vault says it is a github.com token: asked before a run and again after the token is read, and a Vault that could not answer counts as another host. No redirect is followed: the one place that may point elsewhere is GitHub's storage, whose address is checked against a fixed list and read without the token.
 
 **Why:** an attestation proves only who signed what. One that verifies, but for another repository or another file, is exactly what an attacker would offer. And a list of the private packages a company uses is itself worth protecting: asking a public registry about a private name tells the world it exists.
 
@@ -3058,7 +3058,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 **Statement.** (`scripts/structure-audit/invariants/supply-chain.ts`, `checkSupplyChain`; reported in `invariants/report-4.ts`.) Over non-test gateway source, comments stripped:
 
 - **`supply-chain-sigstore`.** `@sigstore/*` is imported only in `sigstore/verify-attestation.ts`.
-- **`supply-chain-host`.** The npm and PyPI hosts and GitHub's two storage accounts are written only in `supplychain/fetch.ts`, and each request there says `redirect: "manual"`.
+- **`supply-chain-host`.** The npm and PyPI hosts and GitHub's two storage accounts are written only in `supplychain/fetch.ts`, and each request there says `redirect: "manual"` in its own options.
 - **`supply-chain-network`.** Nothing else in `supplychain/`, and nothing in the brief, uses a network primitive.
 - **`supply-chain-writer`.** The five tables are written only in `supplychain/store.ts`.
 - **`supply-chain-erase`.** `commands/data-delete.ts` and `index/item-store.ts` both call `eraseSupplyChainForService`.
