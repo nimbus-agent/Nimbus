@@ -123,6 +123,7 @@ export {
   type NimbusLlmLocalRoute,
   type NimbusLlmRemoteVendor,
   type NimbusLlmToml,
+  PREVIOUS_DEFAULT_LOCAL_MODEL,
   parseNimbusTomlLlmSection,
 } from "./nimbus-toml/llm.ts";
 export {

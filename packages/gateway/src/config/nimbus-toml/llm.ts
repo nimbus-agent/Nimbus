@@ -38,6 +38,8 @@ export type NimbusLlmRemoteVendor = {
 export type NimbusLlmToml = {
   preferLocal: boolean;
   localModel: string;
+  /** Present when `nimbus.toml` names a `local_model`; absent when the shipped default is in force. */
+  localModelConfigured?: true;
   /**
    * `num_ctx` for the local provider, in tokens. See `DEFAULT_LOCAL_CONTEXT_TOKENS`: unset is
    * NOT neutral, it hands the prompt window to Ollama's own 4096 default and its silent
@@ -87,9 +89,17 @@ export type NimbusLlmToml = {
   taskPins?: ReadonlyMap<LlmTaskType, string>;
 };
 
+/**
+ * The default `local_model` until 2026-12-23. At 3.2B it is under `minReasoningParams`, so it never
+ * answered a question, but it did serve the tasks with no floor (classification, summaries). While
+ * no `local_model` is configured it stays registered behind the current default: without it, those
+ * prompts would move to a hosted vendor for anyone who pulled only this model.
+ */
+export const PREVIOUS_DEFAULT_LOCAL_MODEL = "llama3.2";
+
 export const DEFAULT_NIMBUS_LLM_TOML: NimbusLlmToml = {
   preferLocal: true,
-  localModel: "llama3.2",
+  localModel: "llama3.1",
   localContextTokens: DEFAULT_LOCAL_CONTEXT_TOKENS,
   llamacppServerPath: "",
   minReasoningParams: 7,
@@ -343,9 +353,11 @@ export function parseNimbusTomlLlmSection(source: string): Partial<NimbusLlmToml
 }
 
 function parseNimbusLlmLoaded(raw: string): NimbusLlmToml {
+  const parsed = parseNimbusTomlLlmSection(raw);
   return structuredClone({
     ...DEFAULT_NIMBUS_LLM_TOML,
-    ...parseNimbusTomlLlmSection(raw),
+    ...parsed,
+    ...((parsed.localModel ?? "").trim() === "" ? {} : { localModelConfigured: true as const }),
   });
 }
 
