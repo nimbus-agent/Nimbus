@@ -2,6 +2,22 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.17.0](https://github.com/nimbus-agent/Nimbus/compare/v12.16.0...v12.17.0) (2026-12-23)
+
+
+### Features
+
+* **access:** nimbus access unused, the AWS permissions nobody used ([#2552](https://github.com/nimbus-agent/Nimbus/issues/2552)) ([5da21bf](https://github.com/nimbus-agent/Nimbus/commit/5da21bf7caf3957f75c9caab99659203872b8c3e))
+* **llm:** default to a local model that can answer questions ([#2556](https://github.com/nimbus-agent/Nimbus/issues/2556)) ([9bac8bd](https://github.com/nimbus-agent/Nimbus/commit/9bac8bd3aa52b6d7301cacdffb828921015be7ab))
+* **vault:** open the encrypted credential file with a passphrase, and change its key ([#2547](https://github.com/nimbus-agent/Nimbus/issues/2547)) ([367e29e](https://github.com/nimbus-agent/Nimbus/commit/367e29e8d3e10cdf7741ef53565b455d7888b9ed))
+
+
+### Bug Fixes
+
+* **cli:** make the first five minutes work as written ([#2548](https://github.com/nimbus-agent/Nimbus/issues/2548)) ([fe9651e](https://github.com/nimbus-agent/Nimbus/commit/fe9651ed3399def9c8a8b859c844f230b1839193))
+* **connectors:** never send the GitLab token over plain http ([#2539](https://github.com/nimbus-agent/Nimbus/issues/2539)) ([4262143](https://github.com/nimbus-agent/Nimbus/commit/42621435dcc2af105ff7bbd6d9e42d5020e29454))
+* **ui:** drop an approval prompt the gateway gave up on ([#2554](https://github.com/nimbus-agent/Nimbus/issues/2554)) ([269a0a3](https://github.com/nimbus-agent/Nimbus/commit/269a0a3b31645b544116d6a3ed409f0bcdcfed3b))
+
 ## [12.16.0](https://github.com/nimbus-agent/Nimbus/compare/v12.15.1...v12.16.0) (2026-12-23)
 
 
