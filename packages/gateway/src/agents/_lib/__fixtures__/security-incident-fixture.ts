@@ -64,6 +64,8 @@ export function buildSecurityIncidentFixture(
     ]),
     runbooks: { ...listed(["restart"]), refusedFiles: 0 },
     record: { id: "inc_1", status: "open" },
+    deployCheck: { deployments: 0, read: [], unread: [] },
+    accountsNotNamed: 0,
     commands: ["nimbus incident show inc_1"],
     coverage: {
       sources: [{ source: "okta", state: "ok", lastSyncMs: AT, cut: false }],

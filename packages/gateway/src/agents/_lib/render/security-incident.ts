@@ -135,15 +135,30 @@ function exposed(b: SecurityIncidentBrief): string[] {
   ];
 }
 
+/** Which scanners the answer rests on. */
+function scanners({ deployCheck: { read, unread } }: SecurityIncidentBrief): string {
+  const from =
+    read.length === 0
+      ? "No scanner could be read, so this does not say there are none."
+      : `Findings are from ${read.join(", ")}.`;
+  return unread.length === 0 ? from : `${from} Not in order: ${unread.join(", ")}.`;
+}
+
 function deploys(b: SecurityIncidentBrief): string[] {
   if (b.services.state !== "known") return [emptyBecause(b)];
+  if (b.deployCheck.deployments === 0) {
+    return [
+      "No deployment of these services in the window is indexed. That does not mean there was none.",
+    ];
+  }
   if (b.deploys.total === 0) {
     return [
-      "No indexed deployment of these services in the window has an open critical or high finding in its repositories.",
+      `${count(b.deployCheck.deployments, "deployment")} indexed in the window, with no open critical or high finding indexed for the services' repositories. ${scanners(b)}`,
     ];
   }
   return [
-    "The findings are those open in the service's repositories now; they need not come from the deployment.",
+    "The findings are those open in the service's repositories now; they need not come from the deployment. " +
+      scanners(b),
     "",
     ...lines(
       b.deploys,
@@ -182,6 +197,11 @@ const commands = (b: SecurityIncidentBrief): string[] =>
         "For you to run if you decide to. Nothing here has been run, and being named here is not a verdict on an account.",
         "",
         ...b.commands.map((c) => `- \`${c}\``),
+        ...(b.accountsNotNamed === 0
+          ? []
+          : [
+              `- ${count(b.accountsNotNamed, "more account")} in the related sign-in events, not named here`,
+            ]),
       ];
 
 function coverage(b: SecurityIncidentBrief): string[] {

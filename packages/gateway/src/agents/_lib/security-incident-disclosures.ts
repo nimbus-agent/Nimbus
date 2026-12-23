@@ -23,7 +23,13 @@ function sourceLines(s: SecurityIncidentBrief["coverage"]["sources"][number]): s
         : `what it says is from ${new Date(s.lastSyncMs).toISOString().slice(0, 10)} or older, or absent`;
     out.push(`${name} ${SOURCE_STATE_TEXT[s.state]}: ${what}.`);
   }
-  if (s.cut) out.push(`The last read of ${name} stopped with more to read: some of it is absent.`);
+  if (s.cut === "unknown") {
+    out.push(
+      `Nimbus cannot tell whether the last read of ${name} was whole: some of it may be absent.`,
+    );
+  }
+  if (s.cut === true)
+    out.push(`The last read of ${name} stopped with more to read: some of it is absent.`);
   return out;
 }
 

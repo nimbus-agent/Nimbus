@@ -20,16 +20,20 @@ import {
   emailsIn,
   IndicatorTally,
   indicatorsIn,
+  withoutLiveLinks,
 } from "./security-incident-indicators.ts";
 import {
   type AffectedServices,
   affectedServices,
   type DeclaredService,
+  deployCheckOf,
   exposedEndpoints,
   riskyDeploys,
 } from "./security-incident-services.ts";
 import {
+  INCIDENT_LIST_SHOWN,
   type IncidentSubject,
+  type Listed,
   listed,
   type SecurityIncidentBrief,
   type SecurityIncidentSource,
@@ -52,6 +56,8 @@ export interface SecurityIncidentBuildContext {
   /** The declared services; `null` when the declarations cannot be read. */
   readonly declared: readonly DeclaredService[] | null;
   readonly projectRepos: Readonly<Record<string, string>>;
+  /** Why `projectRepos` could not be read, when it could not. */
+  readonly projectReposError?: string;
   /** The owner's runbooks that match a record. */
   readonly runbooksFor: (record: IncidentRecordV1) => {
     readonly names: readonly string[];
@@ -60,7 +66,7 @@ export interface SecurityIncidentBuildContext {
   readonly now: number;
 }
 
-const plain = (s: string, max = 256): string => hardenedPlain(s, max);
+const plain = (s: string, max = 256): string => hardenedPlain(withoutLiveLinks(s), max);
 const plainOrNull = (s: string | null): string | null => (s === null ? null : plain(s));
 
 function windowOf(subject: IncidentSubject, sinceMs: number, now: number) {
@@ -72,6 +78,18 @@ function windowOf(subject: IncidentSubject, sinceMs: number, now: number) {
 const addressOf = ({ ip }: IdentityEvent): string | null =>
   ip !== null && isIP(ip) !== 0 ? canonicalIp(ip) : null;
 
+/** Okta writes this as the id of an actor it does not know: it is nobody's account. */
+const NO_ACCOUNT = "unknown";
+
+/** The people of an event: who did it, and to whom. An application or a system actor is shared by everybody. */
+function accountsOf(event: IdentityEvent | null): Set<string> {
+  if (event === null) return new Set();
+  const { actorId, actorType, targetIds, targetTypes } = event;
+  const people = targetIds.filter((_, i) => targetTypes[i] === "User");
+  if (actorId !== null && actorType === "User") people.push(actorId);
+  return new Set(people.filter((id) => id !== NO_ACCOUNT));
+}
+
 /** Whether an event shares an address or an account with the incident. */
 function relatedTo(
   subject: IncidentSubject,
@@ -82,8 +100,7 @@ function relatedTo(
   );
   const ownIp = own === null ? null : addressOf(own);
   if (ownIp !== null) ips.add(ownIp);
-  const accounts = new Set(own === null ? [] : own.targetIds);
-  if (own?.actorId != null) accounts.add(own.actorId);
+  const accounts = accountsOf(own);
   const logins = emailsIn(subject.text);
   return (e) => {
     const ip = addressOf(e);
@@ -113,6 +130,24 @@ function eventRow(e: IdentityEvent, own: IdentityEvent | null): SignInEventRow {
   };
 }
 
+/** The rows around the incident: the oldest alone could leave out its own event and all that came after. */
+function eventsAround(
+  events: readonly IdentityEvent[],
+  startedAt: number,
+  own: IdentityEvent | null,
+): Listed<SignInEventRow> {
+  const found = events.findIndex((e) =>
+    own === null ? e.published >= startedAt : e.uuid === own.uuid,
+  );
+  const middle = found === -1 ? events.length : found;
+  const first = Math.max(
+    0,
+    Math.min(middle - INCIDENT_LIST_SHOWN / 2, events.length - INCIDENT_LIST_SHOWN),
+  );
+  const rows = events.slice(first, first + INCIDENT_LIST_SHOWN).map((e) => eventRow(e, own));
+  return { rows, shown: rows.length, total: events.length };
+}
+
 function tallyOf(subject: IncidentSubject, events: readonly IdentityEvent[]) {
   const tally = new IndicatorTally();
   for (const i of indicatorsIn(subject.text)) tally.add(i, subject.source);
@@ -125,18 +160,23 @@ function tallyOf(subject: IncidentSubject, events: readonly IdentityEvent[]) {
 
 /** Only what a shell reads as one plain word goes into a command: the texts come from whoever tried to sign in. */
 const isPlainWord = (s: string): boolean => /^[A-Za-z0-9][\w.@+-]{0,255}$/.test(s);
+/** The rule `nimbus incident runbook --runbook` has for a name. */
+const RUNBOOK_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function commandsOf(
   subject: IncidentSubject,
+  own: IdentityEvent | null,
   events: readonly IdentityEvent[],
   record: RecordRow | null,
   runbooks: readonly string[],
-): string[] {
+): { commands: string[]; accountsNotNamed: number } {
   const out: string[] = [];
   if (record !== null) {
     out.push(`nimbus incident show ${record.id}`);
     out.push(
-      ...runbooks.filter(isPlainWord).map((name) => `nimbus incident runbook ${record.id} ${name}`),
+      ...runbooks
+        .filter((name) => RUNBOOK_NAME.test(name))
+        .map((name) => `nimbus incident runbook ${record.id} --runbook ${name}`),
     );
   }
   if (subject.source === "firehydrant" && isPlainWord(subject.providerId)) {
@@ -150,22 +190,26 @@ function commandsOf(
     }
   }
   const accounts = new Map<string, string>();
-  for (const { actorType, actorId, actorLogin } of events) {
+  // The incident's own account first, so that it is never among those left out.
+  for (const { actorType, actorId, actorLogin } of own === null ? events : [own, ...events]) {
     if (actorType !== "User" || actorId === null || actorLogin === null) continue;
+    if (actorId === NO_ACCOUNT) continue;
     if (isPlainWord(actorId) && isPlainWord(actorLogin)) accounts.set(actorId, actorLogin);
   }
   for (const [id, login] of [...accounts].slice(0, ACCOUNTS_IN_COMMANDS)) {
     out.push(`nimbus security respond suspend ${id} --login ${login}`);
   }
-  return out;
+  return { commands: out, accountsNotNamed: Math.max(0, accounts.size - ACCOUNTS_IN_COMMANDS) };
 }
 
 const CUT: Readonly<
-  Partial<Record<SecurityIncidentSource, (cursor: string | null, now: number) => boolean>>
+  Partial<
+    Record<SecurityIncidentSource, (cursor: string | null, now: number) => boolean | undefined>
+  >
 > = {
   okta: oktaLogIsBehind,
   firehydrant: firehydrantIsBehind,
-  wiz: (cursor) => wizOpenIssuesTruncated(cursor) === true,
+  wiz: (cursor) => wizOpenIssuesTruncated(cursor),
 };
 
 function sourcesOf(db: Database, subject: IncidentSubject, now: number) {
@@ -174,8 +218,11 @@ function sourcesOf(db: Database, subject: IncidentSubject, now: number) {
     const row = db.query("SELECT cursor FROM scheduler_state WHERE service_id = ?").get(source) as {
       cursor: string | null;
     } | null;
-    const cut = CUT[source]?.(row?.cursor ?? null, now) ?? false;
-    return { source, ...connectorState(db, source), cut };
+    const known = connectorState(db, source);
+    const read = CUT[source];
+    const cut = read === undefined ? false : read(row?.cursor ?? null, now);
+    // A source that is not in order says so itself.
+    return { source, ...known, cut: cut ?? (known.state === "ok" ? ("unknown" as const) : false) };
   });
 }
 
@@ -196,6 +243,13 @@ function gapsOf(
       category: "missing_relation_emit",
       detail: "The `[ci.service.*]` declarations cannot be read, so services may be missing here.",
       remediation: "`nimbus config explain ci.service` names the bad entry",
+    });
+  }
+  if (ctx.projectReposError !== undefined) {
+    gaps.push({
+      category: "missing_relation_emit",
+      detail: `\`[security.project_repos]\` cannot be read, so findings that need it are missing from the services and deployments here: ${plain(ctx.projectReposError)}`,
+      remediation: "`nimbus config explain security` names the file",
     });
   }
   if (services.unmatched.length > 0) {
@@ -250,7 +304,7 @@ export function buildSecurityIncidentBrief(
     window,
     indicators: listed(external),
     internalAddresses: listed(internal),
-    signInEvents: listed(events.map((e) => eventRow(e, event))),
+    signInEvents: eventsAround(events, subject.startedAt, event),
     services: {
       ...listed(services.rows),
       state: services.state,
@@ -258,12 +312,13 @@ export function buildSecurityIncidentBrief(
     },
     exposed: listed(exposedEndpoints(db, services, subject)),
     deploys: listed(riskyDeploys(db, services, views, projectRepos, window)),
+    deployCheck: deployCheckOf(db, services, window),
     runbooks: {
       ...listed(runbooks.names.map((n) => plain(n))),
       refusedFiles: runbooks.refusedFiles,
     },
     record: record === null ? null : { id: record.id, status: record.status },
-    commands: commandsOf(subject, events, record, runbooks.names),
+    ...commandsOf(subject, event, events, record, runbooks.names),
     coverage: { sources, eventsExpired: window.from < now - IDENTITY_EVENT_KEEP_MS },
   };
 }

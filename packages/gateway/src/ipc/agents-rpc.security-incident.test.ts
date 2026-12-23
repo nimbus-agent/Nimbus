@@ -145,6 +145,14 @@ describe("what the owner's own files add", () => {
     expect(text).toContain("1 runbook file could not be read");
   });
 
+  test("a table of project repositories that cannot be read is said", async () => {
+    // A directory in its place: a file that is there and cannot be read, on every system.
+    mkdirSync(join(dir, "nimbus.toml"));
+    const text = await brief();
+    expect(text).toContain("`[security.project_repos]` cannot be read");
+    expect(text).toContain("could not read");
+  });
+
   test("a malformed service block is said, and no configuration at all is no error", async () => {
     toml("[ci.service.pay]\nrepos = 5\n");
     expect(await brief()).toContain("declarations cannot be read");

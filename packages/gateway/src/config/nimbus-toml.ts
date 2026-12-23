@@ -35,6 +35,7 @@ export {
   parseNimbusAuditToml,
   parseNimbusSecurityToml,
   parseNimbusUserToml,
+  readSecurityProjectRepos,
 } from "./nimbus-toml/audit-security-user.ts";
 export {
   DEFAULT_NIMBUS_BRIEFS_TOML,

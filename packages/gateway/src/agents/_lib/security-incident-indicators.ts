@@ -13,9 +13,10 @@ import type {
 const URL_MAX = 2048;
 const LINKS = /\bh(?:tt|xx)ps?:\/\/(?:\[[0-9a-f:.]{2,45}\])?[^\s<>"'`()[\]{}|\\^\p{C}]*/giu;
 const V4 = /(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)/g;
-const V6 = /(?<![\w:.])[0-9a-f:]{2,39}(?![\w:])/gi;
+/** Also right behind a label, as in `ip:2001:db8::1`: a word with a letter that no address has. */
+const V6 = /(?:(?<![\w:.])|(?<=[g-z_]\w{0,15}:))[0-9a-f:]{2,39}(?![\w:]|\.\d)/gi;
 const SHA256 = /(?<![0-9a-z])[0-9a-f]{64}(?![0-9a-z])/gi;
-const EMAIL = /(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/g;
+const EMAIL = /(?<![\w.+'-])[\w.+'-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/g;
 
 export interface Indicator {
   readonly kind: IndicatorKind;
@@ -50,7 +51,9 @@ export function indicatorsIn(text: string): Indicator[] {
   });
   for (const [ip] of rest.matchAll(V4)) if (isIP(ip) === 4) add("ip", ip);
   // `a::b` in code is a valid address too, so one without a digit is not taken.
-  for (const [ip] of rest.matchAll(V6)) {
+  for (const [match] of rest.matchAll(V6)) {
+    // The colon of the sentence: `2001:db8::1: denied`.
+    const ip = match.replace(/(?<!:):$/, "");
     if (isIP(ip) === 6 && /\d/.test(ip)) add("ip", canonicalIp(ip));
   }
   for (const [hash] of rest.matchAll(SHA256)) add("sha256", hash.toLowerCase());
@@ -66,7 +69,7 @@ export function canonicalIp(ip: string): string {
 
 /** The e-mail addresses in `text`, lower-cased. */
 export function emailsIn(text: string): Set<string> {
-  return new Set([...text.matchAll(EMAIL)].map(([m]) => m.toLowerCase()));
+  return new Set([...text.matchAll(EMAIL)].map(([m]) => m.replace(/^'+/, "").toLowerCase()));
 }
 
 /** Counts sightings, the most often seen first. */
@@ -94,6 +97,9 @@ export class IndicatorTally {
   }
 }
 
+/** No program makes a live link of an address that is in the text. */
+export const withoutLiveLinks = (text: string): string => text.replace(/http(?=s?:\/\/)/gi, "hxxp");
+
 /** Written so that no program makes a live link of it: `hxxps://evil[.]example/x`, `203[.]0[.]113[.]9`. */
 export function defanged({ kind, value }: Indicator): string {
   if (kind === "sha256") return value;
@@ -102,5 +108,5 @@ export function defanged({ kind, value }: Indicator): string {
   }
   const { protocol, host, pathname, search, hash } = new URL(value);
   const cut = host.includes(".") ? host.replaceAll(".", "[.]") : host.replace(":", "[:]");
-  return `hxxp${protocol.slice(4)}//${cut}${pathname}${search}${hash}`;
+  return `hxxp${protocol.slice(4)}//${cut}${withoutLiveLinks(`${pathname}${search}${hash}`)}`;
 }
