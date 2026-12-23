@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798022845879,
+  "lastUpdate": 1798024569768,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3c041c1babb71d935ed392af3f2b5796b99e7c46",
-          "message": "chore: release main (#1919)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.32.0</summary>\n\n##\n[10.32.0](https://github.com/nimbus-agent/Nimbus/compare/v10.31.0...v10.32.0)\n(2026-11-06)\n\n\n### Features\n\n* **gateway:** Waves 3-4 reclassification; the model is never offered a\nmail send ([#1918](https://github.com/nimbus-agent/Nimbus/issues/1918))\n([08ab190](https://github.com/nimbus-agent/Nimbus/commit/08ab1908ee479544d519a290bdbb58a62bfe4130))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-06T09:31:04Z",
-          "tree_id": "e5314dc64f977208610b20ad22c7ca8a33fbd792",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3c041c1babb71d935ed392af3f2b5796b99e7c46"
-        },
-        "date": 1793958063306,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 192.2550381000019,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 198.61592389999822,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.48349844999865,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9e80efd4bf5a63d87b85a934915267da0601e0ac",
+          "message": "fix(cli): show and answer approval prompts in nimbus tui (#2538)\n\n<!-- claude-projects-attribution: {\"github_login\":\"asafgolombek\"} -->\n_Requested by **Asaf** · [project\nthread](https://claude.ai/code/project/chan_01JpB5HSDZV4VBJkRJeUYhBB?thread=cmsg_01JpB5HSDZV4VBJkRJeUYhBBSLym3DWdf69X3Lv86r7ryq)_\n\n## Summary\n\n`nimbus tui` never showed an approval prompt. It listened for\n`agent.hitlBatch`, which the gateway never sends, and its reply shape is\none `consent.respond` rejects as `Invalid params`. An action that needed\napproval waited unseen and was refused after two minutes.\n\n- The TUI now handles the gateway's `consent.request`: it shows the\nwhole prompt, queues several requests, and answers each one by its\n`requestId` with `a` or `r`.\n- An answer the gateway did not confirm is shown as an error, never as\napproved.\n- A request that needs a typed phrase is declined at once with a message\npointing to `nimbus ask`. The banner takes single keys only (owner's\nchoice for this PR).\n- A run that ends with its prompt still open closes the banner and keeps\nits reply text.\n- The banner's lines were keyed by their text, so React saw duplicate\nkeys for repeated lines in a prompt, such as blank ones. It is now one\ntext block, with terminal control characters dropped.\n- The dead `agent.hitlBatch` path is removed, and the docs that\ndescribed the gap are corrected.\n\n## Related Issue\n\nCloses #2170\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`): see Testing\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable (no gateway code changes)\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\n## Testing\n\n- Reproduced first on main with the real gateway IPC server, the real\nCLI client and the real TUI: `consent.request` arrived, no banner\nappeared, and `a` did nothing.\n- `tui-consent.integration.test.tsx` keeps that setup as a test: a key\npress in the TUI reaches the gateway as an approval or a rejection. The\nagent is a stand-in that asks for consent.\n- `App.consent.lifecycle.test.tsx` covers the queue, two keys in one\nchunk, quitting, a failed reply, a typed confirmation, malformed\npayloads and a run that ends early.\n- `bun run preflight:fast` passes. `bun test packages/cli`: 7,771 pass,\n1 fails. The failure, `start-newer-index.e2e.test.ts`, is the same on\nunmodified main in this Linux container. The gateway and scripts suites\nwere not run locally.\n- Not tried by hand in a real terminal with a live model.\n\n## Notes for Reviewers\n\n- Keys are ignored while a reply streams, but the first `a` typed after\na banner appears approves it. That is the existing single-key design,\nwhich only now takes effect.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- The TUI now displays approval and rejection requests one at a time.\nRespond with `a` to approve or `r` to reject.\n- Requests requiring typed confirmation are declined automatically with\nan explanation. Unanswered requests time out after two minutes.\n  - Response failures are reported in the result stream.\n\n- **Documentation**\n- Updated the TUI guides and changelog to describe consent prompts,\nresponses, timeouts, and current limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T13:05:32+02:00",
+          "tree_id": "8729f196dbf310becf701f84b82d70c4d598e432",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9e80efd4bf5a63d87b85a934915267da0601e0ac"
+        },
+        "date": 1798024563335,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 236.5717410499994,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 231.48907739999996,
             "unit": "ms"
           }
         ]
