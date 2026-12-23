@@ -59,6 +59,12 @@ describe("nimbus access draft", () => {
       json: false,
     });
     expect(parseAccessDraftArgs(["--", "a", "b"])).toEqual({ error: "Unexpected argument: b" });
+    for (const flag of ["--json", "--only", "-x"]) {
+      expect(parseAccessDraftArgs(["p", "--only", flag])).toEqual({
+        error: "--only needs a permission",
+      });
+    }
+    expect(parseAccessDraftArgs(["p", "--only", "s3:*", "--json"])).toMatchObject({ json: true });
     expect(parseAccessDraftArgs(["deploy"])).toEqual({ policy: "deploy", only: [], json: false });
     expect(parseAccessDraftArgs(["--only", "s3:*", "deploy", "--json", "--only", "sqs:*"])).toEqual(
       { policy: "deploy", only: ["s3:*", "sqs:*"], json: true },
@@ -139,5 +145,11 @@ describe("nimbus access draft", () => {
     });
     expect(seen).toEqual([["deploy", "--json"]]);
     await expect(runAccessCli(["draft", "--help"])).rejects.toThrow("nimbus access draft <policy>");
+    const ran: (readonly string[])[] = [];
+    await runAccessCli(["draft", "--", "--help"], async (args) => {
+      ran.push(args);
+      return 0;
+    });
+    expect(ran).toEqual([["--", "--help"]]);
   });
 });

@@ -101,6 +101,26 @@ describe("a draft that goes through", () => {
     }
   });
 
+  test("an account id in the policy's own name stays out of what GitHub shows", async () => {
+    h.db.close();
+    const name = "p-123456789012";
+    const document = allow(["s3:GetObject", "sqs:SendMessage"]);
+    await watched(
+      { roles: [{ name: "r", attached: [name] }], policies: [{ name, document }] },
+      { [arn(`policy/${name}`)]: { s3: null, sqs: null } },
+    );
+    g.files["iam.tf"] = FILE.replace('name = "p"', `name = "${name}"`);
+    const done = await g.draft({ policy: name, only: ["sqs:SendMessage"] });
+    expect(done).toMatchObject({
+      outcome: "opened",
+      policy: name,
+      branch: "nimbus/least-privilege-p-account-0badcafe",
+    });
+    const [, , , commit, pr] = g.calls.map((c) => c.input);
+    expect(pr?.["title"]).toBe("Remove 1 unused permission from the IAM policy `p-<account>`");
+    expect(JSON.stringify([commit?.["message"], pr])).not.toContain("123456789012");
+  });
+
   test("an inline policy, by its key, and one entry of two", async () => {
     h.db.close();
     const role = arn("role/ci");
@@ -214,6 +234,20 @@ describe("a draft that stops on the way", () => {
     const done = await g.draft();
     expect(why(done)).toContain("not at the commit that was read");
     expect(tools()).toEqual(["github_files_get", "github_branch_create"]);
+  });
+
+  test("a branch that moved before the commit is not written to, and nobody is asked", async () => {
+    g.replies = {
+      github_commit_prepare: () => ({
+        headSha: "d".repeat(40),
+        files: [{ path: "iam.tf", exists: true, mode: "100644", oldContent: FILE }],
+      }),
+    };
+    const done = await g.draft();
+    expect(why(done)).toContain("someone changed the new branch before the commit");
+    expect(done).toMatchObject({ branch: "nimbus/least-privilege-p-0badcafe" });
+    expect(tools().at(-1)).toBe("github_commit_prepare");
+    expect(g.prompts.map((p) => p.actionType)).toEqual(["github.branch.create"]);
   });
 
   test("an error of GitHub says which step failed", async () => {

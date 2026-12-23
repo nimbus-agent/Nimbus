@@ -3,6 +3,7 @@
  * says the old document without exactly those entries.
  */
 import { policyDocumentHash, policyStatements } from "../../iam-policy/canonical.ts";
+import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import { type FoundPolicy, findPolicy, type SourceFile, type WantedPolicy } from "./find.ts";
 import { type Item, type Literal, plainValue } from "./literal.ts";
 import { DraftRefusal } from "./refusal.ts";
@@ -140,13 +141,15 @@ export function withoutEntries(
     wanted,
   );
   const expected = policyDocumentHash(documentWithout(plainValue(document), removed));
+  const got = policyDocumentHash(plainValue(again.document));
   const same =
     again.file.path === file.path &&
     again.start === start &&
     text.slice(0, start) === file.text.slice(0, start) &&
     text.slice(again.end) === file.text.slice(end) &&
     expected !== undefined &&
-    policyDocumentHash(plainValue(again.document)) === expected;
+    got !== undefined &&
+    sha256HexEqualConstantTime(got, expected);
   if (!same) throw new DraftRefusal("the edit did not check out, so nothing was drafted");
   return text;
 }

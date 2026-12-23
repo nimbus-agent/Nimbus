@@ -40,7 +40,8 @@ export function parseAccessDraftArgs(all: readonly string[]): AccessDraftArgs | 
   if (args.some(isConsentShortcut)) return { error: ACCESS_DRAFT_YES_REFUSAL };
   const only = args.flatMap((a, i) => (args[i - 1] === "--only" ? [a] : []));
   const rest = args.filter((_, i) => args[i - 1] !== "--only");
-  if (only.length < rest.filter((a) => a === "--only").length || only.includes("--only")) {
+  const missing = only.length < rest.filter((a) => a === "--only").length;
+  if (missing || only.some((a) => a.startsWith("-"))) {
     return { error: "--only needs a permission" };
   }
   const flag = rest.find((a) => a.startsWith("-") && a !== "--json" && a !== "--only");

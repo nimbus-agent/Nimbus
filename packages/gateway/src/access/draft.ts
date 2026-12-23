@@ -26,6 +26,10 @@ import type { ActionResult, PlannedAction } from "../engine/types.ts";
 import { policyDocumentHash } from "../iam-policy/canonical.ts";
 import { field, isJson } from "../supplychain/json-read.ts";
 import {
+  constantTimeStringEqual,
+  sha256HexEqualConstantTime,
+} from "../util/timing-safe-compare.ts";
+import {
   type DraftPlan,
   type DraftRequest,
   draftBody,
@@ -138,14 +142,15 @@ interface Change {
 /** The commit to make, proven against the live policy and the commit limits before anything is written. */
 function changeFor(plan: DraftPlan, { commit, files }: Repository, hex: string): Change {
   const found = findPolicy(files, plan.wanted);
-  if (policyDocumentHash(plainValue(found.document)) !== plan.documentHash) {
+  const hash = policyDocumentHash(plainValue(found.document));
+  if (hash === undefined || !sha256HexEqualConstantTime(hash, plan.documentHash)) {
     throw new DraftRefusal(
       `${found.file.path} and AWS do not have the same text for this policy; apply or import first, then wait for the next read`,
     );
   }
   const text = withoutEntries(found, plan.entries, files, plan.wanted);
   const [owner = "", repo = ""] = plan.mapping.repo.split("/");
-  const branch = draftBranch(plan.name, hex);
+  const branch = draftBranch(plan.publicName, hex);
   const input = {
     owner,
     repo,
@@ -163,13 +168,19 @@ function changeFor(plan: DraftPlan, { commit, files }: Repository, hex: string):
   return { commit, branch, input };
 }
 
+const MOVED = "someone changed the new branch before the commit, so nothing was committed";
 const NOT_A_PERSON = "only a person can approve this, and this answer did not come from one";
 
 /** The three writes on one executor; `write` throws a refusal with what the owner should know. */
-function writerOf({ handle, clientId }: AccessDraftDeps) {
+function writerOf({ handle, clientId }: AccessDraftDeps, commit: string) {
   let nonHuman = false;
+  let moved = false;
   const executor = handle.makeWriter({
     clientId,
+    commit,
+    onMoved: () => {
+      moved = true;
+    },
     onNonHuman: () => {
       nonHuman = true;
     },
@@ -187,6 +198,7 @@ function writerOf({ handle, clientId }: AccessDraftDeps) {
     };
     const answer = await executor.execute(action);
     if (answer.status === "ok") return { done: beforeReplyJson(answer.result) };
+    if (moved) return { declined: MOVED };
     return { declined: nonHuman ? NOT_A_PERSON : answer.reason };
   };
 }
@@ -199,7 +211,7 @@ async function write(
   const { repo } = plan.mapping;
   const { owner, repo: name } = change.input;
   const { branch } = change;
-  const run = writerOf(deps);
+  const run = writerOf(deps, change.commit);
   const stopped = (reason: string, left: string | null): AccessDraftOutcome => ({
     outcome: "stopped",
     reason,
@@ -216,7 +228,8 @@ async function write(
       expectedSha: change.commit,
     });
     if ("declined" in made) return stopped(made.declined, null);
-    if (stringAt(made.done, ["sha"])?.toLowerCase() !== change.commit) {
+    const at = stringAt(made.done, ["sha"])?.toLowerCase() ?? "";
+    if (!constantTimeStringEqual(at, change.commit)) {
       return stopped("the new branch is not at the commit that was read", branch);
     }
     step = "the commit";
