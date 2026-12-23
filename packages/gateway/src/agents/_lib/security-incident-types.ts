@@ -12,7 +12,7 @@ export interface Listed<T> {
   readonly total: number;
 }
 
-const INCIDENT_LIST_SHOWN = 50;
+export const INCIDENT_LIST_SHOWN = 50;
 
 export function listed<T>(all: readonly T[], max: number = INCIDENT_LIST_SHOWN): Listed<T> {
   const rows = all.slice(0, max);
@@ -126,18 +126,29 @@ export interface SecurityIncidentBrief {
   };
   exposed: Listed<ExposedRow>;
   deploys: Listed<DeployRow>;
+  /** What the deployments were checked with. */
+  deployCheck: {
+    /** Indexed deployments of the services in the window, with or without findings. */
+    readonly deployments: number;
+    /** Scanners whose findings are in the index, by name. */
+    readonly read: readonly string[];
+    /** Scanners that are connected and could not be read. */
+    readonly unread: readonly string[];
+  };
   runbooks: Listed<string> & { readonly refusedFiles: number };
   /** The incident-engine record of this trigger, when there is one. */
   record: { readonly id: string; readonly status: string } | null;
   /** What the owner may run. Text only: nothing here has been run. */
   commands: readonly string[];
+  /** Accounts in the related events beyond those the commands name. */
+  accountsNotNamed: number;
   coverage: {
     readonly sources: readonly {
       readonly source: SecurityIncidentSource;
       readonly state: PostureSourceState;
       readonly lastSyncMs: number | null;
-      /** The last read stopped with more to read. */
-      readonly cut: boolean;
+      /** The last read stopped with more to read; `unknown`: nothing says whether it did. */
+      readonly cut: boolean | "unknown";
     }[];
     /** Part of the window is older than what is kept of Okta's log. */
     readonly eventsExpired: boolean;

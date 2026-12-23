@@ -16,6 +16,9 @@ describe("the indicators in a text", () => {
     ["from 8.8.4.4, then (1.1.1.1).", ["ip 8.8.4.4", "ip 1.1.1.1"]],
     ["written 8[.]8[.]4[.]4", ["ip 8.8.4.4"]],
     ["see 2001:4860:4860:0:0:0:0:8888", ["ip 2001:4860:4860::8888"]],
+    ["from 2001:db8::1: denied, 2001:db8::", ["ip 2001:db8::1", "ip 2001:db8::"]],
+    ["ip:2001:db8::1 src_ip:2001:db8::2.", ["ip 2001:db8::1", "ip 2001:db8::2"]],
+    ["mapped ::ffff:203.0.113.9", ["ip 203.0.113.9"]],
     ["hxxps://evil[.]example/a?b=1.", ["url https://evil.example/a?b=1"]],
     ["http://1.1.1.1:8080/x", ["url http://1.1.1.1:8080/x", "ip 1.1.1.1"]],
     ["http://[2606:4700::1111]/", ["url http://[2606:4700::1111]/", "ip 2606:4700::1111"]],
@@ -48,7 +51,10 @@ describe("the indicators in a text", () => {
 });
 
 test("e-mail addresses are found in any case", () => {
-  expect([...emailsIn("Dana.K@Acme.example, and x@y")]).toEqual(["dana.k@acme.example"]);
+  expect([...emailsIn("Dana.K@Acme.example, 'o'brien@acme.example' and x@y")]).toEqual([
+    "dana.k@acme.example",
+    "o'brien@acme.example",
+  ]);
 });
 
 test("an address that is not one stays as it is", () => {
@@ -75,6 +81,11 @@ test.each([
   ["ip", "2606:4700::1", "2606[:]4700::1"],
   ["sha256", HASH, HASH],
   ["url", "https://a.evil.example/x.exe?y=1#z", "hxxps://a[.]evil[.]example/x.exe?y=1#z"],
+  [
+    "url",
+    "https://evil.example/r?u=https://b.example/",
+    "hxxps://evil[.]example/r?u=hxxps://b.example/",
+  ],
   ["url", "http://localhost:80a/", ""],
   ["url", "http://intranet:8080/", "hxxp://intranet[:]8080/"],
 ] as const)("defanged %s %s", (kind, value, wanted) => {

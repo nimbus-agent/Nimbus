@@ -10,19 +10,24 @@ import {
   type FindingSeverity,
   forgeRepoUrns,
 } from "../../security/findings/normalize.ts";
+import { sourceLabel } from "../../security/findings/rank.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { connectorState } from "./posture-sources.ts";
 import { hardenedPlain } from "./render.ts";
+import { projectedSources } from "./security-coverage.ts";
+import { withoutLiveLinks } from "./security-incident-indicators.ts";
 import type {
   AffectedServiceRow,
   DeployRow,
   ExposedRow,
   IncidentSubject,
+  SecurityIncidentBrief,
   ServicesState,
 } from "./security-incident-types.ts";
 
 const NAME_MAX = 128;
 const OWNERS_SHOWN = 5;
-const plain = (s: string, max = NAME_MAX): string => hardenedPlain(s, max);
+const plain = (s: string, max = NAME_MAX): string => hardenedPlain(withoutLiveLinks(s), max);
 
 /** A `[ci.service.*]` declaration, as far as this brief needs it. */
 export interface DeclaredService {
@@ -189,6 +194,33 @@ export function openRiskOf(
   const of = (severity: FindingSeverity): number =>
     groups.filter((g) => g.severity === severity).length;
   return { critical: of("critical"), high: of("high") };
+}
+
+/** What the deployments were checked with: an empty list says nothing where nothing was read. */
+export function deployCheckOf(
+  db: Database,
+  services: AffectedServices,
+  window: { readonly from: number; readonly to: number },
+): SecurityIncidentBrief["deployCheck"] {
+  const query = db.query(
+    `SELECT COUNT(*) AS n FROM deployment_items
+      WHERE nimbus_service_id = ? AND started_at_ms BETWEEN ? AND ?`,
+  );
+  const deployments = services.ids.reduce(
+    (sum, id) => sum + (query.get(id, window.from, window.to) as { n: number }).n,
+    0,
+  );
+  const scanners = projectedSources().map((s) => ({
+    label: sourceLabel(s),
+    state: connectorState(db, s).state,
+  }));
+  return {
+    deployments,
+    read: scanners.filter((s) => s.state === "ok").map((s) => s.label),
+    unread: scanners
+      .filter((s) => s.state !== "ok" && s.state !== "not_connected")
+      .map((s) => s.label),
+  };
 }
 
 /** Deployments of the services in the window, the newest first, of those with an open critical or high finding now. */

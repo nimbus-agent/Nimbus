@@ -361,8 +361,7 @@ who owns them, what is open and exposed on them, their recent risky
 deployments, your matching runbooks, and commands you may want to run. Nimbus
 runs none of them, and asks no outside service. Something listed was seen; that
 is not a verdict on it. Like `nimbus security`, it is served on the local socket
-only, to the session that asked, and only its summary may be rewritten, by a
-local model.
+only, to the session that asked. No model is given it, not even a local one.
 
 **Notification:** `securityIncident.briefReady { sessionId, brief, findings }`.
 

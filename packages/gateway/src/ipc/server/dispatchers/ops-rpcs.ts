@@ -1,5 +1,5 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
-import { loadNimbusSecurityFromConfigDir } from "../../../config/nimbus-toml.ts";
+import { readSecurityProjectRepos } from "../../../config/nimbus-toml.ts";
 import { resolvePrereviewOwner } from "../../../prreview/prreview-owner.ts";
 import { isOwnerReadKind } from "../../_lib/owner-kinds.ts";
 import { BriefingRpcError, dispatchBriefingRpc } from "../../briefing-rpc.ts";
@@ -21,7 +21,7 @@ import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
 const projectReposOf = (configDir: string | undefined): Readonly<Record<string, string>> =>
-  configDir === undefined ? {} : loadNimbusSecurityFromConfigDir(configDir).securityProjectRepos;
+  configDir === undefined ? {} : readSecurityProjectRepos(configDir);
 
 /** The classes a `*-rpc.ts` module throws for a refusal the client must see with its own code. */
 type CodedRefusal = Error & {

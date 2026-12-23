@@ -7,8 +7,8 @@ import { resolveSecurityIncident } from "../../agents/_lib/security-incident-ref
 import type { DeclaredService } from "../../agents/_lib/security-incident-services.ts";
 import { emitSecurityIncidentBrief } from "../../agents/security-incident.ts";
 import {
-  loadNimbusSecurityFromConfigDir,
   loadNimbusServiceConfigsFromConfigDir,
+  readSecurityProjectRepos,
 } from "../../config/nimbus-toml.ts";
 import { matchingRunbooks } from "../../runbook/runbook-run.ts";
 import { buildServiceViews } from "../../servicecatalog/service-view.ts";
@@ -26,6 +26,19 @@ function declaredOf(configDir: string | undefined): DeclaredService[] | null {
     }));
   } catch {
     return null;
+  }
+}
+
+/** The owner's map of scanner projects to repositories, or why it cannot be read: the brief then says so. */
+function projectReposOf(configDir: string | undefined) {
+  if (configDir === undefined) return { projectRepos: {} };
+  try {
+    return { projectRepos: readSecurityProjectRepos(configDir) };
+  } catch (err) {
+    return {
+      projectRepos: {},
+      projectReposError: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 
@@ -50,10 +63,7 @@ export async function handleSecurityIncident(
     sinceMs: sinceMs ?? DEFAULT_SINCE_MS,
     views: buildServiceViews(db),
     declared: declaredOf(configDir),
-    projectRepos:
-      configDir === undefined
-        ? {}
-        : loadNimbusSecurityFromConfigDir(configDir).securityProjectRepos,
+    ...projectReposOf(configDir),
     runbooksFor: (record) => matchingRunbooks(configDir, record),
     now: Date.now(),
     notify: ctx.notify,

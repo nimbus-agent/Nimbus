@@ -214,10 +214,15 @@ describe("indicators and sign-in events", () => {
 
   test("an Okta event brings in what its account and its targets did", () => {
     okta(
-      event({ uuid: "me", targetIds: ["00u2"], ip: null }),
+      event({
+        uuid: "me",
+        targetIds: ["00u2", "0oa-app"],
+        targetTypes: ["User", "AppInstance"],
+        ip: null,
+      }),
       event({ eventType: "by-target", actorId: "00u2", ip: null }),
       event({ eventType: "on-target", actorId: "admin", targetIds: ["00u1"], ip: "7.7.7.7" }),
-      event({ eventType: "unrelated", actorId: "00u9", ip: null }),
+      event({ eventType: "unrelated", actorId: "00u9", targetIds: ["0oa-app"], ip: null }),
     );
     const b = brief("me");
     expect(b.signInEvents.rows.map((e) => e.type).sort()).toEqual([
@@ -228,6 +233,16 @@ describe("indicators and sign-in events", () => {
     expect(section(b, "Related sign-in events")).toContain("this incident");
     expect(section(b, "Affected services")).toContain("An Okta event names no service.");
     expect(section(b, "Exposed endpoints")).toContain("does not mean nothing was found");
+  });
+
+  test("an actor Okta does not know, or one that is no person, ties nothing to the incident", () => {
+    for (const over of [{ actorId: "unknown" }, { actorId: "sys", actorType: "SystemPrincipal" }]) {
+      const mine = event({ ...over, ip: null });
+      okta(mine, event({ ...over, ip: null }));
+      const b = brief(mine.uuid);
+      expect(b.signInEvents.total).toBe(1);
+      expect(b.commands).toEqual([]);
+    }
   });
 
   test("a value that Okta calls an address and is none is not shown as one", () => {
@@ -245,6 +260,27 @@ describe("indicators and sign-in events", () => {
     const b = brief(hydrant("fh-1", {}, "8.8.4.4"));
     expect(b.signInEvents).toMatchObject({ shown: 50, total: 60 });
     expect(section(b, "Related sign-in events")).toContain("- and 10 more");
+  });
+
+  test("a cut list keeps the incident's own event, and what came after it", () => {
+    const at = (n: number) => NOW - HOUR + n * 1000;
+    okta(
+      ...Array.from({ length: 80 }, (_, n) => event({ uuid: `s${String(n)}`, published: at(n) })),
+    );
+    const shownOf = (id: string) => brief(id).signInEvents.rows.map((r) => r.at);
+    expect(shownOf("s60")).toEqual(Array.from({ length: 50 }, (_, n) => at(n + 30)));
+    expect(shownOf("s40")[25]).toBe(at(40));
+    expect(shownOf("s0")[0]).toBe(at(0));
+    const fh = hydrant("fh-1", { started_at: at(40) }, "8.8.4.4");
+    expect(shownOf(fh)[25]).toBe(at(40));
+    const before = hydrant("fh-2", { started_at: at(500), resolved_at: at(501) }, "8.8.4.4");
+    expect(shownOf(before)[49]).toBe(at(79));
+  });
+
+  test("a link in a text from the index is not a live one", () => {
+    const title = "See https://evil.example/x";
+    const b = brief(item("pagerduty", "incident", "1", {}, { title }));
+    expect(b.incident.title).toBe("See hxxps://evil.example/x");
   });
 
   test("without a whole read of Okta, no event is not `none`", () => {
@@ -295,11 +331,21 @@ describe("services, exposure and deploys", () => {
 
   test("recent deploys are listed only while the service has an open critical or high finding", () => {
     const id = hydrant("fh-1");
+    expect(section(brief(id), "Recent deploys with open vulnerabilities")).toContain(
+      "That does not mean there was none",
+    );
     deploy("d1", NOW - 5 * HOUR);
     deploy("d2", NOW - 3 * HOUR);
     deploy("old", NOW - 9 * DAY);
     const heading = "Recent deploys with open vulnerabilities";
-    expect(section(brief(id), heading)).toContain("No indexed deployment");
+    expect(section(brief(id), heading)).toContain(
+      "2 deployments indexed in the window, with no open critical or high finding",
+    );
+    expect(section(brief(id), heading)).toContain("No scanner could be read");
+    synced(db, "snyk");
+    expect(section(brief(id), heading)).toContain("Findings are from Snyk.");
+    transitionHealth(db, "snyk", { type: "persistent_error", error: "x" });
+    expect(section(brief(id), heading)).toContain("Not in order: Snyk.");
     snyk(db, { id: "1", severity: "Critical" });
     const b = brief(id);
     expect(b.deploys.rows.map((d) => d.startedAt)).toEqual([NOW - 3 * HOUR, NOW - 5 * HOUR]);
@@ -332,7 +378,7 @@ describe("the record, the runbooks and the commands", () => {
     const record = b.record?.id ?? "";
     expect(b.commands).toEqual([
       `nimbus incident show ${record}`,
-      `nimbus incident runbook ${record} restart`,
+      `nimbus incident runbook ${record} --runbook restart`,
     ]);
     expect(section(brief(id), "Runbooks")).toContain("None of your runbooks matches");
     db.run("UPDATE incident_record SET record_json = '{'");
@@ -352,6 +398,20 @@ describe("the record, the runbooks and the commands", () => {
     ]);
     expect(of({ resolved_at: NOW - HOUR, closed_at: NOW - HOUR })).toEqual([suspend]);
     expect(section(brief("fh-1"), "Commands")).toContain("Nothing here has been run");
+  });
+
+  test("the incident's own account comes first, and accounts left out are counted", () => {
+    const at = (n: number) => NOW - HOUR + n;
+    okta(
+      ...Array.from({ length: 12 }, (_, n) =>
+        event({ actorId: `u${String(n)}`, actorLogin: `u${String(n)}`, published: at(n) }),
+      ),
+      event({ uuid: "me", published: at(20) }),
+    );
+    const b = brief("me");
+    expect(b.commands).toHaveLength(10);
+    expect(b.commands[0]).toContain("suspend 00u1 ");
+    expect(section(b, "Commands")).toContain("- 3 more accounts in the related sign-in events");
   });
 
   test.each(["dana@acme.example; rm -rf ~", "$(id)", "--json", "a b", "a\nb", "`id`"])(
@@ -379,6 +439,8 @@ describe("what the brief could not see is said above the summary", () => {
     expect(head(brief(id))).toBe("# Security incident · firehydrant fh-1\n\n");
     synced(db, "wiz", true);
     expect(head(brief(id))).toContain("The last read of Wiz stopped with more to read");
+    db.run("UPDATE scheduler_state SET cursor = NULL WHERE service_id = 'wiz'");
+    expect(head(brief(id))).toContain("cannot tell whether the last read of Wiz was whole");
     transitionHealth(db, "okta", { type: "persistent_error", error: "x" });
     expect(head(brief(id))).toContain("or older, or absent");
   });
