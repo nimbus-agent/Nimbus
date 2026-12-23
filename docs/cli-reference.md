@@ -2828,7 +2828,7 @@ Every key is optional, but a target must name at least one thing to cover. A bad
 
 **The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
 
-**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, and repositories with no Trivy finding at all. With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
+**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
 
 **Stated bounds.** Not run against a real Wiz tenant. One cluster, Deployments only. No identity over-permissions and no attack paths. **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection, rewritten by a local model only.
 

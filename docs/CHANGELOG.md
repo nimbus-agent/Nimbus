@@ -20,6 +20,7 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 - **2026-12-23: `nimbus posture`, the open cloud, runtime and infrastructure-as-code risks of one target, ranked (Phase 12 Wave 2, slice 2; one IPC method, `agents.posture`; new config `[posture.target.<id>]`; no schema change, no HITL type, no new invariant).**
   What changed: the twenty-first built-in agent. It ranks open Wiz findings, the security checks of indexed Kubernetes Deployments and Trivy misconfigurations by severity, exploitability, blast radius (through `depends_on`) and criticality, and prints every factor, an unknown one as unknown. Whatever kept a finding from being read stands above the summary, and the brief says "no open risks" only when there is no such line. It is served only to the CLI and the desktop's own connection, never over HTTP, MCP, ChatOps or LAN, and only a local model may reword its summary.
+  Also: the Trivy sync records which repositories its last pass read whole, so a repository whose scan failed is named instead of passing for a clean one.
   Stated bounds: not run against a real Wiz tenant; one cluster, Deployments only; no identity over-permissions and no attack paths.
   Who must act: nobody.
 

@@ -1,7 +1,11 @@
 // `nimbus posture <target>`. `## Summary` is the only section a model may rewrite; the rest is reserved (I31).
 
 import type { FindingSeverity } from "../../../security/findings/normalize.ts";
-import { POSTURE_SOURCE_LABELS, postureDisclosures } from "../posture-disclosures.ts";
+import {
+  POSTURE_SOURCE_LABELS,
+  postureDisclosures,
+  postureEmptyText,
+} from "../posture-disclosures.ts";
 import type { PostureBrief, PostureFactor, PostureLane, PostureLine } from "../posture-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
@@ -21,18 +25,6 @@ function scopeLabel(b: PostureBrief): string {
   return kind === "cluster" ? `cluster ${name}` : name;
 }
 
-/** What an empty list means. "No open risks" is said only when nothing kept a finding from being read. */
-function emptyText(b: PostureBrief): string {
-  const { minSeverity } = b.query;
-  const level = minSeverity === "info" ? "" : ` at ${minSeverity} or above`;
-  const below = b.belowSeverity === 0 ? "" : ` ${String(b.belowSeverity)} less severe not shown.`;
-  if (postureDisclosures(b).length > 0) {
-    return `Nothing found${level} in what could be read.${below}`;
-  }
-  const read = b.coverage.sources.map((s) => POSTURE_SOURCE_LABELS[s.source]).join(" and ");
-  return `No open risks${level} in ${read}.${below}`;
-}
-
 const factor = (name: string, f: PostureFactor): string =>
   f.known ? `${name} ${String(f.value)} (${f.why})` : `${name} unknown (${f.why})`;
 
@@ -49,7 +41,7 @@ function riskLines(l: PostureLine, i: number): string[] {
 }
 
 function topBlock(b: PostureBrief): string {
-  if (b.top.length === 0) return [POSTURE_TOP_HEADING, "", emptyText(b)].join("\n");
+  if (b.top.length === 0) return [POSTURE_TOP_HEADING, "", postureEmptyText(b)].join("\n");
   const cut =
     b.total > b.top.length
       ? [`_Showing the top ${String(b.top.length)} of ${String(b.total)}._`, ""]
@@ -71,7 +63,7 @@ function laneBlock(b: PostureBrief, heading: string, lane: PostureLane, note?: s
     `${String(s.total)} open ${plural(s.total, "finding")}: ${counts.join(", ")}.`,
     "",
     ...s.topResources.map(
-      (r) => `- ${r.resource}: ${String(r.count)} ${plural(r.count, "finding")}`,
+      (r) => `- ${r.resource} · ${r.place}: ${String(r.count)} ${plural(r.count, "finding")}`,
     ),
   ].join("\n");
 }
@@ -86,7 +78,7 @@ function coverageBlock(b: PostureBrief): string {
     POSTURE_COVERAGE_HEADING,
     "",
     ...sources,
-    ...b.coverage.reposWithoutFindings.map((r) => `- ${r}: no Trivy finding in any state`),
+    ...b.coverage.reposNotRead.map((r) => `- ${r}: not read whole by the last Trivy scan`),
     ...(b.belowSeverity === 0
       ? []
       : [
@@ -126,7 +118,7 @@ function summaryBlock(b: PostureBrief): string {
   const { cloud, runtime, iac } = b.lanes;
   const text =
     b.total === 0
-      ? emptyText(b)
+      ? postureEmptyText(b)
       : `${String(b.total)} open ${plural(b.total, "risk")}: ${String(cloud.total)} cloud, ${String(runtime.total)} runtime, ${String(iac.total)} infrastructure as code.`;
   return ["## Summary", "", text].join("\n");
 }
