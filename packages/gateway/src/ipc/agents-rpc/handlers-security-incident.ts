@@ -58,6 +58,5 @@ export async function handleSecurityIncident(
     now: Date.now(),
     notify: ctx.notify,
     sessionId: newSessionId("secincident"),
-    ...(ctx.runner === undefined ? {} : { runner: ctx.runner }),
   });
 }
