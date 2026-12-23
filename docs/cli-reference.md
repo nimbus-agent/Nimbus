@@ -5252,7 +5252,8 @@ Key sections:
 [llm]
 # Local-LLM routing.
 prefer_local       = true
-local_model        = "llama3.2" # Any pulled Ollama model name
+local_model        = "llama3.2" # Any pulled Ollama model name; `nimbus ask` needs one of at least min_reasoning_params
+# min_reasoning_params = 7          # billions of parameters; a smaller local model is not used to answer questions
 # llama.cpp HTTP base URL; not the filesystem path to the llama-server binary.
 # llamacpp_server_path = "http://127.0.0.1:8080"
 # enforce_air_gap   = false
@@ -5274,7 +5275,8 @@ endpoint = "https://telemetry.nimbus-agent.dev/v1/collect"
 
 [updater]
 # enabled = true
-# url = "https://releases.nimbus-agent.dev/latest.json"
+# url = "https://github.com/nimbus-agent/Nimbus/releases/latest/download/latest.json"
+# check_on_startup = true       # one request to GitHub releases on each gateway start
 
 [lan]
 # enabled = false

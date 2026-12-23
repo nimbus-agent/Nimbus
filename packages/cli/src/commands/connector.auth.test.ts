@@ -79,7 +79,7 @@ const AUTH_OK_ROWS: AuthOkRow[] = [
 type AuthErrRow = { service: string; match: RegExp };
 const AUTH_ERR_ROWS: AuthErrRow[] = [
   { service: "linear", match: /Linear requires an API key/ },
-  { service: "github", match: /GitHub requires a PAT/ },
+  { service: "github", match: /GitHub requires a PAT[\s\S]*nimbus connector detect --source gh/ },
   { service: "circleci", match: /CircleCI requires an API token/ },
   { service: "pagerduty", match: /PagerDuty requires an API token/ },
   { service: "kubernetes", match: /Kubernetes requires --kubeconfig/ },

@@ -1,6 +1,6 @@
 ---
 title: Your first query
-description: Ask Nimbus a question against your indexed data from the CLI. The desktop app's Quick Query is described too, but the desktop app is not released yet.
+description: Ask Nimbus a question against your indexed data, from the CLI or the desktop app.
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
@@ -9,16 +9,13 @@ Once at least one connector is syncing, Nimbus can answer questions against
 your local index. This page shows the two surfaces — the Tauri desktop app and
 the CLI — and explains what happens under the hood when you ask a question.
 
-:::caution[The desktop app is not released yet]
-No desktop build has shipped, so today the CLI is the way to ask:
-
 ```bash
 nimbus ask "What PRs did I open in the last 7 days?"
 ```
 
-The Quick Query popup and Chat panel below describe the desktop app as it is built, for when it
-ships. Skip to [`nimbus ask` (CLI)](#nimbus-ask-cli).
-:::
+`nimbus ask` needs a model: [Add a model](/user-guide/first-run-setup/#add-a-model) sets up a local or
+a hosted one. Without one, `nimbus why`, `nimbus search` and the
+[built-in agents](/user-guide/agents/) still work.
 
 ---
 
@@ -32,9 +29,7 @@ results back. Both surfaces produce the same answer from the same audit trail.
 
 ---
 
-## Quick Query (desktop — not released yet)
-
-Desktop app only; the desktop app has not been released yet. Use `nimbus ask` (below) today.
+## Quick Query (desktop app)
 
 **Quick Query** is the fastest way to ask a one-off question without switching
 away from your current application.
@@ -149,7 +144,7 @@ statements are rejected at the parser before reaching the database.
 ## Streaming details
 
 All `nimbus ask` responses stream token-by-token over the IPC notification
-channel (`engine.askStream`). The Tauri Chat panel (in the unreleased desktop app) renders
+channel (`engine.askStream`). The Tauri Chat panel renders
 Markdown incrementally as tokens arrive. The CLI writes each chunk to stdout as a UTF-8
 string fragment without buffering.
 
@@ -164,8 +159,8 @@ The stream resumes automatically when the model produces the next token.
 | Surface | How to cancel |
 |---|---|
 | CLI | `Ctrl + C` |
-| Chat panel (desktop, not released yet) | **Stop** button |
-| Quick Query (desktop, not released yet) | `Esc` (closes the window and cancels) |
+| Chat panel (desktop) | **Stop** button |
+| Quick Query (desktop) | `Esc` (closes the window and cancels) |
 
 Cancelling sends a cancel signal to the Gateway's agent executor. The LLM may
 complete the current in-flight chunk before stopping — no partial chunks are

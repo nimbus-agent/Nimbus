@@ -87,6 +87,22 @@ describe("describeNoRoute", () => {
   });
 });
 
+describe("a route the capability floor held back", () => {
+  test("is named with both sizes and the setting", () => {
+    expect(
+      describeNoRoute({
+        skipped: [],
+        airGapBlocked: [],
+        belowFloor: [
+          { providerId: "ollama", modelName: "llama3.2", parameterCount: 3.2, minimum: 7 },
+        ],
+      }),
+    ).toBe(
+      "no LLM route is available: ollama (llama3.2) is too small to answer questions: it has 3.2B parameters and [llm] min_reasoning_params is 7",
+    );
+  });
+});
+
 describe("the failover note", () => {
   test("says whether the answer left the machine", () => {
     const remote = failoverNote("ollama (a) unreachable", {
