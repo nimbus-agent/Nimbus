@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798122325492,
+  "lastUpdate": 1798126949938,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1c9730729fa161818258e7f95eb9f94d5499f7d6",
-          "message": "feat(gateway): record where each approval came from, and make room for a standing-approved status (Phase 10 SA1) (#1958)\n\nPhase 10 standing approvals, PR SA1 of six (spec approved by Antigravity\nin round 3, plan in round 2; specs and plans stay off `main`). It lays\nthe groundwork and changes no behaviour: every approval now records\nwhere its answer came from, and the audit trail gains room for a fourth\nstatus, `standing_approved`, which nothing produces yet. SA3 adds the\nonly producer, under the new invariant I55.\n\n## What changed\n- **Where the answer came from.** `ConsentChannel.requestApproval`\nreturns `{ approved, answerSource }`, and `requestConfirmedApproval`\nreturns the same plus `typed`.\n- The values are `human`, `auto` (`--yes`), `script`\n(`--script-consent-source`), `unknown` (an older client that reports\nnone), `delegate`, `remote` (ChatOps) and `none` (no prompt was shown).\n- The CLI's interactive prompt, its `--yes` and script handlers, and the\ndesktop popup each report their own value.\n- A reply that names any value other than `human`/`auto`/`script` is a\n**denial**: the request is settled and the reply returns `-32602`.\n- Every prompted decision's audit `action_json` carries `answerSource`.\n- The value is client-reported (spec § 6.1). It feeds evidence and\napproval learning (SA5) and never decides whether a write dispatches.\n- **A typed outcome.** `approvalPhase`, `confirmedOwnerPrompt` and\n`resolveHitlApproval` return an `ApprovalOutcome` (`approved` |\n`rejected` | `standing_approved`). An exported pure function,\n`gateResultOf`, maps it to the gate result.\n- Reject texts, delegation order and the D41(d)/D42(b) pins are\nunchanged.\n- A source pin asserts that no production code builds a\n`standing_approved` outcome in SA1.\n- **Schema V87.** `audit_log` and `egress_ledger` are rebuilt with\n`standing_approved` added to their `hitl_status` CHECK. The bespoke step\n`migrateIndexedV86ToV87` (`index/hitl-status-v87-sql.ts`):\n1. Snapshots each table's indexes and triggers, and refuses if a view or\nanother table's trigger names the table.\n2. Builds the new table from the live DDL with one anchored CHECK\nreplace, which must match exactly once.\n3. Copies every row by explicit column list, with no rehash, so the hash\nchain is untouched.\n4. Drops the old table and renames the new one under\n`legacy_alter_table`. This is needed because SQLite's rename re-parses\nother triggers, including the session-memory triggers on `vec0` tables,\nand that extension is not loaded yet when migrations run.\n5. Re-runs every index and trigger verbatim and asserts the sets are\nidentical.\n\nIt reads through `prepare` + `finalize`, so the connection can still\nclose. The historical DDL (`schema-sql.ts`, `egress-ledger-v44-sql.ts`)\nis not edited; a fresh install reaches the same tables through step 87.\n- **Renderers.** The CLI `nimbus audit` list, the desktop audit panel,\nits feed, filter chips and store all accept the fourth status.\n\n## Invariants\n- **I4** now lists four `hitl_status` values, with `standing_approved`\nreserved for I55 and not yet produced. Its docs and its\n`security-invariants.test.ts` block are updated.\n- No new invariant yet: I55 lands with its producer in SA3.\n\n## Docs\n- CLAUDE.md and GEMINI.md: schema V87, the I4 line, an SA1 status\nsentence.\n- `docs/roadmap.md`: the Phase 10 standing-approval row.\n- `docs/architecture.md`: the audit and egress status, and the answer\nsource.\n- `docs/cli-reference.md`: `--yes` and script consent are recorded as\n`auto` / `script`.\n- `docs/SECURITY-INVARIANTS.md` (I4) and `docs/CHANGELOG.md`.\n- `docs/README.md` is unchanged: it has no user-facing surface to\nupdate.\n\n## Verification\n- `bun run preflight:fast`: PASSED.\n- `typecheck`, `lint` and `typecheck:tests` (0 new) all pass.\n- **Tests:**\n- engine, egress, index, ipc, chatops, mcp-sink,\n`security-invariants.test.ts`, cli `lib` and `audit`: 8,157 pass, 0\nfail.\n  - UI vitest on the touched files: 574 pass.\n- **New tests:**\n- `index/migrations/runner-v87.test.ts` (12): seeded V86 database; row\ncounts and the last `row_hash` unchanged; full audit-chain and egress\nverification; a fourth-status insert succeeds and a bogus one fails;\nindex and trigger sets identical, including hand-added ones; a reopened\non-disk V86 file with no `vec0` loaded migrates and closes cleanly; a\nfresh 0→87 database matches a migrated one.\n- `engine/approval-outcome.test.ts`: `gateResultOf` over all three\nkinds, the source pins, a census of `ConsentChannel` users, and the\nrecorded source for each kind.\n  - `ipc/consent.test.ts`: answer-source cases.\n- **Coverage (istanbul, scoped):** `index/hitl-status-v87-sql.ts` is at\n96.4% line / 81.8% branch, and `ipc/consent.ts` at 96.6% / 89.1%.\nCoverage is enforced only by the Linux CI floor.\n- **Red-proofs:**\n  - Disabling the index and trigger re-run fails the V87 test.\n  - Letting an unknown `answerSource` approve fails two consent tests.\n  - Dropping `legacy_alter_table` fails the reopened-file test.\n- **Not run locally:** the toolgen saved-tool integration tests fail in\na fresh worktree with `ERR_TOOLGEN_SANDBOX_DEGRADED` because the sandbox\nhelper isn't built there; CI builds it.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCsRuevvkksqrnLRGc\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Approval audit records now include the reported answer source, such as\nhuman, automatic, scripted, delegated, or remote. Unsupported source\nvalues are denied.\n* Audit views, filters, and CLI output recognize the reserved “standing\napproved” status and display it as a successful outcome. The application\ndoes not yet produce this status.\n* Updated the database schema to support the new audit status while\npreserving existing records and audit history.\n\n* **Documentation**\n* Updated architecture, security, CLI, roadmap, and changelog\ndocumentation to reflect these approval and audit changes.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-10T23:37:22Z",
-          "tree_id": "812277674449d737e75bee2005e2dc67884f4325",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1c9730729fa161818258e7f95eb9f94d5499f7d6"
-        },
-        "date": 1794354348912,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 228.2172551000003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 222.69380849999615,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 229.69186225000195,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9ebba4b75c70c8a42aaa674310ce5ead2ae30bae",
+          "message": "fix(cli): nimbus team says federation is not enabled instead of a raw IPC error (#2592)\n\n## What\n\n`nimbus team` on a fresh install printed `Method not found:\nfederation.discover` and exited 1 (bug B11, Medium, from the manual test\nof v12.19.0). `nimbus identity` in the same situation says what is\nmissing.\n\n## Why it happened\n\nA gateway without `[federation] enabled = true` does not register the\nfederation methods, so it answers them with JSON-RPC \"Method not found\".\n`nimbus team` with no argument runs `discover`, which calls\n`federation.discover`. The CLI already turns that answer into a \"not\nconfigured\" line for `identity`, `scim`, `chatops` and `tribal`\n(`packages/cli/src/lib/feature-not-configured.ts`); `team` has its own\nrunner and was left out.\n\n## The fix\n\n`runTeamWithIo` (`packages/cli/src/commands/team.ts`) recognises a\nmethod-not-found in the `federation`, `teamvault` and `scheduling`\nnamespaces, and for `team.auditMerged` (`nimbus team audit`, which the\ngateway also serves only with federation on; added after review), and\nprints:\n\n> This gateway does not serve federation.discover: team federation is\nnot enabled. Set enabled = true under [federation] in nimbus.toml, then\nrestart the gateway (nimbus stop, nimbus start).\n\nIt still exits 1. Every other error is passed on unchanged.\n\n## Tests\n\nThree cases in `packages/cli/src/commands/team-federation.test.ts`. The\nbehavioural one (the runner against a client that answers \"Method not\nfound\") fails with the catch disabled.\n\n`bun test packages/cli/src/commands/team`: 178 pass, 0 fail. `bun run\npreflight:fast` passes. Not re-run against the released binary.\n\n## Stated bounds\n\n- The line is chosen from the method's name, so a gateway too old to\nknow one of these methods gets the same line.\n- `team.auditMerged` is listed by name in the CLI, by hand: a method\nadded later to the gateway's federation handlers outside the three\nnamespaces prints the raw error until it is listed too. `hitl.*`,\n`team.purge` and `team.revokePeer` are served without federation, so a\ngateway that lacks one is missing something else; they are left alone,\nand a test holds that.\n\n## Docs\n\n`docs/cli-reference.md` (§ `nimbus team`) and a changelog entry.\n`CLAUDE.md`, `GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md` and\n`docs/README.md` are unchanged: none describes this message.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* `nimbus team` commands that require federation, team vault, or\nscheduling methods now display setup guidance when the gateway does not\nrecognize those methods. The commands continue to exit with status 1;\nunrelated errors are unaffected.\n* **Documentation**\n* Clarified that federation-dependent commands require federation to be\nenabled and the gateway restarted.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T15:35:01Z",
+          "tree_id": "3598b8d32db7582a34017b060b7c584598f0a84f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9ebba4b75c70c8a42aaa674310ce5ead2ae30bae"
+        },
+        "date": 1798126944637,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.28223979999748,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.25123235000174,
             "unit": "ms"
           }
         ]
