@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798141836764,
+  "lastUpdate": 1798145793343,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b088d05c650f80661e05bc91af769d1af783c164",
-          "message": "chore: release main (#1963)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.47.0</summary>\n\n##\n[10.47.0](https://github.com/nimbus-agent/Nimbus/compare/v10.46.0...v10.47.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** approve a recurring workflow write once, with a standing\nrule bound to the exact workflow (Phase 10 SA3, I55)\n([#1962](https://github.com/nimbus-agent/Nimbus/issues/1962))\n([e55bbb7](https://github.com/nimbus-agent/Nimbus/commit/e55bbb7e60b3266aca81b4bdbd793da1bd22f958))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T05:21:12Z",
-          "tree_id": "e21a37c1b08f1356cd31095c80831975b3856b4d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b088d05c650f80661e05bc91af769d1af783c164"
-        },
-        "date": 1794375277223,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.9708779500003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 300.4174135500023,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 258.98318940000644,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1aad5b3364494d48bd97399a266b6e9d8b0102c6",
+          "message": "fix(search): say when no item holds the words, and count only matches under an ask answer (#2596)\n\n## What\n\nTwo parts of bug B13 (Medium) from the manual test of v12.19.0:\n\n1. `nimbus search \"Postgres 16\"` and `nimbus search \"תשלומים\"`, on an\nindex that holds none of those words, returned unrelated git commits,\nthe first with `matchScore: 1`. Nothing said that no item matched.\n2. `nimbus search` has only a JSON form; `nimbus query` has `--pretty`.\n\n## Why it happened\n\nA semantic search has a nearest item for every query. With no keyword\nhit at all, the fused ranking is the vector arm alone (`bm25Rank: null`\non every row), and `matchScore` is normalised against the other rows, so\nthe first is always 1. The search's own disclosure (`SearchRetrieval`)\nreports when the vector half did not run, but had no way to say that the\nkeyword half found nothing.\n\n## The fix\n\n- `hybridSearchWithFacts` (`packages/gateway/src/search/hybrid.ts`)\nreturns the results plus `noKeywordMatch`: the query has a word in it\nand the keyword arm found no item in scope holding any of its words.\n`hybridSearch` keeps its signature.\n- `SearchRetrieval` gains an optional `noKeywordMatch: true`, set by\n`withKeywordFacts` only on a vector-ranked result with at least one\nitem.\n- `describeRetrieval` adds one note: \"no item searched contains the\nwords of this query — the results are only the nearest by meaning and\nmay be unrelated\". That is the one copy of the wording, so every reader\nof the disclosure gets it: `nimbus search` (stderr), the MCP search\ntools, the `retrievalNote` the model receives with a `searchLocalIndex`\nresult, and the explain record `nimbus explain` prints.\n- `nimbus search --pretty` prints one card per result with the card\n`nimbus query --pretty` uses, and `(no results)` for none. Without the\nflag stdout is the same JSON array as before.\n\n## Tests\n\n- `packages/gateway/src/index/local-index.retrieval.test.ts`: four cases\nagainst a real index with real vector rows (words found nowhere; one\nword found; no query vector; punctuation only).\n- `packages/gateway/src/index/search-retrieval.test.ts`: the note and\nthe tool-result note.\n- `packages/cli/src/commands/search.test.ts`: three `--pretty` cases.\n\nThe behavioural cases were written first and failed. `bun test\npackages/gateway/src/index packages/gateway/src/search\npackages/gateway/src/engine packages/gateway/src/ipc/server\npackages/gateway/src/mcp-sink`: 4,743 pass, 0 fail. `bun test\npackages/cli/src/commands/search.test.ts\npackages/cli/src/commands/query`: 106 pass, 0 fail. `bun run typecheck`\nclean, `bun run preflight:fast` passes. Not re-run against a live\ngateway.\n\n## Stated bounds\n\n- The results are unchanged: the unrelated rows are still returned,\nranked as before, and `matchScore` is still relative. Only the note is\nnew. Dropping or capping such results is a ranking decision this fix\ndoes not take.\n- The note is about words. A query phrased in other words than the items\nuse (a synonym, another language) gets the note even when a result is\nwhat was meant.\n- Over IPC the field travels only in the `envelope: true` answer of\n`index.searchRanked`; a client that does not ask for the envelope learns\nnothing new.\n- The cards show no score or metadata.\n\n## Docs\n\n`docs/cli-reference.md` (§ `nimbus search`), `docs/architecture.md` (the\nretrieval disclosure) and a changelog entry. `CLAUDE.md`, `GEMINI.md`,\n`docs/roadmap.md` and `docs/README.md` do not describe search output or\nthe disclosure fields, so they are unchanged.\n\n## Second commit: the note under a `nimbus ask` answer (bug B7)\n\nSame root: a vector-ranked result is as long as it was asked to be,\nwhatever the question.\n\n- **What was wrong.** \"this answer was given 8 indexed items, but 36\nmatch\" stood under every local answer, also for a question about the\nweather. The total was the length of the vector search's result; on a\nsmall index that is the whole index. `nimbus explain` repeated it as \"8\nof 36 matching items\".\n- **The fix.** The hybrid search reports how many items its keyword arm\nfound (`keywordMatches`, carried on a vector-ranked `SearchRetrieval`).\n`matchTotal` in `packages/gateway/src/engine/run-ask/local-context.ts`\nuses that, or the number of items the quoted and repository passes\nreturned if larger: every item such a pass returned, also one the\nprimary search had returned first. A pass that came back as long as its\nlimit makes the total a floor (\"at least\"). `nimbus explain` prints\n`Given to the model: 8 items; no indexed item holds words of the\nquestion (those given are the nearest by meaning)` when nothing matched,\nand `8 items; 7 indexed items hold words of the question, and not all of\nthose need be among the 8` when fewer matched than were given, since the\ncount is over the index and the per-service cap can leave a counted item\nout.\n- **The counted line of a \"how many\" question**\n(`packages/gateway/src/engine/index-count-question.ts`): \"how many\ncommits\" now counts a local repository's `git_commit` items as well as\n`commit` items (it answered 0 on an index holding 25), named `indexed\ncommits (items of type commit or git_commit)`. A question about the\nindex itself (\"how many items are indexed\") keeps the whole-index total\nas its answer. For a noun Nimbus cannot map to an item type (\"how many\nfiles\") the line gives the size of the whole index and says it is not a\ncount of what was asked.\n- **Tests.** `run-ask.truncation-count.test.ts` (7 cases, 4 failed\nbefore), `index-count-question.test.ts` (3 new, all failed before),\n`explain-format.test.ts` (1 new), two shape pins in\n`local-index.retrieval.test.ts` updated. `bun test` over\n`packages/gateway/src/engine`, `index`, `search`, `ipc/server`,\n`mcp-sink` and the CLI's explain, search and MCP tests: 5,102 pass, 0\nfail. `preflight:fast` passed.\n- **Stated bounds.** A relevant item that shares no word with the\nquestion is not counted, so a list cut short among items found only by\nmeaning no longer carries the note. Before, the note was there for the\nwrong reason, under every answer. An item that holds only a common word\nof the question is counted. Each keyword read stops at 100, at or above\nwhich the note says \"at least\". Keyword-only ranking is unchanged. \"How\nmany files\" still has no real answer: code roots are indexed as symbols,\ndependencies and commits, not as files.\n- **Docs.** `docs/cli-reference.md` § `nimbus ask` describes both notes;\nchangelog `docs/changelog.d/2026-12-24-ask-note-counts-matches.md`.\n\n## Third commit: `nimbus query` with no arguments (one line of bug B21)\n\n- **What was wrong.** `nimbus query` with no arguments printed its help\non stdout and exited `0`; `why`, `ask` and `search` print usage and exit\n`1`. It is the command meant for scripts, so `nimbus query $FILTERS`\nwith an empty variable read the help as a successful result.\n- **The fix.** `packages/cli/src/commands/query.ts` (a file this change\nalready touches): the help goes to stderr and the exit code is `1`.\n`nimbus query help`, `--help` and `-h` are unchanged.\n- **Tests.** One case in `query.test.ts` rewritten (it pinned the help\non stdout); it fails against the previous commit. `bun run\npreflight:fast` passed after this commit.\n- **Who must act.** Only the author of a script that can run `nimbus\nquery` with no arguments and stops on a failed command (`set -e`, `&&`):\nit used to continue with the help text and now stops at that line.\n- **Stated bounds.** The rest of B21 is not here: commands that print\nJSON without `--json`, and list commands that exit `1` or `0` for the\nsame empty state. Those are outputs and exit codes a script may read.\n- **Docs.** `docs/cli-reference.md` § `nimbus query`; changelog\n`docs/changelog.d/2026-12-24-query-no-arguments-is-a-usage-error.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus search --pretty` for readable item-card results, while\npreserving JSON output as the default.\n* Search now notes when results are ranked by meaning but none contain\nthe query words.\n* Answer and explanation disclosures now clarify keyword-match and\nnearest-by-meaning counts.\n\n* **Bug Fixes**\n* Running `nimbus query` without arguments now displays help as an error\nand exits with status 1; explicit help requests still exit successfully.\n* Item counts for commit questions now include both supported commit\ntypes.\n\n* **Documentation**\n  * Updated CLI and retrieval guidance to reflect these behaviors.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T20:50:06Z",
+          "tree_id": "f4235b407f25f74caf8be043df2440a400703540",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1aad5b3364494d48bd97399a266b6e9d8b0102c6"
+        },
+        "date": 1798145788713,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.99585254999874,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.69688789999856,
             "unit": "ms"
           }
         ]
