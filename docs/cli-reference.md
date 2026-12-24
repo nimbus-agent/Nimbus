@@ -5591,7 +5591,7 @@ nimbus profile delete personal --yes
 
 ## Team Federation
 
-Peer-to-peer federation between Nimbus Gateways over the encrypted LAN channel (Phase 6 Slice 1). Disabled by default; enable via the `[federation]` section in `nimbus.toml`. Every inbound query is answered only through the consent-scoped, leak-proof **query gate** (invariant `I17`): grant + role + consent + declared-namespace filter, returning rank/metadata-free results only. Pairing uses an out-of-band code, which keys a Noise `XXpsk0` handshake and is never sent over the network (since Phase 10 FS2).
+Peer-to-peer federation between Nimbus Gateways over the encrypted LAN channel (Phase 6 Slice 1). Disabled by default; enable via the `[federation]` section in `nimbus.toml`. With it disabled the gateway does not register these methods, and every `nimbus team` subcommand that needs one exits 1 with `This gateway does not serve <method>: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).` Every inbound query is answered only through the consent-scoped, leak-proof **query gate** (invariant `I17`): grant + role + consent + declared-namespace filter, returning rank/metadata-free results only. Pairing uses an out-of-band code, which keys a Noise `XXpsk0` handshake and is never sent over the network (since Phase 10 FS2).
 
 ### `nimbus team discover`
 
