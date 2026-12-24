@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798133941262,
+  "lastUpdate": 1798137048820,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7ceb4155c0256b289e8637bcdf2e9ff30777401a",
-          "message": "chore: release main (#1961)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.46.0</summary>\n\n##\n[10.46.0](https://github.com/nimbus-agent/Nimbus/compare/v10.45.0...v10.46.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** a workflow can archive Gmail threads from a declared\nquery, every write asked (Phase 10 SA2)\n([#1960](https://github.com/nimbus-agent/Nimbus/issues/1960))\n([6ada37d](https://github.com/nimbus-agent/Nimbus/commit/6ada37de0fb5d33d6cfd0e85d896bafa45457471))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T01:22:54Z",
-          "tree_id": "875d90de7c6b35d8b29dceb8b12836fdb1c11433",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7ceb4155c0256b289e8637bcdf2e9ff30777401a"
-        },
-        "date": 1794360742584,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.66709834999892,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.35291460000116,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 202.8825180499971,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f7b6573d2bda313100564dc0c239f96c62852f3",
+          "message": "fix(gateway): stop warning about a schema_version key that nothing reads (#2594)\n\n## What\n\nOn a new install, `nimbus config validate` printed `warning:\nschema_version = <integer> is recommended in nimbus.toml; missing key\nuses legacy defaults` for a file only Nimbus had written (bug B15), and\n`nimbus doctor`, which exits 1 on any warning, could not exit 0 (bug\nB12). Both from the manual test of v12.19.0.\n\n## Why it happened\n\n`config.validate` warned whenever the effective config had no root\n`schema_version`. Three facts, each checked in the code:\n\n- nothing reads that key (the only other references are `nimbus profile\ncreate`, which writes it, and tests);\n- there are no \"legacy defaults\" that a missing key selects;\n- `nimbus init` and `nimbus config set` write `nimbus.toml` without it.\n\nSo the warning asked every user to add a key that changes nothing.\n\n## The fix\n\nThe warning is removed\n(`packages/gateway/src/ipc/diagnostics-rpc/config.ts`). The answer keeps\nits `warnings` list, now always empty, because `nimbus config validate`\nand `nimbus doctor` read it.\n\nI chose this over making `init` write the key: that would have fixed\nonly installs created from now on, and kept a warning whose stated\nreason is not true.\n\n## Tests\n\nThree tests changed to state the new behaviour, seen failing before the\nfix; one of them validates a config of the shape `init` writes for a\nlocal model. Two tests that pinned the removed warning are replaced by\nthem.\n\n`bun test\npackages/gateway/src/ipc/diagnostics-rpc.layered-config.test.ts\npackages/gateway/src/ipc/diagnostics-rpc.test.ts`: 43 pass, 0 fail. `bun\ntest packages/cli/src/commands/doctor-core\npackages/cli/src/commands/config`: 223 pass, 0 fail. `bun run\npreflight:fast` passes.\n\n## Stated bounds\n\n- B12 is only partly fixed. A new Windows install saw two warnings; this\nremoves one. `nimbus doctor` there still exits 1 when run without\nadministrator rights, because the disk-encryption check cannot tell and\nreports that as a warning. That rule came with the check (owner ruling\n2026-12-21), so it is left for the owner to decide.\n- `nimbus profile create` still seeds `schema_version = 1`; the key\nstays accepted and unused.\n\n## Docs\n\n`docs/cli-reference.md` (§ `nimbus config validate`) and a changelog\nentry. `CLAUDE.md`, `GEMINI.md`, `docs/roadmap.md`,\n`docs/architecture.md` and `docs/README.md` do not mention the warning,\nso they are unchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* `nimbus config validate` and `nimbus doctor` no longer report a\nwarning solely because a configuration file lacks `schema_version`. Such\nfiles are treated as valid for this check.\n* Other diagnostics may still produce warnings or affect the command’s\nexit status.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T20:23:28+02:00",
+          "tree_id": "7390ee42c589a43406d7dd4cb55ffcc678d7c3b1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0f7b6573d2bda313100564dc0c239f96c62852f3"
+        },
+        "date": 1798137043515,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.7032033999987,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.68583790000594,
             "unit": "ms"
           }
         ]
