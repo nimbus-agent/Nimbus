@@ -55,6 +55,7 @@ function parsePass(v: unknown, where: string): ContributingPass {
   if (kind === "primary-hybrid") return { kind };
   if (kind === "quoted") return { kind, query: str(v["query"], `${where}.query`) };
   if (kind === "repo-slug") return { kind, slug: str(v["slug"], `${where}.slug`) };
+  if (kind === "item-kind") return { kind, type: str(v["type"], `${where}.type`) };
   if (kind === "fallback-term") return { kind, term: str(v["term"], `${where}.term`) };
   bad(`${where}.kind`);
 }

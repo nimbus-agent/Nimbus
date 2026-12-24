@@ -10,6 +10,16 @@ export type LocalContextItem = {
   title: string;
   preview?: string;
   url?: string;
+  /**
+   * The item's own time, as an ISO instant. Only for items whose stored time is known to be the
+   * thing's and not the sync's (`item-kinds.ts` `contextDate`). Never on a point-in-time turn.
+   */
+  date?: string;
+  /**
+   * The author's display name. Only when the answer cannot leave the machine, and never an email
+   * (`item-kinds.ts` `contextAuthor`). Never on a point-in-time turn.
+   */
+  author?: string;
   /** Present only on a point-in-time turn: the tracked state keys at that instant. */
   asOf?: AsOfState;
 };

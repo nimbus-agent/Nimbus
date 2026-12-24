@@ -40,15 +40,14 @@ import type { ClassifiedIntent } from "./router.ts";
 import { classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
 import {
   conversationalAgentParams,
+  indexedContextFor,
   noteConversationalOutcome,
-  shouldBuildLocalContext,
 } from "./run-ask/conversational.ts";
 import type { RunAskResult } from "./run-ask/empty-index.ts";
 import { countIndexedItems, emptyIndexGuidanceIfNeeded } from "./run-ask/empty-index.ts";
 import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
-import { buildLocalIndexedContext } from "./run-ask/local-context.ts";
 import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
 import { demoAwareAskError, isDemo, recordLatencySafely } from "./run-ask/turn-guards.ts";
 import {
@@ -313,9 +312,7 @@ async function answerConversationally(
   partial.stage = "retrieval";
   const memoryBlock = await recallBlockFor(p, atMs);
   const searchedFacts: PointInTimeFacts[] = [];
-  const localContext = shouldBuildLocalContext(p)
-    ? await buildLocalIndexedContext(p.localIndex, p.input, atMs, searchedFacts)
-    : undefined;
+  const localContext = await indexedContextFor(p, atMs, searchedFacts);
 
   // Same guard as `countIndexedItems`: `localIndex.getDatabase` is optional on the interface, and
   // a test stub without it must not take the whole turn down over a disclosure line.

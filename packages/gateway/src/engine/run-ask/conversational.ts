@@ -8,8 +8,9 @@ import type {
   RunConversationalAgentParams,
   runConversationalAgent,
 } from "../run-conversational-agent.ts";
+import { answeringLocally } from "./episodic.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
-import type { LocalIndexedContext } from "./local-context.ts";
+import { buildLocalIndexedContext, type LocalIndexedContext } from "./local-context.ts";
 
 /** What the retrieval phase of a conversational turn produced, for the agent's input. */
 export interface ConversationalTurnContext {
@@ -80,6 +81,36 @@ export function noteConversationalOutcome(
     };
   }
   partial.route = conversationalExplainRoute(result.toolless, localContext);
+}
+
+/**
+ * Whether an item's author may be named in the indexed context: only when the answer cannot leave
+ * the machine. The context is built for the local router, but the router may route or fail over
+ * to a remote model, and when it throws the same prompt goes to the agent (a cloud vendor) unless
+ * air-gap is enforced. That is the question episodic recall already asks (`answeringLocally`,
+ * I61), so it is asked the same way here. A router that cannot say counts as not known to be
+ * local: no name.
+ */
+export async function mayNamePeople(
+  p: Pick<RunAskParams, "llmRouter" | "conversationalAgent">,
+): Promise<boolean> {
+  try {
+    return await answeringLocally(p);
+  } catch {
+    return false;
+  }
+}
+
+/** The indexed context of one conversational turn, or nothing when none is built for it. */
+export async function indexedContextFor(
+  p: RunAskParams,
+  atMs: number | undefined,
+  searched: PointInTimeFacts[],
+): Promise<LocalIndexedContext | undefined> {
+  if (!shouldBuildLocalContext(p)) return undefined;
+  return buildLocalIndexedContext(p.localIndex, p.input, atMs, searched, {
+    namePeople: await mayNamePeople(p),
+  });
 }
 
 /** Indexed context is built for the local router: always with no agent, else only when it is preferred. */

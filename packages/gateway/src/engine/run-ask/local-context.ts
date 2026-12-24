@@ -19,6 +19,13 @@ import {
   LOCAL_CONTEXT_PREVIEW_MAX_CHARS,
   type LocalContextItem,
 } from "./context-item.ts";
+import {
+  contextAuthor,
+  contextDate,
+  gatherKindContext,
+  type KindContext,
+  NO_KIND_CONTEXT,
+} from "./item-kinds.ts";
 import { runAskLog } from "./log.ts";
 
 const DEFAULT_LOCAL_CONTEXT_ITEM_LIMIT = 8;
@@ -91,15 +98,28 @@ function extractGithubRepoSlugs(input: string): string[] {
   return out;
 }
 
+/** Whether an item may carry its own time and its author's name: see `LocalContextItem`. */
+type ItemFacts = { readonly pointInTime: boolean; readonly namePeople: boolean };
+
 function formatContextItem(
   localIndex: LocalIndex,
   item: RankedIndexItem,
+  facts: ItemFacts,
 ): Omit<LocalContextItem, "rank"> {
   const title = cleanContextText(item.name);
   const preview = cleanContextText(
     item.semanticSnippet ?? localIndex.getBodyPreview(item.indexPrimaryKey) ?? "",
   );
   const url = cleanContextText(item.canonicalUrl ?? item.url ?? "");
+  // The row read on a point-in-time turn is the current one: its time and author are not known
+  // to be what they were then.
+  const date = facts.pointInTime
+    ? undefined
+    : contextDate(item.service, item.indexedType, item.modifiedAt);
+  const author =
+    facts.pointInTime || !facts.namePeople
+      ? undefined
+      : contextAuthor(localIndex, item.indexPrimaryKey);
   return {
     sourceId: item.indexPrimaryKey,
     service: item.service,
@@ -109,6 +129,8 @@ function formatContextItem(
       ? {}
       : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
     ...(url === "" ? {} : { url }),
+    ...(date === undefined ? {} : { date }),
+    ...(author === undefined ? {} : { author }),
     ...(item.asOf === undefined ? {} : { asOf: item.asOf }),
   };
 }
@@ -177,6 +199,7 @@ export interface LocalIndexedContext {
 
 /** What the build has gathered so far, by id, with the pass that first found each item. */
 type Gathered = {
+  readonly facts: ItemFacts;
   readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
   readonly passById: Map<string, ContributingPass>;
   /** The scores survive ONLY here: `formatContextItem` drops them, and `byId` never gets them back (spec §2.4). */
@@ -191,7 +214,7 @@ function addRankedResults(
 ): void {
   for (const item of items) {
     if (!g.byId.has(item.indexPrimaryKey)) {
-      g.byId.set(item.indexPrimaryKey, formatContextItem(localIndex, item));
+      g.byId.set(item.indexPrimaryKey, formatContextItem(localIndex, item, g.facts));
       g.passById.set(item.indexPrimaryKey, pass);
       g.rankedById.set(item.indexPrimaryKey, item);
     }
@@ -244,23 +267,68 @@ function runFallbackTerms(
 }
 
 /**
+ * What the model is shown, and what the candidate pool is built from.
+ *
+ * The kind items (`item-kinds.ts`) come first and are RESERVED: the question named them, and the
+ * service round-robin would cut them whenever several services have keyword hits. The keyword
+ * items share what is left of the limit, exactly as they shared all of it before. An item both
+ * found is shown once, as a kind item.
+ */
+function assembleShown(
+  g: Gathered,
+  kind: KindContext,
+  limit: number,
+): {
+  readonly contextItems: LocalContextItem[];
+  readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
+  readonly passById: Map<string, ContributingPass>;
+} {
+  const keywordItems = [...g.byId.values()].filter((item) => !kind.typeById.has(item.sourceId));
+  const byId = new Map<string, Omit<LocalContextItem, "rank">>();
+  const passById = new Map(g.passById);
+  for (const item of kind.items) {
+    byId.set(item.sourceId, item);
+    passById.set(item.sourceId, { kind: "item-kind", type: item.indexedType });
+  }
+  for (const item of keywordItems) byId.set(item.sourceId, item);
+  // Round-robin across services before slicing (F12b): `github_actions` held 11,979 items to
+  // `github`'s 214 on the audited index, so the eight highest-ranked were all CI runs and a
+  // question about a repo never saw a PR.
+  const contextItems = [
+    ...kind.items,
+    ...capPerService(keywordItems, limit - kind.items.length),
+  ].map((item, idx) => ({ ...item, rank: idx + 1 }));
+  return { contextItems, byId, passById };
+}
+
+/**
  * `searched` (point-in-time turns): receives the facts of EVERY keyword search the build ran (primary, quoted,
  * fallback), pushed as each ran, so they survive a build that returns no context and a context whose items came
  * from a supplementary search.
+ *
+ * `namePeople`: whether an item's author may be named. The caller says yes only when the answer
+ * cannot leave the machine; this context also reaches a remote model (a remote route, or the
+ * agent taking over from a failed local one), and a colleague's name is not sent there.
  */
 export async function buildLocalIndexedContext(
   localIndex: LocalIndex,
   input: string,
   atMs?: number,
   searched?: PointInTimeFacts[],
+  opts: { readonly namePeople?: boolean } = {},
 ): Promise<LocalIndexedContext | undefined> {
   const query = input.trim();
   if (query === "") {
     return undefined;
   }
   try {
-    const g: Gathered = { byId: new Map(), passById: new Map(), rankedById: new Map() };
-    const { byId, passById, rankedById } = g;
+    const g: Gathered = {
+      facts: { pointInTime: atMs !== undefined, namePeople: opts.namePeople === true },
+      byId: new Map(),
+      passById: new Map(),
+      rankedById: new Map(),
+    };
+    const { byId, rankedById } = g;
     // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
     // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
     // prefix term nothing matches — and the whole conjunction is unsatisfiable even though the
@@ -323,19 +391,25 @@ export async function buildLocalIndexedContext(
     // "(GitHub Actions)". It reported its source honestly; the retrieval layer had asserted a
     // relevance it did not have. No prompt change fixes that, and no context is better than
     // confident, specific, false claims about someone's production infrastructure.
-    if (byId.size === 0) {
+    //
+    // The kind pass below is not that fallback: it runs only when the question itself names a
+    // kind of item, and adds only items of that kind. It comes after the keyword passes and the
+    // fallback decision, which are as they were, and it reads the CURRENT list, so a
+    // point-in-time turn skips it, as it skips the repo-slug pass.
+    const limit = resolveLocalContextItemLimit();
+    const kind =
+      atMs === undefined
+        ? gatherKindContext(localIndex, query, limit, g.facts.namePeople)
+        : NO_KIND_CONTEXT;
+    if (byId.size === 0 && kind.items.length === 0) {
       return undefined;
     }
-    // Round-robin across services before slicing (F12b): `github_actions` held 11,979 items to
-    // `github`'s 214 on the audited index, so the eight highest-ranked were all CI runs and a
-    // question about a repo never saw a PR.
-    const contextItems = capPerService([...byId.values()], resolveLocalContextItemLimit()).map(
-      (item, idx) => ({ ...item, rank: idx + 1 }),
-    );
+    const shown = assembleShown(g, kind, limit);
+    const contextItems = shown.contextItems;
 
     const pool = buildCandidatePool({
-      byId,
-      passById,
+      byId: shown.byId,
+      passById: shown.passById,
       rankedById,
       primary,
       shownIds: new Set(contextItems.map((i) => i.sourceId)),
@@ -348,7 +422,7 @@ export async function buildLocalIndexedContext(
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
       // ranked 1st" for GitHub, and for CloudWatch an invented "priority within the RequiemNexus
       // infrastructure". Deleting the field works for every model; a prompt rule would not.
-      text: `Indexed Nimbus context:\n${wrapToolOutput(
+      text: `Indexed Nimbus context${kind.note}:\n${wrapToolOutput(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(contextItems),
       )}`,
@@ -357,7 +431,7 @@ export async function buildLocalIndexedContext(
         // `byId` can hold more than the probe found — the quoted-query and repo-slug passes
         // add items the primary search missed — so the total is the larger of the two. It is
         // still a floor, never an upper bound on what the index holds.
-        total: Math.max(primary.length, byId.size),
+        total: Math.max(primary.length, shown.byId.size),
         atLeast: primary.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
       },
       explain: {

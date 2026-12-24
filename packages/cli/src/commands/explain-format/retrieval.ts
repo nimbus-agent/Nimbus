@@ -17,6 +17,8 @@ function passKey(pass: ContributingPass): string {
       return `quoted:${pass.query}`;
     case "repo-slug":
       return `repo-slug:${pass.slug}`;
+    case "item-kind":
+      return `item-kind:${pass.type}`;
     case "fallback-term":
       return `fallback-term:${pass.term}`;
   }
@@ -49,6 +51,8 @@ function passLabel(
       return `quoted-phrase match "${pass.query}"`;
     case "repo-slug":
       return `repo-slug lookup ${pass.slug}`;
+    case "item-kind":
+      return `newest ${pass.type} items (the question named them)`;
     case "fallback-term":
       return `fallback term search "${pass.term}"`;
   }

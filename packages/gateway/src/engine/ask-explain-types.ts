@@ -15,6 +15,8 @@ export type ContributingPass =
   | { readonly kind: "primary-hybrid" }
   | { readonly kind: "quoted"; readonly query: string }
   | { readonly kind: "repo-slug"; readonly slug: string }
+  /** The question named a kind of item (`run-ask/item-kinds.ts`); `type` is its index type. */
+  | { readonly kind: "item-kind"; readonly type: string }
   | { readonly kind: "fallback-term"; readonly term: string };
 
 export type LocalCandidate = {
