@@ -92,7 +92,7 @@ export function parseWorkflowFileContent(content: string, filePath: string): Par
   return {
     name,
     description,
-    stepsJson: JSON.stringify(steps.map(fileStep)),
+    stepsJson: JSON.stringify(steps.map((step, index) => fileStep(step, index))),
     nameSource: nameRaw === "" ? "filename" : "file",
   };
 }
