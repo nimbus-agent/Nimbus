@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798118055848,
+  "lastUpdate": 1798119445135,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2164f9b0486a538ddfee4eee14663ac307b4e2d9",
-          "message": "chore: release main (#1956)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.44.0</summary>\n\n##\n[10.44.0](https://github.com/nimbus-agent/Nimbus/compare/v10.43.0...v10.44.0)\n(2026-11-10)\n\n\n### Features\n\n* **gateway:** the model can propose a Kubernetes apply, rollout restart\nor scale, in owner-approved namespaces, behind the full diff and a typed\nconfirmation\n([#1955](https://github.com/nimbus-agent/Nimbus/issues/1955))\n([be71be3](https://github.com/nimbus-agent/Nimbus/commit/be71be39c9ddd665f8ed8a1c935c888ad87c1389))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-10T19:19:02Z",
-          "tree_id": "71f0584476b937d4abcea4f152bfdf6355f40374",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2164f9b0486a538ddfee4eee14663ac307b4e2d9"
-        },
-        "date": 1794339049038,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 292.23949334999486,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 292.8543833000054,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.74173285000035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "536ee738e410292bc06f58a9200ead4229ed6afa",
+          "message": "fix(gateway): refuse a clip with an impossible capture time, a script address or oversized tags (#2589)\n\n## What\n\nTwo bugs from the manual test of the browser extension 0.13.1 against\nv12.19.0, both about what `POST /v1/clips` takes from the holder of a\npaired token (the extension itself never sent any of these values):\n\n- **C3 (Medium).** `\"capturedAt\": 1e20` was accepted with `200\n{\"status\":\"created\"}`. From then on `nimbus clip list` printed only\n`Invalid Date` and exited 1, until that clip was deleted by id.\n- **C4 (Low).** `\"url\": \"javascript:alert(1)\"`, 500 tags, and one tag of\n5,000 characters were each accepted. The address is stored as the item's\nURL, which clients show as a link.\n\n## Why it happened\n\n`validateClipInput` checked `capturedAt` with `Number.isFinite` only,\nwhile `source.publishedAt` beside it was already held to the range a\n`Date` can hold. `url` was any non-empty string and `tags` any string\narray. In the CLI, `formatClipList` called `toISOString()` on the stored\ntime, which throws for a time outside that range, so one bad row took\nthe whole list down.\n\n## The fix\n\nIn `packages/gateway/src/clips/clip-ingest.ts`:\n\n- `capturedAt` must be an integer within what a `Date` holds (the\nexisting `epochMs` rule).\n- `url` and `canonicalUrl` must parse as a URL with the scheme `http:`,\n`https:` or `file:`.\n- `tags`: at most 50 entries, each at most 64 characters (the\nextension's own tag length).\n\nEach refusal is the existing `400\n{\"error\":\"invalid_request\",\"field\":…}`.\n\nIn `packages/cli/src/commands/clip.ts`, a stored time that cannot be\nformatted prints as `unknown time` and the other rows still print,\nbecause an index can already hold such a clip.\n\n## One thing I did not do\n\nThe report also listed `\"url\": \"file:///C:/Windows/win.ini\"`. `file:`\nstays accepted: the extension clips a page opened from disk and files it\nunder its `file:` address, so refusing the scheme would break a real\nuse.\n\n## Tests\n\nWritten first and seen failing:\n`packages/gateway/src/clips/clip-input-bounds.test.ts` (new; the\nexisting test file is at the 500-line limit) and one case in\n`packages/cli/src/commands/clip.test.ts`.\n\n`bun test packages/gateway/src/clips\npackages/cli/src/commands/clip.test.ts\npackages/gateway/src/ipc/http-write-routes`: 561 pass, 0 fail. `bun run\npreflight:fast` passes. Not re-run through the browser extension.\n\n## Stated bounds\n\n- A clip already stored with a bad time or long tags stays as it is.\n- A capture time far in the future but inside the date range is still\naccepted.\n\n## Docs\n\nA changelog entry in `docs/changelog.d/`. `CLAUDE.md`, `GEMINI.md`,\n`docs/roadmap.md`, `docs/architecture.md`, `docs/README.md` and\n`docs/cli-reference.md` do not describe these field rules, so they are\nunchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T13:29:06Z",
+          "tree_id": "5ea2bdd62f2cc1ee8eac01eb85b16699f042219b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/536ee738e410292bc06f58a9200ead4229ed6afa"
+        },
+        "date": 1798119438199,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 233.48385830000225,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 233.64578380000384,
             "unit": "ms"
           }
         ]
