@@ -469,13 +469,14 @@ For a richer interactive experience — live connector health, sub-task progress
 
 ### `nimbus search`
 
-Fast structured search over the local index. Answers always come from the SQLite metadata index — no cloud call is ever made. The query is positional; results are printed as JSON.
+Fast structured search over the local index. Answers always come from the SQLite metadata index — no cloud call is ever made. The query is positional; results are printed as JSON, or as one readable card per result with `--pretty`.
 
 ```bash
 nimbus search "quarterly review documents"
 nimbus search "payment-service incident" --service slack --limit 50
 nimbus search "design doc" --service google_drive --type pdf
 nimbus search "flaky test" --keyword-only            # BM25 only, no vector ranking
+nimbus search "rate limiter" --pretty --limit 5      # readable cards instead of JSON
 ```
 
 **Options:**
@@ -487,6 +488,7 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 | `--semantic` | *(default)* Vector/semantic ranking — already on, so passing this changes nothing |
 | `--no-semantic`, `--keyword-only` | Turn semantic ranking off; keyword (BM25) results only |
 | `--limit <n>`, `-n` | Maximum results (1–500, default: 20) |
+| `--pretty` | Print one card per result (title, then service, type and time, then the URL), as `nimbus query --pretty` draws an item, and a closing count line; `(no results)` when there is none. The cards leave out scores and metadata: use the default JSON for those. |
 | `--at <time>` | Answer as the index stood at that time (Phase 10 IC1; forms as for `nimbus ask --at`: `2026-11-11T09:00Z`, `2026-11-11T09:00`, `yesterday-09:00`, `-2h`). Existence and the tracked state keys are reconstructed from item history; titles and bodies are as of now. Each result carries an `asOf` block; the disclosure (as-of line, where history starts, the count of items it could not place) is printed on stderr as `note:` lines. Refuses a gateway that ignores it (exit 1). Piped without `--pretty`, stdout is the JSON array and the `Gaps:` lines go to stderr. |
 
 > **No other flags are accepted** (time filtering beyond `--at` is unavailable: there is no `--since`). `nimbus search` throws `Unknown flag: <arg>` on any argument starting with `-` that is not in the table above — including `--help`, `--json`, `--since` and `--state`. (It is not alone: `nimbus glossary`, `nimbus update`, `nimbus deploy annotate` and `nimbus tribal capture` reject unknown flags too. Most other commands ignore them.) Time, state and assignee filtering are not available here; use [`nimbus query`](#nimbus-query) for `--since`, or raw SQL via `nimbus query --sql`.
@@ -495,8 +497,9 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 >
 > If the embedding model is still warming up, a semantic search falls back to keyword-only for that call and prints a note on stderr.
 >
-> **stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines:
+> **Without `--pretty`, stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines, with or without `--pretty`:
 >
+> - **No item holds the words:** `no item searched contains the words of this query — the results are only the nearest by meaning and may be unrelated`. A semantic search always has a nearest item, so a query about something the index does not hold still returns rows (each with `bm25Rank: null`, and the first with `matchScore: 1`, which is relative to the other rows and not a measure of relevance). The note is how to tell that from a match. `--keyword-only` returns nothing in that case.
 > - **Keyword-only results:** why semantic ranking did not run — the query embedding timed out (default budget 5 s, override with `NIMBUS_EMBEDDING_QUERY_TIMEOUT_MS`, capped at 25 s so it still fires inside the 30 s IPC bound), the model is still loading, embeddings are disabled or did not start, or the vector index could not be loaded.
 > - **Partial ranking:** a hybrid result ranked on one dimension only, because the other half timed out.
 > - **Incomplete results:** a background embedding pass is still running, reported as `8,400 of 51,600 items processed this pass`. That is progress of the current pass, not index coverage; `nimbus index health` reports per-connector coverage.

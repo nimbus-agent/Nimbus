@@ -402,7 +402,7 @@ function isItemLikeRow(row: Record<string, unknown>): boolean {
   return typeof row["service"] === "string" && hasName;
 }
 
-function printItemCard(row: Record<string, unknown>, idx: number): void {
+export function printItemCard(row: Record<string, unknown>, idx: number): void {
   const num = `${String(idx + 1)}.`;
   const nameField = row["name"] ?? row["title"];
   const title = typeof nameField === "string" ? nameField : "(untitled)";

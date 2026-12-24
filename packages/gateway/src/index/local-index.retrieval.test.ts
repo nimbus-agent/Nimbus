@@ -132,3 +132,49 @@ describe("searchRankedAsync discloses what it actually did", () => {
     });
   });
 });
+
+// A vector search always has a nearest item. `nimbus search "Postgres 16"` on an index that holds
+// neither word answered with git commits, top match score 1.00, and nothing said why.
+describe("searchRankedAsync says when no item holds the words", () => {
+  const ranked = (q: Float32Array): DualVectorsOutcome => ({
+    vectors: { vec384: q, vec1536: null, model384: MODEL, model1536: null },
+    degraded: null,
+  });
+
+  test("words found nowhere: the nearest item still comes back, and the retrieval says so", async () => {
+    const { idx } = seed(ranked);
+    const { items, retrieval } = await idx.searchRankedAsync({ name: "postgres migration" });
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((i) => (i.bm25Rank ?? null) === null)).toBe(true);
+    expect(retrieval).toEqual({
+      vectorRanked: true,
+      reason: null,
+      partial: null,
+      backfill: null,
+      noKeywordMatch: true,
+    });
+  });
+
+  test("one of the words found: nothing to disclose", async () => {
+    const { idx } = seed(ranked);
+    const { items, retrieval } = await idx.searchRankedAsync({ name: "postgres limiter" });
+    expect(items[0]?.bm25Rank).toBe(1);
+    expect(retrieval.noKeywordMatch).toBeUndefined();
+  });
+
+  test("words found nowhere and no query vector: no result, so nothing to qualify", async () => {
+    const { idx } = seed(() => ({
+      vectors: { vec384: null, vec1536: null, model384: null, model1536: null },
+      degraded: "timeout",
+    }));
+    const { items, retrieval } = await idx.searchRankedAsync({ name: "postgres migration" });
+    expect(items).toEqual([]);
+    expect(retrieval.noKeywordMatch).toBeUndefined();
+  });
+
+  test("a query with no word in it (punctuation only) is not said to have unmatched words", async () => {
+    const { idx } = seed(ranked);
+    const { retrieval } = await idx.searchRankedAsync({ name: "?!" });
+    expect(retrieval.noKeywordMatch).toBeUndefined();
+  });
+});

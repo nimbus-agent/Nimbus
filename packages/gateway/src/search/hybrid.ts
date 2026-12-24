@@ -7,11 +7,31 @@ import {
 } from "./hybrid-internal.ts";
 import type { HybridSearchOptions, HybridSearchResult } from "./hybrid-types.ts";
 
+export type HybridSearchOutcome = {
+  readonly results: HybridSearchResult[];
+  /**
+   * The query has a word in it, and the keyword arm found no item in scope that holds any of its
+   * words. Whatever `results` holds then came from the vector arm alone: the nearest by meaning,
+   * which exist for every query, related or not.
+   */
+  readonly noKeywordMatch: boolean;
+};
+
+/** A letter or a digit: what the keyword arm can match. `?!` alone has no word to find. */
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+export function hybridSearch(db: Database, opts: HybridSearchOptions): HybridSearchResult[] {
+  return hybridSearchWithFacts(db, opts).results;
+}
+
 /**
  * Synchronous: both retrieval passes and the fusion are `bun:sqlite` reads, which block, so there
  * is nothing to await. The caller embeds the query vector first and passes it in.
  */
-export function hybridSearch(db: Database, opts: HybridSearchOptions): HybridSearchResult[] {
+export function hybridSearchWithFacts(
+  db: Database,
+  opts: HybridSearchOptions,
+): HybridSearchOutcome {
   const nameQ = opts.query.trim();
   const k = opts.rrfK ?? 60;
   const wB = opts.bm25Weight ?? 0.6;
@@ -35,5 +55,8 @@ export function hybridSearch(db: Database, opts: HybridSearchOptions): HybridSea
     contextN,
   });
   const deduped = dedupeHybridByCanonicalUrl(scored);
-  return deduped.slice(0, limit);
+  return {
+    results: deduped.slice(0, limit),
+    noKeywordMatch: bm25Hits.length === 0 && HAS_WORD.test(nameQ),
+  };
 }
