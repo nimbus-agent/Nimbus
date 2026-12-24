@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798100854260,
+  "lastUpdate": 1798102955744,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "caec9f3ec9a9133aa7675cf1e57cce4a77ce8c68",
-          "message": "chore: release main (#1951)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.43.0</summary>\n\n##\n[10.43.0](https://github.com/nimbus-agent/Nimbus/compare/v10.42.0...v10.43.0)\n(2026-11-10)\n\n\n### Features\n\n* **gateway:** the model can propose a Vercel, Netlify, Bitrise or\nCodemagic build or a TestFlight or Firebase release, each behind its\nbefore-state and a typed confirmation\n([#1950](https://github.com/nimbus-agent/Nimbus/issues/1950))\n([5351174](https://github.com/nimbus-agent/Nimbus/commit/53511743fde07784ec46166bdd8e20a9cd8c81c2))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-10T08:18:28+02:00",
-          "tree_id": "445148e988482bd46f46846ffd4068e124ce90c7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/caec9f3ec9a9133aa7675cf1e57cce4a77ce8c68"
-        },
-        "date": 1794292255554,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 303.9625761499963,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 307.05854620000935,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 285.19571910000013,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "715112d9d8b59758f2cb0d5a0a70e8de4dba33cd",
+          "message": "ci(release): open one desktop winget pull request at a time until the package is accepted (#2584)\n\n## Why\n\n`NimbusAgent.NimbusDesktop` is still a new package in\n`microsoft/winget-pkgs`, so every submission waits for a moderator. Each\nrelease opened one more pull request there: 13 were open by v12.17.0,\nall validated and waiting since 2026-12-11. The submissions for v12.18.0\nand v12.19.0 then failed when `wingetcreate` came to open the pull\nrequest, which keeps alert #2580 open.\n\n## What changes\n\nThe `Already submitted?` step of the `winget` job in\n`publish-desktop-channels.yml` now has three lookups, in this order:\n\n1. An open pull request for this version (as before): submit nothing.\n2. The `NimbusAgent` package listing in `winget-pkgs`. If\n`NimbusDesktop` is there, the package is accepted: submit as before. A\nlisting without the headless `Nimbus` package stops the job, so a wrong\nfolder is never read as \"not accepted\".\n3. Only for a package `winget-pkgs` does not have yet: an open pull\nrequest for any version. If there is one, submit nothing and end green\nwith a notice that names it.\n\nEach `gh` call has its own exit-code check.\n\nThe 12 older pull requests in `microsoft/winget-pkgs` were closed by\nhand today; the one for 12.17.0 (#515453 there) is the one waiting.\n\n## Bounds\n\n- A release cut while the first pull request waits is never submitted.\nOnce the package is accepted, winget offers that version until the next\nrelease submits its own.\n- Why `wingetcreate` failed for v12.18.0 and v12.19.0 is not\nestablished. The branch was pushed to the fork each time and the failure\ncame at pull request creation; the fork was in step with upstream, and\nthe headless package went through with the same token minutes earlier.\nThis change stops asking while a pull request waits; it does not explain\nthat failure, which may come back after the package is accepted.\n\n## Checks\n\n- The changed step, extracted from the workflow file, run with `pwsh`\nagainst the live GitHub API: `v12.19.0` gives the notice naming #515453\nand `submitted=true`; `v12.17.0` gives the same-version notice and\n`submitted=true`. Not yet run on the Windows runner.\n- `scripts/ci/publish-desktop-channels.test.ts`: 13 pass. The new test\nfails against the workflow on `main`.\n- `bun run preflight:fast`: passed.\n\nAfter merge I will dispatch `Publish desktop channels` for `v12.19.0`\nonce, which should end green and close #2580.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Desktop package publishing now waits when a submission for any version\nis already open and the package has not yet been accepted. Once\naccepted, publishing can proceed for later releases.\n* Failed package-listing checks now stop the publishing job instead of\ncontinuing.\n\n* **Documentation**\n* Updated architecture and roadmap documentation to describe the\npublishing behavior and its effect on releases.\n\n* **Tests**\n* Added coverage for package acceptance, open submissions, and command\nfailure checks.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T10:56:21+02:00",
+          "tree_id": "9c98df82d49851d5b7ea040eb39f05b8eb2be6bc",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/715112d9d8b59758f2cb0d5a0a70e8de4dba33cd"
+        },
+        "date": 1798102950087,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 178.1795288000025,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 178.749930700002,
             "unit": "ms"
           }
         ]
