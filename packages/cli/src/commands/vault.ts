@@ -24,7 +24,9 @@ export const VAULT_SET_ARGV_DEPRECATION =
 /**
  * `vault get` prints a secret, and asks at the terminal before it does. With no terminal on stdin
  * nobody can answer, and the prompt waited for ever; so it is refused before the gateway is
- * reached, in the words `vault set` and `vault delete` are refused with.
+ * reached. (`vault set` and `vault delete` ask through the gateway's approval instead, which is
+ * declined without a terminal unless `NIMBUS_SCRIPT_CONSENT_SOURCE` answers it. This prompt is the
+ * CLI's own and has no scripted answer.)
  */
 export const VAULT_GET_NEEDS_TERMINAL =
   "nimbus vault get prints a secret and asks before it does, so it needs an interactive terminal; refused without prompting. Run it in a terminal.";
