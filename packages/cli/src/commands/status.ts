@@ -137,7 +137,12 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
 /** The health state of a connector that has no credentials or configuration yet. */
 const NOT_CONFIGURED = "not_configured";
 
-function formatConnectorHealthLine(row: unknown): string | null {
+/**
+ * One connector's line, and whether "not configured" is all it says. That second fact is read from
+ * the row's fields, never from the text: `lastError` is the provider's own words and ends the
+ * line, so a text match would hide an error that happened to end with the state's name.
+ */
+function formatConnectorHealthLine(row: unknown): { text: string; onlyNotSetUp: boolean } | null {
   if (row === null || typeof row !== "object" || Array.isArray(row)) {
     return null;
   }
@@ -154,7 +159,8 @@ function formatConnectorHealthLine(row: unknown): string | null {
       : "";
   const err = typeof r.lastError === "string" ? r.lastError : "";
   const errSuffix = err === "" ? "" : ` err=${err}`;
-  return `  ${id}: ${st}${ra}${bu}${errSuffix}`;
+  const detail = `${ra}${bu}${errSuffix}`;
+  return { text: `  ${id}: ${st}${detail}`, onlyNotSetUp: st === NOT_CONFIGURED && detail === "" };
 }
 
 function printVerboseConnectorHealth(snap: DiagSnapshot): void {
@@ -170,8 +176,8 @@ function printVerboseConnectorHealth(snap: DiagSnapshot): void {
   for (const row of ch) {
     const line = formatConnectorHealthLine(row);
     if (line === null) continue;
-    if (line.endsWith(`: ${NOT_CONFIGURED}`)) notSetUp += 1;
-    else console.log(line);
+    if (line.onlyNotSetUp) notSetUp += 1;
+    else console.log(line.text);
   }
   if (notSetUp > 0) {
     const noun = notSetUp === 1 ? "connector is" : "connectors are";

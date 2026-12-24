@@ -74,6 +74,10 @@ describe("runStatusImpl", () => {
           { connectorId: "slack", state: "not_configured" },
           // One that says more than "not configured" keeps its own line.
           { connectorId: "linear", state: "not_configured", lastError: "token refused" },
+          // So does an error whose text ends with the state's name: the count is read from the
+          // row's fields, not from the end of the printed line.
+          { connectorId: "asana", state: "error", lastError: "workspace: not_configured" },
+          { connectorId: "notion", state: "not_configured", retryAfterMs: 0 },
         ],
         index: null,
       },
@@ -85,6 +89,8 @@ describe("runStatusImpl", () => {
     );
     expect(out.stdout).toContain("  github: healthy");
     expect(out.stdout).toContain("  linear: not_configured err=token refused");
+    expect(out.stdout).toContain("  asana: error err=workspace: not_configured");
+    expect(out.stdout).toContain("  notion: not_configured retry_after=1970-01-01T00:00:00.000Z");
     expect(out.stdout).toContain(
       "  2 connectors are not set up (nimbus connector list names them)",
     );
