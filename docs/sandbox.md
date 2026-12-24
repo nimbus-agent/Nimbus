@@ -289,11 +289,27 @@ launcher that way.
   console of its own, with no window, that no other process is on. From there it
   cannot move onto the gateway's console (`AttachConsole` from the AppContainer
   was refused with access denied, measured).
-- **Bound.** When one of the child's streams is the helper's console itself (the
-  gateway run in a terminal, with stderr inherited), the child stays on that
-  console: a handle of one console cannot be written from a process on another.
-  So a sandboxed child of a gateway you run in a terminal still shares that
-  terminal's console.
+- **A gateway run in a terminal.** The helper cannot take a child off a console
+  it was handed as a stream: a handle of one console cannot be written from a
+  process on another. A gateway you run in a terminal hands its stderr, the
+  terminal, down to every connector, so that was the usual case there, and the
+  child sat on your terminal's console. Now the sandbox wrapper
+  (`platform/sandbox/console-streams.ts`) never hands a console on: a console
+  stdout or stderr becomes a pipe that the wrapper copies to its own stream, and
+  a console stdin becomes end-of-file. The Windows runner, which every launch of
+  a sandboxed child passes, refuses a launch that would hand a console down, so a
+  caller added later cannot reopen this.
+- **What that changes.** A connector's stderr lines still appear in the terminal.
+  Inside the child stderr is a pipe, so a child that colours its output for a
+  terminal prints it plain, and a child that writes text in the console's legacy
+  code page may show characters outside ASCII differently. Ctrl+C in the
+  terminal reaches the gateway and not the child; the child ends with the
+  gateway, as its job object ends it.
+- **Bounds.** A launch of the helper that does not go through the runner (none
+  in Nimbus) keeps the old behaviour when it hands the helper a console. A
+  console handle the wrapper itself holds may still be inherited into the
+  child's handle table; a handle of another console was measured unusable there
+  (`ERROR_INVALID_HANDLE`), and this was not probed separately for that copy.
 
 #### Grants are released, not left behind {#windows-ace-release}
 

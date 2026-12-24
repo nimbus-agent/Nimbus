@@ -35,6 +35,7 @@ type Seen = {
   probe?: { pid: number; consolePids: number[]; window: boolean };
   sandboxedPipes?: Count;
   sandboxedConsoleStderr?: Count;
+  wrappedConsoleStderr?: Count & { markerOnConsole?: boolean };
   error?: string;
 };
 
@@ -72,7 +73,7 @@ describe.skipIf(!IS_WINDOWS)("a console-less gateway takes a console with no win
   afterAll(async () => {
     if (helperBuilt && seen !== undefined) {
       // The two profiles the fixture's sandboxed runs created, and their grant on the temp dir.
-      for (const id of [`consoletest-a-${String(seen.pid)}`, `consoletest-b-${String(seen.pid)}`]) {
+      for (const id of ["a", "b", "c"].map((n) => `consoletest-${n}-${String(seen?.pid)}`)) {
         const policy = { id, permissions: { filesystem: { read: [], write: [] }, network: [] } };
         spawnSync(HELPER, buildRevokeGrantsArgv(policy, { cwd: dir }), { windowsHide: true });
         spawnSync(HELPER, ["--delete-profile", profileNameFor(policy)], { windowsHide: true });
@@ -111,7 +112,16 @@ describe.skipIf(!helperBuilt)(
       expect(seen?.sandboxedPipes?.exit).toBe(0);
     });
 
-    test("a sandboxed child whose stderr is the console itself stays on it, and still runs", () => {
+    test("launched through the wrapper with stderr the console, the child is off it and its stderr still arrives", () => {
+      expect(seen?.wrappedConsoleStderr?.error).toBeUndefined();
+      expect(seen?.wrappedConsoleStderr?.up).toBe(true);
+      // The launcher, the wrapper and the helper. A fourth process would be the sandboxed child.
+      expect(seen?.wrappedConsoleStderr?.consoleCount).toBe(3);
+      expect(seen?.wrappedConsoleStderr?.exit).toBe(0);
+      expect(seen?.wrappedConsoleStderr?.markerOnConsole).toBe(true);
+    });
+
+    test("a direct helper launch that hands it the console itself leaves the child there, and it still runs", () => {
       expect(seen?.sandboxedConsoleStderr?.error).toBeUndefined();
       expect(seen?.sandboxedConsoleStderr?.up).toBe(true);
       expect(seen?.sandboxedConsoleStderr?.consoleCount).toBe(3);

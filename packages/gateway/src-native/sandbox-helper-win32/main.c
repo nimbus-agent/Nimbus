@@ -505,9 +505,11 @@ static int mode_spawn(int argc, wchar_t **argv) {
     /* The child gets a console of its own, with no window, so it is never on the console of the
      * process that launched this helper. A process on a shared console can send Ctrl+C or
      * Ctrl+Break to every other process on it (GenerateConsoleCtrlEvent), and that was measured to
-     * end the launcher. The exception is a stream that IS this helper's console (the gateway run in
-     * a terminal with stderr inherited): a handle of one console cannot be written from a process
-     * on another (measured: ERROR_INVALID_HANDLE), so there the child stays on this console. */
+     * end the launcher. The exception is a stream that IS this helper's console: a handle of one
+     * console cannot be written from a process on another (measured: ERROR_INVALID_HANDLE), so
+     * there the child stays on this console. The gateway never launches this helper that way: its
+     * sandbox wrapper passes a pipe in place of a console, and its runner refuses a launch that
+     * would hand one down (platform/sandbox/console-streams.ts). */
     DWORD creation = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED;
     if (!is_console_handle(si.StartupInfo.hStdInput) &&
         !is_console_handle(si.StartupInfo.hStdOutput) &&

@@ -150,8 +150,11 @@ window, that no other process is on. A process on a shared console can send
 Ctrl+C or Ctrl+Break to every other process on it, and a sandboxed child on its
 launcher's console was measured to end the launcher that way.
 
-The one exception is a stream that is this helper's console itself (the gateway
-run in a terminal with stderr inherited). A handle of one console cannot be
+The one exception is a stream that is this helper's console itself. Nimbus never
+launches the helper that way: the sandbox wrapper passes a pipe in place of a
+console and copies it, and the Windows runner refuses a launch that would hand a
+console down (`platform/sandbox/console-streams.ts`). The exception is what a
+launch by hand, outside the runner, gets. A handle of one console cannot be
 written from a process on another (`ERROR_INVALID_HANDLE`, measured), so there
 the child stays on the helper's console. `is_console_handle` tells a console
 from the NUL device, a pipe and a file with `GetConsoleMode`, which needs read
