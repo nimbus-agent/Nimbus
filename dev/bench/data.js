@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798117668633,
+  "lastUpdate": 1798118055848,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "be71be39c9ddd665f8ed8a1c935c888ad87c1389",
-          "message": "feat(gateway): the model can propose a Kubernetes apply, rollout restart or scale, in owner-approved namespaces, behind the full diff and a typed confirmation (#1955)\n\nPhase 9.7 Project D, cut D3a (Kubernetes, with D3c's restart and scale\nfolded in). The model is now offered three more Wave 4 writes, each\nbehind a typed preview and the type-to-confirm text, and each only while\nthe owner approved a (context, namespace) pair and the write by name:\n\n- `k8s_manifest_apply`: the sixth bound row (I54)\n- `k8s_rollout_restart`: deployments only\n- `k8s_deployment_scale`\n\nPins `@nimbus-dev/connectors` `^0.11.0` (nimbus-mcp-servers #79,\nreleased by #80; `bun.lock` locks the published 0.11.0). Schema V86\n(`connector_write_k8s_grant`). No new invariant or static rule number;\nI15, I20, I50, I53 and I54 text and static D42(h) / D43(d) are extended.\n\nPlan: `2026-11-09-connector-writes-d3-k8s-deploy.md`, Part A.\nAntigravity approved it.\n\n## Owner rulings\n- **OR-D3-4:** exec-plugin clusters (typical EKS, GKE, AKS) are not\nsupported. The kubeconfig the gateway builds refuses `exec`,\n`auth-provider` and the other forms that run code or hide the endpoint.\n- **OR-D3-5:** Secrets are refused on every door.\n- **OR-D3-6:** the model door also refuses RBAC kinds and privileged or\nhost-access pod settings.\n- **OR-D3-8:** the apply re-diffs inside the connector and refuses `the\ncluster changed since the plan was approved` when the diff no longer\nmatches.\n- **OR-D3-9:** the diff is the connector's built-in line diff; no `diff`\nprogram on any OS.\n- **OR-D3-12:** no loopback exemption on Windows (stated limit; the\nenable prompt says so).\n- **OR-D3-13:** cluster and context `extensions` are accepted and\ndropped from the copy.\n- Several contexts may be approved (`--grant <namespace>@<context>`,\nrepeatable).\n\n## What changed\n- **Grants:** `nimbus connector writes enable kubernetes --wave 4\n--grant <namespace>@<context>`. Each context is pinned in V86 to its API\nserver `host:port` and credential form, and the prompt shows both.\n`kube-system`, `kube-public` and `kube-node-lease` are never approvable.\n`status` lists the pairs.\n- **Settle (`engine/k8s-settle.ts`):** the gateway computes the plan\nhash (`nimbus-k8s-manifest-v2`, over context, namespace and manifest)\nand the diff hash (`nimbus-k8s-diff-v1`, over the diff it shows). Its\nown `js-yaml` parse must agree with the connector's scan and with\n`kubectl`'s object list, and both hashes are bound.\n- **Confirm text:** derived from the gateway's parse: `kubernetes/apply\n<context>/<namespace> <Kind>/<name>`, or `<N> objects <first 12 hex of\nthe plan hash>`. A restart types `kubernetes/restart\n<context>/<namespace>/<name>`, and a scale types `kubernetes/scale\n<context>/<namespace>/<deploymentName> to <replicas>`.\n- **`kube` runner profile (`connectors/lazy-mesh/iac-runner.ts`):**\nevery kubernetes call runs in its own short-lived child.\n  - The network is the one approved API server.\n- The only credential is a single-context kubeconfig the gateway builds.\n  - The only writable path is the call's scratch directory.\n  - The pair is re-checked against V86 for every child.\n  - One bound apply runs per pair at a time.\n- **Doors:** ChatOps is refused before any child is started, and the MCP\nact door denies all three (class `k8s`).\n- **Audit:** the audit row and the egress ledger hold the manifest's\nsize and SHA-256, never its text.\n- **TestFlight (R2-10):** `allowPublicLink` appears on the preview and\nis refused on the model door. Connectors 0.11.0 also checks the public\nlink at dispatch.\n\nCounts: 124 write rows (wave 4 x50), 113 templated, 77 with a\nbefore-state, 6 bound, 7 prepare ids, 182 HITL types, 108\nmodel-offerable, 11 never offered. Proposability: 47 proposable, 135\ndenied, 8 `not_yet_offered`.\n\n## Stated bounds\n- **No real cluster yet:** a REAL `kubectl apply` against a real cluster\nis UNVERIFIED. The CI stub API server cannot exercise client-side\nvalidation.\n- **Linux and macOS:** the `kube` profile runs under the Linux and macOS\nsandboxes for the first time in CI.\n- The first Linux run corrected two probe claims. `kubectl` starts no\nchild, so Go never probes `pidfd_send_signal` and it runs without the\niac flag; the kube profile keeps the flag as defence in depth.\n- The integration job has no sandbox helper. There `canConfine` refuses\nevery policy that declares a network, so no kube child starts at all,\nand that refusal is what the test asserts.\n- The probe now also runs in the helper step that follows, with\n`NIMBUS_SANDBOX_HELPER_PATH` set to the helper built there. It fails if\nno helper is found, so the forwarder's per-host refusal is checked on\nLinux.\n- **Windows and a Chocolatey shim:** on the windows-2025 runner,\n`kubectl` on PATH is a Chocolatey shim. Every sandboxed run of it hung\nuntil the probe's time limit.\n- The probe now runs the real exe behind the shim and logs the path it\nused.\n- Production resolves `kubectl` from PATH, so an owner whose `kubectl`\nis such a shim would see each kubernetes call refused at its time limit.\nThat is fail-closed, but it does not work: install or point PATH at the\nreal `kubectl.exe`.\n- Confirmed on CI: run directly, the real exe\n(`C:\\ProgramData\\Chocolatey\\lib\\kubernetes-cli\\tools\\kubernetes\\client\\bin\\kubectl.exe`)\nstarts in the AppContainer and all four Windows probes pass.\n- **Windows local clusters (OR-D3-12):** on Windows the AppContainer\ncannot reach an API server on this machine, so Docker Desktop, kind and\nminikube clusters cannot take a sandboxed call there.\n- **Host limits:** on macOS the host limit is by port, and on Windows it\nis all or nothing. The residual risk there is a compromised `kubectl`,\nnot a manifest.\n- **The plan touches the cluster:** a plan contacts the cluster before\nthe prompt. It is read-only, except for admission webhooks.\n- **Re-diff window:** the residual window is the milliseconds between\nthe connector's re-read and the apply.\n- **Generated fields:** the diff drops a Pod's generated\n`kube-api-access-xxxxx` token volume and masks a Job's uid-derived\nselector and template labels, so two dry runs of a new object diff the\nsame.\n- Other server-generated values that differ between dry runs (for\nexample a new Service's `clusterIP` / `nodePort`) are not masked. The\napply then refuses as a changed cluster. That is fail-closed, a false\nrefusal, never a silent apply.\n- **Restart:** the single-object typed text proves which object, not\nwhat changes. The manifest and the diff are shown above it.\n- **Never offered to the model:** `k8s_pod_delete` and the GKE workload\nrows.\n\n## Verification\n- `bun run preflight:fast`: PASSED, after the rebase onto `20a4a29ed`\n(#1953).\n- `typecheck`: clean. `typecheck:tests`: 0 new errors. `lint`: clean.\n- **Tests:** 21,918 pass across `engine`, `connectors`, `ipc`,\n`cli/src/commands`, `security-invariants`, the e2e `hitl-write-ops`\nscenario and `scripts`.\n- The 9 local failures are this Windows machine's environment: the\n`install.ps1` / `ps1` verifier tests, plus two 5 s timeouts in\n`iterateSourceFiles` and `cast-driver`.\n- **Audits:** `audit:connector-version-skew` (pinned 0.11.0, latest\n0.11.0) and `audit:connector-hosts` (94 connectors) are OK.\n`gen:connector-write-manifest` leaves the manifest unchanged against the\npublished package.\n- **Coverage:** every changed source file is over the floor (`k8s-bound`\n100/100, `local-index` 99.1/96.0, `migrations/runner` 98.5/92.9).\n- **Rebase fixes:** `settleProblems` pairs `k8s-manifest` with the\n`kubernetes` preflight inside main's extracted `settleToolProblems`; the\nkube child uses main's `spawnAndCall` call-spec shape; the k8s readers\nuse the shared `BeforeInput` / `BeforePicked` / `shownHead` helpers; and\nthe `iacRoutedKeys` coverage test counts the kube keys.\n\nDocs: CLAUDE.md, GEMINI.md, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`, `docs/cli-reference.md`, `docs/SECURITY-INVARIANTS.md`\nand `docs/CHANGELOG.md` are updated.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCsRuevvkksqrnLRGc\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Kubernetes support for manifest apply, deployment rollout\nrestart, and replica scaling, available only for owner-approved context\nand namespace pairs.\n  * Added CLI controls for configuring and viewing Kubernetes grants.\n* Added previews, before-state details, and typed confirmations for\nKubernetes changes.\n\n* **Security**\n* Kubernetes changes are sandboxed and checked against approved cluster\naccess. Unsafe manifest settings and unsupported resources are refused;\napply plans and diffs are verified before confirmation.\n* TestFlight distribution requests that allow public links are refused.\n\n* **Documentation**\n* Updated connector, security, architecture, and roadmap documentation\nto reflect Kubernetes support and current write availability.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-10T19:10:58Z",
-          "tree_id": "6da65b0a8f52dfc386571124582500823811d9a2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/be71be39c9ddd665f8ed8a1c935c888ad87c1389"
-        },
-        "date": 1794338346273,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 220.06747130000295,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 218.94866120000188,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.75315110000483,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b87a4f691c396e362efb43f16d9ea3616bced642",
+          "message": "fix(gateway): a saved chat session has a transcript again (#2587)\n\n## What\n\nIn the VS Code extension, a session listed as \"12 msgs\" opened as \"No\nmessages to show\", exported as \"nothing to export — this session's\ntranscript is empty\", and \"Search in Session\" found nothing. A chat\nrestored after a window reload goes through the same call. Found by the\nmanual test of the extension 0.39.0 against v12.19.0 (bug V1, High).\n\n## Why it happened\n\n`engine.getSessionTranscript` read `audit_log` rows of the types\n`engine.askUser` and `engine.askAssistant`. Nothing in the gateway\nwrites those rows; the two names appeared only in this handler and its\ntests. The conversation is saved somewhere else: `runAsk` calls\n`persistConversationTurn`, which writes each question and answer to\n`session_memory`. That is also the store the session list counts and the\none the model's own history is read from.\n\n## The fix\n\nThe handler now reads the `user` and `assistant` rows of\n`session_memory` for the session.\n\n- `tool` rows (the agent's own notes) are left out before the limit\napplies.\n- With more turns than `limit`, the **most recent** are returned, oldest\nfirst, and `hasMore` says older ones exist. Before, the query kept the\noldest. The extension restores a chat with `limit: 50`, so the oldest 50\nof a longer session would have been the wrong half.\n- A turn no longer carries `auditLogId` (it was optional, and there is\nno audit row behind a turn).\n- `session.clear` now empties the transcript with the session, since\nboth are the same rows.\n\nI did not make `ask` write the audit rows instead: that would put every\nquestion and answer in the append-only, hash-chained audit log, where\nclearing a session could not remove them.\n\nWho may call the method is unchanged: the owner's read kinds only (I63),\nrefused over LAN.\n\n## Tests\n\n`packages/gateway/src/ipc/engine-get-session-transcript.test.ts` was\nrewritten against a database at the current schema. The regression test\nsaves turns through `persistConversationTurn`, the call `runAsk` makes,\nand reads them back through the handler; it failed before the fix, with\n7 others. `packages/gateway/src/ipc/server/transcript-kind.test.ts` (I63\nthrough the real IPC server) now seeds `session_memory` too.\n\n`bun run preflight:fast` passes; `bun test packages/gateway/src/ipc\npackages/gateway/src/memory`: 6,030 pass, 0 fail. Not re-run in the\neditor.\n\n## Stated bounds\n\n- `session_memory` is also written by `session.append` and the agent's\n`appendSessionMemory` tool, so a `user` or `assistant` row is what the\nsession holds, not proof of who typed it.\n- There is no way to page to turns older than the limit.\n\n## Docs\n\n`docs/architecture.md` (the method's result and where it reads),\n`docs/SECURITY-INVARIANTS.md` (the LAN note said \"from the audit log\")\nand a changelog entry in `docs/changelog.d/`. `CLAUDE.md`, `GEMINI.md`,\n`docs/roadmap.md`, `docs/README.md` and `docs/cli-reference.md` do not\ndescribe this method's source, so they are unchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T13:08:24Z",
+          "tree_id": "9787b0bf39f70ef67a6425e03e2fd3cf33d1d032",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b87a4f691c396e362efb43f16d9ea3616bced642"
+        },
+        "date": 1798118049831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 182.17173209999655,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.74173285000035,
             "unit": "ms"
           }
         ]
