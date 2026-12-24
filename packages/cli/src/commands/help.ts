@@ -95,7 +95,7 @@ METRICS & CI/CD
   nimbus bench --surface <id> [--runs N]   Performance benchmark surfaces
 
 PRIVACY & AUDIT
-  nimbus prove [--since 7d]   What left this machine, from the append-only egress ledger
+  nimbus prove [--since 7d] [--json]   What left this machine, from the append-only egress ledger
   nimbus prove --by-proposer [--since 7d] [--proposer <label>] [--json]   What outside agents proposed, by their own (unverified) label
   nimbus egress verify | prune   Verify the ledger chain; prune behind a HITL gate
   nimbus audit [--limit N]    Recent HITL audit rows

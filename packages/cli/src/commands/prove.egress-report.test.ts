@@ -42,6 +42,18 @@ describe("runEgressVerify", () => {
     await runEgressVerify(c);
     expect(process.exitCode).toBe(0);
   });
+  test("says its number is ledger rows of every kind, not the outbound count", async () => {
+    // `egress verify` said "16 rows verified" beside an `egress` headline of 8: the same word for
+    // two different numbers.
+    out.reset();
+    // biome-ignore lint/suspicious/noExplicitAny: fake client
+    const c = fakeClient({ "egress.verify": { ok: true, verifiedRows: 16 } }) as any;
+    await runEgressVerify(c);
+    expect(out.stdout).toContain(
+      "16 ledger rows verified (every row: markers and blocked rows as well as outbound events)",
+    );
+    process.exitCode = 0;
+  });
   test("exit code 1 on a tampered chain", async () => {
     process.exitCode = 0;
     const c = fakeClient({
