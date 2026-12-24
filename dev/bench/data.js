@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798149293789,
+  "lastUpdate": 1798153368364,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9f0544387d47a81cf300ce151cc912541e6b4c6c",
-          "message": "chore: release main (#1966)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.48.0</summary>\n\n##\n[10.48.0](https://github.com/nimbus-agent/Nimbus/compare/v10.47.0...v10.48.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** scheduled workflows run unattended, and a write without a\nstanding rule waits for you (Phase 10 SA4)\n([#1964](https://github.com/nimbus-agent/Nimbus/issues/1964))\n([c9b2cbb](https://github.com/nimbus-agent/Nimbus/commit/c9b2cbb8527e31879f845cd3c2ed7c0f02476e0b))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T06:58:44Z",
-          "tree_id": "6157d08dea6169023eeb50379cfa0ec5c68a96fd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9f0544387d47a81cf300ce151cc912541e6b4c6c"
-        },
-        "date": 1794380857254,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 225.24784374999908,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 226.38143814999967,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.02095444999432,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "02c0dee02442da8bf80b9dc84f8eb563f598c50b",
+          "message": "fix(cli): report the whole ledger for nimbus prove with no query and no window, and honour --json (#2598)\n\n`nimbus prove` and `nimbus egress` gave different numbers for the same\nledger, and `nimbus prove --json` printed text. Found by a manual test\nof v12.19.0 (bugs B4 and B24).\n\n## What was wrong\n\n- `nimbus prove` with no query and no `--since` asked the gateway about\nthe window from now to now. It printed `outbound egress events in this\nwindow, in the covered classes: 0` and exit 0 whatever the ledger held.\n`nimbus egress` on the same gateway printed 9.\n- `nimbus prove --since 1d` on a new install printed `indeterminate — …\nno readable boot marker at or before the start of this window covers\nit`. That verdict is right (the window starts before the ledger does),\nbut the line did not say so or say what to run.\n- The listing under a headline of 9 held 18 rows, every `egress.boot`\nmarker shown as `authorized`.\n- `nimbus egress verify` said `16 rows verified` beside a count of 8:\nthe same word for two different numbers.\n- Only `nimbus prove --by-proposer` read `--json`; plain `nimbus prove\n--json` printed the sentence (B24).\n\n## What changed\n\n- `packages/cli/src/commands/prove.ts`: with no query and no `--since`,\nno window is sent, so the answer is the whole ledger, the same call\n`nimbus egress` makes.\n- `packages/gateway/src/egress/egress-verify.ts`: `egress.proveWindow`\nreturns `completeness.firstBootMarkerAt` in one case only: the caller\nnamed a start that no boot marker covers and the ledger's first boot\nmarker lies inside the window. The CLI then prints the marker's time and\npoints at `nimbus egress` with no `--since`.\n- `packages/cli/src/commands/prove-wording.ts` (new, small): the row\nstatus column shows `marker, not counted` for the ledger's own records;\nthe reason text lives here too. It also keeps `prove.ts` under the\n500-line limit.\n- `nimbus egress verify` prints `N ledger rows verified (every row:\nmarkers and blocked rows as well as outbound events)`.\n- `nimbus prove --json` (second commit) prints the gateway's\n`egress.proveWindow` reply for the window and nothing else, with a\nquery, with `--since`, or with neither: the shape `nimbus egress --json`\nprints. Its exit code is the text form's, `1` for a window that cannot\nbe proven.\n\n## Stated bounds\n\n- The verdict rules do not change: the count rule, the coverage rule and\nthe exit codes are as before, and `firstBootMarkerAt` explains an\n`indeterminate` window and never makes it provable. The bare command is\njudged over a different window, though, so its verdict can change: where\na ledger row is older than the first boot marker, the whole ledger is\n`indeterminate` with exit `1` (as `nimbus egress` reports it), while the\nold empty window was covered and exited `0`.\n- Found in review: with `--json` and a query, a scripted consent\ndecision (`NIMBUS_SCRIPT_CONSENT_SOURCE`) printed its line on stdout\nbefore the reply, so the output did not parse. Under `--json` that line\nnow goes to stderr. Other commands keep it on stdout.\n- The new field is additive and optional on a read method that the\ndesktop app and the HTTP API also serve. It is a timestamp the row\nlisting already shows.\n- The marker label needs a gateway that sends `sourceType` with each\nrow. The CLI's list of marker types is a hand-kept mirror of the\ngateway's (the CLI cannot import gateway source); a type missing from it\nloses only its label, never the count.\n- Not changed, and for the owner to decide: the gateway fetches the\nextension trust feed a few seconds after every start, also with no\nextension installed, and each fetch is one ledger row.\n- A script that ran bare `nimbus prove` and read its `0` now gets the\nreal count and the rows.\n- `nimbus egress --json` is not changed: it still exits `0` for a window\nthat cannot be proven, where `nimbus prove --json` exits `1`. Aligning\nthem changes an exit code a script may read, so it is left for the\nowner.\n- With `--json` and a query, the query's answer is not in the output, as\nit is not in the text form.\n\n## Verification\n\n- Six new tests fail on the old sources and pass with the change\n(`prove-window.test.ts`, `prove.egress-report.test.ts`,\n`egress-verify.test.ts`).\n- `bun test packages/cli/src/commands/prove\npackages/cli/src/commands/wow packages/cli/src/commands/demo\npackages/cli/src/lib/locality packages/gateway/src/egress\npackages/gateway/src/ipc/egress packages/gateway/src/ipc/http-server\npackages/gateway/src/security-invariants/i29`: 628 pass, 0 fail.\n- `--json` (second commit): three new tests in `prove-window.test.ts`\nfail on the first commit's `prove.ts` and pass now. Checked with a\nstubbed gateway, not against a released binary.\n- `bun run preflight:fast` passed, again after the second commit.\n- Not run against a released binary or a live gateway.\n\n## Core docs\n\n- `docs/cli-reference.md`: the `--json` row in § `nimbus prove`; §\n`nimbus prove` and § `nimbus egress` updated, including their examples,\nwhich showed lines the commands no longer print (`0 ✓`, `tier:\ncomplete`, `ok`).\n- `docs/architecture.md`: the `egress.proveWindow` line of the IPC\ncatalogue.\n- `CLAUDE.md` + `GEMINI.md`, `docs/roadmap.md`, `docs/README.md`: no\nchange. No invariant, schema, method or roadmap row changes.\n- Changelog:\n`docs/changelog.d/2026-12-24-prove-reports-the-whole-ledger.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus prove` now checks the whole ledger when run without a query or\n`--since`.\n* Added `--json` output for `nimbus prove`, including optional receipt\ndata. Verification failures and indeterminate windows return a failure\nexit code.\n* Proof reports explain when a window lacks coverage from a boot marker\nand distinguish marker rows from counted rows.\n* **Documentation**\n* Updated CLI help and reference materials to describe JSON output,\nwhole-ledger checks, and which rows are included in verification counts.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T22:54:24Z",
+          "tree_id": "19625d6ba09301f204e7f5ca827909eb8895f997",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/02c0dee02442da8bf80b9dc84f8eb563f598c50b"
+        },
+        "date": 1798153361329,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 233.4118826499991,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 232.25271154999862,
             "unit": "ms"
           }
         ]
