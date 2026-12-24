@@ -161,7 +161,13 @@ export function renderLocalContextPayload(
   const totalLabel = p.truncation.atLeast
     ? `at least ${p.truncation.total}`
     : `${p.truncation.total}`;
-  lines.push(`Given to the model: ${p.truncation.shown} of ${totalLabel} matching items`);
+  // Under semantic ranking the gateway counts the items that hold words of the question, and the
+  // context is filled with the nearest by meaning, so the count can be BELOW what was given.
+  lines.push(
+    p.truncation.total < p.truncation.shown
+      ? `Given to the model: ${p.truncation.shown} items; ${totalLabel} items hold words of the question (the rest given are the nearest by meaning)`
+      : `Given to the model: ${p.truncation.shown} of ${totalLabel} matching items`,
+  );
   for (const note of p.primaryRetrieval?.notes ?? []) {
     lines.push(`Retrieval note: ${note}`);
   }

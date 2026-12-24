@@ -43,6 +43,15 @@ const TYPE_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\breviews?\b/i, "review"],
 ];
 
+/**
+ * A word whose items are stored under more than one `item.type`: a forge's commits are `commit`,
+ * a local repository's are `git_commit` (`connectors/git-commit-meta.ts`). Counting one of them
+ * answered "0 commits" on an index that held 25.
+ */
+const TYPES_COUNTED: Readonly<Record<string, readonly string[]>> = {
+  commit: ["commit", "git_commit"],
+};
+
 export interface IndexCount {
   /** The `item.type` counted, or `null` for every indexed item. */
   readonly itemType: string | null;
@@ -66,11 +75,14 @@ export function indexCountFor(db: Database, input: string): IndexCount | undefin
   const itemType = countQuestionType(input);
   if (itemType === undefined) return undefined;
   try {
+    const types = itemType === null ? [] : (TYPES_COUNTED[itemType] ?? [itemType]);
     const row = (
-      itemType === null
+      types.length === 0
         ? db.query("SELECT COUNT(*) AS n FROM item")
-        : db.query("SELECT COUNT(*) AS n FROM item WHERE type = ?")
-    ).get(...(itemType === null ? [] : [itemType])) as { n: number } | null;
+        : db.query(
+            `SELECT COUNT(*) AS n FROM item WHERE type IN (${types.map(() => "?").join(", ")})`,
+          )
+    ).get(...types) as { n: number } | null;
     return { itemType, total: row?.n ?? 0 };
   } catch {
     // A count that cannot be read is not a count that is zero. Saying nothing leaves the model's
@@ -87,8 +99,18 @@ export function indexCountFor(db: Database, input: string): IndexCount | undefin
  * above it — which may still say something else.
  */
 export function indexCountLine(count: IndexCount): string {
-  const what = count.itemType === null ? "indexed item" : `indexed \`${count.itemType}\` item`;
   const plural = count.total === 1 ? "" : "s";
+  if (count.itemType === null) {
+    // The question named nothing this module can count ("how many files", "how many people"). The
+    // size of the whole index is a true number and not the answer: say both, or it reads as one.
+    return (
+      `_Counted from the index: **${String(count.total)}** indexed item${plural} of every type, ` +
+      "the size of the whole index. Nimbus could not tell which kind of item this question is " +
+      "about, so this is not a count of what was asked — and any count in the text above it was " +
+      "written from a handful of retrieved items._"
+    );
+  }
+  const what = `indexed \`${count.itemType}\` item`;
   return (
     `_Counted from the index: **${String(count.total)}** ${what}${plural}. ` +
     "This number is a direct query, not the model's estimate — any count in the text above it " +

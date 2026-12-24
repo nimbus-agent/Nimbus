@@ -15,6 +15,12 @@ export type HybridSearchOutcome = {
    * which exist for every query, related or not.
    */
   readonly noKeywordMatch: boolean;
+  /**
+   * How many items in scope the keyword arm found: those that hold every word of the query, then,
+   * when they do not fill the page, those that hold any of them. Each of the two reads stops at
+   * the page limit, so a value at or above the limit is a floor.
+   */
+  readonly keywordMatches: number;
 };
 
 /** A letter or a digit: what the keyword arm can match. `?!` alone has no word to find. */
@@ -58,5 +64,6 @@ export function hybridSearchWithFacts(
   return {
     results: deduped.slice(0, limit),
     noKeywordMatch: bm25Hits.length === 0 && HAS_WORD.test(nameQ),
+    keywordMatches: bm25Hits.length,
   };
 }

@@ -61,7 +61,17 @@ describe("searchRankedAsync discloses what it actually did", () => {
     const { items, retrieval } = await idx.searchRankedAsync({ name: "rate limiting" });
     expect(items.length).toBeGreaterThan(0);
     expect(items[0]?.vectorRank).toBe(1);
-    expect(retrieval).toEqual({ vectorRanked: true, reason: null, partial: null, backfill: null });
+    // `keywordMatches`: how many of the items hold words of the query. The result's own length
+    // says only how many nearest neighbours were asked for.
+    const holdTheWords = items.filter((i) => (i.bm25Rank ?? null) !== null).length;
+    expect(holdTheWords).toBeGreaterThan(0);
+    expect(retrieval).toEqual({
+      vectorRanked: true,
+      reason: null,
+      partial: null,
+      backfill: null,
+      keywordMatches: holdTheWords,
+    });
   });
 
   // The false claim this closes, stated as a test: the query embed timed out, the results are
@@ -151,6 +161,7 @@ describe("searchRankedAsync says when no item holds the words", () => {
       reason: null,
       partial: null,
       backfill: null,
+      keywordMatches: 0,
       noKeywordMatch: true,
     });
   });
@@ -160,6 +171,9 @@ describe("searchRankedAsync says when no item holds the words", () => {
     const { items, retrieval } = await idx.searchRankedAsync({ name: "postgres limiter" });
     expect(items[0]?.bm25Rank).toBe(1);
     expect(retrieval.noKeywordMatch).toBeUndefined();
+    expect(retrieval.keywordMatches).toBe(
+      items.filter((i) => (i.bm25Rank ?? null) !== null).length,
+    );
   });
 
   test("words found nowhere and no query vector: no result, so nothing to qualify", async () => {

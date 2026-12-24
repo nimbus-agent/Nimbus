@@ -92,6 +92,21 @@ describe("indexCountFor", () => {
     expect(indexCountFor(db, "how many PRs?")).toBeUndefined();
   });
 
+  test("commits are counted whichever connector indexed them", () => {
+    // A local repository's commits are `git_commit` items; "how many commits" counted only the
+    // `commit` type and answered 0 on an index holding 25 of them.
+    const db = dbWith([
+      { id: "a", type: "git_commit" },
+      { id: "b", type: "git_commit" },
+      { id: "c", type: "commit" },
+      { id: "d", type: "code_symbol" },
+    ]);
+    expect(indexCountFor(db, "how many commits are there?")).toEqual({
+      itemType: "commit",
+      total: 3,
+    });
+  });
+
   test("zero is a real answer and is reported", () => {
     expect(indexCountFor(dbWith([{ id: "c", type: "ci_run" }]), "how many PRs?")).toEqual({
       itemType: "pr",
@@ -107,11 +122,20 @@ describe("indexCountLine", () => {
     expect(line).toContain("not the model's estimate");
   });
 
-  test("the all-items line names no type", () => {
+  test("the all-items line names no type, and says it does not answer the question", () => {
+    // "How many files are in this repository?" got "Counted from the index: 36 indexed items.
+    // This number is a direct query, not the model's estimate": the size of the index, presented
+    // as the answer. The repository had 40 files.
     const line = indexCountLine({ itemType: null, total: 13183 });
-    expect(line).toContain("13183");
-    expect(line).toContain("indexed items.");
+    expect(line).toContain("Counted from the index: **13183** indexed items of every type");
+    expect(line).toContain("not a count of what was asked");
     expect(line).not.toContain("`");
+  });
+
+  test("the all-items line reads correctly for one item", () => {
+    expect(indexCountLine({ itemType: null, total: 1 })).toContain(
+      "**1** indexed item of every type",
+    );
   });
 
   test("singular reads correctly", () => {

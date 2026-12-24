@@ -2,7 +2,7 @@ import type { PointInTimeFacts } from "../../index/item-history-at.ts";
 import { escapeLikeLiteral } from "../../index/item-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { RankedIndexItem } from "../../index/ranked-item.ts";
-import { describeRetrieval } from "../../index/search-retrieval.ts";
+import { describeRetrieval, type SearchRetrieval } from "../../index/search-retrieval.ts";
 import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-explain-types.ts";
 import { capPerService, stripInternalRankField } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
@@ -244,6 +244,42 @@ function runFallbackTerms(
 }
 
 /**
+ * How many items MATCH, for the truncation note ("given 8 indexed items, but N match").
+ *
+ * Keyword ranking: every primary result holds the words, so the probe's length is the count, and
+ * `byId` can exceed it (the quoted-query and repo-slug passes add items the primary missed).
+ *
+ * Vector ranking: the primary result is as long as the probe asked for whatever the question was,
+ * because a nearest neighbour exists for every query. Counting those made the note read "but 36
+ * match" (the whole index) under every answer. What matches is what the keyword arm found, or what
+ * the supplementary passes found, all of which are keyword reads. A relevant item that shares no
+ * word with the question is not counted: nothing here can tell it from an unrelated neighbour.
+ *
+ * Either way the total is a floor, never an upper bound on what the index holds.
+ */
+function matchTotal(
+  g: Gathered,
+  primaryLength: number,
+  retrieval: SearchRetrieval,
+): { readonly total: number; readonly atLeast: boolean } {
+  const keywordMatches = retrieval.vectorRanked ? retrieval.keywordMatches : undefined;
+  if (keywordMatches === undefined) {
+    return {
+      total: Math.max(primaryLength, g.byId.size),
+      atLeast: primaryLength >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+    };
+  }
+  let supplementary = 0;
+  for (const pass of g.passById.values()) {
+    if (pass.kind !== "primary-hybrid") supplementary += 1;
+  }
+  return {
+    total: Math.max(keywordMatches, supplementary),
+    atLeast: keywordMatches >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+  };
+}
+
+/**
  * `searched` (point-in-time turns): receives the facts of EVERY keyword search the build ran (primary, quoted,
  * fallback), pushed as each ran, so they survive a build that returns no context and a context whose items came
  * from a supplementary search.
@@ -354,11 +390,7 @@ export async function buildLocalIndexedContext(
       )}`,
       truncation: {
         shown: contextItems.length,
-        // `byId` can hold more than the probe found — the quoted-query and repo-slug passes
-        // add items the primary search missed — so the total is the larger of the two. It is
-        // still a floor, never an upper bound on what the index holds.
-        total: Math.max(primary.length, byId.size),
-        atLeast: primary.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+        ...matchTotal(g, primary.length, primarySearch.retrieval),
       },
       explain: {
         searchTerms,

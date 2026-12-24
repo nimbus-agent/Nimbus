@@ -240,8 +240,16 @@ export async function searchRankedItemsAsync(
       // Snapshot the backfill pass when RANKING starts, not before the query embedding: that
       // await can span the whole embedding budget, during which a pass may start or finish.
       const ranking = retrievalFromOutcome(outcome, ss.activeBackfillPass());
-      const { results: hybridResults, noKeywordMatch } = hybridSearchWithFacts(db, hybridOpts);
-      const retrieval = withKeywordFacts(ranking, { noKeywordMatch, shown: hybridResults.length });
+      const {
+        results: hybridResults,
+        noKeywordMatch,
+        keywordMatches,
+      } = hybridSearchWithFacts(db, hybridOpts);
+      const retrieval = withKeywordFacts(ranking, {
+        noKeywordMatch,
+        keywordMatches,
+        shown: hybridResults.length,
+      });
 
       const normRrf = normalizeHigherIsBetter(hybridResults.map((h) => h.rrfScore));
       const now = options?.nowMs ?? Date.now();

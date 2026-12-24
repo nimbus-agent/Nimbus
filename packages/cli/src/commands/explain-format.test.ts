@@ -62,7 +62,24 @@ describe("formatExplain honesty rules (spec §5)", () => {
       discardedTail: [],
       pool: [],
     });
-    expect(out).toContain("Given to the model");
+    expect(out).toContain("Given to the model: 8 of 41 matching items");
+  });
+
+  test("fewer matches than items given: the rest are nearest neighbours, and the line says so", () => {
+    // Semantic ranking fills the context with the nearest items whether or not they hold a word
+    // of the question. "8 of 36 matching items" counted those neighbours as matches.
+    const out = formatExplain({
+      ...base,
+      route: "local_context",
+      searchTerms: "weather tel aviv",
+      truncation: { shown: 8, total: 0, atLeast: false },
+      discardedTail: [],
+      pool: [],
+    });
+    expect(out).toContain(
+      "Given to the model: 8 items; 0 items hold words of the question (the rest given are the nearest by meaning)",
+    );
+    expect(out).not.toContain("8 of 0");
   });
 
   test("truncation.atLeast renders 'at least N', never an exact total (a probe ceiling, not a count)", () => {
