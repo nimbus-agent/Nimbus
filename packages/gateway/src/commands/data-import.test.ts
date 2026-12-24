@@ -48,6 +48,34 @@ describe("data import", () => {
     expect(await targetVault.get("github.pat")).toBe("value_xyz");
   });
 
+  test("a wrong passphrase is refused in words a person can act on, and restores nothing", async () => {
+    const sourceVault = memVault();
+    await sourceVault.set("github.pat", "value_xyz");
+    const outPath = join(mkdtempSync(join(tmpdir(), "nimbus-import-wrongpw-")), "b.tar.gz");
+    await runDataExport({
+      output: outPath,
+      includeIndex: false,
+      passphrase: "pw",
+      vault: sourceVault,
+      index: newIndex(),
+      platform: "linux",
+      nimbusVersion: "0.1.0",
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      kdfParams,
+    });
+
+    const targetVault = memVault();
+    await expect(
+      runDataImport({
+        bundlePath: outPath,
+        passphrase: "not-the-passphrase",
+        vault: targetVault,
+        index: newIndex(),
+      }),
+    ).rejects.toThrow(/^Wrong passphrase: it does not open this archive\./);
+    expect(await targetVault.get("github.pat")).toBeNull();
+  });
+
   test("rollback deletes vault entries written in step 4 when a later step fails", async () => {
     const sourceVault = memVault();
     await sourceVault.set("github.pat", "value_xyz");

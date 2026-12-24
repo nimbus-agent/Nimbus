@@ -7,6 +7,7 @@ import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 import {
   makeTmp,
+  relocateConfigEnv,
   runConfigGet,
   runConfigList,
   runConfigSet,
@@ -68,6 +69,32 @@ describe("runConfigList", () => {
     runConfigList(tomlPath);
     expect(out.stdout).toContain(tomlPath);
     expect(out.stdout).toContain("(file missing)");
+  });
+
+  it("says so when none of the listed keys is set, instead of printing no table at all", () => {
+    const tomlPath = join(tmp, "nimbus.toml");
+    writeFileSync(tomlPath, '[llm]\nlocal_model = "qwen3:14b"\n', "utf8");
+    // Without the three NIMBUS_TELEMETRY_* overrides a shell may carry: one of them is a row.
+    const env = relocateConfigEnv();
+    try {
+      runConfigList(tomlPath);
+    } finally {
+      env.restore();
+    }
+    expect(out.stdout).toContain(
+      "None of the keys an environment variable can override is set, in the file or in the environment.",
+    );
+    expect(out.stdout).not.toContain("Key\tSource\tValue");
+    // The file body still follows.
+    expect(out.stdout).toContain('local_model = "qwen3:14b"');
+  });
+
+  it("points at the reference on the web for the other overrides, not at source files", () => {
+    runConfigList(join(tmp, "nimbus.toml"));
+    expect(out.stdout).toContain(
+      "(the full list: https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#environment-variables)",
+    );
+    expect(out.stdout).not.toContain("packages/gateway");
   });
 
   it("prints the toml body when present", () => {
@@ -144,7 +171,13 @@ describe("runConfigGet", () => {
 
   it("prints (not set) when key absent", () => {
     const tomlPath = join(tmp, "nimbus.toml");
-    runConfigGet(tomlPath, "telemetry.enabled");
+    // A NIMBUS_TELEMETRY_ENABLED in the shell running the tests would be the value.
+    const env = relocateConfigEnv();
+    try {
+      runConfigGet(tomlPath, "telemetry.enabled");
+    } finally {
+      env.restore();
+    }
     expect(out.stdout).toContain("(not set)");
   });
 

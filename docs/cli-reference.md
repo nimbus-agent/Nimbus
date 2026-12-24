@@ -610,6 +610,8 @@ steps:
     continue-on-error: false
 ```
 
+A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow show` prints). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
+
 Scripts with only read-only steps run without a TTY (safe for CI). Scripts with HITL-required steps require an interactive terminal.
 
 ---
@@ -5598,7 +5600,7 @@ nimbus profile delete personal --yes
 
 ## Team Federation
 
-Peer-to-peer federation between Nimbus Gateways over the encrypted LAN channel (Phase 6 Slice 1). Disabled by default; enable via the `[federation]` section in `nimbus.toml`. Every inbound query is answered only through the consent-scoped, leak-proof **query gate** (invariant `I17`): grant + role + consent + declared-namespace filter, returning rank/metadata-free results only. Pairing uses an out-of-band code, which keys a Noise `XXpsk0` handshake and is never sent over the network (since Phase 10 FS2).
+Peer-to-peer federation between Nimbus Gateways over the encrypted LAN channel (Phase 6 Slice 1). Disabled by default; enable via the `[federation]` section in `nimbus.toml`. With it disabled the gateway does not register these methods, and every `nimbus team` subcommand that needs one exits 1 with `This gateway does not serve <method>: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).` Every inbound query is answered only through the consent-scoped, leak-proof **query gate** (invariant `I17`): grant + role + consent + declared-namespace filter, returning rank/metadata-free results only. Pairing uses an out-of-band code, which keys a Noise `XXpsk0` handshake and is never sent over the network (since Phase 10 FS2).
 
 ### `nimbus team discover`
 
@@ -8067,7 +8069,7 @@ printf '%s' "$TOKEN" | NIMBUS_SCRIPT_CONSENT_SOURCE=consent.jsonl nimbus vault s
 
 ### `nimbus vault get <key>`
 
-Retrieve and print a Vault secret. Because the value echoes to the terminal, the command first prompts `Secrets echo to this terminal. Continue?` and prints nothing if you decline.
+Retrieve and print a Vault secret. Because the value echoes to the terminal, the command first prompts `Secrets echo to this terminal. Continue?` and prints nothing if you decline. With no terminal on stdin (a script, a pipe into it, an agent) nobody can answer that prompt, so the command is refused at once with exit 1 and reads nothing: `nimbus vault get prints a secret and asks before it does, so it needs an interactive terminal; refused without prompting. Run it in a terminal.` Redirecting only its output (`$(nimbus vault get <key>)` typed at a terminal) still works.
 
 ```bash
 nimbus vault get github.pat

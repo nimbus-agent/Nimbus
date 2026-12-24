@@ -64,6 +64,78 @@ describe("runStatusImpl", () => {
     expect(out.stdout).toContain("ci: healthy");
   });
 
+  it("counts the connectors nobody set up in one line, and lists the others", async () => {
+    const ipc = createMockIpcClient([
+      { version: "1.0", uptime: 0 },
+      {
+        connectorHealth: [
+          { connectorId: "github", state: "healthy" },
+          { connectorId: "jira", state: "not_configured" },
+          { connectorId: "slack", state: "not_configured" },
+          // One that says more than "not configured" keeps its own line.
+          { connectorId: "linear", state: "not_configured", lastError: "token refused" },
+          // So does an error whose text ends with the state's name: the count is read from the
+          // row's fields, not from the end of the printed line.
+          { connectorId: "asana", state: "error", lastError: "workspace: not_configured" },
+          { connectorId: "notion", state: "not_configured", retryAfterMs: 0 },
+        ],
+        index: null,
+      },
+    ]);
+    await runStatusImpl(
+      ipc.client,
+      { pid: 1, socketPath: "/s" },
+      { wantDrift: false, verbose: true },
+    );
+    expect(out.stdout).toContain("  github: healthy");
+    expect(out.stdout).toContain("  linear: not_configured err=token refused");
+    expect(out.stdout).toContain("  asana: error err=workspace: not_configured");
+    expect(out.stdout).toContain("  notion: not_configured retry_after=1970-01-01T00:00:00.000Z");
+    expect(out.stdout).toContain(
+      "  2 connectors are not set up (nimbus connector list names them)",
+    );
+    expect(out.stdout).not.toContain("jira");
+    expect(out.stdout).not.toContain("slack");
+  });
+
+  it("says 'connector is' for one, and nothing when every connector is set up", async () => {
+    const one = createMockIpcClient([
+      { version: "1.0", uptime: 0 },
+      { connectorHealth: [{ connectorId: "jira", state: "not_configured" }], index: null },
+    ]);
+    await runStatusImpl(
+      one.client,
+      { pid: 1, socketPath: "/s" },
+      { wantDrift: false, verbose: true },
+    );
+    expect(out.stdout).toContain("  1 connector is not set up (nimbus connector list names them)");
+
+    out.reset();
+    const none = createMockIpcClient([
+      { version: "1.0", uptime: 0 },
+      { connectorHealth: [{ connectorId: "github", state: "healthy" }], index: null },
+    ]);
+    await runStatusImpl(
+      none.client,
+      { pid: 1, socketPath: "/s" },
+      { wantDrift: false, verbose: true },
+    );
+    expect(out.stdout).not.toContain("not set up");
+  });
+
+  it("prints the query time to one decimal, not the gateway's raw float", async () => {
+    const ipc = createMockIpcClient([
+      { version: "1.0", uptime: 0 },
+      { connectorHealth: [], index: { totalItems: 36, queryLatencyP95Ms: 17.629540000003164 } },
+    ]);
+    await runStatusImpl(
+      ipc.client,
+      { pid: 1, socketPath: "/s" },
+      { wantDrift: false, verbose: true },
+    );
+    expect(out.stdout).toContain("Index: total items=36  query p95=17.6 ms");
+  });
+
   it("uses '?' placeholders when connectorId / state are not strings", async () => {
     const ipc = createMockIpcClient([
       { version: "1.0", uptime: 0 },
