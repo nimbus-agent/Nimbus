@@ -8060,7 +8060,7 @@ printf '%s' "$TOKEN" | NIMBUS_SCRIPT_CONSENT_SOURCE=consent.jsonl nimbus vault s
 
 ### `nimbus vault get <key>`
 
-Retrieve and print a Vault secret. Because the value echoes to the terminal, the command first prompts `Secrets echo to this terminal. Continue?` and prints nothing if you decline.
+Retrieve and print a Vault secret. Because the value echoes to the terminal, the command first prompts `Secrets echo to this terminal. Continue?` and prints nothing if you decline. With no terminal on stdin (a script, a pipe into it, an agent) nobody can answer that prompt, so the command is refused at once with exit 1 and reads nothing: `nimbus vault get prints a secret and asks before it does, so it needs an interactive terminal; refused without prompting. Run it in a terminal.` Redirecting only its output (`$(nimbus vault get <key>)` typed at a terminal) still works.
 
 ```bash
 nimbus vault get github.pat
