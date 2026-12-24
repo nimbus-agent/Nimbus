@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798145793343,
+  "lastUpdate": 1798149293789,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c9b2cbb8527e31879f845cd3c2ed7c0f02476e0b",
-          "message": "feat(gateway): scheduled workflows run unattended, and a write without a standing rule waits for you (Phase 10 SA4) (#1964)\n\nPhase 10 SA4: scheduled workflows. A saved workflow can run on a cron\nschedule with nobody at the terminal. A write step that a live standing\nrule (SA3, I55) covers runs with no prompt and is recorded\n`standing_approved`. A write step that no rule covers stops the run as\n`blocked_on_approval`, sends ONE OS notification, and waits for `nimbus\nworkflow resume <runId>` on the owner's terminal.\n\n## What ships\n- **V89:** `workflow.schedule`, `schedule_tz`, `schedule_next_at`,\n`schedule_last_fire_at`; `workflow_run.blocked_step`, `blocked_at`,\n`trigger`, `workflow_sha256`. `CURRENT_SCHEMA_VERSION = 89`.\n- **`automation/cron.ts`:** a dependency-free parser for the five\nstandard fields (lists, ranges, steps) and\n`@hourly|@daily|@weekly|@monthly`. Day-of-month and day-of-week use the\nstandard OR rule. A local minute that DST skips is skipped, and an\nambiguous one fires once. The minimum interval is 5 minutes.\n- **Schedule on save:** `nimbus workflow save --schedule \"<cron>\" [--tz\n<IANA>]` and `nimbus workflow unschedule <name>`. A schedule can be set\nonly by a connection that declared kind `cli`/`ui`; the kind is threaded\nfrom the session and never taken from params. A save without a schedule\nclears it. A workflow with a model (`run`) step cannot be scheduled\n(owner ruling OR-10-8), and the scheduler re-checks this at fire time.\n- **`automation/workflow-scheduler.ts`:** a 60 s unref'd tick that fires\ndue workflows oldest first, one at a time. At most one catch-up fire\nruns for a miss within the last hour. The next fire is stored before the\nrun starts. A demo-rooted gateway never schedules (I41).\n- **The unattended executor:** `buildUnattendedWorkflowWriteExecutor`\nand `buildWorkflowWriteExecutor` are one-line calls of one private\n`newWorkflowWriteExecutor`, which holds the only `standingRules:` write\nand the only `unattended:` value. After `standingRuleStep` finds no\nrule, the unattended executor returns `UNATTENDED_NO_RULE_REASON` and\nnever asks a delegate or a consent channel; its channel also denies\neverything by construction. `gateway-main.ts` hands the scheduler a\nfactory, so the scheduler names no builder and holds no client.\n- **Static D44(d):** the rule is now real\n(`standing-unattended-confined`). D44(e) is retargeted to the private\nmaker. D39 and D40(b) are updated.\n- **Block and notify:** while a run is blocked, later fires of that\nworkflow are recorded as skipped, with no new run and no second\nnotification. Retention never prunes a blocked run.\n- **`workflow.resume { runId, discard? }`:** in `FORBIDDEN_OVER_LAN`,\nand refused for any declared kind other than `cli`/`ui`. It refuses a\nrun that is not blocked, a pre-V89 run, or a workflow whose hash changed\n(`ERR_WORKFLOW_CHANGED`). It re-runs the declared queries against the\ncurrent index and continues from the blocked step with a normal prompt.\nA per-workflow lock is shared with the scheduler (`ERR_WORKFLOW_BUSY`).\n- **`nimbus schedule list [--json]`:** reads `workflow.scheduleList`,\nwhich is renderer-safe; Tauri `ALLOWED_METHODS` goes from 123 to 124.\n- **The Phase 10 acceptance test**\n(`test/integration/automation/standing-schedule.acceptance.test.ts`) is\ndriven by an injected clock:\n- A scheduled fire archives exactly the read, old, inbox Gmail threads,\nwith zero consent requests and one `standing_approved` audit row and one\negress row per thread, each carrying the rule id and a distinct fire id.\nThe rule's `actions_used` equals the count.\n- After the rule is revoked, the next fire blocks with exactly one\nnotification and no write dispatch.\n  - `workflow.resume` then prompts on the owner socket and dispatches.\n\n## Stated bounds\n- One catch-up fire per workflow, for a miss within the last hour; older\nmisses are skipped and recorded.\n- There are no sub-5-minute schedules, no cron names, no `L`/`W`/`#`,\nand no seconds field.\n- A scheduled workflow cannot hold a model step.\n- A blocked run has already made its gated, ledgered before-state READ\nof the target. The rule check runs after it (I55), because a rule's\nguard can need that read. It dispatches no write.\n- Resume acts on what the declared queries match now, not on what they\nmatched when the run blocked.\n- Skipped fires are `skipped` rows in the run history, with repeats\ncoalesced.\n\n## Verification (local, Windows)\n- `preflight:fast` passed. `typecheck` is clean, and `typecheck:tests`\nreports 469 baselined errors and 0 new.\n- `cargo test allowlist` passed 38 tests, including\n`allowlist_exact_size`.\n- The full run (`bun test packages/gateway/src packages/gateway/test\npackages/cli --parallel`) had 38,470 pass and 29 fail. None of the\nfailures are from this branch:\n- Every failing scan or timing test passes when run alone, both here and\non `main`'s tree.\n- The Windows sandbox failures came from a stale sandbox-helper binary\ncopied in from another checkout. After a rebuild from source they pass\n(12 and 2).\n- Coverage on the new files is at or above 85% line and 80% branch. The\nlowest are `commands/schedule.ts` at 86.5/81.2 and\n`workflow-schedule-view.ts` at 89/90; the rest are 90–100.\n- Every guard was red-proven by reverting it.\n\nSpecs and plans for Phase 10 live on `dev/asaf/p10-standing-approvals`\nand are not part of this PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Schedule workflows with cron expressions and time zones, then view or\nclear schedules from the command line.\n* Scheduled runs can use matching standing approvals. If approval is\nmissing, the run pauses and sends a notification; owners can resume it\nwith approval or discard it.\n* Missed schedules receive limited catch-up handling, and scheduled runs\nare recorded in run history.\n* **Documentation**\n* Updated command references, release history, and security and\narchitecture documentation for scheduling and resuming workflows.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-11T06:50:52Z",
-          "tree_id": "52a4887a0ac868ee1fc5537496c8d9c6d49fd73c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c9b2cbb8527e31879f845cd3c2ed7c0f02476e0b"
-        },
-        "date": 1794380350784,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 229.0898570500023,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 230.5599935499984,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.69688789999856,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "97557dc1245888a3fc3c21a4d7b56fa9e474de7c",
+          "message": "fix(sync): do not record an unconfigured connector's skipped run as a sync (#2597)\n\nA connector nobody set up was shown and counted as synced. Found by a\nmanual test of v12.19.0 (bug B10).\n\n## What was wrong\n\nThe scheduler skips a connector that has no credential without calling\nits `sync()`, but it recorded the skip through the success path. On an\ninstall a few minutes old:\n\n- `nimbus connector list`: all 123 rows read `ok not_configured … 52s\nago in 7s`.\n- `nimbus telemetry show`: a `sync_duration_p50_ms` for every\nunconfigured connector and `connector_health_transitions: {\"healthy\":\n302}`.\n- The log: \"sync telemetry anomaly\" warnings for connectors that are not\nset up (17 in about half an hour), because the anomaly detector was\nscoring the durations of the skips.\n- Each skip sent a `sync.completed` event and woke the passes that run\nafter a sync (watchers, glossary, decisions, ownership, catalog).\n\n## What changed\n\n- `RunRecorder.skippedUnconfigured`\n(`packages/gateway/src/sync/scheduler/run-recorder.ts`) is the record of\na skipped run: the scheduler row stays clean and the next look is one\ninterval away. There is no `sync_telemetry` row, no `sync_success`\nhealth transition, no success hook, and no sync time (`last_sync_at` is\ncleared, as the freshness stamp in `sync_state` already was). The first\nlook after an upgrade therefore also removes the time an older version\nstamped.\n- `runJob` (`packages/gateway/src/sync/scheduler.ts`) no longer builds a\nno-op result for a skip, and a skip no longer uses up the one-shot\nhistory floor.\n- `nimbus connector list` prints `—` for the STATUS and NEXT SYNC of a\n`not_configured` row. `--json` is unchanged.\n- Three comments that described the skip as a recorded success are\ncorrected.\n- The boot repair that reclassifies a connector stuck in `error` with no\ncredential (`reconcileStickyConnectorErrors`) now clears the sync time\ntoo, in `scheduler_state` and `sync_state`: the row kept the time of an\nearlier success, and `nimbus connector list` showed it until the\nscheduler's next look. Found in review.\n\n## Stated bounds\n\n- The connector is still looked at once per interval, which costs its\nVault key lookups. It is not removed from the schedule, so a credential\nstored later is picked up without a restart.\n- Telemetry rows written before this change stay until the `telemetry\nshow` window passes them.\n- A connector that really synced and then lost its credential shows no\nlast sync.\n- `--json` still carries the scheduler's `status: \"ok\"` and `nextSyncAt`\nfor such a row.\n- A client that waited for `sync.completed` after forcing a sync of an\nunconfigured connector no longer gets one. The forced call itself still\nresolves.\n- This reverses a choice the code stated on purpose (record the skip\nexactly as the old no-op). The test that pinned it is rewritten to pin\nthe new record.\n\n## Verification\n\n- `packages/gateway/src/sync/scheduler.run-records.test.ts`: three cases\nfailed before the change and pass after (17 pass).\n- A probe against the old code confirmed one `healthy → healthy` history\nrow and one telemetry row per skip.\n- `bun test packages/gateway/src/sync packages/gateway/src/connectors\npackages/gateway/src/platform packages/gateway/src/telemetry\npackages/gateway/src/ipc packages/gateway/src/incident\npackages/gateway/src/engine`: 23,217 pass, 0 fail (before the last small\nchange, which cleared the sync time and reworded comments; the sync,\nplatform and connector-command suites were run again after it: 2,727\npass).\n- `bun run preflight:fast` passed.\n- Not run against a released binary or a live gateway.\n\n## Core docs\n\n- `docs/cli-reference.md`: § `nimbus connector list` updated (the\n`not_configured` state and what the table shows).\n- `CLAUDE.md` + `GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`: no change. No invariant, schema, IPC method or roadmap\nrow changes.\n- Changelog:\n`docs/changelog.d/2026-12-24-unconfigured-connector-is-not-recorded-as-synced.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connectors without credentials are now correctly recorded as skipped.\nThey no longer show a successful sync timestamp or generate sync\ntelemetry, completion events, or success notifications.\n* Human-readable connector listings show `—` for status and next sync on\nunconfigured connectors. JSON output remains unchanged.\n  * Connectors remain scheduled to run again at their normal interval.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T21:47:30Z",
+          "tree_id": "4feff21393e2e1dbc33fd88fea9c3ae6956bc06c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/97557dc1245888a3fc3c21a4d7b56fa9e474de7c"
+        },
+        "date": 1798149288275,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.15599629999815,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.02095444999432,
             "unit": "ms"
           }
         ]
