@@ -58,7 +58,9 @@ describe("commandHelpLines", () => {
   it("wraps a real block in the usage header and the reference footer", () => {
     const text = commandUsageText("tail");
     expect(text.startsWith("Usage:\n  nimbus tail")).toBe(true);
-    expect(text).toContain("Full reference: docs/cli-reference.md");
+    expect(text).toContain(
+      "Full reference: https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md",
+    );
     expect(text).not.toContain("(see the full reference)");
   });
 });

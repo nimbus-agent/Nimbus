@@ -115,9 +115,11 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
   if (m === null) {
     return;
   }
+  // One decimal: the gateway's figure is a float (`17.629540000003164`), and the digits past the
+  // first are noise in a line a person reads.
   const p95 =
     typeof m.queryLatencyP95Ms === "number" && Number.isFinite(m.queryLatencyP95Ms)
-      ? m.queryLatencyP95Ms
+      ? m.queryLatencyP95Ms.toFixed(1)
       : "—";
   const total =
     typeof m.totalItems === "number" && Number.isFinite(m.totalItems) ? m.totalItems : "—";
@@ -132,7 +134,15 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
   }
 }
 
-function formatConnectorHealthLine(row: unknown): string | null {
+/** The health state of a connector that has no credentials or configuration yet. */
+const NOT_CONFIGURED = "not_configured";
+
+/**
+ * One connector's line, and whether "not configured" is all it says. That second fact is read from
+ * the row's fields, never from the text: `lastError` is the provider's own words and ends the
+ * line, so a text match would hide an error that happened to end with the state's name.
+ */
+function formatConnectorHealthLine(row: unknown): { text: string; onlyNotSetUp: boolean } | null {
   if (row === null || typeof row !== "object" || Array.isArray(row)) {
     return null;
   }
@@ -149,7 +159,8 @@ function formatConnectorHealthLine(row: unknown): string | null {
       : "";
   const err = typeof r.lastError === "string" ? r.lastError : "";
   const errSuffix = err === "" ? "" : ` err=${err}`;
-  return `  ${id}: ${st}${ra}${bu}${errSuffix}`;
+  const detail = `${ra}${bu}${errSuffix}`;
+  return { text: `  ${id}: ${st}${detail}`, onlyNotSetUp: st === NOT_CONFIGURED && detail === "" };
 }
 
 function printVerboseConnectorHealth(snap: DiagSnapshot): void {
@@ -159,11 +170,18 @@ function printVerboseConnectorHealth(snap: DiagSnapshot): void {
   }
   console.log("");
   console.log("Connector health:");
+  // A connector nobody set up has nothing to report, and a fresh install has about a hundred of
+  // them: they are counted in one line, so the connectors that do have a state can be seen.
+  let notSetUp = 0;
   for (const row of ch) {
     const line = formatConnectorHealthLine(row);
-    if (line !== null) {
-      console.log(line);
-    }
+    if (line === null) continue;
+    if (line.onlyNotSetUp) notSetUp += 1;
+    else console.log(line.text);
+  }
+  if (notSetUp > 0) {
+    const noun = notSetUp === 1 ? "connector is" : "connectors are";
+    console.log(`  ${String(notSetUp)} ${noun} not set up (nimbus connector list names them)`);
   }
 }
 
