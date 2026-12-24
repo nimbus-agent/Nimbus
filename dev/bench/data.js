@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798102955744,
+  "lastUpdate": 1798117668633,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "20a4a29ede1cc2cd7046ad01e347efc3713d2958",
-          "message": "refactor: clear the SonarCloud backlog, remove duplication and raise test coverage (#1953)\n\nClears the SonarCloud backlog on `main` (276 open findings), removes\nduplicated code, and adds tests for the files with the most uncovered\nlines and branches. No behaviour change is intended. No Sonar rule,\ncoverage or duplication exclusion is added.\n\n## Sonar findings (276)\n- **About 230 fixed in code.** Cognitive-complexity splits are named\nhelpers called in the original order; the rest are idiomatic rewrites:\nnested ternaries and templates, `codePointAt`, `String.raw`, optional\nchains, `Set` membership, matcher idioms and real assertions in tests,\n`<output>`/`<fieldset>` and stable keys in the UI.\n- **48 Accepted on the SonarCloud board** (owner decision), each with\nits reason as an issue comment, and recorded in\n`docs/structure-audit/sonarqube-rule-tuning.md`:\n  - `S9382` x27: loops that are sequential by design.\n- `S1313` x20: the registry action's SSRF blocklist and the Linux\nforwarder's required public probe address.\n- `S3776` x2: `executor.ts` `runGateChecks` and `capture-act.ts`\n`acceptAction`. Their order of checks is pinned by D42(b)/D43 and by the\nI28 order test; splitting them failed those pins, so they are unchanged.\n- **NOSONAR markers.** The 13 the sweep added were removed again. Seven\npre-existing `NOSONAR S9382` markers that sat on the line above the\nreported await (where Sonar ignores them) moved onto the reported line.\n- **Security pins kept.** The iac write list in `iac-runner.ts` stays\nspelled inline (I15 pin). The Obsidian `CONFIG_DIRS` pin follows the\n`Set` spelling with the same two members. `dispatchers.ts` keeps\n`continuityTable` inline at the `dispatchAutomationRpc` call (C7 pin).\n\n## Duplication\nFive groups are removed by shared helpers:\n- the connector-write row factories in `cloud-infra.ts` and\n`gitops-ml.ts`; the old and new row tables were compared and are\nidentical;\n- the before-reader input and selection types, now shared from\n`before-select.ts`;\n- `registry-format` `eval-role-envelope.ts`, which has its own tests;\n- the registry action's signing retry loop and its test-repo helpers.\nThe action's `dist/` is rebuilt, and `audit:action-dist` passes.\n\njscpd: 405 → 398 clones. The remaining cross-package copies (the\ninvisible-character table shared by cli/gateway/ui, and the explain wire\ntypes shared by cli/gateway) are left as they are, because cli and ui\nmay not import gateway source. That is an owner decision.\n\n## Coverage\nNew and extended tests cover about 115 source files. Only test files\nchange, apart from one fixture helper. Refusal paths were the priority:\nObsidian daily-note grant, iac grants and enable prompt, LaunchDarkly\nrollout guard, remote-content scan, capture gate/validate,\nregistry/automation RPC. Code that can't be reached (dead defensive\nbranches, real TTY, real sandbox or network) is left untested rather\nthan excluded.\n\n## Verification (Windows, local)\n- `bun run preflight:fast` passes. `bun run typecheck:tests` reports 0\nnew errors. `check-nimbus-invariants.ts` passes, and\n`security-invariants.test.ts` passes (493 tests).\n- UI vitest: 1385 pass. registry-format + registry-action: 1256 pass.\n- `bun test packages/gateway packages/cli scripts --parallel`: 40217\npass, 36 fail. One failure was real (the C7 pin) and is fixed.\n- The rest pass when run alone, apart from two groups. The toolgen files\nneed the Windows sandbox helper built; with it built they pass. The\nPowerShell installer and verify tests fail identically on `main` on this\nmachine.\n- The coverage floor is CI-Linux-authoritative and was not run locally.\n\n## Docs\n`CLAUDE.md`/`GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md` and `docs/cli-reference.md` are unchanged: no feature,\ncommand, invariant or architecture changes here.\n`docs/structure-audit/sonarqube-rule-tuning.md` records the board\ndecisions.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrH4dTEhgCBgnQWE7oP\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-10T11:16:46+02:00",
-          "tree_id": "906394c37b35fad90a8ed026262cdf6a79cf49c7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/20a4a29ede1cc2cd7046ad01e347efc3713d2958"
-        },
-        "date": 1794302940339,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 306.76385795000317,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 306.4212200500027,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 178.749930700002,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9d5fc47d843f702ae716a39af426f26bd93900ab",
+          "message": "fix(cli): a connector nobody set up is no longer listed as connected (#2586)\n\n## What\n\nOn a fresh install, `nimbus init` outside a git repository printed:\n\n```\nConnectors for getting started:\n  Google Drive  connected\n  Slack  connected\n  ...\n```\n\nalthough no connector had been set up (`nimbus status` showed each as\n`not_configured`), and it offered to sign in to none of them. Found by\nthe manual test of v12.19.0 (bug B3).\n\n## Why it happened\n\nThe gateway reports the health `not_configured` for every connector that\nwas never set up. Three places read \"any health that is not\n`unauthenticated`\" as connected, a rule that predates that state:\n\n- `packages/cli/src/commands/init-role.ts` (the list `nimbus init`\nprints, and which connectors it offers to sign in to)\n- `packages/ui/src/onboarding/connect-suggestions.ts` (the desktop's\nConnect step)\n- `packages/ui/src/pages/onboarding/Decisions.tsx` (the desktop's\nDecisions step)\n\n## The fix\n\nEach place now treats `not_configured` as not connected. The desktop's\ntwo pages share one rule, `isConnectedHealth`.\n\n## Tests\n\nA failing test was added first at each of the three places, then the\nfix:\n\n- `packages/cli/src/commands/init-role.test.ts`\n- `packages/ui/test/onboarding/onboarding-logic.test.ts`\n- `packages/ui/test/pages/OnboardingRolePackDecisions.test.tsx`\n\n`bun run preflight:fast` passes. The desktop pages were fixed from the\ncode and their tests, not re-run in the app.\n\n## Docs\n\nChangelog entry added in `docs/changelog.d/`. `CLAUDE.md`, `GEMINI.md`,\n`docs/roadmap.md`, `docs/architecture.md`, `docs/README.md` and\n`docs/cli-reference.md` describe none of this behaviour, so they are\nunchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connector suggestions in setup now show connectors marked “not\nconfigured” as disconnected, rather than treating them as connected.\n* Desktop onboarding progress and connector suggestions apply the same\nstatus, so unconfigured connectors are not counted as connected.\nConfigured connectors with a degraded status continue to count as\nconnected.\n* This makes connector status more consistent across command-line setup\nand desktop onboarding.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T13:00:32Z",
+          "tree_id": "19e13da557a46ff803eaf4518d1b354c1d2a9249",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9d5fc47d843f702ae716a39af426f26bd93900ab"
+        },
+        "date": 1798117664035,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 196.67496794999786,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.75315110000483,
             "unit": "ms"
           }
         ]
