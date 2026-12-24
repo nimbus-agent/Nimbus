@@ -29,7 +29,7 @@ export function readHealthRow(db: Database, connectorId: string): SyncStateHealt
  * Create the `sync_state` row for a connector that has none, and leave an existing one alone.
  * `configured` is explicit because the two callers disagree: a real transition means a credential
  * exists (1, also the V56 default), while `not_configured` on a never-observed connector must land
- * as 0 or the same run's `sync_success` would insert the row configured and report healthy.
+ * as 0, or the next transition to create the row would insert it configured and report healthy.
  */
 export function insertHealthRowIfMissing(
   db: Database,

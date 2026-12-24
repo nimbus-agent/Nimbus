@@ -4935,7 +4935,9 @@ nimbus connector list --json
 nimbus connector list --json | jq -r '.[] | select(.healthState != "healthy") | .serviceId'
 ```
 
-**Health states:** `healthy` · `degraded` · `error` · `rate_limited` · `unauthenticated` · `paused`
+**Health states:** `healthy` · `degraded` · `error` · `rate_limited` · `unauthenticated` · `paused` · `not_configured`
+
+**A connector nobody set up** (`not_configured`: no credential in the Vault) is never synced. At each interval the scheduler only looks whether a credential has appeared. The table shows `—` for its STATUS, LAST SYNC and NEXT SYNC (a connector that synced earlier and then lost its credential shows no last sync either). It gets no sync telemetry (`nimbus telemetry show`, `nimbus connector status --stats`), no `sync.completed` event and no anomaly score. In `--json` its row still carries the scheduler's own `status` (`ok`: nothing failed) and `nextSyncAt` (the next look).
 
 **`--json` shape.** A JSON array of the raw `connector.listStatus` rows — `serviceId`, `status`, `lastSyncAt`, `nextSyncAt`, `intervalMs`, `itemCount`, `lastError`, `consecutiveFailures`, `healthState`, `healthRetryAfterMs` (timestamps are epoch ms or `null`, not the relative "5m ago" strings the table renders). With no connectors registered the output is `[]`, not the human "No connectors registered yet" hint.
 
