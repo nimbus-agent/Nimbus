@@ -181,7 +181,20 @@ type Gathered = {
   readonly passById: Map<string, ContributingPass>;
   /** The scores survive ONLY here: `formatContextItem` drops them, and `byId` never gets them back (spec §2.4). */
   readonly rankedById: Map<string, RankedIndexItem>;
+  /**
+   * What the supplementary passes (quoted, repository, fallback) returned: every id, also one the
+   * primary pass had gathered first, and whether any pass came back as long as its limit.
+   * `passById` says who found an item FIRST. That is provenance, and counting it left out a quoted
+   * match the primary search happened to return too.
+   */
+  readonly supplementary: { readonly ids: Set<string>; full: boolean };
 };
+
+/** Records a supplementary pass's results as matches. A pass as long as its limit may have left some out. */
+function noteSupplementary(g: Gathered, ids: readonly string[], limit: number): void {
+  for (const id of ids) g.supplementary.ids.add(id);
+  if (ids.length >= limit) g.supplementary.full = true;
+}
 
 function addRankedResults(
   g: Gathered,
@@ -232,12 +245,17 @@ function runFallbackTerms(
     // it is handed, and fetching eight rows from a service holding 11,979 of them returns
     // eight rows from that service. Widening here is what gives the cap something to choose
     // between; the slice back to eight still happens after it.
-    addRankedResults(
+    const found = localIndex.searchRanked({
+      name: term,
+      limit: LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+      ...at,
+    });
+    noteSupplementary(
       g,
-      localIndex,
-      localIndex.searchRanked({ name: term, limit: LOCAL_CONTEXT_TOTAL_PROBE_LIMIT, ...at }),
-      { kind: "fallback-term", term },
+      found.map((i) => i.indexPrimaryKey),
+      LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
     );
+    addRankedResults(g, localIndex, found, { kind: "fallback-term", term });
     if (g.byId.size > 0) return term;
   }
   return undefined;
@@ -255,7 +273,9 @@ function runFallbackTerms(
  * the supplementary passes found, all of which are keyword reads. A relevant item that shares no
  * word with the question is not counted: nothing here can tell it from an unrelated neighbour.
  *
- * Either way the total is a floor, never an upper bound on what the index holds.
+ * Either way the total is a floor, never an upper bound on what the index holds. It is SAID to be
+ * one (`atLeast`) when a search that feeds it came back as long as its limit: the primary probe,
+ * or a supplementary pass, each of which stops at its own limit and may have left matches out.
  */
 function matchTotal(
   g: Gathered,
@@ -266,16 +286,12 @@ function matchTotal(
   if (keywordMatches === undefined) {
     return {
       total: Math.max(primaryLength, g.byId.size),
-      atLeast: primaryLength >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+      atLeast: primaryLength >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT || g.supplementary.full,
     };
   }
-  let supplementary = 0;
-  for (const pass of g.passById.values()) {
-    if (pass.kind !== "primary-hybrid") supplementary += 1;
-  }
   return {
-    total: Math.max(keywordMatches, supplementary),
-    atLeast: keywordMatches >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+    total: Math.max(keywordMatches, g.supplementary.ids.size),
+    atLeast: keywordMatches >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT || g.supplementary.full,
   };
 }
 
@@ -295,7 +311,12 @@ export async function buildLocalIndexedContext(
     return undefined;
   }
   try {
-    const g: Gathered = { byId: new Map(), passById: new Map(), rankedById: new Map() };
+    const g: Gathered = {
+      byId: new Map(),
+      passById: new Map(),
+      rankedById: new Map(),
+      supplementary: { ids: new Set(), full: false },
+    };
     const { byId, passById, rankedById } = g;
     // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
     // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
@@ -327,24 +348,25 @@ export async function buildLocalIndexedContext(
       kind: "primary-hybrid",
     });
     for (const quotedQuery of extractQuotedSearchQueries(query)) {
-      noteFacts(quotedQuery, resolveLocalContextItemLimit());
-      addRankedResults(
+      const limit = resolveLocalContextItemLimit();
+      noteFacts(quotedQuery, limit);
+      const found = localIndex.searchRanked({ name: quotedQuery, limit, ...at });
+      noteSupplementary(
         g,
-        localIndex,
-        localIndex.searchRanked({
-          name: quotedQuery,
-          limit: resolveLocalContextItemLimit(),
-          ...at,
-        }),
-        { kind: "quoted", query: quotedQuery },
+        found.map((i) => i.indexPrimaryKey),
+        limit,
       );
+      addRankedResults(g, localIndex, found, { kind: "quoted", query: quotedQuery });
     }
     // The repo-slug pass reads the CURRENT issue and PR list with raw SQL: skipped on a point-in-time turn.
     for (const repoSlug of atMs === undefined ? extractGithubRepoSlugs(query) : []) {
-      addContextItems(g, githubIssueContextItemsForRepo(localIndex, repoSlug), {
-        kind: "repo-slug",
-        slug: repoSlug,
-      });
+      const found = githubIssueContextItemsForRepo(localIndex, repoSlug);
+      noteSupplementary(
+        g,
+        found.map((i) => i.sourceId),
+        resolveLocalContextItemLimit(),
+      );
+      addContextItems(g, found, { kind: "repo-slug", slug: repoSlug });
     }
     const fallbackTermFired =
       byId.size === 0 ? runFallbackTerms(g, localIndex, searchTerms, at, noteFacts) : undefined;

@@ -137,6 +137,17 @@ function outcomeLabel(o: CandidateOutcome): string {
   }
 }
 
+/** The "Given to the model" line: `total` matching items against the `shown` that were given. */
+function givenLine(shown: number, total: number, totalLabel: string): string {
+  if (total >= shown) {
+    return `Given to the model: ${shown} of ${totalLabel} matching items`;
+  }
+  if (total === 0) {
+    return `Given to the model: ${shown} items; no indexed item holds words of the question (those given are the nearest by meaning)`;
+  }
+  return `Given to the model: ${shown} items; ${totalLabel} indexed items hold words of the question, and not all of those need be among the ${shown} (the others given are the nearest by meaning)`;
+}
+
 /**
  * Shared renderer for a `local_context`-shaped payload — used both for the top-level
  * `local_context` route and for `agent_tools`'s optional `localContextAlsoGiven`. When `heading`
@@ -161,13 +172,11 @@ export function renderLocalContextPayload(
   const totalLabel = p.truncation.atLeast
     ? `at least ${p.truncation.total}`
     : `${p.truncation.total}`;
-  // Under semantic ranking the gateway counts the items that hold words of the question, and the
-  // context is filled with the nearest by meaning, so the count can be BELOW what was given.
-  lines.push(
-    p.truncation.total < p.truncation.shown
-      ? `Given to the model: ${p.truncation.shown} items; ${totalLabel} items hold words of the question (the rest given are the nearest by meaning)`
-      : `Given to the model: ${p.truncation.shown} of ${totalLabel} matching items`,
-  );
+  // Under semantic ranking the gateway counts the indexed items that hold words of the question,
+  // and the context is filled with the nearest by meaning, so the count can be BELOW what was
+  // given. It is a count over the index, not over the items given: the per-service cap can leave
+  // a counted item out, so the line does not say that all of them are among those given.
+  lines.push(givenLine(p.truncation.shown, p.truncation.total, totalLabel));
   for (const note of p.primaryRetrieval?.notes ?? []) {
     lines.push(`Retrieval note: ${note}`);
   }

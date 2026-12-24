@@ -31,11 +31,21 @@ function hit(i: number): RankedIndexItem {
   };
 }
 
-function indexWith(primary: number, retrieval: SearchRetrieval, quoted = 0): LocalIndex {
+/**
+ * `quoted` items come back from every supplementary search, numbered from `quotedFrom`: 500 keeps
+ * them apart from the primary results, 0 makes them the items the primary search returned too.
+ */
+function indexWith(
+  primary: number,
+  retrieval: SearchRetrieval,
+  quoted = 0,
+  quotedFrom = 500,
+): LocalIndex {
   return {
     searchRankedAsync: (): Promise<SearchRankedResult> =>
       Promise.resolve({ items: Array.from({ length: primary }, (_, i) => hit(i)), retrieval }),
-    searchRanked: (): RankedIndexItem[] => Array.from({ length: quoted }, (_, i) => hit(500 + i)),
+    searchRanked: (): RankedIndexItem[] =>
+      Array.from({ length: quoted }, (_, i) => hit(quotedFrom + i)),
     getBodyPreview: (): string | undefined => undefined,
     getDatabase: () => ({ query: () => ({ all: () => [] }) }),
   } as unknown as LocalIndex;
@@ -86,6 +96,35 @@ describe("ask's truncation count under semantic ranking", () => {
       'what is "tel aviv" weather',
     );
     expect(t?.total).toBe(8);
+  });
+
+  test("a quoted match the primary search returned first is still counted", async () => {
+    // The count read who found each item FIRST, so five quoted matches that were also among the
+    // nearest neighbours counted as none.
+    const t = await truncationOf(
+      indexWith(36, { ...VECTOR, keywordMatches: 0 }, 5, 0),
+      'what is "tel aviv" weather',
+    );
+    expect(t).toEqual({ shown: 8, total: 5, atLeast: false });
+  });
+
+  test("a quoted search that came back as long as its limit makes the count a floor", async () => {
+    // Each quoted search stops at the context budget (8), so eight results may not be all of them.
+    const full = await truncationOf(
+      indexWith(100, { ...VECTOR, keywordMatches: 0 }, 8),
+      'what is "tel aviv" weather',
+    );
+    expect(full).toEqual({ shown: 8, total: 8, atLeast: true });
+    const short = await truncationOf(
+      indexWith(100, { ...VECTOR, keywordMatches: 0 }, 7),
+      'what is "tel aviv" weather',
+    );
+    expect(short).toEqual({ shown: 8, total: 7, atLeast: false });
+  });
+
+  test("keyword-only ranking also reports a floor after a full quoted search", async () => {
+    const t = await truncationOf(indexWith(20, KEYWORD, 8), 'what is "tel aviv" weather');
+    expect(t).toEqual({ shown: 8, total: 20, atLeast: true });
   });
 
   test("a vector-ranked result that carries no keyword count keeps the old count", async () => {
