@@ -962,18 +962,24 @@ describe.skipIf(!sandboxAvailable || SKIP_REAL_VAULT)(
       expect(ownId).toContain(`Unknown connector: ${CODE_SERVER_ID}`);
 
       // Registering the sync makes `readwise` due at once, so the scheduler runs it with no
-      // credential yet. Wait for THAT run to finish (it records `lastSyncAt`) before the next test
-      // sets the credential: a run still in flight could read the credential in its configured
-      // check and append a sync.run row of its own, so the only configured run must be the one
-      // `connector.sync` forces below. On Windows it finishes inside `approveRun`; on Linux each
-      // Vault read spawns `secret-tool`, so it can still be in flight here. Unconfigured, it
-      // appends no sync.run row (I29).
-      await until(async () => {
+      // credential yet. Wait for THAT run to finish before the next test sets the credential: a
+      // run still in flight could read the credential in its configured check and append a
+      // sync.run row of its own, so the only configured run must be the one `connector.sync`
+      // forces below. On Windows it finishes inside `approveRun`; on Linux each Vault read spawns
+      // `secret-tool`, so it can still be in flight here. Unconfigured, it appends no sync.run
+      // row (I29).
+      //
+      // The run is skipped, and a skipped run records no sync time (nothing was synced), so the
+      // signal is the last thing the skip writes: the next look, moved one interval ahead.
+      // Registration left it at the time of registering.
+      const skipped = await until(async () => {
         const s = await gw.status(LEGACY);
-        return s["lastSyncAt"] !== null ? s : undefined;
+        const next = s["nextSyncAt"];
+        return typeof next === "number" && next > Date.now() ? s : undefined;
       }, "the registration's first (unconfigured) run to finish").catch((e: unknown) => {
         throw gw.withLog(e);
       });
+      expect(skipped["lastSyncAt"]).toBeNull();
       expect(await gw.syncRuns(LEGACY)).toBe(0);
     }, 120_000);
 
