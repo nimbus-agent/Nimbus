@@ -191,7 +191,7 @@ function subDownstreamCode(db: Database, start: ResolvedStart | null): SubAgentR
         category: "missing_relation_emit",
         detail: "Nothing in the index is recorded as depending on this.",
         remediation:
-          "Nimbus records which package of a workspace depends on which, not which function or file uses another, so what depends on this is not known. Nothing to configure.",
+          "Nimbus records which package of a workspace depends on which, not which function or file uses another, so what depends on a function or a file is not known. Package dependencies are recorded only for a folder listed under `[[filesystem.roots]]` in nimbus.toml with `dependency_graph` left on: if this is a package whose folder is not listed there, or is listed with `dependency_graph = false`, change that and run `nimbus connector sync filesystem`.",
       },
     };
   }

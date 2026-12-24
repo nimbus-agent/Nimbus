@@ -90,13 +90,15 @@ function detectUnresolvedReviewedRelation(db: Database, prEntityId: string): Gap
   const missingEmit = detectMissingRelationEmit(db, "reviewed");
   if (missingEmit !== null) {
     // The shared detail says only that nothing records who reviewed a pull
-    // request. Nimbus does record it (`syncReviewGraph`), so name the cause
-    // this lane can state: the GitHub connector has indexed no review yet.
+    // request. Nimbus does record it (`syncReviewGraph`), so say what this probe
+    // found, no link at all, and the two states that leave it so: no review is
+    // indexed, or the indexed ones name no reviewer or pull request.
     return {
       category: missingEmit.category,
       detail:
-        "No pull request is recorded as reviewed yet — the GitHub connector has not indexed any review.",
-      remediation: "Sync the GitHub connector so PR reviews are indexed.",
+        "No pull request is recorded as reviewed by anyone yet: either no review is indexed, or the reviews that are indexed carry no reviewer or no pull request to link.",
+      remediation:
+        "Sync the GitHub connector so pull request reviews and their authors are indexed.",
     };
   }
 

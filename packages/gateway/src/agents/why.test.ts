@@ -57,6 +57,9 @@ describe("runWhy", () => {
     );
     expect(reviewedGap).toBeDefined();
     expect(reviewedGap?.detail).not.toMatch(/not yet emitted by the graph populator/);
+    // The check finds only that no reviewer link exists; it does not know that no review is indexed.
+    expect(reviewedGap?.detail).toContain("either no review is indexed, or");
+    expect(reviewedGap?.detail).not.toContain("has not indexed any review");
     for (const g of brief.gaps) {
       expect(g.detail).not.toMatch(/index backfill/);
       expect(g.remediation ?? "").not.toMatch(/index backfill/);

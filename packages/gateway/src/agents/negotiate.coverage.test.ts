@@ -85,7 +85,9 @@ test("an unreadable graph fails the lanes by name and invents no split-identity 
   expect(laneFailure?.category).toBe("missing_connector");
   expect(laneFailure?.detail).toMatch(/^negotiate lane `authoredPrs` failed: .+/);
   expect(
-    brief.gaps.some((g) => g.detail.includes("is an indexed person with no recorded activity")),
+    brief.gaps.some((g) =>
+      g.detail.includes("is an indexed person with nothing recorded as authored"),
+    ),
   ).toBe(false);
 });
 
@@ -103,11 +105,11 @@ test("a split-identity twin with no display name is named by its id", async () =
   );
 
   const gap = brief.gaps.find((g) =>
-    g.detail.includes("is an indexed person with no recorded activity"),
+    g.detail.includes("is an indexed person with nothing recorded as authored"),
   );
   expect(gap?.category).toBe("missing_user_identity");
   expect(gap?.detail).toContain(
-    "Another indexed record — person:gh-asaf — shares a login or address",
+    "Another indexed record — person:gh-asaf — shares a name, login or address",
   );
   expect(gap?.detail).not.toContain("null (person:gh-asaf)");
   expect(gap?.remediation).toBe(
@@ -132,7 +134,7 @@ test("a lookalike scan that cannot run still fires the structural-zero note, nam
   );
 
   const gap = brief.gaps.find((g) =>
-    g.detail.includes("is an indexed person with no recorded activity"),
+    g.detail.includes("is an indexed person with nothing recorded as authored"),
   );
   expect(gap?.category).toBe("missing_user_identity");
   expect(gap?.detail).not.toContain("Another indexed record");

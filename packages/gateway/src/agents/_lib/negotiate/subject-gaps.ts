@@ -214,9 +214,9 @@ export function zeroEdgeSubjectGap(db: Database, personId: string): GapNote | nu
   if (edges === null || edges > 0) return null;
   const twin = findLookalikeWithEdges(db, personId);
   const base =
-    `The subject \`${personId}\` is an indexed person with no recorded activity at all (nothing ` +
-    "authored, opened or reviewed), so PRs authored, PRs reviewed, tickets, decisions and writing " +
-    "below are zero because nothing is linked to this record — not measurements of what this " +
+    `The subject \`${personId}\` is an indexed person with nothing recorded as authored, opened ` +
+    "or reviewed, so PRs authored, PRs reviewed, tickets, decisions and writing below are zero " +
+    "because nothing of those kinds is linked to this record — not measurements of what this " +
     "person did.";
   if (twin === null) {
     return {
@@ -224,14 +224,14 @@ export function zeroEdgeSubjectGap(db: Database, personId: string): GapNote | nu
       detail: base,
       remediation:
         "Run `nimbus people search <name>`: if a second record holds this human's activity, " +
-        "`nimbus people link <a> <b>` merges them. If not, the index genuinely holds nothing " +
-        "for this person yet.",
+        "`nimbus people link <a> <b>` merges them. If not, the index holds nothing authored, " +
+        "opened or reviewed by this person yet.",
     };
   }
   const twinLabel = twin.display_name === null ? twin.id : `${twin.display_name} (${twin.id})`;
   return {
     category: "missing_user_identity",
-    detail: `${base} Another indexed record — ${twinLabel} — shares a login or address with this one AND holds that activity, so this looks like one person split across two unlinked records.`,
+    detail: `${base} Another indexed record — ${twinLabel} — shares a name, login or address with this one AND has such activity recorded, so this looks like one person split across two unlinked records.`,
     remediation: `Merge them with \`nimbus people link ${personId} ${twin.id}\`, then re-run this brief.`,
   };
 }
