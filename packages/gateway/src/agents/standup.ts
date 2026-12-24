@@ -154,14 +154,14 @@ function substrateGaps(): GapNote[] {
     {
       category: "missing_relation_emit",
       detail:
-        "Deployments you triggered are absent and cannot be listed: no connector records who " +
-        "started a deployment. Every `ci_run` row is indexed with no author, an annotated " +
-        "deployment posted to `POST /v1/deployments` carries none either, and the relationship " +
-        "graph holds no person-to-deployment edge. Their absence here says nothing about " +
-        "whether you deployed.",
+        "Deployments you triggered are absent and cannot be listed: nothing in the index links " +
+        "a person to a deployment. A CI run is indexed without the person who started it, a " +
+        "deployment a CI job reports to Nimbus names nobody, and where a connector does keep " +
+        "who started one (Vercel keeps the username) that name is stored as text and is not " +
+        "matched to a person. Their absence here says nothing about whether you deployed.",
       remediation:
-        "No action available today — the attribution is missing at the connector, not in your " +
-        "configuration. `nimbus changelog` lists deployments without attributing them.",
+        "No action available today — Nimbus does not make this link, and no setting of yours " +
+        "changes it. `nimbus changelog` lists deployments without saying who started them.",
     },
     {
       category: "missing_entity_type",

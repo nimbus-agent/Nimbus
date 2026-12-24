@@ -149,7 +149,7 @@ describe("subPrReviewed", () => {
     expect(result.gap?.category).toBe("missing_relation_emit");
     // Distinct from the "no edges at all" gap's detail — proves this is the
     // resolution-aware branch, not the pre-existing zero-edges check.
-    expect(result.gap?.detail).toContain("none resolve");
+    expect(result.gap?.detail).toContain("none with a pull request and a reviewer");
     db.close();
   });
 

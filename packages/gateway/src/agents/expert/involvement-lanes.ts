@@ -35,14 +35,16 @@ import { type ExpertLaneRow, type SubAgentResult, topLaneStream } from "./lane-s
 function detectUnresolvedReviewedRelation(db: Database): GapNote | null {
   const missingEmit = detectMissingRelationEmit(db, "reviewed");
   if (missingEmit !== null) {
-    // `detectMissingRelationEmit`'s hard-coded detail ("not yet emitted by
-    // the graph populator") is false for `reviewed` — `syncReviewGraph` does
-    // emit it. Override with an honest, scoped detail/remediation instead of
-    // changing the shared helper's detail for every other relation type.
+    // The shared detail says only that nothing records who reviewed a pull
+    // request. Nimbus does record it (`syncReviewGraph`), so say what this probe
+    // found, no link at all, and the two states that leave it so: no review is
+    // indexed, or the indexed ones name no reviewer or pull request.
     return {
       category: missingEmit.category,
-      detail: "No `reviewed` edges yet — the GitHub connector has not indexed PR reviews.",
-      remediation: "Sync the GitHub connector so PR reviews are indexed.",
+      detail:
+        "No pull request is recorded as reviewed by anyone yet: either no review is indexed, or the reviews that are indexed carry no reviewer or no pull request to link.",
+      remediation:
+        "Sync the GitHub connector so pull request reviews and their authors are indexed.",
     };
   }
 
@@ -63,7 +65,7 @@ function detectUnresolvedReviewedRelation(db: Database): GapNote | null {
   return {
     category: "missing_relation_emit",
     detail:
-      "`reviewed` edges exist in the graph but none resolve to an indexed PR and reviewer — the referenced PRs or reviewers are not (yet) indexed.",
+      "Some pull requests are recorded as reviewed, but none with a pull request and a reviewer that are both indexed — the pull requests or the reviewers are not indexed yet.",
     remediation: "Sync the GitHub connector so the reviewed PRs and their authors are indexed.",
   };
 }
