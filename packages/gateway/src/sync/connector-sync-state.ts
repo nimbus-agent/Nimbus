@@ -49,7 +49,7 @@ export function backfillSyncStateLastSyncAt(db: Database): number {
  * five times, sits at `scheduler_state.status = 'error'` with no `next_sync_at`. The scheduler
  * never dispatches such a row, so it never reaches the configured probe that would reclassify it,
  * and it reads `error` forever. Each error row is probed; one with no credential becomes
- * `not_configured` with the scheduler state reset. A configured one (an expired credential, a
+ * `not_configured` with the scheduler state reset and no sync time. A configured one (an expired credential, a
  * genuine failure) is left exactly as it is: this never retries a connector. Returns the ids
  * reclassified.
  */
@@ -68,17 +68,20 @@ export async function reconcileStickyConnectorErrors(
     if (await isConfigured(id)) continue; // NOSONAR S9382: one isConfigured check at a time; each may read the Vault
     transitionHealth(db, id, { type: "not_configured" });
     // The stored health describes an attempt nobody can repeat; clear it so a later credential
-    // starts from a clean row rather than resurrecting the old error.
+    // starts from a clean row rather than resurrecting the old error. The sync time goes too, in
+    // both tables, as a skipped unconfigured run clears it: the error path keeps the time of an
+    // earlier success (or of an older version's skip), and `connector list` would show it as the
+    // last sync of a connector that has no credential until the scheduler's next look.
     dbRun(
       db,
       `UPDATE sync_state SET health_state = 'healthy', last_error = NULL, retry_after = NULL,
-              backoff_until = NULL, backoff_attempt = 0 WHERE connector_id = ?`,
+              backoff_until = NULL, backoff_attempt = 0, last_sync_at = NULL WHERE connector_id = ?`,
       [id],
     );
     dbRun(
       db,
       `UPDATE scheduler_state SET status = 'ok', consecutive_failures = 0, error_msg = NULL,
-              next_sync_at = ? WHERE service_id = ?`,
+              last_sync_at = NULL, next_sync_at = ? WHERE service_id = ?`,
       [now + row.interval_ms, id],
     );
     reclassified.push(id);

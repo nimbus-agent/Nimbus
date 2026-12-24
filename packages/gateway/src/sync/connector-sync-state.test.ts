@@ -193,6 +193,29 @@ describe("sticky error reconcile", () => {
     db.close();
   });
 
+  test("a reclassified row keeps no sync time, in either table", async () => {
+    // The error path keeps the time of an earlier success, and an older version stamped a time for
+    // each skipped run. `connector list` showed it as the last sync of a connector with no
+    // credential until the scheduler's next look cleared it.
+    const db = openMemoryIndexDatabase();
+    stickyError(db, "snowflake");
+    db.run("UPDATE scheduler_state SET last_sync_at = 1234 WHERE service_id = 'snowflake'");
+    db.run("UPDATE sync_state SET last_sync_at = 1234 WHERE connector_id = 'snowflake'");
+    await reconcileStickyConnectorErrors(db, ["snowflake"], async () => false);
+    expect(schedRow(db, "snowflake").last_sync_at).toBeNull();
+    expect(syncRow(db, "snowflake")?.last_sync_at).toBeNull();
+    db.close();
+  });
+
+  test("a configured error row keeps its sync time", async () => {
+    const db = openMemoryIndexDatabase();
+    stickyError(db, "gmail");
+    db.run("UPDATE scheduler_state SET last_sync_at = 1234 WHERE service_id = 'gmail'");
+    await reconcileStickyConnectorErrors(db, ["gmail"], async () => true);
+    expect(schedRow(db, "gmail").last_sync_at).toBe(1234);
+    db.close();
+  });
+
   test("a configured error row (expired credentials) is left exactly as it was", async () => {
     const db = openMemoryIndexDatabase();
     stickyError(db, "gmail");
