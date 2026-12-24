@@ -34,7 +34,7 @@ Counts are deliberately not stated here. Two different metrics live in this area
 
 **Phase 8.5 (2026-12-06):** `session.setTitle` and `session.setPinned` are in `FORBIDDEN_OVER_LAN` as full methods: they set the owner's labels on the owner's own chat sessions, and a pin keeps a session past the TTL prune. The rest of `session.*` keeps its reach. Pinned in `i05-lan-method-allowlist.test.ts`.
 
-**Phase 8.5 (2026-12-06):** `engine.getSessionTranscript` is in `FORBIDDEN_OVER_LAN` as a full method: it returns a session's chat text verbatim from the audit log. The rest of `engine.*` keeps its reach. Pinned in `i05-lan-method-allowlist.test.ts`.
+**Phase 8.5 (2026-12-06):** `engine.getSessionTranscript` is in `FORBIDDEN_OVER_LAN` as a full method: it returns a session's chat text verbatim (from `session_memory` since 2026-12-24; the audit rows it was first written to read were never recorded). The rest of `engine.*` keeps its reach. Pinned in `i05-lan-method-allowlist.test.ts`.
 
 ### Migrated rationale (2026-05-28)
 
