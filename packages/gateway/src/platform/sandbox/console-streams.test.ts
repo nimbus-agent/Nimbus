@@ -180,8 +180,10 @@ describe("the Windows runner refuses to hand a console down", () => {
     "../../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe",
   );
   // Off Windows a shell script stands in for the helper (the refusal is made before any child is
-  // started, so nothing here waits on a process). On Windows the real helper, where it is built.
-  const runs = process.platform !== "win32" || existsSync(process.env[HELPER_ENV] ?? REAL_HELPER);
+  // started, so nothing here waits on a process). On Windows the real helper, where it is built;
+  // the runner is pointed at it, since its own search does not look in the source tree.
+  const windowsHelper = process.env[HELPER_ENV] ?? REAL_HELPER;
+  const runs = process.platform !== "win32" || existsSync(windowsHelper);
 
   let tmp = "";
   let log = "";
@@ -191,7 +193,9 @@ describe("the Windows runner refuses to hand a console down", () => {
     tmp = mkdtempSync(join(tmpdir(), "nimbus-console-refusal-"));
     log = join(tmp, "calls.log");
     priorHelper = process.env[HELPER_ENV];
-    if (process.platform !== "win32") {
+    if (process.platform === "win32") {
+      process.env[HELPER_ENV] = windowsHelper;
+    } else {
       const helper = join(tmp, "fake-sandbox-helper");
       writeFileSync(
         helper,
