@@ -573,7 +573,7 @@ Under `--json`, `--explain` changes the shape of the document: instead of a bare
 
 ### `nimbus run`
 
-Execute a YAML script file as a single agent session. All steps use the same engine as `nimbus ask`. A plain `nimbus run` executes straight away — there is no preview step and no "proceed?" confirmation; HITL gates fire inline as each step reaches them. A preview is opt-in via `--dry-run` or `--no-ttv`.
+Execute a YAML script file as a single agent session. A prompt step runs through the engine agent `nimbus ask` uses with a remote model, so it needs a vendor enabled under `[llm.remote.<vendor>]`: a local model (`[llm] prefer_local`) answers `nimbus ask` but does not run workflow steps, and a run that holds a prompt step is refused before anything executes with `A workflow prompt step needs a remote model, and none is enabled: …`. `--dry-run` and the deterministic `query`, `write` and `report` steps need no model. A plain `nimbus run` executes straight away — there is no preview step and no "proceed?" confirmation; HITL gates fire inline as each step reaches them. A preview is opt-in via `--dry-run` or `--no-ttv`.
 
 ```bash
 nimbus run ./weekly-cleanup.yml
