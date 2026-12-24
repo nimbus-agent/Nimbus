@@ -86,6 +86,79 @@ describe("runProve --since (no query)", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it("a window that starts before the ledger does says when the ledger starts and what to run", async () => {
+    wired([
+      {
+        rows: [ROW],
+        completeness: {
+          ...UNCOVERED,
+          outboundEgressEvents: 1,
+          firstBootMarkerAt: Date.UTC(2026, 11, 23, 19, 24, 58),
+        },
+        verify: { ok: true },
+      },
+    ]);
+    await runProve(["--since", "7d"]);
+    expect(out.stdout).toContain("indeterminate — cannot prove zero egress");
+    expect(out.stdout).toContain(
+      "this window starts before the ledger's first boot marker (2026-12-23 19:24:58 UTC)",
+    );
+    expect(out.stdout).toContain("nimbus egress");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("with no query and no --since it reports the whole ledger, as nimbus egress does", async () => {
+    // It used to ask for the window [now, now]: always 0, whatever the ledger held.
+    const ipc = wired([
+      {
+        rows: [ROW],
+        rowsTotal: 1,
+        rowsTruncated: false,
+        completeness: { ...COVERED, outboundEgressEvents: 1 },
+        verify: { ok: true },
+      },
+    ]);
+    await runProve([]);
+    expect(ipc.calls.map((c) => c.method)).toEqual(["egress.proveWindow"]);
+    // No `since` and no `until`: the gateway reads that as the whole ledger.
+    expect(ipc.calls[0]?.params).toEqual({});
+    expect(out.stdout).toContain(
+      "outbound egress events in this window, in the covered classes: 1",
+    );
+    expect(out.stdout).toContain("email.send");
+  });
+
+  it("an empty query string is no query either", async () => {
+    const ipc = wired([
+      { rows: [], completeness: { ...COVERED, outboundEgressEvents: 0 }, verify: { ok: true } },
+    ]);
+    await runProve([""]);
+    expect(ipc.calls.map((c) => c.method)).toEqual(["egress.proveWindow"]);
+    expect(ipc.calls[0]?.params).toEqual({});
+  });
+
+  it("a marker row in the listing is labelled as not counted", async () => {
+    wired([
+      {
+        rows: [
+          { ...ROW, sourceType: "boot", method: "egress.boot" },
+          { ...ROW, sourceType: "registry", method: "trust.feed" },
+        ],
+        rowsTotal: 2,
+        rowsTruncated: false,
+        completeness: { ...COVERED, outboundEgressEvents: 1 },
+        verify: { ok: true },
+      },
+    ]);
+    await runProve(["--since", "7d"]);
+    const line = (method: string): string =>
+      out.stdout.split("\n").find((l) => l.includes(method)) ?? "";
+    expect(line("egress.boot")).toContain("marker, not counted");
+    expect(line("egress.boot")).not.toContain("authorized");
+    expect(line("trust.feed")).toContain("authorized");
+    expect(line("trust.feed")).not.toContain("marker");
+  });
+
   it("--receipt asks the one windowed call to sign and prints the receipt", async () => {
     const ipc = wired([
       {

@@ -4627,7 +4627,8 @@ const streamReq: JSONRPCRequest = {
 // egress.head        — ledger head hash + row count (read; renderer-exposed)
 // egress.list        — list egress_ledger rows, clamped (read; renderer-exposed)
 // egress.verify      — offline BLAKE3-chain verify, timing-safe (I10); a degraded chain reports `indeterminate`, never a false 0 (read; renderer-exposed)
-// egress.proveWindow — rows + completeness tier backing `nimbus prove "<query>"` (read; renderer-exposed)
+// egress.proveWindow — rows + completeness (coverage, count, `indeterminate`) backing `nimbus prove` and `nimbus egress` (read; renderer-exposed);
+//                      `completeness.firstBootMarkerAt` is set only when an explicit `since` precedes the ledger's first boot marker
 // egress.prune       — the SOLE ledger mutation: HITL-gated continuing tombstone (I2 frozen set; CLI/owner-only, NOT renderer-exposed)
 // egress.appended    — `gateway.event` kind, not a method: { headId, rowCount }, sent to every local connection when ledger rows commit; coalesced to 250 ms, never over LAN (I29)
 //

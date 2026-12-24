@@ -6099,7 +6099,7 @@ Run a query and prove its outbound footprint. The command snapshots the ledger h
 outbound egress events during this query, in the covered classes: N
 ```
 
-`0 ✓` means the query was answered from the local index without any event **in the covered classes** — the classes named in the `(scope: …)` clause the same line prints. It is not a claim that no packet left the machine: traffic outside those classes (for example the remote intent classifier `ask` attempts before falling back to the local answer) is not ledgered and does not appear in this count. The `not observed:` line names the classes that are excluded. A non-zero count is followed by the per-event egress report (see `nimbus egress` below) so you can see exactly what went where.
+A count of `0` means the query was answered from the local index without any event **in the covered classes** — the classes named in the `(scope: …)` clause the same line prints. It is not a claim that no packet left the machine: traffic outside those classes (for example the remote intent classifier `ask` attempts before falling back to the local answer) is not ledgered and does not appear in this count. The `not observed:` line names the classes that are excluded. A non-zero count is followed by the per-event egress report (see `nimbus egress` below) so you can see exactly what went where.
 
 | Flag | Effect |
 | --- | --- |
@@ -6107,15 +6107,19 @@ outbound egress events during this query, in the covered classes: N
 
 ```bash
 nimbus prove "what did Alice say about the launch?"
-# outbound egress events during this query, in the covered classes: 0 ✓
+# outbound egress events during this query, in the covered classes: 0 (scope: …)
+#   not observed: peer, session
 
 nimbus prove "open a GitHub issue for the flaky test" --receipt
-# outbound egress events during this query, in the covered classes: 1
-#   2026-06-21 14:03:11  github.issues.create         ok
+# outbound egress events during this query, in the covered classes: 1 (scope: …)
+#   not observed: peer, session
+#   2026-06-21 14:03:11  github.issues.create         authorized
 # receipt: digest=… sig=…
 ```
 
-The first positional non-flag argument is the query; flags may appear in any position. `--since <dur>` is a window, never the query: with no query, `nimbus prove --since 7d` reports the ledger window that starts that long ago, as one headline (`… in this window …`) and that window's rows, from a single `egress.proveWindow` call. A window is provable only when a readable boot marker at or before its start covers it: `--since 1h` right after a gateway boot, or a window whose covering marker was written by a different binary version, prints `indeterminate` and exits `1`.
+The first positional non-flag argument is the query; flags may appear in any position. `--since <dur>` is a window, never the query: with no query, `nimbus prove --since 7d` reports the ledger window that starts that long ago, as one headline (`… in this window …`) and that window's rows, from a single `egress.proveWindow` call. A window is provable only when a readable boot marker at or before its start covers it: a window that starts before the ledger's first boot marker (`--since 7d` on an install two days old), or one whose covering marker was written by a different binary version, prints `indeterminate` and exits `1`. In the first case the line names that marker's time and what to run instead: `nimbus egress` with no `--since`, which counts from the ledger's start, or a window that starts after that time.
+
+With no query and no `--since`, `nimbus prove` reports the whole ledger: the same headline and rows as `nimbus egress`. (Until 2026-12-24 it asked about an empty window and always printed `0`.)
 
 ### `nimbus prove --by-proposer [--since <dur>] [--proposer <label> | --proposer=<label>] [--json]`
 
@@ -6165,9 +6169,9 @@ Stated bounds: a label is the client's own claim and nothing verifies it; a conn
 
 ### `nimbus egress` / `nimbus egress verify`
 
-`nimbus egress` (no subcommand) prints the egress report: the outbound-event count, the completeness tier, and one line per ledger row (`timestamp`, `method`, `result status`). Before printing, the chain is verified offline; if the chain is **degraded/unverifiable** the report prints `indeterminate` and exits non-zero — it never reports a false `0` (a broken chain is unverifiable, not proof of no egress).
+`nimbus egress` (no subcommand) prints the egress report: the outbound-event count with the classes it covers, and one line per ledger row (`timestamp`, `method`, `result status`). The count is of authorized outbound events only. The listing holds every row in the window, so it can be longer than the count: a blocked row shows `blocked`, and the ledger's own records (a gateway start `egress.boot`, a prune tombstone) show `marker, not counted`. Before printing, the chain is verified offline; if the chain is **degraded/unverifiable** the report prints `indeterminate` and exits non-zero — it never reports a false `0` (a broken chain is unverifiable, not proof of no egress).
 
-`nimbus egress verify` runs the standalone offline integrity check and prints `[ok]` with the verified row count, or `[FAIL]` with the row index of the chain break (timing-safe comparison, invariant `I10`).
+`nimbus egress verify` runs the standalone offline integrity check and prints `[ok]` with the number of ledger rows it checked (every row, markers and blocked rows included, so it is larger than the outbound count above), or `[FAIL]` with the row index of the chain break (timing-safe comparison, invariant `I10`).
 
 | Flag | Effect |
 | --- | --- |
@@ -6177,13 +6181,15 @@ Stated bounds: a label is the client's own claim and nothing verifies it; a conn
 
 ```bash
 nimbus egress
-# outbound egress events: 3 (tier: complete)
-#   2026-06-21 09:12:04  slack.messages.send          ok
+# outbound egress events in this window, in the covered classes: 3 (scope: …)
+#   not observed: peer, session
+#   2026-06-21 09:11:58  egress.boot                  marker, not counted
+#   2026-06-21 09:12:04  slack.messages.send          authorized
 #   ...
 
 nimbus egress --since 24h --json
 nimbus egress verify
-# [ok]   egress chain integrity — 128 rows verified
+# [ok]   egress chain integrity — 128 ledger rows verified (every row: markers and blocked rows as well as outbound events)
 ```
 
 ### Owner approvals with no terminal
