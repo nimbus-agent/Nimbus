@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 
 import {
@@ -62,5 +62,36 @@ describe("the console holder role", () => {
     const started = Date.now();
     await runConsoleHolderRole(io);
     expect(Date.now() - started).toBeGreaterThanOrEqual(15);
+  });
+
+  test("with no argument it uses the process's own streams, as index.ts runs it", async () => {
+    // The runner's real stdin is watched through spies and never read, resumed or ended.
+    const handlers = new Map<string, () => void>();
+    const write = spyOn(process.stdout, "write").mockImplementation(() => true);
+    const once = spyOn(process.stdin, "once").mockImplementation(((
+      event: string,
+      handler: () => void,
+    ) => {
+      handlers.set(event, handler);
+      return process.stdin;
+    }) as typeof process.stdin.once);
+    const resume = spyOn(process.stdin, "resume").mockImplementation(() => process.stdin);
+    try {
+      const run = runConsoleHolderRole();
+      expect(write).toHaveBeenCalledWith(CONSOLE_HOLDER_READY);
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect([...handlers.keys()].sort((x, y) => x.localeCompare(y))).toEqual([
+        "close",
+        "end",
+        "error",
+      ]);
+      expect(await settled(run)).toBe(false);
+      handlers.get("end")?.();
+      await run;
+    } finally {
+      write.mockRestore();
+      once.mockRestore();
+      resume.mockRestore();
+    }
   });
 });

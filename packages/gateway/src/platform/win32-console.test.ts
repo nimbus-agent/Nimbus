@@ -1,8 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { SpawnOptions, spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { CONSOLE_HOLDER_READY } from "./console-holder-role.ts";
 import { ROLE_SENTINELS } from "./runtime-layout.ts";
 import {
   type ConsoleKernel,
@@ -234,6 +235,31 @@ describe("ensureWindowlessConsole", () => {
     expect(warnings[0]).toContain("kernel32.dll: not found");
   });
 
+  test("a failure that is not an Error is reported in its own words", async () => {
+    const raise = (value: unknown): never => {
+      throw value;
+    };
+    const warnings: string[] = [];
+    const outcome = await ensureWindowlessConsole({
+      platform: "win32",
+      openKernel: () => raise("library refused"),
+      warn: (line) => warnings.push(line),
+    });
+    expect(outcome).toBe("failed");
+    expect(warnings).toEqual([
+      "[gateway] no console with no window (library refused); child windows may show",
+    ]);
+  });
+
+  // On Windows the call with no argument is the real thing; `win32-windowless-console.test.ts`
+  // runs it there in a process of its own, so that this runner's console is left alone.
+  test.skipIf(process.platform === "win32")(
+    "with no argument, off Windows, it does nothing",
+    async () => {
+      expect(await ensureWindowlessConsole()).toBe("not_windows");
+    },
+  );
+
   test("a holder that throws while being let go does not turn success into failure", async () => {
     const { kernel } = fakeKernel({});
     const holder = fakeHolder();
@@ -265,6 +291,28 @@ describe("spawnHolder", () => {
   });
 });
 
+describe("the real holder", () => {
+  // The production launch, through the real entry: `index.ts` dispatches the role, the role says
+  // ready, and the process ends with 0 once its stdin is closed. No stream is inherited, so on
+  // Windows it has a console with no window.
+  test("says ready and exits 0 when its stdin is closed", async () => {
+    const holder = spawnHolder();
+    try {
+      expect(typeof holder.pid).toBe("number");
+      const [first] = (await once(holder.stdout as NonNullable<typeof holder.stdout>, "data")) as [
+        Buffer,
+      ];
+      expect(first.toString("utf8")).toBe(CONSOLE_HOLDER_READY);
+      const exited = once(holder as unknown as EventEmitter, "exit") as Promise<[number | null]>;
+      holder.stdin?.end();
+      const [code] = await exited;
+      expect(code).toBe(0);
+    } finally {
+      holder.kill();
+    }
+  }, 60_000);
+});
+
 describe("the default warning", () => {
   test("is one line on stderr", async () => {
     const write = spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -285,6 +333,15 @@ describe("the default warning", () => {
 });
 
 describe("openConsoleKernel", () => {
+  test("with the real loader it binds on Windows and throws everywhere else", () => {
+    if (process.platform === "win32") {
+      // Read-only: how many processes share this runner's console (0 when it has none).
+      expect(openConsoleKernel().consoleProcessCount()).toBeGreaterThanOrEqual(0);
+    } else {
+      expect(() => openConsoleKernel()).toThrow();
+    }
+  });
+
   test("binds the four console calls of kernel32.dll and maps their results", () => {
     const calls: string[] = [];
     let window: number | bigint = 0n;
