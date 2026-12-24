@@ -118,13 +118,19 @@ function parseOpts(tail: readonly string[]): Opts {
 function findingWhat(f: FindingWire): string {
   switch (f.source) {
     case "gh":
-      return `${f.host ?? "github.com"}  ${(f.accounts ?? []).join(", ")}`;
+      return `${f.host ?? "github.com"}  ${(f.accounts ?? []).join(", ")}`.trimEnd();
     case "aws":
-      return `profiles: ${(f.profiles ?? []).join(", ")}`;
+      return (f.profiles ?? []).length === 0 ? "" : `profiles: ${(f.profiles ?? []).join(", ")}`;
     case "kubectl":
-      return `${f.kubeconfig ?? ""}  contexts: ${(f.contexts ?? []).join(", ")}`;
+      // With no context there is no finding to show: the reason names the file when one matters.
+      // Printing the path here made a file that does not exist read as one that was found.
+      return (f.contexts ?? []).length === 0
+        ? ""
+        : `${f.kubeconfig ?? ""}  contexts: ${(f.contexts ?? []).join(", ")}`;
     case "gcloud":
-      return `${f.account ?? ""}  project: ${f.project ?? "(none)"}`;
+      return (f.account ?? "") === "" && (f.project ?? "") === ""
+        ? ""
+        : `${f.account ?? ""}  project: ${f.project ?? "(none)"}`;
     default: {
       const _exhaustive: never = f.source;
       return _exhaustive;
@@ -147,7 +153,9 @@ function findingState(f: FindingWire): string {
 function describeFinding(f: FindingWire): string {
   const what = findingWhat(f);
   const state = findingState(f);
-  return `  ${f.source.padEnd(8)} ${what}  ·  ${state}`;
+  return what === ""
+    ? `  ${f.source.padEnd(8)} ${state}`
+    : `  ${f.source.padEnd(8)} ${what}  ·  ${state}`;
 }
 
 /**

@@ -113,6 +113,7 @@ import { createCliFileLogger } from "./lib/cli-logger.ts";
 import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
 import { demoBannerLine, readDemoSeedMarker } from "./lib/demo-banner.ts";
 import { applyDemoFlag } from "./lib/demo-flag.ts";
+import { unknownCommandText } from "./lib/unknown-command.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "./paths.ts";
 import { NIMBUS_VERSION } from "./version.ts";
 
@@ -235,13 +236,11 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
 const HELP_ALIASES = new Set(["help", "--help", "-h"]);
 const VERSION_ALIASES = new Set(["--version", "-v", "version"]);
 
+/** Commands dispatched by name below, outside COMMAND_HANDLERS (each returns its own exit code). */
+const UNLISTED = ["bench", "fleet", "eval"];
+
 function isKnownCommand(command: string): boolean {
-  return (
-    Object.hasOwn(COMMAND_HANDLERS, command) ||
-    command === "bench" ||
-    command === "fleet" ||
-    command === "eval"
-  );
+  return Object.hasOwn(COMMAND_HANDLERS, command) || UNLISTED.includes(command);
 }
 
 async function dispatchCommand(command: string, args: string[]): Promise<void> {
@@ -279,8 +278,7 @@ async function dispatchCommand(command: string, args: string[]): Promise<void> {
   }
   const handler = COMMAND_HANDLERS[command];
   if (handler === undefined) {
-    console.error(`Unknown command: ${command}`);
-    printHelp();
+    console.error(unknownCommandText(command, [...Object.keys(COMMAND_HANDLERS), ...UNLISTED]));
     process.exitCode = 1;
     return;
   }
