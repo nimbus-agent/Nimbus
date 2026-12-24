@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798119445135,
+  "lastUpdate": 1798122325492,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6b497dc5e0d1d598d389298d3f385a52a093504b",
-          "message": "refactor(gateway): close Phase 9.7; the four CLI-read cloud writes and the pod delete join the never-offered set (#1957)\n\nCloses Phase 9.7 (connector write-enablement). All four waves have\nshipped: Wave 1 (A1–A5b), Wave 2 (B0a–B4b with B3r and B3w), Wave 3\n(C0–C3) and Wave 4 (D0a–D3a).\n\n## Owner rulings (2026-11-10)\n- **OR-97-1:** the Azure App Service restart, the AKS node-pool scale,\nthe Cloud Run deploy and the GKE workload restart are a stated exclusion\nfrom the model door.\n- Reason: a Wave 4 model write needs a before-state, and their only\nreaders are `az` / `gcloud` reads, which are code-execution class\n(OR-D1-1).\n- Building REST before-readers with a Vault-held cloud token was\nconsidered and not taken.\n- **OR-97-2:** the standing-approval and taint integration moves to\nPhase 10's standing-approval row. So does the acceptance criterion that\na Wave 4 write is never auto-fired by a standing rule. No standing rule\nexists yet, so no write can be auto-fired today.\n\n## What changed\n- **`model-offerable.ts`:** the four cloud rows and `k8s_pod_delete`\njoin `MODEL_NEVER_OFFERED_REASONS`, each with its reason.\n- Before, they were unoffered only because no before-state reader or\ntemplate backed them. A later reader could have made them offerable\nwithout anyone ruling on it. Now the exclusion holds structurally.\n- Nothing changes at runtime: none of the five was offerable before, and\nall five stay on the owner's own doors behind the typed confirmation.\n- Including the pod delete encodes the existing \"never offered to the\nmodel\" claim in CLAUDE.md and `cloud-infra.ts`.\n- **Counts:** 124 write rows: 108 model-offerable and 16 never offered\n(11 at D3a), so every row is now either offerable or excluded with a\nrecorded reason. Proposability is unchanged (47 / 135 / 8).\n- **Roadmap:**\n  - Phase 9.7 gets a closed status line.\n- Three boxes are ticked: the Obsidian daily note (shipped in B4b and\nleft unticked), the deploy triggers (with the Cloud Run exclusion), and\nthe data and ML writes (C0 and D1).\n- The standing-approval box and the auto-fire criterion are re-homed to\nPhase 10.\n  - The status of the first three acceptance criteria is recorded.\n\n## Docs\nAll five core docs are updated:\n- **CLAUDE.md and GEMINI.md:** a Phase 9.7 close line, and the I53\nnever-offered list.\n- **`docs/roadmap.md`:** as above.\n- **`docs/architecture.md`:** the never-offered list.\n- **`docs/README.md`:** the S4 paragraph.\n- **`docs/cli-reference.md`:** unchanged here, because #1955 already\nlists these rows as `(not offered yet)` in the enable prompt's marker\nlist, which stays true.\n\nAlso updated: `docs/SECURITY-INVARIANTS.md` (the I53 statement) and\n`docs/CHANGELOG.md`.\n\n## Verification\n- `bun run preflight:fast`: PASSED.\n- **Tests:**\n  - The three touched test files: 613 pass, 0 fail.\n- The connectors, engine, ipc, cli commands and security-invariants\ntrees: 19,205 pass.\n- Three `extension publish` tests hit 5 s timeouts under `--parallel` on\nthis machine and pass when run alone (27 / 27).\n- `c0-reclassify.test.ts` pins the exact 16 ids, `d1-templates.test.ts`\npins the three preview-only cloud rows as never offered, and the I53\ntest in `security-invariants.test.ts` pins the size at 16.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCsRuevvkksqrnLRGc\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Behavior & Safeguards**\n* 108 of 124 connector write actions may be offered to the model; 16\nremain excluded, including mail sends, Bitbucket merge, owner-only\ninfrastructure actions, four cloud actions, and Kubernetes pod deletion.\n* Four cloud actions remain available only through owner-approved\nworkflows with typed confirmation. Write previews and approval\nrequirements remain in place.\n* **Documentation**\n* Updated project status, security guidance, and roadmap to record Phase\n9.7 completion and defer standing-approval and taint integration to\nPhase 10.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-10T20:26:21Z",
-          "tree_id": "4a1226edd151a310b7fc73a89dc6de879a211458",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6b497dc5e0d1d598d389298d3f385a52a093504b"
-        },
-        "date": 1794342772944,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 199.85233484999952,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 207.70731855000122,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 233.64578380000384,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "336d1b0178f3925fe933047261eff48f5eedc662",
+          "message": "fix(cli): refuse vault get with no terminal instead of waiting for ever (#2591)\n\n## What\n\n`nimbus vault get <key>` with no terminal on stdin (`nimbus vault get\ntest.key < NUL`, a script, an agent) drew its prompt, \"Secrets echo to\nthis terminal. Continue?\", and waited. In the manual test of v12.19.0 it\nwas still waiting after ten minutes (bug B5, Medium). `vault set` and\n`vault delete` in the same situation are declined at once (unless\n`NIMBUS_SCRIPT_CONSENT_SOURCE` answers their approval).\n\n## Why it happened\n\n`runVaultGet` calls an interactive `confirm` unconditionally. Nothing\nchecked that stdin is a terminal, so with stdin redirected the prompt\nhad nobody to answer it.\n\n## The fix\n\n`runVault` (`packages/cli/src/commands/vault.ts`) refuses `get` when\nstdin is not a terminal, before it connects to the gateway, with exit 1\nand:\n\n> nimbus vault get prints a secret and asks before it does, so it needs\nan interactive terminal; refused without prompting. Run it in a\nterminal.\n\nIt uses the terminal check the `set` path already takes\n(`SecretInputIo.stdinIsTty`).\n\n## Tests\n\nOne new case in `packages/cli/src/commands/vault.test.ts`, written first\nand seen failing: no terminal → the refusal, no IPC call, nothing on\nstdout. The existing \"routes 'get'\" case now states that it runs at a\nterminal.\n\n`bun test packages/cli/src/commands/vault.test.ts`: 30 pass, 0 fail.\n`bun run preflight:fast` passes. Not re-run against the released binary.\n\n## Stated bounds\n\n- The check is on stdin alone. With stdin a terminal and only the output\nredirected (`$(nimbus vault get <key>)`, which `docs/cli-reference.md`\nuses for the admin console URL), the command prompts as before.\n- There is no flag to read a secret without the prompt.\n- A script that ran `nimbus vault get` with stdin redirected and fed the\nprompt an answer through the pipe is refused now.\n\n## Docs\n\n`docs/cli-reference.md` (§ `nimbus vault get`) and a changelog entry.\n`CLAUDE.md`, `GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md` and\n`docs/README.md` do not describe this prompt, so they are unchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Behavior Changes**\n* `nimbus vault get` now refuses to run when stdin is not a terminal,\nexits with code 1, and does not prompt, connect, or print a secret.\n* Running the command in a terminal remains supported when only its\noutput is redirected.\n* **Documentation**\n* Updated the CLI reference to describe the terminal requirement and\nsupported output redirection.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T14:17:11Z",
+          "tree_id": "0f0b16e8143d0b664b6ab5cb83dd30be77b3283c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/336d1b0178f3925fe933047261eff48f5eedc662"
+        },
+        "date": 1798122318868,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 232.3799299999955,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 229.69186225000195,
             "unit": "ms"
           }
         ]
