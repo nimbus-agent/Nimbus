@@ -15,7 +15,9 @@ export type EmptyIndexParams = {
 
 const EMPTY_INDEX_GUIDANCE = `No data indexed yet.
 
-To get started, connect a service and run an initial sync:
+To get started, run nimbus init in a git repository: it indexes that repository and needs no account.
+
+Or connect a service and run an initial sync:
   nimbus connector auth github
   nimbus connector auth google_drive
   nimbus connector auth slack

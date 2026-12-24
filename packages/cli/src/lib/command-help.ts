@@ -1,4 +1,5 @@
 import { HELP_TEXT } from "../commands/help.ts";
+import { CLI_REFERENCE_URL } from "./docs-links.ts";
 
 /**
  * Central `--help` handling (P2-01, P2-06). `nimbus <command> … --help` (or `-h`) must print that
@@ -48,7 +49,7 @@ export function commandUsageText(command: string): string {
     lines.length > 0
       ? lines.join("\n")
       : `  nimbus ${command} [options]   (see the full reference)`;
-  return `Usage:\n${body}\n\nFull reference: docs/cli-reference.md (nimbus help lists every command)`;
+  return `Usage:\n${body}\n\nFull reference: ${CLI_REFERENCE_URL} (nimbus help lists every command)`;
 }
 
 /**
