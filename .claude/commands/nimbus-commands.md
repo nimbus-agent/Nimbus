@@ -286,8 +286,8 @@ nimbus connector reindex <name> [--depth <metadata_only|summary|full>]
 ### Phase 4 WS3 — Data Sovereignty
 
 ```bash
-nimbus data export --output <path.tar.gz> --passphrase <pw> [--no-index]
-nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>]
+nimbus data export --output <path.tar.gz> [--passphrase <pw>] [--no-index]   # without --passphrase: hidden prompt (twice), or stdin when piped
+nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>]   # with neither: hidden prompt, or stdin when piped
 nimbus data delete --service <name> [--dry-run] [--yes]
 nimbus audit verify [--full] [--since <id>]
 nimbus audit export --output <path.json>

@@ -7,8 +7,42 @@ import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/c
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 
+import type { SecretInputIo } from "../lib/secret-input.ts";
+
 const dataMod = await import("./data.ts");
 const { runData } = dataMod;
+
+/** A terminal that types `typed` in order, or a pipe carrying `piped`. Counts what it was asked. */
+function fakeIo(opts: {
+  typed?: ReadonlyArray<string | undefined>;
+  piped?: string;
+}): SecretInputIo & {
+  readonly asked: string[];
+} {
+  const asked: string[] = [];
+  const typed = [...(opts.typed ?? [])];
+  return {
+    asked,
+    stdinIsTty: opts.piped === undefined,
+    scriptConsentSource: undefined,
+    readHidden: async (message) => {
+      asked.push(message);
+      return typed.shift();
+    },
+    readStdin: async () => opts.piped ?? "",
+  };
+}
+
+function exportFixture() {
+  const ipc = createMockIpcClient([
+    { outputPath: EXPORT_OUT, recoverySeed: "", recoverySeedGenerated: false },
+  ]);
+  setFixture({
+    gatewayState: { socketPath: FAKE_SOCKET_PATH },
+    ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+  });
+  return ipc;
+}
 
 const TMP_ROOT = mkdtempSync(join(tmpdir(), "nimbus-data-test-"));
 const EXPORT_X = join(TMP_ROOT, "x.tar.gz");
@@ -62,11 +96,91 @@ describe("runData export", () => {
     );
   });
 
-  it("rejects when --passphrase is missing", async () => {
+  it("rejects --passphrase with no value after it", async () => {
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    await expect(runData(["export", "--output", EXPORT_X])).rejects.toThrow(
+    await expect(runData(["export", "--output", EXPORT_X, "--passphrase"])).rejects.toThrow(
       "Usage: nimbus data export",
     );
+    await expect(
+      runData(["export", "--output", EXPORT_X, "--passphrase", "--yes"]),
+    ).rejects.toThrow("Usage: nimbus data export");
+  });
+
+  it("asks for the passphrase twice at a terminal when --passphrase is left out", async () => {
+    const ipc = exportFixture();
+    const io = fakeIo({ typed: ["long passphrase", "long passphrase"] });
+    await runData(["export", "--output", EXPORT_OUT, "--yes"], io);
+    expect(io.asked).toEqual([
+      "Passphrase for the archive (input is hidden)",
+      "Type the passphrase again",
+    ]);
+    expect(ipc.calls[0]).toEqual({
+      method: "data.export",
+      params: { output: EXPORT_OUT, passphrase: "long passphrase", includeIndex: true },
+    });
+    // Nothing typed is echoed, and nothing warns: the value never was on the command line.
+    expect(out.stdout + out.stderr).not.toContain("long passphrase");
+    expect(out.stderr).not.toContain("shell history");
+  });
+
+  it("writes nothing when the two typed passphrases differ, the prompt is cancelled or it is blank", async () => {
+    const cases: Array<[ReadonlyArray<string | undefined>, string]> = [
+      [["one passphrase", "another one"], "The two passphrases differ; nothing was written."],
+      [[undefined], "Cancelled; nothing was written."],
+      [["one passphrase", undefined], "Cancelled; nothing was written."],
+      [["   "], "The passphrase is blank; nothing was written."],
+    ];
+    for (const [typed, message] of cases) {
+      const ipc = exportFixture();
+      await expect(
+        runData(["export", "--output", EXPORT_OUT, "--yes"], fakeIo({ typed })),
+      ).rejects.toThrow(message);
+      expect(ipc.calls).toEqual([]);
+    }
+  });
+
+  it("reads a piped passphrase from stdin when the approval is scripted", async () => {
+    const ipc = exportFixture();
+    const io = fakeIo({ piped: "piped passphrase\r\n" });
+    await runData(["export", "--output", EXPORT_OUT, "--yes"], io);
+    expect(io.asked).toEqual([]);
+    expect(ipc.calls[0]).toEqual({
+      method: "data.export",
+      params: { output: EXPORT_OUT, passphrase: "piped passphrase", includeIndex: true },
+    });
+  });
+
+  it("refuses a piped passphrase before reading it when nothing can answer the approval", async () => {
+    const ipc = exportFixture();
+    const io = fakeIo({ piped: "piped passphrase\n" });
+    let read = false;
+    const watched: SecretInputIo = {
+      ...io,
+      readStdin: async () => {
+        read = true;
+        return "piped passphrase\n";
+      },
+    };
+    await expect(runData(["export", "--output", EXPORT_OUT], watched)).rejects.toThrow(
+      "With the passphrase piped on stdin, the approval cannot be answered at this terminal; add --yes (or --script-consent-source), or run it at a terminal. Nothing was written.",
+    );
+    expect(read).toBe(false);
+    expect(ipc.calls).toEqual([]);
+  });
+
+  it("still takes --passphrase, and warns that it stays in shell history without quoting it", async () => {
+    const ipc = exportFixture();
+    const io = fakeIo({ typed: [] });
+    await runData(["export", "--output", EXPORT_OUT, "--passphrase", "argv-secret", "--yes"], io);
+    expect(io.asked).toEqual([]);
+    expect(ipc.calls[0]).toEqual({
+      method: "data.export",
+      params: { output: EXPORT_OUT, passphrase: "argv-secret", includeIndex: true },
+    });
+    expect(out.stderr).toContain(
+      "Warning: a passphrase given on the command line is kept in shell history and shown in the process list.",
+    );
+    expect(out.stdout + out.stderr).not.toContain("argv-secret");
   });
 
   it("calls data.export and prints output path when invoked successfully", async () => {
@@ -136,11 +250,50 @@ describe("runData import", () => {
     await expect(runData(["import"])).rejects.toThrow("Usage: nimbus data import");
   });
 
-  it("rejects when neither --passphrase nor --recovery-seed is given", async () => {
-    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    await expect(runData(["import", IMPORT_BUNDLE])).rejects.toThrow(
-      "Provide either --passphrase or --recovery-seed",
+  it("asks for the passphrase once when neither --passphrase nor --recovery-seed is given", async () => {
+    const ipc = createMockIpcClient([{ credentialsRestored: 2, oauthEntriesFlagged: 0 }]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    const io = fakeIo({ typed: ["long passphrase"] });
+    await runData(["import", IMPORT_BUNDLE, "--yes"], io);
+    expect(io.asked).toEqual(["Passphrase for the archive (input is hidden)"]);
+    expect(ipc.calls[0]).toEqual({
+      method: "data.import",
+      params: { bundlePath: IMPORT_BUNDLE, passphrase: "long passphrase", recoverySeed: undefined },
+    });
+  });
+
+  it("asks nobody for a passphrase when the recovery seed is given", async () => {
+    const ipc = createMockIpcClient([{ credentialsRestored: 2, oauthEntriesFlagged: 0 }]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    // A pipe with no scripted approval: with a passphrase to read this would be refused.
+    const io = fakeIo({ piped: "" });
+    await runData(["import", IMPORT_BUNDLE, "--recovery-seed", "a b c"], io);
+    expect(io.asked).toEqual([]);
+    expect(ipc.calls[0]).toEqual({
+      method: "data.import",
+      params: { bundlePath: IMPORT_BUNDLE, passphrase: undefined, recoverySeed: "a b c" },
+    });
+  });
+
+  it("restores nothing when the import prompt is cancelled, or a pipe has no scripted approval", async () => {
+    const ipc = createMockIpcClient([]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await expect(
+      runData(["import", IMPORT_BUNDLE, "--yes"], fakeIo({ typed: [undefined] })),
+    ).rejects.toThrow("Cancelled; nothing was restored.");
+    await expect(runData(["import", IMPORT_BUNDLE], fakeIo({ piped: "pw\n" }))).rejects.toThrow(
+      "Nothing was restored.",
     );
+    expect(ipc.calls).toEqual([]);
   });
 
   it("calls data.import with passphrase and prints credential count", async () => {

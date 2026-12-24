@@ -8228,8 +8228,9 @@ Nimbus stores all your indexed data and credentials locally. The `nimbus data` f
 Create an encrypted, portable backup of the local index, the audit log, and (where supported) Vault credential references.
 
 ```bash
-nimbus data export --output ./nimbus-2026-04-30.tar.gz --passphrase "long-strong-passphrase"
-nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
+nimbus data export --output ./nimbus-2026-04-30.tar.gz              # asks for the passphrase twice, input hidden
+nimbus data export --output ./meta-only.tar.gz --no-index
+printf '%s' "$PASSPHRASE" | nimbus data export --output ./n.tar.gz --yes   # a script: passphrase on stdin
 ```
 
 **Required flags:**
@@ -8237,12 +8238,14 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 | Flag | Description |
 |---|---|
 | `--output <path>` | Destination `.tar.gz`. Overwrites without prompting. A relative path is resolved against the current folder. |
-| `--passphrase <pw>` | Argon2id-derived key. Choose a long passphrase — there is no recovery if you lose both this and the recovery seed. |
+
+**The passphrase.** The archive key is derived from it (Argon2id). Choose a long one: there is no recovery if you lose both it and the recovery seed. Leave `--passphrase` out and the command asks for it twice at a terminal, input hidden; the two must match, and a blank one or a cancelled prompt writes nothing. When stdin is not a terminal the passphrase is read from stdin (one trailing line ending is dropped). Nothing is left to answer the approval then, so that form needs `--yes` or `--script-consent-source`, and is refused before the passphrase is read without one.
 
 **Optional flags:**
 
 | Flag | Description |
 |---|---|
+| `--passphrase <pw>` | The passphrase as an argument. It still works, and prints a warning: a value on the command line is kept in shell history and shown in the process list. |
 | `--no-index` | Skip the SQLite index; export only credential references and audit log. Smaller bundle, faster restore. |
 
 The index travels as `index.db.enc`: a consistent copy, compressed and encrypted under the same key as the credentials, so the passphrase or the recovery seed opens it. A plaintext copy exists only during the export, in a private folder under the data folder, and is removed when it ends. A bundle written before 2026-12-12 holds no index, whatever its manifest says.
@@ -8258,11 +8261,11 @@ On first export, the Gateway generates a 12-word BIP39 recovery seed and prints 
 Restore a previously exported bundle into a running gateway. The credentials are restored at once. The bundle's index is decrypted and checked before any credential is written, then staged; it replaces the current index when the gateway next starts, and the current one is kept under `<data folder>/backups/nimbus-pre-restore-<time>.db`. The CLI says so and tells you to run `nimbus stop`, then `nimbus start`; the desktop app's import restarts its own gateway itself when no approval is pending. If any step fails, nothing is staged and each credential the import replaced is put back. A bundle with no index restores credentials only.
 
 ```bash
-nimbus data import ./nimbus-2026-04-30.tar.gz --passphrase "..."
+nimbus data import ./nimbus-2026-04-30.tar.gz                       # asks for the passphrase, input hidden
 nimbus data import ./nimbus-2026-04-30.tar.gz --recovery-seed "word1 word2 ... word12"
 ```
 
-Provide **either** `--passphrase` or `--recovery-seed`, not both. The output reports the count of credentials restored and a count of OAuth entries that may need re-authentication on the next sync (refresh tokens that were rotated upstream since the export).
+With neither flag the command asks for the passphrase once at a terminal (input hidden), or reads it from stdin when stdin is not a terminal, under the same rule as the export: a piped passphrase needs `--yes` or `--script-consent-source`. `--passphrase <pw>` still works and prints the same warning as on export. Provide **either** a passphrase or `--recovery-seed`, not both; with the seed nobody is asked for a passphrase. The output reports the count of credentials restored and a count of OAuth entries that may need re-authentication on the next sync (refresh tokens that were rotated upstream since the export).
 
 **Version-compatibility note:** A bundle from a Gateway with a higher schema version cannot be imported into an older Gateway. Upgrade the target Gateway first.
 

@@ -1,19 +1,36 @@
 import { resolve } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
+import {
+  type ArchivePassphraseRequest,
+  assertArchivePassphraseCanBeRead,
+  flagValue,
+  readArchivePassphrase,
+} from "../lib/archive-passphrase.ts";
 import { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib/data-helpers.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { defaultSecretInputIo, type SecretInputIo } from "../lib/secret-input.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 export { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib/data-helpers.ts";
 
-export async function runData(args: string[]): Promise<void> {
+const EXPORT_USAGE =
+  "Usage: nimbus data export --output <path.tar.gz> [--passphrase <pw>] [--no-index] [--yes] (without --passphrase it is asked for, input hidden, or read from stdin when stdin is not a terminal)";
+
+const IMPORT_USAGE =
+  "Usage: nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>] [--yes] (with neither, the passphrase is asked for, input hidden, or read from stdin when stdin is not a terminal)";
+
+export async function runData(
+  args: string[],
+  // Built on use: reading `process.stdin.isTTY` at import time would fix it for every test.
+  io: SecretInputIo = defaultSecretInputIo(),
+): Promise<void> {
   const [sub, ...rest] = args;
   switch (sub) {
     case "export":
-      return runDataExportCli(rest);
+      return runDataExportCli(rest, io);
     case "import":
-      return runDataImportCli(rest);
+      return runDataImportCli(rest, io);
     case "delete":
       return runDataDeleteCli(rest);
     default:
@@ -47,26 +64,32 @@ async function withClient<T>(
   });
 }
 
-async function runDataExportCli(args: string[]): Promise<void> {
+async function runDataExportCli(args: string[], io: SecretInputIo): Promise<void> {
   const outIdx = args.indexOf("--output");
   const noIndex = args.includes("--no-index");
-  const passIdx = args.indexOf("--passphrase");
   const yes = args.includes("--yes");
   const scriptConsentSource = parseScriptConsentSource(args);
-  if (outIdx < 0 || passIdx < 0) {
-    throw new Error(
-      "Usage: nimbus data export --output <path.tar.gz> --passphrase <pw> [--no-index] [--yes]",
-    );
+  if (outIdx < 0) {
+    throw new Error(EXPORT_USAGE);
   }
+  // Twice at a terminal: this passphrase seals a NEW archive, and a mistyped one opens nothing.
+  const wanted: ArchivePassphraseRequest = {
+    fromArgv: flagValue(args, "--passphrase", EXPORT_USAGE),
+    confirm: true,
+    approvalIsScripted: yes || scriptConsentSource !== undefined,
+    nothing: "nothing was written",
+  };
+  assertArchivePassphraseCanBeRead(io, wanted);
   // Resolved HERE: the gateway runs in its own folder, so a relative path landed there (the
   // v12.7.3 smoke pass found `%USERPROFILE%\Documents\…` from PowerShell written inside the app's
   // working folder). The gateway now refuses a relative path.
   const rawOutput = args[outIdx + 1];
   const output = rawOutput === undefined ? undefined : resolve(rawOutput);
-  const passphrase = args[passIdx + 1];
   await withClient(
     { yes, ...(scriptConsentSource === undefined ? {} : { scriptConsentSource }) },
     async (client) => {
+      // Read inside the connection: a stopped gateway is reported before anyone types a secret.
+      const passphrase = await readArchivePassphrase(io, wanted);
       const result = await client.call<DataExportResultLike>("data.export", {
         output,
         passphrase,
@@ -108,25 +131,31 @@ export function printDataExportResult(result: DataExportResultLike): void {
   }
 }
 
-async function runDataImportCli(args: string[]): Promise<void> {
+async function runDataImportCli(args: string[], io: SecretInputIo): Promise<void> {
   const bundlePath = args[0] === undefined ? undefined : resolve(args[0]);
   if (bundlePath === undefined) {
-    throw new Error(
-      "Usage: nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>] [--yes]",
-    );
+    throw new Error(IMPORT_USAGE);
   }
-  const passIdx = args.indexOf("--passphrase");
   const seedIdx = args.indexOf("--recovery-seed");
-  const passphrase = passIdx >= 0 ? args[passIdx + 1] : undefined;
   const recoverySeed = seedIdx >= 0 ? args[seedIdx + 1] : undefined;
   const yes = args.includes("--yes");
   const scriptConsentSource = parseScriptConsentSource(args);
-  if (passphrase === undefined && recoverySeed === undefined) {
-    throw new Error("Provide either --passphrase or --recovery-seed");
-  }
+  const fromArgv = flagValue(args, "--passphrase", IMPORT_USAGE);
+  // The seed opens the archive by itself, so with it nobody is asked for a passphrase.
+  const wanted: ArchivePassphraseRequest | undefined =
+    recoverySeed !== undefined && fromArgv === undefined
+      ? undefined
+      : {
+          fromArgv,
+          confirm: false,
+          approvalIsScripted: yes || scriptConsentSource !== undefined,
+          nothing: "nothing was restored",
+        };
+  if (wanted !== undefined) assertArchivePassphraseCanBeRead(io, wanted);
   await withClient(
     { yes, ...(scriptConsentSource === undefined ? {} : { scriptConsentSource }) },
     async (client) => {
+      const passphrase = wanted === undefined ? undefined : await readArchivePassphrase(io, wanted);
       const result = await client.call<{
         credentialsRestored: number;
         oauthEntriesFlagged: number;
