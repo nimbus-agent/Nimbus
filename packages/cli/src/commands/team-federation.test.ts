@@ -5,6 +5,7 @@ import {
   runTeamFederationRpc,
   runTeamWithIo,
   type TeamClient,
+  teamNotEnabledLine,
 } from "./team.ts";
 import {
   fakeClient,
@@ -260,6 +261,79 @@ describe("runTeamWithIo", () => {
     expect(fake.connects).toBe(1);
     expect(fake.calls[0]).toEqual({ method: "federation.discover", params: {} });
     expect(fake.disconnects).toBe(1);
+  });
+
+  /** Runs `argv` against a gateway whose every call fails with `error`. */
+  async function whenCallFails(
+    argv: string[],
+    error: Error,
+  ): Promise<{ stderr: string; exitCode: number | undefined; thrown: unknown }> {
+    const fake = fakeTeamClient();
+    fake.client.call = (async () => {
+      throw error;
+    }) as typeof fake.client.call;
+    const origWrite = process.stderr.write.bind(process.stderr);
+    let stderr = "";
+    process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+      stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stderr.write;
+    let thrown: unknown;
+    try {
+      await runTeamWithIo(argv, {
+        readGatewayState: async () => ({ pid: 1, socketPath: "/sock" }),
+        makeClient: () => fake.client,
+        exit: fakeExit,
+      });
+    } catch (e) {
+      thrown = e;
+    } finally {
+      process.stderr.write = origWrite;
+    }
+    expect(fake.disconnects).toBe(1);
+    return { stderr, exitCode: thrown instanceof TestExit ? thrown.code : undefined, thrown };
+  }
+
+  it("says federation is not enabled when the gateway does not know the method", async () => {
+    // `nimbus team` on a fresh install printed the raw "Method not found: federation.discover".
+    const notFound = Object.assign(new Error("Method not found: federation.discover"), {
+      code: -32601,
+    });
+    for (const argv of [[], ["discover"]]) {
+      const r = await whenCallFails(argv, notFound);
+      expect(r.exitCode).toBe(1);
+      expect(r.stderr).toBe(`${teamNotEnabledLine(notFound) ?? ""}\n`);
+      expect(r.stderr).not.toStartWith("Method not found");
+    }
+  });
+
+  it("names the method, the setting and the restart", async () => {
+    const lines: string[] = [];
+    for (const method of ["federation.discover", "teamvault.list", "scheduling.ask"]) {
+      const e = Object.assign(new Error(`Method not found: ${method}`), { code: -32601 });
+      const line = teamNotEnabledLine(e);
+      expect(line).toContain(method);
+      expect(line).toContain("[federation]");
+      expect(line).toContain("enabled = true");
+      expect(line).toContain("restart");
+      lines.push(line ?? "");
+    }
+    expect(new Set(lines).size).toBe(3);
+  });
+
+  it("leaves every other error alone", async () => {
+    expect(teamNotEnabledLine(new Error("Method not found: index.search"))).toBeUndefined();
+    expect(teamNotEnabledLine(new Error("ERR_FEDERATION_NO_PEER: nobody"))).toBeUndefined();
+    expect(
+      teamNotEnabledLine(
+        Object.assign(new Error("Method not found: federation.discover"), { code: -32000 }),
+      ),
+    ).toBeUndefined();
+    expect(teamNotEnabledLine("Method not found: federation.discover")).toBeUndefined();
+    const other = await whenCallFails(["discover"], new Error("ERR_FEDERATION_NO_PEER: nobody"));
+    expect(other.exitCode).toBeUndefined();
+    expect(String(other.thrown)).toContain("ERR_FEDERATION_NO_PEER");
+    expect(other.stderr).toBe("");
   });
 });
 

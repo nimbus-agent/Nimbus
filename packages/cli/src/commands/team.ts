@@ -1,3 +1,4 @@
+import { isNamespaceNotFound } from "../lib/feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { type GatewayStateFile, readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
@@ -58,6 +59,21 @@ export async function dispatchTeamCommand(
   }
 }
 
+/**
+ * The namespaces `nimbus team` calls that a gateway registers only with federation on. A gateway
+ * without it answers them "Method not found", which read as a broken command (`nimbus team` on a
+ * fresh install printed `Method not found: federation.discover`).
+ */
+const FEDERATION_NAMESPACES = ["federation", "teamvault", "scheduling"] as const;
+
+/** What to tell the person when `e` is such an answer; `undefined` for every other error. */
+export function teamNotEnabledLine(e: unknown): string | undefined {
+  const namespace = FEDERATION_NAMESPACES.find((n) => isNamespaceNotFound(e, n));
+  if (namespace === undefined || !(e instanceof Error)) return undefined;
+  const method = e.message.slice("Method not found: ".length);
+  return `This gateway does not serve ${method}: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).`;
+}
+
 /** I/O seams for {@link runTeam}, injectable so the orchestration (parse-error exit, gateway-down
  *  exit, connect → dispatch → disconnect) is unit-testable; {@link runTeam} wires the real ones. */
 export interface RunTeamIo {
@@ -88,7 +104,14 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
   }
   const client = io.makeClient(state.socketPath);
   await client.connect();
-  await dispatchTeamCommand(client, cmd, runConsentListener);
+  try {
+    await dispatchTeamCommand(client, cmd, runConsentListener);
+  } catch (e) {
+    const line = teamNotEnabledLine(e);
+    if (line === undefined) throw e;
+    process.stderr.write(`${line}\n`);
+    return io.exit(1);
+  }
 }
 
 const REAL_TEAM_IO: RunTeamIo = {
