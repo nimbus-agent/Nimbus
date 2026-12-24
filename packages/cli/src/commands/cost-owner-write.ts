@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { CLI_REFERENCE_URL } from "../lib/docs-links.ts";
 import { readRegularFileBounded } from "../lib/read-regular-file-bounded.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
@@ -16,7 +17,7 @@ export const OWNER_WRITE_USAGE =
   "Usage: nimbus cost budget create <service> --file <budget.json> [--json]\n" +
   "       nimbus cost anomaly answer <CloudHealth anomaly id> yes|no|expected [--json]\n" +
   "  <service>  aws, azure, gcp, vantage, kubecost, cloudzero, datadog, cloudhealth or flexera\n" +
-  "  --file     a JSON object with the fields of that service's budget (`docs/cli-reference.md` lists them)\n" +
+  `  --file     a JSON object with the fields of that service's budget (${CLI_REFERENCE_URL} lists them)\n` +
   '  answers    in CloudHealth\'s words: yes "the anomaly was expected", no "this was an unexpected anomaly",\n' +
   '             expected "no, this was an expected anomaly". CloudHealth has no way to take one back.\n' +
   "Needs a terminal: you approve the change at the prompt, which shows what will be sent.";

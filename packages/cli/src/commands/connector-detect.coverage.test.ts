@@ -64,13 +64,56 @@ describe("finding lines when the gateway omitted optional fields", () => {
     await runConnectorDetect([], d.deps);
     expect(d.out).toEqual([
       "Local logins Nimbus can reuse:",
-      "  gh       github.com    ·  cli not found",
-      "  aws      profiles:   ·  cli not found",
-      "  kubectl    contexts:   ·  cli not found",
-      "  gcloud     project: (none)  ·  cli not found",
+      "  gh       github.com  ·  cli not found",
+      "  aws      cli not found",
+      "  kubectl  cli not found",
+      "  gcloud   cli not found",
     ]);
+    // No empty label is left behind for a thing that was not found.
+    for (const label of ["profiles:", "contexts:", "project:"]) {
+      expect(d.out.join("\n")).not.toContain(label);
+    }
     expect(d.out.join("\n")).not.toContain("undefined");
     expect(d.adopted).toEqual([]);
+  });
+
+  test("a kubeconfig that does not exist is not shown as a file that was found", async () => {
+    const kubeconfig = join("home", "me", ".kube", "config");
+    const d = deps({
+      detect: async () => [
+        {
+          source: "kubectl",
+          status: "not_logged_in",
+          alreadyConfigured: false,
+          kubeconfig,
+          contexts: [],
+          reason: `no kubeconfig file at ${kubeconfig}`,
+        },
+      ],
+      interactive: false,
+    });
+    await runConnectorDetect([], d.deps);
+    // The path appears once, in the reason; it used to lead the line as if it had been read.
+    expect(d.out[1]).toBe(`  kubectl  not logged in — no kubeconfig file at ${kubeconfig}`);
+  });
+
+  test("a kubeconfig with contexts still shows its path and the contexts", async () => {
+    const d = deps({
+      detect: async () => [
+        {
+          source: "kubectl",
+          status: "available",
+          alreadyConfigured: true,
+          kubeconfig: "kube.yaml",
+          contexts: ["kind-a", "prod-eu"],
+        },
+      ],
+      interactive: false,
+    });
+    await runConnectorDetect([], d.deps);
+    expect(d.out[1]).toBe(
+      "  kubectl  kube.yaml  contexts: kind-a, prod-eu  ·  available (already configured)",
+    );
   });
 
   test("a gcloud finding with a null account renders the project alone", async () => {

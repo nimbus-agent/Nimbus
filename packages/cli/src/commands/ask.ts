@@ -133,7 +133,9 @@ async function reportIfNoConnectors(client: IPCClient): Promise<boolean> {
       [
         "No connectors are registered in the local index yet.",
         "",
-        "Authenticate at least one connector, then sync:",
+        "Start with `nimbus init` in a git repository: it indexes that repository and needs no account.",
+        "",
+        "Or authenticate a connector, then sync:",
         "  nimbus connector auth github",
         "  nimbus connector auth google_drive",
         "  nimbus connector list",
