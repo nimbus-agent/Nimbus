@@ -66,11 +66,24 @@ export async function dispatchTeamCommand(
  */
 const FEDERATION_NAMESPACES = ["federation", "teamvault", "scheduling"] as const;
 
+/**
+ * Methods outside those namespaces that the gateway also serves only with federation on, named
+ * one by one: `team.auditMerged` (`nimbus team audit`) is a federation handler
+ * (`packages/gateway/src/ipc/federation-rpc.ts`), while `team.purge` and `team.revokePeer` are
+ * served without federation, so the whole `team` namespace must not be listed above.
+ */
+const FEDERATION_ONLY_METHODS: readonly string[] = ["team.auditMerged"];
+
+const NOT_FOUND_PREFIX = "Method not found: ";
+
 /** What to tell the person when `e` is such an answer; `undefined` for every other error. */
 export function teamNotEnabledLine(e: unknown): string | undefined {
-  const namespace = FEDERATION_NAMESPACES.find((n) => isNamespaceNotFound(e, n));
-  if (namespace === undefined || !(e instanceof Error)) return undefined;
-  const method = e.message.slice("Method not found: ".length);
+  if (!(e instanceof Error)) return undefined;
+  const method = e.message.slice(NOT_FOUND_PREFIX.length);
+  const needsFederation =
+    FEDERATION_NAMESPACES.some((n) => isNamespaceNotFound(e, n)) ||
+    (isNamespaceNotFound(e, "team") && FEDERATION_ONLY_METHODS.includes(method));
+  if (!needsFederation) return undefined;
   return `This gateway does not serve ${method}: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).`;
 }
 

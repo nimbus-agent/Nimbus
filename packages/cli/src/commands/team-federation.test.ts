@@ -309,7 +309,12 @@ describe("runTeamWithIo", () => {
 
   it("names the method, the setting and the restart", async () => {
     const lines: string[] = [];
-    for (const method of ["federation.discover", "teamvault.list", "scheduling.ask"]) {
+    for (const method of [
+      "federation.discover",
+      "teamvault.list",
+      "scheduling.ask",
+      "team.auditMerged",
+    ]) {
       const e = Object.assign(new Error(`Method not found: ${method}`), { code: -32601 });
       const line = teamNotEnabledLine(e);
       expect(line).toContain(method);
@@ -318,7 +323,29 @@ describe("runTeamWithIo", () => {
       expect(line).toContain("restart");
       lines.push(line ?? "");
     }
-    expect(new Set(lines).size).toBe(3);
+    expect(new Set(lines).size).toBe(4);
+  });
+
+  it("covers `nimbus team audit`, whose method is outside the three namespaces", async () => {
+    // The gateway serves `team.auditMerged` from the federation handlers, so it is absent with
+    // federation off, and `nimbus team audit` printed the raw "Method not found: team.auditMerged".
+    const notFound = Object.assign(new Error("Method not found: team.auditMerged"), {
+      code: -32601,
+    });
+    const r = await whenCallFails(["audit", "eng"], notFound);
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).toBe(`${teamNotEnabledLine(notFound) ?? ""}\n`);
+    expect(r.stderr).toContain("team.auditMerged");
+    expect(r.stderr).toContain("[federation]");
+  });
+
+  it("does not blame federation for a `team.*` method the gateway serves without it", async () => {
+    // `team.purge` and `team.revokePeer` are not federation handlers: a gateway that lacks one
+    // is missing something else, and "enable federation" would send the person the wrong way.
+    for (const method of ["team.purge", "team.revokePeer", "team.somethingNew"]) {
+      const e = Object.assign(new Error(`Method not found: ${method}`), { code: -32601 });
+      expect(teamNotEnabledLine(e)).toBeUndefined();
+    }
   });
 
   it("leaves every other error alone", async () => {
