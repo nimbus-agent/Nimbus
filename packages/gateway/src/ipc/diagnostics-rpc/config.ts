@@ -11,8 +11,10 @@ import { DiagnosticsRpcError } from "../diagnostics-rpc-error.ts";
 import type { DiagnosticsRpcContext, DiagnosticsRpcOutcome } from "./context.ts";
 
 /**
- * `schema_version` is checked on the EFFECTIVE config's root keys (above any header), so a
- * profile file holding only the keys it changes inherits it from `nimbus.toml` and is not warned.
+ * What is wrong with the user's config files: today, a layer that cannot be read. `warnings` stays
+ * in the answer for its readers (`nimbus config validate`, `nimbus doctor`) and is empty: the one
+ * warning there was asked for a root `schema_version` key, which nothing reads, in files Nimbus's
+ * own `init` and `config set` write without it.
  */
 export function rpcConfigValidate(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
   const snap = getLayeredConfig(ctx.configDir).snapshot();
@@ -26,18 +28,7 @@ export function rpcConfigValidate(ctx: DiagnosticsRpcContext): DiagnosticsRpcOut
     if (errors.length === 0) errors.push("nimbus.toml not found");
     return { kind: "hit", value: { ok: false, errors, warnings: [] } };
   }
-  const warnings: string[] = [];
-  const hasSchemaVersion = snap.doc.sections.some(
-    (s) =>
-      s.header === null &&
-      s.entries.some((e) => e.key === "schema_version" && /^\d+$/.test(e.valRaw.trim())),
-  );
-  if (!hasSchemaVersion) {
-    warnings.push(
-      "schema_version = <integer> is recommended in nimbus.toml; missing key uses legacy defaults",
-    );
-  }
-  return { kind: "hit", value: { ok: errors.length === 0, errors, warnings } };
+  return { kind: "hit", value: { ok: errors.length === 0, errors, warnings: [] } };
 }
 
 export function rpcConfigExplain(
