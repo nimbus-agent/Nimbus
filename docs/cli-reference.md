@@ -5417,7 +5417,7 @@ The notes list `pack "<id>" skipped: <reason>` for each pack layer the gateway s
 
 ### `nimbus config validate`
 
-Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error.
+Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error. A file without a root `schema_version` key is valid and gets no warning: nothing reads that key, and the files `nimbus init` and `nimbus config set` write do not carry it.
 
 ```bash
 nimbus config validate
