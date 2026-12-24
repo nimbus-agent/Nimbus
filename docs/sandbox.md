@@ -269,6 +269,32 @@ the runner **refuses to spawn unconfined** and the extension does not
 start — the same fail-closed posture the pre-implementation stub had,
 now conditional on a measured fact instead of permanent.
 
+#### Consoles {#windows-consoles}
+
+A process on a console can send Ctrl+C or Ctrl+Break to every other process on
+it, so which console a sandboxed child sits on is part of what it can reach.
+Measured 2026-12-24: a sandboxed child on its launcher's console ended the
+launcher that way.
+
+- **The gateway.** Started by `nimbus start` it has no console. At start it
+  takes one with no window (`platform/win32-console.ts`: a short-lived holder is
+  started with no inherited stream, the gateway attaches to the holder's console,
+  the holder leaves). Every child then shares that console, whatever its launch
+  says, so none of them is given a console of its own with a window. Before this,
+  the sandbox wrapper's launch (one inherited stream) got a real console that was
+  only asked to hide, and with Windows Terminal as the default terminal a
+  terminal window opened on every start. Any failure is one warning line in the
+  log and the gateway runs as before.
+- **The sandboxed child.** The helper starts it with `CREATE_NO_WINDOW`: a
+  console of its own, with no window, that no other process is on. From there it
+  cannot move onto the gateway's console (`AttachConsole` from the AppContainer
+  was refused with access denied, measured).
+- **Bound.** When one of the child's streams is the helper's console itself (the
+  gateway run in a terminal, with stderr inherited), the child stays on that
+  console: a handle of one console cannot be written from a process on another.
+  So a sandboxed child of a gateway you run in a terminal still shares that
+  terminal's console.
+
 #### Grants are released, not left behind {#windows-ace-release}
 
 An ACE the helper grants does **not** go away when its profile is

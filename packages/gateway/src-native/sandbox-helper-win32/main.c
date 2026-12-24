@@ -168,6 +168,13 @@ static void dacl_unlock(HANDLE m) {
     CloseHandle(m);
 }
 
+/* True for a console handle. The NUL device, a pipe and a file are not one: GetConsoleMode fails
+ * on each of them. */
+static BOOL is_console_handle(HANDLE h) {
+    DWORD mode = 0;
+    return h != NULL && h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode);
+}
+
 static int grant_path_locked(const wchar_t *path, PSID sid, DWORD rights, DWORD inherit);
 
 /* grant_path_locked under the session DACL lock; 66 when the lock cannot be taken. */
@@ -495,10 +502,22 @@ static int mode_spawn(int argc, wchar_t **argv) {
     si.StartupInfo.hStdError  = GetStdHandle(STD_ERROR_HANDLE);
     si.lpAttributeList = attrs;
 
+    /* The child gets a console of its own, with no window, so it is never on the console of the
+     * process that launched this helper. A process on a shared console can send Ctrl+C or
+     * Ctrl+Break to every other process on it (GenerateConsoleCtrlEvent), and that was measured to
+     * end the launcher. The exception is a stream that IS this helper's console (the gateway run in
+     * a terminal with stderr inherited): a handle of one console cannot be written from a process
+     * on another (measured: ERROR_INVALID_HANDLE), so there the child stays on this console. */
+    DWORD creation = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED;
+    if (!is_console_handle(si.StartupInfo.hStdInput) &&
+        !is_console_handle(si.StartupInfo.hStdOutput) &&
+        !is_console_handle(si.StartupInfo.hStdError)) {
+        creation |= CREATE_NO_WINDOW;
+    }
+
     PROCESS_INFORMATION pi;
     ZeroMemory(&pi, sizeof(pi));
-    if (!CreateProcessW(NULL, cmdline, NULL, NULL, TRUE,
-                        EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
+    if (!CreateProcessW(NULL, cmdline, NULL, NULL, TRUE, creation,
                         NULL, cwd, &si.StartupInfo, &pi)) {
         DWORD e = GetLastError();
         DeleteProcThreadAttributeList(attrs);
