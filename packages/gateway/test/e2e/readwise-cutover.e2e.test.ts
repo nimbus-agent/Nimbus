@@ -963,19 +963,13 @@ describe.skipIf(!sandboxAvailable || SKIP_REAL_VAULT)(
 
       // Registering the sync makes `readwise` due at once, so the scheduler runs it with no
       // credential yet. Wait for THAT run to finish before the next test sets the credential: a
-      // run still in flight could read the credential in its configured check and append a
-      // sync.run row of its own, so the only configured run must be the one `connector.sync`
-      // forces below. On Windows it finishes inside `approveRun`; on Linux each Vault read spawns
-      // `secret-tool`, so it can still be in flight here. Unconfigured, it appends no sync.run
-      // row (I29).
-      //
-      // The run is skipped, and a skipped run records no sync time (nothing was synced), so the
-      // signal is the last thing the skip writes: the next look, moved one interval ahead.
-      // Registration left it at the time of registering.
+      // run still in flight (on Linux each Vault read spawns `secret-tool`) could read it and
+      // append a sync.run row, and the only configured run must be the one `connector.sync` forces
+      // below. Unconfigured, the run is skipped: no sync.run row (I29) and no sync time, so the
+      // signal is the last thing the skip writes, the next look moved one interval ahead.
       const skipped = await until(async () => {
         const s = await gw.status(LEGACY);
-        const next = s["nextSyncAt"];
-        return typeof next === "number" && next > Date.now() ? s : undefined;
+        return Number(s["nextSyncAt"]) > Date.now() ? s : undefined;
       }, "the registration's first (unconfigured) run to finish").catch((e: unknown) => {
         throw gw.withLog(e);
       });
