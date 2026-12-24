@@ -248,6 +248,12 @@ describe("a model is needed only for a run step", () => {
     expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("Query, write and report steps need no model");
   });
 
+  test("the refusal does not say that no vendor is enabled: one enabled with no key gets it too", () => {
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).not.toContain("none is enabled");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("none is ready");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toMatch(/must be enabled under .* and have its .*api_key/);
+  });
+
   test("a run step with no agent refuses before anything is recorded, with the fix named", async () => {
     save("needs-model", [{ run: "summarise" }]);
     await expect(runWorkflowExecution(params("needs-model"))).rejects.toThrow(
