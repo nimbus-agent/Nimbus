@@ -189,9 +189,9 @@ function subDownstreamCode(db: Database, start: ResolvedStart | null): SubAgentR
     return {
       gap: {
         category: "missing_relation_emit",
-        detail: "No reverse `depends_on` edges to the start entity.",
+        detail: "Nothing in the index is recorded as depending on this.",
         remediation:
-          "graph-populator currently emits `depends_on` only at workspace→package granularity; symbol-level `depends_on` is a populator follow-up.",
+          "Nimbus records which package of a workspace depends on which, not which function or file uses another, so what depends on this is not known. Nothing to configure.",
       },
     };
   }

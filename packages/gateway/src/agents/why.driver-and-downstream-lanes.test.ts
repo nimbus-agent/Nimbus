@@ -121,7 +121,9 @@ describe("runWhy", () => {
     expect(driver[0]?.detail).toContain("checkout-web");
     expect(
       brief.gaps.some(
-        (g) => g.category === "missing_relation_emit" && g.detail.includes("affects"),
+        (g) =>
+          g.category === "missing_relation_emit" &&
+          g.detail.includes("an incident led to a change"),
       ),
     ).toBe(true);
   });

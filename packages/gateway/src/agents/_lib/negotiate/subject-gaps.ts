@@ -60,7 +60,7 @@ export function explicitSubjectGap(match: ExplicitSubjectMatch, personId: string
   if (match === "person") return null;
   const remediation =
     "Pass a `person.id` — run `nimbus people search <name>` to find it. A `git:<email>` blame " +
-    "alias is a graph entity, not a person id.";
+    "alias is an author name taken from git history, not a person id.";
   if (match === "none") {
     return {
       category: "missing_user_identity",
@@ -75,8 +75,8 @@ export function explicitSubjectGap(match: ExplicitSubjectMatch, personId: string
   return {
     category: "missing_user_identity",
     detail:
-      `\`--person ${personId}\` matched no \`person\` record — only a graph entity (typically ` +
-      "the `git:<email>` blame-alias shape). Ownership below is the ONLY lane that can measure " +
+      `\`--person ${personId}\` matched no \`person\` record — only another kind of record (typically ` +
+      "a `git:<email>` author name taken from git history). Ownership below is the ONLY lane that can measure " +
       "this id: PRs authored, PRs reviewed, tickets, decisions and writing are every one of " +
       "them structurally zero for it, not measurements.",
     remediation,
@@ -214,9 +214,10 @@ export function zeroEdgeSubjectGap(db: Database, personId: string): GapNote | nu
   if (edges === null || edges > 0) return null;
   const twin = findLookalikeWithEdges(db, personId);
   const base =
-    `The subject \`${personId}\` is an indexed person but has no \`authored\`, \`opened\` or ` +
-    "`reviewed` edges at all, so PRs authored, PRs reviewed, tickets, decisions and writing " +
-    "below are structurally zero — not measurements of what this human did.";
+    `The subject \`${personId}\` is an indexed person with no recorded activity at all (nothing ` +
+    "authored, opened or reviewed), so PRs authored, PRs reviewed, tickets, decisions and writing " +
+    "below are zero because nothing is linked to this record — not measurements of what this " +
+    "person did.";
   if (twin === null) {
     return {
       category: "missing_user_identity",
@@ -230,7 +231,7 @@ export function zeroEdgeSubjectGap(db: Database, personId: string): GapNote | nu
   const twinLabel = twin.display_name === null ? twin.id : `${twin.display_name} (${twin.id})`;
   return {
     category: "missing_user_identity",
-    detail: `${base} Another indexed record — ${twinLabel} — shares an identity handle with this one AND holds those edges, so this looks like one human split across two unlinked person rows.`,
+    detail: `${base} Another indexed record — ${twinLabel} — shares a login or address with this one AND holds that activity, so this looks like one person split across two unlinked records.`,
     remediation: `Merge them with \`nimbus people link ${personId} ${twin.id}\`, then re-run this brief.`,
   };
 }

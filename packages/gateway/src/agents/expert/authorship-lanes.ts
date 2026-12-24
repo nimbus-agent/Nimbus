@@ -37,9 +37,9 @@ function itemEntityFor(
 function itemUnreachableGap(itemUrl: string): GapNote {
   return {
     category: "missing_entity_type",
-    detail: `\`${itemUrl}\` does not resolve to an indexed item with a graph entity.`,
+    detail: `\`${itemUrl}\` is not an indexed item that Nimbus links to people or to other items.`,
     remediation:
-      "Sync the connector that owns this item. Some indexed types (a Confluence page, a CI run) carry no graph entity at all, and nothing can be linked to them.",
+      "Sync the connector that owns this item. Some kinds of item (a Confluence page, a CI run) are indexed but never linked to anything, so nothing can be said about them here.",
   };
 }
 
@@ -70,7 +70,7 @@ export function subItemOpened(db: Database, itemUrl: string): SubAgentResult {
       db,
       "opened",
       "issue",
-      "Issues emit `opened` when the connector records an author — sync it.",
+      "Nimbus records it when the connector gives an issue's author: sync that connector.",
     );
     return gap !== null ? { gap } : {};
   }
@@ -109,7 +109,7 @@ export function subItemResolvedBy(db: Database, itemUrl: string): SubAgentResult
       db,
       "resolves",
       "issue",
-      "A PR emits `resolves` when its body references the item key — reference it, and sync.",
+      "Nimbus records it when a pull request's description names the issue (its number or ticket key): name it there, then sync.",
     );
     return gap !== null ? { gap } : {};
   }

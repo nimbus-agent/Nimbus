@@ -162,7 +162,7 @@ describe("runWhy", () => {
     // this is the resolution-aware branch, not the pre-existing zero-edges
     // check (which a bare "edges exist / don't exist" probe would also pass
     // for the zero-edges case, proving nothing about state (b)).
-    expect(reviewedGap?.detail).toContain("none resolve");
+    expect(reviewedGap?.detail).toContain("none with a pull request and a reviewer");
   });
 
   test("pull_request lane: a per-PR reviewed edge that doesn't resolve still yields a gap note even when a DIFFERENT PR's reviewed edge resolves cleanly", async () => {

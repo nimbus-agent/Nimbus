@@ -89,13 +89,13 @@ export function subAuthorship(db: Database, lane: LaneInput): SubAgentResult {
 function detectUnresolvedReviewedRelation(db: Database, prEntityId: string): GapNote | null {
   const missingEmit = detectMissingRelationEmit(db, "reviewed");
   if (missingEmit !== null) {
-    // `detectMissingRelationEmit`'s hard-coded detail ("not yet emitted by
-    // the graph populator") is false for `reviewed` — `syncReviewGraph` does
-    // emit it. Override with an honest, scoped detail/remediation instead of
-    // changing the shared helper's detail for every other relation type.
+    // The shared detail says only that nothing records who reviewed a pull
+    // request. Nimbus does record it (`syncReviewGraph`), so name the cause
+    // this lane can state: the GitHub connector has indexed no review yet.
     return {
       category: missingEmit.category,
-      detail: "No `reviewed` edges yet — the GitHub connector has not indexed PR reviews.",
+      detail:
+        "No pull request is recorded as reviewed yet — the GitHub connector has not indexed any review.",
       remediation: "Sync the GitHub connector so PR reviews are indexed.",
     };
   }
@@ -114,9 +114,9 @@ function detectUnresolvedReviewedRelation(db: Database, prEntityId: string): Gap
   return {
     category: "missing_relation_emit",
     detail:
-      "`reviewed` edges exist in the graph but none resolve to a reviewer for this PR — its reviewers are not (yet) indexed.",
+      "Some pull requests are recorded as reviewed, but none with a pull request and a reviewer that match this one — its reviewers are not indexed yet.",
     remediation:
-      "Sync the GitHub connector so this PR's reviewed events and their authors are indexed.",
+      "Sync the GitHub connector so this pull request's reviews and their authors are indexed.",
   };
 }
 
@@ -126,7 +126,7 @@ export function subPullRequest(db: Database, lane: LaneInput): SubAgentResult {
     const gap = detectMissingRelationEmit(
       db,
       "merged_as",
-      "PRs emit `merged_as` when github-sync records a merge commit SHA — sync the connector for this repo.",
+      "Nimbus records it when the GitHub connector syncs a merged pull request: run `nimbus connector sync github` for this repository.",
     );
     return gap !== null ? { gap } : {};
   }
@@ -210,7 +210,7 @@ export function subTicket(db: Database, lane: LaneInput): SubAgentResult {
       db,
       "resolves",
       "issue",
-      "PR bodies emit `resolves` since 1a — reference the ticket key in the PR body.",
+      "Nimbus records it when a pull request's description names the issue (its number or ticket key): name it there, then sync.",
     );
     return gap !== null ? { gap } : {};
   }
