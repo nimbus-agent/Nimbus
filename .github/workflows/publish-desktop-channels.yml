@@ -227,7 +227,12 @@ jobs:
             exit 1
           }
 
-      # A re-run must not open a second pull request while the first waits on Microsoft's moderators.
+      # `submitted=true` means "open no pull request in this run". Two cases:
+      # 1. A re-run must not open a second pull request for the same version.
+      # 2. Until winget-pkgs has the package, every submission is a new package that waits for a
+      #    moderator, for days. One waiting pull request is enough: a release cut meanwhile opens
+      #    no other (13 were open at once by v12.17.0). The first release after the package is
+      #    accepted submits its own version; the versions in between are never submitted.
       - name: Already submitted?
         id: open
         shell: pwsh
@@ -241,6 +246,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "could not search microsoft/winget-pkgs" }
           if ([int]$n -gt 0) {
             Write-Output "::notice::an open winget-pkgs pull request already submits NimbusAgent.NimbusDesktop $version"
+            "submitted=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          # Is the package in winget-pkgs yet? The headless package sits beside it, so a listing
+          # without `Nimbus` is not the folder this step thinks it is: stop instead of guessing.
+          $packages = @(gh api repos/microsoft/winget-pkgs/contents/manifests/n/NimbusAgent --jq '.[].name')
+          if ($LASTEXITCODE -ne 0) { throw "could not list the NimbusAgent packages in microsoft/winget-pkgs" }
+          if ($packages -notcontains 'Nimbus') { throw "the NimbusAgent listing in microsoft/winget-pkgs has no Nimbus package: $($packages -join ', ')" }
+          if ($packages -contains 'NimbusDesktop') {
+            "submitted=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          $q = "repo:microsoft/winget-pkgs is:pr is:open in:title `"NimbusAgent.NimbusDesktop version`""
+          $waiting = @(gh api -X GET search/issues -f "q=$q" --jq '.items[].number')
+          if ($LASTEXITCODE -ne 0) { throw "could not search microsoft/winget-pkgs" }
+          if ($waiting.Count -gt 0) {
+            Write-Output "::notice::NimbusAgent.NimbusDesktop is not in winget-pkgs yet and pull request #$($waiting -join ', #') still waits for a moderator; opening no other for $version"
             "submitted=true" >> $env:GITHUB_OUTPUT
           } else {
             "submitted=false" >> $env:GITHUB_OUTPUT
