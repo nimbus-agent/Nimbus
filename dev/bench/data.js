@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798131768166,
+  "lastUpdate": 1798133941262,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6ada37de0fb5d33d6cfd0e85d896bafa45457471",
-          "message": "feat(gateway): a workflow can archive Gmail threads from a declared query, every write asked (Phase 10 SA2) (#1960)\n\nPhase 10 standing approvals, PR SA2 of six. The spec was approved by\nAntigravity in round 3 and this plan in round 2; specs and plans stay\noff `main`.\n\nA workflow can now run fixed steps alongside its model prompts: a\nclosed-form query over the local index, and a write to one connector\ntool. A write takes its values only from constants in the workflow or\nids the query returned. **Every write still asks the owner.** No\nstanding rule exists until SA3, so nothing is auto-approved yet. This PR\npins `@nimbus-dev/connectors` **0.12.0** (nimbus-mcp-servers #81,\nreleased by #82). That release adds `gmail_thread_archive`, and this PR\nadds its gateway row.\n\n## What changed\n- **Step kinds** (`automation/workflow-steps.ts`):\n- `run`: today's prompt step; `kind` is optional, so existing workflows\nare unchanged.\n  - `query`: a declared query.\n- `write`: `{ tool, input: { field: { const } | { from: <query label>,\ncolumn } } }`.\n- **Validated at `workflow.save` and again at run.** A write tool must\nbe a wave 2 or 3 connector write row that isn't never-offered, bound or\nrow-refused; wave 4 stays on the owner's typed doors. A write can\nreference only an earlier query, never a `run` step's output. Unknown\nkeys are refused.\n  - The SHA-256 of the steps a run loaded is computed here.\n- **Declared query** (`automation/declared-query.ts`):\n- Compiled to one bound SQL statement over `item`. The predicates are\n`contains`/`notContains`/`equals` on a metadata key validated as\n`^[A-Za-z][A-Za-z0-9_]{0,63}$`, and `olderThanDays`/`newerThanDays`.\n`limit` is required and at most 500.\n- Only values matching `^[A-Za-z0-9_.:-]{1,256}$` are returned; the rest\nare dropped and counted.\n- **Write steps** (`automation/workflow-write-step.ts`):\n- Each id becomes one `PlannedAction` through a new executor factory,\n`buildWorkflowWriteExecutor` in `engine/run-ask.ts`. That executor has\nconsent bound to the run's client, no delegation, the egress sink, the\npolicy overlay, and the before-state runner (with `readsEveryOrigin`),\nso the owner sees the thread's current state.\n- No model-door refusal runs here: it's the owner's own door (I53's\ntext). SA3 runs those refusals inside the rule check.\n  - A refused or failed write ends its step.\n- **Provenance and trigger:**\n- `PlannedAction.provenance` is a `WorkflowProvenance` (workflow id and\nhash, step, run, trigger, field sources), built only in\n`workflow-write-step.ts` (source pin).\n- `trigger` is derived from the declared client kind on the local\nsocket: `cli` → `owner_cli`, `ui` → `owner_ui`, anything else gets no\nprovenance.\n- `workflow.run` refuses `trigger`/`provenance` params and any\n`paramsOverride` naming a write or query step (-32602).\n- The audit row records the provenance without the field sources.\nNothing reads it until SA3.\n  - A workflow with no `run` step no longer needs a model.\n- **Gmail archive row:** `gmail_thread_archive` / `gmail.thread.archive`\nis wave 2 with a typed preview.\n- **Before-state:** subject, message count, unread count, in inbox, or\n\"already archived\".\n- **Wiring:** added to the HITL set, proposability `not_yet_offered`,\nand the manifest regenerated.\n- **Scopes (OR-10-7):**\n- Gmail's default scopes gain `gmail.modify`. Only a fresh `nimbus\nconnector auth gmail` gets it.\n  - `GOOGLE_OAUTH_SCOPES` is passed to the Gmail child only.\n- `connector writes status` and the enable prompt show the archive as\nnot offered, with the reason \"re-authorise Gmail to grant gmail.modify\",\nwhile the token lacks the scope.\n- **Static rules:**\n- D40(b) now permits the before-state runner in\n`buildWorkflowWriteExecutor` as well; a third function is still refused.\n- New D39(e) confines `buildWorkflowWriteExecutor` to `run-ask.ts` and\n`gateway-main.ts`.\n- **Counts** (re-derived from the tables and tests):\n- 125 write rows (wave 2 x39); 114 templated; 78 with a before-state; 6\nbound; 183 HITL types.\n  - 109 model-offerable, 16 never offered.\n  - Proposability: 47 proposable, 136 denied, 9 `not_yet_offered`.\n\n## Stated bounds\n- **Query selection:** which items a declared query selects is decided\nby indexed data, so a sender can make their own thread match. They can't\nchoose any other value, the action or the run. SA3 adds the rule\nceiling.\n- **Staleness:** the index is as fresh as the last sync.\n- **Trigger:** it trusts the client kind declared on the LOCAL socket;\nthe boundary is the socket's OS permissions.\n- **Existing Gmail connections** must re-authorise before the archive\ntool appears.\n- **`nimbus workflow run` doesn't declare its client kind yet,** so a\nCLI-started run carries no trigger and every write prompts. SA3 adds the\ndeclaration.\n\n## Verification\n- `bun run preflight:fast`: PASSED.\n- `audit:connector-version-skew`: ok, pinned 0.12.0 and latest 0.12.0.\n- `audit:connector-hosts`: OK.\n- `gen:connector-write-manifest`: 125 writes.\n- **Tests:** 18,267 pass across automation, engine, connectors, ipc,\nauth, `security-invariants`, `packages/gateway/test` and\n`packages/cli/test`.\n- 9 toolgen saved-tool tests fail locally with\n`ERR_TOOLGEN_SANDBOX_DEGRADED`, because the sandbox helper isn't built\nin this worktree.\n- `cli-smoke.e2e` (Yoga under `--parallel`) and the I4 source scan (a\ntimeout under `--parallel`) pass alone.\n- Earlier, the full `packages/cli/src` run: 20,656 pass; 10 TUI files\nhit Yoga under `--parallel` and each passes alone.\n- **Coverage** (istanbul, lines / branches):\n  - `declared-query.ts` 100 / 100.\n  - `workflow-steps.ts` 99.0 / 98.2.\n  - `workflow-write-step.ts` 100 / 95.8.\n  - `scope-gated.ts` 100 / 100.\n  - `workflow-runner.ts` 95.0 / 91.8.\n  - `oauth-vault-tokens.ts` 92.0 / 89.7.\n- **Red-proofs:** removing each of these fails its tests:\n  - the params-`trigger` refusal;\n  - the check that a write can't reference a run step;\n  - the metadata-key validation;\n  - the Gmail-only scopes env.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCsRuevvkksqrnLRGc\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Saved workflows can now run deterministic query and connector-write\nsteps, including Gmail thread archiving. Queries can run without a\nmodel, and each write still requires owner approval.\n* Connector status now explains when Gmail archiving is unavailable\nbecause authorization needs updating.\n* **Documentation**\n* Updated workflow, connector, and project guidance to reflect these\ncapabilities, their requirements, and limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-11T01:15:00Z",
-          "tree_id": "ec04cbb218565ad27c1ca93afe00a27435cfafb1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6ada37de0fb5d33d6cfd0e85d896bafa45457471"
-        },
-        "date": 1794360353810,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 287.62762555000535,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.0284222500013,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 160.59647000000004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7dc6f8ccc9e0b3d267b9dd3538106ac580167877",
+          "message": "fix(cli): run a workflow file written the way the CLI reference shows (#2593)\n\n## What\n\nA workflow file in the format `docs/cli-reference.md` gives (steps as\nplain lines, or `prompt:` with `continue-on-error:`) was refused by\n`nimbus run`: \"workflow has no executable steps (need objects with\nnon-empty run string)\", exit 1. The file had already been saved by then,\nso `nimbus workflow list` showed it with its steps. Only `- run: …`\nworked. Bug B28 (Medium) from the manual test of v12.19.0.\n\n## Why it happened\n\nThe CLI's file reader (`parseWorkflowFileContent`) passed the `steps`\narray to the gateway unchanged. The gateway's step parser keeps only\nobjects with a `run` string and drops every other prompt row without a\nword (its documented leniency for stored JSON). Nothing translated the\nfile format the docs describe. Two consequences:\n\n- a file of plain lines or `prompt:` steps had no step left;\n- a file that mixed the forms ran with fewer steps than it has,\nsilently.\n\n## The fix\n\nIn `packages/cli/src/lib/workflow-parse.ts`, shared by `nimbus run` and\n`nimbus workflow save`:\n\n- a plain line becomes `{ run }`;\n- `prompt` is renamed to `run`, `continue-on-error` to `continueOnError`\n(renamed, not added, because the gateway refuses an unknown key on a\nstep with `when`);\n- a prompt step that would be lost is refused before anything is saved,\nnaming the step: no prompt, both `run` and `prompt`, continue-on-error\nset more than once, or neither a line nor a mapping;\n- a `query`, `write` or `report` step is passed on as written; the\ngateway checks those strictly.\n\n## Tests\n\nSeven new cases in `packages/cli/src/lib/workflow-parse.test.ts`, six of\nthem failing before the fix. One reads the YAML examples out of the CLI\nreference and parses them, so the docs and the reader cannot drift apart\nagain.\n\n`bun test packages/cli/src/commands/run-workflow.test.ts\npackages/cli/src/commands/workflow packages/cli/src/lib/workflow`: 100\npass, 0 fail (before the last test was added). `bun run typecheck`\nclean, `bun run preflight:fast` passes. Not re-run against a live\ngateway.\n\n## Stated bounds\n\n- Only the CLI's file reader changed. `workflow.save` over IPC from\nanother client still stores run-only steps the runner will refuse, as\nthat method's contract says.\n- A file with a mapping step that has neither a prompt nor a `kind` used\nto be saved and lose that step; it is refused now.\n- B27 (`nimbus run` refuses a local model) is a separate fix.\n\n## Docs\n\n`docs/cli-reference.md` (§ `nimbus run`, the script format) and a\nchangelog entry. `CLAUDE.md`, `GEMINI.md`, `docs/roadmap.md`,\n`docs/architecture.md` and `docs/README.md` do not describe the file\nformat, so they are unchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- `nimbus run` now accepts workflow steps written as plain lines or with\na prompt field, and supports the `continue-on-error` setting.\n  - Other step types continue to pass through unchanged.\n\n- **Bug Fixes**\n- Invalid or ambiguous prompt-step formats are rejected before the\nworkflow is saved.\n\n- **Documentation**\n- Updated the CLI reference with accepted formats and validation\nbehavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T19:31:59+02:00",
+          "tree_id": "09a841b0b168dede12881290812948a7d5368552",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7dc6f8ccc9e0b3d267b9dd3538106ac580167877"
+        },
+        "date": 1798133935890,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.57235894999886,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 202.8825180499971,
             "unit": "ms"
           }
         ]
