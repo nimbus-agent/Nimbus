@@ -237,6 +237,23 @@ describe("a workflow of query and write steps runs with no model", () => {
 });
 
 describe("a model is needed only for a run step", () => {
+  test("the refusal says a local model does not run a prompt step, and what needs no model", () => {
+    // With `prefer_local = true` and `nimbus ask` answering, the old text ("Workflows need a
+    // model: enable a vendor ...") read as if no model were configured at all.
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("remote model");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("[llm.remote.<vendor>]");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("<vendor>.api_key");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("local model");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("nimbus ask");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("Query, write and report steps need no model");
+  });
+
+  test("the refusal does not say that no vendor is enabled: one enabled with no key gets it too", () => {
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).not.toContain("none is enabled");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toContain("none is ready");
+    expect(WORKFLOW_NEEDS_MODEL_MESSAGE).toMatch(/must be enabled under .* and have its .*api_key/);
+  });
+
   test("a run step with no agent refuses before anything is recorded, with the fix named", async () => {
     save("needs-model", [{ run: "summarise" }]);
     await expect(runWorkflowExecution(params("needs-model"))).rejects.toThrow(
