@@ -4,6 +4,9 @@
  * the whole ledger. The window is now asked once and answers both the headline and the rows.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
@@ -180,6 +183,66 @@ describe("runProve --since (no query)", () => {
       expect(out.stdout).not.toContain("outbound egress events");
       expect(process.exitCode).toBe(0);
     }
+  });
+
+  it("--json with a scripted consent decision keeps stdout to the reply: the decision line is on stderr", async () => {
+    const reply = {
+      rows: [],
+      rowsTotal: 0,
+      rowsTruncated: false,
+      completeness: { ...COVERED, outboundEgressEvents: 0 },
+      verify: { ok: true },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "prove-json-consent-"));
+    const source = join(dir, "decisions.jsonl");
+    writeFileSync(source, '{"approved":false}\n', "utf8");
+    const handlers = new Map<string, (params: unknown) => unknown>();
+    const methods: string[] = [];
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: {
+        // The query raises one consent request while `agent.invoke` is pending, as the gateway does.
+        call: async (method: string) => {
+          methods.push(method);
+          if (method === "agent.invoke") {
+            await handlers.get("consent.request")?.({ requestId: "r1", prompt: "Send it?" });
+            return {};
+          }
+          return method === "egress.proveWindow" ? reply : {};
+        },
+        onNotification: (event: string, handler: (params: unknown) => unknown) => {
+          handlers.set(event, handler);
+        },
+        connect: () => {},
+        disconnect: () => {},
+      },
+    });
+    const written = { out: "", err: "" };
+    const origOut = process.stdout.write.bind(process.stdout);
+    const origErr = process.stderr.write.bind(process.stderr);
+    const prevSource = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
+    process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = source;
+    process.stdout.write = ((chunk: unknown) => {
+      written.out += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: unknown) => {
+      written.err += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      await runProve(["--json", "send the report"]);
+    } finally {
+      process.stdout.write = origOut;
+      process.stderr.write = origErr;
+      if (prevSource === undefined) delete process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
+      else process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = prevSource;
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(methods).toEqual(["agent.invoke", "consent.respond", "egress.proveWindow"]);
+    expect(written.out).toBe("");
+    expect(written.err).toContain("[scripted: reject]");
+    expect(JSON.parse(out.stdout)).toEqual(reply);
   });
 
   it("--json keeps the text form's exit code: an unprovable window exits 1", async () => {

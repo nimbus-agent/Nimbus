@@ -140,7 +140,15 @@ interface ScriptDecision {
   readonly note?: string;
 }
 
-export function registerScriptConsentHandler(client: IPCClient, source: string): void {
+/**
+ * `transcript` says where the line naming each scripted decision goes. It is stdout unless the
+ * command keeps stdout for a machine-read reply (`--json`), where one extra line breaks the parse.
+ */
+export function registerScriptConsentHandler(
+  client: IPCClient,
+  source: string,
+  transcript: "stdout" | "stderr" = "stdout",
+): void {
   let decisions: ReadonlyArray<ScriptDecision>;
   try {
     const text = readFileSync(source, "utf8");
@@ -201,7 +209,7 @@ export function registerScriptConsentHandler(client: IPCClient, source: string):
     const promptText = typeof p.prompt === "string" ? p.prompt : "(no prompt)";
     const decisionWord = decision.approved ? "approve" : "reject";
     const noteSuffix = decision.note === undefined ? "" : ` — ${decision.note}`;
-    process.stdout.write(
+    (transcript === "stderr" ? process.stderr : process.stdout).write(
       `[consent.request] ${promptText}\n[scripted: ${decisionWord}]${noteSuffix}\n`,
     );
     await respond({ approved: decision.approved, answerSource: "script" });
@@ -240,7 +248,8 @@ export function selectConsentHandler(client: IPCClient, opts: SelectConsentHandl
  *
  *  - `prompt` — ask the operator on this terminal. The default, and what an interactive
  *    `nimbus vault set` wants. Honours `NIMBUS_SCRIPT_CONSENT_SOURCE` so a scripted run does
- *    not need every command to thread a flag through.
+ *    not need every command to thread a flag through. `transcript: "stderr"` is for a command
+ *    whose stdout is a machine-read reply: the scripted decision line goes to stderr there.
  *  - `human` — ask the operator on this terminal and ONLY there: `NIMBUS_SCRIPT_CONSENT_SOURCE`
  *    is ignored, so the answer is always `answerSource: "human"` (or a decline). For an approval
  *    that must be given by a person, such as `nimbus approvals <id>` (agent door AD2).
@@ -250,7 +259,7 @@ export function selectConsentHandler(client: IPCClient, opts: SelectConsentHandl
  *  - `flags` — resolve from the command's own `--yes` / `--script-consent-source` flags.
  */
 export type ConsentChoice =
-  | { readonly kind: "prompt" }
+  | { readonly kind: "prompt"; readonly transcript?: "stderr" }
   | { readonly kind: "human" }
   | { readonly kind: "auto"; readonly sourceLabel?: string }
   | { readonly kind: "flags"; readonly yes: boolean; readonly scriptConsentSource?: string };
@@ -289,7 +298,7 @@ export function registerConsentFor(
     case "prompt": {
       const scriptSource = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
       if (scriptSource !== undefined && scriptSource.length > 0) {
-        registerScriptConsentHandler(client, scriptSource);
+        registerScriptConsentHandler(client, scriptSource, choice.transcript);
       } else {
         registerConsentPromptHandler(client);
       }

@@ -208,15 +208,17 @@ export function formatProveResult(input: {
  * call, so `requestTimeoutMs` is also the user's think time: pass a budget sized for a human,
  * not for an RPC.
  *
- * (Two stacked doc comments used to sit here, one of them referring to a `withIpc` helper this
- * file does not have.)
+ * `jsonOnStdout`: the command prints the gateway's reply as JSON, so stdout carries that alone
+ * and a scripted consent decision (`NIMBUS_SCRIPT_CONSENT_SOURCE`) is named on stderr instead.
  */
 async function withConsentIpc<T>(
   fn: (c: IPCClient) => Promise<T>,
   requestTimeoutMs?: number,
+  jsonOnStdout = false,
 ): Promise<T> {
   return withGatewayIpc(fn, undefined, {
     ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }),
+    ...(jsonOnStdout ? { consent: { kind: "prompt", transcript: "stderr" } } : {}),
   });
 }
 
@@ -388,7 +390,8 @@ export async function runProve(args: string[]): Promise<void> {
   const query = args.find((a, i) => !a.startsWith("--") && i !== operandIdx);
   // `agent.invoke` below is `stream: false`, so unlike `nimbus ask` there are no tokens
   // already on stdout to salvage: a timeout here loses the whole answer AND the proof.
-  await withConsentIpc(async (client) => {
+  const connect: typeof withConsentIpc = (fn, ms) => withConsentIpc(fn, ms, json);
+  await connect(async (client) => {
     // With no query there is nothing to bracket: a `--since` window starts where it says, and
     // with no `--since` either the answer is the whole ledger, exactly what `nimbus egress`
     // reports. (It used to be the window [now, now], which is 0 whatever the ledger holds.)
