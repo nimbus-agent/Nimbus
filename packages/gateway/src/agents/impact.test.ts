@@ -107,7 +107,7 @@ describe("runImpact", () => {
     expect(typeof params.brief).toBe("string");
   });
 
-  test("aggregates near-duplicate missing-entity gaps into one combined note", async () => {
+  test("the pipelines lane says the edge it walks is missing, not a kind nothing writes", async () => {
     const db = freshDb();
     db.run(
       "INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, synced_at, pinned) VALUES " +
@@ -121,9 +121,23 @@ describe("runImpact", () => {
       { fileOrPrUrl: "src/x.ts" },
       { db, sessionId: "t-2", notify: () => {} },
     );
+    // It probed for `pipeline_run` entities, which nothing writes, so the note fired whatever was
+    // indexed and joined the dashboards note as "2 categories blocked".
     const missingEntityGaps = brief.gaps.filter((g) => g.category === "missing_entity_type");
-    expect(missingEntityGaps).toHaveLength(1);
-    expect(missingEntityGaps[0]?.detail).toMatch(/categories blocked/);
+    expect(missingEntityGaps.map((g) => g.detail)).toEqual([
+      "Nothing of the kind `dashboard` is in the index, so none was considered.",
+    ]);
+    expect(missingEntityGaps[0]?.remediation).toBe(
+      "Connect a connector that indexes dashboards (for example Grafana, Metabase or Superset) and sync it.",
+    );
+    const triggers = brief.gaps.find((g) => g.detail.includes("`triggers`"));
+    expect(triggers).toEqual({
+      category: "missing_relation_emit",
+      detail: "The index holds no `triggers` edges.",
+      remediation:
+        "Nimbus does not record which CI runs a change triggers, so no pipeline can be listed.",
+    });
+    expect(JSON.stringify(brief.gaps)).not.toMatch(/pipeline_run|populator|Wave D|Phase \d/);
   });
 
   test("resolveStartEntity branch 3 — topic FTS on item.body_preview", async () => {

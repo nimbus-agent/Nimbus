@@ -105,13 +105,10 @@ function gapDetails(brief: Awaited<ReturnType<typeof runWhy>>): string[] {
   return brief.gaps.map((g) => g.detail);
 }
 
-const MERGED_AS_GAP =
-  "`merged_as` edges are defined in the schema but not yet emitted by the graph populator.";
-const MENTIONS_GAP =
-  "`mentions` edges are defined in the schema but not yet emitted by the graph populator.";
-const AFFECTS_GAP =
-  "`affects` edges are defined in the schema but not yet emitted by the graph populator.";
-const NO_INCIDENTS_GAP = "No `incident` graph entities — 0 incidents considered.";
+const MERGED_AS_GAP = "The index holds no `merged_as` edges.";
+const MENTIONS_GAP = "The index holds no `mentions` edges.";
+const AFFECTS_GAP = "The index holds no `affects` edges.";
+const NO_INCIDENTS_GAP = "Nothing of the kind `incident` is in the index, so none was considered.";
 
 describe("runWhy — the item arm's gaps on a bare issue", () => {
   test("control: with nothing else indexed, the pull-request, discussion and driver lanes all gap", async () => {
@@ -343,7 +340,9 @@ describe("runWhy — the ref arm's file lanes", () => {
     expect(brief.findings.filter((f) => f.lane === "downstream")).toEqual([]);
     const gap = brief.gaps.find((g) => g.detail.includes("reverse `depends_on`"));
     expect(gap?.detail).toBe("No reverse `depends_on` edges to this file's symbols.");
-    expect(gap?.remediation).toContain("symbol-level `depends_on` is a populator follow-up");
+    expect(gap?.remediation).toBe(
+      "Nimbus records `depends_on` between a workspace and its packages only, not between symbols or files, so nothing can be listed here for one.",
+    );
     expect(hasGap(brief, "No indexed code symbols")).toBe(false);
   });
 

@@ -69,7 +69,7 @@ export function subDiscussion(db: Database, lane: LaneInput): SubAgentResult {
     const gap = detectMissingRelationEmit(
       db,
       "mentions",
-      "Messages emit `mentions` since 1a — connect Slack/Teams and sync.",
+      "A chat message gets a `mentions` edge when it names an indexed issue or commit: connect Slack or Teams and sync.",
     );
     return gap !== null ? { gap } : {};
   }
@@ -138,12 +138,12 @@ export function subDriver(db: Database, lane: LaneInput): SubAgentResult {
     };
   });
 
-  // Permanent honesty note: no populator emits `affects` — driver attribution
+  // Permanent honesty note: nothing writes an `affects` edge — driver attribution
   // here is temporal (48h window), never causal.
   const affectsGap = detectMissingRelationEmit(
     db,
     "affects",
-    "No populator emits `affects`; driver attribution is temporal (48 h window), not causal.",
+    "Nimbus does not record what caused an incident: the changes listed are the ones in the 48 hours before it, not proven causes.",
   );
 
   const result: SubAgentResult = {};
@@ -208,7 +208,7 @@ export function subDownstream(db: Database, lane: LaneInput): SubAgentResult {
         category: "missing_relation_emit",
         detail: "No reverse `depends_on` edges to this file's symbols.",
         remediation:
-          "graph-populator currently emits `depends_on` only at workspace→package granularity; symbol-level `depends_on` is a populator follow-up.",
+          "Nimbus records `depends_on` between a workspace and its packages only, not between symbols or files, so nothing can be listed here for one.",
       },
     };
   }

@@ -66,7 +66,7 @@ describe("renderExpert", () => {
       gaps: [
         {
           category: "missing_entity_type",
-          detail: "No `incident` graph entities — 0 incidents considered.",
+          detail: "Nothing of the kind `incident` is in the index, so none was considered.",
           remediation:
             "Run `nimbus connector sync pagerduty`. Incidents indexed before attribution " +
             "shipped carry no actor emails — `nimbus index rebody --service pagerduty` " +
@@ -80,7 +80,7 @@ describe("renderExpert", () => {
     expect(md).toContain("## Top 0");
     expect(md).toContain("_no people matched_");
     expect(md).toContain("## Gaps");
-    expect(md).toContain("`incident` graph entities");
+    expect(md).toContain("Nothing of the kind `incident` is in the index");
     expect(md).toContain("nimbus index rebody --service pagerduty");
   });
 
@@ -203,11 +203,10 @@ describe("renderImpact", () => {
       gaps: [
         {
           category: "missing_entity_type",
-          detail: "3 categories blocked: `data_model` / `dashboard` / `pipeline_run`",
+          detail: "Nothing of these 2 kinds is in the index: `dashboard` / `incident`",
           remediation:
-            "Phase 5 Wave D will populate `data_model` via dbt-schema / warehouse connectors. " +
-            "Phase 5 Wave D will populate `dashboard` via Metabase / Superset connectors. " +
-            "Tracked as a graph-populator follow-up on the existing CI/CD connectors.",
+            "Connect a connector that indexes dashboards (for example Grafana, Metabase or Superset) and sync it. " +
+            "Run `nimbus connector sync pagerduty`.",
         },
       ],
       query: { fileOrPrUrl: "src/billing/retry.ts" },
@@ -218,9 +217,9 @@ describe("renderImpact", () => {
     expect(md).toContain("# Impact: src/billing/retry.ts");
     expect(md).toContain("_no downstream impact resolved_");
     expect(md).toContain("## Gaps");
-    expect(md).toContain("3 categories blocked");
-    expect(md).toContain("Phase 5 Wave D");
-    expect(md).toContain("graph-populator follow-up");
+    expect(md).toContain("Nothing of these 2 kinds is in the index");
+    expect(md).toContain("Connect a connector that indexes dashboards");
+    expect(md).toContain("nimbus connector sync pagerduty");
   });
 
   test("renderImpact is deterministic across two calls with the same brief", () => {

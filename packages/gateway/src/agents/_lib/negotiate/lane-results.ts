@@ -53,9 +53,9 @@ export function reduceLaneResults(
 
 /**
  * Resolution-aware probe for the incidents lane's `resolves -> incident` edge (spec §
- * 5.8). `detectMissingRelationToEntityType`'s shared default detail says the edge is
- * "defined in the schema but not yet emitted by the graph populator" — false here,
- * since `syncIncidentPersonEdges` emits it. Build an honest, scoped `GapNote` from its
+ * 5.8). `detectMissingRelationToEntityType`'s shared default detail says only that the index
+ * holds no such edge. More is known here: `syncIncidentPersonEdges` writes it when an incident
+ * carries a person, so say that. Build a scoped `GapNote` from its
  * result instead of changing the shared helper's detail for every other relation type
  * (the pattern `expert/involvement-lanes.ts`'s `detectUnresolvedReviewedRelation` already establishes).
  */

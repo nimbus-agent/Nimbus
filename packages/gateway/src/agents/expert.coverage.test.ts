@@ -14,9 +14,10 @@ import { LocalIndex } from "../index/local-index.ts";
 import { runExpert } from "./expert.ts";
 
 const ISSUE_URL = "https://acme.atlassian.net/browse/PLAT-9";
-const OPENED_GAP = "Issues emit `opened` when the connector records an author — sync it.";
+const OPENED_GAP =
+  "An issue gets an `opened` edge when its connector records who opened it: sync that connector.";
 const RESOLVES_GAP =
-  "A PR emits `resolves` when its body references the item key — reference it, and sync.";
+  "A pull request gets a `resolves` edge when its description names the item's key: name it there, then sync.";
 
 const openDbs: Database[] = [];
 afterEach(() => {

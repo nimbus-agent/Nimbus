@@ -7,6 +7,7 @@ import {
   detectEmptyIndex,
   detectMissingConnector,
   detectMissingEntityType,
+  detectMissingRelationEmit,
 } from "./_lib/gap-notes.ts";
 import { reverseDependsOn } from "./_lib/graph-traversals.ts";
 import { escapeLikeWildcards } from "./_lib/match-token.ts";
@@ -191,7 +192,7 @@ function subDownstreamCode(db: Database, start: ResolvedStart | null): SubAgentR
         category: "missing_relation_emit",
         detail: "No reverse `depends_on` edges to the start entity.",
         remediation:
-          "graph-populator currently emits `depends_on` only at workspace→package granularity; symbol-level `depends_on` is a populator follow-up.",
+          "Nimbus records `depends_on` between a workspace and its packages only, not between symbols or files, so nothing can be listed here for one.",
       },
     };
   }
@@ -248,7 +249,15 @@ function subPipelines(db: Database, start: ResolvedStart | null): SubAgentResult
       })),
     };
   }
-  const gap = detectMissingEntityType(db, "pipeline_run");
+  // The probe is the edge this lane walks. It asked for `pipeline_run` entities, a kind nothing
+  // writes, so the note fired on every run whatever was indexed, and said the wrong thing was
+  // missing: CI runs are indexed (`ci_run`), what Nimbus does not record is which runs a change
+  // triggers.
+  const gap = detectMissingRelationEmit(
+    db,
+    "triggers",
+    "Nimbus does not record which CI runs a change triggers, so no pipeline can be listed.",
+  );
   if (gap !== null) return { gap };
   return {};
 }

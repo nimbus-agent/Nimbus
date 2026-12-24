@@ -35,9 +35,9 @@ import { type ExpertLaneRow, type SubAgentResult, topLaneStream } from "./lane-s
 function detectUnresolvedReviewedRelation(db: Database): GapNote | null {
   const missingEmit = detectMissingRelationEmit(db, "reviewed");
   if (missingEmit !== null) {
-    // `detectMissingRelationEmit`'s hard-coded detail ("not yet emitted by
-    // the graph populator") is false for `reviewed` — `syncReviewGraph` does
-    // emit it. Override with an honest, scoped detail/remediation instead of
+    // `detectMissingRelationEmit`'s shared detail says only that the index holds
+    // no such edge. More is known for `reviewed`: `syncReviewGraph` writes it, so
+    // none means no PR review is indexed. Say that, with what to sync, instead of
     // changing the shared helper's detail for every other relation type.
     return {
       category: missingEmit.category,

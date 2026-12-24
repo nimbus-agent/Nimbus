@@ -71,7 +71,9 @@ describe("detectMissingEntityType", () => {
     const db = withSchema(freshDb());
     const note = detectMissingEntityType(db, "incident");
     expect(note?.category).toBe("missing_entity_type");
-    expect(note?.detail).toMatch(/incident/);
+    expect(note?.detail).toBe(
+      "Nothing of the kind `incident` is in the index, so none was considered.",
+    );
   });
 
   test("returns null when graph_entity has at least one row of the type", () => {
@@ -85,14 +87,23 @@ describe("detectMissingEntityType", () => {
 });
 
 describe("remediationForEntityType", () => {
-  test("returns a Phase-5 remediation hint for known data warehouse types", () => {
-    expect(remediationForEntityType("dashboard")).toMatch(/Wave D/);
-    expect(remediationForEntityType("data_model")).toMatch(/Wave D/);
+  test("the dashboard remediation is something to connect, not a roadmap phase", () => {
+    expect(remediationForEntityType("dashboard")).toBe(
+      "Connect a connector that indexes dashboards (for example Grafana, Metabase or Superset) and sync it.",
+    );
   });
 
-  test("returns a graph-populator hint for alert / pipeline_run", () => {
-    expect(remediationForEntityType("alert")).toMatch(/graph-populator/);
-    expect(remediationForEntityType("pipeline_run")).toMatch(/graph-populator/);
+  test("no remediation names a phase, a wave or the populator: a reader cannot act on those", () => {
+    for (const kind of ["dashboard", "incident", "error_issue"]) {
+      expect(remediationForEntityType(kind) ?? "").not.toMatch(/Phase \d|Wave [A-Z]|populator/);
+    }
+  });
+
+  test("kinds no lane asks about have no entry", () => {
+    // `pipeline_run` is a kind nothing writes; the other three were never asked for.
+    for (const kind of ["data_model", "upstream_refs", "alert", "pipeline_run"]) {
+      expect(remediationForEntityType(kind)).toBeUndefined();
+    }
   });
 
   test("returns undefined for unknown types", () => {
@@ -115,14 +126,15 @@ describe("detectMissingRelationEmit", () => {
     const db = withSchema(freshDb());
     const note = detectMissingRelationEmit(db, "reviewed");
     expect(note?.category).toBe("missing_relation_emit");
-    expect(note?.detail).toMatch(/`reviewed`/);
+    // What the probe found and no more: it does not claim the relation is never recorded.
+    expect(note?.detail).toBe("The index holds no `reviewed` edges.");
     expect(note?.remediation).toBeUndefined();
   });
 
   test("includes the supplied remediation string when provided", () => {
     const db = withSchema(freshDb());
-    const note = detectMissingRelationEmit(db, "reviewed", "graph-populator follow-up");
-    expect(note?.remediation).toBe("graph-populator follow-up");
+    const note = detectMissingRelationEmit(db, "reviewed", "sync the connector");
+    expect(note?.remediation).toBe("sync the connector");
   });
 
   test("returns null when graph_relation has at least one row of the type", () => {
@@ -155,9 +167,9 @@ describe("detectMissingRelationToEntityType", () => {
       db,
       "resolves",
       "incident",
-      "graph-populator follow-up",
+      "sync the connector",
     );
-    expect(note?.remediation).toBe("graph-populator follow-up");
+    expect(note?.remediation).toBe("sync the connector");
   });
 
   test("returns null when an edge of the type targets the given entity type", () => {
@@ -200,20 +212,22 @@ describe("aggregateMissingEntityTypes", () => {
     const notes: GapNote[] = [
       {
         category: "missing_entity_type",
-        detail: "No `data_model` graph entities — 0 data_models considered.",
+        detail: "Nothing of the kind `data_model` is in the index, so none was considered.",
       },
       {
         category: "missing_entity_type",
-        detail: "No `dashboard` graph entities — 0 dashboards considered.",
+        detail: "Nothing of the kind `dashboard` is in the index, so none was considered.",
       },
       {
         category: "missing_entity_type",
-        detail: "No `pipeline_run` graph entities — 0 pipeline_runs considered.",
+        detail: "Nothing of the kind `pipeline_run` is in the index, so none was considered.",
       },
     ];
     const out = aggregateMissingEntityTypes(notes);
     expect(out).toHaveLength(1);
-    expect(out[0]?.detail).toMatch(/3 categories blocked/);
+    expect(out[0]?.detail).toBe(
+      "Nothing of these 3 kinds is in the index: `data_model` / `dashboard` / `pipeline_run`",
+    );
     expect(out[0]?.detail).toContain("`data_model`");
     expect(out[0]?.detail).toContain("`dashboard`");
     expect(out[0]?.detail).toContain("`pipeline_run`");
@@ -223,7 +237,7 @@ describe("aggregateMissingEntityTypes", () => {
     const notes: GapNote[] = [
       {
         category: "missing_entity_type",
-        detail: "No `incident` graph entities — 0 incidents considered.",
+        detail: "Nothing of the kind `incident` is in the index, so none was considered.",
       },
       { category: "missing_connector", detail: "No sync_state row for `pagerduty`." },
     ];

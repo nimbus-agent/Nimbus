@@ -70,7 +70,7 @@ export function subItemOpened(db: Database, itemUrl: string): SubAgentResult {
       db,
       "opened",
       "issue",
-      "Issues emit `opened` when the connector records an author — sync it.",
+      "An issue gets an `opened` edge when its connector records who opened it: sync that connector.",
     );
     return gap !== null ? { gap } : {};
   }
@@ -109,7 +109,7 @@ export function subItemResolvedBy(db: Database, itemUrl: string): SubAgentResult
       db,
       "resolves",
       "issue",
-      "A PR emits `resolves` when its body references the item key — reference it, and sync.",
+      "A pull request gets a `resolves` edge when its description names the item's key: name it there, then sync.",
     );
     return gap !== null ? { gap } : {};
   }

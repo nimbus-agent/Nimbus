@@ -89,9 +89,9 @@ export function subAuthorship(db: Database, lane: LaneInput): SubAgentResult {
 function detectUnresolvedReviewedRelation(db: Database, prEntityId: string): GapNote | null {
   const missingEmit = detectMissingRelationEmit(db, "reviewed");
   if (missingEmit !== null) {
-    // `detectMissingRelationEmit`'s hard-coded detail ("not yet emitted by
-    // the graph populator") is false for `reviewed` — `syncReviewGraph` does
-    // emit it. Override with an honest, scoped detail/remediation instead of
+    // `detectMissingRelationEmit`'s shared detail says only that the index holds
+    // no such edge. More is known for `reviewed`: `syncReviewGraph` writes it, so
+    // none means no PR review is indexed. Say that, with what to sync, instead of
     // changing the shared helper's detail for every other relation type.
     return {
       category: missingEmit.category,
@@ -126,7 +126,7 @@ export function subPullRequest(db: Database, lane: LaneInput): SubAgentResult {
     const gap = detectMissingRelationEmit(
       db,
       "merged_as",
-      "PRs emit `merged_as` when github-sync records a merge commit SHA — sync the connector for this repo.",
+      "A merged pull request gets a `merged_as` edge when the GitHub sync records its merge commit: sync GitHub for this repository.",
     );
     return gap !== null ? { gap } : {};
   }
@@ -210,7 +210,7 @@ export function subTicket(db: Database, lane: LaneInput): SubAgentResult {
       db,
       "resolves",
       "issue",
-      "PR bodies emit `resolves` since 1a — reference the ticket key in the PR body.",
+      "A pull request gets a `resolves` edge when its description names a ticket's key: name the ticket there, then sync.",
     );
     return gap !== null ? { gap } : {};
   }

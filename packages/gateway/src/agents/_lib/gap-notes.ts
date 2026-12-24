@@ -2,18 +2,22 @@ import type { Database } from "bun:sqlite";
 import { isConnectorConnected } from "../../db/connector-connected.ts";
 import type { GapNote } from "./findings.ts";
 
+/**
+ * What the owner can do about a kind that is missing, for the kinds a lane asks about. Every line
+ * is something to run or connect: these are printed under "Data gaps", where a note about the
+ * roadmap or about the code ("a populator follow-up") gives the reader nothing to act on. The
+ * entries for `data_model`, `upstream_refs`, `alert` and `pipeline_run` were removed with that
+ * wording: no lane asked for them, and `pipeline_run` is a kind nothing writes.
+ */
 const ENTITY_TYPE_REMEDIATIONS: Readonly<Record<string, string>> = Object.freeze({
-  dashboard: "Phase 5 Wave D will populate `dashboard` via Metabase / Superset connectors.",
-  data_model: "Phase 5 Wave D will populate `data_model` via dbt-schema / warehouse connectors.",
-  upstream_refs: "Phase 5 Wave D will populate `upstream_refs` alongside data-warehouse coverage.",
+  dashboard:
+    "Connect a connector that indexes dashboards (for example Grafana, Metabase or Superset) and sync it.",
   incident:
     "Run `nimbus connector sync pagerduty`. Incidents indexed before attribution shipped carry " +
     "no actor emails — `nimbus index rebody --service pagerduty` re-fetches them.",
   error_issue:
     "Run `nimbus connector sync sentry`. Sentry issues indexed before attribution shipped " +
     "already carry the data — `nimbus index regraph` rebuilds the edges with no re-sync.",
-  alert: "Tracked as a graph-populator follow-up on existing observability connectors.",
-  pipeline_run: "Tracked as a graph-populator follow-up on the existing CI/CD connectors.",
 });
 
 export function remediationForEntityType(kind: string): string | undefined {
@@ -47,7 +51,7 @@ export function detectMissingEntityType(db: Database, type: string): GapNote | n
   const remediation = remediationForEntityType(type);
   const note: GapNote = {
     category: "missing_entity_type",
-    detail: `No \`${type}\` graph entities — 0 ${type}s considered.`,
+    detail: `Nothing of the kind \`${type}\` is in the index, so none was considered.`,
   };
   if (remediation !== undefined) note.remediation = remediation;
   return note;
@@ -64,7 +68,9 @@ export function detectMissingRelationEmit(
   if (row !== null) return null;
   const note: GapNote = {
     category: "missing_relation_emit",
-    detail: `\`${relationType}\` edges are defined in the schema but not yet emitted by the graph populator.`,
+    // What the probe found, and no more: it cannot tell "Nimbus never records these" from
+    // "nothing synced so far has one". The caller's remediation says which it is.
+    detail: `The index holds no \`${relationType}\` edges.`,
   };
   if (remediation !== undefined) note.remediation = remediation;
   return note;
@@ -99,7 +105,7 @@ export function detectMissingRelationToEntityType(
   if (row !== null) return null;
   const note: GapNote = {
     category: "missing_relation_emit",
-    detail: `\`${relationType}\` edges targeting \`${targetEntityType}\` are defined in the schema but not yet emitted by the graph populator.`,
+    detail: `The index holds no \`${relationType}\` edges to a \`${targetEntityType}\`.`,
   };
   if (remediation !== undefined) note.remediation = remediation;
   return note;
@@ -117,7 +123,7 @@ export function aggregateMissingEntityTypes(notes: GapNote[]): GapNote[] {
   const kindList = kinds.map((k) => `\`${k}\``).join(" / ");
   const combined: GapNote = {
     category: "missing_entity_type",
-    detail: `${missing.length} categories blocked: ${kindList}`,
+    detail: `Nothing of these ${String(missing.length)} kinds is in the index: ${kindList}`,
   };
   if (remediations.length > 0) combined.remediation = remediations.join(" ");
   return [...others, combined];
