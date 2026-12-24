@@ -6104,6 +6104,7 @@ A count of `0` means the query was answered from the local index without any eve
 | Flag | Effect |
 | --- | --- |
 | `--receipt` / `--sign` | Sign the printed egress report with the gateway's egress-attestation key (prints a `receipt: digest=… sig=…` line) when the count is non-zero. |
+| `--json` | Print the gateway's `egress.proveWindow` reply for the window as JSON (`rows`, `completeness`, `verify`, and `receipt` with `--receipt`) and nothing else, as `nimbus egress --json` does. The exit code is the text form's: `1` for a window that cannot be proven. |
 
 ```bash
 nimbus prove "what did Alice say about the launch?"

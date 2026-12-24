@@ -381,6 +381,7 @@ export async function runProve(args: string[]): Promise<void> {
     return;
   }
   const sign = args.includes("--receipt") || args.includes("--sign");
+  const json = args.includes("--json");
   // `--since` takes a value: it is a window (the same grammar as `nimbus egress --since`), never the
   // query, so the value is skipped when looking for the first positional argument.
   const { sinceMs: sinceFlag, operandIdx } = scanSince(args, Date.now());
@@ -420,6 +421,13 @@ export async function runProve(args: string[]): Promise<void> {
     if (until !== undefined) params["until"] = until;
     if (sign) params["sign"] = true;
     const window = await client.call<ProveResult>("egress.proveWindow", params);
+    if (json) {
+      // The gateway's reply as it is, as `nimbus egress --json` prints it. The exit code is the
+      // text form's: an unprovable window never exits 0, whichever way it is printed.
+      console.log(JSON.stringify(window, null, 2));
+      if (window.verify.ok === false || window.completeness.indeterminate) process.exitCode = 1;
+      return;
+    }
     const delta = window.completeness.outboundEgressEvents;
     console.log(
       formatProveResult({

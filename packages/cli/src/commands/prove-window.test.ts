@@ -159,6 +159,67 @@ describe("runProve --since (no query)", () => {
     expect(line("trust.feed")).not.toContain("marker");
   });
 
+  it("--json prints the gateway's reply and nothing else, with a query or without", async () => {
+    const reply = {
+      rows: [ROW],
+      rowsTotal: 1,
+      rowsTruncated: false,
+      completeness: { ...COVERED, outboundEgressEvents: 1 },
+      verify: { ok: true },
+    };
+    for (const args of [["--json"], ["--since", "7d", "--json"], ["--json", "what time is it"]]) {
+      out.reset();
+      const hasQuery = args.includes("what time is it");
+      const ipc = wired(hasQuery ? [{}, reply] : [reply]);
+      await runProve(args);
+      // `--json` is a flag, never the query.
+      expect(ipc.calls.map((c) => c.method)).toEqual(
+        hasQuery ? ["agent.invoke", "egress.proveWindow"] : ["egress.proveWindow"],
+      );
+      expect(JSON.parse(out.stdout)).toEqual(reply);
+      expect(out.stdout).not.toContain("outbound egress events");
+      expect(process.exitCode).toBe(0);
+    }
+  });
+
+  it("--json keeps the text form's exit code: an unprovable window exits 1", async () => {
+    const indeterminate = {
+      rows: [],
+      completeness: { ...UNCOVERED, outboundEgressEvents: 0 },
+      verify: { ok: true },
+    };
+    wired([indeterminate]);
+    await runProve(["--since", "7d", "--json"]);
+    expect(JSON.parse(out.stdout)).toEqual(indeterminate);
+    expect(process.exitCode).toBe(1);
+
+    out.reset();
+    process.exitCode = 0;
+    const broken = {
+      rows: [],
+      completeness: { ...COVERED, outboundEgressEvents: 0 },
+      verify: { ok: false, brokenAt: 3 },
+    };
+    wired([broken]);
+    await runProve(["--json"]);
+    expect(JSON.parse(out.stdout)).toEqual(broken);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("--json with --receipt carries the receipt in the reply", async () => {
+    const reply = {
+      rows: [],
+      completeness: { ...COVERED, outboundEgressEvents: 0 },
+      verify: { ok: true },
+      receipt: { digest: "abc123", sigB64: "c2ln", pubkeyB64: "k" },
+    };
+    const ipc = wired([reply]);
+    await runProve(["--json", "--receipt"]);
+    expect((ipc.calls[0]?.params as { sign?: boolean } | undefined)?.sign).toBe(true);
+    expect((JSON.parse(out.stdout) as { receipt?: unknown }).receipt).toEqual(reply.receipt);
+    expect(out.stdout).not.toContain("receipt: digest=");
+  });
+
   it("--receipt asks the one windowed call to sign and prints the receipt", async () => {
     const ipc = wired([
       {
