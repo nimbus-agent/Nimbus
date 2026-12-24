@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798126949938,
+  "lastUpdate": 1798131768166,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "66c7e086b13adfd07efb48bae3f94ac6ba59284f",
-          "message": "chore: release main (#1959)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.45.0</summary>\n\n##\n[10.45.0](https://github.com/nimbus-agent/Nimbus/compare/v10.44.0...v10.45.0)\n(2026-11-10)\n\n\n### Features\n\n* **gateway:** record where each approval came from, and make room for a\nstanding-approved status (Phase 10 SA1)\n([#1958](https://github.com/nimbus-agent/Nimbus/issues/1958))\n([1c97307](https://github.com/nimbus-agent/Nimbus/commit/1c9730729fa161818258e7f95eb9f94d5499f7d6))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-10T23:47:00Z",
-          "tree_id": "a11de2167f5dbcd09c91143dfb9c569ac1473e61",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/66c7e086b13adfd07efb48bae3f94ac6ba59284f"
-        },
-        "date": 1794354929734,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 223.10706784999783,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 222.68152925000578,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.25123235000174,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d98402ca7a2373d68086cb7096c07d52b8d9aae4",
+          "message": "fix(cli): help that works without a source checkout, and clearer small texts (#2600)\n\nLow findings from the manual test of v12.18.0: B16, B17, B18, B19, B20,\nB29 and part of B21.\n\n- **B16** Help named `docs/cli-reference.md` and two\n`packages/gateway/src/...` files; a release has neither folder. `nimbus\nhelp`, each `nimbus <command> --help`, the cost-write usage, `config\nlist` and `extension info` now give the document's web address (new\n`packages/cli/src/lib/docs-links.ts`).\n- **B17** `config list` printed no table and no reason when none of its\nkeys was set. It says so, and its help line says what it lists.\n- **B18** `status --verbose` printed about a hundred `<connector>:\nnot_configured` lines and `query p95=17.629540000003164 ms`. Connectors\nnobody set up are counted in one line; the time has one decimal.\n- **B19** `ask` on an empty index, and the agents' empty-index line,\nname `nimbus init` first (it needs no account).\n- **B20** `connector detect` showed `kubectl <path> contexts: · not\nlogged in — no kubeconfig file at <path>`. A finding with nothing found\nshows only its state; the \"no contexts\" reason now names the file.\n- **B21 (part)** An unknown command printed all of `nimbus help` after\nthe error. It prints the word, the nearest commands and `nimbus help`.\n- **B29** `data import` with a wrong passphrase or recovery seed says\n\"Wrong passphrase: it does not open this archive.\" instead of\n\"Unsupported state or unable to authenticate data\".\n\nNot changed: exit codes, `--json` output, and what any command does. The\nother parts of B21, and B22 to B26, B30 and B31, are not in this change.\n\n## Tests\n\nNew and changed cases for each item (`docs-links.test.ts`,\n`unknown-command.test.ts`, and cases in the status, config, ask,\nconnector-detect, kubectl, manifest-crypto and import suites); the\ntouched suites pass (1,248 cases), `bun run preflight:fast` passes.\nAgainst the old sources 15 of the new or changed cases fail. I did not\nrun the released binary.\n\n## Core docs\n\n`docs/changelog.d/2026-12-24-cli-small-texts.md` added.\n`CLAUDE.md`/`GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`: nothing they state changes. `docs/cli-reference.md`:\nit quotes none of the changed texts.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T16:57:14Z",
+          "tree_id": "1db3cd5221fd463b89d262f7f7c0929ce3169120",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d98402ca7a2373d68086cb7096c07d52b8d9aae4"
+        },
+        "date": 1798131762873,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 161.21292380000267,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 160.59647000000004,
             "unit": "ms"
           }
         ]
