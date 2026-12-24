@@ -115,9 +115,11 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
   if (m === null) {
     return;
   }
+  // One decimal: the gateway's figure is a float (`17.629540000003164`), and the digits past the
+  // first are noise in a line a person reads.
   const p95 =
     typeof m.queryLatencyP95Ms === "number" && Number.isFinite(m.queryLatencyP95Ms)
-      ? m.queryLatencyP95Ms
+      ? m.queryLatencyP95Ms.toFixed(1)
       : "—";
   const total =
     typeof m.totalItems === "number" && Number.isFinite(m.totalItems) ? m.totalItems : "—";
@@ -131,6 +133,9 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
     }
   }
 }
+
+/** The health state of a connector that has no credentials or configuration yet. */
+const NOT_CONFIGURED = "not_configured";
 
 function formatConnectorHealthLine(row: unknown): string | null {
   if (row === null || typeof row !== "object" || Array.isArray(row)) {
@@ -159,11 +164,18 @@ function printVerboseConnectorHealth(snap: DiagSnapshot): void {
   }
   console.log("");
   console.log("Connector health:");
+  // A connector nobody set up has nothing to report, and a fresh install has about a hundred of
+  // them: they are counted in one line, so the connectors that do have a state can be seen.
+  let notSetUp = 0;
   for (const row of ch) {
     const line = formatConnectorHealthLine(row);
-    if (line !== null) {
-      console.log(line);
-    }
+    if (line === null) continue;
+    if (line.endsWith(`: ${NOT_CONFIGURED}`)) notSetUp += 1;
+    else console.log(line);
+  }
+  if (notSetUp > 0) {
+    const noun = notSetUp === 1 ? "connector is" : "connectors are";
+    console.log(`  ${String(notSetUp)} ${noun} not set up (nimbus connector list names them)`);
   }
 }
 

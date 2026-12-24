@@ -70,6 +70,26 @@ describe("runConfigList", () => {
     expect(out.stdout).toContain("(file missing)");
   });
 
+  it("says so when none of the listed keys is set, instead of printing no table at all", () => {
+    const tomlPath = join(tmp, "nimbus.toml");
+    writeFileSync(tomlPath, '[llm]\nlocal_model = "qwen3:14b"\n', "utf8");
+    runConfigList(tomlPath);
+    expect(out.stdout).toContain(
+      "None of the keys an environment variable can override is set, in the file or in the environment.",
+    );
+    expect(out.stdout).not.toContain("Key\tSource\tValue");
+    // The file body still follows.
+    expect(out.stdout).toContain('local_model = "qwen3:14b"');
+  });
+
+  it("points at the reference on the web for the other overrides, not at source files", () => {
+    runConfigList(join(tmp, "nimbus.toml"));
+    expect(out.stdout).toContain(
+      "(the full list: https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#environment-variables)",
+    );
+    expect(out.stdout).not.toContain("packages/gateway");
+  });
+
   it("prints the toml body when present", () => {
     const tomlPath = join(tmp, "nimbus.toml");
     writeFileSync(tomlPath, "[telemetry]\nenabled = true\n", "utf8");

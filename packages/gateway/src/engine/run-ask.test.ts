@@ -42,6 +42,11 @@ describe("runAsk", () => {
     });
     expect(out.reply).toContain("No data indexed yet");
     expect(out.reply).toContain("nimbus connector auth");
+    // The step that needs no account is named first.
+    expect(out.reply).toContain("run nimbus init in a git repository");
+    expect(out.reply.indexOf("nimbus init")).toBeLessThan(
+      out.reply.indexOf("nimbus connector auth"),
+    );
     localIndex.close();
   });
 
