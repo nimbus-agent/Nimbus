@@ -514,6 +514,8 @@ nimbus search "rate limiter" --pretty --limit 5      # readable cards instead of
 
 Structured index query with explicit filters or raw SQL. Intended for scripting and CI pipelines.
 
+With no arguments it is a usage error: the help is printed on stderr and the exit code is `1`, so a script that passes an empty filter list does not read the help as a result. `nimbus query help`, `--help` and `-h` print the help on stdout and exit `0`.
+
 ```bash
 nimbus query --service github --type pr --since 7d
 nimbus query --service linear --type issue --since 14d --json
