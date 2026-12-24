@@ -54,16 +54,22 @@ export function suggestionsFrom(catalog: unknown): readonly Suggestion[] {
   });
 }
 
-/** `connector.listStatus` ids that are connected: a health row that is not `unauthenticated`. */
+/**
+ * Whether a `connector.listStatus` health value means the connector is set up and signed in. The
+ * gateway reports `not_configured` for every connector nobody set up, so a row being present says
+ * nothing by itself.
+ */
+export function isConnectedHealth(health: unknown): boolean {
+  return typeof health === "string" && health !== "unauthenticated" && health !== "not_configured";
+}
+
+/** `connector.listStatus` ids that are connected ({@link isConnectedHealth}). */
 export function connectedIds(statuses: unknown): ReadonlySet<string> {
   const out = new Set<string>();
   for (const raw of Array.isArray(statuses) ? statuses : []) {
     if (!isRecord(raw)) continue;
     const id = raw["serviceId"];
-    const health = raw["healthState"];
-    if (typeof id === "string" && typeof health === "string" && health !== "unauthenticated") {
-      out.add(id);
-    }
+    if (typeof id === "string" && isConnectedHealth(raw["healthState"])) out.add(id);
   }
   return out;
 }
