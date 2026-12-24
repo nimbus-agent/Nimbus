@@ -14,10 +14,11 @@ import type { SyncRuntimeContext } from "./types.ts";
  */
 
 /**
- * Record a scheduler-successful run. A CONFIGURED connector is stamped. An unconfigured
- * connector's no-op run is also a scheduler success, but it synced nothing: its stamp is cleared
- * (`runJob` records the `not_configured` flag BEFORE this runs), so it never reads as fresh. Call
- * it AFTER the `sync_success` health transition: on a connector's first run that creates the row.
+ * Record a run the scheduler finished without an error. A CONFIGURED connector's successful sync
+ * is stamped. An unconfigured connector's run is skipped and synced nothing: its stamp is cleared
+ * (`runJob` records the `not_configured` flag BEFORE this runs), so it never reads as fresh. After
+ * a real sync, call it AFTER the `sync_success` health transition: on a connector's first run that
+ * creates the row.
  */
 export function recordSuccessfulRun(db: Database, connectorId: string, at: number): void {
   dbRun(

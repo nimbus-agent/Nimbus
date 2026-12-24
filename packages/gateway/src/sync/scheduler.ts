@@ -30,7 +30,6 @@ import type {
   SyncSchedulerConfig,
   SyncStatus,
 } from "./types.ts";
-import { syncNoopResult } from "./types.ts";
 
 export {
   pauseIfPreflightRefuses,
@@ -373,7 +372,8 @@ export class SyncScheduler {
     const startedAt = Date.now();
     // Read once, before the run: the success path below consumes THIS floor and no later one.
     const floor = this.floors.read(job.serviceId);
-    let result: SyncResult;
+    // `null`: the connector has no credential, so nothing was synced.
+    let result: SyncResult | null;
     try {
       const runCtx: SyncContext = this.contextForService(job.serviceId, {
         historyFloorMs: floor?.floorMs,
@@ -392,8 +392,6 @@ export class SyncScheduler {
       // `per-run` is the honest granularity: a sync is a paginated run, not a call. Fail-closed —
       // a throw here aborts the run rather than syncing unrecorded (falls into the `catch` below
       // as an ordinary sync failure, since it happens before any real work started).
-      // Taken before the Vault probe, so a skipped run's `durationMs` includes the probe it spent.
-      const t0 = performance.now();
       const configured = await probeConnectorConfigured(this.ctx, job.serviceId);
       // The await can yield while the service is unregistered (`extension remove`): stop before
       // the egress row, the health transition (re-creates a purged row) and `sync()`.
@@ -414,15 +412,9 @@ export class SyncScheduler {
         type: configured ? "configured" : "not_configured",
       });
       // And it decides whether `sync()` runs at all. An unconfigured connector's own `sync()`
-      // reached the same no-op, but only after starting its MCP bundle and re-reading its Vault
-      // keys: with an empty Vault each phase-3 syncable rebuilt the whole phase-3 server config
-      // (~110 Vault reads, one `secret-tool` process each on Linux) on every run, ~90 connectors
-      // per catch-up wave. The skipped run is recorded exactly as that no-op was: the success path
-      // below (status ok, `lastSyncAt`, telemetry, `onConnectorSyncSuccess`, normal interval),
-      // the `not_configured` flag above, and no `sync.run` egress row.
-      result = configured
-        ? await connector.sync(runCtx, row.cursor)
-        : syncNoopResult(row.cursor, t0);
+      // reached a no-op, but only after starting its MCP bundle and re-reading its Vault keys
+      // (~110 Vault reads, one `secret-tool` process each on Linux, ~90 connectors per wave).
+      result = configured ? await connector.sync(runCtx, row.cursor) : null;
     } catch (err) {
       if (this.wasWithdrawnMidRun(job, connector)) return;
       settleJob(job, this.records.thrown(job.serviceId, row, startedAt, err));
@@ -445,6 +437,12 @@ export class SyncScheduler {
     // (`index.rebody --since` behind a scheduled run) was never read by it, and deleting it here
     // would send the forced run queued behind this one out at the connector's own 30-day floor.
     if (this.wasWithdrawnMidRun(job, connector)) return;
+    if (result === null) {
+      // Not a sync: no telemetry, no success hook, the history floor left for a real run.
+      this.records.skippedUnconfigured(job.serviceId, row);
+      settleJob(job);
+      return;
+    }
     this.floors.consume(job.serviceId, floor);
     this.finishSuccessfulRun(job, row, startedAt, result);
   }

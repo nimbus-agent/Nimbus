@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,24 @@ import {
 } from "./testing/assemble.test-helpers.ts";
 
 setupAssembleTests();
+
+/**
+ * How many registered services have recorded no run yet, `except` left out. A new row is due at
+ * once and has no sync time; any recorded run, a skipped unconfigured one included, moves its next
+ * look into the future (or parks it with no next look). A skipped run leaves `last_sync_at` empty,
+ * so that column alone no longer says "has not run".
+ */
+function firstWavePending(db: Database, except = ""): number {
+  return (
+    db
+      .query(
+        `SELECT COUNT(*) AS c FROM scheduler_state
+         WHERE last_sync_at IS NULL AND next_sync_at IS NOT NULL AND next_sync_at <= ?
+           AND service_id != ?`,
+      )
+      .get(Date.now(), except) as { c: number }
+  ).c;
+}
 
 describe("assemblePlatformServices — in-process assembly", () => {
   const scene = setupInProcessAssembly();
@@ -231,12 +250,7 @@ describe("assemblePlatformServices — in-process assembly", () => {
       ).c;
       expect(registered).toBeGreaterThan(80);
       // The wave is over once every registered service has recorded a run.
-      const pending = (): number =>
-        (
-          db
-            .query("SELECT COUNT(*) AS c FROM scheduler_state WHERE last_sync_at IS NULL")
-            .get() as { c: number }
-        ).c;
+      const pending = (): number => firstWavePending(db);
       const deadline = Date.now() + 30_000;
       while (pending() > 0 && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 50));
@@ -272,14 +286,7 @@ describe("assemblePlatformServices — in-process assembly", () => {
     // forced run's. The wave is fast now that unconfigured runs are skipped, so that window is real.
     const waveDb = scene.services.localIndex.getDatabase();
     const waveDeadline = Date.now() + 30_000;
-    const othersPending = (): number =>
-      (
-        waveDb
-          .query(
-            "SELECT COUNT(*) AS c FROM scheduler_state WHERE last_sync_at IS NULL AND service_id != 'github_actions'",
-          )
-          .get() as { c: number }
-      ).c;
+    const othersPending = (): number => firstWavePending(waveDb, "github_actions");
     while (othersPending() > 0 && Date.now() < waveDeadline) {
       await new Promise((r) => setTimeout(r, 20));
     }
@@ -321,14 +328,7 @@ describe("assemblePlatformServices — in-process assembly", () => {
     scene.services.syncScheduler.pause("google_calendar");
     const waveDb = scene.services.localIndex.getDatabase();
     const waveDeadline = Date.now() + 30_000;
-    const othersPending = (): number =>
-      (
-        waveDb
-          .query(
-            "SELECT COUNT(*) AS c FROM scheduler_state WHERE last_sync_at IS NULL AND service_id != 'google_calendar'",
-          )
-          .get() as { c: number }
-      ).c;
+    const othersPending = (): number => firstWavePending(waveDb, "google_calendar");
     while (othersPending() > 0 && Date.now() < waveDeadline) {
       await new Promise((r) => setTimeout(r, 20));
     }

@@ -98,9 +98,9 @@ describe("scheduler success writes sync_state.last_sync_at", () => {
     sched.register(syncable("jenkins"));
     await sched.forceSync("jenkins");
     await sched.stop();
-    // The scheduler still stamps its own time for the no-op ...
-    expect(schedRow(db, "jenkins").last_sync_at).not.toBeNull();
-    // ... but the row says configured = 0, has no sync time, and is not connected.
+    // Nothing was synced, so the scheduler stamps no sync time either ...
+    expect(schedRow(db, "jenkins").last_sync_at).toBeNull();
+    // ... and the row says configured = 0, has no sync time, and is not connected.
     expect(syncRow(db, "jenkins")).toMatchObject({ configured: 0, last_sync_at: null });
     expect(isConnectorConnected(db, "jenkins")).toBe(false);
     expect(connectedSyncTime(db, "jenkins")).toEqual({ connected: false, lastSyncMs: null });

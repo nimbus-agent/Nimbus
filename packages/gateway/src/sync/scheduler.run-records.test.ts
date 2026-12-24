@@ -139,22 +139,26 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
 
     expect(runs).toBe(0);
     expect(getConnectorHealth(db, "jenkins").state).toBe("not_configured");
-    expect(loadSchedulerState(db, "jenkins")?.last_sync_at).not.toBeNull();
+    // Nothing was synced, so nothing says when it last was.
+    expect(loadSchedulerState(db, "jenkins")?.last_sync_at).toBeNull();
   });
 
-  test("the skipped run records exactly what an unconfigured no-op run recorded", async () => {
-    // Health not_configured, status ok, lastSyncAt set, one telemetry row, NO sync.run egress row,
-    // the onConnectorSyncSuccess hook, the cursor kept, and the next run at the normal interval.
+  test("the skipped run is not recorded as a sync", async () => {
+    // A connector nobody set up used to go through the success path: `nimbus connector list` showed
+    // it `ok` with a last sync seconds ago, telemetry held a sync duration for it and counted a
+    // `healthy` transition, the anomaly detector scored its durations, and every client was sent
+    // a `sync.completed` event (the hook). What is kept: the cursor, a clean scheduler row, and
+    // the next look at the normal interval. No `sync.run` egress row, as before.
     const db = openMemoryIndexDatabase();
     const ctx = testContext(db);
     const egress: unknown[] = [];
-    const hooked: Array<{ id: string; result: SyncResult }> = [];
+    const hooked: string[] = [];
     const sched = new SyncScheduler(
       ctx,
       {},
       {
         appendSyncEgress: (r) => egress.push(r),
-        onConnectorSyncSuccess: (id, result) => hooked.push({ id, result }),
+        onConnectorSyncSuccess: (id) => hooked.push(id),
       },
     );
     let runs = 0;
@@ -162,7 +166,6 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
       serviceId: "jenkins",
       defaultIntervalMs: 600_000,
       initialSyncDepthDays: 30,
-      // What every unconfigured built-in connector's own sync() returned before this change.
       async sync(_ctx, cursor): Promise<SyncResult> {
         runs += 1;
         return syncNoopResult(cursor, performance.now());
@@ -178,22 +181,50 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
     expect(row?.status).toBe("ok");
     expect(row?.cursor).toBe("kept");
     expect(row?.consecutive_failures).toBe(0);
-    expect(row?.last_sync_at ?? 0).toBeGreaterThanOrEqual(before);
-    expect((row?.next_sync_at ?? 0) - (row?.last_sync_at ?? 0)).toBe(600_000);
+    expect(row?.error_msg).toBeNull();
+    expect(row?.last_sync_at).toBeNull();
+    expect(row?.next_sync_at ?? 0).toBeGreaterThanOrEqual(before + 600_000);
+    expect(row?.next_sync_at ?? 0).toBeLessThanOrEqual(Date.now() + 600_000);
     expect(getConnectorHealth(db, "jenkins").state).toBe("not_configured");
     expect(egress).toEqual([]);
-    const telemetry = db
-      .query("SELECT items_upserted, had_more, error_msg FROM sync_telemetry WHERE service = ?")
-      .all("jenkins");
-    expect(telemetry).toEqual([{ items_upserted: 0, had_more: 0, error_msg: null }]);
-    expect(hooked).toHaveLength(1);
-    expect(hooked[0]?.id).toBe("jenkins");
-    expect(hooked[0]?.result).toMatchObject({
-      cursor: "kept",
-      itemsUpserted: 0,
-      itemsDeleted: 0,
-      hasMore: false,
-    });
+    expect(db.query("SELECT COUNT(*) AS c FROM sync_telemetry").get()).toEqual({ c: 0 });
+    expect(hooked).toEqual([]);
+    expect(
+      db
+        .query("SELECT to_state FROM connector_health_history WHERE connector_id = ?")
+        .all("jenkins"),
+    ).toEqual([]);
+  });
+
+  test("a connector that synced and then lost its credential shows no last sync, as its freshness stamp already did", async () => {
+    const db = openMemoryIndexDatabase();
+    const ctx = testContext(db);
+    await ctx.vault.set("jenkins.api_token", "t");
+    await ctx.vault.set("jenkins.base_url", "https://ci.example.test");
+    await ctx.vault.set("jenkins.username", "u");
+    const hooked: string[] = [];
+    const sched = new SyncScheduler(ctx, {}, { onConnectorSyncSuccess: (id) => hooked.push(id) });
+    let runs = 0;
+    sched.register(syncableNamed("jenkins", () => (runs += 1)));
+    await sched.forceSync("jenkins");
+    expect(runs).toBe(1);
+    const synced = loadSchedulerState(db, "jenkins")?.last_sync_at ?? null;
+    expect(synced).not.toBeNull();
+    expect(db.query("SELECT COUNT(*) AS c FROM sync_telemetry").get()).toEqual({ c: 1 });
+
+    await ctx.vault.delete("jenkins.api_token");
+    await ctx.vault.delete("jenkins.base_url");
+    await ctx.vault.delete("jenkins.username");
+    await sleep(5);
+    await sched.forceSync("jenkins");
+    await sched.stop();
+
+    expect(runs).toBe(1);
+    expect(getConnectorHealth(db, "jenkins").state).toBe("not_configured");
+    // Also what clears the time an older version stamped on every skip.
+    expect(loadSchedulerState(db, "jenkins")?.last_sync_at).toBeNull();
+    expect(db.query("SELECT COUNT(*) AS c FROM sync_telemetry").get()).toEqual({ c: 1 });
+    expect(hooked).toEqual(["jenkins"]);
   });
 
   test("the very first run of an unconfigured connector already reports not_configured", async () => {

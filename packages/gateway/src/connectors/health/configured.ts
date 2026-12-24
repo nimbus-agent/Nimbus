@@ -26,8 +26,9 @@ import type { ConnectorHealthSnapshot, ConnectorHealthState, HealthEvent } from 
  * skipped on EVERY scheduler tick; appending each time would bury the real transitions under one
  * line per unconfigured service per tick. A `not_configured` event with no row creates the row
  * (configured = 0) silently: the visible state is `not_configured` before and after, so there is
- * nothing to log or announce. The row is needed because the same run's `sync_success` creates it
- * anyway (the scheduler records a noop), and would otherwise insert it configured = 1, healthy.
+ * nothing to log or announce. The row must exist with configured = 0 before anything else can
+ * create it: a later transition on a connector with no row inserts it configured = 1, healthy.
+ * (The scheduler's skipped run itself records no `sync_success`.)
  * `configured` with no row stays a no-op: the default already reads as unconfigured.
  */
 /** Returns the state it RECORDED, or `null` when nothing changed (the no-op guard). */
