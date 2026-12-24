@@ -176,8 +176,16 @@ function buildQueryParams(f: {
 }
 
 export async function runQuery(args: string[]): Promise<void> {
-  if (args.length === 0 || args[0] === "help" || args[0] === "--help" || args[0] === "-h") {
+  if (args[0] === "help" || args[0] === "--help" || args[0] === "-h") {
     console.log(QUERY_HELP);
+    return;
+  }
+  if (args.length === 0) {
+    // Nothing was asked, so nothing was answered: the help goes to stderr and the exit code is 1,
+    // as for `why`, `ask` and `search`. This command is for scripts, and `nimbus query $FILTERS`
+    // with an empty variable used to hand the help text over as a successful result.
+    console.error(QUERY_HELP);
+    process.exitCode = 1;
     return;
   }
 
@@ -402,7 +410,7 @@ function isItemLikeRow(row: Record<string, unknown>): boolean {
   return typeof row["service"] === "string" && hasName;
 }
 
-function printItemCard(row: Record<string, unknown>, idx: number): void {
+export function printItemCard(row: Record<string, unknown>, idx: number): void {
   const num = `${String(idx + 1)}.`;
   const nameField = row["name"] ?? row["title"];
   const title = typeof nameField === "string" ? nameField : "(untitled)";

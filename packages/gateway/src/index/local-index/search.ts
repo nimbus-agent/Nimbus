@@ -8,7 +8,7 @@ import {
   recencyScore,
   servicePriorityScore,
 } from "../../engine/search-ranking.ts";
-import { hybridSearch } from "../../search/hybrid.ts";
+import { hybridSearchWithFacts } from "../../search/hybrid.ts";
 // Aliased to this file's names: `ItemRow` is the same `item` row shape hybrid search selects, and
 // `ftsTitleMatchQuery` is the name engine/ comments use when they describe its tokenising.
 import { ftsMatchQuery as ftsTitleMatchQuery } from "../../search/hybrid-internal.ts";
@@ -29,6 +29,7 @@ import {
   type SearchRankedResult,
   unrankedReasonFor,
   unrankedRetrieval,
+  withKeywordFacts,
 } from "../search-retrieval.ts";
 import { ensureSqliteVecForConnection } from "../sqlite-vec-load.ts";
 import {
@@ -238,8 +239,17 @@ export async function searchRankedItemsAsync(
       );
       // Snapshot the backfill pass when RANKING starts, not before the query embedding: that
       // await can span the whole embedding budget, during which a pass may start or finish.
-      const retrieval = retrievalFromOutcome(outcome, ss.activeBackfillPass());
-      const hybridResults = hybridSearch(db, hybridOpts);
+      const ranking = retrievalFromOutcome(outcome, ss.activeBackfillPass());
+      const {
+        results: hybridResults,
+        noKeywordMatch,
+        keywordMatches,
+      } = hybridSearchWithFacts(db, hybridOpts);
+      const retrieval = withKeywordFacts(ranking, {
+        noKeywordMatch,
+        keywordMatches,
+        shown: hybridResults.length,
+      });
 
       const normRrf = normalizeHigherIsBetter(hybridResults.map((h) => h.rrfScore));
       const now = options?.nowMs ?? Date.now();

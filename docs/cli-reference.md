@@ -428,6 +428,8 @@ nimbus ask "Summarise everything that happened across my projects this week"
 
 A streamed answer always ends with a newline, so the shell prompt never lands on the same line as the answer's last line (the CLI adds one when the stream stops mid-line, for instance after the `_Note: this answer was given N indexed items..._` footer). When the question is read as a file search and the filesystem connector cannot start, `nimbus ask` answers from your indexed data instead of failing, and says so in a one-line note (`file search was unavailable`).
 
+**The two notes under a local answer.** `_Note: this answer was given N indexed items, but M match._` appears only when more items match than the model was given. With semantic ranking, M counts the items that hold words of the question (every word, or when those are few, any of them); the nearest items by meaning that hold none of its words fill the context but are not counted, so a relevant item written in other words is not counted either. M is a floor ("at least M") when a search that feeds it came back as long as its limit, also a search for a quoted phrase. `_Counted from the index: …_` appears under a counting question ("how many …"). It counts one kind of item when the question names one Nimbus knows (pull requests, issues, commits from a forge or a local repository, deployments, incidents, reviews). A question about the index itself ("how many items are indexed") gets the size of the whole index as its answer. For any other noun ("how many files") it gives the size of the whole index and says that this is not a count of what was asked.
+
 **Computer use (`--computer <session-id>`, owner rulings OR-MCU-1/2):** lets the model drive a computer-use session you opened with `nimbus computer` (see `nimbus computer` below). Every prompt for that session, each actuating step included, comes to the terminal running `nimbus computer`, not this one, and only a person's answer there counts. Terminal only (the desktop cannot drive computer-use); not with `--at`. The turn always goes to the tool-calling agent (never a planned action), and it fails with an explicit error, rather than answering without the session, when the session is not open in this gateway, on a demo gateway, or when the turn would be answered by the local model (`[llm] prefer_local` or `enforce_air_gap`), which has no tools.
 
 **Point-in-time mode (`--at <time>`, Phase 10 IC1):** answers as the index stood at that time, for post-incident questions such as "what PRs were open for payment-service at 09:00 yesterday?". Accepted forms: `2026-11-11T09:00Z` (with a zone or offset), `2026-11-11T09:00` and `2026-11-11` (in the gateway's time zone), `yesterday-09:00`, `today-14:30` and `-2h` (units `s`, `m`, `h`, `d`, `w`). An instant in the future, before 2000 or unreadable is refused. Existence and the tracked state keys (status, state, severity, urgency, assignee, merged, draft, due date) are reconstructed from item history, which begins at the upgrade; **titles and bodies are as of now**, and the answer ends with a deterministic block that says so, names where history starts when it begins after T, and counts the items it could not place (`## Gaps`) and therefore does not show. The turn uses only the index: it is answered conversationally (never as a planned action), may not read live connectors or the graph, and is never offered a write. A point-in-time ask is not streamed. A gateway that predates `--at` makes the command print an error and exit 1, and its reply is neither shown nor stored in a `--session`, because its answer is from current data. A time-travel turn neither reads nor writes session history, and the command withholds `resolvePerson` (the people graph has no time axis).
@@ -471,13 +473,14 @@ For a richer interactive experience — live connector health, sub-task progress
 
 ### `nimbus search`
 
-Fast structured search over the local index. Answers always come from the SQLite metadata index — no cloud call is ever made. The query is positional; results are printed as JSON.
+Fast structured search over the local index. Answers always come from the SQLite metadata index — no cloud call is ever made. The query is positional; results are printed as JSON, or as one readable card per result with `--pretty`.
 
 ```bash
 nimbus search "quarterly review documents"
 nimbus search "payment-service incident" --service slack --limit 50
 nimbus search "design doc" --service google_drive --type pdf
 nimbus search "flaky test" --keyword-only            # BM25 only, no vector ranking
+nimbus search "rate limiter" --pretty --limit 5      # readable cards instead of JSON
 ```
 
 **Options:**
@@ -489,6 +492,7 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 | `--semantic` | *(default)* Vector/semantic ranking — already on, so passing this changes nothing |
 | `--no-semantic`, `--keyword-only` | Turn semantic ranking off; keyword (BM25) results only |
 | `--limit <n>`, `-n` | Maximum results (1–500, default: 20) |
+| `--pretty` | Print one card per result (title, then service, type and time, then the URL), as `nimbus query --pretty` draws an item, and a closing count line; `(no results)` when there is none. The cards leave out scores and metadata: use the default JSON for those. |
 | `--at <time>` | Answer as the index stood at that time (Phase 10 IC1; forms as for `nimbus ask --at`: `2026-11-11T09:00Z`, `2026-11-11T09:00`, `yesterday-09:00`, `-2h`). Existence and the tracked state keys are reconstructed from item history; titles and bodies are as of now. Each result carries an `asOf` block; the disclosure (as-of line, where history starts, the count of items it could not place) is printed on stderr as `note:` lines. Refuses a gateway that ignores it (exit 1). Piped without `--pretty`, stdout is the JSON array and the `Gaps:` lines go to stderr. |
 
 > **No other flags are accepted** (time filtering beyond `--at` is unavailable: there is no `--since`). `nimbus search` throws `Unknown flag: <arg>` on any argument starting with `-` that is not in the table above — including `--help`, `--json`, `--since` and `--state`. (It is not alone: `nimbus glossary`, `nimbus update`, `nimbus deploy annotate` and `nimbus tribal capture` reject unknown flags too. Most other commands ignore them.) Time, state and assignee filtering are not available here; use [`nimbus query`](#nimbus-query) for `--since`, or raw SQL via `nimbus query --sql`.
@@ -497,8 +501,9 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 >
 > If the embedding model is still warming up, a semantic search falls back to keyword-only for that call and prints a note on stderr.
 >
-> **stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines:
+> **Without `--pretty`, stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines, with or without `--pretty`:
 >
+> - **No item holds the words:** `no item searched contains the words of this query — the results are only the nearest by meaning and may be unrelated`. A semantic search always has a nearest item, so a query about something the index does not hold still returns rows (each with `bm25Rank: null`, and the first with `matchScore: 1`, which is relative to the other rows and not a measure of relevance). The note is how to tell that from a match. `--keyword-only` returns nothing in that case.
 > - **Keyword-only results:** why semantic ranking did not run — the query embedding timed out (default budget 5 s, override with `NIMBUS_EMBEDDING_QUERY_TIMEOUT_MS`, capped at 25 s so it still fires inside the 30 s IPC bound), the model is still loading, embeddings are disabled or did not start, or the vector index could not be loaded.
 > - **Partial ranking:** a hybrid result ranked on one dimension only, because the other half timed out.
 > - **Incomplete results:** a background embedding pass is still running, reported as `8,400 of 51,600 items processed this pass`. That is progress of the current pass, not index coverage; `nimbus index health` reports per-connector coverage.
@@ -510,6 +515,8 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 ### `nimbus query`
 
 Structured index query with explicit filters or raw SQL. Intended for scripting and CI pipelines.
+
+With no arguments it is a usage error: the help is printed on stderr and the exit code is `1`, so a script that passes an empty filter list does not read the help as a result. `nimbus query help`, `--help` and `-h` print the help on stdout and exit `0`.
 
 ```bash
 nimbus query --service github --type pr --since 7d
@@ -575,7 +582,7 @@ Under `--json`, `--explain` changes the shape of the document: instead of a bare
 
 ### `nimbus run`
 
-Execute a YAML script file as a single agent session. All steps use the same engine as `nimbus ask`. A plain `nimbus run` executes straight away — there is no preview step and no "proceed?" confirmation; HITL gates fire inline as each step reaches them. A preview is opt-in via `--dry-run` or `--no-ttv`.
+Execute a YAML script file as a single agent session. A prompt step runs through the engine agent `nimbus ask` uses with a remote model, so it needs a vendor that is enabled under `[llm.remote.<vendor>]` and has its key in the Vault. A local model (`[llm] prefer_local`) answers `nimbus ask` but does not run workflow steps. When no vendor is both enabled and keyed, a run that holds a prompt step is refused before anything executes with `A workflow prompt step needs a remote model, and none is ready: …`; with one, the prompt step runs. `--dry-run` and the deterministic `query`, `write` and `report` steps need no model. A plain `nimbus run` executes straight away — there is no preview step and no "proceed?" confirmation; HITL gates fire inline as each step reaches them. A preview is opt-in via `--dry-run` or `--no-ttv`.
 
 ```bash
 nimbus run ./weekly-cleanup.yml
@@ -5421,7 +5428,7 @@ The notes list `pack "<id>" skipped: <reason>` for each pack layer the gateway s
 
 ### `nimbus config validate`
 
-Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error.
+Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error. A file without a root `schema_version` key is valid and gets no warning: nothing reads that key, and the files `nimbus init` and `nimbus config set` write do not carry it.
 
 ```bash
 nimbus config validate

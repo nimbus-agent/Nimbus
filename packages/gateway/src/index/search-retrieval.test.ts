@@ -77,6 +77,28 @@ describe("describeRetrieval", () => {
     expect(describeRetrieval(unrankedRetrieval("no_query", null))).toEqual([]);
   });
 
+  test("says when no item holds the words, so nearest-by-meaning results are not read as matches", () => {
+    const notes = describeRetrieval({
+      vectorRanked: true,
+      reason: null,
+      partial: null,
+      backfill: null,
+      noKeywordMatch: true,
+    });
+    expect(notes).toEqual([
+      "no item searched contains the words of this query — the results are only the nearest by meaning and may be unrelated",
+    ]);
+    expect(
+      retrievalNoteFor({
+        vectorRanked: true,
+        reason: null,
+        partial: null,
+        backfill: null,
+        noKeywordMatch: true,
+      }).retrievalNote,
+    ).toContain("may be unrelated");
+  });
+
   test("names every degradation, so none can read as a complete result", () => {
     for (const reason of [
       "no_embedding_runtime",

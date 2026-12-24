@@ -265,6 +265,14 @@ describe("the budget", () => {
     );
   });
 
+  test("the note's count holds the kind items with the matches, so a match they displaced is not hidden", async () => {
+    // Twelve symbols hold the question's words and four commits were added: sixteen, eight shown.
+    // Counting the matches alone would read "8 given, 12 match" here, and with five matches
+    // "8 given, 5 match", which is no note at all though one match was cut.
+    const out = await buildLocalIndexedContextForTest(seed(), COMMIT_QUESTION);
+    expect(out?.truncation).toEqual({ shown: 8, total: 16, atLeast: false });
+  });
+
   test("with several services the kind items are all shown, and the rest is shared as before", async () => {
     const out = await buildLocalIndexedContextForTest(seed({ issues: 6 }), COMMIT_QUESTION);
     const items = shownIn(out?.text ?? "");
