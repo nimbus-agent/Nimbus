@@ -1,0 +1,4 @@
+- **2026-12-24: a `cost.why` test that read the real clock began to fail on every branch today; fixed (test only).**
+  What changed: `packages/gateway/src/ipc/cost-why-rpc.test.ts` seeds cost lines up to 2026-11-26, and its case "without an injected clock both read the period against the wall clock" asked `cost.why` about a target that is known only from the 14 days before the real clock and the 14 before those. On 2026-12-24, 28 days after the last seeded line, the target stopped being known and the case failed with `no product or service named "checkout"`, on `main` and on every pull request. The case now imports one line dated at the wall clock before it asks. No product code changed.
+  Stated bounds: the other tests under `packages/` that hold a fixed 2026 date were not audited for the same pattern; this is the one that failed in the run of 2026-12-24.
+  Who must act: nobody.
