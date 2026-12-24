@@ -173,33 +173,72 @@ function validateClipSource(raw: unknown): ClipSource | undefined {
   return Object.keys(source).length === 0 ? undefined : source;
 }
 
+/** The most tags one clip carries, and the longest one (the browser extension's own tag limit). */
+const CLIP_TAGS_MAX = 50;
+const CLIP_TAG_MAX_CHARS = 64;
+
+/**
+ * A clip's address is stored as the item's URL, which clients show as a link. A web page or a page
+ * opened from disk (the extension files that under its `file:` address) is one; a `javascript:`,
+ * `data:` or `blob:` address, or text no URL parser takes, is not.
+ */
+const CLIP_URL_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:", "file:"]);
+
+function assertClipUrl(value: string, field: string): void {
+  let protocol: string;
+  try {
+    protocol = new URL(value).protocol;
+  } catch {
+    throw new ClipValidationError(`${field} must be a URL`, field);
+  }
+  if (!CLIP_URL_PROTOCOLS.has(protocol)) {
+    throw new ClipValidationError(`${field} must be an http, https or file address`, field);
+  }
+}
+
+function clipTags(raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || !raw.every((t): t is string => typeof t === "string")) {
+    throw new ClipValidationError("tags must be a string array", "tags");
+  }
+  if (raw.length > CLIP_TAGS_MAX) {
+    throw new ClipValidationError(`tags holds at most ${String(CLIP_TAGS_MAX)} entries`, "tags");
+  }
+  if (raw.some((t) => t.length > CLIP_TAG_MAX_CHARS)) {
+    throw new ClipValidationError(
+      `a tag is at most ${String(CLIP_TAG_MAX_CHARS)} characters`,
+      "tags",
+    );
+  }
+  return raw;
+}
+
 export function validateClipInput(parsed: unknown): ClipInput {
   if (parsed === null || typeof parsed !== "object") {
     throw new ClipValidationError("body must be a JSON object");
   }
   const o = parsed as Record<string, unknown>;
   const url = asString(o, "url");
+  assertClipUrl(url, "url");
   const title = asString(o, "title");
   const body = asString(o, "body");
   const mode = o["mode"];
   if (mode !== "article" && mode !== "selection") {
     throw new ClipValidationError('mode must be "article" or "selection"', "mode");
   }
-  const capturedAt = o["capturedAt"];
-  if (typeof capturedAt !== "number" || !Number.isFinite(capturedAt)) {
-    throw new ClipValidationError("capturedAt (epoch ms) is required", "capturedAt");
+  // The same bound as `publishedAt`: an integer a `Date` can hold. This one feeds `modified_at` and
+  // every client that prints the time, so a value outside the range is refused, not dropped.
+  const capturedAt = epochMs(o["capturedAt"]);
+  if (capturedAt === undefined) {
+    throw new ClipValidationError(
+      "capturedAt (epoch ms, an integer a date can hold) is required",
+      "capturedAt",
+    );
   }
-  const rawTags = o["tags"];
-  let tags: string[];
-  if (rawTags === undefined) {
-    tags = [];
-  } else if (Array.isArray(rawTags) && rawTags.every((t) => typeof t === "string")) {
-    tags = rawTags;
-  } else {
-    throw new ClipValidationError("tags must be a string array", "tags");
-  }
+  const tags = clipTags(o["tags"]);
   const canonicalUrl =
     typeof o["canonicalUrl"] === "string" ? (o["canonicalUrl"] as string) : undefined;
+  if (canonicalUrl) assertClipUrl(canonicalUrl, "canonicalUrl");
   const source = validateClipSource(o["source"]);
   return {
     url,
