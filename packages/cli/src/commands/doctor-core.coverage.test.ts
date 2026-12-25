@@ -60,6 +60,7 @@ describe("Bun version gate", () => {
 
   it("prints [ok] and returns 0 on a current Bun", () => {
     out.reset();
+    expect(doctorPrintBunCheck("1.1.0", "/opt/nimbus/nimbus")).toBe(0); // a release: no check
     expect(doctorPrintBunCheck("1.3.14")).toBe(0);
     expect(out.stdout).toBe("Runtime: Bun 1.3.14\n[ok] Bun version meets minimum.\n");
   });

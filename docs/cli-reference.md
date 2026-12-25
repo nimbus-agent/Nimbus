@@ -7744,7 +7744,7 @@ The steps stream as they run; after them a real run prints one summary line (`Wo
 
 ### `nimbus workflow delete <name>`
 
-Delete a saved workflow pipeline.
+Delete a saved workflow pipeline. A name that does not exist is an error (exit 1).
 
 ```bash
 nimbus workflow delete weekly-cleanup

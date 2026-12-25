@@ -251,8 +251,9 @@ export function defaultInitDeps(
       installPack: (id) => effects.installPack(id, paths),
       confirmConnect: async (name) => {
         const answer = await effects.confirm({
-          message: `Connect ${name} now? (opens your browser)`,
-          initialValue: true,
+          message: `Connect ${name} now? (opens your browser; needs your own OAuth client ID)`,
+          // No: on a fresh install the client ID is not set, and without it every Yes fails.
+          initialValue: false,
         });
         return !isCancel(answer) && answer === true;
       },

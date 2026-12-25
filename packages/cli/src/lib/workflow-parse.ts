@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { parse as parseYaml } from "yaml";
 
@@ -95,4 +96,16 @@ export function parseWorkflowFileContent(content: string, filePath: string): Par
     stepsJson: JSON.stringify(steps.map((step, index) => fileStep(step, index))),
     nameSource: nameRaw === "" ? "filename" : "file",
   };
+}
+
+/** The file's text, or an error a person can act on when there is no such file. */
+export function readWorkflowFile(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (e) {
+    if (e instanceof Error && "code" in e && e.code === "ENOENT") {
+      throw new Error(`There is no workflow file at ${file}.`);
+    }
+    throw e;
+  }
 }
