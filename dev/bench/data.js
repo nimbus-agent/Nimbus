@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798164393069,
+  "lastUpdate": 1798166843630,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f36c27b6e44d96ff84e6d723362ee94ba6976a19",
-          "message": "chore: release main (#1970)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.50.0</summary>\n\n##\n[10.50.0](https://github.com/nimbus-agent/Nimbus/compare/v10.49.0...v10.50.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** index my open work, GitHub due dates, Outlook read state\nand iCloud event times for the morning briefing\n([#1969](https://github.com/nimbus-agent/Nimbus/issues/1969))\n([a93ee4e](https://github.com/nimbus-agent/Nimbus/commit/a93ee4e2503613e5fd931eb0b778e0abadf67765))\n* **gateway:** sync Google Calendar and Outlook calendar events into the\nlocal index\n([#1971](https://github.com/nimbus-agent/Nimbus/issues/1971))\n([675dee0](https://github.com/nimbus-agent/Nimbus/commit/675dee0252e2b7cd98c5e34a98de297eb9d60222))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T19:34:35Z",
-          "tree_id": "e0145a2b5970d5b6aefbc36693c76e2c72ae5603",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f36c27b6e44d96ff84e6d723362ee94ba6976a19"
-        },
-        "date": 1794426328629,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 189.27253119999767,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.84947440000104,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 271.46937290000096,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57f27b7371974fdbf26d2276cfb82de8a2fe292d",
+          "message": "docs(changelog): collect entries (#2605)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-25T02:41:03Z",
+          "tree_id": "17828ea7e2f176646c58317f6643b8d821c5eb55",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/57f27b7371974fdbf26d2276cfb82de8a2fe292d"
+        },
+        "date": 1798166837680,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.90176925000122,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 207.69263685000297,
             "unit": "ms"
           }
         ]
