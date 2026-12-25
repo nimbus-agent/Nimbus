@@ -6,7 +6,7 @@ export function unresolvedIdentityGap(): GapNote {
   return {
     category: "missing_user_identity",
     detail:
-      "Could not resolve the subject — no override / git email / OS username matched a known person.",
+      "Could not resolve the subject — no override / git email / connected GitHub account / OS username matched a known person.",
     remediation:
       "Set `[user] me_person_id` in your active profile's nimbus.toml, or run `nimbus people search <you>` to find your person id.",
   };

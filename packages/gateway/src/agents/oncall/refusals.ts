@@ -50,8 +50,8 @@ export class OncallIdentityUnresolvedError extends Error {
   constructor() {
     super(
       "ERR_ONCALL_IDENTITY_UNRESOLVED: could not resolve which indexed person you are, so the " +
-        "incidents assigned to you cannot be found. Nimbus tried `git config user.email` against " +
-        "indexed people; it does not guess from your OS username. Set " +
+        "incidents assigned to you cannot be found. Nimbus tried `git config user.email` and the " +
+        "account GitHub is connected with against indexed people; it does not guess from your OS username. Set " +
         "`[user] me_person_id` in nimbus.toml (find yours with `nimbus people list`), or pass " +
         "`--service <name>` to skip identity entirely.",
     );

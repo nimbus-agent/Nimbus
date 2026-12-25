@@ -14,6 +14,8 @@ import {
   writeConnectorSecret,
 } from "../../connectors/connector-vault.ts";
 import { normaliseGithubApiBase } from "../../connectors/github-api-base.ts";
+import { cursorForNewToken } from "../../connectors/github-sync-cursor.ts";
+import { loadSchedulerState, setSchedulerCursor } from "../../sync/scheduler-store.ts";
 import { ConnectorRpcError, parseServiceArg } from "../connector-rpc-shared.ts";
 import { connectorAuthConfluence, connectorAuthJira } from "./auth/atlassian.ts";
 import {
@@ -99,6 +101,7 @@ async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<Con
   // write, and never reaches this.
   try {
     const previous = await readConnectorSecret(ctx.vault, "github", "api_base");
+    const previousToken = await readConnectorSecret(ctx.vault, "github", "pat");
     // Fail closed on a partial write: the old PAT goes FIRST and the new one is written LAST, so a
     // throw anywhere in between leaves NO PAT. A new enterprise PAT can then never sit beside an
     // absent (or the previous) base and be sent to the wrong host.
@@ -122,6 +125,10 @@ async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<Con
     }
     if ((previous ?? null) !== base) {
       for (const id of GITHUB_FAMILY) ctx.localIndex.clearConnectorSyncCursor(id);
+    } else if (previousToken !== token) {
+      const db = ctx.localIndex.getDatabase();
+      const cursor = cursorForNewToken(loadSchedulerState(db, "github")?.cursor ?? null);
+      if (cursor !== null) setSchedulerCursor(db, "github", cursor);
     }
   } finally {
     ctx.connectorMesh?.restartGithub();

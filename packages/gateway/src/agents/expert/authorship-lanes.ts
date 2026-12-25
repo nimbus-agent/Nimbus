@@ -156,7 +156,7 @@ function commitLaneGap(db: Database): GapNote | null {
     return {
       category: "missing_entity_type",
       detail: "No local git commits are indexed, so commit authorship cannot inform this answer.",
-      remediation: "Set `gitAware = true` on a `[[filesystem.roots]]` entry and sync.",
+      remediation: "Set `git_aware = true` on a `[[filesystem.roots]]` entry and sync.",
     };
   }
   if (counts.attributed === 0) {

@@ -50,8 +50,8 @@ export class StandupIdentityUnresolvedError extends Error {
   constructor() {
     super(
       "ERR_STANDUP_IDENTITY_UNRESOLVED: could not resolve which indexed person you are, so no " +
-        "activity can be attributed. Nimbus tried `git config user.email` against indexed " +
-        "people; it does not guess from your OS username. Set `[user] me_person_id` " +
+        "activity can be attributed. Nimbus tried `git config user.email` and the account " +
+        "GitHub is connected with against indexed people; it does not guess from your OS username. Set `[user] me_person_id` " +
         'in nimbus.toml (find yours with `nimbus people list`), or run `git config user.email "…"` ' +
         "with the address your commits use.",
     );
@@ -357,13 +357,13 @@ export type EmitStandupOpts = {
 /**
  * Resolve who the owner is, then build and emit the brief.
  *
- * Identity resolution is `resolveSelfPerson` (`_lib/self-person.ts`) with only two of its tiers:
- * the `[user] me_person_id` override, else `git config user.email` matched against indexed
- * canonical emails. Production passes no OS username, so the third tier (the OS username against
+ * Identity resolution is `resolveSelfPerson` (`_lib/self-person.ts`) with three of its tiers: the
+ * `[user] me_person_id` override, `git config user.email` matched against indexed canonical emails, and
+ * the account the GitHub connector is signed in with. Production passes no OS username, so the last tier (the OS username against
  * indexed GitHub logins) never runs here: the standup ends at a refusal rather than a guess, which
  * is what `FLEET_ELIGIBILITY["agents.standup"]` relies on. `catchup` and `negotiate` do feed that
- * third tier, so on a machine resolved only by the OS username they can name someone the standup
- * refuses to — never two different people, since the first two tiers are shared.
+ * last tier, so on a machine resolved only by the OS username they can name someone the standup
+ * refuses to — never two different people, since the other tiers are shared.
  *
  * Resolution happens BEFORE `emitBriefWithSynthesis`, so a refusal is a JSON-RPC error the CLI
  * exits on rather than a `standup.briefError` notification carrying an empty brief.
