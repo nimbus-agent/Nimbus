@@ -7,10 +7,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { AccessReviewConfig } from "../config/access-review-toml.ts";
 import type { StrictConfig } from "../config/strict-section.ts";
 import { awsCredentialsExtra } from "../connectors/_lib/aws-cli.ts";
-import { ErasedDuringRunError } from "../db/erasure-watch.ts";
 import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { stoppableRun } from "../sync/stoppable-run.ts";
+import type { Syncable, SyncContext } from "../sync/types.ts";
 import { inOrder } from "../util/in-order.ts";
 import { AwsReadError, awsCallOf, awsIam, isSubjectArn } from "./aws-iam.ts";
 import { readInventory, withoutDecoys } from "./inventory.ts";
@@ -97,9 +97,7 @@ async function readReports(run: ReportsRun): Promise<void> {
 }
 
 export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
-  let stopping = new AbortController();
   const now = options.now ?? Date.now;
-  let running: Promise<unknown> = Promise.resolve();
 
   const run = async (ctx: SyncContext, signal: AbortSignal): Promise<void> => {
     const wait = options.wait ?? ((ms: number) => delay(ms, undefined, { signal }));
@@ -125,32 +123,11 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
     await options.watch?.(store, now());
   };
 
-  const stop = async (): Promise<void> => {
-    stopping.abort();
-    await running;
-  };
-
   return {
     serviceId: ACCESS_SERVICE_ID,
     defaultIntervalMs: ACCESS_INTERVAL_MS,
     initialSyncDepthDays: 1,
     preflight: () => accessReviewRefusal(options.config()),
-    async sync(ctx, cursor): Promise<SyncResult> {
-      const t0 = performance.now();
-      const { signal } = stopping;
-      if (!signal.aborted) {
-        const current = run(ctx, signal);
-        running = current.catch(() => {});
-        await current.catch((e: unknown) => {
-          if (!signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
-        });
-      }
-      return syncNoopResult(cursor, t0);
-    },
-    abortForRemoval: async () => {
-      await stop();
-      stopping = new AbortController(); // connected again, it may run
-    },
-    stop,
+    ...stoppableRun(run),
   };
 }

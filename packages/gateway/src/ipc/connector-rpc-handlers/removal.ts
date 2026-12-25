@@ -161,7 +161,11 @@ export async function handleConnectorRemove(
   // A run in flight that writes at its end (Trivy) is stopped first, so it cannot write back the
   // items deleted below.
   const services = withCompanions(id);
-  await Promise.all(services.map((s) => syncScheduler?.syncableFor(s)?.abortForRemoval?.()));
+  await Promise.all(
+    services.map(async (s) => {
+      await syncScheduler?.syncableFor(s)?.abortForRemoval?.();
+    }),
+  );
   for (const service of services) syncScheduler?.unregister(service);
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
