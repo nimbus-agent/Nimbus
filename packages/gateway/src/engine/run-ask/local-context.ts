@@ -360,6 +360,25 @@ function addRepositories(s: Search, slugs: readonly string[]): void {
   }
 }
 
+function listTotal(listings: ReturnType<typeof listByState>, total: number) {
+  return {
+    total,
+    atLeast: listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
+  };
+}
+
+function retrievalNotes(
+  searchTerms: string | undefined,
+  retrieval: SearchRankedResult["retrieval"],
+) {
+  return searchTerms === undefined ? [LIST_ONLY_NOTE] : describeRetrieval(retrieval);
+}
+
+/** The question with no state words where a list answers them; undefined when no search term is left. */
+function searchTermsOf(query: string, hasList: boolean): string | undefined {
+  return questionSearchTerms(hasList ? withoutStateWords(query) : query);
+}
+
 /** The word search. Not run for a question that is nothing but a list ("what is open on GitLab?"). */
 async function runPrimarySearch(
   localIndex: LocalIndex,
@@ -404,7 +423,7 @@ export async function buildLocalIndexedContext(
     // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
     // prefix term nothing matches — and the whole conjunction is unsatisfiable even though the
     // symbol is indexed and trivially findable on its own.
-    const searchTerms = questionSearchTerms(hasList ? withoutStateWords(query) : query);
+    const searchTerms = searchTermsOf(query, hasList);
     if (searchTerms === undefined && !hasList) {
       return undefined;
     }
@@ -457,17 +476,14 @@ export async function buildLocalIndexedContext(
       truncation: {
         shown: shown.length,
         ...(hasList
-          ? {
-              total: Math.max(listed.length, shown.length),
-              atLeast: listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
-            }
+          ? listTotal(listings, Math.max(listed.length, shown.length))
           : matchTotal(g, primary.length, retrieval)),
       },
       explain: {
         searchTerms: searchTerms ?? "",
         primaryRetrieval: {
           ...retrieval,
-          notes: searchTerms === undefined ? [LIST_ONLY_NOTE] : describeRetrieval(retrieval),
+          notes: retrievalNotes(searchTerms, retrieval),
         },
         ...(fallbackTermFired === undefined ? {} : { fallbackTermFired }),
         pool,

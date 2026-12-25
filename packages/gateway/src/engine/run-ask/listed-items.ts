@@ -26,13 +26,14 @@ const AFTER_REPOSITORY: ReadonlySet<string> = new Set([
 ]);
 
 function repositoryOfAddress(address: string): string | undefined {
-  const path = address.split(/[?#"'`<>)]/, 1)[0] ?? "";
+  let path = address.split(/[?#"'`<>)]/, 1)[0] ?? "";
+  while (/[.,;:!]$/.test(path)) path = path.slice(0, -1);
   const parts = path
     .split("/")
     .slice(3)
     .filter((p) => p !== "");
   const end = parts.findIndex((p, i) => i >= 2 && AFTER_REPOSITORY.has(p.toLowerCase()));
-  const slug = (end === -1 ? parts : parts.slice(0, end)).join("/").replace(/[.,;:!]+$/, "");
+  const slug = (end === -1 ? parts : parts.slice(0, end)).join("/");
   return /^[\w.-]+(?:\/[\w.-]+)+$/.test(slug) ? slug.toLowerCase() : undefined;
 }
 
