@@ -1160,7 +1160,7 @@ All six shipped in **Slice 7**: the read-only connectors + the V40 cross-warehou
 
 #### Admin & Observability
 
-- [x] **Admin console** — web UI served locally by the Gateway: user list, namespace health, connector status across the team, audit log viewer, policy editor *(Slice 4: dependency-free static console — `packages/admin-console`, served bearer-gated at `GET /admin/*`; backed by `admin.status` (a `GatewayStatus` snapshot from the new `status/` subsystem) + `policy.show` + `team.auditMerged`)*
+- [x] **Admin console** — web UI served locally by the Gateway: user list, namespace health, connector status across the team, audit log viewer, policy editor *(Slice 4: dependency-free static console — `packages/admin-console`, served at `GET /admin/*`, its data bearer-gated; backed by `admin.status` (a `GatewayStatus` snapshot from the new `status/` subsystem) + `policy.show` + `team.auditMerged`)*
 - [x] **Team audit log** — federation events appended to each member's local audit log; owner can request a merged view *(Slice 4: `team.auditMerged` IPC + the `federation.auditExport` audit-log shipper)*
 - [x] **GDPR/compliance at org level** — `nimbus team purge --user <id>` removes a user's contributions from all shared namespaces; writes a signed deletion record *(Slice 4: `team.purge` orchestration over the V37 `gdpr_purge_job` + `gdpr_purge_request` ledger; HITL-gated `federation.purge` serve emits signed deletion records, with sync-cycle retry)*
 

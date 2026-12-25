@@ -101,7 +101,7 @@ async function dispatchAdminGet(
     return handleMetrics(req, opts);
   }
   if (path === "/admin" || path.startsWith("/admin/")) {
-    return handleAdminConsole(req, url, opts);
+    return handleAdminConsole(url, opts);
   }
   return null;
 }

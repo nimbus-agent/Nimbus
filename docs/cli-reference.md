@@ -6263,7 +6263,7 @@ nimbus admin status
 
 ### `nimbus admin console`
 
-Print the admin console URL with the bearer carried in the URL **fragment** (never the query string, so it is not sent to servers or written to access logs). Resolve the bearer with `nimbus vault get http_api.deployment_token` and open the printed URL in a browser.
+Print the admin console URL with the bearer carried in the URL **fragment** (never the query string, so it is not sent to servers or written to access logs). Resolve the bearer with `nimbus vault get http_api.deployment_token` and open the printed URL in a browser. The page itself needs no bearer (it is a constant file shipped with the gateway); every piece of data it shows does, and without one the page asks for it. The port is the `NIMBUS_HTTP_PORT` the gateway was started with: when it is not set in this terminal the command says so and prints a placeholder.
 
 ```bash
 nimbus admin console

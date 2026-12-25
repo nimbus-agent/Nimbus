@@ -24,7 +24,7 @@ describe("runAsk", () => {
     const { store, appended } = spySessionMemoryStore();
 
     await agentRequestContext.run({ sessionId: "sess-runask" }, async () => {
-      await runAsk({
+      const out = await runAsk({
         input: "draft a gmail to me",
         stream: false,
         clientId: "test-client",
@@ -44,6 +44,8 @@ describe("runAsk", () => {
           confidence: 0,
         }),
       });
+      // Tells the client not to append the same turn again.
+      expect(out.turnSaved).toBe(true);
     });
 
     expect(appended).toHaveLength(2);
@@ -221,6 +223,7 @@ describe("runAsk", () => {
         }),
       });
       replyReceived = out.reply;
+      expect(out.turnSaved).toBeUndefined();
     });
 
     // append errors are best-effort — the call must still complete successfully
