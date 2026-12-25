@@ -132,6 +132,11 @@ export class LlmRegistry {
     return this.unrequested.has(routeId);
   }
 
+  /** The owner named this route while the gateway runs, so `llm.status` always lists it from now on. */
+  markRequested(routeId: string): void {
+    this.unrequested.delete(routeId);
+  }
+
   /**
    * Populate `parameterCount` for the local providers from what they report, so
    * `[llm] min_reasoning_params` can actually fire (F8).

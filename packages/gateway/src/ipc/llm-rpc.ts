@@ -213,6 +213,7 @@ function handleSetDefault(
   }
   setNimbusTomlSectionKey(ctx.tomlPath, "[llm.tasks]", taskType, routeId);
   ctx.registry.llmRouter.setTaskPin(taskType as LlmTaskType, routeId);
+  ctx.registry.markRequested(routeId);
   return { taskType, provider, modelName };
 }
 
@@ -254,6 +255,7 @@ function handleLlmUse(params: unknown, ctx: LlmRpcContext): { ok: true } {
   }
   setNimbusTomlSectionKey(ctx.tomlPath, "[llm.tasks]", task, routeId);
   ctx.registry.llmRouter.setTaskPin(task as LlmTaskType, routeId);
+  ctx.registry.markRequested(routeId);
   return { ok: true };
 }
 
