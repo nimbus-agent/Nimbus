@@ -23,6 +23,11 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # One review per pull request: the hourly allowance is shared by every repo and shrinks with use.
+    # A later push is reviewed only on `@coderabbitai review`; release pull requests never are.
+    auto_incremental_review: false
+    ignore_title_keywords:
+      - "chore: release main"
     base_branches:
       - main
   path_filters:
