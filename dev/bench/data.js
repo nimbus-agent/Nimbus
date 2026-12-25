@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798160766114,
+  "lastUpdate": 1798162942521,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a93ee4e2503613e5fd931eb0b778e0abadf67765",
-          "message": "feat(gateway): index my open work, GitHub due dates, Outlook read state and iCloud event times for the morning briefing (#1969)\n\nPhase 10, morning briefing, slice **MB1**: the index learns what is open\nand *mine* now, plus due dates and read state. This is the substrate the\nbriefing (MB5) and deadline tracking read. There is no user-visible\ncommand yet; `nimbus ask` already benefits.\n\n## What changes\n\n- **Schema V91 `work_snapshot`** (service, relation, item_id,\ncaptured_at) and an `AFTER DELETE ON item` trigger.\n- **\"My open work\" snapshots**, asked of each provider *as the\nauthenticated user* rather than by matching names. No assignee was\nindexed before, and Jira hides e-mail addresses by default.\n- Jira: `assignee = currentUser() AND statusCategory != Done`, up to 3\npages of 100.\n- Linear: `viewer.assignedIssues`, excluding completed and canceled\nissues, up to 3 pages.\n- GitHub: three searches (`assignee:@me` issues, `review-requested:@me`\nPRs, `author:@me` PRs), one page of 100 each, sent only to the\ninstance's own origin (GHES-aware).\n- Each snapshot runs at most once per `[briefing]\nsnapshot_interval_minutes` (default 15, range 5–240). The last attempt\ntime is kept in each sync's cursor (`snapAt`).\n- A partial or failed fetch keeps the previous snapshot. A complete\nfetch that hits a cap replaces it with the capped set.\n- **The new sync capability `replaceWorkSnapshot(relation,\nexternalIds)`** is scoped to the calling syncable's own service (D24:\nsyncables never get a DB handle). Only jira, linear and github may use\nit. The local-only and unbound contexts refuse.\n- **New static rule `work-snapshot-confined`** (extends D24): only\n`index/work-snapshot-store.ts` and the V91 DDL write `work_snapshot`,\nand only the store and the capability may name the store's writer. Both\nfiles are added to `RULE_ANCHORS`.\n- **GitHub issues** gain `due_at_ms` (from `milestone.due_on`), the\nmilestone title and `meta_v` 1.\n- **Outlook mail** gains `is_read`. The delta cursor prefix moves\n`nimbus-outl2:` → `nimbus-outl3:`, so the mailbox is re-listed once with\nthe new `$select`. `outlook`/`email` joins `REBODY_META_TARGETS`.\n- **iCloud events** gain normalized `start_ms`, `end_ms`, `all_day`,\n`organizer_email`, `self_response` and `attendee_count`. TZID is\nresolved by a gateway-local re-parse of the same ICS, because the SDK\nparser drops TZID and PARTSTAT.\n\n## Deliberately not changed\n\n- No new invariant. D24 is extended.\n- GitHub issues and iCloud events are NOT rebody targets: the events\nfeed and the CalDAV window can never re-walk old rows, so they would\nstay pending forever (an existing test pins the GitHub case).\n- No new egress class. The new requests are sync-class fetches through\neach syncable's existing credential and ledgered run (I29).\n\n## Stated bounds\n\n- GitHub \"my work\" is capped at 100 per relation, Jira and Linear at\n300.\n- A GitHub search rate limit stops that pass's remaining searches; they\nare retried next interval.\n- A dynamically composed table name would evade the static text scan;\nthe capability's confinement is the real defense.\n\n## Docs\n\nCLAUDE.md and GEMINI.md, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`, `docs/cli-reference.md` (the `[briefing]` key),\n`docs/CHANGELOG.md`, `docs/SECURITY-INVARIANTS.md` (D24) and\n`docs/schema-reference.md`.\n\n## Verification (local, Windows)\n\n- `bun run typecheck`, `typecheck:tests` (0 new) and `preflight:fast`\npass.\n- `bun test packages/gateway/src` and `bun test packages/gateway/test\npackages/cli` pass, except the 6 migration e2e tests that fail on `main`\nin that combined process.\n- `audit:invariants` and `audit:status-drift` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Nimbus now indexes snapshots of open Jira, Linear, and GitHub work,\nrefreshing at a configurable interval (15 minutes by default; 5–240\nminutes supported).\n* Indexed details include issue due dates, GitHub milestone information,\nOutlook email read status, and iCloud event timing and attendee\nresponses.\n* `nimbus ask` can use indexed work and calendar data. Incomplete or\nfailed snapshot refreshes preserve existing snapshot data.\n* **Documentation**\n* Updated configuration and reference guides with details about indexed\ndata and refresh settings.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-11T18:08:32Z",
-          "tree_id": "28e56fbc3089e0ae76e0d6ed1537e41ce175ee8e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a93ee4e2503613e5fd931eb0b778e0abadf67765"
-        },
-        "date": 1794421182104,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 307.88790364999807,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 300.68571100000264,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 168.63765795000472,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d70dea554309beb6d1b02f062c73ae907264f11",
+          "message": "fix(connectors): move the bundled connectors to 0.37.2 (#2604)\n\nMoves the gateway's pin of `@nimbus-dev/connectors` from `^0.36.0` to\n`^0.37.2`, so the connector fixes released since reach the gateway\nbinary. Dependency pin and lockfile only.\n\n## What changes under the gateway\n\n1. Looker, Tableau, Bigeye, Power BI, Workday, Monte Carlo and the Flux\nreconcile no longer follow a redirect that would carry a sign-in body or\na token to another origin. A redirect on a sign-in, on a read sent as a\nPOST or on a write is refused.\n2. A read through the shared JSON client that the service never answers\nends after 15 seconds with `<service>: no answer within 15 s`. Nine\nconnectors waited without limit (Airflow, Databricks, Dependency-Track,\nElasticsearch, Kubecost, Metabase, OpenCost, Salesforce, Zendesk). A\nwrite keeps no limit. A successful answer that is not JSON, a sign-in\npage for example, is an error that names the service.\n3. `jenkins_job_list` returns a job in a folder by its full name, so\n`jenkins_job_get` finds it.\n4. `obsidian_get` reads only what `obsidian_list` can return (a `.md`\nnote outside `.obsidian`); a tag filter accepts a leading `#`; a\ndaily-note date that is not on the calendar is refused; when none of the\nconfigured paths holds a vault the call is an error that says why.\n5. `localdb_get` reads `.sql` files only.\n6. Data Profile, Great Expectations, Local DB and Storybook answer with\nan error that names the folder and its variable when the folder is\nmissing, is a file or cannot be read. A base address with no `http(s)`\nscheme names its variable.\n7. Every connector reports the package version as its MCP\n`serverInfo.version` (it was the literal `0.1.0`).\n8. FireHydrant's manifest names the item type its incidents are indexed\nas.\n9. Apple, IMAP and Proton Mail name every variable they are missing in\none line (`A, B and C are not set`) when started without credentials.\n\n## The boot check\n\nThe compiled binary's connector boot check accepted only `<VAR> is not\nset` as a refusal for a missing credential, so the first CI run failed\non those three connectors (`exited 2 with no serverInfo, and stderr is\nnot a credential refusal`). The rule moved to\n`scripts/lib/connector-boot-refusal.ts`, accepts `is` or `are`, and has\na test that holds the three lines CI printed and six crash lines that\nmust not pass. The name before the verb must still look like an\nenvironment variable, so a crash is not taken for a refusal.\n`scripts/release/connector-handshake-smoke.ts` keeps its own copy (that\nscript is one file with no imports) and takes the same form.\n\n## Stated bounds\n\n- No tool's name, description or input schema differs between 0.36.0 and\n0.37.2, so no agent-door approval is suspended. Checked by reading every\nchanged hunk near a tool definition between the two release tags of the\nconnectors repository; the one schema addition (a calendar check on\n`date_iso`) leaves the listed JSON schema as it was.\n- A connector pointed at a folder that does not exist now fails its\nread, and its sync run is recorded as failed, where it was recorded as\nan empty success.\n- A service that takes longer than 15 seconds to answer one read now\nfails that read.\n- The fixes for the result size limit and for tool annotations are not\nin 0.37.2.\n- `bun.lock` changes only in the two lines that name the connectors\npackage. `bun install` also rewrote three workspace `version` fields\nthat are behind on `main` (12.15.1); those are left as they are.\n\n## Verification\n\n- `bun install --frozen-lockfile`: no changes.\n- `bun run gen:connector-registry`: no change, 105 entry points. `bun\nrun audit:connector-registry-drift`: ok.\n- `bun test packages/gateway/src/connectors`: 12,352 pass, 0 fail (the\nconnector-writes manifest sync and row tests are in it).\n- `bun run preflight:fast`: passed.\n- Not run locally: the compiled binary's connector boot\n(`test:connector-boot`). CI runs it, and its first run is what found the\nboot check's rule above.\n- The two new tests fail with the old rule.\n\n## Core docs\n\n- `CLAUDE.md` and `GEMINI.md`: no change; neither names the pinned\nversion.\n- `docs/roadmap.md`: no change; no phase row moves.\n- `docs/architecture.md`: no change; no subsystem, IPC method or schema\nchanges.\n- `docs/README.md`: no change.\n- `docs/cli-reference.md`: no change; no command or flag changes.\n- Changelog entry: `docs/changelog.d/2026-12-24-connectors-0-37-2.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Updated bundled connectors with improvements to redirect handling,\nread timeouts, parsing and validation errors, result selection, and\nversion reporting.\n  * Improved messages shown when required credentials are missing.\n* If a connector uses an invalid folder path, correct the path to avoid\nrelated errors.\n* **Compatibility**\n  * Connector tool names, descriptions, and input formats are unchanged.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T03:33:40+02:00",
+          "tree_id": "0c9d27bc0482dce5b687c881185e2539bad76ba1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5d70dea554309beb6d1b02f062c73ae907264f11"
+        },
+        "date": 1798162934941,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 272.58339119999926,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.83896790000364,
             "unit": "ms"
           }
         ]
