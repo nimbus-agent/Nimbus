@@ -58,6 +58,8 @@ export type AgentInvokeResult = {
   modelMeta?: LlmGenerateResult;
   /** Echo of the honoured `at` instant; absent when the request had none (and from an older gateway). */
   asOfMs?: number;
+  /** The gateway already stored this turn in the session: a client must not `session.append` it. */
+  turnSaved?: true;
   /**
    * Present only when the request named an `agent`: what it asked for, the agent that answered, and
    * whether the name was one the gateway knows. An unknown name answers as the default agent.

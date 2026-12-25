@@ -34,6 +34,15 @@ function readSurfaceBaseUrl(): string {
   return `http://127.0.0.1:${port === "" ? "<NIMBUS_HTTP_PORT>" : port}`;
 }
 
+/** The port is the gateway's own setting, so this terminal knows it only when the variable is set here too. */
+function portUnknownNote(): string {
+  if ((process.env["NIMBUS_HTTP_PORT"] ?? "").trim() !== "") return "";
+  return (
+    "NIMBUS_HTTP_PORT is not set in this terminal. Replace <NIMBUS_HTTP_PORT> below with the port the\n" +
+    "gateway was started with; without that variable the gateway serves no admin console.\n"
+  );
+}
+
 /**
  * The read-surface bearer is a Vault credential (`http_api.deployment_token`). The CLI talks to the
  * gateway IPC-only and never holds the Vault, so the token is fetched via `nimbus vault get` rather
@@ -61,7 +70,7 @@ export async function runAdminCommand(
         break;
       }
       process.stdout.write(
-        `Admin console: ${readSurfaceBaseUrl()}/admin#token=$(nimbus vault get ${ADMIN_TOKEN_VAULT_KEY})\n` +
+        `${portUnknownNote()}Admin console: ${readSurfaceBaseUrl()}/admin#token=$(nimbus vault get ${ADMIN_TOKEN_VAULT_KEY})\n` +
           `Resolve the bearer with: nimbus vault get ${ADMIN_TOKEN_VAULT_KEY}\n` +
           `then open ${readSurfaceBaseUrl()}/admin#token=<bearer> in a browser.\n`,
       );

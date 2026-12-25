@@ -22,6 +22,12 @@ describe("appendSessionTurn", () => {
     ]);
   });
 
+  it("records nothing when the gateway already stored the turn", async () => {
+    const r = recording();
+    await appendSessionTurn(r.client, "s1", "why?", { reply: "because", turnSaved: true });
+    expect(r.chunks).toEqual([]);
+  });
+
   it.each(["", "   \n"])("records the question alone when the reply is %p", async (reply) => {
     const r = recording();
     await appendSessionTurn(r.client, "s1", "why?", { reply });

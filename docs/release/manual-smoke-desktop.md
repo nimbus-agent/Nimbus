@@ -314,7 +314,7 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 - [ ] **Restore backup…** opens the ImportWizard.
 - [ ] **Choose file…** opens the system's file dialog (from the app's Rust side, Phase 9 slice 5a) filtered to `.tar.gz` ("Nimbus backup"); cancelling it leaves the wizard on the file step; after a pick the next step shows only the file's name (`File: <name>`), never a path.
 - [ ] Passphrase auth: valid passphrase enables **Next**.
-- [ ] Recovery-seed auth: filling all 12 words enables **Next**.
+- [ ] Recovery-seed auth: filling all 24 words enables **Next**.
 - [ ] Typed confirmation "replace my data" gates the **Replace my data** button.
 - [ ] Wrong confirmation text keeps the button disabled.
 - [ ] Successful import shows "Restore complete" and a reload countdown; after 3 s the window reloads automatically.

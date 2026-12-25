@@ -2,7 +2,7 @@
 
 import { WizardActions } from "../wizard-chrome";
 import { looksLikeBip39Word } from "./import-error";
-import type { useImportRun } from "./useImportRun";
+import { SEED_WORD_COUNT, type useImportRun } from "./useImportRun";
 
 const TYPED_CONFIRM_PHRASE = "replace my data";
 
@@ -95,7 +95,7 @@ export function AuthStep({
             checked={authMethod === "recoverySeed"}
             onChange={() => setAuthMethod("recoverySeed")}
           />{" "}
-          Recovery seed (12 words)
+          Recovery seed ({SEED_WORD_COUNT} words)
         </label>
       </fieldset>
       {authMethod === "passphrase" ? (

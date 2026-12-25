@@ -26,12 +26,22 @@ describe("validateClipInput: bounds on the capture time, the address and the tag
     return "accepted";
   }
 
-  test("a capture time a Date cannot hold, or a fraction, is refused", () => {
+  test("a capture time before 1970, from 2100 on, or a fraction, is refused", () => {
     // 1e20 used to be stored, and `nimbus clip list` then died formatting it ("Invalid Date").
-    for (const capturedAt of [1e20, -1e20, 8.64e15 + 1, 1750000000000.5, Number.NaN, "1750"]) {
+    for (const capturedAt of [
+      1e20,
+      -1,
+      8.64e15,
+      4_102_444_800_000,
+      1750000000000.5,
+      Number.NaN,
+      "1750",
+    ]) {
       expect(refusedField({ ...good, capturedAt })).toBe("capturedAt");
     }
-    expect(validateClipInput({ ...good, capturedAt: 8.64e15 }).capturedAt).toBe(8.64e15);
+    expect(validateClipInput({ ...good, capturedAt: 4_102_444_799_999 }).capturedAt).toBe(
+      4_102_444_799_999,
+    );
     expect(validateClipInput({ ...good, capturedAt: 0 }).capturedAt).toBe(0);
   });
 

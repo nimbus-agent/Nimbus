@@ -95,5 +95,12 @@ export function emptyIndexGuidanceIfNeeded(
 /**
  * What `runAsk` returns. `asOfMs` is set only on a point-in-time turn that was honoured: the echo is how a
  * client tells a gateway that answered as of the instant from an older one that ignored `at`.
+ * `turnSaved` is set only when this turn is already in the session's history, so the client must not
+ * append it again.
  */
-export type RunAskResult = { reply: string; modelMeta?: LlmGenerateResult; asOfMs?: number };
+export type RunAskResult = {
+  reply: string;
+  modelMeta?: LlmGenerateResult;
+  asOfMs?: number;
+  turnSaved?: true;
+};

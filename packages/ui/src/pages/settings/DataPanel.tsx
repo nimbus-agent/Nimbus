@@ -122,7 +122,7 @@ export function DataPanel() {
         <h3 className="text-lg font-semibold">Restore from backup</h3>
         <p className="text-sm text-[var(--color-text-muted)]">
           Replaces your current index and vault with the contents of a Nimbus backup. Requires
-          either the passphrase or the 12-word recovery seed.
+          either the passphrase or the 24-word recovery seed.
         </p>
         <button
           type="button"

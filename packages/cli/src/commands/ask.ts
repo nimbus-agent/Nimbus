@@ -12,6 +12,7 @@ import { getCliPlatformPaths } from "../paths.ts";
 type AskResult = {
   reply: string;
   asOfMs?: number;
+  turnSaved?: boolean;
   agentChoice?: { requested: string; answeredBy: string; known: boolean };
 };
 

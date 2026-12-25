@@ -132,6 +132,8 @@ export type NodeInstallOptions = {
   vault?: NimbusVault;
   publisherKeyPath?: string;
   publisherKey?: Uint8Array;
+  /** Set only for a folder the owner named, never for an extracted archive or a registry package. */
+  sourceIsWorkingFolder?: boolean;
 };
 
 /**
@@ -195,6 +197,8 @@ export interface InstallFromLocalOptions {
   approve?: ExtensionInstallApprover;
   /** The path to show the owner when `sourcePath` is an archive's temporary extraction. */
   displaySourcePath?: string;
+  /** Set by the installer itself; see `NodeInstallOptions.sourceIsWorkingFolder`. */
+  sourceIsWorkingFolder?: boolean;
   /**
    * A registry install only: the dependency resolver the solve reads (phase 1, verified manifests
    * only) and the plan installer stages from (phase 2, after approval), and the channel the owner

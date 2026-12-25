@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -27,7 +27,12 @@ function writePublisherKeypair(args: string[], home: string): number {
     if (candidate !== undefined) outPath = candidate;
   }
   const { privkey, pubkey } = generateEd25519Keypair();
+  const pubPath = `${outPath}.pub`;
   mkdirSync(dirname(outPath), { recursive: true });
+  if (!force && existsSync(pubPath)) {
+    process.stderr.write(`refusing to overwrite ${pubPath} without --force\n`);
+    return 2;
+  }
   try {
     writeFileSync(outPath, `${encodeBase64(privkey)}\n`, {
       flag: force ? "w" : "wx",
@@ -42,7 +47,13 @@ function writePublisherKeypair(args: string[], home: string): number {
     throw e;
   }
   if (process.platform !== "win32") chmodSync(outPath, 0o600);
+  writeFileSync(pubPath, `${encodeBase64(pubkey)}\n`);
+  // The public key alone on stdout, for a script; the rest is for the person.
   process.stdout.write(`${encodeBase64(pubkey)}\n`);
+  process.stderr.write(
+    `Public key file: ${pubPath}\n` +
+      `To install an extension you signed with this key: nimbus extension install <folder> --publisher-key "${pubPath}"\n`,
+  );
   return 0;
 }
 
