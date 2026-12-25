@@ -131,3 +131,21 @@ describe("runWatch (dispatcher)", () => {
     expect(ipc.calls[0]).toEqual({ method: "watcher.resume", params: { id: "w-2" } });
   });
 });
+
+describe("--json", () => {
+  it("is accepted alone, after the subcommand and before the id", async () => {
+    for (const [argv, method] of [
+      [["--json"], "watcher.list"],
+      [["list", "--json"], "watcher.list"],
+      [["pause", "--json", "w-1"], "watcher.pause"],
+    ] as const) {
+      const ipc = createMockIpcClient([{ ok: true }]);
+      setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: ipc.client });
+      out.reset();
+      await runWatch([...argv]);
+      expect(ipc.calls.map((c) => c.method)).toContain(method);
+      expect(JSON.parse(out.stdout)).toEqual({ ok: true });
+    }
+    clearFixture();
+  });
+});

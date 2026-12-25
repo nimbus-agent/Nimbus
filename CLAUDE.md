@@ -6,7 +6,7 @@ Nimbus is a **local-first AI agent framework**: a headless Bun Gateway that keep
 
 **Runtime:** Bun v1.4+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
 
-**Latest release:** `v12.19.1` <!-- x-release-please-version -->
+**Latest release:** `v12.20.1` <!-- x-release-please-version -->
 
 The line above is rewritten by release-please (an `extra-files` entry in `.release-please-config.json`); `audit:release-please` fails if it disagrees with the manifest. Keep it on its own line.
 
@@ -181,6 +181,7 @@ Elsewhere (a change there is a PR in that repo):
 - **Verify before finishing any work (CRITICAL):** run `bun run preflight:fast` after any change; run the touched test suites (or full `bun run preflight`, which is CI parity — `test:ci` is only the tests); fix failures before presenting. Gate manifest: `scripts/lib/preflight-gates.ts`. Companions: `bun run verify:docker [--changed|--full]` (Linux CI image; reproduces Linux-only failures), `bun run verify:pr`, `bun run typecheck:tests` (covers `packages/{gateway,ui}/test/**`), `bun run audit:platform-test-gaps`. See the `nimbus-preflight` skill.
 - **CI-Linux-only failures — reproduce, don't guess:** Docker `oven/bun:1.4` (never `:latest`) or WSL on a Linux-native copy. `audit:coverage-floor` is CI-Linux-authoritative.
 - **Never merge with checks still running.** An admin can bypass the ruleset silently. Use `gh pr merge --squash --auto`. When triaging red `main`, compare the merge time with the required check's `started_at` (`gh api repos/nimbus-agent/Nimbus/commits/<sha>/check-runs`).
+- **One CodeRabbit review per pull request.** Open it as a draft, get it green, mark it ready, then comment `@coderabbitai review` once; fix everything it finds in one push. `.coderabbit.yaml` turns off the review of every later push and skips release PRs, because the hourly allowance shrinks with use. "Review limit reached" means no review is coming: ask again at the time it names.
 - **The PR title and description ARE the commit** (squash only). Conventional type in the title (release-please parses it); reasoning and trailers in the description. A bare `Release-As:` line in a description forces a release.
 - **A `!` means a USER must act.** Ask: what does an existing user have to change to keep working? If nothing (removing an inert key, a change inside a `private: true` package, an internal workspace deletion, a stricter internal invariant), it is not breaking. Majors are permanent.
 - **Release tags are immutable** (no bypass actors). A failed release is abandoned, never retagged: fix on `main`, mark the dead version in `CHANGELOG.md`, cut the next with a `Release-As: X.Y.Z` trailer as the LAST line of the PR description.

@@ -449,6 +449,14 @@ is answered by the default agent, and the CLI says so on stderr:
 `note: there is no agent named "<name>"; the default agent (nimbus) answered.` An older gateway
 answers the same way without saying so.
 
+**JSON output (`--json`):** prints the gateway's reply as one JSON object (`reply`, and the fields
+beside it) once the answer is complete, with nothing streamed. A failure, a missing model or an index
+with no connector is `{"error": "…"}` with exit code 1. Approvals still need a person at a terminal.
+
+```bash
+nimbus ask --json "which of my PRs have failing CI?"
+```
+
 **Devil's-advocate mode (`--devil`):** argues *against* the plan or assumption in your question
 instead of helping to carry it out — the risks it runs, the edge cases it ignores, the alternative
 reading of the evidence. A confirmation-bias antidote for a decision you have already half made.
@@ -1100,12 +1108,12 @@ The brief is also recomputed fresh on every invocation rather than cached, so tw
 
 ### `nimbus catchup`
 
-Personalized retrospective digest of everything that happened across connected services while you were away, weighted by your historical involvement. Unlike a uniform, service-scoped digest, `catchup` prioritizes activity by the user's recent work: services they own, repos they contribute to, incidents they've responded to, people they collaborate with frequently. Five parallel sub-agents (`s_owned_services`, `s_active_repos`, `s_responded_incidents`, `s_collaborators`, `s_window_items`); three-tier self-person resolver (override → git email → OS username). The window holds what happened, not what a repository contains: the local code index's `code_symbol` and `dependency` items are left out (they carry the time of the file or of the last sync, so they would always look recent); its commits are listed.
+Personalized retrospective digest of everything that happened across connected services while you were away, weighted by your historical involvement. Unlike a uniform, service-scoped digest, `catchup` prioritizes activity by the user's recent work: services they own, repos they contribute to, incidents they've responded to, people they collaborate with frequently. Five parallel sub-agents (`s_owned_services`, `s_active_repos`, `s_responded_incidents`, `s_collaborators`, `s_window_items`); four-tier self-person resolver (override → git email → connected GitHub account → OS username). The window holds what happened, not what a repository contains: the local code index's `code_symbol` and `dependency` items are left out (they carry the time of the file or of the last sync, so they would always look recent); its commits are listed.
 
 ```bash
 nimbus catchup
 nimbus catchup --since 7d
-nimbus catchup --since 24h --service payment-service --json
+nimbus catchup --since 24h --service github --json
 ```
 
 **Options:**
@@ -1113,7 +1121,7 @@ nimbus catchup --since 24h --service payment-service --json
 | Flag | Description |
 |---|---|
 | `--since <duration>` | Window to summarise (default: `3d`); accepts `<n>d` / `<n>h` |
-| `--service <id>` | Restrict the digest to a single service |
+| `--service <id>` | Restrict the digest to one connected source, such as `github` (not a `[ci.service.<id>]` name; a source with no indexed items is named as a gap) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
 **Output (Markdown):** sections per service, prioritized by a per-section relevance score; each section lists recent items (PRs, incidents, threads, tickets) with one-line context.
@@ -1152,7 +1160,7 @@ nimbus changelog --json
 
 ### `nimbus standup`
 
-The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
+The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails, else the account the GitHub connector is signed in with; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
 
 ```bash
 nimbus standup
@@ -5901,6 +5909,8 @@ Display the current org policy as JSON. This is the default subcommand (`nimbus 
 nimbus policy show
 ```
 
+`show`, `verify`, `sign`, `push` and `refetch` accept `--json`. Pass it in scripts: the next major version prints text without it.
+
 ---
 
 ### `nimbus policy verify`
@@ -6265,6 +6275,8 @@ Show the admin read-surface status as JSON. This is the default subcommand (`nim
 nimbus admin status
 ```
 
+Accepts `--json`. Pass it in scripts: the next major version prints text without it.
+
 ---
 
 ### `nimbus admin console`
@@ -6301,6 +6313,10 @@ missing one of its two configured models shows only that route as unavailable.
 ```text
 nimbus llm status [--json]
 ```
+
+With no `[llm.local.<name>]` entry the Gateway also tries a llama.cpp server on
+`http://127.0.0.1:8080`. That route is used and listed when a server answers there, or when
+`llamacpp_server_path`, `route_priority` or `[llm.tasks]` names it; otherwise it is left out.
 
 **Output columns:**
 
@@ -6428,7 +6444,7 @@ nimbus doctor
 
 - Bun minimum version requirement
 - Linux: the keyring can be reached and written to, or, when `nimbus.toml` names a sealed vault, that its file and key file are there with the right modes
-- Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` Either warning sets exit `1`; "could not tell" never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
+- Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` "NOT encrypted" sets exit `1`. "Could not tell" does not change the exit code (since 2026-12-25), and never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
 - Gateway IPC reachable
 - Configuration file validates
 - Index total item count (warns if zero — suggests connecting a service)
@@ -7738,7 +7754,7 @@ nimbus workflow run weekly-cleanup --no-ttv     # Preview first, abort if any st
 nimbus workflow run weekly-cleanup --json       # Raw JSON result instead of the one-line summary
 ```
 
-The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`). `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
+The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`), then the reason of each step that failed. The exit code is 1 when the run failed, was cancelled or stopped to wait for an approval, with `--json` too. `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
 
 ---
 
@@ -7768,7 +7784,7 @@ nimbus session pin <sessionId>                     # Pin a session
 nimbus session unpin <sessionId>                   # Unpin it
 ```
 
-Output is JSON in all forms. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
+Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
 
 ---
 
@@ -7784,7 +7800,7 @@ nimbus watch pause <watcher-id>  # Stop firing without deleting
 nimbus watch resume <watcher-id> # Re-enable a paused watcher
 ```
 
-Output is JSON in all forms. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
+Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
 
 #### `[watcher.chatops]` - a ChatOps notice when a watcher fires (2026-11-16)
 
@@ -7890,7 +7906,7 @@ from ten names:
 | `clip` | `POST /v1/clips` (save a clip) and `POST /v1/clips/related` (related-items read) |
 | `briefs` | The research-briefs write routes (`POST /v1/briefs`, `.../sources`, `.../run`, `.../save`) and `GET /v1/briefs/*` |
 | `agents` | The browser-reachable agent-invocation route: `POST /v1/agents/{agent}`, `GET /v1/agents/runs/{id}`, `GET /v1/agents` |
-| `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
+| `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL; for a page you clipped, also the clip's tags), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
 | `fetch` | The targeted fetch-on-miss write: `POST /v1/items/fetch` — makes an outbound request through a configured connector, so it is a separate scope from `resolve`'s purely local reads |
 | `egress` | The egress-ledger reads: `GET /v1/egress`, `GET /v1/egress/head`, `GET /v1/egress/verify`, `GET /v1/egress/prove` |
 | `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, and `GET /v1/audit` (public until 2026-10-19; never granted to an older token automatically) |
