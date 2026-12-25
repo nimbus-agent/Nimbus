@@ -923,12 +923,17 @@ jobs:
             exit 1
           }
 
-          # Admin console: negative control first (no bearer → 401), then set the vault key the
-          # route is gated on and expect the embedded index.html. vault.set is HITL-gated (I2);
+          # Admin console: the page is a constant file, served with no bearer; its data is not. Then
+          # set the vault key the data is gated on and check the embedded files. vault.set is HITL-gated (I2);
           # NIMBUS_SCRIPT_CONSENT_SOURCE answers that one prompt via the CLI's scripted handler.
           $code = curl.exe -s -o NUL -w "%{http_code}" "$api/admin"
+          if ($code -ne "200") {
+            Write-Error "GET /admin without a bearer returned '$code', expected 200 (a browser cannot send one)"
+            exit 1
+          }
+          $code = curl.exe -s -o NUL -w "%{http_code}" "$api/v1/admin/status"
           if ($code -ne "401") {
-            Write-Error "GET /admin without a bearer returned '$code', expected 401"
+            Write-Error "GET /v1/admin/status without a bearer returned '$code', expected 401"
             exit 1
           }
           $adminToken = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
