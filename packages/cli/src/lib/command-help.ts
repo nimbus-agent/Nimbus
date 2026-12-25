@@ -56,6 +56,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = {
     "  -t, --type <type>      Only this item type (pr, issue, file, email, …)",
     "  -n, --limit <n>        Maximum results, 1 to 500 (default 20)",
     "  --keyword-only         No semantic ranking (also --no-semantic)",
+    "  --semantic             Semantic ranking, the default; undoes an earlier --keyword-only",
     "  --at <time>            Answer as the index stood then (2026-11-11T09:00, yesterday-09:00, -2h)",
     "  --pretty               Readable cards instead of JSON",
   ],

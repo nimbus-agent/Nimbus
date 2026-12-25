@@ -92,7 +92,9 @@ export function localRouteFixes(skipped: readonly SkippedRoute[]): readonly stri
       );
     } else if (s.reason === "model_absent" && s.providerId === "ollama") {
       out.add(`Pull the model you configured: ollama pull ${s.modelName}`);
-      out.add("Or name one you have (ollama list): nimbus config set llm.local_model <model>");
+      out.add(
+        "Or name one you have (ollama list): nimbus config set llm.local_model <model>, then restart: nimbus stop, nimbus start",
+      );
     }
   }
   return [...out];
