@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798229446074,
+  "lastUpdate": 1798236786924,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "76e145e44761070fce8bb2dd2c7a6cfcb3b48c81",
-          "message": "chore: release main (#1998)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.58.0</summary>\n\n##\n[10.58.0](https://github.com/nimbus-agent/Nimbus/compare/v10.57.0...v10.58.0)\n(2026-11-13)\n\n\n### Features\n\n* **gateway:** add nimbus approvals, so the owner lists proposals from\nMCP agents and approves one in a single step at the terminal\n([#1997](https://github.com/nimbus-agent/Nimbus/issues/1997))\n([64910e6](https://github.com/nimbus-agent/Nimbus/commit/64910e657e93aee2878ff9e82f36fe46159ee65e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-13T12:53:52+02:00",
-          "tree_id": "9dffa48236ed5b160a28f714299a2dcf7a10defb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/76e145e44761070fce8bb2dd2c7a6cfcb3b48c81"
-        },
-        "date": 1794567887935,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 294.5458231999968,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.57192079999624,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 234.9612001499965,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a160600dd7c33d7171fb280e4d5aab9cc5dfaff",
+          "message": "fix(connectors): index real GitLab activity (#2634)\n\nOn a real GitLab account Nimbus indexed almost nothing: only your own\nopen merge requests. A GitLab event names its project by `project_id`,\nand the sync waited for `project.path_with_namespace`, a field GitLab\nnever sends (checked against the Events API documentation and\ngitlab.com). Every test used the made-up field.\n\n**What changes**\n- The project's path is read once per project and sync. A project\nanswering 403 or 404 is skipped; any other failure fails the sync, so\nits position cannot pass the event.\n- GitLab's `after` filter works in whole days, so later events of the\nsame day were lost. The sync now asks from two days earlier and drops\nwhat it has seen.\n- An empty page that names a next page is followed.\n- Accounts already connected read their last 30 days again, once (sync\ncursor version 3).\n- A merge request that left the open list is read once more, so one\nmerged by somebody else does not stay `open`.\n- Issues store `state`; items are found by the address the browser\nshows; a 401 marks the connector `unauthenticated`; the sync's item\ncount includes the merge requests the review pass wrote.\n\n**Bounds**: the feed holds your own activity only, and an issue somebody\nelse closes keeps its stored state.\n\n**Checked**: all connector tests, `preflight:fast`. The new tests use\nevents in GitLab's real shape; 14 of 15 fail on the old code (the 15th\nguards behaviour that was already right). Not run against a real\naccount.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* GitLab activity sync now resolves projects from event data and indexes\nsupported issue and merge-request activity, with improved pagination and\nevent filtering.\n* Merge requests leaving the open list receive a follow-up read to\nupdate their stored state.\n  * Sync status and item counts now include merge-request updates.\n* **Documentation**\n* Clarified GitLab activity coverage, sync limits, and how issue and\nmerge-request state changes are reflected.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T22:06:50Z",
+          "tree_id": "280af668cefc67b1a5a31a403ceb8e2748378c80",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6a160600dd7c33d7171fb280e4d5aab9cc5dfaff"
+        },
+        "date": 1798236781372,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.69399275000208,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.07103375000116,
             "unit": "ms"
           }
         ]
