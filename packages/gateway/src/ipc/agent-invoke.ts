@@ -10,6 +10,8 @@ export type AgentInvokeContext = {
   input: string;
   stream: boolean;
   sendChunk: (text: string) => void;
+  /** `engine.askStream` only: aborted by `engine.cancelStream`. The model call ends and the turn is not saved. */
+  signal?: AbortSignal;
   sessionId?: string;
   agent?: string;
   /**

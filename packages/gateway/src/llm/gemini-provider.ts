@@ -63,6 +63,7 @@ export class GeminiProvider extends CloudLlmProvider implements LlmProvider {
               },
             }),
       },
+      opts.signal,
     );
 
     if (!resp.ok) {
