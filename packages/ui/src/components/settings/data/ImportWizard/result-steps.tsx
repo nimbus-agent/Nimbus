@@ -18,6 +18,9 @@ export function DoneStep({
       <p className="text-sm">
         Restored {credentialsRestored} credential{credentialsRestored === 1 ? "" : "s"}.
       </p>
+      <p className="text-sm">
+        Settings are not part of a backup: copy <code>nimbus.toml</code> from the old install.
+      </p>
       {oauthEntriesFlagged > 0 && (
         <p className="text-sm text-[var(--color-warn-fg)]">
           {oauthEntriesFlagged} OAuth connector{oauthEntriesFlagged === 1 ? "" : "s"} need

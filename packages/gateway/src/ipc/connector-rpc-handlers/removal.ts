@@ -26,13 +26,13 @@ import {
   USER_MCP_SERVICE_ID_PATTERN,
 } from "../../connectors/user-mcp-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
-import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import {
   ConnectorRpcError,
   requireRegisteredSchedulerServiceId,
   sumItemsSiblingServices,
 } from "../connector-rpc-shared.ts";
+import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 
 async function snapshotGoogleOAuthIfLastFamilyMember(
@@ -76,68 +76,14 @@ async function snapshotMicrosoftOAuthIfLastFamilyMember(
   return await vault.get(sharedOAuthKey("microsoft"));
 }
 
-function unregisterConnectorFromSyncScheduler(
-  syncScheduler: SyncScheduler | undefined,
-  id: string,
-): void {
-  if (syncScheduler === undefined) {
-    return;
-  }
-  if (id === "github") {
-    syncScheduler.unregister("github_actions");
-    syncScheduler.unregister("github_billing");
-    syncScheduler.unregister("supply_chain");
-  }
-  if (id === "gitlab") syncScheduler.unregister("gitlab_billing");
-  if (id === "bitbucket") syncScheduler.unregister("bitbucket_billing");
-  if (id === "jenkins") syncScheduler.unregister("jenkins_billing");
-  if (id === "aws") {
-    syncScheduler.unregister("aws_billing");
-    syncScheduler.unregister("aws_access");
-  }
-  if (id === "azure") syncScheduler.unregister("azure_billing");
-  if (id === "gcp") {
-    syncScheduler.unregister("gcp_billing");
-    syncScheduler.unregister("bigquery_jobs");
-  }
-  if (id === "snowflake") syncScheduler.unregister("snowflake_usage");
-  if (id === "databricks") syncScheduler.unregister("databricks_usage");
-  syncScheduler.unregister(id);
-}
-
+/**
+ * Deletes what the connector and its companions stored: items, cost lines, supply-chain rows, the access review.
+ */
 function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number {
   let itemsDeleted = 0;
-  if (id === "github") {
-    itemsDeleted += localIndex.removeConnectorIndexData("github_actions");
-    // Phase 7 slice 5: the GitHub billing cost lines (`deleteCostLinesBySource("github_billing")`).
-    itemsDeleted += localIndex.removeConnectorIndexData("github_billing");
-    // Phase 12: the supply-chain rows (`eraseSupplyChainForService`), read with the same token.
-    itemsDeleted += localIndex.removeConnectorIndexData("supply_chain");
+  for (const service of withCompanions(id)) {
+    itemsDeleted += localIndex.removeConnectorIndexData(service);
   }
-  // Phase 7 slice 8: the GitLab compute-minute cost lines go with the GitLab connector.
-  if (id === "gitlab") itemsDeleted += localIndex.removeConnectorIndexData("gitlab_billing");
-  // Phase 7 slice 9: the Bitbucket Pipelines cost lines go with the Bitbucket connector.
-  if (id === "bitbucket") itemsDeleted += localIndex.removeConnectorIndexData("bitbucket_billing");
-  // Phase 7 slice 10: the Jenkins build-minute cost lines go with the Jenkins connector.
-  if (id === "jenkins") itemsDeleted += localIndex.removeConnectorIndexData("jenkins_billing");
-  // Phase 7 slice 11a: the AWS cost lines go with the AWS connector.
-  if (id === "aws") {
-    itemsDeleted += localIndex.removeConnectorIndexData("aws_billing");
-    // Phase 12: what the access review stored (`eraseAccessReviewForService`).
-    itemsDeleted += localIndex.removeConnectorIndexData("aws_access");
-  }
-  // Phase 7 slice 12a: the Azure cost lines go with the Azure connector.
-  if (id === "azure") itemsDeleted += localIndex.removeConnectorIndexData("azure_billing");
-  // Phase 7 slice 13: the GCP cost lines go with the GCP connector.
-  if (id === "gcp") {
-    itemsDeleted += localIndex.removeConnectorIndexData("gcp_billing");
-    itemsDeleted += localIndex.removeConnectorIndexData("bigquery_jobs");
-  }
-  // Phase 8 S4b: the Snowflake usage lines go with the Snowflake connector (its keys are in snowflake's manifest).
-  if (id === "snowflake") itemsDeleted += localIndex.removeConnectorIndexData("snowflake_usage");
-  // Phase 8 S4c: the Databricks usage lines go with the Databricks connector.
-  if (id === "databricks") itemsDeleted += localIndex.removeConnectorIndexData("databricks_usage");
-  itemsDeleted += localIndex.removeConnectorIndexData(id);
   return itemsDeleted;
 }
 
@@ -214,10 +160,9 @@ export async function handleConnectorRemove(
 
   // A run in flight that writes at its end (Trivy) is stopped first, so it cannot write back the
   // items deleted below.
-  await syncScheduler?.syncableFor(id)?.abortForRemoval?.();
-  if (id === "github") await syncScheduler?.syncableFor("supply_chain")?.abortForRemoval?.();
-  if (id === "aws") await syncScheduler?.syncableFor("aws_access")?.abortForRemoval?.();
-  unregisterConnectorFromSyncScheduler(syncScheduler, id);
+  const services = withCompanions(id);
+  await Promise.all(services.map((s) => syncScheduler?.syncableFor(s)?.abortForRemoval?.()));
+  for (const service of services) syncScheduler?.unregister(service);
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
   // connector's approvals are the owner's, not the registration's, and stay.
@@ -258,17 +203,13 @@ export async function resumePendingRemovals(
   const completed: string[] = [];
   for (const serviceId of pending) {
     try {
-      localIndex.removeConnectorIndexData(serviceId);
+      removeConnectorIndexEntries(localIndex, serviceId);
       await clearOAuthVaultIfProviderUnused(vault, db, serviceId); // NOSONAR S9382: sequential by design - the provider-unused check counts index rows that the previous pending removal just deleted
       const normalizedBuiltin = normalizeConnectorServiceId(serviceId);
       if (normalizedBuiltin !== null) {
         await clearConnectorVaultSecretKeys(vault, normalizedBuiltin); // NOSONAR S9382: sequential by design - each pending removal completes (index, OAuth, secrets, intent) before the next one's provider-unused check
       }
       if (serviceId === "snowflake_usage") await clearSnowflakeUsageVaultKeys(vault); // NOSONAR S9382: sequential by design, as above
-      if (serviceId === "github") localIndex.removeConnectorIndexData("supply_chain");
-      if (serviceId === "aws") localIndex.removeConnectorIndexData("aws_access");
-      if (serviceId === "snowflake") localIndex.removeConnectorIndexData("snowflake_usage");
-      if (serviceId === "databricks") localIndex.removeConnectorIndexData("databricks_usage");
       clearRemoveIntent(db, serviceId);
       completed.push(serviceId);
     } catch {

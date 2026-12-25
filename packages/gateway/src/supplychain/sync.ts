@@ -104,17 +104,17 @@ async function syncRepository(
 }
 
 export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyChainSyncable {
-  const stopping = new AbortController();
+  let stopping = new AbortController();
   const now = options.now ?? Date.now;
   let running: Promise<unknown> = Promise.resolve();
 
-  const run = async (ctx: SyncContext): Promise<void> => {
+  const run = async (ctx: SyncContext, signal: AbortSignal): Promise<void> => {
     const loaded = options.config();
     const refusal = supplyChainRefusal(loaded);
     if (loaded.kind === "error" || refusal !== null) throw new Error(refusal ?? CONFIG_REFUSED);
     const { config } = loaded;
     // Opened before the first wait: rows erased from here on do not come back.
-    const store = options.openStore(stopping.signal);
+    const store = options.openStore(signal);
     const token = (await ctx.getSharedSecret("github", "pat"))?.trim() ?? "";
     // Asked after the token is read: a sign-in to an Enterprise Server stores the address first, so a
     // token of one read here comes with its address, and is not sent to github.com.
@@ -122,12 +122,11 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
     const client = supplyChainClient({
       ctx,
       token,
-      signal: stopping.signal,
+      signal,
       appendEvidenceEgress: options.appendEvidenceEgress,
       fetch: options.fetch ?? networkFetch,
     });
-    const wait =
-      options.wait ?? ((ms: number) => delay(ms, undefined, { signal: stopping.signal }));
+    const wait = options.wait ?? ((ms: number) => delay(ms, undefined, { signal }));
     const deps: StepDeps = { client, store, now, wait };
     const runStep = stepRunner(store, now);
     const repos = store.begin(config.repos);
@@ -150,16 +149,20 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
     preflight: () => supplyChainRefusal(options.config()),
     async sync(ctx, cursor): Promise<SyncResult> {
       const t0 = performance.now();
-      if (!stopping.signal.aborted) {
-        const current = run(ctx);
+      const { signal } = stopping;
+      if (!signal.aborted) {
+        const current = run(ctx, signal);
         running = current.catch(() => {});
         await current.catch((e: unknown) => {
-          if (!stopping.signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
+          if (!signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
         });
       }
       return syncNoopResult(cursor, t0);
     },
-    abortForRemoval: () => stop(),
+    abortForRemoval: async () => {
+      await stop();
+      stopping = new AbortController(); // connected again, it may run
+    },
     stop: () => stop(),
   };
 

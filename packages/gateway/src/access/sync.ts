@@ -97,13 +97,12 @@ async function readReports(run: ReportsRun): Promise<void> {
 }
 
 export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
-  const stopping = new AbortController();
-  const { signal } = stopping;
+  let stopping = new AbortController();
   const now = options.now ?? Date.now;
-  const wait = options.wait ?? ((ms: number) => delay(ms, undefined, { signal }));
   let running: Promise<unknown> = Promise.resolve();
 
-  const run = async (ctx: SyncContext): Promise<void> => {
+  const run = async (ctx: SyncContext, signal: AbortSignal): Promise<void> => {
+    const wait = options.wait ?? ((ms: number) => delay(ms, undefined, { signal }));
     const refusal = accessReviewRefusal(options.config());
     if (refusal !== null) throw new Error(refusal);
     // Opened before the first wait: rows erased from here on do not come back.
@@ -138,8 +137,9 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
     preflight: () => accessReviewRefusal(options.config()),
     async sync(ctx, cursor): Promise<SyncResult> {
       const t0 = performance.now();
+      const { signal } = stopping;
       if (!signal.aborted) {
-        const current = run(ctx);
+        const current = run(ctx, signal);
         running = current.catch(() => {});
         await current.catch((e: unknown) => {
           if (!signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
@@ -147,7 +147,10 @@ export function createAccessSyncable(options: AccessSyncDeps): AccessSyncable {
       }
       return syncNoopResult(cursor, t0);
     },
-    abortForRemoval: stop,
+    abortForRemoval: async () => {
+      await stop();
+      stopping = new AbortController(); // connected again, it may run
+    },
     stop,
   };
 }
