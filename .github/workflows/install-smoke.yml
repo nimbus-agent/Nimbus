@@ -8,6 +8,7 @@ on:
       - "scripts/package-linux-installers.ts"
       - "scripts/package-linux-installers/**"
       - "scripts/release/connector-handshake-smoke.ts"
+      - "scripts/release/inline-code-smoke.ts"
       - "scripts/ci/headless-linux-smoke.sh"
       - ".github/workflows/install-smoke.yml"
       - ".github/workflows/release.yml"
@@ -58,7 +59,7 @@ jobs:
           # refs on a pull_request checkout, and `origin/main` can fail with
           # "ambiguous argument". Both SHAs are present because fetch-depth: 0.
           CHANGED=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
-          if echo "$CHANGED" | grep -qE '^(scripts/install/|scripts/package-linux-installers(\.ts|/)|scripts/release/connector-handshake-smoke\.ts|\.github/workflows/(install-smoke|release)\.yml)'; then
+          if echo "$CHANGED" | grep -qE '^(scripts/install/|scripts/package-linux-installers(\.ts|/)|scripts/release/(connector-handshake|inline-code)-smoke\.ts|\.github/workflows/(install-smoke|release)\.yml)'; then
             echo "matrix=$FULL" >> "$GITHUB_OUTPUT"
           else
             echo 'matrix=["ubuntu-24.04"]' >> "$GITHUB_OUTPUT"
@@ -513,6 +514,14 @@ jobs:
         run: |
           set -euo pipefail
           bun scripts/release/connector-handshake-smoke.ts "$RUNNER_TEMP/fake-home/.local/bin/nimbus-gateway" github
+
+      # `nimbus exec` and a generated tool start this same binary with `-e <code>`.
+      - name: The installed binary runs approved code (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun scripts/release/inline-code-smoke.ts "$RUNNER_TEMP/fake-home/.local/bin/nimbus-gateway"
 
         # Name is quoted: an unquoted ` #932)` would be parsed as a YAML comment
         # and silently truncate the step name in the Actions UI.
@@ -974,6 +983,18 @@ jobs:
           bun scripts/release/connector-handshake-smoke.ts $gw github
           if ($LASTEXITCODE -ne 0) {
             Write-Error "connector handshake smoke failed (exit $LASTEXITCODE)"
+            exit 1
+          }
+
+      - name: The installed binary runs approved code (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gw = Join-Path $env:RUNNER_TEMP "fake-localappdata\Programs\Nimbus\bin\nimbus-gateway.exe"
+          bun scripts/release/inline-code-smoke.ts $gw
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "inline code smoke failed (exit $LASTEXITCODE)"
             exit 1
           }
 
