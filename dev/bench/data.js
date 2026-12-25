@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798219496164,
+  "lastUpdate": 1798226170555,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "46d68e23fba2a3a79fc22fde0bb2066f812343df",
-          "message": "chore: release main (#1995)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.56.1</summary>\n\n##\n[10.56.1](https://github.com/nimbus-agent/Nimbus/compare/v10.56.0...v10.56.1)\n(2026-11-13)\n\n\n### Bug Fixes\n\n* **deps:** move hono to 4.13.17 and @hono/node-server to 2.1.6 /\n1.19.18 for eight new advisories\n([#1994](https://github.com/nimbus-agent/Nimbus/issues/1994))\n([ba90a94](https://github.com/nimbus-agent/Nimbus/commit/ba90a94b9ba97e44098e6842113d8246e896faa2))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-13T08:17:01Z",
-          "tree_id": "b67ac5f190a78e2d49af8ed4e6219a1276b41c0e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/46d68e23fba2a3a79fc22fde0bb2066f812343df"
-        },
-        "date": 1794558460844,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 242.19146625000212,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 247.13773369999655,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.55489145000357,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "438f6327501dcafdd1b4ceb35bf1001e87671198",
+          "message": "fix(ui): stop the Windows installer from closing other programs (#2630)\n\nThe desktop installer removes an older headless MSI with a silent\n`msiexec /x`. Windows Restart Manager then closes every program that\nholds one of the package's files open, not only Nimbus.\n\nOn GitHub's Windows runners that includes the runner's own agent\n(`provjobd.exe`), which was seen holding the files for up to about 1.3 s\nafter the gateway exits. The machine then drops offline (\"The hosted\nrunner lost communication with the server\"). This is what stopped the\n12.20.0 desktop build on four attempts, and it hit three earlier release\nbuilds since 2026-12-21.\n\nThe helper now passes `MSIRESTARTMANAGERCONTROL=Disable`.\n\nMeasured on hosted runners, removing the package right after `nimbus\nstop`:\n\n| Removal | Machines lost |\n|---|---|\n| As before | 18 of 18 |\n| As before, after a 6 s wait | 0 of 14, five times each |\n| With the property | 0 of 14, five times each |\n| The whole fixed helper | 0 of 20, five times each; msiexec exited 0\nevery time and no old file was left |\n\nThe new test calls `Invoke-MsiUninstall` with a stand-in for msiexec and\nfails without the change.\n\nNot explained: one machine of 18 was lost in a run that skipped the\npackage removal. Whether this closed programs on users' computers is not\nknown.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Windows desktop upgrades now disable Restart Manager when removing the\nheadless installer, addressing an issue in a specific upgrade scenario.\n* **Documentation**\n* Added a note describing the change, its observed test results, and its\nunknown impact on users’ computers. No action is required.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T21:07:58+02:00",
+          "tree_id": "def228d3d237a1ad0c072deefb2f91126e3063de",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/438f6327501dcafdd1b4ceb35bf1001e87671198"
+        },
+        "date": 1798226163319,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 234.01083804999908,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 230.17340415000655,
             "unit": "ms"
           }
         ]
