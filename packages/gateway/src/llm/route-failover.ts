@@ -75,11 +75,15 @@ export function describeSkippedRoutes(skipped: readonly SkippedRoute[]): string 
 /**
  * What the owner does to put a configured LOCAL model back, one line per route that is down. Empty
  * when no local route was passed over, so the caller keeps the first-time setup.
+ *
+ * Ollama's steps win: the gateway registers a llama.cpp route of its own when nobody set one up, and
+ * telling that owner to start a llama.cpp server would be wrong.
  */
 export function localRouteFixes(skipped: readonly SkippedRoute[]): readonly string[] {
   const out = new Set<string>();
-  for (const s of skipped) {
-    if (!s.isLocal) continue;
+  const local = skipped.filter((s) => s.isLocal);
+  const ollama = local.filter((s) => s.providerId === "ollama");
+  for (const s of ollama.length > 0 ? ollama : local) {
     if (s.reason === "provider_unreachable") {
       out.add(
         s.providerId === "ollama"

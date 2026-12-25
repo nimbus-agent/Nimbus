@@ -221,6 +221,14 @@ describe("the no-route refusal keeps the no-LLM guidance clients key on", () => 
     const of = (reason: "provider_unreachable" | "model_absent"): string => {
       const skipped = [
         { routeId: "r", providerId: "ollama", modelName: "qwen3:14b", isLocal: true, reason },
+        // The llama.cpp route the gateway registers by itself.
+        {
+          routeId: "l",
+          providerId: "llamacpp",
+          modelName: "qwen3:14b",
+          isLocal: true,
+          reason: "provider_unreachable" as const,
+        },
       ];
       const e = new NoLlmProviderError("reasoning", { skipped, airGapBlocked: [] });
       return routeFailureError(e)?.message ?? "";
@@ -231,6 +239,7 @@ describe("the no-route refusal keeps the no-LLM guidance clients key on", () => 
       expect(msg.startsWith("Nimbus needs an LLM for this command.")).toBe(true);
       expect(msg).not.toContain("llama3.1");
       expect(msg).not.toContain("vault set");
+      expect(msg).not.toContain("llamacpp server");
     }
   });
 
