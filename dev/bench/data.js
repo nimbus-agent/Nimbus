@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798202097637,
+  "lastUpdate": 1798205958127,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fa7a40af42ab2d7edec77d735f3b0eb93ea495ff",
-          "message": "docs(roadmap): the retired status-page scaffold is no longer first in the build order (#1990)\n\nFollow-up to #1987. Documentation only: one table cell in\n`docs/roadmap.md`.\n\n## What changed\nThe Rejected Directions entry about forking VS Code, dated 2026-08-29,\nnames `nimbus-statuspage` as \"already first in the build order\". That\nscaffold was retired on 2026-11-12 by owner ruling OR-ECO-6. The cell\nkeeps its original reasoning and now says the scaffold was first in the\nbuild order when the entry was written, that it was retired, and that\nits work is the status-page draft row of Phase 17.\n\n## How it was found\nA search of every live document in the organisation for the five retired\nrepositories. Every other mention is a note that says retired.\n\n## Not changed\n`CLAUDE.md`, `GEMINI.md`, `docs/architecture.md`, `docs/README.md` and\n`docs/cli-reference.md`: none of them restates this cell. No row was\nadded, removed or ticked; the unticked-row count is 471 before and\nafter.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKyPDdZkezWFQzqTs\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T19:57:18Z",
-          "tree_id": "ce717995f0a60a93dabe45ca18c13b96f2029e13",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fa7a40af42ab2d7edec77d735f3b0eb93ea495ff"
-        },
-        "date": 1794513950737,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 244.25746690000233,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 234.02273295000123,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 307.41181935000134,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7fde2b58060b10adfa57cd70ac1723156d5be69e",
+          "message": "ci: one CodeRabbit review per pull request, none for releases (#2622)\n\nCodeRabbit reviewed every push, and release pull requests too. Its\nhourly allowance is shared by all our repositories and shrinks with use,\nso real reviews waited hours.\n\n- `auto_incremental_review: false`: a pull request is reviewed once. A\nlater push is reviewed only on `@coderabbitai review`.\n- `ignore_title_keywords`: release pull requests are never reviewed.\n\nAutomatic reviews stay on, so a contributor's pull request still gets\nits first review. Drafts are still skipped.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated pull request review settings and added a check to keep them\nconsistent.\n* **Documentation**\n  * Clarified the review workflow for contributors.\n\nNo end-user-facing changes are included in this update.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T13:32:08Z",
+          "tree_id": "6796a5eda1bff68e87ccf1e4e5368bf6702261d7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7fde2b58060b10adfa57cd70ac1723156d5be69e"
+        },
+        "date": 1798205952864,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.91096285000003,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.38955345000105,
             "unit": "ms"
           }
         ]
