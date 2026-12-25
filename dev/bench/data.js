@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798188409307,
+  "lastUpdate": 1798189372887,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1ee9cee621d574cc0c770dd28b524652ff2e9a03",
-          "message": "docs: Google Calendar needs the owner's own OAuth client, not Google verification (#1979)\n\nCorrects the Google Calendar OAuth claim that MB2b and MB5 recorded as\nan owner action.\n\nThe old text said \"the Nimbus OAuth client\" must pass Google's\nverification of `calendar.readonly` before anyone but test users can\ngrant it. Nimbus ships no shared Google OAuth client:\n`NIMBUS_OAUTH_GOOGLE_CLIENT_ID` defaults to empty\n(`packages/gateway/src/config.ts`), so every owner supplies their own\nDesktop client. An unverified client works for its own owner, in one of\ntwo ways:\n\n- **Testing:** the owner is a listed test user, and Google expires the\nrefresh tokens after 7 days.\n- **Published to In production without being submitted:** Google shows\nits unverified-app warning once, and the client is capped at 100 users.\n\nVerification matters only for a client shared with many users.\n\n## What changes\n\n- `docs/CHANGELOG.md`: the MB5 stated bound and the MB2b owner-action\nsentence.\n- `docs/roadmap.md`: the MB1 owner-action sentence.\n- `packages/docs/.../connectors/google-calendar.mdx`: the old sentence\nwas wrong on the facts, since an unverified client is not limited to\ntest users. It now gives the setup and both options.\n\nDocs only, no code change. CLAUDE.md/GEMINI.md, `architecture.md`,\n`docs/README` and `cli-reference.md` do not restate the claim, so they\nare unchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Clarified that Google Calendar connections use an owner-provided OAuth\nclient; Nimbus does not provide a shared client.\n* Explained that a client used only by its owner does not require Google\nverification, while one offered to the public requires verification\nregardless of user count.\n* Documented the options for unverified clients: Testing mode expires\nrefresh tokens after seven days and requires weekly reauthorization;\nunverified Production mode displays a warning and is limited to 100\nusers.\n  * Updated related briefing and roadmap guidance.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T12:45:04+02:00",
-          "tree_id": "aeae29216ea8ebf07737b669fb276cd00c85c7be",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1ee9cee621d574cc0c770dd28b524652ff2e9a03"
-        },
-        "date": 1794480794089,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 220.43657730000012,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 222.52894414999864,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.0602202999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29bf8b1a27d97452284a09cc06d1b6e63cd1b9d2",
+          "message": "fix(connectors): move the bundled connectors to 0.37.3 (#2615)\n\nMoves the gateway's pin of `@nimbus-dev/connectors` from `^0.37.2` to\n`^0.37.3`.\n\n- **Obsidian on Windows.** The daily-note append and read always failed\nwith EPERM inside the gateway's sandbox: the connector resolved the\nvault path by reading every folder from the drive root, which the\nsandbox may not do. It now asks Windows for the real path. The check\nthat a note stays inside the vault is unchanged.\n- **Read errors name the service.** Looker, Prefect, Tableau and GraphQL\nreads that get a page instead of JSON; and a timed-out call, which for a\nwrite also says it may have been applied.\n- **`localdb_get`** checks and reads a file through one open handle.\n\nNo tool name, description or input schema changes between the two\nversions, so no agent-door approval is suspended.\n\nVerification: `bun install --frozen-lockfile` clean, registry drift ok,\nconnector tests 12,355 pass and 0 fail, `preflight:fast` passed. The\ncompiled binary's connector boot runs in CI only. The Obsidian fix was\nproved earlier in the real Windows sandbox with the released 12.19.1\nbinary; it has not been run from a compiled build with this pin.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T08:56:09Z",
+          "tree_id": "abf7c454c94ab3e2f7fb18d02f012a126099c37e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/29bf8b1a27d97452284a09cc06d1b6e63cd1b9d2"
+        },
+        "date": 1798189368043,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 201.42963369999998,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 198.97382095000103,
             "unit": "ms"
           }
         ]
