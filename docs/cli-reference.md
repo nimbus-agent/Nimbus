@@ -1154,7 +1154,7 @@ nimbus changelog --json
 
 ### `nimbus standup`
 
-The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
+The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails, else the account the GitHub connector is signed in with; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
 
 ```bash
 nimbus standup
