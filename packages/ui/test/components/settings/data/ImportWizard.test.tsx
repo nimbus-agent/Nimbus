@@ -41,7 +41,7 @@ async function toConfirmStep(
   if (method === "recoverySeed") {
     await user.click(screen.getByRole("radio", { name: /Recovery seed/ }));
     const inputs = screen.getAllByRole("textbox");
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       await user.type(inputs[i] as HTMLElement, "abandon");
     }
   } else {
@@ -219,7 +219,7 @@ describe("ImportWizard — recovery seed auth method", () => {
     resetStore();
   });
 
-  it("accepts a 12-word recovery seed and submits import", async () => {
+  it("accepts a 24-word recovery seed and submits import", async () => {
     dataImportMock.mockResolvedValue({ credentialsRestored: 1, oauthEntriesFlagged: 0 });
     const user = userEvent.setup();
     await toConfirmStep(user, "recoverySeed");

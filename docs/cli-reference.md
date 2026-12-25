@@ -610,7 +610,7 @@ steps:
     continue-on-error: false
 ```
 
-A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow show` prints). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
+A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow export` writes). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
 
 Scripts with only read-only steps run without a TTY (safe for CI). Scripts with HITL-required steps require an interactive terminal.
 
@@ -2468,7 +2468,7 @@ Read-only; no HITL.
 
 ### `nimbus deploy annotate`
 
-Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI to feed DORA metrics.
+Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI. A successful annotation in one of the service's `deploy_environments` counts toward deployment frequency; lead time and change failure rate read indexed CI runs only, so a service with annotations and no CI runs gets `no_deployment_data` for both.
 
 ```bash
 nimbus deploy annotate \
@@ -2516,7 +2516,7 @@ A first-party GitHub Action wraps the endpoint for use directly in workflows —
 
 ### `nimbus mcp-server`
 
-Expose the Nimbus local index to MCP-compatible editor AIs (Cursor, Claude Code, Copilot) as an MCP stdio server: 21 read-only tools, plus up to five opt-in write tools (`capture_note`, `propose_decision`, `propose_term`, `propose_link`, `propose_action`) and the read-only `describe_actions` and `capture_status`, each registered per `[mcp_sink] kinds` when the capture sink is enabled (`describe_actions` with the act door, as `propose_action`).
+Expose the Nimbus local index to MCP-compatible editor AIs (Cursor, Claude Code, Copilot) as an MCP stdio server: 22 read-only tools, plus up to five opt-in write tools (`capture_note`, `propose_decision`, `propose_term`, `propose_link`, `propose_action`) and the read-only `describe_actions` and `capture_status`, each registered per `[mcp_sink] kinds` when the capture sink is enabled (`describe_actions` with the act door, as `propose_action`).
 
 ```bash
 nimbus mcp-server            # print the MCP config block to paste into your editor (mcp.json)
@@ -2538,7 +2538,7 @@ with error `-32022` and the list of versions it does. A call to a tool that is n
 `-32602` error; arguments a tool's schema rejects come back as a tool error that starts
 `Invalid arguments for tool <name>`. Tools are all it serves: no resources, prompts or HTTP transport.
 
-The Gateway must be running (`nimbus start`). Twenty-one read-only tools are always registered; run
+The Gateway must be running (`nimbus start`). Twenty-two read-only tools are always registered; run
 `nimbus mcp-server --help` for the live list, which is derived from the registry rather
 than restated.
 
@@ -6572,7 +6572,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/audit` | Recent audit log entries (`data` scope) |
 | `GET /v1/connectors` | List connectors and health states |
 | `GET /v1/health` | Gateway health summary |
-| `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
+| `GET /v1/items` | List indexed items (supports `service`, `type`, `since` (`7d`), `sinceMs`, `untilMs`, `limit` query params; one that cannot be read is a `400` naming it; `data` scope) |
 | `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed, the item is not an incident trigger (`not_a_trigger`) or has no assembled record yet (`not_assembled`), `409` with `candidates` when the URL is ambiguous (`incidents` scope, not `data`) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
@@ -6595,7 +6595,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `POST /v1/briefs`, `POST /v1/briefs/{id}/sources`, `POST /v1/briefs/{id}/run`, `POST /v1/briefs/{id}/save` | Research-brief create / feed source / synthesize / save (labeled clipper token) |
 | `POST /v1/agents/{agent}` | Run a built-in agent and return its brief (labeled clipper token, `agents` scope) |
 | `POST /v1/items/fetch` | Targeted single-item fetch from a configured connector (labeled clipper token, `fetch` scope) |
-| `POST /v1/clips/pdf` | Clip a PDF by URL: the gateway downloads it, extracts its text in a sandboxed child and stores it as a web clip (labeled clipper token, `pdf` scope; 6 downloads/min per token; invariant `I65`) |
+| `POST /v1/clips/pdf` | Clip a PDF by URL: the gateway downloads it, extracts its text in a sandboxed child and stores it as a web clip (labeled clipper token, `pdf` scope; 6 requests/min per token, refused addresses included; invariant `I65`) |
 
 All read endpoints are `localhost`-only and use `SQLITE_OPEN_READONLY`. Every write route carries bearer (or in-route) authentication, a per-route body cap, per-token rate limiting (60 req/min by default; `POST /v1/clips` tightens to 20), and audit-on-rejection. There is no authentication required for read endpoints because the socket is owner-only at the OS level.
 
@@ -7750,7 +7750,7 @@ nimbus workflow delete weekly-cleanup
 
 ### `nimbus session list` / `clear` / `recall` / `title` / `pin` / `unpin`
 
-Inspect, clear, label and recall content from RAG sessions. Each `nimbus ask` opens a session that accumulates context across turns; these subcommands operate on those sessions over the IPC `session.*` surface.
+Inspect, clear, label and recall content from RAG sessions. `nimbus ask --session <id>` and `nimbus repl` keep a session that accumulates context across turns (a plain `nimbus ask` keeps none); these subcommands operate on those sessions over the IPC `session.*` surface.
 
 ```bash
 nimbus session list                                # Up to 500 stored sessions (JSON): pinned first, with title and pin
@@ -7989,8 +7989,8 @@ Failures carry a stable `{ "error": … }` code. The gateway never returns an up
 | 422 | `not_pdf` | The response is not a PDF (content type or `%PDF-` header), for example a sign-in page |
 | 422 | `no_text` | The PDF has no text layer (a scan) |
 | 422 | `extract_failed` | Encrypted, corrupt, timed out, or the extractor's output was refused |
-| 429 | `rate_limited` | More than 6 downloads a minute on this token |
-| 429 | `busy` | Another PDF clip is running (one at a time across the gateway); `Retry-After: 5`, and it costs none of the token's 6 downloads |
+| 429 | `rate_limited` | More than 6 requests a minute on this token; a refused address counts, so a token cannot probe hosts |
+| 429 | `busy` | Another PDF clip is running (one at a time across the gateway); `Retry-After: 5`, and it costs none of the token's 6 requests |
 | 500 | `internal_error` | The ledger row could not be appended, so nothing was requested |
 | 502 | `auth_required` | The server answered 401 or 403 |
 | 502 | `fetch_failed` | DNS or TLS failure, a timeout, any other non-200 answer, or more than 5 redirects |
@@ -8239,7 +8239,7 @@ The exported payload includes `row_hash` and `prev_hash` for each row, so the ch
 
 ## Data Sovereignty
 
-Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 12-word BIP39 recovery seed is generated once and shown only at export time.
+Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
 
 ### `nimbus data export`
 
@@ -8270,7 +8270,7 @@ The index travels as `index.db.enc`: a consistent copy, compressed and encrypted
 
 A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr, then `Run nimbus doctor for the command that replaces each one, then export again.` A gateway that does not report the field prints nothing. The desktop app's export (Settings → Data) shows the same names and remedy on its last step (since 2026-12-20, #2348).
 
-On first export, the Gateway generates a 12-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
+On first export, the Gateway generates a 24-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
 
 ---
 
