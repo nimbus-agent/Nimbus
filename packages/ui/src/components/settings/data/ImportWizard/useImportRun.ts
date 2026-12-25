@@ -20,6 +20,12 @@ export type ImportStep =
 
 const RELOAD_DELAY_MS = 3000;
 
+/** What `data export` prints: a 256-bit BIP39 seed (`packages/gateway/src/db/recovery-seed.ts`). */
+export const SEED_WORD_COUNT = 24;
+
+const emptySeed = (): { id: string; value: string }[] =>
+  Array.from({ length: SEED_WORD_COUNT }, () => ({ id: crypto.randomUUID(), value: "" }));
+
 /** The restore itself: picking the file, unlocking it, running `data.import` and what it reports. */
 export function useImportRun() {
   const [step, setStep] = useState<ImportStep>("file");
@@ -28,9 +34,7 @@ export function useImportRun() {
   const [pickError, setPickError] = useState<string | null>(null);
   const [authMethod, setAuthMethod] = useState<AuthMethod>("passphrase");
   const [passphrase, setPassphrase] = useState("");
-  const [seedWords, setSeedWords] = useState<{ id: string; value: string }[]>(() =>
-    new Array(12).fill(null).map(() => ({ id: crypto.randomUUID(), value: "" })),
-  );
+  const [seedWords, setSeedWords] = useState(emptySeed);
   const [typedConfirm, setTypedConfirm] = useState("");
   const [errorCopy, setErrorCopy] = useState<string | null>(null);
   const [errorDeepLink, setErrorDeepLink] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export function useImportRun() {
   useEffect(() => {
     return () => {
       setPassphrase("");
-      setSeedWords(new Array(12).fill(null).map(() => ({ id: crypto.randomUUID(), value: "" })));
+      setSeedWords(emptySeed());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
