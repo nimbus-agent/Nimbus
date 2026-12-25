@@ -2,6 +2,13 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.20.1](https://github.com/nimbus-agent/Nimbus/compare/v12.20.0...v12.20.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** stop the Windows installer from closing other programs ([#2630](https://github.com/nimbus-agent/Nimbus/issues/2630)) ([438f632](https://github.com/nimbus-agent/Nimbus/commit/438f6327501dcafdd1b4ceb35bf1001e87671198))
+
 ## [12.20.0](https://github.com/nimbus-agent/Nimbus/compare/v12.19.2...v12.20.0) (2026-12-25)
 
 
