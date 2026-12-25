@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798209656615,
+  "lastUpdate": 1798210988380,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2b9d124fe99193482e02214a0095cbb3a9a3292b",
-          "message": "chore: release main (#1989)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.55.0</summary>\n\n##\n[10.55.0](https://github.com/nimbus-agent/Nimbus/compare/v10.54.0...v10.55.0)\n(2026-11-12)\n\n\n### Features\n\n* **gateway:** JSM, Sentry, Monte Carlo and Bigeye alerts correlate with\ndeploys; real PagerDuty resolve times (incident engine IC2)\n([#1988](https://github.com/nimbus-agent/Nimbus/issues/1988))\n([509d8e8](https://github.com/nimbus-agent/Nimbus/commit/509d8e8c0b693b3d5cc7a4d64a93a67592b0d727))\n* **gateway:** LAN sessions use Noise IK with per-session ephemeral keys\nand a downgrade ratchet (forward secrecy FS1)\n([#1984](https://github.com/nimbus-agent/Nimbus/issues/1984))\n([c87bd34](https://github.com/nimbus-agent/Nimbus/commit/c87bd34f35f25b289329f1065e505510581425fe))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-12T20:06:53Z",
-          "tree_id": "39c12261069de4733f1d1982ffa46e39666e2505",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2b9d124fe99193482e02214a0095cbb3a9a3292b"
-        },
-        "date": 1794514846217,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 205.02485269999633,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 197.33305774999752,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 220.12877565000161,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7eef241e164e1a126760c6080a8a9ccda2c95be1",
+          "message": "chore: release main (#2621)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.20.0</summary>\n\n##\n[12.20.0](https://github.com/nimbus-agent/Nimbus/compare/v12.19.2...v12.20.0)\n(2026-12-25)\n\n\n### Features\n\n* **cli:** add nimbus ask --json, and accept --json where the output is\nalready JSON\n([#2617](https://github.com/nimbus-agent/Nimbus/issues/2617))\n([70431f0](https://github.com/nimbus-agent/Nimbus/commit/70431f07a420cfd7b748c563745dcdcf568deed5))\n\n\n### Bug Fixes\n\n* **clips:** keep a clip's tags when it is saved again, and leave the\npage out of its own Related list\n([#2618](https://github.com/nimbus-agent/Nimbus/issues/2618))\n([3973888](https://github.com/nimbus-agent/Nimbus/commit/39738884180762e46b27403e75a8315b64e40e3d))\n* let doctor pass when it cannot read disk encryption, and drop noise\nfrom llm status and excellence\n([#2616](https://github.com/nimbus-agent/Nimbus/issues/2616))\n([ce7b268](https://github.com/nimbus-agent/Nimbus/commit/ce7b26853d62b3af4bb17bb833ec623c194db28c))\n* **workflows:** a failed run says why, and asks only when a write can\nwork ([#2625](https://github.com/nimbus-agent/Nimbus/issues/2625))\n([f0e3d5f](https://github.com/nimbus-agent/Nimbus/commit/f0e3d5f3c362d31d548269bf046677a3fc2df36d))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-25T16:55:53+02:00",
+          "tree_id": "5f9d1a9616f6ad954ac9c5b06850f0e6e80b1fc3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7eef241e164e1a126760c6080a8a9ccda2c95be1"
+        },
+        "date": 1798210982799,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 196.8637085999977,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.9289786999976,
             "unit": "ms"
           }
         ]
