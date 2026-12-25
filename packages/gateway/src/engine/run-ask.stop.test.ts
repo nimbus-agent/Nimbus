@@ -4,11 +4,12 @@ import type { Agent } from "@mastra/core/agent";
 
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
 import { LocalIndex } from "../index/local-index.ts";
-import { AskStoppedError } from "../llm/ask-stopped.ts";
+import { AskStoppedError, throwIfAskStopped } from "../llm/ask-stopped.ts";
 import { LlamaCppProvider } from "../llm/llamacpp-provider.ts";
 import { OllamaProvider } from "../llm/ollama-provider.ts";
 import { LlmRouter } from "../llm/router.ts";
 import type { LlmProvider } from "../llm/types.ts";
+import type { SessionMemoryStore } from "../memory/session-memory-store.ts";
 import { agentRequestContext } from "./agent-request-context.ts";
 import { type RunAskParams, runAsk } from "./run-ask.ts";
 import {
@@ -195,6 +196,23 @@ describe("a stopped answer", () => {
     await expect(run).rejects.toBeInstanceOf(AskStoppedError);
     expect(given).toBe(ac.signal);
     expect(appended).toEqual([]);
+  });
+
+  test("while the turn is being saved, ends the turn instead of answering", async () => {
+    const ac = new AbortController();
+    const sessionMemoryStore = {
+      getRecentTurns: async () => [],
+      appendAll: async (_chunks: unknown, signal?: AbortSignal) => {
+        ac.abort();
+        throwIfAskStopped(signal);
+      },
+    } as unknown as SessionMemoryStore;
+    const { run } = ask({
+      signal: ac.signal,
+      conversationalAgent: fakeConversationalAgent("done"),
+      sessionMemoryStore,
+    });
+    await expect(run).rejects.toBeInstanceOf(AskStoppedError);
   });
 
   test("an answer nobody stopped is still saved", async () => {

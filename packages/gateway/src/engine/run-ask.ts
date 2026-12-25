@@ -347,7 +347,7 @@ async function answerConversationally(
   noteConversationalOutcome(partial, result, localContext);
   let saved: { turnSaved?: true } = {};
   if (atMs === undefined) {
-    saved = await persistConversationTurn(p.sessionMemoryStore, sessionId, p.input, result.reply);
+    saved = await persistConversationTurn(p, sessionId, result.reply);
     recordEpisodicTurn(p, sessionId, result.reply);
   }
   return {
