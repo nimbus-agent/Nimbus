@@ -2,6 +2,20 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.20.0](https://github.com/nimbus-agent/Nimbus/compare/v12.19.2...v12.20.0) (2026-12-25)
+
+
+### Features
+
+* **cli:** add nimbus ask --json, and accept --json where the output is already JSON ([#2617](https://github.com/nimbus-agent/Nimbus/issues/2617)) ([70431f0](https://github.com/nimbus-agent/Nimbus/commit/70431f07a420cfd7b748c563745dcdcf568deed5))
+
+
+### Bug Fixes
+
+* **clips:** keep a clip's tags when it is saved again, and leave the page out of its own Related list ([#2618](https://github.com/nimbus-agent/Nimbus/issues/2618)) ([3973888](https://github.com/nimbus-agent/Nimbus/commit/39738884180762e46b27403e75a8315b64e40e3d))
+* let doctor pass when it cannot read disk encryption, and drop noise from llm status and excellence ([#2616](https://github.com/nimbus-agent/Nimbus/issues/2616)) ([ce7b268](https://github.com/nimbus-agent/Nimbus/commit/ce7b26853d62b3af4bb17bb833ec623c194db28c))
+* **workflows:** a failed run says why, and asks only when a write can work ([#2625](https://github.com/nimbus-agent/Nimbus/issues/2625)) ([f0e3d5f](https://github.com/nimbus-agent/Nimbus/commit/f0e3d5f3c362d31d548269bf046677a3fc2df36d))
+
 ## [12.19.2](https://github.com/nimbus-agent/Nimbus/compare/v12.19.1...v12.19.2) (2026-12-25)
 
 
