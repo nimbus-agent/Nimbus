@@ -1,3 +1,5 @@
+import { canonicalizeUrl } from "../util/url-canonical.ts";
+
 export interface RelatedInput {
   readonly title?: string;
   readonly canonicalUrl?: string;
@@ -6,6 +8,9 @@ export interface RelatedInput {
    *  names a real row, its title becomes the query and the item is dropped from
    *  its own results. */
   readonly itemId?: string;
+  /** The page's own address. When given, the page's own rows (its clips included) are left out,
+   *  and nothing else from that host is. Without it, `canonicalUrl` leaves out the whole host. */
+  readonly pageUrl?: string;
   readonly limit?: number;
 }
 
@@ -24,7 +29,11 @@ export interface RelatedHit {
 
 export interface ClipRelatedDeps {
   /** Injected hybrid-search adapter (text query + limit → ranked hits). */
-  readonly search: (query: string, limit: number) => Promise<RelatedHit[]>;
+  readonly search: (
+    query: string,
+    limit: number,
+    excludeKeys: readonly string[],
+  ) => Promise<RelatedHit[]>;
   /** Injected metadata read for `itemId`. Null when the id names no row. */
   readonly lookupItem: (id: string) => { title: string } | null;
 }
@@ -49,7 +58,7 @@ function asStr(v: unknown): string | undefined {
 export function buildRelatedQuery(
   input: RelatedInput,
   lookupItem: (id: string) => { title: string } | null,
-): { query: string; excludeHost?: string; excludeId?: string } {
+): { query: string; excludeHost?: string; excludeId?: string; excludeKeys: readonly string[] } {
   const o = (input ?? {}) as RelatedInput;
   const itemId = asStr(o.itemId)?.trim();
   // Looked up BEFORE precedence is applied: a selection wins the query text, but
@@ -67,9 +76,19 @@ export function buildRelatedQuery(
   // here (not `??`) is what turns that empty string back into a nullish value so
   // the `??` chain below can fall through it.
   const query = (asStr(o.selection) ?? (item?.title || undefined) ?? asStr(o.title) ?? "").trim();
-  const excludeHost = hostOf(asStr(o.canonicalUrl));
+  const canonicalUrl = asStr(o.canonicalUrl);
+  const pageUrl = asStr(o.pageUrl)?.trim();
+  const named = hostOf(pageUrl) !== undefined;
+  // A clip is filed under the canonical address when the page declares one, else under its own.
+  const excludeKeys = named
+    ? [pageUrl, canonicalUrl].flatMap((u) =>
+        hostOf(u) === undefined ? [] : [canonicalizeUrl(u as string)],
+      )
+    : [];
+  const excludeHost = named ? undefined : hostOf(canonicalUrl);
   return {
     query,
+    excludeKeys,
     ...(excludeHost === undefined ? {} : { excludeHost }),
     ...(item === null || itemId === undefined ? {} : { excludeId: itemId }),
   };
@@ -79,12 +98,12 @@ export async function runClipRelated(
   deps: ClipRelatedDeps,
   input: RelatedInput,
 ): Promise<{ items: RelatedHit[] }> {
-  const { query, excludeHost, excludeId } = buildRelatedQuery(input, deps.lookupItem);
+  const { query, excludeHost, excludeId, excludeKeys } = buildRelatedQuery(input, deps.lookupItem);
   if (query === "") return { items: [] };
   const rawLimit =
     typeof input?.limit === "number" && Number.isFinite(input.limit) ? input.limit : DEFAULT_LIMIT;
   const limit = Math.min(MAX_LIMIT, Math.max(1, rawLimit));
-  const hits = await deps.search(query, limit);
+  const hits = await deps.search(query, limit, excludeKeys);
   const items = hits.filter(
     (h) =>
       (excludeHost === undefined || hostOf(h.url) !== excludeHost) &&
