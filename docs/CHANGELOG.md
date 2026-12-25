@@ -18,6 +18,20 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-25: clipping a page again keeps its tags, and "Related" leaves out the page itself.** A
+  clip sent without `tags` now keeps the tags the saved copy has; an empty list still removes them.
+  `GET /v1/items/resolve` tells a paired browser the tags of the clips of exactly that page, so the
+  popup can show them. `POST /v1/clips/related` takes the page's address as `pageUrl`: the page's own
+  rows are left out before the limit is applied, and other pages of the same site are no longer left
+  out with them. A client that does not send `pageUrl` gets the old answer. The browser extension
+  needs its next release to use both.
+- **2026-12-25: a failed workflow says why, and an approval is asked only when it can work.** `nimbus workflow run`
+  and `resume` print the reason under each failed step and exit 1 when the run failed, was cancelled or waits for
+  approval, with `--json` too (it exited 0). A workflow step that appends to an Obsidian daily note is refused before
+  the approval, naming `nimbus connector writes enable obsidian`, while that is off: the write could only fail after
+  it. The first approval after a connector was idle waits for it to start (at most 20 seconds) before the 5 seconds
+  its current-state read gets, so `Before:` is no longer `unavailable (timeout)`. In the desktop app the Incidents
+  findings are sentences instead of internal names, and the HITL page no longer talks about a later sub-project.
 - **2026-12-25: `ask` says how to bring your own local model back, and several commands say what went wrong in words (no schema, invariant or IPC change).**
   With Ollama stopped, or `llm.local_model` naming a model that is not pulled, `ask` told the owner
   to install Ollama and pull `llama3.1`; it now says to start Ollama, or to pull the model that is
