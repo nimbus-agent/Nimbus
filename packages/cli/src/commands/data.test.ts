@@ -106,6 +106,20 @@ describe("runData export", () => {
     ).rejects.toThrow("Usage: nimbus data export");
   });
 
+  it("takes a passphrase that starts with two dashes, unless it is one of the command's flags", async () => {
+    const ipc = exportFixture();
+    await runData(["export", "--output", EXPORT_OUT, "--passphrase", "--archive-secret", "--yes"]);
+    expect(ipc.calls[0]).toEqual({
+      method: "data.export",
+      params: { output: EXPORT_OUT, passphrase: "--archive-secret", includeIndex: true },
+    });
+    for (const flag of ["--no-index", "--output", "--passphrase"]) {
+      await expect(runData(["export", "--output", EXPORT_X, "--passphrase", flag])).rejects.toThrow(
+        "Usage: nimbus data export",
+      );
+    }
+  });
+
   it("asks for the passphrase twice at a terminal when --passphrase is left out", async () => {
     const ipc = exportFixture();
     const io = fakeIo({ typed: ["long passphrase", "long passphrase"] });
@@ -263,6 +277,23 @@ describe("runData import", () => {
       method: "data.import",
       params: { bundlePath: IMPORT_BUNDLE, passphrase: "long passphrase", recoverySeed: undefined },
     });
+  });
+
+  it("rejects --recovery-seed with no value before anything is asked or read", async () => {
+    const ipc = createMockIpcClient([]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    for (const args of [
+      ["import", IMPORT_BUNDLE, "--yes", "--recovery-seed"],
+      ["import", IMPORT_BUNDLE, "--recovery-seed", "--yes"],
+    ]) {
+      const io = fakeIo({ typed: ["long passphrase"] });
+      await expect(runData(args, io)).rejects.toThrow("Usage: nimbus data import");
+      expect(io.asked).toEqual([]);
+    }
+    expect(ipc.calls).toEqual([]);
   });
 
   it("asks nobody for a passphrase when the recovery seed is given", async () => {

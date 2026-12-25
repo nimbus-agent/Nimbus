@@ -17,6 +17,10 @@ export { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib
 const EXPORT_USAGE =
   "Usage: nimbus data export --output <path.tar.gz> [--passphrase <pw>] [--no-index] [--yes] (without --passphrase it is asked for, input hidden, or read from stdin when stdin is not a terminal)";
 
+/** Every flag each command takes: the token after `--passphrase` or `--recovery-seed` is its value unless it is one of these. */
+const EXPORT_FLAGS = ["--output", "--passphrase", "--no-index", "--yes", "--script-consent-source"];
+const IMPORT_FLAGS = ["--passphrase", "--recovery-seed", "--yes", "--script-consent-source"];
+
 const IMPORT_USAGE =
   "Usage: nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>] [--yes] (with neither, the passphrase is asked for, input hidden, or read from stdin when stdin is not a terminal)";
 
@@ -74,7 +78,7 @@ async function runDataExportCli(args: string[], io: SecretInputIo): Promise<void
   }
   // Twice at a terminal: this passphrase seals a NEW archive, and a mistyped one opens nothing.
   const wanted: ArchivePassphraseRequest = {
-    fromArgv: flagValue(args, "--passphrase", EXPORT_USAGE),
+    fromArgv: flagValue(args, "--passphrase", EXPORT_USAGE, EXPORT_FLAGS),
     confirm: true,
     approvalIsScripted: yes || scriptConsentSource !== undefined,
     nothing: "nothing was written",
@@ -136,11 +140,12 @@ async function runDataImportCli(args: string[], io: SecretInputIo): Promise<void
   if (bundlePath === undefined) {
     throw new Error(IMPORT_USAGE);
   }
-  const seedIdx = args.indexOf("--recovery-seed");
-  const recoverySeed = seedIdx >= 0 ? args[seedIdx + 1] : undefined;
+  // Before any input is read: `--recovery-seed` with no value is a mistake, not "no seed", and
+  // taking it for the latter would go on to ask for a passphrase or to read stdin.
+  const recoverySeed = flagValue(args, "--recovery-seed", IMPORT_USAGE, IMPORT_FLAGS);
   const yes = args.includes("--yes");
   const scriptConsentSource = parseScriptConsentSource(args);
-  const fromArgv = flagValue(args, "--passphrase", IMPORT_USAGE);
+  const fromArgv = flagValue(args, "--passphrase", IMPORT_USAGE, IMPORT_FLAGS);
   // The seed opens the archive by itself, so with it nobody is asked for a passphrase.
   const wanted: ArchivePassphraseRequest | undefined =
     recoverySeed !== undefined && fromArgv === undefined

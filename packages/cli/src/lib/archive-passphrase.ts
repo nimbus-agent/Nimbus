@@ -20,18 +20,23 @@ export interface ArchivePassphraseRequest {
 
 /**
  * The value after `flag`, or `undefined` when the flag is absent. A flag with no value after it
- * (the end of the line, or another flag) throws `usage`: sending "no passphrase" on to the gateway
- * would report a missing field instead of the mistake.
+ * (the end of the line, or one of the command's own flags, `commandFlags`) throws `usage`: sending
+ * "no passphrase" on to the gateway would report a missing field instead of the mistake.
+ *
+ * Only the command's own flags count as "the value was left out". A value is not refused for
+ * starting with `--`, because a passphrase may: `--passphrase "--archive-secret"` reaches this
+ * code without its quotes.
  */
 export function flagValue(
   args: readonly string[],
   flag: string,
   usage: string,
+  commandFlags: readonly string[],
 ): string | undefined {
   const idx = args.indexOf(flag);
   if (idx < 0) return undefined;
   const value = args[idx + 1];
-  if (value === undefined || value.startsWith("--")) throw new Error(usage);
+  if (value === undefined || commandFlags.includes(value)) throw new Error(usage);
   return value;
 }
 
