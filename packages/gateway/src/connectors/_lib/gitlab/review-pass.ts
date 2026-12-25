@@ -17,6 +17,7 @@ import {
 import { snapshotDue } from "../work-snapshot-run.ts";
 import { GITLAB_OPEN_MR_LIMIT, type GitlabOpenMr } from "./cursor.ts";
 import { upsertFromMergeRequestEvent } from "./events.ts";
+import { isGitlabProjectPath } from "./project-path.ts";
 import {
   type GitlabMr,
   gitlabMrItemId,
@@ -60,7 +61,7 @@ function parseListedMr(raw: unknown): ListedMr | undefined {
   const ref = full === undefined ? undefined : MR_REF_RE.exec(stringField(full, "full") ?? "");
   const path = ref?.[1];
   if (rec === undefined || iid === undefined || path === undefined) return undefined;
-  if (Number(ref?.[2]) !== iid || !/^[\w./-]{1,200}$/.test(path)) return undefined;
+  if (Number(ref?.[2]) !== iid || !isGitlabProjectPath(path)) return undefined;
   const updated = Date.parse(stringField(rec, "updated_at") ?? "");
   return {
     rec,
@@ -164,24 +165,27 @@ function upsertMrRecord(
 }
 
 /**
- * Reads one merge request that left the open list and writes its final state. False when the budget ran dry
- * before the read. A merge request the server no longer has is let go: its row stands.
+ * Reads one merge request that left the open list and writes its final state: `later` when the budget ran dry
+ * before the read, `gone` when the server no longer has it (its row stands).
  */
 async function refreshDeparted(
   ctx: SyncContext,
   input: Pick<GitlabReviewPassInput, "pat" | "apiBase" | "webOrigin">,
   open: GitlabMr,
   run: ReviewPassRun,
-): Promise<boolean> {
-  if (!(await run.budget.take())) return false;
+): Promise<"later" | "gone" | "written"> {
+  if (!(await run.budget.take())) return "later";
   const spec = gitlabPageSpec(input.pat, run.signal, () => {});
   const got = await fetchReviewJson(ctx, spec, mrApiUrl(input.apiBase, open));
   const rec = got === null ? undefined : asRecord(got.parsed);
-  if (rec !== undefined && numberField(rec, "iid") === open.iid) {
-    const webUrl = listedWebUrl(rec, input.webOrigin, open);
-    upsertMrRecord(ctx, input.webOrigin, open, rec, webUrl, Date.now());
-  }
-  return true;
+  if (rec === undefined || numberField(rec, "iid") !== open.iid) return "gone";
+  // A renamed project answers with another address: the row keeps the one it is found by.
+  const webUrl =
+    listedWebUrl(rec, input.webOrigin, open) ??
+    ctx.itemSource(gitlabMrItemId(open))?.canonicalUrl ??
+    undefined;
+  upsertMrRecord(ctx, input.webOrigin, open, rec, webUrl, Date.now());
+  return "written";
 }
 
 /**
@@ -194,12 +198,13 @@ async function listOpenMrs(
   apiBase: string,
   webOrigin: string,
   run: ReviewPassRun,
-): Promise<GitlabOpenMr[] | null> {
+): Promise<{ readonly open: GitlabOpenMr[]; readonly written: number } | null> {
   if (!(await run.budget.take())) return null;
   const url = `${apiBase}/merge_requests?scope=created_by_me&state=opened&order_by=updated_at&sort=desc&per_page=${String(GITLAB_OPEN_MR_LIMIT)}`;
   const page = await fetchGitlabPage(ctx, pat, url, run.signal);
   const listed = newestFirst(page.items.map(parseListedMr).filter((m) => m !== undefined));
   const now = Date.now();
+  let written = 0;
   ctx.writeBatch(() => {
     for (const { rec: mr, open } of listed) {
       const webUrl = listedWebUrl(mr, webOrigin, open);
@@ -207,9 +212,10 @@ async function listOpenMrs(
       // the URL a stored row resolves by. A stored row then stands as it is; only a new one is written.
       if (webUrl === undefined && ctx.itemExists(gitlabMrItemId(open))) continue;
       upsertMrRecord(ctx, webOrigin, open, mr, webUrl, now);
+      written += 1;
     }
   });
-  return listed.map((m) => m.open);
+  return { open: listed.map((m) => m.open), written };
 }
 
 /**
@@ -304,12 +310,12 @@ export async function runGitlabReviewPass(
     const listed = await listOpenMrs(ctx, input.pat, input.apiBase, input.webOrigin, run);
     if (listed === null) return;
     const fetched = new Map((stored ?? []).map((m) => [keyOf(m), m.fetchedAtMs]));
-    const open = listed.map((m) => ({ ...m, fetchedAtMs: fetched.get(keyOf(m)) ?? null }));
-    upserted = open.length;
+    const open = listed.open.map((m) => ({ ...m, fetchedAtMs: fetched.get(keyOf(m)) ?? null }));
+    upserted = listed.written;
     const isOpen = new Set(open.map(keyOf));
     let departed = (stored ?? []).filter((m) => !isOpen.has(keyOf(m)));
-    // Kept in the set until read, so a pass that stops early tries them again.
-    openMrs = [...open, ...departed];
+    // Kept in the set until read, so a pass that stops early tries them again; first, so the longest waiting is next.
+    openMrs = [...departed, ...open];
     await runRotatingPass({
       service: SERVICE_ID,
       logger: ctx.logger,
@@ -317,10 +323,11 @@ export async function runGitlabReviewPass(
       prs: departed.slice(),
       unit: "mr",
       visit: async (mr) => {
-        if (!(await refreshDeparted(ctx, input, mr, run))) return;
-        upserted += 1;
+        const result = await refreshDeparted(ctx, input, mr, run);
+        if (result === "later") return;
+        if (result === "written") upserted += 1;
         departed = departed.filter((m) => m !== mr);
-        openMrs = [...open, ...departed];
+        openMrs = [...departed, ...open];
       },
       stamp: () => {},
     });

@@ -2,8 +2,14 @@ import type { SyncContext } from "../../../sync/types.ts";
 import { asRecord, stringField } from "../../unknown-record.ts";
 import { throwForGitlabStatus } from "./api-response.ts";
 
-const PROJECT_PATH_RE = /^[\w./-]{1,200}$/;
+// GitLab allows 255 characters for each part of a path, and groups nest: only an absurd length is refused.
+const PROJECT_PATH_RE = /^[\w./-]{1,2000}$/;
 const ALL_DOTS_RE = /^\.+$/;
+
+/** Whether `path` can be a project's `path_with_namespace`: it becomes part of ids and addresses. */
+export function isGitlabProjectPath(path: string): boolean {
+  return PROJECT_PATH_RE.test(path) && !ALL_DOTS_RE.test(path);
+}
 
 /** Project id to `path_with_namespace`; null for a project the token cannot read (any more). */
 export type GitlabProjectPaths = Map<number, string | null>;
@@ -49,6 +55,5 @@ function projectPathOf(text: string): string | null {
   }
   const rec = asRecord(parsed);
   const path = rec === undefined ? undefined : stringField(rec, "path_with_namespace");
-  if (path === undefined || !PROJECT_PATH_RE.test(path) || ALL_DOTS_RE.test(path)) return null;
-  return path;
+  return path !== undefined && isGitlabProjectPath(path) ? path : null;
 }

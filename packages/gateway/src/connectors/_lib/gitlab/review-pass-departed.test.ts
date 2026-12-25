@@ -26,11 +26,14 @@ const sync = (ctx: ReturnType<typeof setup>["ctx"], cur: string | null) =>
 const isRead = (url: string): boolean => /\/projects\/g%2Fp\/merge_requests\/9$/.test(url);
 
 /** Syncs once with !9 open, then again with an empty list, `answer` serving the single read of !9. */
-async function leaveTheList(answer: () => Response) {
+async function leaveTheList(answer: () => Response, storedUrl?: string) {
   const s = setup();
   route([mrHit(9)]);
   const first = await sync(s.ctx, cursor());
   expect(metaOf(child(s.db, "g/p!9"))["state"]).toBe("open");
+  if (storedUrl !== undefined) {
+    s.db.run("UPDATE item SET canonical_url = ? WHERE external_id = 'g/p!9'", [storedUrl]);
+  }
   route([]);
   const inner = h.handler;
   h.handler = (url) => (isRead(url) ? answer() : inner(url));
@@ -57,7 +60,25 @@ describe("the GitLab review pass: a merge request that left the open list", () =
   test("is let go when the server no longer has it; its row stands", async () => {
     const r = await leaveTheList(() => status(404));
     expect(child(r.db, "g/p!9")?.type).toBe("pr");
+    expect(r.second.itemsUpserted).toBe(0);
     expect(decodeGitlabCursor(r.second.cursor)?.openMrs).toEqual([]);
+  });
+
+  test("keeps the address it is found by when its project was renamed", async () => {
+    const stored = "https://git.example/g/p/-/merge_requests/9";
+    const r = await leaveTheList(
+      () => json({ ...mrHit(9, undefined, "g/renamed"), state: "closed" }),
+      stored,
+    );
+    const row = child(r.db, "g/p!9");
+    expect(metaOf(row)["state"]).toBe("closed");
+    expect(row?.resolve_key).toBe(stored);
+  });
+
+  test("waits in the cursor however many wait, the longest waiting first", () => {
+    const waiting = Array.from({ length: 60 }, (_, i) => ["g/p", i + 1, 1, null]);
+    const back = decodeGitlabCursor(cursor({ openMrs: waiting }))?.openMrs;
+    expect(back?.map((m) => m.iid)).toEqual(waiting.map(([, iid]) => Number(iid)));
   });
 
   test("is tried again after a server error", async () => {
@@ -65,5 +86,15 @@ describe("the GitLab review pass: a merge request that left the open list", () =
     expect(decodeGitlabCursor(r.second.cursor)?.openMrs?.map((m) => m.iid)).toEqual([9]);
     await sync(r.ctx, withCursor(r.second.cursor, { reviewsAt: 1 }));
     expect(r.reads()).toBe(2);
+  });
+
+  test("a listed row that was left as it is does not count as written", async () => {
+    const s = setup();
+    route([mrHit(9)]);
+    const first = await sync(s.ctx, cursor());
+    expect(first.itemsUpserted).toBe(1);
+    route([{ ...mrHit(9), web_url: "https://elsewhere.example/9" }]);
+    const again = await sync(s.ctx, withCursor(first.cursor, { reviewsAt: 1 }));
+    expect(again.itemsUpserted).toBe(0);
   });
 });

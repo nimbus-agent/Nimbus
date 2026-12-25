@@ -31,7 +31,7 @@ describeGitlabEvents("processEvent — unknown targetType is skipped", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -56,7 +56,7 @@ describeGitlabEvents("processEvent — missing project_id is skipped", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -80,7 +80,7 @@ describeGitlabEvents("processEvent — project_id is not a number", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -106,7 +106,7 @@ describeGitlabEvents("processEvent — missing target_iid is skipped", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -134,7 +134,7 @@ describeGitlabEvents("processEvent — a project without a usable path is skippe
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -163,7 +163,7 @@ describeGitlabEvents("gitlabApplyEventsPage — non-record array items are skipp
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );

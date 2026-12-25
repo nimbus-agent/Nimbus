@@ -31,7 +31,7 @@ describeGitlabEvents("MR event — author_username absent → null authorId", ()
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -59,7 +59,7 @@ describeGitlabEvents("MR event — empty author_username → null authorId", () 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -88,7 +88,7 @@ describeGitlabEvents(
         "token",
         "https://gitlab.com/api/v4",
         "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
+        { floorAfter: new Date(now - 86400_000).toISOString() },
         1,
         performance.now(),
       );
@@ -123,7 +123,7 @@ describeGitlabEvents("MR event — title longer than 512 chars is truncated", ()
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -154,7 +154,7 @@ describeGitlabEvents("MR event — invalid created_at falls back to now", () => 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(t0 - 86400_000).toISOString(),
+      { floorAfter: new Date(t0 - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -187,7 +187,7 @@ describeGitlabEvents("Issue event — title longer than 512 chars is truncated",
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -214,7 +214,7 @@ describeGitlabEvents("Issue event — author_username absent → null authorId",
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -242,7 +242,7 @@ describeGitlabEvents("Issue event — invalid created_at falls back to now", () 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(t0 - 86400_000).toISOString(),
+      { floorAfter: new Date(t0 - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -274,7 +274,7 @@ describeGitlabEvents("processEvent — target_title absent → falls back to '(n
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -302,7 +302,7 @@ describeGitlabEvents("processEvent — created_at absent → uses generated ISO 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(t0 - 86400_000).toISOString(),
+      { floorAfter: new Date(t0 - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -328,7 +328,7 @@ describeGitlabEvents("processEvent — created_at absent → uses generated ISO 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(t0 - 86400_000).toISOString(),
+      { floorAfter: new Date(t0 - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -363,7 +363,7 @@ describeGitlabEvents("gitlabApplyEventsPage — created_at advances newestIso", 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      floorAfter,
+      { floorAfter },
       1,
       performance.now(),
     );
@@ -392,7 +392,7 @@ describeGitlabEvents("gitlabApplyEventsPage — older created_at does not update
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      floor,
+      { floorAfter: floor },
       1,
       performance.now(),
     );

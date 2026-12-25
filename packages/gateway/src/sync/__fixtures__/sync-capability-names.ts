@@ -12,6 +12,7 @@ export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "githubWatchedRepos",
   "itemExists",
   "itemMetadata",
+  "itemSource",
   "listChildItems",
   "listIndexedMetadataValues",
   "listIndexedMetadataValuesForOrigin",

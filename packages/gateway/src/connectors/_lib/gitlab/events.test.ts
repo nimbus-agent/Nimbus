@@ -60,7 +60,7 @@ describeGitlabEvents("syncGitlabEventsPages — MergeRequest event", () => {
       "pat-token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      floorAfter,
+      { floorAfter },
       1,
       performance.now(),
     );
@@ -91,7 +91,7 @@ describeGitlabEvents("syncGitlabEventsPages — Issue event", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -143,7 +143,7 @@ describeGitlabEvents("syncGitlabEventsPages — multi-page: follows x-next-page"
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -177,7 +177,7 @@ describeGitlabEvents("syncGitlabEventsPages — MAX_PAGES_PER_SYNC cap → hasMo
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -206,7 +206,7 @@ describeGitlabEvents("syncGitlabEventsPages — bytesTransferred accumulates", (
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -228,7 +228,7 @@ describeGitlabEvents("syncGitlabEventsPages — durationMs is non-negative", () 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -256,7 +256,7 @@ describeGitlabEvents("upsertFromMergeRequestEvent — URL uses webOrigin", () =>
       "token",
       "https://mygitlab.example/api/v4",
       "https://mygitlab.example",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -284,7 +284,7 @@ describeGitlabEvents("upsertFromIssueEvent — URL uses webOrigin", () => {
       "token",
       "https://mygitlab.example/api/v4",
       "https://mygitlab.example",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -313,7 +313,7 @@ describeGitlabEvents("syncGitlabEventsPages — unreadable stored metadata", () 
       "pat-token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(Date.now() - 86400_000).toISOString(),
+      { floorAfter: new Date(Date.now() - 86400_000).toISOString() },
       1,
       performance.now(),
     );

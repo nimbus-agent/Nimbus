@@ -38,7 +38,7 @@ const SERVICE_ID = "gitlab";
  * path, so a permissive pattern here is a request-forgery surface, not a convenience.
  */
 export const GITLAB_MR_URL_RE =
-  /^https?:\/\/[^/]+\/([\w./-]{1,200})\/-\/merge_requests\/(\d{1,10})$/;
+  /^https?:\/\/[^/]+\/([\w./-]{1,2000})\/-\/merge_requests\/(\d{1,10})$/;
 
 /**
  * A capture that is entirely dots (`.`, `..`, `...`) is a path-traversal segment, not a
@@ -301,10 +301,9 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
         pat,
         apiBase,
         webOrigin,
-        floorAfter,
+        { floorAfter, read: { through: seenThrough, seen: prev?.seen }, newest: prev?.newest },
         page,
         t0,
-        seenThrough,
       );
       const pipe = await syncGitlabPipelinesForIndexedProjects(
         ctx,
@@ -333,6 +332,8 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
           v: 3,
           after: ev.cursorAfter,
           page: ev.cursorPage,
+          ...(ev.cursorNewest === undefined ? {} : { newest: ev.cursorNewest }),
+          seen: ev.seen,
           pipelines: pipe.pipelines,
           ...(reviews.reviewsAt === null ? {} : { reviewsAt: reviews.reviewsAt }),
           ...(reviews.openMrs === undefined ? {} : { openMrs: reviews.openMrs }),

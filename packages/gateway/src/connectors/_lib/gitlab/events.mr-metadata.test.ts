@@ -153,7 +153,7 @@ describeGitlabEvents("events sync — accepted then approved", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      "2026-09-01T00:00:00Z",
+      { floorAfter: "2026-09-01T00:00:00Z" },
       1,
       performance.now(),
     );
@@ -241,7 +241,7 @@ describeGitlabEvents("events sync — MR author attribution", () => {
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      "2026-09-01T00:00:00Z",
+      { floorAfter: "2026-09-01T00:00:00Z" },
       1,
       performance.now(),
     );
