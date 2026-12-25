@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798210988380,
+  "lastUpdate": 1798213822528,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "165fa435345eff0dcc59d419d08bad43b6cf9bdd",
-          "message": "feat(gateway): Vantage cloud costs and recommendations are indexed, local-only (FinOps FO2) (#1985)\n\nFinOps slice **FO2**, the gateway side of the Vantage connector. It\nsyncs and indexes Vantage cost allocations and recommendations from the\nread-only connector bundled in #1982 (`@nimbus-dev/connectors` 0.14.0,\nnimbus-mcp-servers#85). It is the first of five FinOps products under\nthe roadmap row *FinOps connectors* (Phase 10 stretch). The other four\nare Kubecost, OpenCost, CloudHealth and Flexera/Spot, so the row stays\nopen. Owner rulings OR-FO-1 to OR-FO-5 (2026-11-12) apply: read-only,\n400-day retention, at most 500 series per connector.\n\n## What changes\n\n- **`finops/`**:\n- The cost item contract, which the later Cost anomaly detector will\nread.\n  - A rollup.\n  - `readCostSeries`.\n- A daily retention sidecar that deletes rows older than 400 days\nthrough `deleteItemByPrimaryKey`. A syncable cannot query rows, so\nretention cannot run inside the sync.\n  - A `[finops]` config section with per-key fallback.\n- **Vantage sync** (`createVantageSyncable`), on a FinOps transport:\n  - Costs are drained with `{sinceMs, untilMs, limit: 5000, cursor}`.\n- Recommendations are drained with `{limit: 1000, cursor}`, matching the\nconnector's schema.\n- The cursor `{lastOkMs}` lives in the sync state. It is ignored when no\n`cost_allocation` row is indexed, so a removed and re-authenticated\nVantage re-reads its whole window and not just three days.\n- **The series cap** is a stable named set\n(`listIndexedMetadataValues`), not a 30-day ranking, so incremental\nsyncs never tear a series.\n- **Registration sites**:\n- `CONNECTOR_VAULT_SECRET_KEYS` and `OPTIONAL_SECRET_KEYS`. Without that\nentry, a lone `vantage.group_by` would count as configured and ledger a\nsync egress row on every run.\n  - `phase3-config.ts` plus a new `phase3-finops.ts` adder.\n  - `DEFAULT_QUOTAS`: Vantage gets 16/min, its documented 1,000/h.\n  - The catalog, under category `cloud`.\n- **`tag:` groupings in `vantage.group_by` are refused** with a fixed\nmessage. Where the tag value appears in a cost row is not documented.\n\n## Privacy: cost data stays on this machine\n\n- Cost and recommendation rows are excluded from embedding at all 10\nsites that select or re-read rows for the embedder. The plan named 7;\nthree row re-readers were also missing: `lazy-scheduler`,\n`create-routing-runtime` and `embedding-worker-core`.\n- Neither type is in `PROSE_HEAVY_TYPES`, so none can reach the remote\nOpenAI embedder.\n- A test with an OpenAI-keyed stub asserts zero remote calls.\n- This was red-proved by reverting the `OPTIONAL_SECRET_KEYS` entry and\nby adding the key to `PROSE_HEAVY_TYPES`.\n- **Static rule D48** confines the FinOps code: no model, egress,\nchatops, federation or share imports, and no `fetch`. It shares a\nrefactored `checkConfinement` with D45; the D45 tests are unchanged and\npass.\n\n## Stated bounds\n\n- Live Vantage reply shapes are verified against Vantage's published\nOpenAPI file and docs only.\n- Cost rows appear in keyword search through the full-text index.\nExcluding them would need a migration.\n- No migration: the series reader reads 22,500 rows in 16 ms from the\nexisting `item` table.\n\n## Docs and generated files\n\n- Updated: CLAUDE.md and GEMINI.md (0.14.0: 96 exported, 95 bundled;\nD10–D48), the roadmap (the row stays open, with a dated note),\narchitecture (\"FinOps cost items\"), docs/README, cli-reference\n(`[finops]` and the `vantage.*` Vault keys), CHANGELOG,\nSECURITY-INVARIANTS.md (D48), and the nimbus-commands and\nnimbus-file-map skills.\n- The index-lane census was stale on `main` and is regenerated here, so\nthis PR has a large generated diff.\n\n## Verification (local, Windows)\n\n- `bun test packages/gateway/src`: 30452 pass, 1 fail. The failure was\nan I41 distance pin in `assemble.ts`; it is fixed, and that block passes\n7/7.\n- `bun test packages/gateway/test packages/cli`: only the 6 migration\nand Readwise e2e tests that fail on `main` in that combined run, plus\none statement-finalization scan hit, now fixed.\n- `bun test scripts`: only the 5 local install.ps1/gpg tests.\n- After the merge of `main` (IC1): 2946 targeted tests pass with 0\nfailures. `typecheck` and `preflight:fast` pass.\n- The coverage floor is CI-Linux-authoritative.\n\nFS1 (#1984) adds D47 in parallel. Whichever of #1984 and this PR merges\nsecond reconciles the static-rule ceiling.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Vantage integration for syncing cloud cost data and active\ncost-saving recommendations every six hours.\n* Cost data is grouped into configurable series, with excess series\ncombined into an “Other” group. Daily cost history can be retained for\n30–3,650 days; the default is 400 days.\n* Cost allocations are not embedded. Recommendations use local\nembedding, not remote embedding.\n* **Documentation**\n* Updated setup guidance, configuration options, and release history for\nVantage and FinOps reporting.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T20:41:54Z",
-          "tree_id": "3e1f0be70c36cbb37fb0b81276e2e520cbb19992",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/165fa435345eff0dcc59d419d08bad43b6cf9bdd"
-        },
-        "date": 1794516771685,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 305.8279457999997,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 314.05868095000477,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.9289786999976,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "297faf7b4b13dad59daaca0ed1dcf4b3d0d9539a",
+          "message": "docs(changelog): collect entries (#2626)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-25T15:41:59Z",
+          "tree_id": "52fcccc0dcf78d37e635b8d2295ad852b8ba0fbb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/297faf7b4b13dad59daaca0ed1dcf4b3d0d9539a"
+        },
+        "date": 1798213815795,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 227.7049604499989,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 227.82794664999673,
             "unit": "ms"
           }
         ]
