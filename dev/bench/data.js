@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798188050738,
+  "lastUpdate": 1798188409307,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9424303fbf97d802b65d42baeccd7f353cc4c009",
-          "message": "chore: release main (#1978)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.53.0</summary>\n\n##\n[10.53.0](https://github.com/nimbus-agent/Nimbus/compare/v10.52.0...v10.53.0)\n(2026-11-12)\n\n\n### Features\n\n* **gateway:** the morning briefing and 24-hour deadline notices, built\nfrom the local index and delivered locally\n([#1976](https://github.com/nimbus-agent/Nimbus/issues/1976))\n([c78b1dc](https://github.com/nimbus-agent/Nimbus/commit/c78b1dcaf21d1bd5a32d020854bd776f625eac4c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-12T01:05:59Z",
-          "tree_id": "80001e1e124598dc94133cad83cf720db8b0a28d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9424303fbf97d802b65d42baeccd7f353cc4c009"
-        },
-        "date": 1794446250894,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 291.49721034999783,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.11338314999773,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 280.72866239999894,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "689559fd2bff31455f07690e44b87fb5d5bfa095",
+          "message": "fix(ui): restore takes the 24-word recovery seed, and the HTTP API refuses unreadable query parameters (#2613)\n\nSix findings from testing the released 12.19.1 build.\n\n**The desktop restore could not take the recovery seed.** The wizard had\n12 boxes; `data export` prints 24 words. It has 24 now, the wording is\ncorrected in the app and the docs, and the gateway accepts the seed in\nany letter case and spacing.\n\n**The HTTP API answered the wrong question for a mistyped parameter.**\n`?limit=abc` on `/v1/items` or `/v1/audit` was a 500. An unreadable\n`since`, `until`, `sinceMs`, `untilMs` or `before` was ignored, so\n`/v1/egress/prove?since=…` with a typo returned a signed receipt over\nthe whole ledger. Each is now `400\n{\"error\":\"invalid_request\",\"field\":…}`, the shape `POST /v1/clips`\nalready uses. Two tests pinned the lenient answers on purpose; they now\npin the refusal. An absent or empty parameter still takes the default.\n\n**Web clip dates.** `capturedAt` before 1970 or from 2100 on is refused.\nIt feeds `modified_at`, which orders results. `publishedAt` keeps its\nwide range.\n\n**The PDF limit** counts a refused address too, on purpose: otherwise a\ntoken could probe host names without limit. The reference said \"6\ndownloads\"; it now says requests.\n\n**The reference** now matches the program on DORA annotations (they feed\ndeployment frequency only), `ask --session`, `workflow export`, and 22\nMCP tools.\n\nWho must act: a script that sends the HTTP API an unreadable parameter\nand relied on it being ignored.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T10:30:18+02:00",
+          "tree_id": "53a4563516708653aada6fc673d3bb3ba4c4fb8b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/689559fd2bff31455f07690e44b87fb5d5bfa095"
+        },
+        "date": 1798188403373,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 180.37060314999889,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.0602202999995,
             "unit": "ms"
           }
         ]
