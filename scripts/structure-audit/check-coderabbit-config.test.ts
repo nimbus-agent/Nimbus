@@ -48,6 +48,18 @@ describe("the monorepo's .coderabbit.yaml", () => {
     expect(Array.isArray(reviews["path_instructions"])).toBe(true);
   });
 
+  test("reviews a pull request once, and a release pull request never", () => {
+    const reviews = loadConfig()["reviews"] as Record<string, unknown>;
+    const auto = reviews["auto_review"] as Record<string, unknown>;
+    // On, or `audit:review-coverage` calls the config inert; a later push is reviewed on request.
+    expect(auto["enabled"]).toBe(true);
+    expect(auto["drafts"]).toBe(false);
+    expect(auto["auto_incremental_review"]).toBe(false);
+    // release-please titles every release PR here "chore: release main".
+    const ignored = auto["ignore_title_keywords"] as string[];
+    expect(ignored.some((k) => "chore: release main".includes(k))).toBe(true);
+  });
+
   test("every path_instructions entry has a real path and non-trivial instructions", () => {
     const entries = instructionEntries();
     expect(entries.length).toBeGreaterThan(0);
