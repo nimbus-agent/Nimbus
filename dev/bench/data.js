@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798198992648,
+  "lastUpdate": 1798199739034,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d88d1c44aeb155f9250015fb04ecbb29a209b68d",
-          "message": "chore: release main (#1983)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.54.0</summary>\n\n##\n[10.54.0](https://github.com/nimbus-agent/Nimbus/compare/v10.53.0...v10.54.0)\n(2026-11-12)\n\n\n### Features\n\n* **gateway:** item history (V94) and --at on ask, query and search\n(incident engine IC1)\n([#1981](https://github.com/nimbus-agent/Nimbus/issues/1981))\n([7016aa8](https://github.com/nimbus-agent/Nimbus/commit/7016aa8d0f7a4509940d655c40f3ad449e6aec3c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-12T17:53:52+02:00",
-          "tree_id": "0ff559a743731e1eda33d0d51537f0da16e7d43c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d88d1c44aeb155f9250015fb04ecbb29a209b68d"
-        },
-        "date": 1794499234114,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 207.1843905499969,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 202.04634260000057,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.0400797499962,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70431f07a420cfd7b748c563745dcdcf568deed5",
+          "message": "feat(cli): add nimbus ask --json, and accept --json where the output is already JSON (#2617)\n\nFirst of two steps the owner agreed for output formats. This one breaks\nnothing; the next major version changes the default from JSON to text.\n\n- **`nimbus ask --json`** prints the reply as one JSON object, once\ncomplete. Until now the flag was sent to the model as part of the\nquestion. A failure, a missing model or an index with no connector is\n`{\"error\": \"…\"}` with exit code 1. Consent transcript lines go to\nstderr.\n- **`nimbus watch`, `session`, `policy` and `admin status`** accept\n`--json`. Their output is JSON either way today, so a script can start\npassing it now. `session recall` and `session title` no longer read the\nflag as text. Where a command has no JSON (`policy trust`, `policy\nfreeze`, `admin console`, `admin token`) the flag is refused.\n- `diag` already accepted it.\n\nExit codes for empty states are unchanged. `incident list`, `scim`,\n`chatops` and `tribal` exit 1 only when nothing is connected or\nconfigured, which is the agreed rule. `oncall now` and `cost anomalies`\nexit 1 when no shift or cost row is indexed at all. They cannot tell\n\"not connected\" from \"connected but empty\", and exit 0 there would read\nas \"nobody is on call\" or \"no anomalies\".\n\nChecks: the CLI command and library suites and `preflight:fast` pass\nlocally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus ask --json` now returns successful replies as JSON and reports\nerrors as JSON with a failure exit code.\n* The CLI accepts `--json` for watch, session, policy signing, and admin\nstatus commands.\n* **Documentation**\n* Updated the CLI reference and changelog with JSON flag usage and\nbehavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T11:46:21Z",
+          "tree_id": "5925f570b37fa2667f6f618a69cd7d13371deadc",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/70431f07a420cfd7b748c563745dcdcf568deed5"
+        },
+        "date": 1798199730775,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 238.9719176499977,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 235.5281170999995,
             "unit": "ms"
           }
         ]
