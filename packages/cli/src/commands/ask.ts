@@ -198,14 +198,10 @@ function buildInvokeParams(query: string, parsed: AskArgs): Record<string, unkno
 
 /**
  * The `agent.invoke` catch arm: the gateway's no-LLM answer is printed and sets a non-zero exit
- * code (the caller then stops); every other failure is rethrown unchanged.
+ * code (the caller then stops); every other failure, and any under `--json`, is rethrown unchanged.
  */
 function reportNoLlmGuidanceOrRethrow(e: unknown, json: boolean): void {
-  if (json) {
-    printJsonError(e instanceof Error ? e.message : String(e));
-    return;
-  }
-  if (!isNoLlmError(e)) {
+  if (json || !isNoLlmError(e)) {
     throw e;
   }
   // Guidance, not a failure report: print it as-is rather than letting the
@@ -218,7 +214,26 @@ function reportNoLlmGuidanceOrRethrow(e: unknown, json: boolean): void {
   process.exitCode = 1;
 }
 
+/**
+ * With `--json`, stdout holds exactly one object whatever happens: the reply, printed only once nothing
+ * can fail any more, or `{ error }` with exit code 1. The flag is read from the raw arguments because
+ * parsing them can be what fails.
+ */
 export async function runAsk(args: string[]): Promise<void> {
+  if (!args.includes("--json")) {
+    await askTurn(args);
+    return;
+  }
+  try {
+    const result = await askTurn(args);
+    if (result !== undefined) process.stdout.write(`${JSON.stringify(result)}\n`);
+  } catch (e) {
+    printJsonError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** One question. Under `--json` it returns the reply to print; undefined when it already reported. */
+async function askTurn(args: string[]): Promise<AskResult | undefined> {
   const parsed = parseAskArgs(args);
   const query = parsed.rest.join(" ").trim();
   if (query.length === 0) {
@@ -294,9 +309,8 @@ export async function runAsk(args: string[]): Promise<void> {
     ) {
       process.stdout.write("\n");
     }
-    if (json) {
-      process.stdout.write(`${JSON.stringify(result)}\n`);
-    } else if (
+    if (
+      !json &&
       invokeParams["stream"] !== true &&
       typeof result.reply === "string" &&
       result.reply.length > 0
@@ -308,6 +322,7 @@ export async function runAsk(args: string[]): Promise<void> {
     if (parsed.sessionId !== undefined) {
       await appendSessionTurn(client, parsed.sessionId, query, result);
     }
+    return json ? result : undefined;
   } finally {
     await client.disconnect();
   }

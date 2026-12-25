@@ -8,6 +8,7 @@ const { stdoutChunks, install, restore } = createStreamCapture();
 const stdout = (): string => stdoutChunks.join("");
 let calls: Array<{ method: string; params: unknown }> = [];
 let exitCode: typeof process.exitCode;
+let saveFails = false;
 
 function gateway(answer: () => unknown, connectors: unknown[] = [{ serviceId: "github" }]): void {
   setFixture({
@@ -16,6 +17,7 @@ function gateway(answer: () => unknown, connectors: unknown[] = [{ serviceId: "g
       call: async (method: string, params: unknown) => {
         calls.push({ method, params });
         if (method === "connector.listStatus") return connectors;
+        if (method === "session.append" && saveFails) throw new Error("disk full");
         return method === "agent.invoke" ? answer() : undefined;
       },
       connect: async () => {},
@@ -28,6 +30,7 @@ function gateway(answer: () => unknown, connectors: unknown[] = [{ serviceId: "g
 beforeEach(() => {
   exitCode = process.exitCode;
   calls = [];
+  saveFails = false;
   stdoutChunks.length = 0;
   install();
 });
@@ -71,4 +74,54 @@ it("an older gateway's answer to --at is an error, never the answer", async () =
   await runAsk(["--json", "--at", "-2h", "hello"]);
   expect(JSON.parse(stdout()).error).toContain("does not support --at");
   expect(stdout()).not.toContain("from now");
+});
+
+it("a failure before the question is sent is one JSON object too", async () => {
+  const cases: [string[], string][] = [
+    [["--json"], "Usage: nimbus ask"],
+    [["hello", "--json", "--at"], "--at"],
+    [["--json", "--at", "-2h", "--computer", "s1", "hello"], "--computer cannot be combined"],
+  ];
+  for (const [args, message] of cases) {
+    stdoutChunks.length = 0;
+    process.exitCode = 0;
+    gateway(() => ({ reply: "x" }));
+    await runAsk(args);
+    expect(JSON.parse(stdout()).error).toContain(message);
+    expect(process.exitCode).toBe(1);
+  }
+
+  stdoutChunks.length = 0;
+  setFixture({});
+  await runAsk(["--json", "hello"]);
+  expect(Object.keys(JSON.parse(stdout()))).toEqual(["error"]);
+
+  stdoutChunks.length = 0;
+  setFixture({
+    gatewayState: { socketPath: FAKE_SOCKET_PATH },
+    ipcClient: {
+      connect: async () => {
+        throw new Error("no connection");
+      },
+      call: async () => undefined,
+      disconnect: async () => {},
+      onNotification: () => {},
+    },
+  });
+  await runAsk(["--json", "hello"]);
+  expect(JSON.parse(stdout())).toEqual({ error: "no connection" });
+});
+
+it("a turn that could not be saved is an error, and never follows a printed answer", async () => {
+  gateway(() => ({ reply: "two PRs" }));
+  saveFails = true;
+  await runAsk(["--json", "--session", "s1", "hello"]);
+  expect(JSON.parse(stdout())).toEqual({ error: "disk full" });
+  expect(process.exitCode).toBe(1);
+});
+
+it("without --json a failure still reaches the caller", async () => {
+  gateway(() => ({ reply: "x" }));
+  await expect(runAsk([])).rejects.toThrow("Usage: nimbus ask");
+  expect(stdout()).toBe("");
 });
