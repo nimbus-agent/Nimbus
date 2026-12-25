@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798191797657,
+  "lastUpdate": 1798197121505,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8d02d375dbafe919cb4cf9830fad363ca20eb0ca",
-          "message": "chore(deps): pin @nimbus-dev/connectors 0.14.0 and bundle the Vantage connector (#1982)\n\nPins `@nimbus-dev/connectors` at `^0.14.0` and bundles the package's new\n`vantage` connector. `audit:connector-version-skew` started failing\nevery gateway PR (first seen on #1981) the moment 0.14.0 was published,\nso this is the minimal change that clears it.\n\n## What changes\n\n- `packages/gateway/package.json` and `bun.lock`: 0.13.0 → 0.14.0.\n- `connectors/bundled-connector-registry.ts`: regenerated with `bun run\ngen:connector-registry`. It now has 95 bundled connectors; Vantage is\nthe addition. The `BUNDLED_CONNECTORS` test requires every package\nentrypoint to be bundled.\n- `connectors/lazy-mesh/first-party-manifests.ts`: a `vantage` manifest\nwith network `api.vantage.sh` only and no filesystem access.\n`audit:connector-hosts` requires a manifest for every connector\ndirectory and every host named in its code.\n- `docs/CHANGELOG.md`: one entry.\n\nNothing syncs Vantage yet. The gateway syncable, the catalog entry and\nthe `vantage.*` Vault keys are FinOps slice FO2, whose plan is approved.\nUntil then, no Vault key enables the connector and no lazy-mesh adder\nspawns it. The connector itself is read-only (nimbus-mcp-servers#85).\n\nThe five core docs are unchanged: no command, config key, schema,\ninvariant or roadmap row changes here, and the status paragraph's\nconnector counts are FO2's to update.\n\n## Verification (local, Windows)\n\n- `audit:connector-version-skew`: ok (pinned 0.14.0, latest 0.14.0).\n- `audit:connector-hosts`: OK, 96 connectors.\n- `bun test packages/gateway/src/connectors\npackages/gateway/test/unit/connectors scripts/structure-audit`: 12288\npass, 0 fail.\n- `preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Added the Vantage connector to the gateway’s bundled connectors. It\nhas read-only access to `api.vantage.sh` and no filesystem access.\n- **Documentation**\n- Updated the changelog to record the connector’s availability and note\nthat gateway sync, catalog listing, and Vault key support are deferred.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T14:55:19Z",
-          "tree_id": "cd79a1fe2a52c628dcee392c39090c12af41ca8a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8d02d375dbafe919cb4cf9830fad363ca20eb0ca"
-        },
-        "date": 1794495993811,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 299.9547083499983,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 306.03376114999776,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.89362655000406,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ca158d18fff678a94deafdc6770e0837767fc3b",
+          "message": "fix(connectors): move the bundled connectors to 0.37.4 (#2620)\n\nMoves the bundled connectors to 0.37.4. Only the pin and the lockfile\nchange.\n\nThe fixes in 0.37.4 are for a connector run on its own, outside the\ngateway: a refused write is flagged as an error, a Terraform approval\nsays what the plan does, hidden characters are shown, and old plan files\nare cleaned up. The gateway's own behaviour does not change.\n\nChecks: `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T13:05:16+02:00",
+          "tree_id": "9244858769ef3de16e2d0718e053ab476e648810",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2ca158d18fff678a94deafdc6770e0837767fc3b"
+        },
+        "date": 1798197116226,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 198.74363739999754,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.05947455000205,
             "unit": "ms"
           }
         ]
