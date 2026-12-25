@@ -2,23 +2,27 @@ import { expect, test } from "bun:test";
 import {
   createMemoryIndexDb,
   createStubVault,
-  describeWithFetchRestore,
   syncTestContext,
 } from "../../connector-sync-test-helpers.ts";
 import { syncGitlabEventsPages } from "./events.ts";
-import { makeEventsResponse, makeIssueEvent, makeMrEvent } from "./testing/events.test-helpers.ts";
+import {
+  describeGitlabEvents,
+  makeEventsResponse,
+  makeIssueEvent,
+  makeMrEvent,
+} from "./testing/events.test-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // upsertFromMergeRequestEvent — author branches
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("MR event — author_username absent → null authorId", () => {
+describeGitlabEvents("MR event — author_username absent → null authorId", () => {
   test("MR without author_username resolves to null authorId", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
     const now = Date.now();
 
-    const event = makeMrEvent({ author_username: undefined, author_name: undefined });
+    const event = makeMrEvent({ author_username: undefined, author: undefined });
     globalThis.fetch = (() =>
       Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
 
@@ -40,7 +44,7 @@ describeWithFetchRestore("MR event — author_username absent → null authorId"
   });
 });
 
-describeWithFetchRestore("MR event — empty author_username → null authorId", () => {
+describeGitlabEvents("MR event — empty author_username → null authorId", () => {
   test("MR with empty-string author_username resolves to null authorId", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -67,7 +71,7 @@ describeWithFetchRestore("MR event — empty author_username → null authorId",
   });
 });
 
-describeWithFetchRestore(
+describeGitlabEvents(
   "MR event — author_name undefined → falls back to username for displayName",
   () => {
     test("MR with author_username but no author_name uses username as displayName", async () => {
@@ -75,7 +79,7 @@ describeWithFetchRestore(
       const ctx = syncTestContext(db, createStubVault({}), "gitlab");
       const now = Date.now();
 
-      const event = makeMrEvent({ author_username: "charlie", author_name: undefined });
+      const event = makeMrEvent({ author_username: "charlie", author: undefined });
       globalThis.fetch = (() =>
         Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
 
@@ -103,7 +107,7 @@ describeWithFetchRestore(
 // upsertFromMergeRequestEvent — title truncation
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("MR event — title longer than 512 chars is truncated", () => {
+describeGitlabEvents("MR event — title longer than 512 chars is truncated", () => {
   test("title > 512 characters is truncated to 512", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -135,7 +139,7 @@ describeWithFetchRestore("MR event — title longer than 512 chars is truncated"
 // upsertFromMergeRequestEvent — modifiedAt fallback
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("MR event — invalid created_at falls back to now", () => {
+describeGitlabEvents("MR event — invalid created_at falls back to now", () => {
   test("MR with unparseable created_at uses current time as modifiedAt", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -167,7 +171,7 @@ describeWithFetchRestore("MR event — invalid created_at falls back to now", ()
 // upsertFromIssueEvent — title truncation + author branches
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("Issue event — title longer than 512 chars is truncated", () => {
+describeGitlabEvents("Issue event — title longer than 512 chars is truncated", () => {
   test("Issue title > 512 chars is truncated to 512", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -195,7 +199,7 @@ describeWithFetchRestore("Issue event — title longer than 512 chars is truncat
   });
 });
 
-describeWithFetchRestore("Issue event — author_username absent → null authorId", () => {
+describeGitlabEvents("Issue event — author_username absent → null authorId", () => {
   test("Issue without author_username resolves to null authorId", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -223,7 +227,7 @@ describeWithFetchRestore("Issue event — author_username absent → null author
   });
 });
 
-describeWithFetchRestore("Issue event — invalid created_at falls back to now", () => {
+describeGitlabEvents("Issue event — invalid created_at falls back to now", () => {
   test("Issue with unparseable created_at uses current time as modifiedAt", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -254,7 +258,7 @@ describeWithFetchRestore("Issue event — invalid created_at falls back to now",
 // processEvent — optional fields absent (title, action_name, created_at)
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("processEvent — target_title absent → falls back to '(no title)'", () => {
+describeGitlabEvents("processEvent — target_title absent → falls back to '(no title)'", () => {
   test("MR event without target_title gets title '(no title)'", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -282,7 +286,7 @@ describeWithFetchRestore("processEvent — target_title absent → falls back to
   });
 });
 
-describeWithFetchRestore("processEvent — created_at absent → uses generated ISO string", () => {
+describeGitlabEvents("processEvent — created_at absent → uses generated ISO string", () => {
   test("MR event without created_at uses now-based ISO for modified_at", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -342,7 +346,7 @@ describeWithFetchRestore("processEvent — created_at absent → uses generated 
   });
 });
 
-describeWithFetchRestore("gitlabApplyEventsPage — created_at advances newestIso", () => {
+describeGitlabEvents("gitlabApplyEventsPage — created_at advances newestIso", () => {
   test("newestIso advances when event created_at is newer than floor", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -370,33 +374,30 @@ describeWithFetchRestore("gitlabApplyEventsPage — created_at advances newestIs
   });
 });
 
-describeWithFetchRestore(
-  "gitlabApplyEventsPage — older created_at does not update newestIso",
-  () => {
-    test("newestIso stays at floor when all events are older", async () => {
-      const db = createMemoryIndexDb();
-      const ctx = syncTestContext(db, createStubVault({}), "gitlab");
-      const now = Date.now();
+describeGitlabEvents("gitlabApplyEventsPage — older created_at does not update newestIso", () => {
+  test("newestIso stays at floor when all events are older", async () => {
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, createStubVault({}), "gitlab");
+    const now = Date.now();
 
-      // floor is recent; event is older than the floor
-      const floor = new Date(now - 3600_000).toISOString(); // 1 hour ago
-      const olderThanFloor = new Date(now - 7200_000).toISOString(); // 2 hours ago
-      const event = makeIssueEvent({ created_at: olderThanFloor });
-      globalThis.fetch = (() =>
-        Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
+    // floor is recent; event is older than the floor
+    const floor = new Date(now - 3600_000).toISOString(); // 1 hour ago
+    const olderThanFloor = new Date(now - 7200_000).toISOString(); // 2 hours ago
+    const event = makeIssueEvent({ created_at: olderThanFloor });
+    globalThis.fetch = (() =>
+      Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
 
-      const result = await syncGitlabEventsPages(
-        ctx,
-        "token",
-        "https://gitlab.com/api/v4",
-        "https://gitlab.com",
-        floor,
-        1,
-        performance.now(),
-      );
+    const result = await syncGitlabEventsPages(
+      ctx,
+      "token",
+      "https://gitlab.com/api/v4",
+      "https://gitlab.com",
+      floor,
+      1,
+      performance.now(),
+    );
 
-      // cursorAfter stays at the floor since no event was newer
-      expect(result.cursorAfter).toBe(floor);
-    });
-  },
-);
+    // cursorAfter stays at the floor since no event was newer
+    expect(result.cursorAfter).toBe(floor);
+  });
+});

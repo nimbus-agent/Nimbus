@@ -2,12 +2,11 @@ import { expect, test } from "bun:test";
 import {
   createMemoryIndexDb,
   createStubVault,
-  describeWithFetchRestore,
   syncTestContext,
 } from "../../connector-sync-test-helpers.ts";
 import { type CanonicalPrKey, PR_EMITTED_KEYS, PR_META_VERSION } from "../../pr-meta.ts";
 import { gitlabMrMetadata, syncGitlabEventsPages } from "./events.ts";
-import { makeEventsResponse } from "./testing/events.test-helpers.ts";
+import { describeGitlabEvents, makeEventsResponse } from "./testing/events.test-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // gitlabMrMetadata — the shared `pr` contract, transitions and carry-forward
@@ -122,7 +121,7 @@ test("gitlabMrMetadata — an event with no stored row has no branch to claim", 
   expect(m).not.toHaveProperty("branch");
 });
 
-describeWithFetchRestore("events sync — accepted then approved", () => {
+describeGitlabEvents("events sync — accepted then approved", () => {
   test("leaves the stored MR merged", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -134,7 +133,7 @@ describeWithFetchRestore("events sync — accepted then approved", () => {
         action_name: "accepted",
         created_at: T_MERGE,
         author_username: "dana",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
       {
         target_type: "MergeRequest",
@@ -143,7 +142,7 @@ describeWithFetchRestore("events sync — accepted then approved", () => {
         action_name: "approved",
         created_at: "2026-10-04T09:00:00Z",
         author_username: "sam",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
     ];
     globalThis.fetch = (() =>
@@ -231,7 +230,7 @@ test("gitlabMrMetadata — a stateless row still carries meta_v (absent state al
   expect(m["meta_v"]).toBe(PR_META_VERSION);
 });
 
-describeWithFetchRestore("events sync — MR author attribution", () => {
+describeGitlabEvents("events sync — MR author attribution", () => {
   async function run(events: Record<string, unknown>[]) {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -252,7 +251,7 @@ describeWithFetchRestore("events sync — MR author attribution", () => {
     target_type: "MergeRequest",
     target_iid: 9,
     target_title: "Add cache",
-    project: { path_with_namespace: "acme/app" },
+    project_id: 12,
   };
 
   test("an approval alone does not credit the approver as author", async () => {
@@ -262,7 +261,7 @@ describeWithFetchRestore("events sync — MR author attribution", () => {
         action_name: "approved",
         created_at: "2026-10-03T09:00:00Z",
         author_username: "sam",
-        author_name: "Sam",
+        author: { name: "Sam" },
       },
     ]);
     const row = db
@@ -279,7 +278,7 @@ describeWithFetchRestore("events sync — MR author attribution", () => {
         action_name: "opened",
         created_at: "2026-10-01T09:00:00Z",
         author_username: "dana",
-        author_name: "",
+        author: { name: "" },
       },
     ]);
     const row = db
@@ -297,14 +296,14 @@ describeWithFetchRestore("events sync — MR author attribution", () => {
         action_name: "opened",
         created_at: "2026-10-01T09:00:00Z",
         author_username: "dana",
-        author_name: "Dana",
+        author: { name: "Dana" },
       },
       {
         ...base,
         action_name: "accepted",
         created_at: "2026-10-02T09:00:00Z",
         author_username: "sam",
-        author_name: "Sam",
+        author: { name: "Sam" },
       },
     ]);
     const row = db

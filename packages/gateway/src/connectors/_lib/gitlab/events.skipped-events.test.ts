@@ -2,18 +2,21 @@ import { expect, test } from "bun:test";
 import {
   createMemoryIndexDb,
   createStubVault,
-  describeWithFetchRestore,
   expectServiceItemCount,
   syncTestContext,
 } from "../../connector-sync-test-helpers.ts";
 import { syncGitlabEventsPages } from "./events.ts";
-import { makeEventsResponse, makeMrEvent } from "./testing/events.test-helpers.ts";
+import {
+  describeGitlabEvents,
+  makeEventsResponse,
+  makeMrEvent,
+} from "./testing/events.test-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // processEvent — branches
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("processEvent — unknown targetType is skipped", () => {
+describeGitlabEvents("processEvent — unknown targetType is skipped", () => {
   test("event with unknown target_type is not upserted", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -38,13 +41,13 @@ describeWithFetchRestore("processEvent — unknown targetType is skipped", () =>
   });
 });
 
-describeWithFetchRestore("processEvent — missing project field is skipped", () => {
-  test("event without project field is not upserted", async () => {
+describeGitlabEvents("processEvent — missing project_id is skipped", () => {
+  test("event without project_id is not upserted", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
     const now = Date.now();
 
-    const event = makeMrEvent({ project: undefined });
+    const event = makeMrEvent({ project_id: undefined });
     globalThis.fetch = (() =>
       Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
 
@@ -62,13 +65,13 @@ describeWithFetchRestore("processEvent — missing project field is skipped", ()
   });
 });
 
-describeWithFetchRestore("processEvent — project is a non-object primitive", () => {
-  test("event where project is a string (asRecord returns undefined) is skipped", async () => {
+describeGitlabEvents("processEvent — project_id is not a number", () => {
+  test("event whose project_id is a string is skipped", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
     const now = Date.now();
 
-    const event = makeMrEvent({ project: "not-an-object" });
+    const event = makeMrEvent({ project_id: "11" });
     globalThis.fetch = (() =>
       Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
 
@@ -86,7 +89,7 @@ describeWithFetchRestore("processEvent — project is a non-object primitive", (
   });
 });
 
-describeWithFetchRestore("processEvent — missing target_iid is skipped", () => {
+describeGitlabEvents("processEvent — missing target_iid is skipped", () => {
   test("event without target_iid is not upserted", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -112,15 +115,19 @@ describeWithFetchRestore("processEvent — missing target_iid is skipped", () =>
   });
 });
 
-describeWithFetchRestore("processEvent — empty path_with_namespace is skipped", () => {
-  test("event with empty path_with_namespace is not upserted", async () => {
+describeGitlabEvents("processEvent — a project without a usable path is skipped", () => {
+  test("event of a project whose path is empty is not upserted", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
     const now = Date.now();
 
-    const event = makeMrEvent({ project: { path_with_namespace: "" } });
-    globalThis.fetch = (() =>
-      Promise.resolve(makeEventsResponse([event]))) as unknown as typeof fetch;
+    const event = makeMrEvent({ project_id: 13 });
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        url.includes("/projects/13")
+          ? Response.json({ path_with_namespace: "" })
+          : makeEventsResponse([event]),
+      )) as unknown as typeof fetch;
 
     const result = await syncGitlabEventsPages(
       ctx,
@@ -140,7 +147,7 @@ describeWithFetchRestore("processEvent — empty path_with_namespace is skipped"
 // gitlabApplyEventsPage — non-record item is skipped
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("gitlabApplyEventsPage — non-record array items are skipped", () => {
+describeGitlabEvents("gitlabApplyEventsPage — non-record array items are skipped", () => {
   test("array items that are not objects are skipped (asRecord returns undefined)", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");

@@ -1,3 +1,5 @@
+import { describeWithFetchRestore } from "../../../connector-sync-test-helpers.ts";
+
 // ---------------------------------------------------------------------------
 // Fetch helpers
 // ---------------------------------------------------------------------------
@@ -23,8 +25,8 @@ export function makeMrEvent(overrides: Record<string, unknown> = {}): Record<str
     action_name: "opened",
     created_at: new Date(now - 3600_000).toISOString(),
     author_username: "alice",
-    author_name: "Alice",
-    project: { path_with_namespace: "group/my-project" },
+    author: { name: "Alice" },
+    project_id: 11,
     ...overrides,
   };
 }
@@ -39,8 +41,22 @@ export function makeIssueEvent(overrides: Record<string, unknown> = {}): Record<
     action_name: "created",
     created_at: new Date(now - 1800_000).toISOString(),
     author_username: "bob",
-    author_name: "Bob",
-    project: { path_with_namespace: "group/my-project" },
+    author: { name: "Bob" },
+    project_id: 11,
     ...overrides,
   };
+}
+
+/** `GET /projects/:id` for the two projects the event tests use: a real event names its project only by id. */
+const PROJECTS = [
+  { match: "/api/v4/projects/11", path: "group/my-project" },
+  { match: "/api/v4/projects/12", path: "acme/app" },
+].map(({ match, path }) => ({
+  match,
+  respond: () => Response.json({ path_with_namespace: path }),
+}));
+
+/** `describeWithFetchRestore` whose GitLab also answers the project lookups. */
+export function describeGitlabEvents(name: string, fn: () => void): void {
+  describeWithFetchRestore(name, fn, PROJECTS);
 }

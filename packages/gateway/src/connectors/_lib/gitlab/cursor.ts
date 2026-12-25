@@ -2,9 +2,14 @@ import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../../nimb
 
 const CURSOR_PREFIX = "nimbus-glab1:";
 
-export type GitlabSyncCursorV2 = {
-  v: 2;
-  after: string;
+/**
+ * Version 3: up to version 2 the events feed skipped every event a real GitLab sends (it carries `project_id`,
+ * never the project's path) and still moved `after` past them. An older cursor therefore decodes with
+ * `after: null`, and the feed is walked again from the initial sync depth; the other passes keep their place.
+ */
+export type GitlabSyncCursor = {
+  v: 3;
+  after: string | null;
   page: number;
   pipelines: Record<string, number>;
   /** The review pass's own last attempt (epoch ms); absent until it first ran (`review-pass.ts`). */
@@ -47,7 +52,8 @@ function decodeOpenMrs(raw: unknown): GitlabOpenMr[] | undefined {
       typeof fetchedRaw === "number" && Number.isFinite(fetchedRaw) ? fetchedRaw : null;
     out.push({ path, iid, updatedAtMs, fetchedAtMs });
   }
-  return out.slice(0, GITLAB_OPEN_MR_LIMIT);
+  // Room for the open set plus as many that left it and were not read yet (`review-pass.ts`).
+  return out.slice(0, 2 * GITLAB_OPEN_MR_LIMIT);
 }
 
 function parsePipelineCursorMap(raw: unknown): Record<string, number> {
@@ -63,7 +69,7 @@ function parsePipelineCursorMap(raw: unknown): Record<string, number> {
   return out;
 }
 
-export function encodeGitlabCursor(c: GitlabSyncCursorV2): string {
+export function encodeGitlabCursor(c: GitlabSyncCursor): string {
   const { openMrs, reviewsAt, ...rest } = c;
   return encodeNimbusJsonCursor(CURSOR_PREFIX, {
     ...rest,
@@ -72,7 +78,7 @@ export function encodeGitlabCursor(c: GitlabSyncCursorV2): string {
   });
 }
 
-export function decodeGitlabCursor(raw: string | null): GitlabSyncCursorV2 | null {
+export function decodeGitlabCursor(raw: string | null): GitlabSyncCursor | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
   if (rec === null) {
     return null;
@@ -89,8 +95,7 @@ export function decodeGitlabCursor(raw: string | null): GitlabSyncCursorV2 | nul
     ...(typeof reviewsAt === "number" && Number.isFinite(reviewsAt) ? { reviewsAt } : {}),
     ...(openMrs === undefined ? {} : { openMrs }),
   };
-  if (rec["v"] === 2) {
-    return { v: 2, after, page: p, pipelines: parsePipelineCursorMap(rec["pipelines"]), ...tail };
-  }
-  return { v: 2, after, page: p, pipelines: {}, ...tail };
+  const pipelines = parsePipelineCursorMap(rec["pipelines"]);
+  if (rec["v"] === 3) return { v: 3, after, page: p, pipelines, ...tail };
+  return { v: 3, after: null, page: 1, pipelines, ...tail };
 }

@@ -3,12 +3,16 @@ import { expect, test } from "bun:test";
 import {
   createMemoryIndexDb,
   createStubVault,
-  describeWithFetchRestore,
   expectServiceItemCount,
   syncTestContext,
 } from "../../connector-sync-test-helpers.ts";
 import { syncGitlabEventsPages, webOriginFromApiBase } from "./events.ts";
-import { makeEventsResponse, makeIssueEvent, makeMrEvent } from "./testing/events.test-helpers.ts";
+import {
+  describeGitlabEvents,
+  makeEventsResponse,
+  makeIssueEvent,
+  makeMrEvent,
+} from "./testing/events.test-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // Pure helpers
@@ -39,7 +43,7 @@ test("webOriginFromApiBase — falls back to https://gitlab.com for arbitrary st
 // syncGitlabEventsPages — happy paths
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("syncGitlabEventsPages — MergeRequest event", () => {
+describeGitlabEvents("syncGitlabEventsPages — MergeRequest event", () => {
   test("upserts a MergeRequest event into the DB", async () => {
     const db = createMemoryIndexDb();
     const vault = createStubVault({});
@@ -72,7 +76,7 @@ describeWithFetchRestore("syncGitlabEventsPages — MergeRequest event", () => {
   });
 });
 
-describeWithFetchRestore("syncGitlabEventsPages — Issue event", () => {
+describeGitlabEvents("syncGitlabEventsPages — Issue event", () => {
   test("upserts an Issue event into the DB", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -113,7 +117,7 @@ describeWithFetchRestore("syncGitlabEventsPages — Issue event", () => {
 // syncGitlabEventsPages — multi-page pagination
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("syncGitlabEventsPages — multi-page: follows x-next-page", () => {
+describeGitlabEvents("syncGitlabEventsPages — multi-page: follows x-next-page", () => {
   test("follows x-next-page through two pages then stops", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -151,7 +155,7 @@ describeWithFetchRestore("syncGitlabEventsPages — multi-page: follows x-next-p
   });
 });
 
-describeWithFetchRestore("syncGitlabEventsPages — MAX_PAGES_PER_SYNC cap → hasMore true", () => {
+describeGitlabEvents("syncGitlabEventsPages — MAX_PAGES_PER_SYNC cap → hasMore true", () => {
   test("stops with hasMore=true after MAX_PAGES_PER_SYNC (8) pages", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -186,13 +190,14 @@ describeWithFetchRestore("syncGitlabEventsPages — MAX_PAGES_PER_SYNC cap → h
   });
 });
 
-describeWithFetchRestore("syncGitlabEventsPages — bytesTransferred accumulates", () => {
+describeGitlabEvents("syncGitlabEventsPages — bytesTransferred accumulates", () => {
   test("bytesTransferred reflects total text length across pages", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
     const now = Date.now();
 
-    const body = JSON.stringify([makeMrEvent()]);
+    // A commit event needs no project lookup, so the page is all that was read.
+    const body = JSON.stringify([makeMrEvent({ target_type: "Commit" })]);
     globalThis.fetch = (() =>
       Promise.resolve(new Response(body, { status: 200 }))) as unknown as typeof fetch;
 
@@ -210,7 +215,7 @@ describeWithFetchRestore("syncGitlabEventsPages — bytesTransferred accumulates
   });
 });
 
-describeWithFetchRestore("syncGitlabEventsPages — durationMs is non-negative", () => {
+describeGitlabEvents("syncGitlabEventsPages — durationMs is non-negative", () => {
   test("durationMs is a non-negative number", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -236,7 +241,7 @@ describeWithFetchRestore("syncGitlabEventsPages — durationMs is non-negative",
 // URL construction — webOrigin is used in URLs
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("upsertFromMergeRequestEvent — URL uses webOrigin", () => {
+describeGitlabEvents("upsertFromMergeRequestEvent — URL uses webOrigin", () => {
   test("MR item URL contains webOrigin and project path", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -264,7 +269,7 @@ describeWithFetchRestore("upsertFromMergeRequestEvent — URL uses webOrigin", (
   });
 });
 
-describeWithFetchRestore("upsertFromIssueEvent — URL uses webOrigin", () => {
+describeGitlabEvents("upsertFromIssueEvent — URL uses webOrigin", () => {
   test("Issue item URL contains webOrigin and issue path", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -292,7 +297,7 @@ describeWithFetchRestore("upsertFromIssueEvent — URL uses webOrigin", () => {
   });
 });
 
-describeWithFetchRestore("syncGitlabEventsPages — unreadable stored metadata", () => {
+describeGitlabEvents("syncGitlabEventsPages — unreadable stored metadata", () => {
   test.each([
     ["malformed JSON", "{not json"],
     ["JSON that is not an object", "[1, 2]"],

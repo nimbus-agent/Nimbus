@@ -72,41 +72,49 @@ function stageEmptyEvents(): void {
 }
 
 describe("gitlab-sync — cursor decode", () => {
-  test("v2 cursor round-trips (happy path)", async () => {
+  test("v3 cursor round-trips (happy path)", async () => {
     stageEmptyEvents();
-    const v2 = encodeCursor({ v: 2, after: "2026-04-01T00:00:00.000Z", page: 1, pipelines: {} });
+    const v3 = encodeCursor({ v: 3, after: "2026-04-01T00:00:00.000Z", page: 1, pipelines: {} });
     const res = await createGitlabSyncable(ENSURE_MCP).sync(
       scene.fixture.createSyncContext("gitlab"),
-      v2,
+      v3,
     );
     expect(res.hasMore).toBe(false);
     const eventCalls = scene.fixture.fetchMock.calls.filter((c) =>
       c.url.startsWith(EVENTS_PREFIX_DEFAULT),
     );
     expect(eventCalls).toHaveLength(1);
-    expect(eventCalls[0].url).toContain("after=2026-04-01T00%3A00%3A00.000Z");
+    expect(eventCalls[0].url).toContain("after=2026-03-30&");
   });
 
-  test("v1 cursor upgrades to v2 (preserves after + page; pipelines map is empty)", async () => {
-    stageEmptyEvents();
-    const v1 = encodeCursor({ after: "2026-03-15T00:00:00.000Z", page: 2 });
-    const res = await createGitlabSyncable(ENSURE_MCP).sync(
-      scene.fixture.createSyncContext("gitlab"),
-      v1,
-    );
-    expect(res.hasMore).toBe(false);
-    const eventCalls = scene.fixture.fetchMock.calls.filter((c) =>
-      c.url.startsWith(EVENTS_PREFIX_DEFAULT),
-    );
-    expect(eventCalls).toHaveLength(1);
-    expect(eventCalls[0].url).toContain("after=2026-03-15T00%3A00%3A00.000Z");
-    expect(eventCalls[0].url).toContain("page=2");
-    expect(res.cursor).not.toBeNull();
-    if (res.cursor === null) throw new Error("expected cursor after v1 upgrade");
-    const decoded = decodeCursor<{ v: number; pipelines: Record<string, number> }>(res.cursor);
-    expect(decoded.v).toBe(2);
-    expect(decoded.pipelines).toEqual({});
-  });
+  test.each([
+    ["v1", { after: "2026-03-15T00:00:00.000Z", page: 2 }, {}],
+    [
+      "v2",
+      { v: 2, after: "2026-03-15T00:00:00.000Z", page: 2, pipelines: { "acme/app": 42 } },
+      { "acme/app": 42 },
+    ],
+  ])(
+    "a %s cursor walks the events again from the start, and keeps its pipelines",
+    async (_n, old, pipelines) => {
+      stageEmptyEvents();
+      const res = await createGitlabSyncable(ENSURE_MCP).sync(
+        scene.fixture.createSyncContext("gitlab"),
+        encodeCursor(old),
+      );
+      const eventCalls = scene.fixture.fetchMock.calls.filter((c) =>
+        c.url.startsWith(EVENTS_PREFIX_DEFAULT),
+      );
+      expect(eventCalls).toHaveLength(1);
+      const start = new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10);
+      expect(eventCalls[0].url).toContain(`after=${start}&`);
+      expect(eventCalls[0].url).toContain("page=1");
+      if (res.cursor === null) throw new Error("expected a cursor");
+      const decoded = decodeCursor<{ v: number; pipelines: Record<string, number> }>(res.cursor);
+      expect(decoded.v).toBe(3);
+      expect(decoded.pipelines).toEqual(pipelines);
+    },
+  );
 
   test("null cursor falls back to default initial-since (events fetched at default base)", async () => {
     stageEmptyEvents();
@@ -176,11 +184,11 @@ describe("gitlab-sync — cursor decode", () => {
     expect(eventCalls[0].url).toContain("page=1");
   });
 
-  test("v=2 with empty after → falls back to default", async () => {
+  test("v=3 with empty after → falls back to default", async () => {
     stageEmptyEvents();
     const res = await createGitlabSyncable(ENSURE_MCP).sync(
       scene.fixture.createSyncContext("gitlab"),
-      encodeCursor({ v: 2, after: "", page: 1, pipelines: {} }),
+      encodeCursor({ v: 3, after: "", page: 1, pipelines: {} }),
     );
     expect(res.hasMore).toBe(false);
     const eventCalls = scene.fixture.fetchMock.calls.filter((c) =>
@@ -190,11 +198,11 @@ describe("gitlab-sync — cursor decode", () => {
     expect(eventCalls[0].url).toContain("page=1");
   });
 
-  test("v=2 with page < 1 → clamps to 1 (page validator)", async () => {
+  test("v=3 with page < 1 → clamps to 1 (page validator)", async () => {
     stageEmptyEvents();
     const res = await createGitlabSyncable(ENSURE_MCP).sync(
       scene.fixture.createSyncContext("gitlab"),
-      encodeCursor({ v: 2, after: "2026-04-01T00:00:00.000Z", page: 0, pipelines: {} }),
+      encodeCursor({ v: 3, after: "2026-04-01T00:00:00.000Z", page: 0, pipelines: {} }),
     );
     expect(res.hasMore).toBe(false);
     const eventCalls = scene.fixture.fetchMock.calls.filter((c) =>
@@ -209,7 +217,7 @@ describe("gitlab-sync — cursor decode", () => {
     const res = await createGitlabSyncable(ENSURE_MCP).sync(
       scene.fixture.createSyncContext("gitlab"),
       encodeCursor({
-        v: 2,
+        v: 3,
         after: "2026-04-01T00:00:00.000Z",
         page: 1,
         pipelines: { "acme/app": 42, "acme/bad": null },
@@ -237,20 +245,20 @@ describe("gitlab-sync — HTTP request paths (events)", () => {
 
   test("events URL carries after, sort=asc, per_page=100, page parameters", async () => {
     scene.fixture.fetchMock.respond("GET", EVENTS_RE_DEFAULT, []);
-    const v2 = encodeCursor({
-      v: 2,
+    const v3 = encodeCursor({
+      v: 3,
       after: "2026-04-01T00:00:00.000Z",
       page: 3,
       pipelines: {},
     });
-    await createGitlabSyncable(ENSURE_MCP).sync(scene.fixture.createSyncContext("gitlab"), v2);
+    await createGitlabSyncable(ENSURE_MCP).sync(scene.fixture.createSyncContext("gitlab"), v3);
 
     const eventCalls = scene.fixture.fetchMock.calls.filter((c) =>
       c.url.startsWith(EVENTS_PREFIX_DEFAULT),
     );
     expect(eventCalls).toHaveLength(1);
     const url = eventCalls[0].url;
-    expect(url).toContain("after=2026-04-01T00%3A00%3A00.000Z");
+    expect(url).toContain("after=2026-03-30&");
     expect(url).toContain("sort=asc");
     expect(url).toContain("per_page=100");
     expect(url).toContain("page=3");
