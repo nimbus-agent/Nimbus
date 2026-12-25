@@ -57,7 +57,11 @@ describe("the monorepo's .coderabbit.yaml", () => {
     expect(auto["auto_incremental_review"]).toBe(false);
     // release-please titles every release PR here "chore: release main".
     const ignored = auto["ignore_title_keywords"] as string[];
-    expect(ignored.some((k) => "chore: release main".includes(k))).toBe(true);
+    const skipped = (title: string): boolean => ignored.some((k) => title.includes(k));
+    expect(skipped("chore: release main")).toBe(true);
+    // An empty keyword, or a shorter one, would skip a contributor's pull request as well.
+    expect(skipped("chore: release pipeline cleanup")).toBe(false);
+    expect(skipped("fix(cli): a clear error")).toBe(false);
   });
 
   test("every path_instructions entry has a real path and non-trivial instructions", () => {

@@ -27,7 +27,7 @@ reviews:
     # A later push is reviewed only on `@coderabbitai review`; release pull requests never are.
     auto_incremental_review: false
     ignore_title_keywords:
-      - "chore: release"
+      - "chore: release main"
     base_branches:
       - main
   path_filters:
