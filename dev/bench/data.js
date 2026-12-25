@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798184863621,
+  "lastUpdate": 1798185741740,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "06ed94b5a71ff83716b215249fae927621f62205",
-          "message": "chore: release main (#1975)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.52.0</summary>\n\n##\n[10.52.0](https://github.com/nimbus-agent/Nimbus/compare/v10.51.0...v10.52.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** keep Slack read markers, index Slack DMs, and count\nunread threads for the morning briefing\n([#1973](https://github.com/nimbus-agent/Nimbus/issues/1973))\n([e2870a1](https://github.com/nimbus-agent/Nimbus/commit/e2870a1a904112549a0752d9c22192ba0586e4ce))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T22:29:39Z",
-          "tree_id": "8a63ccf87b2fae11921c856a91403e0530cd3546",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/06ed94b5a71ff83716b215249fae927621f62205"
-        },
-        "date": 1794437008354,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 290.7933703999981,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 292.24149919999616,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 223.21907955000316,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1100709ab61eb0114f1e3c8bc9064818075559f4",
+          "message": "fix(gateway): run approved code and generated tools in a released build (#2609)\n\n`nimbus exec` and generated tools never worked in a released build. Both\nrun code as `<this executable> -e <code>`: in a source tree that\nexecutable is `bun`, in a release it is the gateway, which ignores `-e`\nand tries to start a second gateway. Every run ended in a\nplatform-initialisation error. No unit test could show it, because tests\nrun under `bun`.\n\n- `inlineCodeEnv()` returns `BUN_BE_BUN=1` only when the binary is\ncompiled, the command is this executable and its first argument is `-e`.\nBun then acts as its plain CLI. Used by `nimbus exec`, the\ngenerated-tool confinement probe, and the sandbox wrapper for its child.\n- The variable is never set on the `__nimbus-sandbox` wrapper itself,\nwhich is the same binary: that would turn the wrapper into `bun` with no\nsandbox. A unit test covers every role. An extension cannot set it\neither: the manifest parser already reserves `BUN_*`.\n- New `scripts/release/inline-code-smoke.ts`, run by `install-smoke.yml`\nagainst the installed binary: directly on every OS, and through the\nbinary's own sandbox role on Windows and macOS. Against released 12.19.1\nit fails with the reported error.\n\nStated bound: the Linux smoke check starts the code directly, without\nbubblewrap.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T09:54:12+02:00",
+          "tree_id": "8a29fe28386710ea05e5946de5d0000ba148032d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1100709ab61eb0114f1e3c8bc9064818075559f4"
+        },
+        "date": 1798185734972,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 227.6877059499984,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 231.02311134999871,
             "unit": "ms"
           }
         ]
