@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798200954180,
+  "lastUpdate": 1798202097637,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "509d8e8c0b693b3d5cc7a4d64a93a67592b0d727",
-          "message": "feat(gateway): JSM, Sentry, Monte Carlo and Bigeye alerts correlate with deploys; real PagerDuty resolve times (incident engine IC2) (#1988)\n\nPhase 10, incident engine slice **IC2**: alert sources, service\nbindings, PagerDuty resolution times, and the relationship-graph fixes\nthat the automatic incident assembly (IC3) depends on. It follows owner\nruling OR-10-17: assembly triggers on PagerDuty, Jira Service Management\nOperations alerts, Sentry, Monte Carlo and Bigeye.\n\n## What changes\n\n- **JSM Operations alerts are indexed.** The `jira` syncable gains an\nalert pass. It is gated on the cloud id the way MB3's shift pass is, and\nit reuses MB3's fetch. It indexes open alerts plus those closed in the\nlast 7 days as `jira:alert` items, with their status, priority, tags,\nentity, owner team and open and close times, at most every 5 minutes.\nTheir state keys are registered with IC1's `item_history`.\n- **PagerDuty resolution time.** The mapper records `resolved_at_ms`\nfrom `last_status_change_at`, plus `status_changed_at_ms`. A\nmeta-version bump and the new cursor prefix `nimbus-pd2:` make the next\nsync rewrite existing rows. MTTR (`metrics/dora.ts`), prior incidents\n(`oncall-queries.ts`) and the changelog stop using `modified_at` as a\nstand-in. A new `DoraGap`, `incomplete_resolution_data`, reports MTTR\nsamples that lack a resolution time.\n- **Service bindings.** `[ci.service.*]` and `[metrics.dora.*]` gain\nfour keys:\n  - `jsm_alert_tags`\n  - `sentry_projects`\n  - `data_models` (globs over `normalizeDataModelKey` keys)\n  - `depends_on`, which warns about dangling ids\n\n`buildServiceIdentityResolver` (`metrics/service-identity.ts`) resolves\nan alert from any OR-10-17 source to its Nimbus service.\n- **Graph fixes** (`graph/graph-populator.ts`):\n- An incident or alert is anchored on its open time, taken from IC1's\n`born` definition. Before this it was anchored on PagerDuty's\n`updated_at`.\n- A new `correlateTrigger` correlates `alert`, `error_issue` and\n`data_quality_test` triggers without clearing their own edges or\nmetadata.\n  - `alert` gets a graph handler.\n- Deployments recorded by `annotateDeployment` now reach the graph.\nUntil now no CI-annotated deployment ever got a `correlates_with` edge.\n- Two new edges: `deployment --deployed--> git_commit` and `deployment\n--built_by--> ci_run`. `ci_run_external_id` is always NULL, so the\nCI-run link joins on provider, run token and `head_sha`. It has reverse\nrelinking, so the result does not depend on write order.\n- The `alert_fired` watcher is now live for alerts that are not closed.\n  - `--no-downstream-incident` counts `incident` and `alert` targets.\n- **Schema V96** seeds the two relation types, adds a\n`deployment_items(sha)` index, and inserts a one-shot re-graph marker.\nOn the next start the gateway re-correlates existing deployments,\nincidents, error issues and data-quality tests once.\n- **Test replaced.** The old `incident-correlation-indexed.e2e.test.ts`\nseeded its edges by hand. It is replaced by a test driven by the real\nwriters and populators.\n- **Existing bug fixed.** When the on-call pass was not due, the `jira`\ncursor rewrite returned the whole previous cursor and overwrote\n`floorJql` and `snapAt` with stale values. Each pass now keeps only its\nown keys.\n\n## Migration ordering\n\nThis branch carries an empty `94 → 95` placeholder step, because FS1\n(#1984) owns V95 and is not merged yet. Whichever of the two PRs lands\nsecond removes the placeholder, or chains onto FS1's real V95.\n\n## Stated bounds and unverified facts\n\nThese are checked against documented shapes only:\n- JSM Operations reply shapes, the `status:open` query syntax, and that\n`report.closeTime` is in milliseconds.\n- That a CircleCI `run_id` equals the pipeline number.\n- Whether PagerDuty's `since` re-lists incidents that were created\nearlier and resolved later.\n\nTwo costs were not measured on a large real index:\n- The one-shot re-graph's duration.\n- The new `ci_run` handler: about 0.29 ms per `ci_run` write including\nthe item write, in memory, with no baseline taken.\n\nThere is no new static rule and no new invariant.\n\n## Docs\n\nCLAUDE.md, GEMINI.md, roadmap, architecture, docs/README, cli-reference\n(the four binding keys), CHANGELOG, schema-reference (V96) and the\ndb-migrations skill.\n\n## Verification (local, Windows)\n\n- `bun test packages/gateway/src`: 30726 pass, 0 fail.\n- `bun test packages/gateway/test packages/cli`: only the 6 migration\nand Readwise e2e tests that fail on `main` in that combined process.\n- `bun test scripts`: only the 5 local install.ps1/gpg tests.\n- `typecheck`, `typecheck:tests` and `preflight:fast` pass.\n- The coverage floor is CI-Linux-authoritative.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T19:32:19Z",
-          "tree_id": "5d119c4dfdc5d1ebe5b0868ed814101ffe569d08",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/509d8e8c0b693b3d5cc7a4d64a93a67592b0d727"
-        },
-        "date": 1794512443900,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 243.7451153499951,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 241.53187999999938,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 273.1198085000062,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "39738884180762e46b27403e75a8315b64e40e3d",
+          "message": "fix(clips): keep a clip's tags when it is saved again, and leave the page out of its own Related list (#2618)\n\nThe gateway half of two findings about clipped pages. The browser\nextension's half is a PR in nimbus-web-clipper.\n\n- **Tags survive a second clip.** `POST /v1/clips` without `tags` keeps\nthe tags the saved copy has. An empty list still removes them, which is\nwhat every released extension sends, so their behaviour does not change.\n- **The saved tags can be shown.** `GET /v1/items/resolve` adds `clip: {\nmode, tags }` to a web clip of exactly the page asked about, found or\nambiguous. This is one more `metadata` key under the `resolve` scope;\nonly this HTTP route asks for it, not the IPC method or the agents.\n- **Related leaves out the page itself.** `POST /v1/clips/related`\naccepts `pageUrl`. Rows filed under that address (a page clip and any\nselection clips) are excluded in the query, before the limit. The whole\nhost is then no longer excluded, which is why a clipped page could show\n\"No related items found.\" Without `pageUrl` the answer is the same as\nbefore.\n\nChecks: `preflight:fast` passes; the clips, resolve, HTTP and items\nsuites pass (801 tests), with a new end-to-end test through the real\nHTTP server.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Clip updates preserve existing tags when tags are omitted; providing\nan empty list clears them.\n* URL resolution now reports tags for clipped pages, including when\nresults are ambiguous.\n* Related clips can exclude the exact page provided, while still\nincluding results from other pages on the same site.\n* **Documentation**\n  * Clarified that URL resolution can return tags for clipped pages.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T14:23:52+02:00",
+          "tree_id": "8e40831c52ac251de21d4daa8e8e20af47fb78a5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/39738884180762e46b27403e75a8315b64e40e3d"
+        },
+        "date": 1798202090478,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 309.8318803499944,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 307.41181935000134,
             "unit": "ms"
           }
         ]
