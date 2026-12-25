@@ -244,6 +244,15 @@ describe("before-state runner", () => {
     }
   });
 
+  test("the time a connector takes to start is not taken from the read's own", async () => {
+    const runner = createBeforeStateRunner({ rows: [rowWith(READER)], timeoutMs: 30 });
+    const out = await runner.read(WRITE, {
+      ...opsReturning({ summary: "old" }),
+      ready: () => Bun.sleep(80),
+    });
+    expect(out?.status).toBe("ok");
+  });
+
   test("with no options the runner previews over the production write table", () => {
     expect(createBeforeStateRunner().rows).toBe(CONNECTOR_WRITE_ROWS);
   });

@@ -285,6 +285,9 @@ export function createConnectorDispatcher(
     ...(iacHost === undefined
       ? {}
       : { boundWriteCapabilities: buildBoundWriteCapabilities(iacHost) }),
+    async ready(): Promise<void> {
+      await tools();
+    },
     async dispatch(action: PlannedAction): Promise<unknown> {
       const fromPayload = action.payload?.["mcpToolId"];
       const toolId =

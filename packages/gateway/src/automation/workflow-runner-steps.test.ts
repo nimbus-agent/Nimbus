@@ -5,6 +5,10 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Agent } from "@mastra/core/agent";
 
+import {
+  OBSIDIAN_APPEND_TOOL_ID,
+  setModelWriteEnablement,
+} from "../connectors/connector-writes/enablement-store.ts";
 import type { ActionResult, PlannedAction } from "../engine/types.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import {
@@ -110,6 +114,33 @@ function stepRows(runId: string): Array<{ label: string; status: string; result_
     )
     .all(runId) as Array<{ label: string; status: string; result_json: string }>;
 }
+
+describe("an Obsidian append step needs the owner's opt-in", () => {
+  const NOTE = {
+    kind: "write",
+    label: "note",
+    tool: "obsidian_append_to_daily_note",
+    input: { vault_id: { const: "v1" }, content: { const: "hello" } },
+  };
+
+  test("while Obsidian writes are off nothing is asked, and the step says what to run", async () => {
+    save("note", [NOTE]);
+    const { writeExecutor, seen } = exec();
+    const r = await runWorkflowExecution(params("note", { writeExecutor }));
+    expect(r.status).toBe("error");
+    expect(seen).toEqual([]);
+    expect(r.stepResults[0]?.error).toContain("nimbus connector writes enable obsidian");
+  });
+
+  test("once they are on, the write goes to the approval", async () => {
+    save("note", [NOTE]);
+    setModelWriteEnablement(db, "obsidian", 2, Date.now(), [OBSIDIAN_APPEND_TOOL_ID]);
+    const { writeExecutor, seen } = exec();
+    const r = await runWorkflowExecution(params("note", { writeExecutor }));
+    expect(r.status).toBe("done");
+    expect(seen.map((a) => a.type)).toEqual(["obsidian.note.append"]);
+  });
+});
 
 describe("a workflow of query and write steps runs with no model", () => {
   test("the query selects, the write archives each id through the executor, with provenance", async () => {

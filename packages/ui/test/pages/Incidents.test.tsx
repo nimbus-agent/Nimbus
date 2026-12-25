@@ -260,7 +260,7 @@ describe("Incidents page", () => {
     expect(h.calls[1]).toEqual({ method: "incident.findings", params: { limit: 50 } });
     const region = screen.getByRole("region", { name: "Findings" });
     const text = region.textContent ?? "";
-    expect(text).toContain("anomaly - no service");
+    expect(text).toContain("no service: anomaly");
     expect(text).toContain("nested: (not shown)");
     expect(text).toContain("z: 4.2");
     expect(text).not.toContain(String.fromCharCode(0x202e));

@@ -3,6 +3,10 @@
  * write. The runner decides a step's guard before any of these is called.
  */
 
+import {
+  isObsidianWriteGrantApproved,
+  OBSIDIAN_APPEND_TOOL_ID,
+} from "../../connectors/connector-writes/enablement-store.ts";
 import { runConversationalAgent } from "../../engine/run-conversational-agent.ts";
 import { runDeclaredQuery } from "../declared-query.ts";
 import { stepLabelOf } from "../workflow-dry-run.ts";
@@ -10,7 +14,7 @@ import type { GuardEvaluation } from "../workflow-guard.ts";
 import type { QueryWorkflowStep, RunWorkflowStep, WriteWorkflowStep } from "../workflow-steps.ts";
 import { updateWorkflowRunStepRow } from "../workflow-store.ts";
 import { runWriteStep, type WriteStepRun } from "../workflow-write-step.ts";
-import { WORKFLOW_NEEDS_MODEL_MESSAGE } from "./messages.ts";
+import { OBSIDIAN_WRITES_OFF_MESSAGE, WORKFLOW_NEEDS_MODEL_MESSAGE } from "./messages.ts";
 import type { RunState, RunWorkflowExecutionParams, StepExecOutcome } from "./types.ts";
 
 /** Records how a step ended, on its step row. */
@@ -112,6 +116,10 @@ export async function executeWriteStep(
     const message = "this gateway cannot run write steps (no write executor)";
     finish("error", { error: message });
     return { kind: "err", label, message, halt };
+  }
+  if (step.tool === OBSIDIAN_APPEND_TOOL_ID && !isObsidianWriteGrantApproved(p.db)) {
+    finish("error", { error: OBSIDIAN_WRITES_OFF_MESSAGE });
+    return { kind: "err", label, message: OBSIDIAN_WRITES_OFF_MESSAGE, halt };
   }
   const run: WriteStepRun = {
     workflowId: state.workflowId,
