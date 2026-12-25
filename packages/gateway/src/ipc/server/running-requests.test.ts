@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test";
+
+import { LONG_REQUEST_MS, RunningRequests } from "./running-requests.ts";
+
+describe("RunningRequests", () => {
+  test("counts another connection's request only once it has run long enough", async () => {
+    let now = 0;
+    const running = new RunningRequests(() => now);
+    const gate = Promise.withResolvers<string>();
+    const work = running.track("a", "workflow.run", () => gate.promise);
+
+    now = LONG_REQUEST_MS;
+    expect(running.longRunning("b")).toBe(0);
+    now += 1;
+    expect(running.longRunning("b")).toBe(1);
+    expect(running.longRunning("a")).toBe(0);
+
+    gate.resolve("done");
+    expect(await work).toBe("done");
+    expect(running.longRunning("b")).toBe(0);
+  });
+
+  test("a request that throws stops being counted", async () => {
+    let now = 0;
+    const running = new RunningRequests(() => now);
+    await expect(
+      running.track("a", "workflow.run", async () => {
+        throw new Error("no");
+      }),
+    ).rejects.toThrow("no");
+    now = LONG_REQUEST_MS * 5;
+    expect(running.longRunning("b")).toBe(0);
+  });
+
+  test("a connector sync is not counted: it goes on after a restart", async () => {
+    let now = 0;
+    const running = new RunningRequests(() => now);
+    const gate = Promise.withResolvers<void>();
+    const sync = running.track("a", "connector.sync", () => gate.promise);
+    now = LONG_REQUEST_MS * 5;
+    expect(running.longRunning("b")).toBe(0);
+    gate.resolve();
+    await sync;
+  });
+});

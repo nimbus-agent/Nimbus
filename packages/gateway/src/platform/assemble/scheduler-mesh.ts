@@ -45,6 +45,7 @@ import { createGlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import { createIncidentEngine } from "../../incident/incident-engine.ts";
 import { readSyncTelemetrySeed, recordSyncScore } from "../../incident/sync-anomaly-findings.ts";
 import { createIncidentScribe } from "../../incident-update/scribe.ts";
+import { recordLoadedRoots } from "../../index/loaded-roots.ts";
 import { loadRegisteredRoots } from "../../index/registered-roots-store.ts";
 import { emitGatewayEvent, type WatcherFiredPayload } from "../../ipc/gateway-events.ts";
 import { assembleOncallPushRuntime } from "../../oncall-push/push-runtime.ts";
@@ -350,6 +351,7 @@ export async function createSchedulerWithMesh(
   });
   const tomlRoots = loadNimbusFilesystemRootsFromConfigDir(paths.configDir);
   const registeredRoots = loadRegisteredRoots(paths.configDir);
+  recordLoadedRoots(syncScheduler, tomlRoots);
   if (syncEnabled) {
     registerFilesystemRootSyncables(
       syncScheduler,

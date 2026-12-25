@@ -52,6 +52,11 @@ export class FleetScheduler {
 
   constructor(private readonly deps: FleetSchedulerDeps) {}
 
+  /** A run is in progress now (not merely scheduled). */
+  isRunning(): boolean {
+    return this.inFlight;
+  }
+
   start(): void {
     if (this.timer !== undefined || this.retired) return;
     // `unref` so a pending tick never holds the process open on its own.

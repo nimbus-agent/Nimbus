@@ -40,14 +40,45 @@ export type InitOutcome =
   /** The gateway never came up. Nothing was indexed. `outsideRepo`: no config edit was made either. */
   | { kind: "gateway-unavailable"; outsideRepo?: true }
   /** A gateway is running but cannot see the new root until it restarts. */
-  | { kind: "restart-required" }
+  | { kind: "restart-required"; because?: RestartBlock }
   /** Gateway reachable, sync attempted and failed. */
   | { kind: "index-failed"; message: string };
+
+/** Why `init` did not restart the running gateway, when it was not the user's own "no". */
+export type RestartBlock =
+  | { kind: "desktop-app" }
+  | { kind: "cannot-start"; reason: string }
+  | { kind: "stop-failed" }
+  /** It restarted, and still has not loaded the folder. */
+  | { kind: "still-not-loaded" };
+
+/** The gateway's answer to `gateway.restartCheck`. */
+export type RestartCheck = {
+  /** It read this folder from nimbus.toml when it started. */
+  rootLoaded: boolean;
+  pendingApprovals: number;
+  runningTasks: number;
+  /** The desktop app is connected, and starts the gateway again by itself. */
+  desktopApp: boolean;
+};
 
 export type InitDeps = {
   cwd: string;
   configDir: string;
   gatewayRunning: () => Promise<boolean>;
+  /**
+   * What a restart would mean now; null when the gateway could not say (an older one), and
+   * `"unreachable"` when nothing answers: the state file is all that is left of it.
+   */
+  restartCheck: (repoRoot: string) => Promise<RestartCheck | "unreachable" | null>;
+  /** Why this command could not start the gateway again after stopping it, or null. */
+  restartRefusal: () => string | null;
+  /** The new gateway will ask for the vault passphrase. */
+  restartNeedsPassphrase: () => boolean;
+  /** "Restart the gateway now?"; cancel (Ctrl-C) is no. */
+  confirmRestart: (preselectYes: boolean) => Promise<boolean>;
+  /** Returns whether the running gateway is gone. */
+  stopGateway: () => Promise<boolean>;
   /** Returns whether the gateway became reachable. */
   startGateway: () => Promise<boolean>;
   syncFilesystem: () => Promise<void>;

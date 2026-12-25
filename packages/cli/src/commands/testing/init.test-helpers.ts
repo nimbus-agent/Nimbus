@@ -126,6 +126,11 @@ export function setupInitTests() {
       cwd: repo,
       configDir,
       gatewayRunning: async () => false,
+      restartCheck: async () => null,
+      restartRefusal: () => null,
+      restartNeedsPassphrase: () => false,
+      confirmRestart: async () => false,
+      stopGateway: async () => true,
       startGateway: async () => {
         rec.started += 1;
         return true;

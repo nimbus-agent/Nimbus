@@ -239,6 +239,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // THIS machine's index). A paired peer has no use for it, so it is local/CLI-only
   // rather than riding the `index.*` default-allow for reads (I5 defense-in-depth).
   "index.demoSymbol",
+  // `nimbus init`'s question before it restarts the gateway: how busy this machine is, and whether a
+  // folder is indexed here. Local owner only.
+  "gateway.restartCheck",
   // Federation: management methods and local asker entrypoints are local/Tauri-only.
   //
   // This is a DENYLIST, so the admitted set is "every served handler minus what is listed here"

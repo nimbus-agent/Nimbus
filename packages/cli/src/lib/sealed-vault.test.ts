@@ -7,6 +7,7 @@ import { doctorSealedVaultStatus } from "../commands/doctor-core/vault-probe.ts"
 import { formatDoctorVaultLine } from "../commands/doctor-core/vault-report.ts";
 import { vaultUseRoleArgs } from "../commands/vault-use.ts";
 import {
+  gatewayRestartRefusal,
   readSealedVaultConfig,
   systemdStartRefusal,
   updateRestartRefusal,
@@ -53,6 +54,7 @@ describe("the CLI's view of a sealed vault", () => {
       writeFileSync(toml, bad);
       expect(readSealedVaultConfig(dir)).toEqual({ kind: "invalid" });
       expect(updateRestartRefusal(dir, {})).toMatch(/might not start again/);
+      expect(gatewayRestartRefusal(dir, {})).toMatch(/might not start again/);
     }
     writeFileSync(toml, "[llm\n[vaults]\n");
     expect(readSealedVaultConfig(dir)).toBeNull();
@@ -65,6 +67,7 @@ describe("the CLI's view of a sealed vault", () => {
     write(SYSTEMD);
     expect(systemdStartRefusal(dir, {})).toMatch(/systemctl/);
     expect(updateRestartRefusal(dir, {})).toMatch(/systemctl.*Stop the service/);
+    expect(gatewayRestartRefusal(dir, {})).toBe(systemdStartRefusal(dir, {}));
     expect(systemdStartRefusal(dir, { CREDENTIALS_DIRECTORY: "/run/c" })).toBeNull();
   });
 

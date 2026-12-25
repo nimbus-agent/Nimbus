@@ -3,6 +3,8 @@
 import { confirm, isCancel, select } from "@clack/prompts";
 import { readGatewayState } from "../../lib/gateway-process.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
+import { gatewayRestartRefusal } from "../../lib/sealed-vault.ts";
+import { needsPassphrase } from "../../lib/vault-unlock.ts";
 import { withGatewayIpc } from "../../lib/with-gateway-ipc.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../../paths.ts";
 import {
@@ -13,9 +15,10 @@ import {
 } from "../connector-detect.ts";
 import { installPackInteractive } from "../pack.ts";
 import { type RunStartOptions, runStart } from "../start.ts";
+import { identifyRecordedGateway, runStop } from "../stop.ts";
 import { runWow } from "../wow.ts";
 import { readGatewayLogTail } from "./gateway-log.ts";
-import type { DemoSymbolLike, InitDeps } from "./types.ts";
+import type { DemoSymbolLike, InitDeps, RestartCheck } from "./types.ts";
 
 /** How long a just-started gateway may take to register itself. */
 const GATEWAY_STATE_SETTLE_MS = 5_000;
@@ -82,6 +85,22 @@ export function asDemoSymbol(value: unknown): DemoSymbolLike | null {
   return { file, line, name: typeof name === "string" ? name : "symbol" };
 }
 
+/** Validate a `gateway.restartCheck` reply; null when it is not one, as when the call failed. */
+export function asRestartCheck(value: unknown): RestartCheck | null {
+  if (value === null || typeof value !== "object") return null;
+  const r = value as Record<string, unknown>;
+  const { rootLoaded, pendingApprovals, runningTasks, desktopApp } = r;
+  if (
+    typeof rootLoaded !== "boolean" ||
+    typeof pendingApprovals !== "number" ||
+    typeof runningTasks !== "number" ||
+    typeof desktopApp !== "boolean"
+  ) {
+    return null;
+  }
+  return { rootLoaded, pendingApprovals, runningTasks, desktopApp };
+}
+
 /**
  * The calls `defaultInitDeps` makes that reach past `paths`: `runStart` spawns a
  * real gateway, `connectorDetectDeps` asks a running gateway about local logins,
@@ -89,6 +108,10 @@ export function asDemoSymbol(value: unknown): DemoSymbolLike | null {
  */
 export type InitEffects = {
   readonly runStart: (args: string[], opts?: RunStartOptions) => Promise<void>;
+  /** Stops the gateway this machine's state file names. */
+  readonly runStop: (args: string[]) => Promise<void>;
+  /** Whether the pid in the state file is a gateway `runStop` would signal. */
+  readonly isStoppable: (pid: number) => Promise<boolean>;
   readonly connectorDetectDeps: (paths: CliPlatformPaths) => ConnectorDetectDeps;
   readonly confirm: (opts: { message: string; initialValue: boolean }) => Promise<unknown>;
   readonly runWow: (args: string[]) => Promise<void>;
@@ -102,6 +125,8 @@ export type InitEffects = {
 
 const REAL_INIT_EFFECTS: InitEffects = {
   runStart,
+  runStop,
+  isStoppable: async (pid) => (await identifyRecordedGateway(pid)).kind === "gateway",
   connectorDetectDeps: defaultConnectorDetectDeps,
   confirm,
   runWow,
@@ -127,6 +152,39 @@ export function defaultInitDeps(
     cwd: process.cwd(),
     configDir: paths.configDir,
     gatewayRunning: async () => (await readGatewayState(paths)) !== undefined,
+    restartCheck: async (repoRoot) => {
+      let connected = false;
+      try {
+        const reply = await withGatewayIpc((c) => {
+          connected = true;
+          return c.call("gateway.restartCheck", { root: repoRoot });
+        }, paths);
+        return asRestartCheck(reply);
+      } catch {
+        // Connected but refused: an older gateway, which does not know the method.
+        return connected ? null : "unreachable";
+      }
+    },
+    restartRefusal: () => gatewayRestartRefusal(paths.configDir),
+    restartNeedsPassphrase: () => needsPassphrase(paths),
+    confirmRestart: async (preselectYes) => {
+      const answer = await effects.confirm({
+        message: "Restart the gateway now?",
+        initialValue: preselectYes,
+      });
+      return !isCancel(answer) && answer === true;
+    },
+    stopGateway: async () => {
+      const state = await readGatewayState(paths);
+      // runStop drops the state file of a pid it does not recognise as a gateway, without stopping
+      // it. A gateway that just answered is no stale file, so that one is left as it is.
+      if (state !== undefined && !(await effects.isStoppable(state.pid))) return false;
+      await effects.runStop([]);
+      // runStop reports a gateway that is still running through process.exitCode; init's own code
+      // comes from the outcome. The state file is gone exactly when the gateway is.
+      process.exitCode = 0;
+      return (await readGatewayState(paths)) === undefined;
+    },
     startGateway: async () => {
       // Delegate rather than re-implement: runStart already owns spawning, the
       // readiness wait, and the log-tail diagnostics on failure. It reports
