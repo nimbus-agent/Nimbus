@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798205958127,
+  "lastUpdate": 1798209656615,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c87bd34f35f25b289329f1065e505510581425fe",
-          "message": "feat(gateway): LAN sessions use Noise IK with per-session ephemeral keys and a downgrade ratchet (forward secrecy FS1) (#1984)\n\nLAN forward secrecy, slice **FS1**, for the roadmap row *LAN forward\nsecrecy (S3-F8)* (Phase 10 core, LAN hardening). Every LAN session\nbetween paired Nimbus gateways now runs a Noise IK handshake with a\nfresh ephemeral key per session. A recording of past traffic can no\nlonger be decrypted with the long-term pairing key alone, and a recorded\nrequest can no longer be replayed. Owner rulings OR-FS-1 to OR-FS-6\n(2026-11-12).\n\n## What changes\n\n- **`ipc/lan-noise.ts`** implements Noise_IK_25519_AESGCM_SHA256,\nwritten in the repo from the Noise spec with Bun's `node:crypto`\n(X25519, HKDF, AES-256-GCM). There is no new dependency (OR-FS-4).\n- It is checked against two published vector sets, vendored with\nprovenance: cacophony (Unlicense) and snow (Apache-2.0 OR MIT). Both\nmatch.\n- Rekey, which the published vectors do not cover, is checked against an\nindependent `createCipheriv` reference.\n  - All-zero DH outputs are refused.\n- **`ipc/lan-session.ts`** provides records, the per-direction\nCipherState, the nonce limit (fail closed) and a rekey every 1,024\nrecords in each direction (OR-FS-3).\n- **The long-term identity is reused.** The existing X25519 key\n(`federation.identity_secret`) authenticates both ends, so existing\npairings carry over and nobody re-pairs (OR-FS-2).\n- **Downgrade ratchet, schema V95.** `lan_peers.proto_version`, written\nby `markLanPeerProto`, never lowers. A peer that has spoken v2 is never\noffered or accepted on v1 again, by either the initiator or the\nresponder.\n- **`[lan] min_protocol`** defaults to 1 for a time-boxed compatibility\nwindow. FS3 flips it to 2 after two minor releases (OR-FS-1). `nimbus\nlan status` warns while any peer is on v1.\n- **The v1 wire is moved verbatim to `ipc/lan-legacy.ts`.** The 84\nlegacy-wire tests pass unchanged. A v1 `pair` for a key already at\nprotocol 2 is refused before the code is consumed.\n- **Hardening that comes with it:** a 10 s handshake deadline on both\npaths, and failed first records are counted as failures.\n- **Invariant I56** keeps the static-DH box path\n(`sealBoxFrame`/`openBoxFrame`) confined to `lan-crypto.ts` and\n`lan-legacy.ts`, so no new code can send v1 frames. **Static rule D47**\nenforces it. Both follow the triple rule (wiring, docs, test).\n- **Every LAN consumer goes through the new link:** federated query\n(I17), invoke (I19), delegated approvals (I20), quorum (I21), team vault\nand share forward.\n\n## Acceptance (FS-A1 to FS-A4)\n\n- **FS-A1:** a recorded session cannot be decrypted with both long-term\nkeys, with a positive control that decrypts with the ephemerals.\n- **FS-A2:** a replayed request gets no reply and no handler call, and a\nreplayed reply fails its AEAD.\n- **FS-A3:** a ratcheted peer cannot be downgraded.\n- **FS-A4:** the deadline and the failure counters.\n\nThese test changes were red-proved: removing the failed-record counter,\ninverting the ratchet, clearing the timer on open, and planting a\n`sealBoxFrame` import (D47) each make a test fail.\n\n## Stated bounds\n\n- During the compatibility window a peer that has never spoken v2 can\nstill be reached on v1, which has no forward secrecy and no replay\ndefence. The warning and FS3 close that.\n- The pairing code is about 114 bits, below the Noise § 14 256-bit PSK\nguideline. This was accepted by OR-FS-6; offline guessing is infeasible\nat that size. Encrypted pairing (XXpsk0) is FS2, so until then\n`min_protocol = 2` also refuses a new pairing (documented).\n- A live compromise of a running gateway is not protected.\n- This was exercised on loopback only.\n\n## Found along the way (recorded, not built here)\n\n`isKnownPeer` hardcodes `writeAllowed: false` (`federation-server.ts`),\nso `nimbus lan grant-write` has no effect on the federation LAN server.\nThis is recorded in the spec's \"findings outside this row\".\n\n## Docs\n\n- Updated: CLAUDE.md and GEMINI.md (I1–I56, D10–D47, schema V95),\nroadmap, architecture, docs/README, cli-reference (`[lan] min_protocol`,\n`nimbus lan status`), CHANGELOG, SECURITY-INVARIANTS.md (I56, D47),\nschema-reference (V95), `.github/SECURITY.md`, `.coderabbit.yaml`, and\nthe skills.\n- `federation-server.test.ts` now migrates to the current schema instead\nof V33. At V33 the ratchet write failed, so those tests had silently\nstayed on v1.\n\n## Verification (local, Windows)\n\n- Targeted suites:\n- `ipc/lan-*`, federation, config and the federation/LAN integration\ntests: 1452 pass.\n  - `index/` plus `structure-audit`: 2481 pass.\n- The I5, I6, I17 and I56 blocks of `security-invariants.test.ts`: 31\npass.\n  - 0 failures.\n- `typecheck`, `typecheck:tests` and `preflight:fast` pass.\n- I did not run the whole-tree suites locally, because another agent was\nrunning them on the same machine and concurrent sandbox runs interfere.\nCI runs every tree on Ubuntu, macOS and Windows, and the coverage floor\nis CI-Linux-authoritative.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Upgraded gateways now use encrypted LAN sessions with fresh session\nkeys, replay rejection, and periodic key rotation.\n* Older LAN connections remain supported by default. Set `min_protocol =\n2` to refuse them; this also prevents new pairings for now.\n* Peers that complete an upgraded session are recorded as protocol v2\nand cannot fall back to the older connection method.\n  * LAN session handshakes now have a 10-second deadline.\n* **Documentation**\n* Updated LAN security, configuration, migration, and compatibility\nguidance.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T20:00:13Z",
-          "tree_id": "4c4442df40f0f2bf929709bdaa337bc9740ef917",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c87bd34f35f25b289329f1065e505510581425fe"
-        },
-        "date": 1794514458247,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 219.1234115500045,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 222.70468379999437,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.38955345000105,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f0e3d5f3c362d31d548269bf046677a3fc2df36d",
+          "message": "fix(workflows): a failed run says why, and asks only when a write can work (#2625)\n\nFour findings from the third manual test of 12.19.2.\n\n**A failed workflow run says why.** `nimbus workflow run` and `resume`\nprinted only `1 failed` and exited 0. They now print the reason under\neach failed step, and exit 1 when the run failed, was cancelled or\nstopped to wait for an approval, with `--json` too. The JSON itself is\nunchanged. A script that ignored failed runs because the exit code was 0\nwill now see them.\n\n**No approval for a write that must fail.** A workflow step that appends\nto an Obsidian daily note asked for approval even while Obsidian writes\nwere off, and failed after the owner approved it. It is now refused\nfirst, with the command that turns them on.\n\n**`Before:` no longer times out on the first approval.** The 5 seconds\nfor reading the current state also had to cover starting the connector.\nThe read now waits for the connectors to be running first, for at most\n20 seconds, and then gets its own 5. The gate, the egress row and every\nrefusal are unchanged; a start that fails or hangs is reported by the\nread, as before.\n\n**Desktop text.** The Incidents findings are sentences instead of\ninternal names such as `sync:duration_ms:sentry` and `atMs: …`, and the\nHITL page no longer says that something \"lands in a later sub-project\".\n\nThe new workflow step test fails on the old code. `preflight:fast`, the\nengine, automation, connector registry and security invariant suites,\nthe workflow command tests and the UI page and component tests pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Incident findings now display clearer, more informative headlines and\nmeasurements.\n* **Bug Fixes**\n* Workflow summaries include sanitized failure reasons and use correct\nsingular wording for one step.\n* Failed, cancelled, or approval-blocked workflow runs now return exit\ncode 1, including when using JSON output.\n* Obsidian daily-note writes are refused before approval when connector\nwrites are disabled, with guidance on enabling them.\n* Connector startup time no longer uses up the timeout for the first\ncurrent-state read.\n* **Documentation**\n  * Clarified workflow exit codes and resume summary output.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T14:33:34Z",
+          "tree_id": "dede58cdc9a740fc42606e5b19cd7ae41fcbe654",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f0e3d5f3c362d31d548269bf046677a3fc2df36d"
+        },
+        "date": 1798209649519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 216.78107500000112,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 220.12877565000161,
             "unit": "ms"
           }
         ]
