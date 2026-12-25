@@ -205,7 +205,8 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
   }
 
   if (!args.yes) {
-    console.log("Check for updates?");
+    // A statement, not a question: nothing is asked here, the check starts at once.
+    console.log("Checking for updates…");
     const checkResult = await withGatewayIpc((c) =>
       c.call<UpdateCheckResult>("updater.checkNow", {}),
     );
