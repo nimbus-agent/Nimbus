@@ -85,13 +85,24 @@ describe("restartCheck", () => {
     expect(calls).toEqual([{ method: "gateway.restartCheck", params: { root: dir } }]);
   });
 
-  test("a gateway that refuses the method cannot say; one that does not answer is unreachable", async () => {
+  test("a gateway that does not know the method cannot say; any other failure is no answer", async () => {
     gateway({
       call: async () => {
-        throw new Error("Method not found");
+        throw Object.assign(new Error("Method not found"), { code: -32601 });
       },
     });
     expect(await deps().restartCheck(dir)).toBeNull();
+    for (const e of [
+      new Error("socket closed"),
+      Object.assign(new Error("ERR_OWNER_ONLY"), { code: -32603 }),
+    ]) {
+      gateway({
+        call: async () => {
+          throw e;
+        },
+      });
+      expect(await deps().restartCheck(dir)).toBe("unreachable");
+    }
     gateway({
       connect: async () => {
         throw new Error("ECONNREFUSED");

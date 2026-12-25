@@ -133,7 +133,7 @@ describe("gateway.restartCheck", () => {
     const ctx = {
       options: {},
       consentImpl: { pendingCount: () => 1 },
-      streamRegistry: { size: () => 2 },
+      streamRegistry: { askCount: () => 2 },
       getClientKind: () => "cli",
     } as unknown as ServerCtx;
     expect(await tryDispatchRestartCheckRpc(ctx, METHOD, { root: dir }, "c1")).toEqual({

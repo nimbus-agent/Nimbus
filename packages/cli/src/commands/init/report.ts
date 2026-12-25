@@ -92,9 +92,7 @@ function reportRestartBlocked(deps: InitDeps, because: RestartBlock): void {
       deps.log("The running gateway did not stop, so no new one was started.");
       break;
     case "still-not-loaded":
-      deps.log(
-        "The gateway restarted but did not load this folder. The active profile probably has",
-      );
+      deps.log("The gateway started but did not load this folder. The active profile probably has");
       deps.log(
         "its own [[filesystem.roots]], which replace the ones in nimbus.toml: add it there.",
       );

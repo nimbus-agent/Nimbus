@@ -40,7 +40,7 @@ export async function tryDispatchRestartCheckRpc(
       APPROVAL_BROKERS.reduce((n, b) => n + b.pendingIds().length, ctx.consentImpl.pendingCount()),
     runningTasks: [
       () => ctx.runningRequests?.longRunning(clientId) ?? 0,
-      () => ctx.streamRegistry.size(),
+      () => ctx.streamRegistry.askCount(),
       () => workflowRunLock.heldCount(),
       () => (ctx.options.fleetRpcCtx?.scheduler?.isRunning() === true ? 1 : 0),
       runningJobCount,

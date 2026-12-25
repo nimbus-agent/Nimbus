@@ -2,6 +2,7 @@
 
 import { confirm, isCancel, select } from "@clack/prompts";
 import { readGatewayState } from "../../lib/gateway-process.ts";
+import { isMethodNotFound } from "../../lib/rpc-errors.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { gatewayRestartRefusal } from "../../lib/sealed-vault.ts";
 import { needsPassphrase } from "../../lib/vault-unlock.ts";
@@ -153,16 +154,15 @@ export function defaultInitDeps(
     configDir: paths.configDir,
     gatewayRunning: async () => (await readGatewayState(paths)) !== undefined,
     restartCheck: async (repoRoot) => {
-      let connected = false;
       try {
-        const reply = await withGatewayIpc((c) => {
-          connected = true;
-          return c.call("gateway.restartCheck", { root: repoRoot });
-        }, paths);
+        const reply = await withGatewayIpc(
+          (c) => c.call("gateway.restartCheck", { root: repoRoot }),
+          paths,
+        );
         return asRestartCheck(reply);
-      } catch {
-        // Connected but refused: an older gateway, which does not know the method.
-        return connected ? null : "unreachable";
+      } catch (e) {
+        // An older gateway says it does not know the method. Any other failure is no answer at all.
+        return isMethodNotFound(e) ? null : "unreachable";
       }
     },
     restartRefusal: () => gatewayRestartRefusal(paths.configDir),

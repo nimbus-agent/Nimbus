@@ -351,8 +351,8 @@ export async function createSchedulerWithMesh(
   });
   const tomlRoots = loadNimbusFilesystemRootsFromConfigDir(paths.configDir);
   const registeredRoots = loadRegisteredRoots(paths.configDir);
-  recordLoadedRoots(syncScheduler, tomlRoots);
   if (syncEnabled) {
+    recordLoadedRoots(syncScheduler, tomlRoots);
     registerFilesystemRootSyncables(
       syncScheduler,
       localIndex,

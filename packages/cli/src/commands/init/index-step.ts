@@ -18,20 +18,18 @@ async function ensureSyncableGateway(
   repoRoot: string,
   addedRoot: boolean,
 ): Promise<InitOutcome | "ready"> {
-  let restarted = false;
   const check = (await deps.gatewayRunning()) ? await deps.restartCheck(repoRoot) : "unreachable";
   if (check !== "unreachable") {
     // A gateway that cannot say is trusted with a folder that was configured before this run.
     if (check === null ? !addedRoot : check.rootLoaded) return "ready";
     const answer = await offerRestart(deps, check);
     if (answer !== "restarting") return answer;
-    restarted = true;
   }
   deps.log("");
   deps.log("Starting the gateway...");
   if (!(await deps.startGateway())) return { kind: "gateway-unavailable" };
   // A profile with folders of its own replaces the ones in nimbus.toml, where init writes.
-  const after = restarted ? await deps.restartCheck(repoRoot) : null;
+  const after = await deps.restartCheck(repoRoot);
   return after !== null && after !== "unreachable" && !after.rootLoaded
     ? { kind: "restart-required", because: { kind: "still-not-loaded" } }
     : "ready";

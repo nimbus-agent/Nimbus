@@ -32,14 +32,17 @@ describe("RunningRequests", () => {
     expect(running.longRunning("b")).toBe(0);
   });
 
-  test("a connector sync is not counted: it goes on after a restart", async () => {
-    let now = 0;
-    const running = new RunningRequests(() => now);
-    const gate = Promise.withResolvers<void>();
-    const sync = running.track("a", "connector.sync", () => gate.promise);
-    now = LONG_REQUEST_MS * 5;
-    expect(running.longRunning("b")).toBe(0);
-    gate.resolve();
-    await sync;
-  });
+  test.each(["connector.sync", "agents.catchup", "workflow.resume", "fleet.runNow"])(
+    "%s is not counted: it loses nothing, or is counted where it runs",
+    async (method) => {
+      let now = 0;
+      const running = new RunningRequests(() => now);
+      const gate = Promise.withResolvers<void>();
+      const sync = running.track("a", method, () => gate.promise);
+      now = LONG_REQUEST_MS * 5;
+      expect(running.longRunning("b")).toBe(0);
+      gate.resolve();
+      await sync;
+    },
+  );
 });

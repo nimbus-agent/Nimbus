@@ -168,6 +168,14 @@ describe("nimbus init with a running gateway", () => {
     });
   });
 
+  test("a fresh start that does not load the folder is not reported as indexed either", async () => {
+    const r = running({ gatewayRunning: async () => false, restartCheck: async () => IDLE });
+    await runInit([], r.deps);
+    expect(r.steps).toEqual(["start"]);
+    expect(r.text()).toContain("profile");
+    expect(process.exitCode).toBe(INIT_EXIT.notIndexed);
+  });
+
   test("the passphrase the new gateway will want is mentioned before the question", async () => {
     await withCiUnset(async () => {
       const r = running({ restartNeedsPassphrase: () => true }, false);
