@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { bodyCapForItemType, clampBody } from "../index/body-caps.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
+import { storedClipTags } from "./clip-tags.ts";
 
 const CLIP_SERVICE = "nimbus";
 const CLIP_TYPE = "web_clip";
@@ -39,7 +40,8 @@ export interface ClipInput {
   readonly title: string;
   readonly mode: "article" | "selection";
   readonly body: string;
-  readonly tags: readonly string[];
+  /** Absent keeps the tags the stored clip has; an empty list removes them. */
+  readonly tags?: readonly string[];
   readonly capturedAt: number;
   readonly source?: ClipSource;
 }
@@ -198,8 +200,8 @@ function assertClipUrl(value: string, field: string): void {
   }
 }
 
-function clipTags(raw: unknown): string[] {
-  if (raw === undefined) return [];
+function clipTags(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
   if (!Array.isArray(raw) || !raw.every((t): t is string => typeof t === "string")) {
     throw new ClipValidationError("tags must be a string array", "tags");
   }
@@ -248,7 +250,7 @@ export function validateClipInput(parsed: unknown): ClipInput {
     body,
     mode,
     capturedAt,
-    tags,
+    ...(tags === undefined ? {} : { tags }),
     ...(canonicalUrl ? { canonicalUrl } : {}),
     ...(source === undefined ? {} : { source }),
   };
@@ -316,7 +318,9 @@ export function ingestClip(
   const externalId = externalIdFor(input, canonical);
   const id = itemPrimaryKey("nimbus", externalId);
   // `get` returns null (never undefined) when no row matches — one read suffices.
-  const existed = db.query("SELECT 1 FROM item WHERE id = ?").get(id) !== null;
+  const existing = db.query("SELECT metadata FROM item WHERE id = ?").get(id) as {
+    metadata: string | null;
+  } | null;
   const extent = bodyExtent(input.body);
   const pdf = internal?.pdf;
   // A PDF whose extraction stopped early is truncated even when the text fits the cap;
@@ -334,7 +338,7 @@ export function ingestClip(
     modifiedAt: input.capturedAt,
     syncedAt: input.capturedAt,
     metadata: {
-      tags: input.tags,
+      tags: input.tags ?? storedClipTags(existing?.metadata),
       mode: input.mode,
       wordCount: extent.storedWords,
       ...(extent.sourceWords === undefined ? {} : { sourceWordCount: extent.sourceWords }),
@@ -346,13 +350,13 @@ export function ingestClip(
       //
       // Note that a re-clip WITHOUT `source` clears a previously-stored one:
       // `upsertIndexedItem` replaces metadata wholesale (`metadata = excluded.metadata`),
-      // so every metadata key is last-write-wins. `tags` already behave exactly this
-      // way. This is inherited behaviour, documented rather than changed here.
+      // so every metadata key is last-write-wins, except `tags`: a clip that names
+      // none keeps the stored ones. This is inherited behaviour, documented rather than changed here.
       ...(input.source === undefined ? {} : { source: input.source }),
       // Last-write-wins like every key above: a later page clip of the same URL drops these.
       ...(pdf === undefined ? {} : { format: "pdf", pages: pdf.pages }),
     },
   });
   scheduleEmbedding?.(id);
-  return { id, status: existed ? "updated" : "created" };
+  return { id, status: existing !== null ? "updated" : "created" };
 }
