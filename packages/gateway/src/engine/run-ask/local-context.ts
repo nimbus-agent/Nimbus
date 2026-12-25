@@ -319,6 +319,27 @@ type Search = {
   readonly noteFacts: (name: string, limit: number) => void;
 };
 
+function searchWithin(
+  base: Pick<Search, "g" | "localIndex" | "limit">,
+  atMs: number | undefined,
+  services: readonly string[] | undefined,
+  searched: PointInTimeFacts[] | undefined,
+): Search {
+  const scope: SearchScope = {
+    ...(atMs === undefined ? {} : { atMs }),
+    ...(services === undefined ? {} : { service: services }),
+  };
+  return {
+    ...base,
+    scope,
+    noteFacts: (name, limit) => {
+      if (atMs === undefined || searched === undefined) return;
+      const facts = base.localIndex.pointInTimeFacts({ name, limit, ...scope });
+      if (facts !== undefined) searched.push(facts);
+    },
+  };
+}
+
 function runQuotedSearches(s: Search, query: string): void {
   for (const quotedQuery of extractQuotedSearchQueries(query)) {
     s.noteFacts(quotedQuery, s.limit);
@@ -396,25 +417,11 @@ export async function buildLocalIndexedContext(
     };
     for (const { items, pass } of listings) addContextItems(g, items, pass);
     const listed = [...g.byId.values()];
-    const scope: SearchScope = {
-      ...(atMs === undefined ? {} : { atMs }),
-      ...(services === undefined ? {} : { service: services }),
-    };
-    const s: Search = {
-      g,
-      localIndex,
-      scope,
-      limit,
-      noteFacts: (name, max) => {
-        if (atMs === undefined || searched === undefined) return;
-        const facts = localIndex.pointInTimeFacts({ name, limit: max, ...scope });
-        if (facts !== undefined) searched.push(facts);
-      },
-    };
+    const s = searchWithin({ g, localIndex, limit }, atMs, services, searched);
     const { items, retrieval, pointInTime } = await runPrimarySearch(
       localIndex,
       searchTerms,
-      scope,
+      s.scope,
     );
     if (pointInTime !== undefined) searched?.push(pointInTime);
     const primary = items.filter((item) => !isOutsideState(g, item));

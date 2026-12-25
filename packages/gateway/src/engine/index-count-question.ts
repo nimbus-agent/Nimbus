@@ -143,18 +143,13 @@ export function indexCountFor(
   }
 }
 
-/**
- * The authoritative line, appended to the reply after the model has run.
- *
- * States the exact number and where it came from, so a reader can tell it apart from the prose
- * above it — which may still say something else.
- */
 /** The line for a count that a source or a state narrowed: it names both, so the number cannot read as the whole. */
 function limitedCountLine(count: IndexCount): string {
   const plural = count.total === 1 ? "" : "s";
+  const every = count.state === undefined ? "of every type" : "(issues and pull requests)";
   const kind =
     count.itemType === null
-      ? `item${plural}${count.state === undefined ? " of every type" : " (issues and pull requests)"}`
+      ? `item${plural} ${every}`
       : `\`${(TYPES_COUNTED[count.itemType] ?? [count.itemType]).join("` or `")}\` item${plural}`;
   const from = count.sources === undefined ? "" : ` from ${count.sources.join(" or ")}`;
   const state = count.state === undefined ? "" : ` known to be ${count.state}`;
@@ -165,6 +160,12 @@ function limitedCountLine(count: IndexCount): string {
   );
 }
 
+/**
+ * The authoritative line, appended to the reply after the model has run.
+ *
+ * States the exact number and where it came from, so a reader can tell it apart from the prose
+ * above it — which may still say something else.
+ */
 export function indexCountLine(count: IndexCount): string {
   const plural = count.total === 1 ? "" : "s";
   if (count.sources !== undefined || count.state !== undefined) return limitedCountLine(count);

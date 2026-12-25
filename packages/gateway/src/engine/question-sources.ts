@@ -72,7 +72,7 @@ const ONLY_AFTER = /^\s+only(?=\s*(?:$|[.,;:!?)]))/i;
 /** What asks for the limit and is no search word: "search only GitLab for ...". */
 const VERB_BEFORE = /\b(?:please\s+)?(?:use|using|search|check|read|look)\s+$/i;
 const PLACE_BEFORE = /\b(?:on|in|from|at)\s+(?:(?:the|our|my)\s+)?$/i;
-const TIED = /^\s*(?:,|&|,?\s*\b(?:and|or)\b)\s*(?:(?:on|in|from|at)\s+)?$/i;
+const TIED = /^(?:,|&|(?:, ?)?(?:and|or))(?: (?:on|in|from|at))?$/i;
 
 type Mention = Source & { readonly start: number; readonly end: number };
 
@@ -89,9 +89,9 @@ function mentionsIn(text: string): Mention[] {
 
 /** Whether `next` belongs to the same limit as `prev`: "GitLab and Jira", "from GitHub to GitLab". */
 function tied(text: string, prev: Mention, next: Mention): boolean {
-  const between = text.slice(prev.end, next.start);
+  const between = text.slice(prev.end, next.start).replaceAll(/\s+/g, " ").trim();
   if (TIED.test(between)) return true;
-  return /^\s+to\s+$/i.test(between) && /\bfrom\s+$/i.test(text.slice(0, prev.start));
+  return between.toLowerCase() === "to" && /\bfrom\s+$/i.test(text.slice(0, prev.start));
 }
 
 type Group = {

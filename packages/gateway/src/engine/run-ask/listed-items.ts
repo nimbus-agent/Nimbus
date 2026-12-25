@@ -9,19 +9,39 @@ import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 
 const FORGES = ["github", "gitlab", "bitbucket"] as const;
 
-/** What an address adds after the repository: an issue, a tab, a file. */
-const AFTER_REPOSITORY =
-  /\/(?:-\/.*|(?:issues|pulls?|pull-requests|merge_requests|commits?|tree|blob|actions|src)(?:\/.*)?)$/i;
+/** What an address puts after the repository: GitLab's `-`, or the name of a tab. */
+const AFTER_REPOSITORY: ReadonlySet<string> = new Set([
+  "-",
+  "issues",
+  "pull",
+  "pulls",
+  "pull-requests",
+  "merge_requests",
+  "commit",
+  "commits",
+  "tree",
+  "blob",
+  "actions",
+  "src",
+]);
+
+function repositoryOfAddress(address: string): string | undefined {
+  const path = address.split(/[?#"'`<>)]/, 1)[0] ?? "";
+  const parts = path
+    .split("/")
+    .slice(3)
+    .filter((p) => p !== "");
+  const end = parts.findIndex((p, i) => i >= 2 && AFTER_REPOSITORY.has(p.toLowerCase()));
+  const slug = (end === -1 ? parts : parts.slice(0, end)).join("/").replace(/[.,;:!]+$/, "");
+  return /^[\w.-]+(?:\/[\w.-]+)+$/.test(slug) ? slug.toLowerCase() : undefined;
+}
 
 /** The repositories a question may name, lower case: `owner/name`, a nested GitLab path, or an address. */
 export function repositorySlugs(question: string): string[] {
   const out = new Set<string>();
-  const words = question.replaceAll(/https?:\/\/[^\s/]+\/([^\s?#"'`<>)]*)[^\s]*/gi, (_, path) => {
-    const slug = String(path)
-      .replace(AFTER_REPOSITORY, "")
-      .replace(/[/.,;:!]+$/, "")
-      .toLowerCase();
-    if (/^[\w.-]+(?:\/[\w.-]+)+$/.test(slug)) out.add(slug);
+  const words = question.replaceAll(/https?:\/\/\S+/gi, (address) => {
+    const slug = repositoryOfAddress(address);
+    if (slug !== undefined) out.add(slug);
     return " ";
   });
   for (const m of words.matchAll(/\b([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)\b/g)) {

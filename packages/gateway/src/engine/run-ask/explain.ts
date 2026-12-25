@@ -141,6 +141,23 @@ function describeExplainError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** What a turn may have recorded, each field only when it did. */
+function recordedFields(
+  p: ExplainPartial,
+): Pick<
+  AskExplainRecord,
+  "modelRoute" | "sources" | "fallbackFromLocalRouter" | "stepBudgetExhausted"
+> {
+  return {
+    ...(p.modelRoute === undefined ? {} : { modelRoute: p.modelRoute }),
+    ...(p.sources === undefined ? {} : { sources: p.sources }),
+    ...(p.fallbackFromLocalRouter === undefined
+      ? {}
+      : { fallbackFromLocalRouter: p.fallbackFromLocalRouter }),
+    ...(p.stepBudgetExhausted === undefined ? {} : { stepBudgetExhausted: p.stepBudgetExhausted }),
+  };
+}
+
 /**
  * Assembles the {@link AskExplainRecord} `runAsk`'s wrapper records on EVERY exit path (spec
  * §4.2). `error === undefined` is success; anything else is the "failed" route, reporting
@@ -165,14 +182,7 @@ function buildExplainRecord(
       return `${persona.tone}/${persona.voice}`;
     })(),
     classifier: partial.classifier ?? CLASSIFIER_NOT_CALLED_DEFAULT,
-    ...(partial.modelRoute === undefined ? {} : { modelRoute: partial.modelRoute }),
-    ...(partial.sources === undefined ? {} : { sources: partial.sources }),
-    ...(partial.fallbackFromLocalRouter === undefined
-      ? {}
-      : { fallbackFromLocalRouter: partial.fallbackFromLocalRouter }),
-    ...(partial.stepBudgetExhausted === undefined
-      ? {}
-      : { stepBudgetExhausted: partial.stepBudgetExhausted }),
+    ...recordedFields(partial),
   };
 
   if (error !== undefined) {
