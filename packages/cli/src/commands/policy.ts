@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { takeJsonFlag } from "../lib/json-flag.ts";
 import { readLine } from "../lib/read-line.ts";
 import { REAL_GATEWAY_CLI_IO, runGatewayCliCommand } from "../lib/run-gateway-cli-command.ts";
 
 export type PolicyCommand =
   | { kind: "show" }
   | { kind: "verify" }
-  | { kind: "sign"; file: string }
+  | { kind: "sign"; file: string; json?: boolean }
   | { kind: "trust"; pubkey: string }
   | { kind: "refetch" }
   | { kind: "freeze"; yes: boolean };
@@ -31,7 +32,11 @@ export interface PolicyIpc {
 }
 
 export function parsePolicyArgs(argv: string[]): PolicyCommand {
-  const [sub, ...rest] = argv;
+  const { args, json } = takeJsonFlag(argv);
+  const [sub, ...rest] = args;
+  if (json && (sub === "trust" || sub === "freeze")) {
+    throw new Error(`nimbus policy ${sub} has no --json output`);
+  }
   switch (sub) {
     case undefined:
     case "show":
@@ -42,7 +47,7 @@ export function parsePolicyArgs(argv: string[]): PolicyCommand {
     case "push": {
       const file = rest[0];
       if (!file) throw new Error(`Usage: nimbus policy ${sub} <file.toml>`);
-      return { kind: "sign", file };
+      return { kind: "sign", file, ...(json ? { json } : {}) };
     }
     case "trust": {
       const pubkey = rest[0];
@@ -58,7 +63,7 @@ export function parsePolicyArgs(argv: string[]): PolicyCommand {
     }
     default:
       throw new Error(
-        `Unknown subcommand: ${sub}\nUsage: nimbus policy [show|verify|sign <file>|push <file>|trust <pubkey>|refetch|freeze [--yes]]`,
+        `Unknown subcommand: ${sub}\nUsage: nimbus policy [show|verify|sign <file>|push <file>|trust <pubkey>|refetch|freeze [--yes]] [--json]`,
       );
   }
 }
@@ -83,7 +88,8 @@ export async function runPolicyCommand(
     case "sign": {
       const toml = await readFile(cmd.file, "utf8");
       const r = await client.call<unknown>("policy.sign", { toml });
-      process.stdout.write(`Signed + applied policy:\n${JSON.stringify(r, null, 2)}\n`);
+      const heading = cmd.json === true ? "" : "Signed + applied policy:\n";
+      process.stdout.write(`${heading}${JSON.stringify(r, null, 2)}\n`);
       break;
     }
     case "trust": {

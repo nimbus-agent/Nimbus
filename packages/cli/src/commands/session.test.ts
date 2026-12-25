@@ -140,3 +140,18 @@ describe("runSession", () => {
     }
   });
 });
+
+describe("--json", () => {
+  it("lists with it, and never reads it as part of a query", async () => {
+    const list = createMockIpcClient([{ sessions: [] }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: list.client });
+    await runSession(["--json"]);
+    expect(list.calls[0]?.method).toBe("session.list");
+
+    const recall = createMockIpcClient([{ chunks: [] }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: recall.client });
+    await runSession(["recall", "s1", "rate", "limit", "--json"]);
+    expect(recall.calls[0]?.params).toEqual({ sessionId: "s1", query: "rate limit", topK: 8 });
+    clearFixture();
+  });
+});
