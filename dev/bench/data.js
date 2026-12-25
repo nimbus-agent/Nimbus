@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798214462435,
+  "lastUpdate": 1798219496164,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ba90a94b9ba97e44098e6842113d8246e896faa2",
-          "message": "fix(deps): move hono to 4.13.17 and @hono/node-server to 2.1.6 / 1.19.18 for eight new advisories (#1994)\n\nThe required `Dependency audit` check went red on every PR on\n2026-11-13. `audit:advisories` fails on eight advisories that were\npublished overnight against `hono` and `@hono/node-server`:\n\n| Package | Advisories | Fixed in |\n| --- | --- | --- |\n| `hono` | GHSA-4m76-xfj5-7975, GHSA-h7mg-cq63-vhpq,\nGHSA-3gg2-335m-rxc6, GHSA-46wx-v44x-9hh2, GHSA-4h7h-rv7c-7m2v | 4.13.16\n|\n| `@hono/node-server` 2.x | GHSA-qv5m-9pm6-hqp3, GHSA-jpvv-r467-5p4w |\n2.1.6 |\n| `@hono/node-server` 1.x | GHSA-jpvv-r467-5p4w | 1.19.18 |\n\nBoth packages come in only through `@modelcontextprotocol/sdk`,\n`@modelcontextprotocol/node` and `@mastra/core`. Every one of those\ndeclares a caret range that already admits the fixed versions.\n\n## What changes\n\nThe change is in the lockfile only, with no `package.json` edit and no\noverride. Each fix is the oldest release that contains it:\n\n- `hono` goes from 4.13.12 to 4.13.17 (published 2026-11-07). 4.13.16 is\nthe first fixed release; 4.13.17 is its patch.\n- The hoisted `@hono/node-server` goes from 2.1.3 to 2.1.6 (published\n2026-11-02). Its peer range is now `^4 || ^5.0.0-0`, which the lock\nentry records.\n- The copy of `@hono/node-server` nested under\n`@modelcontextprotocol/node` goes from 1.19.17 to 1.19.18 (published\n2026-11-02).\n\n## Verification (local, Windows)\n\n- `bun install --frozen-lockfile` is clean.\n- `bun audit`, `audit:advisories` and `audit:js-licenses` pass. Their\noutput reads \"4 live advisories, all accounted for by 4 accepted row(s)\"\nand \"1037 packages, all under the allowlist\".\n- The CLI MCP-server tests pass: 192 pass, 0 fail.\n- `preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-13T08:08:56Z",
-          "tree_id": "345b28e738122975e4d2402919c52d4d944905c2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ba90a94b9ba97e44098e6842113d8246e896faa2"
-        },
-        "date": 1794557924422,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 277.90212970000067,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 275.4853471999944,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 295.0475055499992,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f3f0f091db7b7c5368ba8250547c9931e55cdd5a",
+          "message": "docs(roadmap): add work trackers beyond Jira and Linear (#2629)\n\nRecords an owner ruling of 2026-12-25 in `docs/roadmap.md`, as a section\nbeside the numbered phases, so no phase is renumbered.\n\nOrder: a shared tracker layer with monday.com on top (to the level Jira\nhas today), then Azure DevOps, GitHub Projects, ServiceNow, and Asana\nwith ClickUp.\n\nDocs only. Nothing is built here, and each row starts with a reviewed\ndesign.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Added a roadmap entry outlining a shared work-tracker layer, with\nmonday.com listed first, followed by Azure DevOps, GitHub Projects,\nServiceNow, Asana, and ClickUp.\n* Each tracker is listed as starting with a reviewed design. The entry\ndoes not change phase numbering and notes that no implementation or\nimmediate action is required.\n* YouTrack, Shortcut, Trello, and Plane remain options for community\nextensions or future user requests.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T19:17:46+02:00",
+          "tree_id": "e3b3849c3b27a54b898238d065bc4d8a9030ce98",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f3f0f091db7b7c5368ba8250547c9931e55cdd5a"
+        },
+        "date": 1798219491567,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 199.64117869999572,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.55489145000357,
             "unit": "ms"
           }
         ]
