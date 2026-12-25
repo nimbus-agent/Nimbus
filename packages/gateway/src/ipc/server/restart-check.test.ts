@@ -18,6 +18,8 @@ import { checkLanMethodAllowed } from "../lan-rpc.ts";
 import { handleRestartCheck, type RestartCheckContext } from "../restart-check-rpc.ts";
 import { LineClient, openSockets } from "../testing/server-connections.test-helpers.ts";
 import type { IPCServer } from "../types.ts";
+import type { ServerCtx } from "./context.ts";
+import { tryDispatchRestartCheckRpc } from "./dispatchers/restart-check-rpcs.ts";
 import type { CreateIpcServerOptions } from "./options.ts";
 import { createIpcServer } from "./server.ts";
 
@@ -125,6 +127,20 @@ describe("gateway.restartCheck", () => {
     release.resolve();
     await Promise.all([workflow, registry.awaitJob(jobId)]);
     expect((await rpc(cli, METHOD, { root: dir }))["result"]).toEqual({ ...IDLE, runningTasks: 1 });
+  });
+
+  test("a server context without the request and connection counters still answers", async () => {
+    const ctx = {
+      options: {},
+      consentImpl: { pendingCount: () => 1 },
+      streamRegistry: { size: () => 2 },
+      getClientKind: () => "cli",
+    } as unknown as ServerCtx;
+    expect(await tryDispatchRestartCheckRpc(ctx, METHOD, { root: dir }, "c1")).toEqual({
+      ...IDLE,
+      pendingApprovals: 1,
+      runningTasks: 2,
+    });
   });
 
   test("an approval waiting in one of the separate brokers counts", async () => {
