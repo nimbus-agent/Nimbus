@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798157150783,
+  "lastUpdate": 1798160766114,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7c82272f9d1d74de19e47716381f438e0f2eeceb",
-          "message": "chore: release main (#1968)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.49.0</summary>\n\n##\n[10.49.0](https://github.com/nimbus-agent/Nimbus/compare/v10.48.0...v10.49.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** Nimbus suggests a standing rule after you approve the\nsame workflow step five runs in a row (Phase 10 SA5)\n([#1967](https://github.com/nimbus-agent/Nimbus/issues/1967))\n([ee668ca](https://github.com/nimbus-agent/Nimbus/commit/ee668ca5d44afe91db741aa8b481723668253524))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T11:38:59Z",
-          "tree_id": "d815afa0c68afa57deddf80d2ac6f40ffddb64d1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7c82272f9d1d74de19e47716381f438e0f2eeceb"
-        },
-        "date": 1794398009704,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 294.0736908499992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.6861537000015,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 285.38383409999443,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2c031a1a617a4143b4637769134655d4fd7125aa",
+          "message": "fix(cli): ask for the data archive passphrase instead of taking it on the command line (#2601)\n\n## What was wrong\n\nFound in the manual test of v12.19.0 on 2026-12-23 (B23, B22, part of\nB30, part of B21, and C15 from the browser extension test).\n\n- **B23.** `nimbus data export` required `--passphrase <pw>`, so the\npassphrase of every backup sat in shell history and in the process list.\n`nimbus vault set` already warns about exactly that and reads its value\nfrom a hidden prompt.\n- **B30 (first half).** `nimbus index health` printed \"Items 36 across\n123 connector(s)\" when one connector held all 36.\n- **B22.** `nimbus bench` is in the help, but the released binary\nanswers that it needs a source checkout.\n- **B21 (one line).** `nimbus update` printed \"Check for updates?\" and\nthen checked without waiting for an answer.\n\n## What changes\n\n- `--passphrase` is optional for `data export` and `data import`.\n- At a terminal, `export` asks twice with the input hidden and the two\nmust match; `import` asks once.\n- With stdin not a terminal, the passphrase is read from stdin (one\ntrailing line ending dropped). Nothing is left to answer the approval\nthen, so this form needs `--yes` or `--script-consent-source` and is\nrefused **before** the passphrase is read without one.\n- A blank passphrase, a cancelled prompt and two prompts that differ\nsend nothing to the gateway.\n- `--passphrase <pw>` still works and prints a warning that never quotes\nthe value. `--passphrase` with no value after it (the end of the line,\nor one of the command's own flags) is a usage error; it used to send no\npassphrase to the gateway. A passphrase that starts with `--` is still\ntaken (found in review: the first version of the check refused it).\n`--recovery-seed` with no value after it is a usage error too, before\nanything is asked or read (found in review: it was read as no seed, and\nthe command went on to ask for a passphrase). Bound: a mistyped flag\nafter `--passphrase` is taken as the passphrase, with the warning\nprinted.\n  - `import` with `--recovery-seed` asks nobody for a passphrase.\n- The prompt is read inside the gateway connection, as `vault set` does,\nso a stopped gateway is reported before anyone types a secret.\n- `index health`: \"Items 36 in 1 of 123 connector(s)\". The count of\nevery connector is kept (an existing test holds it); the line now also\nsays how many hold items.\n- The help line for `bench` says it runs from a source checkout only.\n- `update` prints \"Checking for updates…\".\n- C15 (browser extension test): `/v1/openapi.json` lists 12 routes and\nnone of the browser client's. That is deliberate\n(`packages/gateway/src/ipc/http-route-auth.ts` records why: the document\nis what other tools generate clients from, and those shapes are a\ncontract with the browser client). The document's description now says\nso; no route is added.\n\n## Not in this change\n\n- `--recovery-seed <mnemonic>` is still read from the command line only.\n- The second half of B30 (a last sync in `index health` older than the\none in `connector list`) was not reproduced. In the manual test's\ndatabase `sync_state.last_sync_at` and `scheduler_state.last_sync_at`\nagree for all four configured connectors, and `RunRecorder.success` is\nthe only success path and writes both. It needs a longer run on the\nreleased binary.\n- The rest of B21 (commands that print raw JSON without `--json`, and\nexit codes for an empty state) changes output that scripts may read, so\nit is left for a decision.\n\n## Who must act\n\nNobody. `nimbus data import <bundle>` with neither flag used to fail\nwith \"Provide either --passphrase or --recovery-seed\"; it now asks for\nthe passphrase, or reads stdin when stdin is not a terminal.\n\n## The five core docs\n\n- `docs/cli-reference.md`: `nimbus data export` and `nimbus data import`\nrewritten for the prompt, stdin and the warning.\n- `CLAUDE.md` + `GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`: no change. No command, invariant, schema, phase status\nor subsystem changes; the gateway's `data.export` and `data.import`\nmethods take the same parameters as before.\n- Also updated: `.claude/commands/nimbus-commands.md` (the two usage\nlines), and a changelog entry in `docs/changelog.d/`.\n\n## Checks\n\n- Ten cases fail against the old sources and pass now (eight for the\npassphrase, one for `index health`, one for `update`).\n- `bun run preflight:fast` passes. `bun run audit:changelog`: 9 waiting,\nall well formed.\n- Not run on a released binary, and the hidden prompt was not typed into\nby hand: the tests drive it through the same `SecretInputIo` seam `vault\nset` uses.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Data export and import can now request passphrases through a hidden\nterminal prompt or read them from piped input. Export prompts for\nconfirmation; recovery-seed imports skip the passphrase prompt.\n* **Improvements**\n* Update checks now display a progress message. Connector health\nsummaries clarify how many connectors contain items.\n* **Documentation**\n* Updated CLI guidance for passphrase input, scripted approval, and\ncommand-line passphrase warnings. Clarified benchmark availability and\nnoted that some gateway routes are omitted from the API description.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T01:00:28Z",
+          "tree_id": "5da886ef3d110818af22996ebf81bffb8404ff62",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2c031a1a617a4143b4637769134655d4fd7125aa"
+        },
+        "date": 1798160760594,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 175.01756379999787,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 168.63765795000472,
             "unit": "ms"
           }
         ]
