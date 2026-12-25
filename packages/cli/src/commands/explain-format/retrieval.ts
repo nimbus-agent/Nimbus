@@ -17,6 +17,8 @@ function passKey(pass: ContributingPass): string {
       return `quoted:${pass.query}`;
     case "repo-slug":
       return `repo-slug:${pass.slug}`;
+    case "listed":
+      return `listed:${pass.slug ?? ""}:${pass.state ?? ""}`;
     case "fallback-term":
       return `fallback-term:${pass.term}`;
   }
@@ -49,6 +51,11 @@ function passLabel(
       return `quoted-phrase match "${pass.query}"`;
     case "repo-slug":
       return `repo-slug lookup ${pass.slug}`;
+    case "listed": {
+      const state = pass.state === undefined ? "" : `${pass.state} `;
+      const where = pass.slug === undefined ? "" : ` in ${pass.slug}`;
+      return `list of ${state}issues and pull requests${where}`;
+    }
     case "fallback-term":
       return `fallback term search "${pass.term}"`;
   }

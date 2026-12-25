@@ -72,6 +72,7 @@ export type ExplainPartial = {
   stage: "classification" | "retrieval" | "model" | "dispatch";
   classifier?: BaseExplainRecord["classifier"];
   modelRoute?: BaseExplainRecord["modelRoute"];
+  sources?: BaseExplainRecord["sources"];
   fallbackFromLocalRouter?: { readonly error: string };
   stepBudgetExhausted?: StepBudgetExhausted;
   route?: ExplainRoute;
@@ -165,6 +166,7 @@ function buildExplainRecord(
     })(),
     classifier: partial.classifier ?? CLASSIFIER_NOT_CALLED_DEFAULT,
     ...(partial.modelRoute === undefined ? {} : { modelRoute: partial.modelRoute }),
+    ...(partial.sources === undefined ? {} : { sources: partial.sources }),
     ...(partial.fallbackFromLocalRouter === undefined
       ? {}
       : { fallbackFromLocalRouter: partial.fallbackFromLocalRouter }),

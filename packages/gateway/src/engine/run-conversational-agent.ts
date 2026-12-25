@@ -48,16 +48,14 @@ export type RunConversationalAgentParams = {
    */
   episodicRecall?: string;
   /**
-   * What `buildLocalIndexedContext` had to leave out (F14). Present only when the index held
-   * more matches than the context budget allowed, and appended to the reply by the same
-   * deterministic path that carries negation disclosures — never asked of the model.
+   * What `buildLocalIndexedContext` had to leave out (F14). Present only when the index held more matches than
+   * the context budget allowed, and appended to the reply like the negation disclosures — never asked of the model.
    */
   localContextTruncation?: ContextTruncation;
-  /**
-   * The exact index count for a "how many X" question (F23), appended after the model has run.
-   * A count is a `SELECT COUNT(*)`; asking a model to estimate it produced "3", then "2.2".
-   */
+  /** The exact index count for a "how many X" question (F23), appended after the model has run. */
   indexCountLine?: string;
+  /** What the gateway says about a question limited to some sources (`run-ask/source-scope.ts`). */
+  sourceScopeLine?: string;
   /**
    * Devil's-advocate mode (`nimbus ask --devil`). Injected into the prompt both execution
    * paths share — see `devil-advocate.ts` for why it is not in either system-prompt surface.
@@ -379,14 +377,15 @@ function appendDeterministicDisclosures<
   if (res.toolless && isNegationShapedQuestion(p.input)) {
     lines.push(NEGATION_TOOLS_UNAVAILABLE_LINE);
   }
+  // The local model only: an agent that took over searched with its own tools, unlimited.
+  if (res.toolless && p.sourceScopeLine !== undefined) lines.push(p.sourceScopeLine);
   const truncation =
     p.localContextTruncation === undefined
       ? undefined
       : contextTruncationLine(p.localContextTruncation);
   if (truncation !== undefined) lines.push(truncation);
-  // F23: the authoritative count, when the question asked for one. Appended rather than left to
-  // the model, which answered "how many PRs are in the index?" with 3, then 2.2, against a true
-  // 173 — it was describing the handful of retrieved items, not the index.
+  // F23: the exact count, when the question asked for one. The model answered "how many PRs are in the index?"
+  // with 3, then 2.2, against a true 173: it was describing the retrieved items.
   if (p.indexCountLine !== undefined) lines.push(p.indexCountLine);
   // Phase 10 IC1: the as-of block, from the facts the turn's searches recorded. Constructed here so the
   // router and agent paths cannot disclose differently, and never asked of the model.

@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { serviceCondition } from "../index/service-filter.ts";
+import { type AskedState, askedState, stateCondition } from "./asked-state.ts";
 
 /**
  * "How many X are in the index?" is a `SELECT COUNT(*)`, not something to ask a model.
@@ -35,7 +37,9 @@ const COUNT_QUESTION = /\b(how many|number of|count of|total number)\b/i;
  * and this whole finding is about confident answers to adjacent questions.
  */
 const TYPE_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\b(prs?|pull requests?)\b/i, "pr"],
+  [/\b(prs?|pull requests?|merge requests?)\b/i, "pr"],
+  // In capitals only: "Mr" and "Mrs" are people.
+  [/\bMRs?\b/, "pr"],
   [/\bissues?\b/i, "issue"],
   [/\bcommits?\b/i, "commit"],
   [/\bdeployments?\b/i, "deployment"],
@@ -78,6 +82,10 @@ export interface IndexCount {
    * answer. Absent, the total is given because the question named no kind this module can count.
    */
   readonly everyItemAsked?: true;
+  /** The sources the question named, when it named some: only their items were counted. */
+  readonly sources?: readonly string[];
+  /** The state the question asked for: only items known to be in it were counted. */
+  readonly state?: AskedState;
 }
 
 /** The `item.type` a count question is about, or `undefined` when it is not a count question. */
@@ -93,21 +101,38 @@ export function countQuestionType(input: string): string | null | undefined {
 }
 
 /** `undefined` when the question is not a count question, so the caller appends nothing. */
-export function indexCountFor(db: Database, input: string): IndexCount | undefined {
+export function indexCountFor(
+  db: Database,
+  input: string,
+  scope?: { readonly services: readonly string[]; readonly labels: readonly string[] },
+): IndexCount | undefined {
   const itemType = countQuestionType(input);
   if (itemType === undefined) return undefined;
+  // A state belongs to issues and pull requests; for "how many merged commits" the word says nothing here.
+  const state =
+    itemType === "pr" || itemType === "issue" || (itemType === null && scope !== undefined)
+      ? askedState(input)
+      : undefined;
+  const kinds = state === undefined ? [] : ["issue", "pr"];
+  const types = itemType === null ? kinds : (TYPES_COUNTED[itemType] ?? [itemType]);
+  const conditions = [
+    types.length === 0
+      ? undefined
+      : { sql: `type IN (${types.map(() => "?").join(", ")})`, params: types },
+    serviceCondition(scope?.services, "service"),
+    state === undefined ? undefined : stateCondition(state),
+  ].filter((c) => c !== undefined);
+  const where =
+    conditions.length === 0 ? "" : ` WHERE ${conditions.map((c) => c.sql).join(" AND ")}`;
   try {
-    const types = itemType === null ? [] : (TYPES_COUNTED[itemType] ?? [itemType]);
-    const row = (
-      types.length === 0
-        ? db.query("SELECT COUNT(*) AS n FROM item")
-        : db.query(
-            `SELECT COUNT(*) AS n FROM item WHERE type IN (${types.map(() => "?").join(", ")})`,
-          )
-    ).get(...types) as { n: number } | null;
+    const row = db
+      .query(`SELECT COUNT(*) AS n FROM item${where}`)
+      .get(...conditions.flatMap((c) => [...c.params])) as { n: number } | null;
     return {
       itemType,
       total: row?.n ?? 0,
+      ...(scope === undefined ? {} : { sources: scope.labels }),
+      ...(state === undefined ? {} : { state }),
       ...(asksForEveryItem(input) ? { everyItemAsked: true as const } : {}),
     };
   } catch {
@@ -124,8 +149,25 @@ export function indexCountFor(db: Database, input: string): IndexCount | undefin
  * States the exact number and where it came from, so a reader can tell it apart from the prose
  * above it — which may still say something else.
  */
+/** The line for a count that a source or a state narrowed: it names both, so the number cannot read as the whole. */
+function limitedCountLine(count: IndexCount): string {
+  const plural = count.total === 1 ? "" : "s";
+  const kind =
+    count.itemType === null
+      ? `item${plural}${count.state === undefined ? " of every type" : " (issues and pull requests)"}`
+      : `\`${(TYPES_COUNTED[count.itemType] ?? [count.itemType]).join("` or `")}\` item${plural}`;
+  const from = count.sources === undefined ? "" : ` from ${count.sources.join(" or ")}`;
+  const state = count.state === undefined ? "" : ` known to be ${count.state}`;
+  return (
+    `_Counted from the index: **${String(count.total)}** indexed ${kind}${from}${state}. ` +
+    "This number is a direct query, not the model's estimate — any count in the text above it " +
+    "was written from a handful of retrieved items._"
+  );
+}
+
 export function indexCountLine(count: IndexCount): string {
   const plural = count.total === 1 ? "" : "s";
+  if (count.sources !== undefined || count.state !== undefined) return limitedCountLine(count);
   if (count.itemType === null && count.everyItemAsked === true) {
     // "How many items are indexed?": the size of the whole index is exactly what was asked.
     return (

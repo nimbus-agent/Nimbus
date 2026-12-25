@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { earliestHistoryMs, type PointInTimeFacts } from "../../index/item-history-at.ts";
 import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
+import { indexCountFor, indexCountLine } from "../index-count-question.ts";
 import { resolveAskStyle } from "../personalization.ts";
 import type { RunAskParams } from "../run-ask.ts";
 import type {
@@ -9,7 +10,8 @@ import type {
   runConversationalAgent,
 } from "../run-conversational-agent.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
-import type { LocalIndexedContext } from "./local-context.ts";
+import { buildScopedContext, type LocalIndexedContext } from "./local-context.ts";
+import { sourceScopeFor, sourceScopeLine } from "./source-scope.ts";
 
 /** What the retrieval phase of a conversational turn produced, for the agent's input. */
 export interface ConversationalTurnContext {
@@ -17,12 +19,18 @@ export interface ConversationalTurnContext {
   readonly localContext: LocalIndexedContext | undefined;
   readonly memoryBlock: string | undefined;
   readonly countLine: string | undefined;
+  readonly sourceScopeLine: string | undefined;
   readonly atMs: number | undefined;
   readonly searchedFacts: readonly PointInTimeFacts[];
   readonly countDb: Database | undefined;
 }
 
 /** The agent's input for one conversational turn (one place, so the two doors cannot drift). */
+/** Without it the model answers "use only Bitbucket, what is new?" with what it once read about Bitbucket. */
+const NOTHING_IN_LIMIT =
+  "Nimbus searched the sources this question is limited to and found nothing. " +
+  "Say that in one sentence. Do not answer from general knowledge.";
+
 export function conversationalAgentParams(
   p: RunAskParams,
   c: ConversationalTurnContext,
@@ -36,10 +44,11 @@ export function conversationalAgentParams(
     ...(p.agentName === undefined ? {} : { agentName: p.agentName }),
     ...(p.llmRouter === undefined ? {} : { llmRouter: p.llmRouter }),
     ...(c.localContext === undefined
-      ? {}
+      ? c.sourceScopeLine !== undefined && { localContext: NOTHING_IN_LIMIT }
       : { localContext: c.localContext.text, localContextTruncation: c.localContext.truncation }),
     ...(c.memoryBlock === undefined ? {} : { episodicRecall: c.memoryBlock }),
     ...(c.countLine === undefined ? {} : { indexCountLine: c.countLine }),
+    ...(c.sourceScopeLine === undefined ? {} : { sourceScopeLine: c.sourceScopeLine }),
     ...(p.devil === true ? { devil: true } : {}),
     ...(c.atMs === undefined
       ? {}
@@ -54,6 +63,45 @@ export function conversationalAgentParams(
     // Per turn (D3): `[persona]` with `[personalization]` tone, plus its verbosity sentence.
     ...resolveAskStyle(p.paths.configDir),
     ...(p.notifyGasLimit === undefined ? {} : { notifyGasLimit: p.notifyGasLimit }),
+  };
+}
+
+/** The indexed context, the exact count and the note on the sources, all read inside the question's own limit. */
+export async function retrieveForTurn(
+  p: RunAskParams,
+  atMs: number | undefined,
+  searched: PointInTimeFacts[],
+  partial: ExplainPartial,
+): Promise<
+  Pick<ConversationalTurnContext, "localContext" | "countLine" | "sourceScopeLine" | "countDb">
+> {
+  // Same guard as `countIndexedItems`: `localIndex.getDatabase` is optional on the interface, and
+  // a test stub without it must not take the whole turn down over a disclosure line.
+  const countDb =
+    typeof p.localIndex.getDatabase === "function" ? p.localIndex.getDatabase() : undefined;
+  const scope = sourceScopeFor(countDb, p.input);
+  // The "N indexed" line is a CURRENT count: omitted on a point-in-time turn.
+  const count =
+    countDb === undefined || atMs !== undefined
+      ? undefined
+      : indexCountFor(countDb, p.input, scope);
+  const countLine = count === undefined ? undefined : indexCountLine(count);
+  if (!shouldBuildLocalContext(p)) {
+    return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
+  }
+  const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched);
+  if (scope !== undefined) {
+    const { services, strict, missing } = scope;
+    partial.sources = { services, strict, missing };
+  }
+  return {
+    localContext: built.context,
+    countLine,
+    sourceScopeLine:
+      scope === undefined || built.outcome === undefined
+        ? undefined
+        : sourceScopeLine(scope, built.outcome),
+    countDb,
   };
 }
 
