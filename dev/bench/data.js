@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798236786924,
+  "lastUpdate": 1798239842619,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1bc2a183c297cae6be667e51a4aeed7d36bc761a",
-          "message": "feat(gateway): record which connector writes the owner approves for outside agents, by name and by definition hash (agent door AD3a-1) (#1999)\n\nAgent door AD3a-1 (Phase 28): the owner can approve, by name, which\nconnector writes outside agents may propose. This PR records that list;\nit does not enforce it yet. AD3a-2 adds the enforcement and its\ninvariant.\n\n## What changes\n\n1. **Schema V97.** A new table, `connector_write_door_approval`, holds\none row per service, door and tool the owner approved, with a SHA-256 of\nthe tool's listed definition and two sticky suspension columns. The\n`capture` table is rebuilt to add a `legacy` flag and to let a rejected\naction carry an error code; nothing writes either until AD3a-2. The\nrebuild names every V69 column, keeps every CHECK, recreates the three\nindexes, compares row counts, runs in one transaction and is\nre-runnable.\n2. **`nimbus connector writes enable <service> --door agent`**, with\noptional `--wave N` and repeatable `--approve <pattern>`. The prompt\nlists exactly the rows that will be approved, each with its wave,\nwhether it needs typed confirmation, and the first 12 hex characters of\nthe definition hash that is stored. Without `--approve` the service's\nagent list is replaced; with it, only matching rows change, which is how\na suspended tool is re-approved by name.\n3. **Who may approve it** (owner ruling OR-AD-11): a connection that\ndeclared `cli` or `ui`, and a human answer only. `--yes`, a script, a\ndelegate and an old client become a decline.\n4. **What is approvable.** Rows the model may be offered, minus the\nSlack DM row (OR-AD-10), unlisted or unreadable tools and scope-gated\nrows. A Terraform or Kubernetes row needs an existing owner grant. The\nObsidian append needs the model-door approval, which is the sandbox\ngrant (OR-AD-12). Mail sends and the other never-offered rows stay out.\n5. **`disable`** also removes the service's agent approvals; `disable\n--door agent` removes only those.\n6. **`status`** shows the agent approvals per service. It re-lists each\nservice that has one and marks a tool whose definition changed, vanished\nor became unreadable as suspended, once, with one audit row. A\nsuspension is sticky: only re-approval by name clears it, even if the\nserver changes the definition back. After a Nimbus upgrade that changes\na first-party definition, that tool is suspended until re-approved\n(OR-AD-13).\n7. **Static rule D49, sub-rule b**: only the new store and the V97 DDL\nfile may name the table.\n\n## What does not change\n\n- Nothing an agent can propose changes. The capture gate still\nclassifies by the static proposability table, and a test pins that\nneither `mcp-sink` nor the routing table reads the new list. The enable\nprompt, the enable reply, `status` and the docs all say the list is\nrecorded and takes effect in a later release.\n- The model is offered nothing new. An agent enable may raise the shared\nwave but never lowers it and never touches the model's by-name set; a\ntest pins the model's offer before and after.\n- No new IPC method, HITL type, invariant or HTTP route. The three\n`connector.writes*` methods stay LAN-forbidden and off the renderer\nallowlist, now with a Rust negative test.\n\n## Stated bounds and follow-ups for AD3a-2\n\n- After an agent-only enable, the model section of `status` shows the\nservice as enabled with nothing offerable, because the wave row is\nshared.\n- Re-running an agent enable at a lower wave without `--approve`\nreplaces the list, so higher-wave approvals are dropped; the prompt does\nnot yet name what it removes.\n- Approvability is read before the prompt and not re-read inside the\nwrite; AD3a-2's per-call check must re-read the grants.\n- `status` can start a connector to list its tools, and any local\nconnection can call it; the mark it writes only narrows.\n- A description that is missing, null or not a string hashes the same.\n- The client kind and the answer source are the client's own claims on\nthe local socket, as on the other human-only doors.\n\n## Release note\n\nThe release PR that follows this merge is held until AD3a-2 lands, so no\nrelease carries an approval list that nothing reads.\n\n## Verification\n\nRun locally on Windows, one at a time:\n\n- `bun run typecheck`, `typecheck:tests` with 0 new errors, `bun run\npreflight:fast`: passed.\n- Gateway `ipc`, `mcp-sink`, `connector-writes`, `index`, the whole\n`security-invariants.test.ts` and `test/integration/mcp-sink` in one\nrun: 10112 pass, 0 fail.\n- `packages/cli/src/commands`: 4829 pass. `scripts/structure-audit`:\n1555 pass. `audit:invariants`, `audit:status-drift`, `audit:doc-refs`:\nclean.\n- `cargo test allowlist_`: 40 pass.\n- Not run locally: the whole-repo suites and the Linux coverage floor.\n\nRed-proofs, each by reverting the production line and watching the named\ntest fail: the row-count check in the V97 step, the\nfirst-observation-wins clause of the suspension, the never-lower rule of\nthe wave raiser, the D49 allow-list, the caller-kind check, the\nhuman-only wrap in the dispatcher, and the transaction around the two\nwrites.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added CLI controls to record person-approved connector-write tools for\noutside agents, with approvals tied to each tool’s listed definition.\n* Status reports approval counts and flags tools whose definitions have\nchanged, are missing, or cannot be checked. Reapproval can restore\nsuspended tools, and the agent approval list can be disabled separately.\n* Agent-door approval is limited to terminal-based CLI or UI connections\nand requires human consent.\n* These approvals are recorded but not enforced yet; agent proposal\ncapabilities remain unchanged.\n* **Documentation**\n* Updated CLI, architecture, schema, and release documentation with\nsetup steps, status details, and current limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-13T12:43:32Z",
-          "tree_id": "954fea6c947647cef25d6a12040b01ef254a2a5c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1bc2a183c297cae6be667e51a4aeed7d36bc761a"
-        },
-        "date": 1794574219231,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 194.30086374999806,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 192.89709274999768,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.07103375000116,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fdc223305747d9477d5894c4d29c112bf4c30447",
+          "message": "fix(gateway): tell same-name GitHub and GitLab repositories apart (#2635)\n\n`acme/shop` on GitHub and `acme/shop` on GitLab were treated as one\nrepository: a configured `repos` entry matched every indexed row\ncarrying that name.\n\n**What changes**\n- `nimbus changelog --service`, the DORA metrics, the deploy preflight\nand the binding of merge requests to services match an entry only on its\nown host. A Vercel deployment records no host, so it still matches by\nname.\n- `nimbus catchup --service <name>` with a name that is no indexed\nsource says so and lists the sources, instead of an empty digest that\nreads as a quiet week. The CLI reference showed exactly that wrong use;\ncorrected.\n- `standup`, `oncall` and the other personal briefs also recognise the\nowner by the account the GitHub connector is signed in with, after\n`[user] me_person_id` and `git config user.email` and before any OS user\nname guess.\n- The `expert` hint names the real setting, `git_aware`.\n\n**Checked**: agent, metrics, preflight, pre-review, config, graph and\nincident suites, the changelog integration tests, the CLI command tests,\n`preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Personal briefs can now match your identity using your connected\nGitHub account when earlier identity checks don’t find a match.\n* Catchup reports when a requested source is unavailable or has no\nindexed items.\n* **Bug Fixes**\n* Repository matching now respects the hosting provider, preventing\nsame-named GitHub and GitLab repositories from being confused in briefs,\ndeployment metrics, and workflow checks.\n* **Documentation**\n* Updated CLI guidance to clarify identity matching and source\nselection.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T22:58:38Z",
+          "tree_id": "eea298e6588dddc5be0600fa28559fb9a306241c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fdc223305747d9477d5894c4d29c112bf4c30447"
+        },
+        "date": 1798239836769,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 163.0973488000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 163.97479234999446,
             "unit": "ms"
           }
         ]
