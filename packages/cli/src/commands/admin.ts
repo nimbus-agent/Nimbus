@@ -1,6 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { takeJsonFlag } from "../lib/json-flag.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 
 export type AdminCommand = { kind: "status" } | { kind: "console" } | { kind: "token" };
@@ -14,7 +15,11 @@ export interface AdminIpc {
 export const ADMIN_TOKEN_VAULT_KEY = "http_api.deployment_token";
 
 export function parseAdminArgs(argv: string[]): AdminCommand {
-  const [sub] = argv;
+  const { args, json } = takeJsonFlag(argv);
+  const [sub] = args;
+  if (json && sub !== undefined && sub !== "status") {
+    throw new Error("--json works with `nimbus admin status` only");
+  }
   switch (sub) {
     case undefined:
     case "status":
@@ -24,7 +29,9 @@ export function parseAdminArgs(argv: string[]): AdminCommand {
     case "token":
       return { kind: "token" };
     default:
-      throw new Error(`Unknown subcommand: ${sub}\nUsage: nimbus admin [status|console|token]`);
+      throw new Error(
+        `Unknown subcommand: ${sub}\nUsage: nimbus admin [status [--json]|console|token]`,
+      );
   }
 }
 

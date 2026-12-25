@@ -443,6 +443,14 @@ is answered by the default agent, and the CLI says so on stderr:
 `note: there is no agent named "<name>"; the default agent (nimbus) answered.` An older gateway
 answers the same way without saying so.
 
+**JSON output (`--json`):** prints the gateway's reply as one JSON object (`reply`, and the fields
+beside it) once the answer is complete, with nothing streamed. A failure, a missing model or an index
+with no connector is `{"error": "…"}` with exit code 1. Approvals still need a person at a terminal.
+
+```bash
+nimbus ask --json "which of my PRs have failing CI?"
+```
+
 **Devil's-advocate mode (`--devil`):** argues *against* the plan or assumption in your question
 instead of helping to carry it out — the risks it runs, the edge cases it ignores, the alternative
 reading of the evidence. A confirmation-bias antidote for a decision you have already half made.
@@ -5895,6 +5903,8 @@ Display the current org policy as JSON. This is the default subcommand (`nimbus 
 nimbus policy show
 ```
 
+`show`, `verify`, `sign`, `push` and `refetch` accept `--json`. Pass it in scripts: the next major version prints text without it.
+
 ---
 
 ### `nimbus policy verify`
@@ -6258,6 +6268,8 @@ Show the admin read-surface status as JSON. This is the default subcommand (`nim
 ```bash
 nimbus admin status
 ```
+
+Accepts `--json`. Pass it in scripts: the next major version prints text without it.
 
 ---
 
@@ -7766,7 +7778,7 @@ nimbus session pin <sessionId>                     # Pin a session
 nimbus session unpin <sessionId>                   # Unpin it
 ```
 
-Output is JSON in all forms. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
+Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
 
 ---
 
@@ -7782,7 +7794,7 @@ nimbus watch pause <watcher-id>  # Stop firing without deleting
 nimbus watch resume <watcher-id> # Re-enable a paused watcher
 ```
 
-Output is JSON in all forms. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
+Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
 
 #### `[watcher.chatops]` - a ChatOps notice when a watcher fires (2026-11-16)
 

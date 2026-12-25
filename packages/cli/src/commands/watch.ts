@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { takeJsonFlag } from "../lib/json-flag.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 export async function runWatchList(client: IPCClient): Promise<void> {
@@ -22,7 +23,8 @@ export async function runWatchResume(client: IPCClient, id: string): Promise<voi
   console.log(JSON.stringify(out, undefined, 2));
 }
 
-export async function runWatch(args: string[]): Promise<void> {
+export async function runWatch(argv: string[]): Promise<void> {
+  const { args } = takeJsonFlag(argv);
   const sub = args[0]?.trim() ?? "";
   const rest = args.slice(1);
 
@@ -41,5 +43,5 @@ export async function runWatch(args: string[]): Promise<void> {
     return;
   }
 
-  throw new Error("Usage: nimbus watch list | pause <id> | resume <id>");
+  throw new Error("Usage: nimbus watch list | pause <id> | resume <id> [--json]");
 }
