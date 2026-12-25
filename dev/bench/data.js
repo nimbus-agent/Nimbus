@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798167293247,
+  "lastUpdate": 1798172887459,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5a79d38dce05bef38b0b2b83503c89879962728d",
-          "message": "chore: release main (#1974)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.51.0</summary>\n\n##\n[10.51.0](https://github.com/nimbus-agent/Nimbus/compare/v10.50.0...v10.51.0)\n(2026-11-11)\n\n\n### Features\n\n* **gateway:** index on-call shifts from PagerDuty and Jira Service\nManagement and answer who is on call from the index\n([#1972](https://github.com/nimbus-agent/Nimbus/issues/1972))\n([2e5003f](https://github.com/nimbus-agent/Nimbus/commit/2e5003f6271661e675dedc5bafd64f8211337a67))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-11T21:55:07Z",
-          "tree_id": "a82bea115aa06a8795a4161972589909f34b39bb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5a79d38dce05bef38b0b2b83503c89879962728d"
-        },
-        "date": 1794434886707,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.4146722000005,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 294.39336324999675,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.28957750000154,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "97a3c0d980f01d3673f4539163feecd62fd5d851",
+          "message": "docs(companion): the privacy page names the transcript language setting (#2607)\n\nBrings `user-guide/web-clipper-privacy.mdx` (the privacy page both\nbrowser stores link to) in line with the extension repository's\n`store/privacy-policy.md`, which gains the same line in\nnimbus-web-clipper#188.\n\nNimbus Companion 0.15.0 stores one more setting than 0.14.0: the\nlanguage chosen for video transcripts (\"Transcript language\" in\nOptions). The page lists each stored setting, so it gains that one, and\nits date moves to 2026-12-25. Nothing else on the page changes: what the\nextension sends and where is the same.\n\n**Must be live before Nimbus Companion 0.15.0 goes to store review.**\n\n## The five core docs\n\nNo change in `CLAUDE.md` / `GEMINI.md`, `docs/roadmap.md`,\n`docs/architecture.md`, `docs/README.md` or `docs/cli-reference.md`:\nthis is one sentence on a hosted user-guide page about the browser\nextension, and no gateway behaviour changes. No changelog entry, as for\nthe last update of this page (#2440).\n\n## Checks\n\n`bun run preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the privacy policy’s revision date and clarified that the\nselected transcript language applies to video transcripts.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T04:22:09Z",
+          "tree_id": "c0ebca0dfc70c0ccf5172c1b4a5ed0e753c49f32",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/97a3c0d980f01d3673f4539163feecd62fd5d851"
+        },
+        "date": 1798172881951,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.02603660000258,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.45780529999973,
             "unit": "ms"
           }
         ]
