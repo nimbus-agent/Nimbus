@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798185741740,
+  "lastUpdate": 1798187091808,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "53cb8dfcda9e6bdc5ec73f329180be96b03ec7c2",
-          "message": "test(gateway): inject the Google token functions instead of mock.module (fixes a --no-isolate leak) (#1977)\n\nFixes a cross-file test leak on the Linux `Unit + Coverage` leg. That\nleg runs `--parallel --no-isolate`, so a `mock.module` in one file is\nvisible to other files on the same worker.\n\nTwo test files mocked `auth/google-access-token.ts` process-wide. When\nthey shared a worker with an unrelated test, that test got their fakes:\n- `google-spawn-env.test.ts` received\n`fake-google-google_calendar-access-token` (on #1976);\n- `service-credential.test.ts` saw gmail as unconfigured (earlier).\n\n## Change\n\n- **Production:** `ensureGoogleDriveMcp(ctx, googleToken =\nREAL_GOOGLE_TOKEN_DEPS)` takes the two token functions as an optional\ndependency (exported type `GoogleTokenDeps`). The default is the real\nimplementation, and production call sites are unchanged.\n- **`connector-spawns.test.ts`:** passes a `FAKE_GOOGLE_TOKEN` instead\nof `mock.module`, with assertions unchanged.\n- Its `mock.module` of `auth/oauth-vault-tokens.ts` was incomplete (no\n`getValidVaultOAuthAccessToken`). It only worked while the Google mock\nhid the real module, so it is removed too. The real readers pass the\nsame assertions.\n- **`google-drive-sync.test.ts`:** `createGoogleDriveSyncable` never\nimported the token module (it uses `ctx.accessToken()`), so the test now\noverrides `accessToken` on its sync context.\n\nNo behaviour change.\n\n## Not changed (same pattern, recorded for a later pass)\n\n- `connector-spawns.test.ts` still mocks `@mastra/mcp` and about 15\nother `src/auth/*-access-token.ts` modules (Microsoft, Slack, Workday,\nZoom, Notion…). Converting them touches every `ensure*Mcp` spawner.\n- `slack-sync.test.ts` and `chat-body-full.test.ts` mock\n`auth/slack-access-token.ts`.\n\n## Verification (local, Windows)\n\n- `typecheck`, `typecheck:tests` (0 new) and `preflight:fast` pass.\n- The touched suites pass: 2865 pass, 0 fail.\n- The leak reproduction, `bun test --parallel --no-isolate\npackages/gateway/test/unit/connectors\npackages/gateway/src/connectors/lazy-mesh`, passes 2688/0 three times in\na row.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T00:19:39Z",
-          "tree_id": "917c44870f6cd0bbb6aaabf05faa04d9b6c9123f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/53cb8dfcda9e6bdc5ec73f329180be96b03ec7c2"
-        },
-        "date": 1794443364264,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.6385146999979,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 278.83167879999854,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 231.02311134999871,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "deaf213137c5000cee864c602c8ae8af42ce99f9",
+          "message": "fix(gateway): save each session turn once, open the admin console in a browser, and name the SCIM switches (#2610)\n\nThree faults found by running the released 12.19.1 build.\n\n**Each turn of `ask --session` was saved twice**, by the gateway and by\nthe CLI, so the transcript, `session recall` and the history the model\nreads held everything double. The CLI save cannot simply go: the gateway\nstores conversational turns only, not planned ones. `agent.invoke` now\nanswers `turnSaved: true` when it stored the turn, and `nimbus ask` and\n`nimbus repl` skip their own save then. With an older gateway nothing\nchanges. Turns already stored twice are left alone.\n\n**The admin console could not be opened.** `/admin` required a bearer to\nserve its own page. The token is in the URL fragment, which a browser\nnever sends and only the loaded page can read, so the answer was always\n401. The page and its two files are constant files shipped in the\nbinary, with no data in them, and are now served without a bearer. Every\npiece of data still needs it: `/v1/admin/status`, `/metrics` and `PUT\n/v1/admin/policy` are unchanged, and so are the loopback `Host` check\nand the path-traversal refusal. The surface still answers 404 when it is\nnot mounted. The page also loaded its script from `/main.js` when opened\nas `/admin`; it now has a base address. Checked in headless Chromium\nwith and without a token. `nimbus admin console` says when it does not\nknow the port.\n\n**SCIM messages.** `[scim] enabled = true` does nothing without\n`[identity] enabled = true`, and the message said to add a table that\nwas already there. It now names both. The hint for a missing token named\na command that does not exist.\n\n`install-smoke.yml` now asserts 200 for the page and 401 for the data\nwithout a bearer.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* The admin console page is accessible without a bearer token; admin\nstatus and data endpoints remain protected.\n* CLI guidance now explains how to use the admin console when the\ngateway port setting is unavailable.\n* **Bug Fixes**\n* Prevented conversational turns already saved by the gateway from being\nappended a second time by the CLI.\n* Corrected relative asset loading when opening the admin console\nwithout a trailing slash.\n* **Documentation**\n* Updated SCIM setup guidance and token-command messaging, along with\nadmin console access and session-turn notes.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T10:13:56+02:00",
+          "tree_id": "53fb5b64274baab20e57f53e4e712ba975610b57",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/deaf213137c5000cee864c602c8ae8af42ce99f9"
+        },
+        "date": 1798187084517,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 290.6264937000007,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.77807149999865,
             "unit": "ms"
           }
         ]
