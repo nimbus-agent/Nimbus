@@ -1102,12 +1102,12 @@ The brief is also recomputed fresh on every invocation rather than cached, so tw
 
 ### `nimbus catchup`
 
-Personalized retrospective digest of everything that happened across connected services while you were away, weighted by your historical involvement. Unlike a uniform, service-scoped digest, `catchup` prioritizes activity by the user's recent work: services they own, repos they contribute to, incidents they've responded to, people they collaborate with frequently. Five parallel sub-agents (`s_owned_services`, `s_active_repos`, `s_responded_incidents`, `s_collaborators`, `s_window_items`); three-tier self-person resolver (override → git email → OS username). The window holds what happened, not what a repository contains: the local code index's `code_symbol` and `dependency` items are left out (they carry the time of the file or of the last sync, so they would always look recent); its commits are listed.
+Personalized retrospective digest of everything that happened across connected services while you were away, weighted by your historical involvement. Unlike a uniform, service-scoped digest, `catchup` prioritizes activity by the user's recent work: services they own, repos they contribute to, incidents they've responded to, people they collaborate with frequently. Five parallel sub-agents (`s_owned_services`, `s_active_repos`, `s_responded_incidents`, `s_collaborators`, `s_window_items`); four-tier self-person resolver (override → git email → connected GitHub account → OS username). The window holds what happened, not what a repository contains: the local code index's `code_symbol` and `dependency` items are left out (they carry the time of the file or of the last sync, so they would always look recent); its commits are listed.
 
 ```bash
 nimbus catchup
 nimbus catchup --since 7d
-nimbus catchup --since 24h --service payment-service --json
+nimbus catchup --since 24h --service github --json
 ```
 
 **Options:**
@@ -1115,7 +1115,7 @@ nimbus catchup --since 24h --service payment-service --json
 | Flag | Description |
 |---|---|
 | `--since <duration>` | Window to summarise (default: `3d`); accepts `<n>d` / `<n>h` |
-| `--service <id>` | Restrict the digest to a single service |
+| `--service <id>` | Restrict the digest to one connected source, such as `github` (not a `[ci.service.<id>]` name; a source with no indexed items is named as a gap) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
 **Output (Markdown):** sections per service, prioritized by a per-section relevance score; each section lists recent items (PRs, incidents, threads, tickets) with one-line context.

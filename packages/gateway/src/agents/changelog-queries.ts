@@ -80,7 +80,8 @@ function keepByRepo(rows: ChangelogRow[], raw: RawRow[], scope: ChangelogScope):
   return rows.filter((row) => {
     const m = metaById.get(row.id);
     if (m === undefined) return false;
-    return scope.cfg.repos.some((urn) => repoLikeMatchesUrn(m.meta, m.externalId, urn));
+    const item = { service: row.service, externalId: m.externalId, metadata: m.meta };
+    return scope.cfg.repos.some((urn) => repoLikeMatchesUrn(item, urn));
   });
 }
 

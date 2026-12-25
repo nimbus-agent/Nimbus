@@ -14,7 +14,7 @@ export type NegotiateInput = {
 
 export type NegotiateSubject = {
   readonly personId: string | null;
-  readonly source: "override" | "git" | "os" | "unresolved" | "explicit";
+  readonly source: "override" | "git" | "github" | "os" | "unresolved" | "explicit";
   readonly displayName: string | null;
   /** True when `--person` named someone other than the resolved local user. */
   readonly isOther: boolean;

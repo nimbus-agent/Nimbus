@@ -1,4 +1,9 @@
-import type { ParsedDoraRepoUrn, ServiceConfig } from "./dora-config.ts";
+import {
+  type DoraProvider,
+  type ParsedDoraRepoUrn,
+  providerServiceColumns,
+  type ServiceConfig,
+} from "./dora-config.ts";
 import { indexAmbiguousBindings, reportAmbiguityIfBound } from "./service-identity/ambiguity.ts";
 import {
   buildIncidentBindingIndex,
@@ -30,11 +35,22 @@ export type {
  * resolver's item shape (`SyncContext.resolveServiceId`) carries no
  * external id, only metadata, so a circleci URN never matches here.
  */
+/** The host a row's own `service` names. Any other service (Vercel) says nothing about its repo's host. */
+const FORGE_OF_SERVICE: ReadonlyMap<string, DoraProvider> = new Map(
+  (["github", "gitlab", "bitbucket"] as const).flatMap((provider) => {
+    const { ciServices, prServices } = providerServiceColumns(provider);
+    return [...ciServices, ...prServices].map((s): [string, DoraProvider] => [s, provider]);
+  }),
+);
+
 // lane-census: scope=deployment,incident,pr
 function repoMetadataMatchesUrn(
-  metadata: Record<string, unknown>,
+  item: Pick<ServiceIdentityItem, "service" | "metadata">,
   urn: ParsedDoraRepoUrn,
 ): boolean {
+  const { metadata } = item;
+  const host = FORGE_OF_SERVICE.get(item.service);
+  if (host !== undefined && host !== urn.provider) return false;
   switch (urn.provider) {
     case "github":
     case "bitbucket":
@@ -128,8 +144,8 @@ function deploymentBindingResolution(
 }
 
 /** M-2: URN this candidate `ServiceConfig` matched, for the ambiguity warning. */
-function matchingRepoUrnKey(metadata: Record<string, unknown>, cfg: ServiceConfig): string {
-  const urn = cfg.repos.find((u) => repoMetadataMatchesUrn(metadata, u));
+function matchingRepoUrnKey(item: ServiceIdentityItem, cfg: ServiceConfig): string {
+  const urn = cfg.repos.find((u) => repoMetadataMatchesUrn(item, u));
   return urn === undefined ? "?" : `${urn.provider}:${urn.providerId}`;
 }
 
@@ -211,12 +227,12 @@ export function buildServiceIdentityResolver(
     }
 
     const repoClaimants = [...configs.values()].filter((cfg) =>
-      cfg.repos.some((urn) => repoMetadataMatchesUrn(item.metadata, urn)),
+      cfg.repos.some((urn) => repoMetadataMatchesUrn(item, urn)),
     );
     if (repoClaimants.length > 0) {
       const winner = repoClaimants[0] as ServiceConfig;
       const resolution = deploymentBindingResolution(item, winner);
-      const urnKey = matchingRepoUrnKey(item.metadata, winner);
+      const urnKey = matchingRepoUrnKey(item, winner);
       reportAmbiguityIfBound(repoUrnAmbiguity.get(urnKey), resolution, onAmbiguousBinding);
       return resolution;
     }
