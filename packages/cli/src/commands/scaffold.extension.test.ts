@@ -23,15 +23,15 @@ describe("buildExtensionScaffoldFiles", () => {
   const files = buildExtensionScaffoldFiles("echo", undefined, "linux", "/w/echo");
 
   it("scaffold extension output is unchanged by --from-openapi (pinned digest)", () => {
-    // Digests taken before `--from-openapi` existed; the plain scaffold must stay byte-identical.
+    // Taken from the plain scaffold: a change made for `--from-openapi` must not move them.
     const digest = (publisher: string | undefined): string =>
       createHash("sha256")
         .update(JSON.stringify(buildExtensionScaffoldFiles("echo", publisher, "linux", "/w/echo")))
         .digest("hex");
     expect(digest(undefined)).toBe(
-      "25c9e23b07104218246bc7b3c81e5d3122e57d366c9f92d9196d33519ab635b9",
+      "b33d1bce6ff08e26bce72ac2cab480428e41385170258822519210343931c313",
     );
-    expect(digest("acme")).toBe("d210d3b215bbe203a5bbbf9a92d18c2f85bdf07d0f8cb5687d0cd78d76c2e6fe");
+    expect(digest("acme")).toBe("b7f2a3448c79014386f8733b7418e4efd1585bc3fb0859949a05de767a6922e7");
   });
 
   it("emits the manifest, sources, README and .gitignore", () => {

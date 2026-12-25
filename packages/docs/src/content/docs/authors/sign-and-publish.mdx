@@ -10,7 +10,8 @@ nimbus extension keygen
 ```
 
 This writes an Ed25519 private key to `~/.nimbus/publisher-key` (or
-`--out <path>`) and prints the public key. `--force` overwrites an existing key.
+`--out <path>`), writes the public key beside it as `<path>.pub`, and prints it.
+`--force` overwrites existing key files.
 Keep the private key; it is the only thing that can publish as you.
 
 ## Sign
@@ -24,6 +25,15 @@ nimbus extension sign .
 re-key a manifest that names a different key, and refuses a malformed
 `funding` or `license`. Re-sign after any change to the manifest, and bump
 `version` for each publish: a published `<id>@<version>` is never overwritten.
+
+## Try it in your own Gateway
+
+```bash
+nimbus extension install . --publisher-key ~/.nimbus/publisher-key.pub
+```
+
+A folder is installed without its top-level `node_modules/` and `.git/`: an
+extension runs from its bundle alone.
 
 ## Pack (optional)
 

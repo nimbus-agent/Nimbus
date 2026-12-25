@@ -7312,7 +7312,7 @@ A downgrade rewrites the extension's dependency edges to match the restored vers
 
 ### `nimbus extension keygen [--out <path>] [--force]`
 
-Generate a new Ed25519 keypair for signing extension manifests. The private key is saved to `~/.nimbus/publisher-key` (or `<path>`) with `0600` permissions. The public key (base64) is printed to stdout. Use `--force` to overwrite an existing key.
+Generate a new Ed25519 keypair for signing extension manifests. The private key is saved to `~/.nimbus/publisher-key` (or `<path>`) with `0600` permissions. The public key (base64) is printed to stdout and saved beside the private key as `<path>.pub`, the file `nimbus extension install <dir> --publisher-key` takes. Use `--force` to overwrite existing key files.
 
 ```bash
 nimbus extension keygen
