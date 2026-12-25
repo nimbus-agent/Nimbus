@@ -7748,7 +7748,7 @@ nimbus workflow run weekly-cleanup --no-ttv     # Preview first, abort if any st
 nimbus workflow run weekly-cleanup --json       # Raw JSON result instead of the one-line summary
 ```
 
-The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`). `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
+The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`), then the reason of each step that failed. The exit code is 1 when the run failed, was cancelled or stopped to wait for an approval, with `--json` too. `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
 
 ---
 

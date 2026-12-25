@@ -7,7 +7,7 @@ import { registerAgentChunkStdout } from "../lib/interactive-ipc-handlers.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseWorkflowFileContent, readWorkflowFile } from "../lib/workflow-parse.ts";
-import { formatRunSummary, formatWorkflowList } from "./workflow-format.ts";
+import { formatRunSummary, formatWorkflowList, runDidNotFinish } from "./workflow-format.ts";
 import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
 /** `workflow list [--json]`: a table by default (never the stored steps), the gateway's payload with `--json`. */
@@ -22,10 +22,14 @@ export async function runWorkflowList(client: IPCClient, rest: string[] = []): P
   for (const line of formatWorkflowList(out.workflows)) console.log(line);
 }
 
-/** After a run: `--json` keeps the raw result, otherwise one summary line (raw JSON if it is no run result). */
+/**
+ * After a run: `--json` keeps the raw result, otherwise a summary (raw JSON if it is no run result).
+ * A run that did not finish its work exits 1 either way, so a script does not take it for a success.
+ */
 function printRunResult(out: unknown, asJson: boolean): void {
   const summary = asJson ? undefined : formatRunSummary(out);
   console.log(summary === undefined ? `\n${JSON.stringify(out, undefined, 2)}` : `\n${summary}`);
+  if (runDidNotFinish(out)) process.exitCode = 1;
 }
 
 export async function runWorkflowDelete(client: IPCClient, rest: string[]): Promise<void> {
