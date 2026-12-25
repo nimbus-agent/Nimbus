@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798153368364,
+  "lastUpdate": 1798157150783,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ee668ca5d44afe91db741aa8b481723668253524",
-          "message": "feat(gateway): Nimbus suggests a standing rule after you approve the same workflow step five runs in a row (Phase 10 SA5) (#1967)\n\nPhase 10 SA5, approval learning. When the owner approves the same write\nstep of the same workflow (at the same content hash) by hand, in five\nowner-started runs in a row, Nimbus records a suggestion. `nimbus\napprove list` shows it, and `nimbus approve add --from-suggestion <id>`\nturns it into a standing rule through the same owner approval as any\nrule. Nothing is ever created, widened or approved automatically.\n\n## How learning works\n- **It reads the audit log.** It needs no executor seam, no\n`ToolExecutorExtras` field and no consent-channel change. After each\nwrite step of an owner-started (`owner_cli`/`owner_ui`), non-dry run,\n`learnFromStepRun` reads that run's audit rows: the `hitl_status`\ncolumn, plus `action_json.action.provenance` and the top-level\n`answerSource`. It parses the JSON in TypeScript and never uses\n`json_extract`.\n- **The unit is one run of one step (owner ruling OR-10-9).**\n- The run counts only when every asked action of the step was `approved`\nwith `answerSource: \"human\"`.\n  - A human rejection resets the streak to 0.\n- Everything else changes nothing: `--yes` (`auto`), `script`,\n`delegate`, `remote`, `unknown`, `standing_approved`, guard refusals,\nruns with no asked action, scheduled runs.\n  - A hash change starts a new key.\n- **The 4 KiB audit cap.** The cap slices the serialized string, so a\ncapped row never parses. If any row of the step's action type in the\nrun's window does not parse, that run neither counts nor resets. So a\nstep whose payloads exceed the cap never earns a suggestion, and it can\nnever earn a wrong one.\n- **When a suggestion is not created:** a live rule for the key exists\n(`hasLiveRuleFor`, via `ruleState === \"live\"`), an open suggestion\nexists, or a dismissed one exists. A dismissal holds until the\nworkflow's hash changes (owner ruling OR-10-10). Accepting a suggestion\nresets the step's streak.\n- **When learning is off:** under the `standing_approvals` lockoff, when\nthe policy cannot be read, on a demo-rooted gateway, or with `[standing]\nsuggest_after = 0`. The default is 5; values 3–50 are allowed, and\nanything else is a config error naming the key.\n\n## What ships\n- **V90:** `standing_streak` and `standing_suggestion`, with a partial\nunique index so a key has at most one open suggestion. Both tables are\nwritten only by `standing/standing-suggestion-store.ts`.\n- **IPC:**\n- `standing.suggestions` and `standing.dismissSuggestion` are\nrenderer-safe; Tauri `ALLOWED_METHODS` goes from 124 to 126.\n- `standing.create { fromSuggestion }` reuses the existing create path\nunchanged: the same derived scope, the same `standing.rule.create` owner\nHITL, human answers only, never delegated, never `--yes`. It refuses a\nsuggestion that is not open, a stale hash (`ERR_SUGGESTION_STALE`), and\na request combining a suggestion with `workflow`/`step`. The prompt\ngains \"Suggested after N approvals in a row\".\n  - The `standing` namespace is already in `FORBIDDEN_OVER_LAN`.\n- **CLI:** `nimbus approve list` gains a Suggestions section (the\n`--json` output gains `suggestions`); also new are `nimbus approve add\n--from-suggestion <id>` and `nimbus approve dismiss <id>`. `approve\nlist` tolerates an older gateway without `standing.suggestions` (-32601)\nand still fails on any other error.\n- **Static rules:** D44(a)'s read rule allows\n`standing/approval-learning.ts`, but not the `kind: \"owner_workflow\"`\nwrite rule and not the `WorkflowProvenance`/`fieldSources` rule. The\nruntime twin in `workflow-provenance.sync.test.ts` matches. D44(f)\n(`standing-learning-confined`) is new and confines the two tables and\nthe learning entry points.\n- **The S4 roadmap:** owner ruling OR-S4-DEPS adds an org-wide\ndependency sweep as the LAST item of § Carried into S4. It covers every\nnimbus-agent repo, npm and Cargo, to latest including majors. A blocked\nmajor is re-tested and its reason recorded. The order is sdk/client/mcp\n→ nimbus-mcp-servers → Nimbus → vscode/web-clipper, with one PR per\nrepo.\n\n## Verification (local, Windows)\n- `preflight:fast` passed. `typecheck` is clean, and `typecheck:tests`\nreports 469 baselined errors and 0 new. `cargo test allowlist` passed 38\ntests.\n- The full run (`bun test packages/gateway/src packages/gateway/test\npackages/cli --parallel`) had 38,572 pass and 3 fail. All 3 failures\npass when run alone. The 11 Ink `Yoga` init errors also appear in the\nrun of `main`'s tree.\n- Coverage on every new or changed file is at or above the floor:\n\n  | File | Line | Branch |\n  | --- | --- | --- |\n  | `approval-learning.ts` | 100% | 100% |\n  | `standing-suggestion-store.ts` | 100% | 100% |\n  | `learning-config.ts` | 100% | 100% |\n  | `standing-rule-store.ts` | 100% | 100% |\n  | `config/standing-toml.ts` | 96.3% | 95.5% |\n  | `ipc/standing-rpc.ts` | 98.5% | 88.2% |\n  | `workflow-runner.ts` | 96.0% | 94.3% |\n  | `commands/approve.ts` | 93.0% | 84.0% |\n\n- Every guard was red-proven by reverting it. That includes the\nunreadable-row rule, the human-source check, live-rule suppression, the\nowner-trigger gate, the reset, the stale and open checks, the\nsuggestion-plus-workflow refusal, the older-gateway tolerance, and the\nD44 checker changes.\n\nSpecs and plans for Phase 10 live on `dev/asaf/p10-standing-approvals`\nand are not part of this PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus approve list` displays suggestions after the configured number\nof consecutive owner-started workflow runs in which a person approves\nevery prompt for the same write step.\n* Owners can create a standing approval from a suggestion or dismiss it.\nCreating a rule still requires separate owner approval; suggestions\nnever create rules automatically.\n* The threshold defaults to five runs, can be set from 3 to 50, or\ndisabled with `0`. Rejections reset the streak; automated answers do not\ncount. Dismissals remain in effect until the workflow changes, and\nsuggestions become stale when it does.\n* **Documentation**\n* Updated the CLI reference and product documentation with suggestion\ncommands, thresholds, and eligibility details.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-11T11:30:41Z",
-          "tree_id": "dbe17338b36d67bb30c160f294c5dfb61e0b8d6e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ee668ca5d44afe91db741aa8b481723668253524"
-        },
-        "date": 1794397333595,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 314.88055109999914,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 311.9244443499971,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 232.25271154999862,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a46bdb2387f371706e0ba1b3811c2fe5b1de128",
+          "message": "fix(agents): keep inventory out of catchup, and word Gaps notes for the reader (#2599)\n\nTwo fixes to what a brief tells the person reading it, both found by the\nmanual test of v12.19.0 (bugs B14 and B9). Two commits; the squash is\nthis description.\n\n## 1. `nimbus catchup` listed dependencies and code symbols as things\nthat happened (B14)\n\n`nimbus catchup --since 30d` on a newly indexed repository showed\n\"filesystem (14 items in window)\" made of entries such as\n`typescript@^7.0.2` and `childExitCode (function)`.\n\nRoot cause: `subWindowItems` selected every item whose `modified_at`\nfell in the window, whatever its type. The local code index stamps a\ndependency with the time of each sync and a symbol with its file's\nmodification time, so both are always recent.\n\nFix: `packages/gateway/src/agents/catchup.ts` leaves the two inventory\ntypes, `code_symbol` and `dependency`, out of the window. Commits and\nevery other type are unchanged.\n\n## 2. `## Gaps` notes were written in Nimbus's internal terms (B9)\n\nA gap note says why a section of a brief is empty. `nimbus wow` shows\none to a new user. Examples from the released build:\n\n- \"`merged_as` edges are defined in the schema but not yet emitted by\nthe graph populator.\"\n- \"Messages emit `mentions` since 1a\"\n- \"symbol-level `depends_on` is a populator follow-up.\"\n- \"Phase 5 Wave D will populate `dashboard` via Metabase / Superset\nconnectors.\"\n\nSeveral were also untrue by now. Nimbus records which commit a pull\nrequest was merged as, and shipped connectors index dashboards and data\nmodels; the note fired only because this index held none.\n\nFix, wording only:\n\n- `packages/gateway/src/agents/_lib/gap-notes.ts` words a missing link\nby what it means (\"Nothing in the index links a pull request to the\ncommit it was merged as.\"), names the connectors to connect for\ndashboards, data models and alerts, and says \"Nothing to configure\"\nwhere Nimbus does not do the thing yet.\n- The notes of the same kind in `why`, `impact`, `expert`, `owners`,\n`standup` and `negotiate` are reworded the same way.\n- The driver note of `nimbus why` also corrects a detail: the lane lists\nincidents from the 48 hours before the change, close in time and not\nshown to be its cause.\n- New test `_lib/gap-notes.wording.test.ts` fails if a shared note names\na part of Nimbus or of its roadmap again.\n\nCategories and the JSON shape of a brief are unchanged.\n\n### Found in review: five notes said more than their checks found\n\n- negotiate, empty subject: \"no recorded activity at all\" came from a\ncount of three relation types. The note now names them (authored,\nopened, reviewed).\n- negotiate, lookalike record: \"shares a login or address\" left out that\ndisplay names are compared too. Now \"a name, login or address\".\n- `nimbus impact`, nothing depends on the subject: \"Nothing to\nconfigure\" was wrong for a package, whose dependencies are recorded only\nwhere `dependency_graph` is on for a `[[filesystem.roots]]` folder. The\nnote names the setting. The file lane of `nimbus why` keeps its\nsentence: it asks about symbols, and no setting records those.\n- standup, deployments: \"no connector records who started a deployment\"\nwas false for Vercel. The note says nothing links a person to a\ndeployment.\n- `nimbus why` and `nimbus expert`, reviewers: \"the GitHub connector has\nnot indexed any review\" came from a check that finds only that no\nreviewer link exists. The note gives both states that leave it so.\n\n## Checks\n\n- B14: the two new `catchup.test.ts` cases failed on the old source and\npass now.\n- B9: 20 of the 21 new wording cases failed on the old source and pass\nnow. 18 existing tests quoted the old wording and were updated to the\nnew text.\n- `bun test` over the agents, the demo, the brief IPC handlers, the CLI\nand the release scripts: 10,878 pass, 0 fail.\n- `bun run preflight:fast` passed; `bun run audit:changelog` reports\nboth entries well formed.\n- Not run against a released binary or a live gateway.\n\n## Stated bounds\n\n- Only `code_symbol` and `dependency` are treated as inventory in\n`catchup`; another connector's inventory items (a table, a dashboard)\nare still listed when their modification time is in the window. A\ndependency item still carries the time of the last sync as its\nmodification time.\n- A script that matched a gap note by its old text must match the new\ntext.\n- A relation type with no wording of its own still prints its internal\nname.\n- The notes were found by searching every agent's text for the words\nedge, populator, emit, schema and graph entity. A note that is hard to\nread for another reason was not looked for, and the data investigation\nbrief still prints a \"Lineage edges\" total.\n- Not changed: the brief's \"generated in\" line still times only the\nbuilding of the brief, so it can read \"0.0 s\" after a local-model\nrewrite that was discarded.\n\n## The five core docs\n\n- `docs/cli-reference.md`: updated (§ `nimbus catchup`, the `nimbus why`\noutput paragraph, the `nimbus standup` deployments note).\n- `docs/architecture.md`: one sentence in the `standup` row corrected.\nIt said no connector records who triggered a deployment; Vercel's mapper\nkeeps the creator's username, and what is missing is the link to a\nperson.\n- `CLAUDE.md` + `GEMINI.md`, `docs/roadmap.md`, `docs/README.md`: no\nchange. No command, invariant, schema, phase status or subsystem\nboundary changes; the changelog entries are in `docs/changelog.d/`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* `nimbus catchup` no longer includes code-symbol or dependency\ninventory items in its time-window listing or count. Commits and other\nitem types remain included.\n* Gap notes across several commands now use clearer, more actionable\ndescriptions of missing links, indexed items, and available connector or\nsync steps.\n* Incident references in `nimbus why` clarify that incidents close in\ntime to a change are not necessarily shown to have caused it.\n* **Documentation**\n* Updated command guidance to reflect the catchup filtering and clarify\ndeployment attribution and downstream dependency limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T23:54:51Z",
+          "tree_id": "4c4d78bcae93a210a44eeb3b9feac08e7056b1ea",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3a46bdb2387f371706e0ba1b3811c2fe5b1de128"
+        },
+        "date": 1798157143688,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 286.45094734999765,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 285.38383409999443,
             "unit": "ms"
           }
         ]
