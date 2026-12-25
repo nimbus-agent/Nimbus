@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -118,6 +118,20 @@ async function replaceVaultEntry(
  */
 const importChains = new Map<string, Promise<unknown>>();
 
+/** Unpacks the archive, naming the file when it is missing or is not an archive. */
+async function unpackArchive(path: string, stage: string): Promise<void> {
+  try {
+    await unpackBundle(path, stage);
+  } catch (e) {
+    const code = e instanceof Error && "code" in e ? String(e.code) : "";
+    if (code === "ENOENT" && !existsSync(path)) throw new Error(`There is no file at ${path}.`);
+    if (code === "TAR_BAD_ARCHIVE" || code.startsWith("Z_")) {
+      throw new Error(`${path} is not a Nimbus backup (a .tar.gz written by nimbus data export).`);
+    }
+    throw e;
+  }
+}
+
 export async function runDataImport(input: RunDataImportInput): Promise<RunDataImportResult> {
   const lockKey = input.dataDir ?? "";
   const before = importChains.get(lockKey) ?? Promise.resolve();
@@ -162,7 +176,7 @@ async function importFromStage(
   input: RunDataImportInput,
   stage: string,
 ): Promise<RunDataImportResult> {
-  await unpackBundle(input.bundlePath, stage);
+  await unpackArchive(input.bundlePath, stage);
 
   const manifest = JSON.parse(readFileSync(join(stage, "manifest.json"), "utf8")) as
     | BackupManifest

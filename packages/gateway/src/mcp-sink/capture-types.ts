@@ -52,7 +52,8 @@ export type CaptureErrorCode =
 export class CaptureError extends Error {
   constructor(
     readonly code: CaptureErrorCode,
-    detail: string,
+    /** The message without its code, for a caller that raises it again under the same code. */
+    readonly detail: string,
   ) {
     super(`${code}: ${detail}`);
     this.name = "CaptureError";

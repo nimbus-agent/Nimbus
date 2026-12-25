@@ -72,6 +72,28 @@ export function describeSkippedRoutes(skipped: readonly SkippedRoute[]): string 
     .join("; ");
 }
 
+/**
+ * What the owner does to put a configured LOCAL model back, one line per route that is down. Empty
+ * when no local route was passed over, so the caller keeps the first-time setup.
+ */
+export function localRouteFixes(skipped: readonly SkippedRoute[]): readonly string[] {
+  const out = new Set<string>();
+  for (const s of skipped) {
+    if (!s.isLocal) continue;
+    if (s.reason === "provider_unreachable") {
+      out.add(
+        s.providerId === "ollama"
+          ? "Start Ollama: open its app, or run: ollama serve"
+          : `Start the ${s.providerId} server.`,
+      );
+    } else if (s.reason === "model_absent" && s.providerId === "ollama") {
+      out.add(`Pull the model you configured: ollama pull ${s.modelName}`);
+      out.add("Or name one you have (ollama list): nimbus config set llm.local_model <model>");
+    }
+  }
+  return [...out];
+}
+
 /** The error text for "nothing could answer": names every provider that was down. */
 export function describeNoRoute(d: NoRouteDetail): string {
   const parts: string[] = [];

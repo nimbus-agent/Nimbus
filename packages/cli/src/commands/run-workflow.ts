@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { hasFlag, shiftFlag } from "../lib/flag-parsing.ts";
@@ -7,7 +5,7 @@ import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handlers.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
-import { parseWorkflowFileContent } from "../lib/workflow-parse.ts";
+import { parseWorkflowFileContent, readWorkflowFile } from "../lib/workflow-parse.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
@@ -34,7 +32,7 @@ export async function runWorkflowFromFileWithClient(
   file: string,
   opts: RunWorkflowOptions,
 ): Promise<void> {
-  const content = readFileSync(file, "utf8");
+  const content = readWorkflowFile(file);
   const parsed = parseWorkflowFileContent(content, file);
 
   registerInteractiveCliIpcHandlers(client);

@@ -311,7 +311,7 @@ export const INDEX_TOOL_SPECS: ToolSpec[] = [
     name: "getConnectorStatus",
     description: "List Nimbus connector health and sync state for every configured connector.",
     schema: {},
-    run: (deps) => runTool(deps, async (c) => jsonResult(await c.call("connector.listStatus"))),
+    run: (deps) => runTool(deps, async (c) => jsonResult(await connectorStatusRows(c))),
   },
   {
     name: "getRecentIncidents",

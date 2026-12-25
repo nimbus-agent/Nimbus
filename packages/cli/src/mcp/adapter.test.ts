@@ -560,6 +560,19 @@ describe("TOOL_SPECS", () => {
     expect(res.content[0]?.text).toContain("healthy");
   });
 
+  it("getConnectorStatus leaves out a connector nobody set up", async () => {
+    const { deps } = recordingDeps({
+      result: [
+        { serviceId: "github", status: "ok", healthState: "healthy" },
+        { serviceId: "slack", status: "ok", healthState: "not_configured" },
+      ],
+    });
+    const res = await spec("getConnectorStatus").run(deps, {});
+    expect(JSON.parse(res.content[0]?.text ?? "")).toEqual([
+      { serviceId: "github", status: "ok", healthState: "healthy" },
+    ]);
+  });
+
   it("getDoraMetrics calls metrics.dora with service and since", async () => {
     const { deps, calls } = recordingDeps({ result: { deploymentFrequency: null } });
     await spec("getDoraMetrics").run(deps, { service: "payments", since: "30d" });

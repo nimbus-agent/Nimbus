@@ -1,5 +1,7 @@
 /** `nimbus doctor`'s Bun runtime line (moved out of `doctor-core.ts`, which is at its size cap). */
 
+import { basename } from "node:path";
+
 const MIN_BUN_MAJOR = 1;
 const MIN_BUN_MINOR = 2;
 
@@ -18,7 +20,12 @@ export function bunVersionOk(version: string): boolean {
   return major > MIN_BUN_MAJOR || (major === MIN_BUN_MAJOR && minor >= MIN_BUN_MINOR);
 }
 
-export function doctorPrintBunCheck(version: string = Bun.version): number {
+/** Prints nothing in a released binary: it carries its own Bun, which the owner cannot change. */
+export function doctorPrintBunCheck(
+  version: string = Bun.version,
+  execPath: string = process.execPath,
+): number {
+  if (!/^bun(x|-.*)?(\.exe)?$/i.test(basename(execPath))) return 0;
   console.log(`Runtime: Bun ${version}`);
   if (bunVersionOk(version)) {
     console.log("[ok] Bun version meets minimum.");

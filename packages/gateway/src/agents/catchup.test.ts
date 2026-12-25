@@ -182,8 +182,9 @@ describe("runCatchup", () => {
       "INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, synced_at, pinned) VALUES " +
         "('d', 'filesystem', 'dependency', 'dep:r:package.json:typescript:devDependency', 'typescript@^7.0.2', '', ?, ?, 0)," +
         "('s', 'filesystem', 'code_symbol', 'sym:r:src/a.ts:childExitCode', 'childExitCode (function)', '', ?, ?, 0)," +
+        "('i', 'filesystem', 'code_import', 'imp:r:src/a.ts', 'src/a.ts', '', ?, ?, 0)," +
         "('c', 'filesystem', 'git_commit', 'commit:r:abc', 'fix the exit code', '', ?, ?, 0)",
-      [now, now, now, now, now, now],
+      [now, now, now, now, now, now, now, now],
     );
     const brief = await runCatchup(
       { sinceMs: 30 * 24 * 60 * 60 * 1000 },
