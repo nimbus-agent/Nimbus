@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798189372887,
+  "lastUpdate": 1798191797657,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6fa8612d2e78d9058166c789d1fdc998afea0ced",
-          "message": "test(gateway): inject the Microsoft token resolver instead of mock.module (fixes a --no-isolate leak) (#1980)\n\nFixes the Linux `Unit + Coverage` flake seen on #1979:\n`chatopsTeamsBotServers > injects TEAMS_BOT_APP_ID +\nTEAMS_BOT_APP_PASSWORD into a sandbox-wrapped teams spec` received\n`\"fake-microsoft-access-token\"` as `MICROSOFT_OAUTH_ACCESS_TOKEN`.\n\n## The leak\n\n`test/unit/connectors/lazy-mesh/connector-spawns.test.ts` replaced\n`auth/microsoft-access-token.ts` through `mock.module`. The Linux leg\nruns `--parallel --no-isolate`, so a worker that ran that file and then\n`chatops-bot-spawn.test.ts` handed the fake to the Teams spawn's default\nGraph-token resolver. This is the same class #1977 fixed for Google.\n\n## What changes\n\n- `ensureMicrosoftBundleMcp(ctx, getMicrosoftToken =\ngetValidMicrosoftAccessToken)` takes the resolver as an optional,\ninjectable second argument. Production callers pass nothing, so\nbehaviour is unchanged.\n- `connector-spawns.test.ts` drops the Microsoft `mock.module` and\npasses `FAKE_MICROSOFT_TOKEN` to its four calls.\n- The Teams test passes an explicit `graphTokenResolver` that throws,\nwhich is what an absent `microsoft.oauth` does. A resolver mocked in any\nother file can no longer reach it.\n\n## Verification\n\n- `bun test packages/gateway/src/connectors\npackages/gateway/test/unit/connectors`: 10812 pass, 0 fail.\n- Both files together under `--no-isolate`, in both orders: green.\n- `preflight:fast` passes.\n- The leak itself does not reproduce on Windows, with either file order.\nThe fix does not depend on a reproduction: the test now names its own\nresolver.\n\nThe core docs (CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README,\ncli-reference) are unchanged, because this is a test seam with no\nbehaviour change. The other `auth/*-access-token` `mock.module`s in\n`connector-spawns.test.ts` (Slack, Notion, Mendeley, Workday, HubSpot,\nMiro, Canva, Figma, Salesforce) and `@mastra/mcp` remain. They are the\nrecorded follow-up.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Updated connector test coverage to explicitly verify Microsoft token\nhandling and ensure generated Teams bot configurations do not include an\nOAuth access token when the required credential is unavailable.\n* Updated Google and Microsoft token tests to use explicit token\nresolution, making their expected behavior consistent and less dependent\non shared test setup.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T11:09:36Z",
-          "tree_id": "75a22ed3229d064fca42ecf8fb10f07816fda427",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6fa8612d2e78d9058166c789d1fdc998afea0ced"
-        },
-        "date": 1794482449872,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 299.8705934500038,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 297.3881696500037,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 198.97382095000103,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "612a5286e0b57f65bb2087749c82801c042db8c8",
+          "message": "fix(cli): say what went wrong, and how to bring the configured local model back (#2614)\n\nSmall wrong answers found by using the released 12.19.1 build.\n\n- **`ask` with your local model down** said to install Ollama and pull\n`llama3.1`. It now says to start Ollama, or to pull the model that is\nconfigured. With nothing configured, the first-time setup is unchanged,\nand so is the first line clients match on.\n- **`init`** no longer preselects Yes for a connector that needs your\nown OAuth client ID, says so in the question, and prints the steps to\nget one on separate lines.\n- **Files and names that do not exist.** `run`, `workflow save` and\n`data import` name the missing file; `data import` says when a file is\nnot a backup; `workflow delete` of an unknown name fails instead of\nprinting `{\"ok\": false}` with exit 0.\n- **Help.** `ask --help` and `search --help` list their flags; `init\n--help` and `mcp-server --help` print the full text they already had.\n- **`catchup`** leaves out import records, as it already did symbols and\ndependencies.\n- **MCP `getConnectorStatus`** leaves out connectors nobody set up,\nwhich read as `ok` there. Its description already said \"every configured\nconnector\".\n- `doctor` no longer checks the Bun inside a released binary, and a\nrefused MCP capture names its error code once.\n\nNot in here: `config set` still accepts a key that does not exist. The\nsettings are read by about 50 separate loaders with no shared list of\nkeys, so that needs a design first.\n\nWho must act: a script that relied on `workflow delete` exiting 0 for a\nmissing workflow.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* CLI help now displays command-specific options for `ask` and `search`.\n* Connector status results no longer show connectors that haven’t been\nconfigured.\n* **Bug Fixes**\n  * Improved recovery advice when a local AI model is unavailable.\n* Workflow deletion now reports an error when the requested workflow\ndoesn’t exist and points to the workflow list command.\n* Import errors now identify missing files and files that aren’t Nimbus\nbackups.\n  * Workflow file errors now identify the missing path.\n* **Improvements**\n* The setup prompt clarifies that connecting opens a browser and\nrequires your own OAuth client ID; connection is not selected by\ndefault.\n  * CLI error messages and help behavior are clearer.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T09:36:06Z",
+          "tree_id": "583b4e7b7db62d0cb95f756b4ac327d8c96146cc",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/612a5286e0b57f65bb2087749c82801c042db8c8"
+        },
+        "date": 1798191792827,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 210.46406275000064,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.89362655000406,
             "unit": "ms"
           }
         ]
