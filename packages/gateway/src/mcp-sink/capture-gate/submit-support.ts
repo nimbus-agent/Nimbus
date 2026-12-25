@@ -83,7 +83,7 @@ export function auditedStep<T>(ctx: SubmitContext, step: () => T): T {
     return step();
   } catch (e) {
     if (e instanceof CaptureError)
-      refuseAudited(ctx.deps, ctx.caller, ctx.kind, ctx.clientLabel, e.code, e.message);
+      refuseAudited(ctx.deps, ctx.caller, ctx.kind, ctx.clientLabel, e.code, e.detail);
     throw e;
   }
 }

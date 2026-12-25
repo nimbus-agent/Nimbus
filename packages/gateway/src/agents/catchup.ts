@@ -362,12 +362,12 @@ function subCollaborators(db: Database, selfPersonId: string | null): SubAgentRe
 
 /**
  * Item types that describe what a repository HOLDS, not something that happened. The local code
- * index stamps a dependency with the time of each sync and a symbol with its file's modification
- * time, so both always fall inside the window, and a digest of "what happened while you were away"
+ * index stamps a dependency with the time of each sync, and a symbol or an import with its file's
+ * modification time, so they always fall inside the window, and a digest of "what happened while you were away"
  * listed `typescript@^7.0.2` and `childExitCode (function)` as activity. A commit is the event
  * that changed them, and commits stay.
  */
-const INVENTORY_TYPES: readonly string[] = ["code_symbol", "dependency"];
+const INVENTORY_TYPES: readonly string[] = ["code_import", "code_symbol", "dependency"];
 
 function subWindowItems(db: Database, sinceMs: number): SubAgentResult {
   const sinceCutoff = Date.now() - sinceMs;

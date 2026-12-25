@@ -31,6 +31,16 @@ describe("commandHelpLines", () => {
     expect(commandHelpLines("statuspage").join("\n")).toContain("statuspage draft");
   });
 
+  it("lists the flags of ask and search", () => {
+    expect(commandUsageText("ask")).toContain("--session <id>");
+    expect(commandUsageText("search")).toContain("--keyword-only");
+  });
+
+  it("leaves a leading --help to init and mcp-server, which print their own", () => {
+    expect(shouldInterceptHelp("init", ["--help"])).toBe(false);
+    expect(shouldInterceptHelp("mcp-server", ["--help"])).toBe(false);
+  });
+
   it("falls back to a generic line for a command with no block", () => {
     expect(commandUsageText("mcp-server")).toContain("nimbus mcp-server");
   });

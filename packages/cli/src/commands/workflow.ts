@@ -6,7 +6,7 @@ import { hasFlag, shiftFlag } from "../lib/flag-parsing.ts";
 import { registerAgentChunkStdout } from "../lib/interactive-ipc-handlers.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { parseWorkflowFileContent } from "../lib/workflow-parse.ts";
+import { parseWorkflowFileContent, readWorkflowFile } from "../lib/workflow-parse.ts";
 import { formatRunSummary, formatWorkflowList } from "./workflow-format.ts";
 import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
@@ -34,6 +34,7 @@ export async function runWorkflowDelete(client: IPCClient, rest: string[]): Prom
     throw new Error("Usage: nimbus workflow delete <name>");
   }
   const out = await client.call<{ ok: boolean }>("workflow.delete", { name });
+  if (!out.ok) throw new Error(`No workflow named "${name}". See: nimbus workflow list`);
   console.log(JSON.stringify(out, undefined, 2));
 }
 
@@ -50,7 +51,7 @@ export async function runWorkflowSave(client: IPCClient, rest: string[]): Promis
   if (tz !== undefined && schedule === undefined) {
     throw new Error("--tz needs --schedule");
   }
-  const content = readFileSync(file, "utf8");
+  const content = readWorkflowFile(file);
   const parsed = parseWorkflowFileContent(content, file);
   if (parsed.name !== name) {
     const origin =
