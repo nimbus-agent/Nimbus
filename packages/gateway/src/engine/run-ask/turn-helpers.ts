@@ -35,9 +35,9 @@ export async function persistConversationTurn(
   sessionId: string | undefined,
   userInput: string,
   assistantReply: string,
-): Promise<void> {
+): Promise<{ turnSaved?: true }> {
   if (store === undefined || sessionId === undefined || sessionId === "") {
-    return;
+    return {};
   }
   const now = Date.now();
   try {
@@ -53,7 +53,9 @@ export async function persistConversationTurn(
       text: assistantReply,
       createdAt: now + 1,
     });
+    return { turnSaved: true };
   } catch {
     // best-effort persistence
+    return {};
   }
 }

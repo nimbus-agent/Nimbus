@@ -85,6 +85,8 @@ const SOURCE_LANG_MAX = 20;
 const SOURCE_LEAD_IMAGE_MAX = 2048;
 /** The largest absolute epoch-ms value `Date` can represent. */
 const DATE_RANGE_MAX_MS = 8.64e15;
+/** 2100-01-01. No page is captured before 1970 or after this; a later value is a broken clock or unit. */
+const CAPTURED_AT_MAX_MS = 4_102_444_800_000;
 
 /**
  * Prose DEGRADES under a cap: a byline cut to 200 characters is still a byline
@@ -226,12 +228,12 @@ export function validateClipInput(parsed: unknown): ClipInput {
   if (mode !== "article" && mode !== "selection") {
     throw new ClipValidationError('mode must be "article" or "selection"', "mode");
   }
-  // The same bound as `publishedAt`: an integer a `Date` can hold. This one feeds `modified_at` and
-  // every client that prints the time, so a value outside the range is refused, not dropped.
+  // Tighter than `publishedAt`: this one feeds `modified_at`, which orders results, and every client
+  // that prints the time, so a value no capture can have is refused, not dropped.
   const capturedAt = epochMs(o["capturedAt"]);
-  if (capturedAt === undefined) {
+  if (capturedAt === undefined || capturedAt < 0 || capturedAt >= CAPTURED_AT_MAX_MS) {
     throw new ClipValidationError(
-      "capturedAt (epoch ms, an integer a date can hold) is required",
+      "capturedAt (epoch ms, an integer from 1970 up to 2100) is required",
       "capturedAt",
     );
   }

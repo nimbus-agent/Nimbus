@@ -280,6 +280,7 @@ describe("runExtension — offline subcommands", () => {
     const root = tempRoot();
     const key = join(root, "publisher-key");
     expect(await runExtensionKeygen(["--out", key])).toBe(0);
+    cap.stderrChunks.length = 0; // keygen names the public key file there
     const extDir = join(root, "ext");
     mkdirSync(extDir);
     const manifest = join(extDir, "nimbus.extension.json");

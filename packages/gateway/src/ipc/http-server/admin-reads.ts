@@ -6,7 +6,7 @@ import { json, notFound, text } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
 /**
- * The admin bearer check shared by `/v1/admin/status`, `/metrics` and `/admin/*`: the EXACT I13
+ * The admin bearer check shared by `/v1/admin/status` and `/metrics`: the EXACT I13
  * mechanism (requireBearer → constantTimeStringEqual), so a missing/empty resolved token fails
  * closed (surfaceDisabled). The token is resolved on every request, never cached.
  */
@@ -18,7 +18,7 @@ async function adminBearerOk(
   return requireBearer(req, { expectedToken }).ok;
 }
 
-/** The plain-text 401 of `/metrics` and `/admin/*` — `/v1/admin/status` answers JSON instead. */
+/** The plain-text 401 of `/metrics` — `/v1/admin/status` answers JSON instead. */
 function textUnauthorized(): Response {
   return text("unauthorized\n", 401);
 }
@@ -67,16 +67,13 @@ export async function handleMetrics(
   });
 }
 
-// Admin console static assets (Task 17). Bearer-gated by the SAME resolveAdminToken used by
-// /v1/admin/status: absent surface (no resolveAdminToken) → null (404, surface not mounted);
-// invalid bearer → 401; console not built → 503; traversal → 400. GET-only, path-traversal-safe.
-export async function handleAdminConsole(
-  req: Request,
-  url: URL,
-  opts: ReadOnlyHttpServerOptions,
-): Promise<Response | null> {
+// Admin console static assets (Task 17), served WITHOUT a bearer: they are the constant files this
+// binary ships and hold no data, and a browser opening the page cannot send one (the token is in the
+// URL fragment, which only the loaded page can read). Everything the page shows comes from
+// /v1/admin/status, which checks the bearer. No resolveAdminToken → null (404, surface not mounted);
+// console not built → 503; traversal → 400. GET-only, path-traversal-safe.
+export function handleAdminConsole(url: URL, opts: ReadOnlyHttpServerOptions): Response | null {
   if (opts.resolveAdminToken === undefined) return null;
-  if (!(await adminBearerOk(req, opts.resolveAdminToken))) return textUnauthorized();
   const rel = safeAssetPath(url.pathname);
   if (rel === undefined) return text("bad request\n", 400);
   const asset = resolveConsoleAsset(rel);

@@ -142,7 +142,7 @@ describe("runScim wrapper", () => {
         readState: async () => ({ socketPath: "/tmp/x.sock" }),
         connect: async () => ipc,
       }),
-    ).rejects.toThrow("scim is not configured (add [scim] to nimbus.toml)");
+    ).rejects.toThrow("under both [identity] and [scim] in nimbus.toml");
   });
 
   it("connects, dispatches, then disconnects on the happy path", async () => {

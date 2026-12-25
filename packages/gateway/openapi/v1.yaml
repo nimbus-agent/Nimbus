@@ -52,6 +52,8 @@ paths:
         - { in: query, name: sinceMs, required: false, schema: { type: integer } }
         - { in: query, name: untilMs, required: false, schema: { type: integer } }
       responses:
+        "400":
+          description: "`invalid_request`: a query parameter could not be read; `field` names it."
         "401":
           description: Missing or unknown client token.
         "403":
@@ -180,6 +182,8 @@ paths:
       parameters:
         - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
+        "400":
+          description: "`invalid_request`: a query parameter could not be read; `field` names it."
         "401":
           description: Missing or unknown client token.
         "403":

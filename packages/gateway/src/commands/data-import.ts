@@ -132,6 +132,11 @@ async function unpackArchive(path: string, stage: string): Promise<void> {
   }
 }
 
+/** The seed as it was printed: lower case, one space between words. Typed or pasted, it may differ. */
+function canonicalSeed(seed: string): string {
+  return seed.trim().toLowerCase().split(/\s+/).join(" ");
+}
+
 export async function runDataImport(input: RunDataImportInput): Promise<RunDataImportResult> {
   const lockKey = input.dataDir ?? "";
   const before = importChains.get(lockKey) ?? Promise.resolve();
@@ -196,7 +201,7 @@ async function importFromStage(
   ) as VaultManifestBlob;
   const { plaintext, dek } = decryptVaultManifestWithKey(encrypted, {
     ...(input.passphrase === undefined ? {} : { passphrase: input.passphrase }),
-    ...(input.recoverySeed === undefined ? {} : { seed: input.recoverySeed }),
+    ...(input.recoverySeed === undefined ? {} : { seed: canonicalSeed(input.recoverySeed) }),
   });
   const entries = parseVaultEntries(plaintext);
 

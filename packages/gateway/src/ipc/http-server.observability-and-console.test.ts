@@ -236,14 +236,18 @@ describe("startReadOnlyHttpServer — admin console assets (/admin/*)", () => {
     }
   });
 
-  it("GET /admin returns 401 without a bearer token", async () => {
+  it("GET /admin serves the page without a bearer, and its data still needs one", async () => {
+    process.env["NIMBUS_ADMIN_CONSOLE_DIST"] = builtConsoleDist();
     handle = startReadOnlyHttpServer(dbPath, 0, {
       statusReaders: STATUS_READERS,
       resolveAdminToken: async () => "admin-token",
     });
     const res = await fetch(`http://127.0.0.1:${handle.port}/admin`);
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(200);
     await res.text();
+    const data = await fetch(`http://127.0.0.1:${handle.port}/v1/admin/status`);
+    expect(data.status).toBe(401);
+    await data.text();
   });
 
   it("GET /admin returns 503 with a valid bearer when the console is not built", async () => {

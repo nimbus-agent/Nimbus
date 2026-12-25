@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
@@ -80,6 +80,51 @@ describe("installExtensionFromLocalDirectory — signed extensions (I16)", () =>
     } finally {
       rmSync(keyDir, { recursive: true, force: true });
     }
+  });
+
+  test("a missing publisher key is reported before the owner is asked", async () => {
+    const { extensionsDir, src, db } = createExtensionInstallFixture(
+      "nimbus-install-sig-ask-",
+      "src",
+    );
+    const { privkey, pubkey } = generateEd25519Keypair();
+    await writeSignedSource({ sourceDir: src, id: "test-ext-ask", privkey, pubkey });
+    let asked = 0;
+    await expect(
+      installExtensionFromLocalDirectory({
+        db,
+        extensionsDir,
+        sourcePath: src,
+        vault: new MockVault(),
+        approve: async () => {
+          asked += 1;
+          return true;
+        },
+      }),
+    ).rejects.toThrow(PublisherKeyRequired);
+    expect(asked).toBe(0);
+  });
+
+  test("a folder is installed without its own node_modules and .git", async () => {
+    const { extensionsDir, src, db } = createExtensionInstallFixture("nimbus-install-trim-", "src");
+    const { privkey, pubkey } = generateEd25519Keypair();
+    await writeSignedSource({ sourceDir: src, id: "test-ext-trim", privkey, pubkey });
+    for (const dir of ["node_modules/dep", ".git", "dist/node_modules"]) {
+      mkdirSync(join(src, dir), { recursive: true });
+      writeFileSync(join(src, dir, "file.js"), "x");
+    }
+    const vault = new MockVault();
+    await writePublisherKey(vault, "test-pub", pubkey);
+    const result = await installExtensionFromLocalDirectory({
+      db,
+      extensionsDir,
+      sourcePath: src,
+      vault,
+    });
+    if (!("installPath" in result)) throw new Error("expected a fresh install");
+    expect(existsSync(join(result.installPath, "node_modules"))).toBe(false);
+    expect(existsSync(join(result.installPath, ".git"))).toBe(false);
+    expect(existsSync(join(result.installPath, "dist", "node_modules", "file.js"))).toBe(true);
   });
 
   test("refuses install when manifest tampered after signing", async () => {
