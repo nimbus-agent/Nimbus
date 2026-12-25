@@ -1,15 +1,17 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 
 /**
- * Record the turn in the session: the question always, the reply only when it has text. The reply
+ * Record the turn in the session, unless the gateway says it already did (`turnSaved`: a
+ * conversational turn; a planned one, and every turn of an older gateway, is the client's to save): the question always, the reply only when it has text. The reply
  * is read only AFTER the question is recorded.
  */
 export async function appendSessionTurn(
   client: IPCClient,
   sessionId: string,
   query: string,
-  result: { reply: string },
+  result: { reply: string; turnSaved?: boolean },
 ): Promise<void> {
+  if (result.turnSaved === true) return;
   await client.call("session.append", {
     sessionId,
     chunkText: query,
