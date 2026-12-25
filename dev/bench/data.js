@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798187091808,
+  "lastUpdate": 1798188050738,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c78b1dcaf21d1bd5a32d020854bd776f625eac4c",
-          "message": "feat(gateway): the morning briefing and 24-hour deadline notices, built from the local index and delivered locally (#1976)\n\nPhase 10, morning briefing, slice **MB5**, the last one. It adds the\nmorning briefing itself and the 24-hour deadline notices, closing the\nroadmap rows *Morning briefing* and *Deadline tracking*. MB1–MB4 built\nthe data it reads. Both parts are built from the local index only, with\n**no model** (OR-10-8), and are delivered **locally only** (OR-10-11).\n\n## What changes\n\n- **`[briefing]` config:**\n- `enabled` (off by default), `schedule` (cron, at least 1 h apart),\n`tz`, `sections`, `retention_days`, and MB1's\n`snapshot_interval_minutes`.\n  - `[briefing.deadlines]`: `enabled`, `lead_hours`, `quiet_hours`.\n  - Per-key fallback, never a clamp.\n- **Scheduler:**\n- A 60 s unref'd tick. `planFire` sets a baseline on restart and when\nthe briefing is first enabled, and allows one catch-up within 3 h of a\nmissed slot.\n- DST follows `automation/cron.ts`: a time inside a spring-forward gap\ndoes not fire that day.\n  - Slot idempotence comes from a partial UNIQUE `slot_at`.\n- It is started after the IPC server, retired first on shutdown, and\nnever started in demo (I41).\n- **The brief** is an 18th brief kind, rendered by `synthesize()` with\nno runner.\n- Sections: calendar (Google, Outlook, iCloud), on call (yours),\nincidents, reviews and your open PRs, tickets overdue or due today,\nunread mail (Gmail `UNREAD`, Outlook `is_read`), and unread chat (MB4's\n`readUnreadChatThreads`, now wired in `assemble.ts`).\n  - Reserved `## Gaps` and `## Data freshness`, guarded by I31.\n- Jira and Linear due dates are dates, so they are placed at the end of\nthat day in the briefing's zone, not read as UTC midnight.\n- **Deadline notices:**\n- Every 15 min: open items in your `assigned` snapshot that are due\nwithin `lead_hours` and have had no activity for `quiet_hours`.\n- One counts-only toast per scan. The notice row is written before the\ntoast.\n- An item is noticed again only when its due date moves by 1 h or more.\nOld notices are pruned.\n- **Schema V93:** `briefing_run` (`fired_by`, see below) and\n`deadline_notice`, written only by `briefing-store.ts`.\n- **Delivery:** the `briefing.ready` gateway event, then the OS toast\nthrough the new `showWithOutcome`, whose result is recorded.\n- **Toast text is built from numbers only**\n(`briefingToastText(counts)`, `deadlineToastText(n, leadHours)`), so no\ntitle, sender, channel or schedule name can reach a lock screen. A\nproperty test seeds random strings and asserts none reach a toast or the\nevent.\n- **IPC `briefing.*`:**\n- `latest`, `list`, `get`, `status`, `runNow`. The whole namespace is\nLAN-refused.\n- Tauri `ALLOWED_METHODS` 127 → 131 (the four reads), and `runNow` is\nCLI-only.\n  - Served on a demo gateway with no toast.\n- **CLI:** `nimbus briefing [now|list|status] [--json]`, plus a `nimbus\ndoctor` line.\n- **Static rule D45 (`briefing-confined`):** `briefing/**` and\n`agents/_lib/briefing*.ts` import nothing from chatops, egress,\nconnectors (type-only allowed), federation or share, and call no\n`fetch`.\n- A runtime pin in the acceptance test: a run appends zero\n`egress_ledger` rows and makes no `fetch` call.\n- **`fired_by`, not `trigger`:** static D44(d) reserves `trigger:\n\"schedule\"` for the workflow scheduler. A briefing run is not a workflow\nrun, so it records `fired_by`, and D44 is NOT widened. A fixture pins\nthe separation.\n\n## Stated bounds\n\n- A schedule inside a DST gap skips that day.\n- Outlook mail has no thread key or sender in the index, so it is\ncounted per message and shown without a sender.\n- An empty snapshot writes no rows, so \"never refreshed\" and \"nothing\nassigned\" look alike, and the wording avoids claiming the second.\n- Calendar events appear in the briefing but are not deadline sources.\n- `audit:dead-code` (advisory, not gated, already red on `main`) lists\n25 more unused exports here, mostly bound constants used only by tests.\n- No new invariant; static D45 is new and I7's count changes.\n\n## Verification (local, Windows)\n\n- `bun test packages/gateway/src`: 30327 pass, 0 fail.\n- `bun test packages/gateway/test packages/cli`: only the 6 migration\ne2e tests that fail on `main` in that combined process.\n- `bun test scripts`: only the 5 local `install.ps1`/gpg tests, which\nthis branch does not touch.\n- `preflight:fast` (typecheck, typecheck:tests, biome, markdown,\n`audit:invariants`, `audit:status-drift`, `audit:lane-census`,\n`audit:readme-cli`, `audit:cross-platform`) passes.\n- `cargo test` (packages/ui/src-tauri) passes 56 tests.\n- The coverage floor is CI-Linux-authoritative and runs first in this\nPR's CI.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a configurable morning briefing with scheduled and on-demand\nruns, selectable sections, run history, and status reporting. Briefings\nuse locally indexed information and do not require an AI model.\n* Added optional deadline notices for qualifying assigned items, with\nprivacy-preserving, count-only notifications.\n* Added `nimbus briefing` commands to view, run, list, and check\nbriefing status. Briefing events can also be viewed in CLI activity\noutput.\n* **Documentation**\n* Added a morning briefing user guide and updated CLI, configuration,\narchitecture, and feature documentation.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-12T00:58:32Z",
-          "tree_id": "75426df7125671e3a912dfae8e6032b4e64b5861",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c78b1dcaf21d1bd5a32d020854bd776f625eac4c"
-        },
-        "date": 1794445570626,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 191.91573919999973,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.83345500000397,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.77807149999865,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad47485c3ab7fe4275ce81ac155b5f372223ed0f",
+          "message": "fix(gateway): install a folder without node_modules, and ask for the publisher key before the approval (#2612)\n\nThree faults found by building, signing and installing an extension with\nthe released 12.19.1 build.\n\n**A local install froze the gateway for about 15 seconds, twice.** The\nwhole folder was copied and hashed on the gateway's thread,\n`node_modules` included (4,207 files for a scaffolded extension), at\ninstall and again when the extension first started. The scaffold's\nREADME already says an extension runs from its bundle with no\n`node_modules`, and the published package never has one. A folder the\nowner names is now installed without its top-level `node_modules` and\n`.git`. This also removes a refusal on Linux and macOS, where the links\nin `node_modules/.bin` failed the no-symlink rule. Archives and registry\npackages are taken whole, as before. Copying and hashing are still\nsynchronous, so a very large extension without `node_modules` still\ndelays other clients.\n\n**Your own signed extension was refused after you approved it.** The\nmissing publisher key is now reported before the owner is asked, and\nstill leaves the `extension.signature_failed` audit row. The signature\nitself is verified on the copied bytes afterwards, as before (I16).\n`extension keygen` also writes `<path>.pub`, the file `--publisher-key`\ntakes, and prints the install line to stderr; stdout is still the key\nalone. The scaffolded README has the install step.\n\n**The `vault set` approval hid the credential's name.** The display\nredacts fields called `key`, and for `vault.set` and `vault.delete` that\nfield is the name, which `vault list` prints. The value was never in the\npayload.\n\nWho must act: only someone whose locally installed extension loads\npackages from its own `node_modules`; bundle them with `bun build`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T10:30:04+02:00",
+          "tree_id": "87468705498fcc8a8d6a709485bdf21ff4232fa4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ad47485c3ab7fe4275ce81ac155b5f372223ed0f"
+        },
+        "date": 1798188042735,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.4662983000033,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 280.72866239999894,
             "unit": "ms"
           }
         ]
