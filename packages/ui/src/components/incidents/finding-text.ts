@@ -19,12 +19,13 @@ function gap(ms: number): string {
   return `${String(Math.round(ms / 60_000))} min`;
 }
 
-/** Each anomaly series the gateway scores (`incident/`), by the start of its key. A finding opens only above the usual. */
+/** Each anomaly series the gateway scores (`incident/`), by the start of its key. A sync
+ * finding opens for an unusually low value too, an `index:` one only for a high one. */
 const SERIES: readonly { prefix: string; headline: string; unit: string }[] = [
-  { prefix: "sync:duration_ms:", headline: "a sync took much longer than usual", unit: "ms" },
+  { prefix: "sync:duration_ms:", headline: "a sync took an unusual time", unit: "ms" },
   {
     prefix: "sync:items_upserted:",
-    headline: "a sync saved many more items than usual",
+    headline: "a sync saved an unusual number of items",
     unit: "items",
   },
   { prefix: "index:errors:", headline: "more new errors than usual", unit: "in an hour" },

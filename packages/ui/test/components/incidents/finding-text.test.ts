@@ -13,9 +13,19 @@ describe("findingText", () => {
         detail: { value: 28, z: 3.4, samples: 64, atMs: AT },
       }),
     ).toEqual({
-      headline: "sentry: a sync took much longer than usual",
+      headline: "sentry: a sync took an unusual time",
       figures: "28 ms, compared with the 64 syncs before it, at 2026-12-23T10:00:00Z",
     });
+  });
+
+  it("does not claim a direction for a sync: an unusually low value opens a finding too", () => {
+    for (const [key, headline] of [
+      ["sync:duration_ms:s", "s: a sync took an unusual time"],
+      ["sync:items_upserted:s", "s: a sync saved an unusual number of items"],
+    ] as const) {
+      const text = findingText({ kind: "anomaly", key, service: "s", detail: { value: 0 } });
+      expect(text.headline).toBe(headline);
+    }
   });
 
   it("gives the usual figure for an hourly count", () => {

@@ -132,6 +132,14 @@ describe("an Obsidian append step needs the owner's opt-in", () => {
     expect(r.stepResults[0]?.error).toContain("nimbus connector writes enable obsidian");
   });
 
+  test("a query that finds nothing still skips the step while they are off", async () => {
+    const none = { ...QUERY, query: { ...QUERY.query, service: "nothing-here" } };
+    const content = { from: "old-read", column: "metadata.threadId" };
+    save("note", [none, { ...NOTE, input: { ...NOTE.input, content } }]);
+    const r = await runWorkflowExecution(params("note", { writeExecutor: exec().writeExecutor }));
+    expect([r.status, r.stepResults[1]?.status]).toEqual(["done", "skipped"]);
+  });
+
   test("once they are on, the write goes to the approval", async () => {
     save("note", [NOTE]);
     setModelWriteEnablement(db, "obsidian", 2, Date.now(), [OBSIDIAN_APPEND_TOOL_ID]);

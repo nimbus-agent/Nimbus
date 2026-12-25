@@ -13,7 +13,7 @@ import { stepLabelOf } from "../workflow-dry-run.ts";
 import type { GuardEvaluation } from "../workflow-guard.ts";
 import type { QueryWorkflowStep, RunWorkflowStep, WriteWorkflowStep } from "../workflow-steps.ts";
 import { updateWorkflowRunStepRow } from "../workflow-store.ts";
-import { runWriteStep, type WriteStepRun } from "../workflow-write-step.ts";
+import { buildWriteActions, runWriteStep, type WriteStepRun } from "../workflow-write-step.ts";
 import { OBSIDIAN_WRITES_OFF_MESSAGE, WORKFLOW_NEEDS_MODEL_MESSAGE } from "./messages.ts";
 import type { RunState, RunWorkflowExecutionParams, StepExecOutcome } from "./types.ts";
 
@@ -117,10 +117,6 @@ export async function executeWriteStep(
     finish("error", { error: message });
     return { kind: "err", label, message, halt };
   }
-  if (step.tool === OBSIDIAN_APPEND_TOOL_ID && !isObsidianWriteGrantApproved(p.db)) {
-    finish("error", { error: OBSIDIAN_WRITES_OFF_MESSAGE });
-    return { kind: "err", label, message: OBSIDIAN_WRITES_OFF_MESSAGE, halt };
-  }
   const run: WriteStepRun = {
     workflowId: state.workflowId,
     workflowSha256: state.workflowSha256,
@@ -133,6 +129,14 @@ export async function executeWriteStep(
     ...(guard !== undefined && { guard }),
   };
   try {
+    if (
+      step.tool === OBSIDIAN_APPEND_TOOL_ID &&
+      !isObsidianWriteGrantApproved(p.db) &&
+      buildWriteActions(step, run).length > 0
+    ) {
+      finish("error", { error: OBSIDIAN_WRITES_OFF_MESSAGE });
+      return { kind: "err", label, message: OBSIDIAN_WRITES_OFF_MESSAGE, halt };
+    }
     const out = await runWriteStep(step, run, p.writeExecutor);
     if (out.status === "error") {
       finish("error", { error: out.message, dispatched: out.dispatched });
