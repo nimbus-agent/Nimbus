@@ -112,7 +112,10 @@ async function getRouteStatuses(ctx: LlmRpcContext): Promise<{ routes: LlmRouteS
       };
     }),
   );
-  return { routes: statuses };
+  // The llama.cpp route the gateway adds by itself is noise until a server answers on it.
+  return {
+    routes: statuses.filter((s) => s.available || !ctx.registry.isUnrequested(s.routeId)),
+  };
 }
 
 function handlePullModel(params: unknown, ctx: LlmRpcContext): { pullId: string } {

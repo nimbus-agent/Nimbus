@@ -141,6 +141,25 @@ describe("renderExcellence", () => {
     expect(md).toContain("incidents could not be computed: no incident data");
   });
 
+  test("lanes that failed for one reason share one sentence naming them all", () => {
+    const failed = { ok: false as const, reason: "no declared service is in scope" };
+    const b = brief({
+      change: failed,
+      dora: failed,
+      flags: failed,
+      incidents: failed,
+      security: failed,
+    });
+    const md = renderExcellence(b);
+    expect(md).toContain(
+      "recent change, DORA, flags, incidents and security could not be computed: no declared service is in scope",
+    );
+    expect(md.split("could not be computed").length - 1).toBe(1);
+    expect(md.split("_Not computed; the reason is at the top._").length - 1).toBe(5);
+    expect(contractViolations(b, md)).toEqual([]);
+    expect(contractViolations(b, md.replace("DORA, ", ""))).not.toEqual([]);
+  });
+
   test("flags: all not judged, and the no-judgeable branch", () => {
     const allUnjudged = renderExcellence(
       brief({

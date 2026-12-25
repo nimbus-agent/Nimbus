@@ -34,11 +34,15 @@ describe("llm.getRouterStatus", () => {
  * route available that the router had already routed past. The fake still exercises the probe's
  * REAL reachable/model-listing logic; only its owner changed.
  */
-function makeFakeRouteRegistry(routes: unknown[]): LlmRegistry {
+function makeFakeRouteRegistry(
+  routes: unknown[],
+  unrequested: readonly string[] = [],
+): LlmRegistry {
   const probe = new RouteAvailabilityProbe();
   return {
     llmRouter: { routes: () => routes },
     checkRoute: (route: ModelRoute) => probe.check(route),
+    isUnrequested: (id: string) => unrequested.includes(id),
   } as unknown as LlmRegistry;
 }
 
@@ -133,6 +137,22 @@ describe("llm.status", () => {
     const r = await dispatchLlmRpc("llm.status", null, { registry, notify: () => {} });
     const val = (r as { kind: "hit"; value: { routes: LlmRouteStatus[] } }).value;
     expect(val.routes[0]).toMatchObject({ available: false, reason: "provider_unreachable" });
+  });
+
+  test("a route nobody asked for is listed only while its server answers", async () => {
+    for (const reachable of [true, false]) {
+      const provider = makeFakeLlmProvider({
+        providerId: "llamacpp",
+        isLocal: true,
+        reachable,
+        reportedModels: ["m"],
+      });
+      const routes = [{ routeId: "llamacpp/m", provider, modelName: "m", meta: {} }];
+      const registry = makeFakeRouteRegistry(routes, ["llamacpp/m"]);
+      const r = await dispatchLlmRpc("llm.status", null, { registry, notify: () => {} });
+      const val = (r as { kind: "hit"; value: { routes: LlmRouteStatus[] } }).value;
+      expect(val.routes.map((x) => x.routeId)).toEqual(reachable ? ["llamacpp/m"] : []);
+    }
   });
 
   test("returns an empty route list when no routes are registered", async () => {
