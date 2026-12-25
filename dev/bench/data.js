@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798166843630,
+  "lastUpdate": 1798167293247,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2e5003f6271661e675dedc5bafd64f8211337a67",
-          "message": "feat(gateway): index on-call shifts from PagerDuty and Jira Service Management and answer who is on call from the index (#1972)\n\nPhase 10, morning briefing, slice **MB3**: on-call shifts from PagerDuty\nand Jira Service Management Operations enter the local index, so \"who is\non call?\" is answered without a live API call at question time. This\nimplements owner ruling OR-10-13, and the Phase 10 row *On-call schedule\nawareness*.\n\n> **Rebased onto #1971 (MB2b):** this PR uses MB2b's `replaceItemSet`\n(its own copy was dropped) and extends that capability's per-service\ntype allowlist with `oncall_shift` for `pagerduty` and `jira`.\n\n## What changes\n\n- **Item type `oncall_shift`** with snapshot semantics. Only a COMPLETE\nfetch replaces the set (via `replaceItemSet`); a partial or capped fetch\ndeletes nothing, because it could omit the current shift. Each row\ncarries its own `fetched_at_ms`, so the data's age is shown honestly.\n- External ids use an `oncall:` prefix, because `item.external_id` is\nunique per service.\n- **PagerDuty**, inside the `pagerduty` syncable, at most every 15 min:\n- `GET /oncalls` from now to now+7 d, with users, escalation policies\nand schedules, capped at 10 pages.\n  - `GET /services` builds `service_ids` and `service_names`.\n- `is_me` comes from `GET /users/me`, falling back to the\n`pagerduty.from_email` Vault value.\n- **JSM Operations**, inside the `jira` syncable, at most every 15 min:\n- **Cloud id:** the Vault `jira.cloud_id`, else one `tenant_info` GET\nrestricted to `*.atlassian.net`, cached in the cursor and never written\nto the Vault.\n- **Requests:** schedules (cap 50), then each schedule's on-calls and\nnext on-calls.\n- **Credential host:** the Jira credential now also goes to ONE fixed\nhost, `api.atlassian.com`. The host is hard-coded, the cloud id is\nvalidated (`isAtlassianCloudId`), redirects are `manual`, and a source\ntest pins all three.\n- **`is_me`:** matched by the `/myself` accountId on the non-flat\nparticipants.\n- **Shift times:** JSM documents none for these endpoints, so its rows\ncarry `shift: current|next` and no times.\n- **IPC `oncall.now {service?}`** (read-only, local index):\n- LAN-refused through the existing `oncall` namespace denylist, with a\npin test.\n- Tauri `ALLOWED_METHODS` 126 → 127 (I7), with the Rust tests and TS\npins.\n  - In a demo gateway it serves the demo index (I41).\n- **`nimbus oncall now [--service <id|name>] [--json]`**, with a\nfour-tier service matcher ([ci.service] binding → PagerDuty service\nid/name → schedule/policy name) that reports which tier matched, and the\ndata's age.\n- **Agent tool `oncall_now`**: read-only and local, its output wrapped\nthrough `wrapToolForLlm` (I11). E-mail-like names are reduced to the\npart before `@`.\n- **Search:** each shift row's preview names its policy and services, so\n`nimbus ask` also finds the on-call person by search on every model\npath. The tool exists only where the Mastra agent does.\n- **The `nimbus oncall` incident brief** gains an \"On call now\" line for\nthe incident's PagerDuty service.\n- **Demo:** the demo corpus gains shifts.\n\n## Stated bounds\n\n- PagerDuty `is_me` needs a user-level token or a matching\n`pagerduty.from_email`. An account-level token answers `/users/me` with\n400.\n- JSM shifts have no service mapping and no times, and schedules are\ncapped at 50. A 401/403/404 backs off for 6 h.\n- Live PagerDuty and JSM Ops reply shapes, and whether every Atlassian\nplan accepts Basic auth on the Ops read endpoints, are not verified\nagainst live accounts.\n- No schema change. No new invariant; I7's count changes.\n\n## Verification (local, Windows)\n\n- `bun test packages/gateway/src`: 29875 pass, 0 fail.\n- `bun test packages/gateway/test packages/cli`: only the 6 migration\ne2e tests that fail on `main` in that combined process.\n- `cargo test` (packages/ui/src-tauri): 55 pass, including\n`allowlist_exact_size` at 127.\n- `preflight:fast` and `typecheck:tests` (0 new) pass.\n- `audit:invariants`, `audit:status-drift` and `audit:doc-refs` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added indexed on-call shift syncing from PagerDuty and Jira Service\nManagement, with refreshes at most every 15 minutes.\n* Added `nimbus oncall now` to check current and upcoming shifts, with\noptional service selection and JSON output.\n* Added on-call details to incident briefs and an agent tool for on-call\nquestions.\n  * Added on-call shifts to demo data.\n* **Bug Fixes**\n* On-call refresh failures no longer interrupt incident or issue\nsyncing. Stale data and unavailable results are identified in responses.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-11T21:47:14Z",
-          "tree_id": "bc76dddee36354e198c0b076f6d0c2e9da51e921",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2e5003f6271661e675dedc5bafd64f8211337a67"
-        },
-        "date": 1794434197180,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 273.7143487499969,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.40245330000255,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 207.69263685000297,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b5f600f88f7b3b2d95cafd631bc3c27c21e27542",
+          "message": "chore(nix): nimbus 12.19.1 (#2606)\n\nThe Nix flake now fetches v12.19.1: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-25T02:41:10Z",
+          "tree_id": "abc7fab0c910c6e1de684fcd5d893039b07e9e5d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b5f600f88f7b3b2d95cafd631bc3c27c21e27542"
+        },
+        "date": 1798167288042,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 201.9636789500011,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 200.28957750000154,
             "unit": "ms"
           }
         ]
