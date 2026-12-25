@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useState } from "react";
+import { useEscape } from "./useEscape";
 
 export interface ConfirmOptions {
   readonly title: string;
@@ -35,6 +36,8 @@ export function useConfirm(): ((options: ConfirmOptions) => Promise<boolean>) & 
     },
     [state],
   );
+
+  useEscape(() => close(false), state !== null);
 
   const match = state?.options.expectedText;
   const canConfirm = match === undefined || typed === match;

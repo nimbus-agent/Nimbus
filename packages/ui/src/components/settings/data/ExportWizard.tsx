@@ -15,6 +15,9 @@ interface ExportWizardProps {
   readonly onClose: () => void;
 }
 
+/** The steps that offer Cancel or Close. */
+const CLOSABLE_STEPS: ReadonlySet<string> = new Set(["scope", "seed-reminder", "error"]);
+
 export function ExportWizard({ onClose }: ExportWizardProps) {
   const [includeIndex, setIncludeIndex] = useState(true);
   const form = usePassphrase();
@@ -24,7 +27,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
   const { step, setStep, result, progress } = run;
 
   return (
-    <WizardDialog testId="export-wizard">
+    <WizardDialog testId="export-wizard" onEscape={CLOSABLE_STEPS.has(step) ? onClose : undefined}>
       {step === "scope" && (
         <ScopeStep
           includeIndex={includeIndex}

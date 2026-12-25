@@ -1,14 +1,19 @@
 /** The dialog frame, button row and progress bar the data dialogs share. */
 
 import type { ReactNode } from "react";
+import { useEscape } from "../../../hooks/useEscape";
 
 export function WizardDialog({
   testId,
+  onEscape,
   children,
 }: {
   readonly testId: string;
+  /** Given only on a step that offers Cancel or Close. */
+  readonly onEscape: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
+  useEscape(onEscape);
   return (
     <dialog
       open

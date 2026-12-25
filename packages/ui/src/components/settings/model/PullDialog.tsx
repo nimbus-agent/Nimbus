@@ -1,3 +1,4 @@
+import { useEscape } from "../../../hooks/useEscape";
 import { ProviderChoice } from "./PullDialog/ProviderChoice";
 import { PullProgressBar } from "./PullDialog/PullProgressBar";
 import { usePull } from "./PullDialog/usePull";
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function PullDialog({ open, onClose }: Props) {
+  useEscape(onClose, open);
   const {
     activePullId,
     pullProgress,
