@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798162942521,
+  "lastUpdate": 1798164393069,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "675dee0252e2b7cd98c5e34a98de297eb9d60222",
-          "message": "feat(gateway): sync Google Calendar and Outlook calendar events into the local index (#1971)\n\nPhase 10, morning briefing, slice **MB2b**: Google Calendar and Outlook\ncalendar events enter the local index, alongside the iCloud events MB1\nnormalized. All three share one set of event metadata keys. This\nimplements owner ruling OR-10-12 (build Google + Outlook calendar sync).\n\n## What changes\n\n- **Pins `@nimbus-dev/connectors` 0.13.0**, which adds the read-only\n`google-calendar` connector (nimbus-mcp-servers #83). The regenerated\nbundled registry now holds 94 connectors. The model gets the connector's\nthree read tools; the sync itself calls the Calendar API directly, like\nevery other gateway sync.\n- **New service `google_calendar` with its own consent**\n(`calendar.readonly` only), registered at every site `google_meet` uses.\n- **Own key only:** unlike Meet, Photos and Drive, it never falls back\nto the shared `google.oauth` key, so a Gmail-only user is not shown\ncalendar as connected and makes no requests that would only 403.\n  - It is enabled with `nimbus connector auth google_calendar`.\n- **Google Calendar sync:**\n- Calendars: selected, readable and not hidden, at most 20, primary\nfirst.\n- Events: `events.list` with `singleEvents=true` over now−1 d … now+30\nd, then a per-calendar `syncToken`, filtered on the client because\nGoogle forbids `timeMin`/`timeMax` with a token.\n- A 410 restarts that calendar, and the window is re-anchored every 7\ndays. A cancelled event is deleted, and so are the rows of a calendar\nthat leaves the selection.\n- External id `<calendarId>|<eventId>`: Google event ids are unique only\nwithin one calendar.\n- **Outlook calendar** is a step inside the existing `outlook` syncable,\nusing `/me/calendarView/delta` over the same window. No re-auth is\nneeded (`Calendars.Read` is already granted).\n- The cursor prefix moves `nimbus-outl3:` → `nimbus-outl4:`, which\ncarries `{mail, calendar}`. MB1's `outl3` cursor is read as mail-only,\nso **mail does not resync again**.\n- A calendar failure never fails the mail sync; a 401/403 backs off for\n6 h.\n- **New sync capability `replaceItemSet(type, keep, opts)`** (D24),\nscoped to the calling service. It has a per-service type allowlist (so a\ncalendar sweep can never touch `email` rows), `endBeforeMs`, and\n`externalIdPrefix` (`startsWith`, never `LIKE`). The local-only and\nunbound contexts refuse it.\n- **Shared normalized event keys** for all three sources: `start_ms`,\n`end_ms`, `all_day`, `status`, `self_response`, `organizer_email`,\n`attendee_count`. Events are not prose-heavy for embeddings.\n\n## Owner action (not code)\n\n`calendar.readonly` is a Google **sensitive** scope. Before users other\nthan the OAuth app's test users can grant it, Google must verify the app\nfor it. This is recorded in the roadmap's owner items.\n\n## Stated bounds\n\n- The window is −1 d … +30 d. Between re-anchors the horizon shrinks to\nat least +23 d.\n- Google: at most 20 calendars, 10 pages per calendar and 12 per run.\nOutlook: at most 20 pages.\n- Live reply shapes for Google Calendar and Graph `calendarView/delta`\nare not verified against live accounts. That includes the `Prefer:\noutlook.timezone=\"UTC\"` header and the all-day shape.\n\n## Verification (local, Windows)\n\n- `bun test packages/gateway/src`: 29876 pass, 0 fail.\n- `bun test packages/gateway/test packages/cli`: only the 6 migration\ne2e tests that fail on `main` in that combined process.\n- `preflight:fast` and `typecheck:tests` (0 new) pass.\n- `audit:connector-version-skew` (0.13.0 = latest),\n`audit:connector-registry-drift` and `audit:lane-census --check` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCFSTQTQnUa4j8F5b1\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a read-only Google Calendar connector that indexes events from\nselected calendars, with updates every five minutes.\n* Outlook sync now indexes calendar events alongside email, covering a\nrolling window from one day ago to 30 days ahead.\n* Calendar events include normalized timing and event details, and are\nremoved from the index when deleted, cancelled, or no longer in scope.\n  * Google Calendar requires its own OAuth authorization and credential.\n* **Documentation**\n* Updated connector guides, CLI help, and release documentation with\nsetup steps, sync behavior, and supported calendar features.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-11T19:27:42Z",
-          "tree_id": "7b461ac84df560e3974d2aa5872a5d67aabbb644",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/675dee0252e2b7cd98c5e34a98de297eb9d60222"
-        },
-        "date": 1794425919050,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 280.8264548999985,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 285.71762580000103,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 268.83896790000364,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c6fc06a2f60ed8cc738ba20917f4dc248b13c24b",
+          "message": "chore: release main (#2588)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.19.1</summary>\n\n##\n[12.19.1](https://github.com/nimbus-agent/Nimbus/compare/v12.19.0...v12.19.1)\n(2026-12-25)\n\n\n### Bug Fixes\n\n* **agents:** keep inventory out of catchup, and word Gaps notes for the\nreader ([#2599](https://github.com/nimbus-agent/Nimbus/issues/2599))\n([3a46bdb](https://github.com/nimbus-agent/Nimbus/commit/3a46bdb2387f371706e0ba1b3811c2fe5b1de128))\n* **cli:** a connector nobody set up is no longer listed as connected\n([#2586](https://github.com/nimbus-agent/Nimbus/issues/2586))\n([9d5fc47](https://github.com/nimbus-agent/Nimbus/commit/9d5fc47d843f702ae716a39af426f26bd93900ab))\n* **cli:** ask for the data archive passphrase instead of taking it on\nthe command line\n([#2601](https://github.com/nimbus-agent/Nimbus/issues/2601))\n([2c031a1](https://github.com/nimbus-agent/Nimbus/commit/2c031a1a617a4143b4637769134655d4fd7125aa))\n* **cli:** help that works without a source checkout, and clearer small\ntexts ([#2600](https://github.com/nimbus-agent/Nimbus/issues/2600))\n([d98402c](https://github.com/nimbus-agent/Nimbus/commit/d98402ca7a2373d68086cb7096c07d52b8d9aae4))\n* **cli:** nimbus team says federation is not enabled instead of a raw\nIPC error ([#2592](https://github.com/nimbus-agent/Nimbus/issues/2592))\n([9ebba4b](https://github.com/nimbus-agent/Nimbus/commit/9ebba4b75c70c8a42aaa674310ce5ead2ae30bae))\n* **cli:** refuse vault get with no terminal instead of waiting for ever\n([#2591](https://github.com/nimbus-agent/Nimbus/issues/2591))\n([336d1b0](https://github.com/nimbus-agent/Nimbus/commit/336d1b0178f3925fe933047261eff48f5eedc662))\n* **cli:** report the whole ledger for nimbus prove with no query and no\nwindow, and honour --json\n([#2598](https://github.com/nimbus-agent/Nimbus/issues/2598))\n([02c0dee](https://github.com/nimbus-agent/Nimbus/commit/02c0dee02442da8bf80b9dc84f8eb563f598c50b))\n* **cli:** run a workflow file written the way the CLI reference shows\n([#2593](https://github.com/nimbus-agent/Nimbus/issues/2593))\n([7dc6f8c](https://github.com/nimbus-agent/Nimbus/commit/7dc6f8ccc9e0b3d267b9dd3538106ac580167877))\n* **connectors:** move the bundled connectors to 0.37.2\n([#2604](https://github.com/nimbus-agent/Nimbus/issues/2604))\n([5d70dea](https://github.com/nimbus-agent/Nimbus/commit/5d70dea554309beb6d1b02f062c73ae907264f11))\n* **gateway:** a saved chat session has a transcript again\n([#2587](https://github.com/nimbus-agent/Nimbus/issues/2587))\n([b87a4f6](https://github.com/nimbus-agent/Nimbus/commit/b87a4f691c396e362efb43f16d9ea3616bced642))\n* **gateway:** refuse a clip with an impossible capture time, a script\naddress or oversized tags\n([#2589](https://github.com/nimbus-agent/Nimbus/issues/2589))\n([536ee73](https://github.com/nimbus-agent/Nimbus/commit/536ee738e410292bc06f58a9200ead4229ed6afa))\n* **gateway:** say that a workflow prompt step needs a remote model\n([#2595](https://github.com/nimbus-agent/Nimbus/issues/2595))\n([3986c73](https://github.com/nimbus-agent/Nimbus/commit/3986c731d0623a18ae6cda423a5db3c36fbc9459))\n* **gateway:** stop warning about a schema_version key that nothing\nreads ([#2594](https://github.com/nimbus-agent/Nimbus/issues/2594))\n([0f7b657](https://github.com/nimbus-agent/Nimbus/commit/0f7b6573d2bda313100564dc0c239f96c62852f3))\n* **search:** say when no item holds the words, and count only matches\nunder an ask answer\n([#2596](https://github.com/nimbus-agent/Nimbus/issues/2596))\n([1aad5b3](https://github.com/nimbus-agent/Nimbus/commit/1aad5b3364494d48bd97399a266b6e9d8b0102c6))\n* **sync:** do not record an unconfigured connector's skipped run as a\nsync ([#2597](https://github.com/nimbus-agent/Nimbus/issues/2597))\n([97557dc](https://github.com/nimbus-agent/Nimbus/commit/97557dc1245888a3fc3c21a4d7b56fa9e474de7c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-25T03:56:53+02:00",
+          "tree_id": "96de9b5073d2332afa7a1782e081c3ad346cfe38",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c6fc06a2f60ed8cc738ba20917f4dc248b13c24b"
+        },
+        "date": 1798164384995,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.9653182000002,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 271.46937290000096,
             "unit": "ms"
           }
         ]
