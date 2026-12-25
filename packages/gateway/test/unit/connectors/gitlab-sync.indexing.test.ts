@@ -24,8 +24,8 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_title: "Add feature",
         created_at: "2026-04-01T12:00:00.000Z",
         author_username: "dev1",
-        author_name: "Dev One",
-        project: { path_with_namespace: "acme/app" },
+        author: { name: "Dev One" },
+        project_id: 12,
       },
     ]);
     scene.fixture.fetchMock.respond("GET", PIPELINES_RE_ANY, []);
@@ -54,8 +54,8 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_title: "Bug report",
         created_at: "2026-04-02T12:00:00.000Z",
         author_username: "dev2",
-        author_name: "Dev Two",
-        project: { path_with_namespace: "acme/app" },
+        author: { name: "Dev Two" },
+        project_id: 12,
       },
     ]);
     scene.fixture.fetchMock.respond("GET", PIPELINES_RE_ANY, []);
@@ -82,7 +82,7 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_type: "MergeRequest",
         target_title: "no iid",
         created_at: "2026-04-01T12:00:00.000Z",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
       {
         id: 104,
@@ -91,7 +91,7 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_type: "MergeRequest",
         target_title: "kept",
         created_at: "2026-04-01T12:00:00.000Z",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
     ]);
     scene.fixture.fetchMock.respond("GET", PIPELINES_RE_ANY, []);
@@ -107,7 +107,7 @@ describe("gitlab-sync — events branch (indexing)", () => {
     expect(row?.external_id).toBe("acme/app!10");
   });
 
-  test("event missing project.path_with_namespace is silently skipped", async () => {
+  test("event missing project_id is silently skipped", async () => {
     scene.fixture.fetchMock.respond("GET", EVENTS_RE_DEFAULT, [
       {
         id: 105,
@@ -116,7 +116,7 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_type: "MergeRequest",
         target_title: "no project path",
         created_at: "2026-04-01T12:00:00.000Z",
-        // project omitted entirely
+        // project_id omitted entirely
       },
       {
         id: 106,
@@ -125,7 +125,7 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_type: "MergeRequest",
         target_title: "kept",
         created_at: "2026-04-01T12:00:00.000Z",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
     ]);
     scene.fixture.fetchMock.respond("GET", PIPELINES_RE_ANY, []);
@@ -150,7 +150,7 @@ describe("gitlab-sync — events branch (indexing)", () => {
         target_type: "WikiPage", // not handled
         target_title: "unknown type",
         created_at: "2026-04-01T12:00:00.000Z",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
     ]);
     const res = await createGitlabSyncable(ENSURE_MCP).sync(
@@ -227,7 +227,7 @@ describe("gitlab-sync — pipelines branch (indexing)", () => {
     ]);
 
     const v2 = encodeCursor({
-      v: 2,
+      v: 3,
       after: "2026-04-01T00:00:00.000Z",
       page: 1,
       pipelines: { "acme/app": 100 },
@@ -338,7 +338,7 @@ describe("gitlab-sync — phase machine + cycle", () => {
         target_type: "MergeRequest",
         target_title: "Feature MR",
         created_at: "2026-04-10T12:00:00.000Z",
-        project: { path_with_namespace: "acme/app" },
+        project_id: 12,
       },
     ]);
     scene.fixture.fetchMock.respond("GET", PIPELINES_RE_ANY, [
@@ -383,7 +383,7 @@ describe("gitlab-sync — phase machine + cycle", () => {
               target_type: "MergeRequest",
               target_title: "p1",
               created_at: "2026-04-10T12:00:00.000Z",
-              project: { path_with_namespace: "acme/app" },
+              project_id: 12,
             },
           ]),
           { status: 200, headers: { "x-next-page": "2" } },
@@ -393,6 +393,7 @@ describe("gitlab-sync — phase machine + cycle", () => {
         pageCalls += 1;
         return new Response(JSON.stringify([]), { status: 200 });
       }
+      if (/\/projects\/12$/.test(u)) return Response.json({ path_with_namespace: "acme/app" });
       if (PIPELINES_RE_ANY.test(u)) {
         pipelineCalls += 1;
         return new Response(JSON.stringify([]), { status: 200 });

@@ -235,6 +235,26 @@ describe("every capability routes to its gateway function", () => {
     expect(c.itemMetadata("github:o/r#4")).toContain("o/r");
   });
 
+  test("itemSource returns the source's own time and address, and null for an absent item", () => {
+    const { caps: c } = caps();
+    expect(c.itemSource("github:missing")).toBeNull();
+    c.upsertItem({
+      service: "github",
+      type: "pull_request",
+      externalId: "o/r#5",
+      title: "PR",
+      bodyPreview: "b",
+      canonicalUrl: "https://github.com/o/r/pull/5",
+      modifiedAt: 7,
+      metadata: {},
+      syncedAt: 9,
+    });
+    expect(c.itemSource("github:o/r#5")).toEqual({
+      modifiedAt: 7,
+      canonicalUrl: "https://github.com/o/r/pull/5",
+    });
+  });
+
   test("bodyFetchState is null until an item exists", () => {
     const { caps: c } = caps();
     expect(c.bodyFetchState("github:absent")).toBeNull();
