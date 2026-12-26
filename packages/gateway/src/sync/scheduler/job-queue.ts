@@ -20,6 +20,8 @@ export type Job = {
   clearCursor?: boolean;
   /** Its connector was removed while it ran: its outcome is not recorded, also when the connector is back by then. */
   withdrawn?: boolean;
+  /** A sign-in replaced its credential while it ran: a failure of it says nothing about the new one. */
+  credentialReplaced?: boolean;
 };
 
 /** A waiter that settles the promise a `forceSync` caller holds. */
@@ -46,6 +48,17 @@ export function settleJob(job: Job, err?: unknown): void {
   job.waiters = [];
   for (const w of waiters) {
     w(err);
+  }
+}
+
+/** A sign-in replaced these services' credential: mark the jobs that are running with the old one. */
+export function markCredentialReplaced(
+  running: ReadonlyMap<string, Job>,
+  serviceIds: readonly string[],
+): void {
+  for (const id of serviceIds) {
+    const job = running.get(id);
+    if (job !== undefined) job.credentialReplaced = true;
   }
 }
 

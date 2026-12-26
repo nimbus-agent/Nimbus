@@ -5,7 +5,7 @@
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun, escapeIdentifier } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { readAttachments, readPolicies, readPrincipals } from "./read.ts";
 import {
@@ -253,7 +253,7 @@ export function accessStore(db: Database, signal: AbortSignal): AccessStore {
   const assertNotErased = watchErasure(ACCESS_SERVICE_ID);
   const writeUnlessErased = (work: () => void): void => {
     assertNotErased();
-    db.transaction(work)();
+    dbTransaction(db, work);
   };
   const write = (work: () => void): void => {
     signal.throwIfAborted();

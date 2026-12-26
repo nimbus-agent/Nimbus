@@ -55,35 +55,32 @@ describeWithFetchRestore("codemagic-sync", () => {
   );
 
   // ── apps endpoint: http_error (line 74/75) ──────────────────────────────────
-  test("apps http_error → returns pass cursor with 0 upserts", async () => {
+  test("apps http_error fails the run", async () => {
     const db = createMemoryIndexDb();
     installFetch(() => new Response("Unauthorized", { status: 401 }));
-    const r = await makeSyncable().sync(syncTestContext(db, VALID_TOKEN_VAULT, "codemagic"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-codemagic1:");
+    await expect(
+      makeSyncable().sync(syncTestContext(db, VALID_TOKEN_VAULT, "codemagic"), null),
+    ).rejects.toThrow("codemagic apps: HTTP 401, sign in again");
     expectServiceItemCount(db, "codemagic", 0);
   });
 
   // ── apps endpoint: http_error with existing cursor preserved ────────────────
-  test("apps http_error preserves incoming cursor", async () => {
+  test("apps http_error fails the run with a prior cursor too", async () => {
     const db = createMemoryIndexDb();
     installFetch(() => new Response("Service Unavailable", { status: 503 }));
     const existing = "nimbus-codemagic1:existing";
-    const r = await makeSyncable().sync(
-      syncTestContext(db, VALID_TOKEN_VAULT, "codemagic"),
-      existing,
-    );
-    expect(r.cursor).toBe(existing);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(
+      makeSyncable().sync(syncTestContext(db, VALID_TOKEN_VAULT, "codemagic"), existing),
+    ).rejects.toThrow("codemagic apps: HTTP 503");
   });
 
   // ── apps endpoint: parse_error (line 77/78) ─────────────────────────────────
-  test("apps parse_error → returns parse-empty pass cursor", async () => {
+  test("apps parse_error fails the run", async () => {
     const db = createMemoryIndexDb();
     installFetch(() => new Response("not-valid-json{{", { status: 200 }));
-    const r = await makeSyncable().sync(syncTestContext(db, VALID_TOKEN_VAULT, "codemagic"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-codemagic1:");
+    await expect(
+      makeSyncable().sync(syncTestContext(db, VALID_TOKEN_VAULT, "codemagic"), null),
+    ).rejects.toThrow("codemagic apps: the answer was not JSON");
     expectServiceItemCount(db, "codemagic", 0);
   });
 

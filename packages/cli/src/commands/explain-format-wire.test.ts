@@ -328,6 +328,66 @@ describe("ask.explainLast wire round-trip (fix-wave CRITICAL 2)", () => {
     expect(out).toMatch(/quoted-phrase match "rate limiting"/);
   });
 
+  test("an item-kind pass round-trips through the real parser, one group per kind", () => {
+    const commit = (sourceId: string, title: string) => ({
+      sourceId,
+      service: "filesystem",
+      indexedType: "git_commit",
+      title,
+      pass: { kind: "item-kind", type: "git_commit" },
+      outcome: "shown",
+    });
+    const raw = {
+      ...baseRaw,
+      route: "local_context",
+      searchTerms: "last commit",
+      truncation: { shown: 3, total: 3, atLeast: false },
+      discardedTail: [],
+      pool: [
+        commit("c1", "Speed up the importer"),
+        commit("c2", "Update the readme"),
+        {
+          sourceId: "d1",
+          service: "filesystem",
+          indexedType: "dependency",
+          title: "zod@4.1.0",
+          pass: { kind: "item-kind", type: "dependency" },
+          outcome: "shown",
+        },
+      ],
+    };
+    const res = parseExplainLastResult({ record: raw });
+    expect(res.record).not.toBeNull();
+    if (res.record === null) return;
+    const out = formatExplain(res.record);
+    // Two kinds are two groups: the label is printed once per kind, not once per item.
+    expect(out.split("git_commit items (the question named them)")).toHaveLength(2);
+    expect(out.split("dependency items (the question named them)")).toHaveLength(2);
+    expect(out).toContain("Speed up the importer");
+    expect(out).toContain("zod@4.1.0");
+  });
+
+  test("bad() refusal: an item-kind pass with no type throws", () => {
+    const raw = {
+      ...baseRaw,
+      route: "local_context",
+      searchTerms: "last commit",
+      truncation: { shown: 1, total: 1, atLeast: false },
+      discardedTail: [],
+      pool: [
+        {
+          sourceId: "c1",
+          service: "filesystem",
+          indexedType: "git_commit",
+          title: "Speed up the importer",
+          pass: { kind: "item-kind" },
+          outcome: "shown",
+        },
+      ],
+    };
+    expect(() => parseExplainLastResult({ record: raw })).toThrow(/malformed response/i);
+  });
+
   test("a null paramsJson round-trips through the real parser", () => {
     const raw = {
       ...baseRaw,

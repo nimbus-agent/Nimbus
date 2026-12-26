@@ -29,6 +29,7 @@ function makeRegistry(): StreamRegistry {
     },
     has: (id) => map.has(id),
     size: () => map.size,
+    askCount: () => map.size,
   };
 }
 

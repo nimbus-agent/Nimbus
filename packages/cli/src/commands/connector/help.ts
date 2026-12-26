@@ -27,14 +27,16 @@ Usage:
   nimbus connector writes enable mcp_<id> --door agent [--approve <tool> ...]
                                                 Approve a user MCP server's tools for outside agents, by exact name
                                                 (with no --approve: list the tools and their hashes, ask nothing)
+  nimbus connector writes enable mcp_<id> --door model [--approve <tool> ...]
+                                                Approve a user MCP server's new or changed tools for your own model
   nimbus connector writes disable <service> [--door agent]
   nimbus connector writes status [--json]
   nimbus connector remove <service> [--yes]         Irreversible; prompts unless --yes
 
-Services (examples): google_drive, gmail, google_photos, onedrive, outlook, teams, github, gitlab, linear, jira, notion, confluence, jenkins, circleci, pagerduty, kubernetes
+Services (examples): google_drive, gmail, onedrive, outlook, teams, github, gitlab, linear, jira, notion, confluence, jenkins, circleci, pagerduty, kubernetes
 
 OAuth PKCE — set env vars before nimbus start, or run for setup steps:
-  nimbus connector auth google_drive --help    (gmail, google_photos, google_calendar)
+  nimbus connector auth google_drive --help    (gmail, google_calendar)
   nimbus connector auth onedrive --help        (outlook, teams)
   nimbus connector auth slack --help
   nimbus connector auth notion --help

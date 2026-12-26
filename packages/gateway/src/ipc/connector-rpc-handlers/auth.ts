@@ -15,6 +15,7 @@ import {
 } from "../../connectors/connector-vault.ts";
 import { normaliseGithubApiBase } from "../../connectors/github-api-base.ts";
 import { cursorForNewToken } from "../../connectors/github-sync-cursor.ts";
+import { retiredConnectorReason } from "../../connectors/retired-connectors.ts";
 import { loadSchedulerState, setSchedulerCursor } from "../../sync/scheduler-store.ts";
 import { ConnectorRpcError, parseServiceArg } from "../connector-rpc-shared.ts";
 import { connectorAuthConfluence, connectorAuthJira } from "./auth/atlassian.ts";
@@ -112,8 +113,6 @@ async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<Con
       await writeConnectorSecret(ctx.vault, "github", "api_base", base);
     }
     await writeConnectorSecret(ctx.vault, "github", "pat", token);
-    // It uses the same token, and a refused one parks it. Lifted only now: a run before the write reads the old one.
-    if (probed.state === "verified") ctx.localIndex.markConnectorReauthenticated("supply_chain");
     const now = Date.now();
     // github and its companions (Actions runs; Phase 7 slice 5: billing usage), each on its own interval.
     for (const id of GITHUB_FAMILY) {
@@ -188,6 +187,8 @@ export function patConnectorAuthServiceIds(): ConnectorServiceId[] {
  *    generic, ungated Vault-write arm for these services.
  */
 export function connectorAuthUnavailableMessage(id: ConnectorServiceId): string | null {
+  const retired = retiredConnectorReason(id);
+  if (retired !== undefined) return retired;
   const detail = oauthUnsupportedDetail(id);
   if (detail === undefined || PAT_CONNECTOR_AUTH_HANDLERS[id] !== undefined) {
     return null;

@@ -12,6 +12,7 @@ export type ContributingPass =
   | { readonly kind: "quoted"; readonly query: string }
   /** What an older gateway sends for `listed` with a repository. */
   | { readonly kind: "repo-slug"; readonly slug: string }
+  | { readonly kind: "item-kind"; readonly type: string }
   | { readonly kind: "listed"; readonly slug?: string; readonly state?: string }
   | { readonly kind: "fallback-term"; readonly term: string };
 

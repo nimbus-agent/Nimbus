@@ -3,6 +3,10 @@
     "filesystem": "Not a @nimbus-dev/connectors connector. mesh.ts spawns @modelcontextprotocol/server-filesystem through bunx with no network entry."
   },
   "connectorsWithoutManifest": {
+    "google-photos": {
+      "reason": "Retired (retired-connectors.ts): Google withdrew the Library API read scope. The pinned package still ships the directory; nothing bundles or spawns it. Delete this record with the pin bump that drops it.",
+      "network": ["www.googleapis.com", "photoslibrary.googleapis.com", "oauth2.googleapis.com"]
+    },
     "readwise": {
       "reason": "Ships as the signed extension com.nimbus.readwise (connector-catalog.ts), so its list is its own nimbus.extension.json, enforced through the run grant.",
       "network": ["readwise.io"]

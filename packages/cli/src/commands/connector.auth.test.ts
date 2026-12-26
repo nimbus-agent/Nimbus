@@ -122,6 +122,31 @@ describe("runConnector auth — per-applier success", () => {
   );
 });
 
+describe("runConnector auth — connectors the sign-in restarted", () => {
+  beforeEach(() => {
+    out.reset();
+  });
+  afterEach(() => {
+    clearFixture();
+  });
+
+  async function signIn(restarted: string[] | undefined): Promise<string> {
+    const reply = { ok: true, serviceId: "linear", scopesGranted: [], restarted };
+    const mock = createMockIpcClient([reply]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runConnector(["auth", "linear", "--token", "k"]);
+    return out.stdout.toString();
+  }
+
+  it("names the services that sync now", async () => {
+    expect(await signIn(["gmail", "google_drive"])).toContain("Syncing again: gmail, google_drive");
+  });
+
+  it.each([[undefined], [[]]])("says nothing when none were restarted (%p)", async (restarted) => {
+    expect(await signIn(restarted)).not.toContain("Syncing again");
+  });
+});
+
 describe("runConnector auth — per-applier primary error (env cleared)", () => {
   let savedEnv: NodeJS.ProcessEnv;
 
@@ -282,17 +307,13 @@ describe("runConnector auth — per-service help branches", () => {
     clearFixture();
   });
 
-  it.each([
-    ["gmail"],
-    ["google_photos"],
-    ["google_meet"],
-    ["google_calendar"],
-    ["outlook"],
-    ["teams"],
-  ])("auth %s --help prints provider-specific OAuth help", async (service) => {
-    await runConnector(["auth", service, "--help"]);
-    expect(out.stdout.length).toBeGreaterThan(0);
-  });
+  it.each([["gmail"], ["google_meet"], ["google_calendar"], ["outlook"], ["teams"]])(
+    "auth %s --help prints provider-specific OAuth help",
+    async (service) => {
+      await runConnector(["auth", service, "--help"]);
+      expect(out.stdout.length).toBeGreaterThan(0);
+    },
+  );
 
   it("normalizes hyphenated service names in --help (google-drive)", async () => {
     await runConnector(["auth", "google-drive", "--help"]);

@@ -33,10 +33,11 @@ export function stripTrailingSlashes(s: string): string {
   return s.slice(0, end);
 }
 
-export function issueUrl(baseUrl: string, organization: string, issueKey: string): string {
+/** The issue's page. Its `id` is the PROJECT's key, on SonarCloud and on a self-hosted server alike. */
+export function issueUrl(baseUrl: string, projectKey: string, issueKey: string): string {
   const base = stripTrailingSlashes(baseUrl);
-  if (organization !== "") {
-    return `${base}/project/issues?id=${encodeURIComponent(organization)}&issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
+  if (projectKey !== "") {
+    return `${base}/project/issues?id=${encodeURIComponent(projectKey)}&issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
   }
   return `${base}/project/issues?issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
 }
@@ -85,7 +86,7 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
   const updateDate = stringField(row, "updateDate") ?? null;
   const modifiedAt = parseIsoMs(updateDate) ?? parseIsoMs(creationDate) ?? ctx.syncedAt;
 
-  const canonicalUrl = issueUrl(ctx.baseUrl, ctx.organization, key);
+  const canonicalUrl = issueUrl(ctx.baseUrl, projectKey, key);
 
   const metadata: Record<string, unknown> = {
     severity,

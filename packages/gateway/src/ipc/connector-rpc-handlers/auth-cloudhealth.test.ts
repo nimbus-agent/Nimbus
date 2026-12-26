@@ -21,9 +21,6 @@ function ctxFor(fields: Record<string, unknown>, seq: string[], verdict: ProbeVe
     ensureConnectorSchedulerRegistration: (id: string): void => {
       seq.push(`register:${id}`);
     },
-    markConnectorReauthenticated: (id: string): void => {
-      seq.push(`reauth:${id}`);
-    },
   } as unknown as LocalIndex;
   const ctx: ConnectorRpcHandlerContext = {
     rec: { service: "cloudhealth", ...fields },
@@ -53,7 +50,6 @@ describe("connector.auth cloudhealth (Phase 8 S5a-4)", () => {
       expect(seq).toEqual([
         "egress:cloudhealth",
         "probe:cloudhealth",
-        "reauth:cloudhealth",
         "write:cloudhealth.api_key=ch-key",
         "register:cloudhealth",
       ]);

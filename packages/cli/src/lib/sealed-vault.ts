@@ -66,6 +66,17 @@ export function systemdStartRefusal(
   return "This Nimbus gets its vault key from systemd, so only systemd can start its gateway. Use `systemctl restart` (or `systemctl --user restart`) on its service.";
 }
 
+/** Why a command must not stop the running gateway to start it again: it could not, or null. */
+export function gatewayRestartRefusal(
+  configDir: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  if (readSealedVaultConfig(configDir)?.kind === "invalid") {
+    return "The [vault] table in nimbus.toml cannot be read, so the gateway might not start again. Fix it first.";
+  }
+  return systemdStartRefusal(configDir, env);
+}
+
 /** Why an update must not stop the running gateway: this process could not start it again. */
 export function updateRestartRefusal(
   configDir: string,

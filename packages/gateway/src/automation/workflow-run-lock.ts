@@ -9,6 +9,8 @@ export interface WorkflowRunLock {
   tryAcquire(workflowId: string): boolean;
   release(workflowId: string): void;
   isHeld(workflowId: string): boolean;
+  /** How many workflows are running under the lock now. */
+  heldCount(): number;
   /**
    * Runs `fn` while holding the lock and releases it in a `finally`; `undefined` (and `fn` never
    * called) when the lock is held. A result of `{ held: true }` carries `fn`'s value.
@@ -32,6 +34,9 @@ export function createWorkflowRunLock(): WorkflowRunLock {
     },
     isHeld(workflowId) {
       return held.has(workflowId);
+    },
+    heldCount() {
+      return held.size;
     },
     async withLock(workflowId, fn) {
       if (held.has(workflowId)) return undefined;

@@ -208,6 +208,11 @@ export interface SyncResult {
   itemsUpserted: number;
   itemsDeleted: number;
   hasMore: boolean;
+  /**
+   * When the next run is due (epoch ms), for a connector that spreads its calls over a day. It
+   * wins over the interval and over `hasMore`: an unfinished pass goes on then, not at once.
+   */
+  nextSyncAt?: number;
   durationMs: number;
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
@@ -260,11 +265,16 @@ declare const CREDENTIAL_UNREADABLE: unique symbol;
  */
 export type CredentialUnreadableDetail = string & { readonly [CREDENTIAL_UNREADABLE]: true };
 
+const RATE_LIMITED = "Rate limited";
+
 export class RateLimitError extends Error {
   readonly retryAfter: Date;
   readonly resumeCursor: string | undefined;
-  constructor(retryAfter: Date, message = "Rate limited", options?: SyncStopOptions) {
+  /** What the thrower said beyond "Rate limited", for the connector's status. */
+  readonly reason: string | undefined;
+  constructor(retryAfter: Date, message = RATE_LIMITED, options?: SyncStopOptions) {
     super(message);
+    this.reason = message === RATE_LIMITED ? undefined : message;
     this.name = "RateLimitError";
     this.retryAfter = retryAfter;
     this.resumeCursor = options?.resumeCursor;
@@ -277,6 +287,20 @@ export class UnauthenticatedError extends Error {
     super(message);
     this.name = "UnauthenticatedError";
     this.resumeCursor = options?.resumeCursor;
+  }
+}
+
+/**
+ * The service refused or failed this run and nothing usable came back. The scheduler keeps the
+ * cursor and the last sync time, shows the message as the connector's error and tries again at the
+ * connector's own interval, for ever. Build one only through `sync/request-failed.ts`: the message
+ * is shown to the owner and may be read by a model, so it carries no URL, stderr text, account id,
+ * address or response body.
+ */
+export class SyncRequestFailedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SyncRequestFailedError";
   }
 }
 

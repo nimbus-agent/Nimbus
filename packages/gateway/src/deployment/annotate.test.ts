@@ -90,8 +90,11 @@ describe("annotateDeployment — stored row", () => {
     ]);
   });
 
-  test("only a success in a deploy environment counts for DORA", () => {
-    expect(annotateDeployment(db, { ...base, status: "failure" }, NOW).dora_eligible).toBe(false);
+  test("a success or a failure in a deploy environment counts for DORA", () => {
+    expect(annotateDeployment(db, { ...base, status: "failure" }, NOW).dora_eligible).toBe(true);
+    expect(annotateDeployment(db, { ...base, status: "in_progress" }, NOW).dora_eligible).toBe(
+      false,
+    );
     const staging = { ...base, environment: "staging" };
     expect(annotateDeployment(db, staging, NOW).dora_eligible).toBe(false);
     expect(

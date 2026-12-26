@@ -94,7 +94,7 @@ describe("deploymentFrequency", () => {
     insertCiRun(db, "github_actions", "Deploy main", NOW - 2 * ONE_DAY, "org/repo");
     const result = deploymentFrequency(db, cfg, NOW, SINCE);
     expect(result.gap).toBe("mixed_source");
-    expect(result.sample).toBe(1); // annotated count
+    expect(result.sample).toBe(2); // the CI run is another deployment: nobody annotated it
   });
 
   test("annotated path: low_sample gap when sample < 3 and no other gap", () => {

@@ -110,6 +110,8 @@ The envelope shape is uniform across all four metrics:
 | `sample` | Number of inputs the metric was computed from |
 | `gap` | Optional explanation when `value === null` (e.g. `"no deployments in window"`) |
 
+The three deploy metrics read ONE list, `selectDeployments` in `metrics/dora/deploys.ts`: counted annotations plus the matching CI runs no annotation describes (run id, then address, then commit within 24 hours, each rule over all annotations before the next). Do not add a second selector.
+
 MTTR's resolution time is the PagerDuty incident's own `resolved_at_ms` (`last_status_change_at`, since IC2), never `modified_at`; a resolved row without it is dropped and reported as `incomplete_resolution_data`.
 
 Adding a fifth metric: add a fifth pure function with the same envelope shape, extend the `DoraEnvelope.metrics` type, and update both `metrics-rpc.ts` and the CLI renderer.
@@ -152,7 +154,7 @@ Since Phase 10 IC2 the annotated deployment also reaches the relationship graph 
 
 The conflict resolution is `ON CONFLICT(service, external_id) DO UPDATE` so retries are idempotent. The `is_new` flag in the response tells the caller whether the row was created or updated.
 
-`dora_eligible` is `true` when `environment` is in the service's `deploy_environments` list — non-prod deploys are recorded but excluded from DORA metric inputs.
+`dora_eligible` is `true` when `environment` is in the service's `deploy_environments` list and the status is `success` or `failure` (a failure counts toward the change failure rate) — non-prod deploys are recorded but excluded from DORA metric inputs.
 
 ## Adding a New Provider — Checklist
 

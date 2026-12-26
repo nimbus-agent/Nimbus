@@ -1,6 +1,7 @@
 /** The model's lookup tools: resolving a person, and listing the connectors. */
 import { createTool } from "@mastra/core/tools";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
+import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import { searchPersons } from "../../people/person-store.ts";
@@ -40,7 +41,10 @@ export function createLookupTools(deps: { readonly localIndex: LocalIndex }) {
       }),
   });
 
-  const listConnectorsStaticFallback: readonly string[] = ["filesystem", ...CONNECTOR_SERVICE_IDS];
+  const listConnectorsStaticFallback: readonly string[] = [
+    "filesystem",
+    ...CONNECTOR_SERVICE_IDS.filter((id) => !isRetiredConnector(id)),
+  ];
 
   const listConnectors = createTool({
     id: "listConnectors",
@@ -60,7 +64,8 @@ export function createLookupTools(deps: { readonly localIndex: LocalIndex }) {
           if (fromDb.length === 0) {
             return { connectors: [...listConnectorsStaticFallback] };
           }
-          const merged = new Set<string>(["filesystem", ...fromDb]);
+          const live = fromDb.filter((id) => !isRetiredConnector(id));
+          const merged = new Set<string>(["filesystem", ...live]);
           return { connectors: [...merged].sort((a, b) => a.localeCompare(b)) };
         } catch {
           return { connectors: [...listConnectorsStaticFallback] };

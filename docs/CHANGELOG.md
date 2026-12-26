@@ -18,6 +18,95 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-24: `nimbus ask` can say when the last commits were made and what a repository depends on (gateway context building and the CLI's explain reader; no schema, invariant or IPC method change; one new value in the `ask.explainLast` record).**
+  What changed: found in the manual test of v12.18.0, where a local model answered "who wrote the code and when was the last commit?" and "which npm packages does this repository depend on?" with "the provided context does not include" that, with 25 commits and three dependencies in the index. Two causes. The indexed context is found by the question's words, and a commit (its subject line) or a dependency (`name@version`) holds none of them; and a context item carried no time and no author. Now a question that names commits (`commit`, `commits`, `committed`) or dependencies (`dependency`, `dependencies`, or `depend`/`depends` beside `package`, `packages`, `npm`, `library`, `libraries`) gets items of that kind (the newest commits) at the top of the context (`packages/gateway/src/engine/run-ask/item-kinds.ts`): at most half the context, shared between the kinds named, kept apart from the per-service sharing of the keyword results, with the header and the note under the answer saying so when the index holds more than are shown ("this answer was given 4 of the 25 indexed commits"), and only from the sources the question is limited to. A commit in the context carries `date`, its committer time. An item carries `author`, the display name of its author, only on the owner's own terminal or desktop turn, and only when the answer cannot leave the machine: every model route for the turn is local and no remote agent can take over (the check episodic recall uses, `answeringLocally`). `nimbus explain last` shows these items as their own group, "git_commit items (the question named them)" (pass kind `item-kind`). An air-gapped gateway with `prefer_local = false` now gets the indexed context too: the local model answered there with nothing from the index.
+  Not changed: the keyword, quoted-phrase, repository and fallback searches, the context limit (`NIMBUS_ASK_CONTEXT_ITEMS`), and a question that names neither kind.
+  Stated bounds: two kinds, English words, and `commit` as a verb also matches. Commits are those of local repositories; no sync stores a forge's commits as items. A repository with many dependencies is answered from a few of them. With several indexed roots the commits and dependencies of different repositories mix, and no item names its repository. `date` is given only for commits: for most other kinds the stored time is the time of the sync. An author's email is never given (a word holding an `@` is dropped from the name), and no name on a turn that may reach a remote model or on items read as a list of one repository or state. A point-in-time (`--at`) turn gets none of this.
+  Who must act: nobody.
+- **2026-12-23: a user-added MCP server cannot change its tools under your model.** Nimbus records the tools of
+  a `--model` server at the model's first use (I42). A tool whose description or input schema changes later, or
+  that is new, is withheld from the model until you approve it: `nimbus connector writes enable mcp_<id> --door
+  model --approve <tool>`. `nimbus connector tools` marks what is withheld. Servers you already use need no
+  action; they are recorded at their next use. A server that rewrites its descriptions at every start is withheld
+  at every change.
+- **2026-12-26: Deployments recorded with `nimbus deploy annotate` count for lead time and change failure rate, not only for deployment frequency (no schema, setting or IPC change).**
+  What changed: the three deploy metrics read one list, `selectDeployments` in `metrics/dora/deploys.ts`: annotated deployments plus the CI runs no annotation describes. An annotation and its CI run count once: they are matched by run id, then address, then commit within 24 hours (and only a run of the annotation's own provider, when that is known). A deployment recorded as `failure` now counts toward the change failure rate, and `dora_eligible` is true for it.
+  Numbers can move: deployment frequency used to drop every CI run once a single deployment was annotated, and now counts the runs nobody annotated. When every deployment in the window failed, it is 0 instead of having no value. A pull request is measured to the first deployment of its merge commit. An incident is blamed on a deployment when it opens during the rollout or within the window after it finished.
+  The demo data stores its CI runs under the id form the real connector writes.
+  Stated bounds: a failed CI run nobody annotated is not a failed deployment. Lead time needs the deployed commit to be the merge commit. Unmatched Jenkins runs are left out beside an annotated deployment. `nimbus changelog` keeps its own list and can show both.
+  Who must act: nobody.
+- **2026-12-26: `nimbus ask` keeps to the source a question names, and knows what is open.** "What is open in acme/shop
+  on GitLab? Use only GitLab." was answered from GitHub and GitLab together, and called a merged merge request open.
+  What changed, for answers by a local model: "only GitLab" uses nothing else, also when nothing is found; "on GitLab" is
+  searched first, and all sources only when it gives nothing. Nimbus says which of these happened. A question about open,
+  closed or merged items reads them as a list, by source or by repository, on GitHub, GitLab and Bitbucket. The model is
+  given each item's state, and "unknown" for an issue or pull request without one. "How many" questions count inside
+  the source and state named, with either kind of model. `nimbus explain last` shows the sources asked for.
+  Words in quotes are search text, never a source or a state. A question that leaves a state out ("not closed") gets no list
+  and no count.
+  Stated bounds: English only; a source counts by its product name, in lower case only for names that are no English
+  words; an extension's source is not recognised; a remote model still chooses its own searches.
+  Who must act: nobody.
+- **2026-12-25: GitLab activity is indexed (gateway only; no schema, invariant or IPC change).**
+  What changed: a GitLab event names its project only by `project_id`, and the sync waited for a field GitLab
+  never sends, so on a real account no issue and no event-fed merge request was ever stored. The path is now
+  read once per project and sync (`GET /projects/:id`); a project answering 403 or 404 is skipped, and any other
+  failure fails the sync so its position cannot pass the event. GitLab's `after` filter works in whole days, so
+  the sync asks from two days earlier and drops what it has seen: events later on the same day are no longer lost.
+  An empty page that names a next page is followed. An event that appears up to ten minutes late is still stored,
+  each one once, and an event older than what a row already holds never replaces it.
+  A connected account reads its last 30 days again once (sync cursor version 3).
+  A merge request that left your open list is read once more, so one that somebody else merged or closed no longer
+  stays `open`. Issues store `state` (`open` or `closed`). Merge requests and issues are found by the address the
+  browser shows. A refused token (401) marks the connector `unauthenticated`, not `degraded`. The item count of a
+  sync includes the merge requests the review pass wrote.
+  Stated bounds: the feed holds your own activity only, and an issue somebody else closes keeps its stored state.
+  Who must act: nobody.
+- **2026-12-25: `nimbus init` offers to restart a running gateway, and no longer reports a folder the gateway never loaded as indexed (new IPC method `gateway.restartCheck`).**
+  What changed: with a gateway running, `init` in a new repository asks `Restart the gateway now?`, restarts it and carries on with indexing. When an approval is waiting or a task is running it says so and preselects no. Running `init` again after a no asks again; before, it said "Already configured", synced nothing from the folder and exited 0. When the gateway starts without the folder, because a profile has folders of its own, `init` says so and exits 3. A leftover state file no longer counts as a running gateway, and one that runs but does not answer is left alone, with exit code 3.
+  `gateway.restartCheck` answers only `cli` and `ui` connections with counts and yes/no answers, and is refused over the LAN and absent from the desktop's allowlist.
+  Stated bounds: without a terminal, or with the desktop app connected, nothing is restarted and the exit code stays 3. Connector syncs and briefs are not counted as running tasks; a request that waits for an approval counts as both. Work that starts between the answer and the stop is cut off, as with `nimbus stop`.
+  Who must act: nobody.
+- **2026-12-25: a repository of the same name on GitHub and GitLab is no longer one repository (gateway and CLI text; no schema, invariant or IPC change).**
+  What changed: `nimbus changelog --service`, the DORA metrics, the deploy preflight and the binding of merge
+  requests to services now match a configured `repos` entry only on that entry's own host.
+  `nimbus catchup --service` with a name that is no indexed source says so and lists the sources.
+  `nimbus standup`, `nimbus oncall` and the other personal briefs also recognise you by the account the GitHub
+  connector is signed in with (after `[user] me_person_id` and `git config user.email`).
+  The `nimbus expert` hint names the real setting, `git_aware`.
+  Stated bounds: a Vercel deployment records no host for its repository, so it still matches by name.
+  Who must act: nobody.
+- **2026-12-25: A source that is removed and connected again syncs at once, and a removal leaves no names behind (gateway, CLI and desktop; no schema, invariant or IPC method change).**
+  What changed: after `nimbus connector remove` and a new `nimbus connector auth`, the source answered "Unknown
+  service" until the gateway restarted; signing in now puts it and the syncs that use its credentials back on the
+  schedule. A removal also deletes the repositories, channels and people in the relationship graph that only that
+  source led to; their names stayed there before. `nimbus connector sync` during a rate limit says for how long
+  and stops, instead of waiting without a word. `nimbus data export`, `nimbus data import` and the desktop app's
+  backup windows now say that the settings files are not in a backup, and which files to copy.
+  Stated bounds: a source set up with `nimbus vault set` still needs a restart after it was removed. Names left by
+  a removal before this version stay until that source is removed again. A sync can still wait when only a
+  companion of the source (GitHub Actions for GitHub) hit the shared limit.
+  Who must act: nobody.
+- **2026-12-25: Stop ends the model call too (gateway only; no schema, invariant or IPC change).**
+  What changed: `engine.cancelStream` only stopped the text from being sent. The model kept writing to the end, so
+  the next question waited for it, and the whole unseen answer was saved in the session. The stop now closes the
+  request to Ollama, llama.cpp, a cloud model or the agent. No other model is tried, no further planned action
+  starts, and the stopped turn is not saved in the session, also when the stop arrives while it is being saved.
+  Stated bounds: an action already running, or a question already waiting for your approval, is not withdrawn.
+  `agent.invoke` (`nimbus ask` in the terminal) has no stop.
+  Who must act: nobody.
+- **2026-12-25: A watcher that could never fire is refused, and Escape closes the desktop app's windows (gateway + desktop; no schema, invariant or IPC method change).**
+  What changed: `watcher.create` stored any text as the condition, so a typing mistake became an enabled watcher that
+  never fired and never said why. It now refuses a condition that is not JSON or has no `filter` object, a
+  `filter.service` or `filter.affectedService` that is not text (the engine ignored it and watched every service), a
+  broken graph predicate, and an action other than `notify`. The Create Watcher window shows the reason and keeps
+  what was typed. It no longer offers the actions "webhook" and "workflow": nothing ever performed them, and such a
+  watcher only showed a notification.
+  Escape now closes each pop-up window that offers Cancel or Close, also with the cursor in a field, and each is
+  marked as modal for screen readers: focus moves into it, Tab stays inside, and focus returns when it closes. A running export, import or deletion stays open.
+  Stated bounds: watchers saved earlier are left as they are, broken ones included.
+  Who must act: nobody has to. If you saved a watcher with the action "webhook" or "workflow", know that it notifies
+  and does nothing else.
 - **2026-12-25: the Windows desktop installer no longer closes other programs while it removes the headless MSI (installer helper only).**
   What changed: `packages/ui/src-tauri/nsis/nimbus-install-helper.ps1` passes
   `MSIRESTARTMANAGERCONTROL=Disable` to `msiexec /x`. Before, Windows Restart Manager closed any

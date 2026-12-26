@@ -120,76 +120,67 @@ describeWithFetchRestore("launchdarkly-sync", () => {
   });
 
   // ─── http_error resolving projects → syncPassCursorHttpEmpty (lines 166-167) ─
-  test("returns http_error cursor when projects fetch returns non-ok HTTP", async () => {
+  test("fails the run when the projects fetch returns non-ok HTTP", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Unauthorized", { status: 401 }))) as unknown as typeof fetch;
 
     const sync = createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: async () => {} });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "launchdarkly.token": "sdk-test",
-          "launchdarkly.project_key": null,
-        }),
-        "launchdarkly",
+    await expect(
+      sync.sync(
+        syncTestContext(
+          db,
+          createStubVault({ "launchdarkly.token": "sdk-test", "launchdarkly.project_key": null }),
+          "launchdarkly",
+        ),
+        null,
       ),
-      null,
-    );
-    // No items indexed; cursor still advances
-    expect(r.itemsUpserted).toBe(0);
+    ).rejects.toThrow("launchdarkly projects: HTTP 401, sign in again");
     expectServiceItemCount(db, "launchdarkly", 0);
-    expect(r.cursor).toContain("nimbus-launchdarkly1:");
   });
 
   // ─── parse_error resolving projects → syncPassCursorParseEmpty (line 123 false-branch) ─
-  test("returns parse_error cursor when projects fetch returns invalid JSON", async () => {
+  test("fails the run when the projects fetch returns invalid JSON", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("not-json", { status: 200 }))) as unknown as typeof fetch;
 
     const sync = createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: async () => {} });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "launchdarkly.token": "sdk-test",
-          "launchdarkly.project_key": null,
-        }),
-        "launchdarkly",
+    await expect(
+      sync.sync(
+        syncTestContext(
+          db,
+          createStubVault({ "launchdarkly.token": "sdk-test", "launchdarkly.project_key": null }),
+          "launchdarkly",
+        ),
+        null,
       ),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
+    ).rejects.toThrow("launchdarkly projects: the answer was not JSON");
     expectServiceItemCount(db, "launchdarkly", 0);
-    expect(r.cursor).toContain("nimbus-launchdarkly1:");
   });
 
   // ─── http_error on flags fetch → loop breaks (line 139-141) ────────────────
-  test("stops fetching when flags page returns http_error", async () => {
+  test("fails the run when the first flags page returns an HTTP error", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Server Error", { status: 500 }))) as unknown as typeof fetch;
 
     const sync = createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: async () => {} });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "launchdarkly.token": "sdk-test",
-          "launchdarkly.project_key": "proj",
-        }),
-        "launchdarkly",
+    await expect(
+      sync.sync(
+        syncTestContext(
+          db,
+          createStubVault({ "launchdarkly.token": "sdk-test", "launchdarkly.project_key": "proj" }),
+          "launchdarkly",
+        ),
+        null,
       ),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
+    ).rejects.toThrow("launchdarkly flags: HTTP 500");
     expectServiceItemCount(db, "launchdarkly", 0);
   });
 
   // ─── parse_error on flags fetch → loop breaks ──────────────────────────────
-  test("stops fetching when flags page returns parse_error (invalid JSON)", async () => {
+  test("fails the run when the first flags page is invalid JSON", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -197,18 +188,16 @@ describeWithFetchRestore("launchdarkly-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: async () => {} });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "launchdarkly.token": "sdk-test",
-          "launchdarkly.project_key": "proj",
-        }),
-        "launchdarkly",
+    await expect(
+      sync.sync(
+        syncTestContext(
+          db,
+          createStubVault({ "launchdarkly.token": "sdk-test", "launchdarkly.project_key": "proj" }),
+          "launchdarkly",
+        ),
+        null,
       ),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
+    ).rejects.toThrow("launchdarkly flags: the answer was not JSON");
   });
 
   // ─── Empty flags array → zero upserts ─────────────────────────────────────
