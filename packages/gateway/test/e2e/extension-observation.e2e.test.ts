@@ -262,6 +262,9 @@ describe.skipIf(!premise)("an approved extension's network, observed on Linux", 
   const tmp = mkdtempSync(join(tmpdir(), "nimbus-extobs-e2e-"));
   const pkg = join(tmp, "pkg");
   const paths = {
+    runtimeDir: join(tmp, "data"),
+    baseConfigDir: join(tmp, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(tmp, "config"),
     dataDir: join(tmp, "data"),
     logDir: join(tmp, "logs"),

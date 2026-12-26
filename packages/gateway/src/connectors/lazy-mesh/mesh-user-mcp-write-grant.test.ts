@@ -27,6 +27,9 @@ function makeRoot(): string {
 
 function pathsUnder(root: string): PlatformPaths {
   return {
+    runtimeDir: join(root, "nimbus", "data"),
+    baseConfigDir: join(root, "nimbus", "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "nimbus", "config"),
     dataDir: join(root, "nimbus", "data"),
     logDir: join(root, "nimbus", "log"),

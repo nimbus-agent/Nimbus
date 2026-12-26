@@ -10,7 +10,7 @@ import {
 import { PlatformInitError } from "../../platform/errors.ts";
 import type { LinuxVaultState } from "../../platform/index.ts";
 import { syncFolder } from "../../platform/open-file.ts";
-import type { PlatformPaths } from "../../platform/paths.ts";
+import type { PlatformFolders } from "../../platform/paths.ts";
 import { readMachineKey } from "./machine-key.ts";
 import { assertNewPassphrase, MAX_PASSPHRASE_BYTES } from "./passphrase-source.ts";
 import {
@@ -31,7 +31,7 @@ export type VaultSetupArgs = {
 };
 
 export type VaultSetupDeps = {
-  readonly paths: PlatformPaths;
+  readonly paths: PlatformFolders;
   readonly platform: NodeJS.Platform;
   readonly gatewayAnswers: () => Promise<boolean>;
   readonly keyringState: () => Promise<LinuxVaultState>;

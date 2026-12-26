@@ -19,6 +19,9 @@ function pathsIn(demo = false): PlatformPaths {
   roots.push(root);
   mkdirSync(join(root, "config"));
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "log"),

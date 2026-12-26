@@ -163,6 +163,9 @@ describe("local auth over a real gateway", () => {
   const binDir = join(tmp, "bin");
   const shimLog = join(tmp, "shim.log");
   const paths = {
+    runtimeDir: join(tmp, "data"),
+    baseConfigDir: join(tmp, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(tmp, "config"),
     dataDir: join(tmp, "data"),
     logDir: join(tmp, "logs"),

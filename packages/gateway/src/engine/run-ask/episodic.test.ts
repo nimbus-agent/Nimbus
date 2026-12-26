@@ -18,6 +18,9 @@ import { answeringLocally, episodicFor, recallBlockFor, recordEpisodicTurn } fro
 
 const base = join(tmpdir(), "nimbus-run-ask-episodic-test");
 const paths: PlatformPaths = {
+  runtimeDir: join(base, "data"),
+  baseConfigDir: join(base, "cfg"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(base, "cfg"),
   dataDir: join(base, "data"),
   logDir: join(base, "logs"),

@@ -83,8 +83,8 @@ async function runChild(args: string[]): Promise<{ code: number; stdout: string;
 /** The CLI child's own data directory, refused unless it is inside the temp root. */
 async function childDataDir(): Promise<string> {
   const script =
-    `import { getCliPlatformPaths } from ${JSON.stringify(pathToFileURL(CLI_PATHS_MODULE).href)};\n` +
-    "process.stdout.write(getCliPlatformPaths().dataDir);\n";
+    `import { requireProfilePaths } from ${JSON.stringify(pathToFileURL(CLI_PATHS_MODULE).href)};\n` +
+    "process.stdout.write(requireProfilePaths().dataDir);\n";
   const r = await runChild(["-e", script]);
   const dataDir = r.stdout.trim();
   if (r.code !== 0 || !dataDir.startsWith(ROOT + sep)) {
@@ -137,6 +137,9 @@ describe("nimbus honeytoken e2e (real gateway subprocess + real CLI)", () => {
         ? `\\\\.\\pipe\\nimbus-honeytoken-e2e-${randomUUID().slice(0, 8)}`
         : join(ROOT, "gw.sock");
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(ROOT, "gw-config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(ROOT, "gw-config"),
       dataDir,
       logDir: join(ROOT, "gw-logs"),

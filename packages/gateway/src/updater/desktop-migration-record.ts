@@ -39,6 +39,9 @@ export type DesktopMigrationRecord = {
 };
 
 export type RecordDesktopMigrationInput = {
+  /** Where the desktop app keeps its update record. */
+  runtimeDir: string;
+  /** Where the migrated index and its backups are. */
   dataDir: string;
   gatewayVersion: string;
   fromVersion: number;
@@ -103,7 +106,7 @@ function writeStateAtomically(path: string, state: Record<string, unknown>): voi
 export function recordDesktopMigration(
   input: RecordDesktopMigrationInput,
 ): RecordDesktopMigrationResult {
-  const path = join(input.dataDir, UPDATE_STATE_FILE);
+  const path = join(input.runtimeDir, UPDATE_STATE_FILE);
   const state = readState(path);
   if (state === null) return "not-desktop-update";
   const rollback = state["rollback"];

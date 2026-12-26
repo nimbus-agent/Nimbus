@@ -59,6 +59,7 @@ import {
 import { createIpcClient } from "../../../cli/src/lib/rpc-timeouts.ts";
 import { buildTestRegistry } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import {
   startRealGateway,
   TEST_TIMEOUT_MS,
@@ -294,8 +295,7 @@ describe.skipIf(!sandboxAvailable)(
     const bundle = join(tmp, "bundle", "index.js");
     const registryDir = join(tmp, "official");
     const paths = {
-      configDir: join(tmp, "config"),
-      dataDir: join(tmp, "data"),
+      ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
       logDir: join(tmp, "logs"),
       socketPath:
         process.platform === "win32"

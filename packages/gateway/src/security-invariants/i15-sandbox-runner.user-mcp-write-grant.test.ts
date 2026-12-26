@@ -78,6 +78,9 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
           const out = join(root, "work", "out");
           mkdirSync(out, { recursive: true });
           const paths = {
+            runtimeDir: join(root, "n", "data"),
+            baseConfigDir: join(root, "n", "config"),
+            profile: { name: "default", separate: false, source: "default" as const },
             configDir: join(root, "n", "config"),
             dataDir: join(root, "n", "data"),
             logDir: join(root, "n", "log"),

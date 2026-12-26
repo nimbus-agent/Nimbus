@@ -46,6 +46,9 @@ export function setupInProcessAssembly() {
     const socketPath =
       process.platform === "win32" ? `\\\\.\\pipe\\${socketBaseName}` : join(tmpDir, "g.sock");
     return {
+      runtimeDir: join(tmpDir, "data"),
+      baseConfigDir: join(tmpDir, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmpDir, "config"),
       dataDir: join(tmpDir, "data"),
       logDir: join(tmpDir, "logs"),

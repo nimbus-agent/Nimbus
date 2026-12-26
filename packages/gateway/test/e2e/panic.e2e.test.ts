@@ -121,11 +121,11 @@ async function runChild(
   }
 }
 
-/** The CLI child's own `getCliPlatformPaths().dataDir`, refused unless it is inside the temp root. */
+/** The CLI child's own `requireProfilePaths().dataDir`, refused unless it is inside the temp root. */
 async function childDataDir(env: Record<string, string | undefined>): Promise<string> {
   const script =
-    `import { getCliPlatformPaths } from ${JSON.stringify(pathToFileURL(CLI_PATHS_MODULE).href)};\n` +
-    "process.stdout.write(getCliPlatformPaths().dataDir);\n";
+    `import { requireProfilePaths } from ${JSON.stringify(pathToFileURL(CLI_PATHS_MODULE).href)};\n` +
+    "process.stdout.write(requireProfilePaths().dataDir);\n";
   const r = await runChild(["-e", script], env);
   if (r.code !== 0) throw new Error(`resolving the CLI dataDir failed: ${r.stderr}`);
   const dataDir = r.stdout.trim();
@@ -211,6 +211,9 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
     while (lanPort === httpPort);
 
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(ROOT, "gw-config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(ROOT, "gw-config"),
       dataDir,
       logDir: join(ROOT, "gw-logs"),

@@ -6,7 +6,7 @@ import { PlatformInitError } from "./errors.ts";
 import {
   createDarwinPaths,
   createLinuxPaths,
-  createPlatformPathsForCurrentOs,
+  createPlatformFoldersForCurrentOs,
   createWindowsPaths,
 } from "./paths.ts";
 import { effectiveUid } from "./socket-dir.ts";
@@ -340,7 +340,7 @@ describe("NIMBUS_DEMO=1 relocates every resolver into <realDataDir>/demo", () =>
   });
 });
 
-describe("createPlatformPathsForCurrentOs", () => {
+describe("createPlatformFoldersForCurrentOs", () => {
   let snapshot: Record<string, string | undefined>;
 
   beforeEach(() => {
@@ -355,19 +355,21 @@ describe("createPlatformPathsForCurrentOs", () => {
   });
 
   it("defaults to this process's platform", () => {
-    expect(createPlatformPathsForCurrentOs().sandboxDir).toBe(
-      createPlatformPathsForCurrentOs(process.platform).sandboxDir,
+    expect(createPlatformFoldersForCurrentOs().sandboxDir).toBe(
+      createPlatformFoldersForCurrentOs(process.platform).sandboxDir,
     );
   });
 
   it("picks the function for each supported platform and throws for any other", () => {
-    expect(createPlatformPathsForCurrentOs("win32").sandboxDir).toBe(
+    expect(createPlatformFoldersForCurrentOs("win32").sandboxDir).toBe(
       createWindowsPaths().sandboxDir,
     );
-    expect(createPlatformPathsForCurrentOs("darwin").sandboxDir).toBe(
+    expect(createPlatformFoldersForCurrentOs("darwin").sandboxDir).toBe(
       createDarwinPaths().sandboxDir,
     );
-    expect(createPlatformPathsForCurrentOs("linux").sandboxDir).toBe(createLinuxPaths().sandboxDir);
-    expect(() => createPlatformPathsForCurrentOs("freebsd")).toThrow(PlatformInitError);
+    expect(createPlatformFoldersForCurrentOs("linux").sandboxDir).toBe(
+      createLinuxPaths().sandboxDir,
+    );
+    expect(() => createPlatformFoldersForCurrentOs("freebsd")).toThrow(PlatformInitError);
   });
 });

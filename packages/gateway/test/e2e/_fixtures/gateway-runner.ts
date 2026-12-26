@@ -29,7 +29,7 @@ import { IdentityStore } from "../../../src/identity/identity-store.ts";
 import { upsertIndexedItem } from "../../../src/index/item-store.ts";
 import { assemblePlatformServices } from "../../../src/platform/assemble.ts";
 import type { AssembleCompositionOptions } from "../../../src/platform/migration-boot.ts";
-import type { PlatformPaths } from "../../../src/platform/paths.ts";
+import { openPlatformProfile, type PlatformPaths } from "../../../src/platform/paths.ts";
 import { EphemeralVault } from "../../../src/vault/ephemeral.ts";
 import { createNimbusVault } from "../../../src/vault/factory.ts";
 
@@ -39,17 +39,20 @@ function envJson<T>(name: string): T | undefined {
   return JSON.parse(raw) as T;
 }
 
-const paths = envJson<PlatformPaths>("NIMBUS_E2E_PATHS_JSON");
-if (paths === undefined) {
+const injected = envJson<PlatformPaths>("NIMBUS_E2E_PATHS_JSON");
+if (injected === undefined) {
   process.stderr.write("[e2e-runner] NIMBUS_E2E_PATHS_JSON is required\n");
   process.exit(1);
 }
 // A refusal, never a default: a test that omits sandboxDir would otherwise compile (the JSON is
 // cast to PlatformPaths) and crash at the first spawn with join(undefined, ...).
-if (typeof paths.sandboxDir !== "string" || paths.sandboxDir === "") {
+if (typeof injected.sandboxDir !== "string" || injected.sandboxDir === "") {
   process.stderr.write("[e2e-runner] NIMBUS_E2E_PATHS_JSON lacks sandboxDir\n");
   process.exit(1);
 }
+
+// The profile is chosen here, as `src/index.ts` chooses it: from NIMBUS_PROFILE and the marker.
+const paths = openPlatformProfile(injected);
 
 // Seed the vault BEFORE assembly (same backing store the gateway opens).
 //   NIMBUS_E2E_EPHEMERAL_VAULT=1 — the gateway gets one in-process EphemeralVault (seeded here) in

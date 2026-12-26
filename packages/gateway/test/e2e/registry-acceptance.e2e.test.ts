@@ -43,6 +43,7 @@ import {
   resignIndex,
 } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
 import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
 
@@ -203,8 +204,7 @@ describe("registry acceptance: add, search, install, approve, update, tamper", (
   const regDir = join(tmp, "registry");
   const publisherId = `e2e-acc-${randomUUID().slice(0, 8)}`;
   const paths: PlatformPaths = {
-    configDir: join(tmp, "config"),
-    dataDir: join(tmp, "data"),
+    ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
     logDir: join(tmp, "logs"),
     socketPath:
       process.platform === "win32"

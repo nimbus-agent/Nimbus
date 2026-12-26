@@ -14,6 +14,7 @@ import {
 } from "../../engine/user-mcp-agent-tools.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
+import { testProfileFolders } from "../../testing/platform-folders.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { LazyDrainTracker } from "../lazy-mesh/drain.ts";
 import { userMcpMeshKey } from "../lazy-mesh/keys.ts";
@@ -894,8 +895,7 @@ describe("a listing that never answers (agent door review, finding 1)", () => {
   test("the mesh's own deadline makes the door's check 'could not be listed': refused, no mark, no audit row, and a later listing works", async () => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-door-hang-"));
     const paths = {
-      configDir: join(root, "config"),
-      dataDir: join(root, "data"),
+      ...testProfileFolders(join(root, "config"), join(root, "data")),
       logDir: join(root, "log"),
       socketPath: join(root, "sock"),
       extensionsDir: join(root, "ext"),
