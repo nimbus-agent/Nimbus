@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798309379934,
+  "lastUpdate": 1798312539621,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "69747ffcd93fd7e8043228b91f1672b087713cd4",
-          "message": "docs: record the seven slices that shipped on 2026-11-16 in the status text, the changelog and the README (#2029)\n\nSeven slices merged on 2026-11-16 as parallel pull requests. To keep\nthem from conflicting, each one updated only its own roadmap row and\nfeature docs. This pull request adds the shared text for all of them in\none place.\n\n## What it records\n\n| Slice | Pull request |\n| --- | --- |\n| Standalone connectors on both MCP eras (AD6c, the connectors 0.15.0\npin) | #2019 |\n| `nimbus oncall handoff` | #2018 |\n| The pre-mortem deploy-failure watcher | #2020 |\n| `nimbus cost anomalies` | #2021 |\n| `nimbus statuspage draft` | #2022 |\n| The advisory deploy-risk block | #2023 |\n| Workflow `when` guards | #2027 |\n\nThe sync anomaly notice (#2017) carried its own text and is not\nrepeated.\n\n## Files\n\n- `CLAUDE.md` and `GEMINI.md`: one status sentence per slice, the I55\nline's new clause about `when` guards, and the typed-confirmation\nfollow-up changed from deferred to shipped.\n- `docs/CHANGELOG.md`: one dated entry per slice.\n- `docs/README.md`: one short paragraph per slice.\n- `docs/roadmap.md`: the one sentence that still called the\ntyped-confirmation follow-up deferred.\n\nDocs only. No code, test or configuration file changes.\n\n## Checks\n\n`bun run preflight:fast` passes on the branch after merging `main`. That\nincludes the doc-reference, status-drift and README command audits.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T11:04:37Z",
-          "tree_id": "48bf60579c9c8485fc9df27d8e3960f6b4f3b461",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/69747ffcd93fd7e8043228b91f1672b087713cd4"
-        },
-        "date": 1794827638557,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 171.6713983000027,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 173.05947694999887,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 287.97120745000063,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8ca6c13f0fbb254e0fdad93bfde5b667e5e5870",
+          "message": "refactor(gateway): one list of ticket trackers and one writer of their shared keys (#2643)\n\n## Why\n\nSupport for monday.com needs every place that reads tickets to know\nabout it. Today Jira, Linear and GitHub are named in many separate\nlists, so a new tracker would be missed somewhere without any error.\nThis is the first of four steps: one shared list, with nothing changed\nfor the user.\n\n## What changed\n\n- `trackers/registry.ts` lists Jira, Linear and GitHub once. Where a\nreader uses only some of them, a field says which and why.\n- `trackers/work-item.ts` is the one writer of the ticket keys that the\nJira and Linear syncs share.\n- `trackers/epics.ts` holds what pre-mortem knows and says about each\ntracker's epics (moved from `premortem/epic-tracker.ts`).\n- The briefing, deadline notices, on-call handoff, \"my work\",\npre-mortem, standup, the decisions and glossary sources, embedding\nrouting, item history and `index rebody` read from that list.\n- Whether a due value is a day or a moment is decided in one place\n(`effectiveDueKind`).\n\n## How \"nothing changed\" is checked\n\nThe first commit records what the old code wrote and printed: Jira and\nLinear rows from recorded replies, and each reader's output over a\nseeded index. Those files are not touched by the later commits, and the\ntests compare against them.\n\nA new test fails when another gateway file lists two trackers of its\nown. It has planted cases that show it can fail, and an allowlist with a\nreason and an exact count for each file.\n\n## Bounds\n\n- The guard covers the gateway's source only, not prose. CLI help texts\nstill name Jira and Linear.\n- Only the Jira and Linear issue rows use the shared writer. Linear\nproject rows and GitHub issue rows still write their own keys.\n\n## Tests\n\n- Gateway suites for the touched folders, the engine and the integration\ntests: 29,985 pass, 9 fail. The 9 are all in\n`test/integration/toolgen/`, which needs a compiled sandbox helper that\nthis worktree does not have.\n- Security invariants: 1,020 pass. Structure audit: 2,177 pass.\n`preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Ticket tracking and pre-mortem coverage now use shared tracker\ndefinitions, making tracker-specific status, due-date, and epic details\nconsistent across the app.\n* Briefings, deadlines, handoffs, and coverage disclosures now reflect\ntracker-specific labels and due-date behavior.\n\n* **Bug Fixes**\n* Date-only due dates are now interpreted as dates, while\ntimestamp-based due dates retain their time.\n\n* **Tests**\n* Added regression coverage for tracker behavior, due-date handling, and\nexisting reader outputs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T19:08:39Z",
+          "tree_id": "12c04f58d234adcc40260e310ade796a74dc9d8e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c8ca6c13f0fbb254e0fdad93bfde5b667e5e5870"
+        },
+        "date": 1798312534438,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 200.45569644999924,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 198.27536215000254,
             "unit": "ms"
           }
         ]
