@@ -73,10 +73,6 @@ export function gcloudFailed(what: string): SyncRequestFailedError {
   return new SyncRequestFailedError(`${what}: the gcloud command failed`);
 }
 
-export function azFailed(what: string): SyncRequestFailedError {
-  return new SyncRequestFailedError(`${what}: the az command failed`);
-}
-
 /** A token that could not be made or renewed. */
 export function signInFailed(what: string): SyncRequestFailedError {
   return new SyncRequestFailedError(`${what}: could not sign in`);
