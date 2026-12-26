@@ -1,5 +1,6 @@
 import type { SyncContext } from "../sync/types.ts";
-import { UnauthenticatedError } from "../sync/types.ts";
+import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
+import { googleQuotaWaitMs } from "./google-quota.ts";
 import { asUnknownObjectRecord } from "./json-unknown.ts";
 
 function truncate(text: string, max: number): string {
@@ -35,7 +36,7 @@ export function formatGoogleHttpError(status: number, bodyText: string, service:
   return base;
 }
 
-/** A non-401 HTTP failure from a Google API, carrying the status so a caller can tell a 429 from a 403. */
+/** An HTTP failure from a Google API that is neither a 401 nor a quota answer, with its status. */
 export class GoogleHttpError extends Error {
   constructor(
     message: string,
@@ -67,6 +68,14 @@ async function fetchGoogleOk(
     const msg = formatGoogleHttpError(res.status, text, service);
     if (res.status === 401) {
       throw new UnauthenticatedError(msg);
+    }
+    const waitMs = googleQuotaWaitMs(res, text);
+    if (waitMs !== undefined) {
+      // A fixed text: Google's own names the owner's project number.
+      throw new RateLimitError(
+        new Date(Date.now() + waitMs),
+        `${service}: rate limited (${String(res.status)})`,
+      );
     }
     throw new GoogleHttpError(msg, res.status);
   }

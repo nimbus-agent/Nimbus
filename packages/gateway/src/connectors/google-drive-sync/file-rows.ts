@@ -85,10 +85,10 @@ async function exportDocText(
     if (err instanceof UnauthenticatedError) {
       throw err;
     }
-    // A 403 (export-size limit, export not allowed) or 404 will not change on a retry; a 429 or a
-    // 5xx may. Either way ONE Doc's export never fails the whole sync.
+    // A 403 (export-size limit, export not allowed) or 404 will not change on a retry; a quota
+    // answer (`RateLimitError`) or a 5xx may. Either way ONE Doc's export never fails the sync.
     const status = err instanceof GoogleHttpError ? err.status : 0;
-    const transient = status === 0 || status === 429 || status >= 500;
+    const transient = status === 0 || status >= 500;
     ctx.logger.warn({ fileId, status }, "google drive: doc export failed; indexed without text");
     return { outcome: "errored", transient };
   }
