@@ -8,6 +8,7 @@ import {
   type SchedulerStateRow,
   SqliteSchedulerStateRepository,
 } from "./scheduler-state-repository.ts";
+import { loadSchedulerState } from "./scheduler-store.ts";
 import {
   ctxFor,
   deferred,
@@ -204,6 +205,24 @@ describe("SyncScheduler — state that changes between the dispatch gate and the
       },
     },
   ];
+
+  test("a run that names its own next time is not continued before it, more pages or not", async () => {
+    const db = openMemoryIndexDatabase();
+    const nextSyncAt = Date.now() + 3_600_000;
+    const paced = probe("paced", async () => ({ ...OK, cursor: "p2", hasMore: true, nextSyncAt }));
+    const sched = new SyncScheduler(ctxFor(db), {}, { isOnline: online });
+    sched.register(paced.syncable);
+    sched.start();
+    await within(sched.forceSync("paced"), "the forced run");
+    const after = paced.calls();
+    await new Promise((r) => setTimeout(r, 150));
+    expect(paced.calls()).toBe(after);
+    await sched.stop();
+    expect(loadSchedulerState(db, "paced")).toMatchObject({
+      cursor: "p2",
+      next_sync_at: nextSyncAt,
+    });
+  });
 
   test("a connector removed mid-run records nothing after its run, queues no continuation, and frees its slot", async () => {
     const db = openMemoryIndexDatabase();

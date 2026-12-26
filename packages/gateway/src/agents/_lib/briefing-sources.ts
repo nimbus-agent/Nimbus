@@ -4,6 +4,7 @@
 import type { Database } from "bun:sqlite";
 
 import { connectedSyncTime } from "../../db/connector-connected.ts";
+import { SNAPSHOT_SERVICES } from "../../trackers/registry.ts";
 
 /** The connector ids each section reads (a section is "connected" when any one has a `sync_state` row). */
 export const SECTION_SERVICES = {
@@ -11,7 +12,7 @@ export const SECTION_SERVICES = {
   oncall: ["pagerduty"],
   incidents: ["pagerduty"],
   reviews: ["github"],
-  tickets: ["jira", "linear", "github"],
+  tickets: SNAPSHOT_SERVICES,
   mail: ["gmail", "outlook"],
   chat: ["slack"],
   flags: ["launchdarkly", "flagsmith", "split", "unleash", "statsig"],

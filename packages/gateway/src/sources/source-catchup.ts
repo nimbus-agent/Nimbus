@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
-import { sourceTypesFor } from "./source-kinds.ts";
+import { JOINED_LATER_TYPES, sourceTypesFor } from "./source-kinds.ts";
 
 /**
  * Catch-up for source types that joined a pass's mapping (decisions or glossary) after the main cursor passed their
@@ -41,11 +41,30 @@ function writeRow(
   );
 }
 
+/** Whether the main cursor has already passed a row of this `service:type`. */
+function hasItemBehind(db: Database, serviceType: string, cursor: CatchupCursor): boolean {
+  const at = serviceType.indexOf(":");
+  const row = db
+    .query(
+      `SELECT 1 FROM item
+        WHERE service = ? AND type = ? AND (modified_at, id) <= (?, ?)
+        LIMIT 1`,
+    )
+    .get(
+      serviceType.slice(0, at),
+      serviceType.slice(at + 1),
+      cursor.watermarkMs,
+      cursor.watermarkId,
+    );
+  return row !== null;
+}
+
 /**
  * Run-start bookkeeping, in its own transaction, before catch-up and the delta scan.
  *
  * - An effective type with no row: a built-in one is already covered by the main cursor, so it
- *   starts `done` there; any other starts not-done from the beginning of time.
+ *   starts `done` there; any other starts not-done from the beginning of time, and so does a
+ *   built-in one that joined later (`JOINED_LATER_TYPES`) when rows of it are already behind.
  * - A built-in type that is NOT effective and has no row (an owner excluded it before the first
  *   run after V74) is parked not-done at the main cursor: everything up to here was mined while
  *   no mapping existed, and only what is modified while it stays excluded must be caught up.
@@ -68,7 +87,9 @@ export function reconcileCatchupRows(
     const eff = new Set(effective);
     for (const serviceType of new Set([...effective, ...builtin])) {
       if (known.has(serviceType)) continue;
-      const covered = builtin.has(serviceType);
+      const covered =
+        builtin.has(serviceType) &&
+        !(JOINED_LATER_TYPES.has(serviceType) && hasItemBehind(db, serviceType, mainCursor));
       writeRow(db, pass, serviceType, covered ? mainCursor : ZERO, covered && eff.has(serviceType));
     }
     for (const [serviceType, done] of known) {

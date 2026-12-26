@@ -19,6 +19,7 @@ export const LAZY_MESH = {
   slack: "mesh:slack",
   linear: "mesh:linear",
   jira: "mesh:jira",
+  monday: "mesh:monday",
   notion: "mesh:notion",
   mendeley: "mesh:mendeley",
   workday: "mesh:workday",

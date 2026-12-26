@@ -24,6 +24,7 @@ import {
   PREFLIGHT_FAILED_REASON,
   PREFLIGHT_NO_CONFIRM_REASON,
 } from "./executor.ts";
+import { PINNED_REFUSALS } from "./pinned-state.ts";
 import { PREPARE_REFUSALS } from "./prepare-step.ts";
 
 /** The codes this classifier can give; each is a member of the capture sink's `ACTION_REJECT_CODES`. */
@@ -60,6 +61,10 @@ export function classifyDoorRejection(
 ): DoorRejectionCode | undefined {
   if (row === undefined || reason === undefined) return undefined;
   if (reason === row.before?.guard?.reason) return "ERR_ACTION_GUARD_REFUSED";
+  // A pinned write whose column could not be read, or had changed, was not declined by anyone.
+  if (row.before?.pin !== undefined && PINNED_REFUSALS.has(reason)) {
+    return "ERR_ACTION_GUARD_REFUSED";
+  }
   if (row.wave === 4 && reason === WAVE4_BEFORE_REFUSAL) {
     return "ERR_ACTION_BEFORE_STATE_UNREADABLE";
   }

@@ -220,10 +220,13 @@ const ATLASSIAN_SIGN_IN: ReadonlySet<string> = new Set(["jira", "confluence"]);
  * Derived from the SAME table `handleConnectorAuth` dispatches on, so it cannot drift from the
  * handler: `browser` is exactly the ids that reach the OAuth PKCE arm (no PAT handler and
  * `connectorAuthUnavailableMessage` null); `atlassian` the two `parseAtlassianSiteCredentials` arms;
+ * `token` monday.com;
  * everything else, an unknown id included, is set up from a terminal.
  */
 export function connectorSignInKind(id: string): ConnectorSignInKind {
   if (ATLASSIAN_SIGN_IN.has(id)) return "atlassian";
+  // One personal token, which the desktop takes in a field of its own.
+  if (id === "monday") return "token";
   const sid = normalizeConnectorServiceId(id);
   if (sid === null || sid !== id) return "terminal";
   if (PAT_CONNECTOR_AUTH_HANDLERS[sid] !== undefined) return "terminal";

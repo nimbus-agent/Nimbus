@@ -2,9 +2,9 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../index/local-index.ts";
+import { JIRA_TRACKER, LINEAR_TRACKER } from "../trackers/epics.ts";
 import { selectCohort } from "./cohort.ts";
 import { affectedServicesForEpic, affectedServicesForEpics } from "./epic-services.ts";
-import { JIRA_TRACKER, LINEAR_TRACKER } from "./epic-tracker.ts";
 import { upsertPrNamingIssue } from "./linear-project.test-helpers.ts";
 import { resolveLinearProject } from "./linear-project-ref.ts";
 import { seedJiraViaSync, seedLinearViaSync } from "./tracker-writers.test-helpers.ts";

@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-write-manifest
 //
 // Every tool the installed @nimbus-dev/connectors package registers as a write, with the connector
-// that owns it. The gate-confined ids are left out (static D17/D19). The sync test
+// that owns it. The gate-confined ids (static D17/D19) are left out. The sync test
 // (manifest.sync.test.ts) ties this file to the row table and to the package.
 
 export interface ConnectorWriteRegistration {
@@ -166,6 +166,11 @@ export const CONNECTOR_WRITE_MANIFEST: readonly ConnectorWriteRegistration[] = [
   { toolId: "looker_schedule_run_once", connector: "looker" },
   { toolId: "mlflow_model_promote", connector: "mlflow" },
   { toolId: "mlflow_model_transition_stage", connector: "mlflow" },
+  { toolId: "monday_comment_add", connector: "monday" },
+  { toolId: "monday_item_assign", connector: "monday" },
+  { toolId: "monday_item_create", connector: "monday" },
+  { toolId: "monday_item_status_set", connector: "monday" },
+  { toolId: "monday_item_update", connector: "monday" },
   { toolId: "montecarlo_incident_acknowledge", connector: "monte-carlo" },
   { toolId: "montecarlo_incident_resolve", connector: "monte-carlo" },
   { toolId: "netlify_build_trigger", connector: "netlify" },

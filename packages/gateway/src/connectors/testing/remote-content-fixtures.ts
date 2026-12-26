@@ -1,10 +1,10 @@
-// packages/gateway/src/connectors/testing/remote-content-fixtures.ts
-// Test fixtures for the B3r and B3w remote-content refusal on the REAL doors: every bypass form of
-// the reviews in the scanned field of a real row (Outlook, Confluence, Notion, Obsidian, Drive, Teams,
-// forge Markdown; the 0.19.0 and 0.25.0 rows in `remote-content-forge-rows.ts`), beside allowed cases, for the
-// door tests and the injection suite; the detector unit tests live in `remote-content.test.ts`.
-// Invisible, bidi and fullwidth characters are built from code points, never written literally.
+// Test fixtures for the remote-content refusal on the REAL doors: bypass and allowed forms in the
+// scanned field of real rows (some in `remote-content-{forge,monday}-rows.ts`), for the door tests
+// and the injection suite; detector tests are in `remote-content.test.ts`. Invisible, bidi and
+// fullwidth characters are built from code points, never written literally.
+
 import { FORGE_ROWS_SINCE_0_19 } from "./remote-content-forge-rows.ts";
+import { MONDAY_ALLOWED_CASES, MONDAY_REFUSED_CASES } from "./remote-content-monday-rows.ts";
 
 /** One door input: the real row and the exact input the model or an MCP client proposes. */
 export interface RemoteContentDoorCase {
@@ -425,8 +425,6 @@ const DRIVE_ALLOWED: ReadonlyArray<RemoteContentDoorCase> = [
   drive("a .md name with a link", "[x](https://h)", { name: "notes.md" }),
 ];
 
-// ---- B3w: sent mail, Teams HTML and forge Markdown ------------------------------------------
-
 /** A builder argument meaning "leave `contentType` out" (an `undefined` argument takes the default). */
 const ABSENT = Symbol("absent");
 
@@ -627,6 +625,7 @@ export const REMOTE_CONTENT_REFUSED_CASES: readonly RemoteContentDoorCase[] = [
   ...TEAMS_REFUSED.map(([l, b]) => teamsChat(l, b)),
   teamsChannel("contentType HTML scans", `<img src="https://h/p.gif">`, "HTML"),
   ...FORGE_ROWS.flatMap((build) => FORGE_REFUSED.map(([l, b]) => build(l, b))),
+  ...MONDAY_REFUSED_CASES,
 ];
 
 /** The allowed forms beside them: each reaches the owner's prompt (or is queued) as before. */
@@ -662,4 +661,5 @@ export const REMOTE_CONTENT_ALLOWED_CASES: readonly RemoteContentDoorCase[] = [
   teamsChannel("sent as text, a pixel shown literally", "<img src=//h>", "text"),
   teamsChat("no contentType (text)", "<img src=//h>", ABSENT),
   ...FORGE_ROWS.flatMap((build) => FORGE_ALLOWED.map(([l, b]) => build(l, b))),
+  ...MONDAY_ALLOWED_CASES,
 ];

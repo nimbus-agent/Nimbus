@@ -17,6 +17,10 @@ import { resolveGitlabApiBase } from "../../connectors/gitlab-api-base.ts";
 import { gitlabFetchOneUrlIsSupported } from "../../connectors/gitlab-sync.ts";
 import { jenkinsFetchOneUrlIsSupported } from "../../connectors/jenkins-sync.ts";
 import { jiraConfiguredBaseUrl, jiraFetchOneUrlIsSupported } from "../../connectors/jira-sync.ts";
+import {
+  mondayConfiguredBaseUrl,
+  mondayFetchOneUrlIsSupported,
+} from "../../connectors/monday-sync.ts";
 import { recordFetchOutcomeEgress } from "../../egress/outcome-egress.ts";
 import { recordSyncEgress } from "../../egress/sync-egress.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -165,6 +169,8 @@ export async function httpOriginFor(
       break;
     case "github":
     case "bitbucket":
+    // https only: its address is written by sign-in as https.
+    case "monday":
       return null;
   }
   if (raw === null || raw.trim() === "") {
@@ -225,6 +231,7 @@ function fetchOneUrlIsSupported(
   service: FetchableService,
   url: string,
   jiraBaseUrl: string | null,
+  mondayBaseUrl: string | null,
 ): boolean {
   switch (service) {
     case "github":
@@ -237,6 +244,8 @@ function fetchOneUrlIsSupported(
       return jenkinsFetchOneUrlIsSupported(url);
     case "jira":
       return jiraFetchOneUrlIsSupported(url, jiraBaseUrl);
+    case "monday":
+      return mondayFetchOneUrlIsSupported(url, mondayBaseUrl);
   }
 }
 
@@ -296,10 +305,11 @@ export function buildTargetedFetchItem(deps: {
   // `callerLabel` is threaded, not dropped: a closure taking only `url` would stay assignable to
   // the `(url, callerLabel?)` type and silently leave every targeted-fetch row unattributed.
   return async (url: string, callerLabel?: string): Promise<TargetedFetchOutcome> => {
-    const [hostMap, httpOrigins, jiraBaseUrl] = await Promise.all([
+    const [hostMap, httpOrigins, jiraBaseUrl, mondayBaseUrl] = await Promise.all([
       deriveFetchHostMap(vault),
       buildHttpOriginMap(vault),
       jiraConfiguredBaseUrl(vault),
+      mondayConfiguredBaseUrl(vault),
     ]);
     return targetedFetch(
       {
@@ -307,7 +317,8 @@ export function buildTargetedFetchItem(deps: {
         syncableFor: (service) => syncScheduler.syncableFor(service),
         contextFor: (service) => syncScheduler.syncContextFor(service),
         httpOriginFor: (service) => httpOrigins.get(service) ?? null,
-        urlIsSupported: (service, u) => fetchOneUrlIsSupported(service, u, jiraBaseUrl),
+        urlIsSupported: (service, u) =>
+          fetchOneUrlIsSupported(service, u, jiraBaseUrl, mondayBaseUrl),
         appendEgress: (row) => recordSyncEgress(db, { ...row, now: Date.now() }),
         appendOutcome: (row) => recordFetchOutcomeEgress(db, { ...row, now: Date.now() }),
         warn: (err, message) => logger.warn(err, message),

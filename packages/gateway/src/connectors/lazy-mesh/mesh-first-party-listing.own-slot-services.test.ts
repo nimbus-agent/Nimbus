@@ -361,6 +361,7 @@ describe("listFirstPartyServerTools: wave-2 services on their own slots", () => 
         "jira",
         "kubernetes",
         "linear",
+        "monday",
         "notion",
         "obsidian",
         "onedrive",

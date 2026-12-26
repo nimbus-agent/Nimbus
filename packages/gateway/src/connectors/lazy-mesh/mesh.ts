@@ -263,6 +263,7 @@ export class LazyConnectorMesh extends MeshExtensions {
       { map: await list(LAZY_MESH.slack), name: "slack" },
       { map: await list(LAZY_MESH.linear), name: "linear" },
       { map: await list(LAZY_MESH.jira), name: "jira" },
+      { map: await list(LAZY_MESH.monday), name: "monday" },
       { map: await list(LAZY_MESH.notion), name: "notion" },
       { map: await list(LAZY_MESH.mendeley), name: "mendeley" },
       { map: await list(LAZY_MESH.workday), name: "workday" },

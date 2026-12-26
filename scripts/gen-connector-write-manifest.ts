@@ -38,8 +38,8 @@ function renderEntry(toolId: string, connector: string): string {
 
 /**
  * The full text of `manifest.generated.ts` for a scan of the installed connectors package: every
- * registered write, less the gate-confined ids (static D17/D19 keep those out of any other file),
- * sorted by tool id. Pure. Throws when the scan has violations, so a write the scan cannot follow
+ * registered write, less the gate-confined ids (static D17/D19 keep those out of any other file)
+ *, sorted by tool id. Pure. Throws when the scan has violations, so a write the scan cannot follow
  * can never be silently left out of the manifest.
  */
 export function renderConnectorWriteManifest(scan: WriteToolScan): string {
@@ -60,7 +60,7 @@ export function renderConnectorWriteManifest(scan: WriteToolScan): string {
 // Re-run: bun run gen:connector-write-manifest
 //
 // Every tool the installed @nimbus-dev/connectors package registers as a write, with the connector
-// that owns it. The gate-confined ids are left out (static D17/D19). The sync test
+// that owns it. The gate-confined ids (static D17/D19) are left out. The sync test
 // (manifest.sync.test.ts) ties this file to the row table and to the package.
 
 export interface ConnectorWriteRegistration {

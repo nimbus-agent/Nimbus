@@ -64,9 +64,9 @@ export interface TargetedFetchDeps {
    * append. This predicate answers the same question without paying that cost, by reusing each
    * connector's own URL-shape parser (never a reimplementation, so the two can never disagree).
    *
-   * Each of the 5 fetch-on-miss connectors exports one: `githubFetchOneUrlIsSupported`,
+   * Each fetch-on-miss connector exports one: `githubFetchOneUrlIsSupported`,
    * `gitlabFetchOneUrlIsSupported`, `bitbucketFetchOneUrlIsSupported`,
-   * `jenkinsFetchOneUrlIsSupported`, `jiraFetchOneUrlIsSupported`.
+   * `jenkinsFetchOneUrlIsSupported`, `jiraFetchOneUrlIsSupported`, `mondayFetchOneUrlIsSupported`.
    */
   readonly urlIsSupported: (service: FetchableService, url: string) => boolean;
   /**
@@ -192,6 +192,7 @@ interface ResolvedFetchTarget {
   readonly parsed: URL;
   readonly service: FetchableService;
   readonly fetchOne: NonNullable<Syncable["fetchOne"]>;
+  readonly outOfCalls: Syncable["fetchOneOutOfCalls"];
 }
 
 /**
@@ -252,7 +253,8 @@ function resolveFetchTarget(
   if (fetchOne === undefined) {
     return { ok: false, outcome: { status: "no_targeted_fetch", service } };
   }
-  return { ok: true, target: { parsed, service, fetchOne } };
+  const outOfCalls = syncable.fetchOneOutOfCalls;
+  return { ok: true, target: { parsed, service, fetchOne, outOfCalls } };
 }
 
 /**
@@ -300,7 +302,7 @@ export async function targetedFetch(
 ): Promise<TargetedFetchOutcome> {
   const resolved = resolveFetchTarget(deps, url);
   if (!resolved.ok) return resolved.outcome;
-  const { parsed, service, fetchOne } = resolved.target;
+  const { parsed, service, fetchOne, outOfCalls } = resolved.target;
 
   const ctx = deps.contextFor(service);
   // The SAME bucket the scheduler uses, so a targeted fetch can neither starve nor bypass it —
@@ -348,6 +350,11 @@ export async function targetedFetch(
     })();
   if (!willAttempt) {
     return { status: "unsupported_url" };
+  }
+
+  // A day's call budget that is used up ends here, before a row is written for no request.
+  if (outOfCalls?.(ctx) === true) {
+    return { status: "rate_limited" };
   }
 
   // BEFORE the outbound call. A throw here propagates and no fetch happens — fail-closed, no row

@@ -220,6 +220,15 @@ describe("targeted fetch closure", () => {
         },
         "https://acme.atlassian.net/browse/ENG-42",
       ],
+      [
+        "monday",
+        {
+          "monday.api_token": "t",
+          "monday.user_id": "42",
+          "monday.base_url": "https://acme.monday.com",
+        },
+        "https://acme.monday.com/boards/1/pulses/10",
+      ],
     ])("%s: a supported URL is fetched and ledgered", async (service, secrets, url) => {
       const h = boot(await vaultWith(secrets));
       expect(await h.fetchItem(url)).toEqual({ status: "indexed", itemId: `item-${service}` });
@@ -250,6 +259,15 @@ describe("targeted fetch closure", () => {
           "jira.base_url": "https://acme.atlassian.net",
         },
         "https://acme.atlassian.net/projects/ENG",
+      ],
+      [
+        "monday",
+        {
+          "monday.api_token": "t",
+          "monday.user_id": "42",
+          "monday.base_url": "https://acme.monday.com",
+        },
+        "https://acme.monday.com/boards/1",
       ],
     ])(
       "%s: an unsupported URL is declined before any ledger row",

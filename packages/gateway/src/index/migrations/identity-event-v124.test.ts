@@ -5,8 +5,8 @@ import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
 import { maxRegisteredIndexedSchemaVersion, runIndexedSchemaMigrations } from "./runner.ts";
 
 test("the schema constant and the registered chain reach 124", () => {
-  expect(CURRENT_SCHEMA_VERSION).toBe(124);
-  expect(maxRegisteredIndexedSchemaVersion()).toBe(124);
+  expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(124);
+  expect(maxRegisteredIndexedSchemaVersion()).toBeGreaterThanOrEqual(124);
 });
 
 test("a DB at 123 upgrades to 124, where an event is stored once", () => {

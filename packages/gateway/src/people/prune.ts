@@ -19,6 +19,9 @@ export function prunePeopleAfterServiceRemoval(db: Database, serviceId: string):
     case "jira":
       dbRun(db, "UPDATE person SET jira_account_id = NULL");
       break;
+    case "monday":
+      dbRun(db, "UPDATE person SET monday_user_id = NULL");
+      break;
     case "notion":
       dbRun(db, "UPDATE person SET notion_user_id = NULL");
       break;
