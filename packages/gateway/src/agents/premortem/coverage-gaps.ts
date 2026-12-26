@@ -1,7 +1,8 @@
 /** The "## Gaps" notes of a pre-mortem brief: what the index could not tell it. */
 
 import type { Database } from "bun:sqlite";
-import type { EpicTracker } from "../../premortem/epic-tracker.ts";
+import type { EpicTracker } from "../../trackers/epics.ts";
+import { EPIC_TRACKER_BY_ID, EPIC_TRACKERS, joinWords } from "../../trackers/registry.ts";
 import type { GapNote } from "../_lib/findings.ts";
 
 /** Honesty rule 2: rows with `body_complete = 0`, over the cohort's own member items. */
@@ -24,75 +25,27 @@ export function cohortBodyTruncation(
   return row;
 }
 
+/** "Jira epics and Linear projects": what pre-mortem reads. */
+function coveredKinds(): string {
+  return joinWords(
+    EPIC_TRACKERS.map((t) => `${t.label}s`),
+    "and",
+  );
+}
+
 export function foreignTrackerDetail(epicRef: string): string {
+  const examples = EPIC_TRACKERS.map((t) => t.refExample).join(", ");
   return (
-    `\`${epicRef}\` is not a supported tracker reference — pre-mortem covers Jira epics and ` +
-    "Linear projects (`PROJ-120`, `linear:<project>`)."
-  );
-}
-
-function noChildrenDetail(tracker: EpicTracker, epicKey: string): string {
-  if (tracker.id === "linear") {
-    return (
-      `\`${epicKey}\` has no issues assigned to it in the index (Linear indexes issues updated in ` +
-      `the last 30 days on a first sync; \`${tracker.reindexHint}\` widens that) — pass ` +
-      "`--service`, or re-run once issues and their pull requests are indexed."
-    );
-  }
-  return (
-    `\`${epicKey}\` has no \`parent_key\` children in the index. This looks like a ` +
-    "company-managed Jira project (`parent_key` is only populated for team-managed projects) " +
-    "— pass `--service`, or re-run once child PRs land."
-  );
-}
-
-function noChildrenWithPrsDetail(
-  tracker: EpicTracker,
-  epicKey: string,
-  childCount: number,
-): string {
-  if (tracker.id === "linear") {
-    return (
-      `\`${epicKey}\` has ${String(childCount)} issue(s), but none resolve to a merged pull ` +
-      "request yet, so no affected service could be derived. An issue reaches a pull request only " +
-      "when the pull request's title or opening text names the issue identifier (for example " +
-      "ENG-123) and the pull request was indexed after the issue (`nimbus index regraph` re-links " +
-      "earlier ones) — pass `--service`, or re-run once child PRs land."
-    );
-  }
-  return (
-    `\`${epicKey}\` has ${String(childCount)} child item(s), but none resolve to a merged ` +
-    "pull request yet, so no affected service could be derived — pass `--service`, or re-run " +
-    "once child PRs land."
+    `\`${epicRef}\` is not a supported tracker reference — pre-mortem covers ` +
+    `${coveredKinds()} (${examples}).`
   );
 }
 
 /** The always-on "what this brief covers" statement; `null` is the foreign-tracker brief. */
 function coverageStatement(tracker: EpicTracker | null): string {
-  if (tracker === null) {
-    return (
-      "Pre-mortem covers Jira epics and Linear projects only; no other tracker is read for this " +
-      "brief."
-    );
-  }
-  if (tracker.id === "linear") {
-    return (
-      "Pre-mortem compares a Linear project only with other Linear projects. A project's issues " +
-      "reach pull requests only when a pull request's title or opening text names the issue " +
-      "identifier (for example ENG-123) and the pull request was indexed after the issue; team " +
-      "keys of one letter, or lower-case identifiers, are not matched, and an identifier that " +
-      "also exists in Jira can attach to the wrong tracker. Issues older than the sync window " +
-      "are not indexed unless widened. Cycle time runs from the project's creation, not its " +
-      "start date. Themes are keyed by repository and may come from either tracker's closed " +
-      "work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a " +
-      "capped listing (over 1,000 projects) indexes only part."
-    );
-  }
-  return (
-    "Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates " +
-    "on team-managed projects only; a company-managed project's children cannot be traced the " +
-    "same way, and a Jira epic is compared only with other Jira epics."
-  );
+  return tracker === null
+    ? `Pre-mortem covers ${coveredKinds()} only; no other tracker is read for this brief.`
+    : tracker.coverageStatement;
 }
 
 /**
@@ -112,10 +65,8 @@ export function pushUnconditionalGaps(gaps: GapNote[], tracker: EpicTracker | nu
     },
     {
       category: "missing_connector",
-      detail:
-        "Theme confidence tops out at 0.86, not 1.0: no connector indexes ticket comments, so " +
-        `a blocker argued out entirely in a ${tracker?.id === "linear" ? "Linear" : "Jira"} comment ` +
-        "thread is invisible to theme extraction.",
+      // The foreign-tracker brief has no tracker of its own and speaks of Jira.
+      detail: (tracker ?? EPIC_TRACKER_BY_ID.jira).themeCeilingNote,
     },
     {
       category: "missing_connector",
@@ -184,21 +135,22 @@ export function noAffectedServicesGap(
     category: "missing_relation_emit",
     detail:
       childCount === 0
-        ? noChildrenDetail(tracker, epicKey)
-        : noChildrenWithPrsDetail(tracker, epicKey, childCount),
+        ? tracker.noChildrenDetail(epicKey)
+        : tracker.noChildrenWithPrsDetail(epicKey, childCount),
     remediation: "Pass `--service <repo>`, or re-run once child PRs land.",
   };
 }
 
-export const UNMINED_REFRESH_CAVEAT =
-  "`--refresh` mines only projects updated after the theme pass's watermark.";
+export function unminedRefreshCaveat(tracker: EpicTracker): string {
+  return `\`--refresh\` mines only ${tracker.epicNoun}s updated after the theme pass's watermark.`;
+}
 
-export function unminedProjectsGap(n: number): GapNote {
+export function unminedEpicsGap(tracker: EpicTracker, n: number): GapNote {
   return {
     category: "missing_connector",
     detail:
-      `Up to ${String(n)} closed Linear project(s) may not have been mined for themes: each was ` +
+      `Up to ${String(n)} closed ${tracker.label}(s) may not have been mined for themes: each was ` +
       "last updated at or before the theme pass's watermark and has no theme evidence, which is " +
-      `also what a project that was mined and produced no theme looks like. ${UNMINED_REFRESH_CAVEAT}`,
+      `also what a ${tracker.epicNoun} that was mined and produced no theme looks like. ${unminedRefreshCaveat(tracker)}`,
   };
 }

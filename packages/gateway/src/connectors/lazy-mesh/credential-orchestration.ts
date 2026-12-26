@@ -29,6 +29,7 @@ export type CredentialSpawners = {
   readonly ensureJiraMcp: (ctx: MeshSpawnContext) => Promise<void>;
   readonly ensureKubernetesMcp: (ctx: MeshSpawnContext) => Promise<void>;
   readonly ensureLinearMcp: (ctx: MeshSpawnContext) => Promise<void>;
+  readonly ensureMondayMcp: (ctx: MeshSpawnContext) => Promise<void>;
   readonly ensureMicrosoftBundleMcp: (ctx: MeshSpawnContext) => Promise<void>;
   readonly ensureNotionMcp: (ctx: MeshSpawnContext) => Promise<void>;
   readonly ensureMendeleyMcp: (ctx: MeshSpawnContext) => Promise<void>;
@@ -174,6 +175,7 @@ export async function ensureCredentialConnectorsRunning(
   await ensureIfServiceConfigured(ctx, "slack", () => spawners.ensureSlackMcp(ctx));
   await ensureIfServiceConfigured(ctx, "linear", () => spawners.ensureLinearMcp(ctx));
   await ensureIfServiceConfigured(ctx, "jira", () => spawners.ensureJiraMcp(ctx));
+  await ensureIfServiceConfigured(ctx, "monday", () => spawners.ensureMondayMcp(ctx));
   await ensureIfServiceConfigured(ctx, "notion", () => spawners.ensureNotionMcp(ctx));
   await ensureIfConnectorSecretSet(ctx, "mendeley", "oauth", () => spawners.ensureMendeleyMcp(ctx));
   await ensureIfConnectorSecretSet(ctx, "workday", "oauth", () => spawners.ensureWorkdayMcp(ctx));

@@ -4755,6 +4755,7 @@ nimbus connector auth github         # PAT prompt — stored in OS keystore; --a
 nimbus connector auth gitlab         # PAT; --api-base <url> = a self-hosted instance, https only (http only to localhost, 127.0.0.1 or ::1)
 nimbus connector auth bitbucket      # username + app password
 nimbus connector auth linear         # API key
+nimbus connector auth monday         # personal API token (--token, or env NIMBUS_MONDAY_API_TOKEN); reads only (below)
 nimbus connector auth jira           # API token + email + base URL; --cloud-id <uuid> (or env NIMBUS_JIRA_CLOUD_ID; vault key jira.cloud_id) = the Atlassian cloud id the alert tools need (optional on *.atlassian.net, found at https://<site>.atlassian.net/_edge/tenant_info; required for Data Center or a proxied site); re-running auth without the flag keeps a stored id while the site URL is unchanged, and deletes it when the site changes (a stored id belongs to its site), or on `connector remove jira`. A set `NIMBUS_JIRA_CLOUD_ID` counts as a given id, so unset it when you change sites without a new one; re-auth always needs the API token, e-mail and base URL again (flags or their env vars), since the CLI does not reuse the stored ones; every successful Jira auth restarts the Jira connector
 nimbus connector auth confluence     # API token + email + base URL
 nimbus connector auth notion         # OAuth
@@ -4800,6 +4801,22 @@ nimbus connector auth figma          # OAuth (+ non-secret team id)
 # Meetings
 nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 ```
+
+**monday.com** is new and has not been checked against a real account yet. Nimbus reads only: it writes nothing to monday.com. A personal API token can do everything its user can, so sign in with a user whose access you accept. Signing in asks monday once who the token belongs to and stores `monday.api_token`, `monday.user_id` and `monday.base_url` together; signing in as another user or account starts the sync over. The sync indexes boards, items and subitems (long text columns, the latest five comments, status, owner and due date; no other column's content), going back 30 days at first.
+
+monday.com limits API calls per account and per day (200 on the free plan, 1000 on Basic and Standard, 10000 on Pro, 25000 on Enterprise), shared by everyone in the company. Nimbus uses at most a fifth of the limit a day, spreads its syncs over the day, and stops when the whole account has used 90 percent. `nimbus connector status monday` shows the calls used today, the budget, the next sync, and the boards where a column was not found. Archived and deleted items are not noticed yet.
+
+```toml
+[monday]
+daily_calls = 500              # instead of a fifth of the account's limit
+
+[monday.boards."1234567890"]   # a board's id
+status = "status_1"            # column ids, or "none"
+owner = "people"
+due = "none"
+```
+
+The status column is the one titled "Status", else the first with a label marked done, else the first. The owner column is a people column titled Owner, Assignee, Assigned to or Person, else the only one. The due date is a date column whose title contains "due" or "deadline", else the end of the only timeline column.
 
 **GitHub Enterprise Server.** `nimbus connector auth github --token <pat> --api-base https://ghe.example.com` connects the GitHub connector (and GitHub Actions, which shares its credential) to one self-hosted instance, stored as the Vault key `github.api_base`. The value is checked before anything is sent or stored, and the same checks apply to a base typed here and to one adopted from `gh`: it must be `https` (a plain-`http` instance is refused), carry no user, password, query or fragment, have no path other than empty or `/api/v3` (the stored form is always `https://<host>[:port]/api/v3`), and name a host that is not `github.com` or `api.github.com`, not a `*.ghe.com` host (GHE.com with data residency has a separate API host and is **not supported**), not an IPv6 literal, and not a loopback (`localhost` and `*.localhost`, `127.0.0.0/8`), unspecified (`0.0.0.0/8`) or link-local (`169.254.0.0/16`) address. Private addresses (RFC 1918) are allowed, since a corporate appliance behind a VPN is the main use. A literal check cannot stop DNS rebinding (a public name that resolves to a loopback address); the token only ever goes to the host you typed, and the connector's sandbox grants network to that host alone (plus the github.com hosts, which the connector never sends the instance's token to). **One instance at a time:** a gateway talks to github.com OR to one Enterprise Server, never both, so connecting one stops syncing the other. Re-running `connector auth github` without `--api-base` returns to github.com, and any change of instance clears the GitHub and GitHub Actions sync cursors (it never deletes what is already indexed: those items stay until you run `nimbus connector remove github`). A successful `connector auth github` also restarts the running GitHub connector process, so a changed token or instance takes effect at once and a model write offered before the change asks again. Every request the gateway makes with the token follows only same-origin redirects (at most three); a redirect to another host or to `http` is refused. The egress ledger records a call as `github` whether it goes to github.com or to the Enterprise Server; `nimbus connector status github` names the instance, and the consent prompt of a GitHub write names it as an `Instance:` line.
 

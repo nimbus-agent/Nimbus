@@ -74,6 +74,16 @@ async function isFlexeraConfigured(vault: NimbusVault): Promise<boolean> {
   return values.every(nonBlank);
 }
 
+/** monday.com needs the token and the account it was confirmed for (user id and address). */
+async function isMondayConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["api_token", "user_id", "base_url"] as const).map((k) =>
+      readConnectorSecret(vault, "monday", k),
+    ),
+  );
+  return values.every(nonBlank);
+}
+
 /** `github_actions` reads the same key `readConnectorSecret(vault, "github", "pat")` reads before any GitHub API call. */
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
@@ -232,6 +242,8 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   databricks_usage: isDatabricksConfigured,
   snowflake: isSnowflakeMcpConfigured,
   flexera: isFlexeraConfigured,
+  // All three: a token without the account it was confirmed for syncs nothing.
+  monday: isMondayConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,
 };

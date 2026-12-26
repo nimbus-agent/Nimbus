@@ -19,6 +19,7 @@ import {
   ensureMendeleyMcp,
   ensureMicrosoftBundleMcp,
   ensureMiroMcp,
+  ensureMondayMcp,
   ensureNotionMcp,
   ensureObsidianMcp,
   ensurePagerdutyMcp,
@@ -82,6 +83,10 @@ export abstract class MeshEnsureRunners extends MeshCore {
 
   async ensureJiraRunning(): Promise<void> {
     return ensureJiraMcp(this.spawnContext);
+  }
+
+  async ensureMondayRunning(): Promise<void> {
+    return ensureMondayMcp(this.spawnContext);
   }
 
   async ensureNotionRunning(): Promise<void> {
@@ -148,6 +153,14 @@ export abstract class MeshEnsureRunners extends MeshCore {
     void this.detachLazyClient(LAZY_MESH.github);
     // The next spawn reads the Vault again; show the same instance until then.
     void this.primeGithubInstance();
+  }
+
+  /**
+   * After `connector.auth monday`: the child reads the token at spawn only, so it is retired and
+   * the next use starts one from the Vault.
+   */
+  restartMonday(): void {
+    void this.detachLazyClient(LAZY_MESH.monday);
   }
 
   /** The GitHub Enterprise Server host[:port] the consent preview names; undefined for github.com. */

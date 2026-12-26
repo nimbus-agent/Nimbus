@@ -74,6 +74,10 @@ const PREDICATES: Readonly<Record<string, Predicate>> = {
     presentTrimmed(await readConnectorSecret(vault, "circleci", "api_token")),
   slack: async (vault) => present(await readConnectorSecret(vault, "slack", "oauth")),
   linear: async (vault) => present(await readConnectorSecret(vault, "linear", "api_key")),
+  monday: async (vault) =>
+    present(await readConnectorSecret(vault, "monday", "api_token")) &&
+    present(await readConnectorSecret(vault, "monday", "user_id")) &&
+    present(await readConnectorSecret(vault, "monday", "base_url")),
   notion: async (vault) => present(await readConnectorSecret(vault, "notion", "oauth")),
   jira: (vault) =>
     allPresent([

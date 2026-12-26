@@ -1,6 +1,7 @@
 // Type-only module: NO executable runtime logic. It is exact-path-excluded from the coverage floor
 // in scripts/coverage-floor/exclusions.ts (a type-only file emits no SF: lcov record). Adding runtime
 // logic here would silently bypass the floor — put runtime logic in a separate, covered module.
+
 import type { PKCEOptions, PKCEResult } from "../../auth/pkce.ts";
 import type {
   ConnectorOAuthProfile,
@@ -8,6 +9,7 @@ import type {
 } from "../../connectors/connector-catalog.ts";
 import type { ProbeVerdict } from "../../connectors/credential-probe.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
+import type { MondayFetch } from "../../connectors/monday-sync.ts";
 import type { ContinuityEntry } from "../../extensions/continuity/continuity-table.ts";
 import type { ReachRunner } from "../../extensions/extension-reach.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -75,6 +77,8 @@ export type ConnectorRpcHandlerContext = {
    * before any probe request (I29). Injected only to prove the fail-closed arm.
    */
   appendProbeEgress?: (serviceId: ConnectorServiceId) => void;
+  /** Test seam: the request `connector.auth monday` makes. */
+  mondayFetch?: MondayFetch;
   /**
    * Test seam. Omitted in production, where `auth.ts` runs the real `runPKCEFlow` — a loopback
    * callback server, the owner's browser, and the provider's token endpoint. Injected so the half

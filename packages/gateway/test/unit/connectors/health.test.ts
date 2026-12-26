@@ -45,6 +45,18 @@ describe("transitionHealth — basic transitions", () => {
     expect(snap.retryAfter?.getTime()).toBeCloseTo(retryAfter.getTime(), -2);
   });
 
+  test("rate_limited keeps its own reason, and never an earlier error", () => {
+    const retryAfter = new Date(Date.now() + 60_000);
+    transitionHealth(db, "github", { type: "persistent_error", error: "HTTP 500" });
+    expect(transitionHealth(db, "github", { type: "rate_limited", retryAfter }).lastError).toBe(
+      undefined,
+    );
+    const reason = "today's calls are used up";
+    const snap = transitionHealth(db, "github", { type: "rate_limited", retryAfter, reason });
+    expect(snap.lastError).toBe(reason);
+    expect(transitionHealth(db, "github", { type: "sync_success" }).lastError).toBe(undefined);
+  });
+
   test("unauthenticated sets state and records error", () => {
     const snap = transitionHealth(db, "github", { type: "unauthenticated" });
 

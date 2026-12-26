@@ -1805,6 +1805,7 @@ interface SyncResult {
   deleted: string[];          // item IDs to remove from index
   nextSyncToken: string;
   hasMore?: boolean;          // true → re-queue immediately without waiting for syncInterval
+  nextSyncAt?: number;        // the connector's own next time (epoch ms); wins over the interval and over hasMore
 }
 ```
 
@@ -4797,7 +4798,8 @@ const streamReq: JSONRPCRequest = {
 //   constructed and the method throws `ERR_PREMORTEM_DISABLED` rather than surfacing as
 //   "Method not found" — `dispatchPremortemRpc` always claims the `premortem.` prefix.
 //   **Two trackers (Phase 10 PM2):** the discover stage runs one statement per tracker in
-//   `EPIC_TRACKERS` (`premortem/epic-tracker.ts`), merged by `(modified_at, id)`: Jira keys on
+//   `EPIC_TRACKERS` (`trackers/registry.ts`; each description in `trackers/epics.ts`), merged by
+//   `(modified_at, id)`: Jira keys on
 //   `metadata.issue_type = 'Epic'` (written by `jira-sync/issue-row.ts`), Linear on `type = 'project'`
 //   (`linear:project` items written by `connectors/linear-projects.ts`; `linear-sync.ts` never
 //   writes `issue_type`). The cohort, child-count and affected-service queries take the same
@@ -4806,8 +4808,9 @@ const streamReq: JSONRPCRequest = {
 //   project with Linear projects. A Linear project's children are the issues whose `project_id`
 //   equals its UUID; its human reference is its slug id (never the UUID). The pass keeps ONE global
 //   watermark, so a Linear project last updated before it is never mined: the brief reports that as
-//   an upper bound (`mayBeUnminedLinearProjects`), and a per-tracker watermark is a follow-up that
-//   needs a migration.
+//   an upper bound (`mayBeUnminedEpics`, said for a tracker whose description sets
+//   `reportUnmined`, today Linear), and a per-tracker watermark is a follow-up that needs a
+//   migration.
 //   **`parent_key` is TEAM-MANAGED-Jira-only, narrower still:** `connectors/jira-sync/issue-row.ts`
 //   writes `metadata.parent_key` only on team-managed projects; classic company-managed projects express
 //   epic membership through a per-instance `customfield_100xx` this connector does not chase, so
@@ -5153,6 +5156,21 @@ The `AbortSignal` from `engine.cancelStream` is deliberately **not** plumbed int
 A `streamId` used with `workflow.cancel` is scoped to the run registry key `clientId + NUL + streamId` (`workflowRegistryKey`, `ipc/workflow-cancel.ts`) rather than the bare id `engine.cancelStream` uses — which is *why* `engine.cancelStream` cannot reach a workflow run even though both draw from the same `StreamRegistry`. A streamId containing a NUL character (U+0000) is rejected with `-32602` at both the `workflow.run` and `workflow.cancel` parse sites, since NUL is the key separator and allowing it would let a crafted streamId forge another client's key.
 
 ---
+
+## monday.com (reading)
+
+`@nimbus-dev/connectors` 0.39.0 serves the monday.com MCP tools; the gateway's own sync
+(`packages/gateway/src/connectors/monday-sync.ts`) indexes boards, items and subitems over
+`api.monday.com` (`API-Version: 2026-10`). New, not checked against a real account, and read only:
+the connector's write tools have no rows, and `connectors/connector-writes/unrowed.ts` keeps them out
+of every tool map, refused at dispatch and counted as writes by the federated gate (I26).
+
+monday's call limit is per account and per day, so the count is in `connector_call_budget` (schema
+**V125**, with `person.monday_user_id`), reached through the `callBudget` sync capability, and not in
+the sync cursor, which `sync --full` and `index rebody` clear. The sync names its next run
+(`SyncResult.nextSyncAt`) from what is left of the day. No IPC method is new: `connector.auth`
+takes the token, and `connector.status` adds `callsToday`, `dailyCallBudget`, `accountDailyLimit` and
+`boardsWithoutColumns`.
 
 ## Local Database Schema
 
