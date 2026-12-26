@@ -27,13 +27,13 @@ import { RpcMethodError } from "../rpc-error.ts";
  * exact `BuildMediaPassDepsInput` the `media.understand` dispatcher below passes to
  * `buildMediaPassDeps`.
  *
- * Extracted and exported for ONE reason: `vlmBaseUrl`/`vlmModel`/`maxFrames`/`fetchBudgetBytes`/
- * `preferRenditions` are all OPTIONAL on `BuildMediaPassDepsInput` and default internally, so a
+ * Extracted and exported for ONE reason: `vlmBaseUrl`/`vlmModel`/`maxFrames`/`fetchBudgetBytes`
+ * are all OPTIONAL on `BuildMediaPassDepsInput` and default internally, so a
  * caller that forgets to forward one fails NOTHING at the type level and NOTHING at the
  * `media.understand` result level (the pass still runs, still returns a summary) — the exact
  * "parses, validates, silently ignored" shape this whole task exists to close for the org-policy
- * flag, now closed for these five keys too. `fetchBudgetBytes`/`preferRenditions` were the most
- * recent instance of exactly that defect: PR 3 added the config keys and the `buildMediaPassDeps`
+ * flag, now closed for these keys too. `fetchBudgetBytes` and the since-removed
+ * `preferRenditions` were the most recent instance of exactly that defect: PR 3 added the config keys and the `buildMediaPassDeps`
  * plumbing to honour them, but this mapping function — the one place that actually reaches
  * production — stopped at three fields and silently left the running byte budget, this PR's
  * headline feature, un-configurable (always the 2 GiB default, `preferRenditions` always false,
@@ -45,7 +45,7 @@ import { RpcMethodError } from "../rpc-error.ts";
  * cloud-fetch `bearerFor` is genuinely Vault-backed, but resolves to a fail-closed null-returning
  * stub whenever no vault is supplied — which, before this change, was ALWAYS, since nothing forwarded
  * `ctx.options.vault` (present here, used by every other vault-consuming dispatcher in this file)
- * through this mapping. Every bearer-requiring cloud fetch (Drive always; Photos/OneDrive on their
+ * through this mapping. Every bearer-requiring cloud fetch (Drive always; OneDrive on its
  * resolve round-trip) skipped as `not_configured` regardless of how the operator authenticated.
  */
 export function buildMediaPassDepsInput(input: {
@@ -75,7 +75,6 @@ export function buildMediaPassDepsInput(input: {
     vlmModel: input.config.vlmModel,
     maxFrames: input.config.maxFrames,
     fetchBudgetBytes: input.config.fetchBudgetBytes,
-    preferRenditions: input.config.preferRenditions,
     vault: input.vault,
     // `[multimodal] remote_vlm`. Without this line `buildMediaPassDeps` always sees `undefined`
     // regardless of what the operator configured: `buildRemoteFor` resolves `remoteFor` to

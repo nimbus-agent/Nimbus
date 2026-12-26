@@ -71,7 +71,7 @@ export interface ModalityPredicate {
  * Exported and pure so the empty-`pairs` case is directly testable: today's registry always has a
  * local pair for both modalities, so this case cannot be reached by driving `findCandidates`
  * itself — it stands in for a future registry state (e.g. filesystem media indexing dropped while
- * `google_photos` still covers "image" via mime), and pinning it here does not require faking
+ * `google_drive` still covers "image" via mime), and pinning it here does not require faking
  * database rows or the registry.
  */
 export function buildModalityPredicate(
@@ -206,7 +206,7 @@ export function findCandidates(db: Database, opts: DiscoveryOptions): MediaCandi
   const out: MediaCandidate[] = [];
   for (const row of rows) {
     const meta = parseMetadata(row.metadata);
-    // lane-census: scope=media_av,media_image,photo,file service=filesystem,google_photos,google_drive,onedrive
+    // lane-census: scope=media_av,media_image,file service=filesystem,google_drive,onedrive
     const mime = stringOrNull(meta["mimeType"]);
     const modality = modalityForItem(row.service, row.type, mime);
     if (modality === undefined) continue;

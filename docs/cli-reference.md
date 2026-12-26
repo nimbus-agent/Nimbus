@@ -3815,7 +3815,7 @@ Only `false` carries meaning, matching `nimbus exec`'s lockoff.
 ### `nimbus media understand`
 
 Transcribe audio/video already in the index — local files and, as of PR 3 (2026-09-04),
-cloud-backed artifacts from Google Photos, Google Drive and OneDrive — caption still images,
+cloud-backed artifacts from Google Drive and OneDrive — caption still images,
 and — as of PR 2 (2026-09-03) — caption a small number of uniformly sampled frames from each
 video alongside its transcript. Output is stored as searchable derived items
 (`nimbus:video_understanding`, `nimbus:image_understanding`).
@@ -3853,8 +3853,8 @@ silently start walking every configured root for large binaries.
 | `vlm_base_url` | `http://127.0.0.1:11434` | The Ollama base URL the LOCAL vision model is served from. **Must be a loopback address** (`127.0.0.0/8`, `localhost`, or `[::1]` — the same `isLoopbackBaseUrl` check I34 uses) **or the gateway refuses to load `[multimodal]` at all**, throwing an error that names the offending value and the reason, rather than silently substituting the loopback default. This key has nothing to do with sending an image to a remote vendor — that is `remote_vlm`, below, a wholly separate provider selected per artifact by an explicit grant, never by pointing this URL off-loopback. A non-loopback value here is still refused after PR 4: `av-understander.ts` computes `isLocal` as `stt.isLocal && vlm.isLocal`, so a non-local value on this key would silently disable the audio transcription that works today — the failure mode `remote_vlm`'s separate, grant-gated opt-in exists to avoid. Leave this at its default, or point it at another loopback port. |
 | `vlm_model` | `qwen2.5vl:7b` | The Ollama model tag to caption with. **You must pull this yourself** (`ollama pull qwen2.5vl:7b` or your own tag) — nothing in this pass downloads a model. A daemon that is up but has not pulled a vision-capable model reports unavailable, and the pass refuses images/frames with `no_local_model` rather than guessing. |
 | `max_frames` | `8` | The maximum keyframes sampled per video, clamped to 1–64. Actual sampling is also density-capped at one frame per 2 seconds of video, so a short clip samples fewer than the maximum. |
-| `fetch_budget_bytes` | `2147483648` (2 GiB) | The byte budget for a single `nimbus media understand` run's cloud-backed fetches (Google Photos / Google Drive / OneDrive). A **negative** value is malformed for this key and fails the WHOLE `[multimodal]` section off (same fail-off direction as a malformed `enabled`), rather than substituting the default. `0` is accepted and means "no cloud bytes may be fetched this run" — a local-only pass still runs. Overridden per run by `--budget`, below. |
-| `prefer_renditions` | `false` | Ask Google Photos for a downsized rendition instead of the original artifact. Drive and OneDrive have no rendition concept and always serve the original regardless of this setting. Overridden per run by `--renditions`/`--originals`, below. |
+| `fetch_budget_bytes` | `2147483648` (2 GiB) | The byte budget for a single `nimbus media understand` run's cloud-backed fetches (Google Drive / OneDrive). A **negative** value is malformed for this key and fails the WHOLE `[multimodal]` section off (same fail-off direction as a malformed `enabled`), rather than substituting the default. `0` is accepted and means "no cloud bytes may be fetched this run" — a local-only pass still runs. Overridden per run by `--budget`, below. |
+| `prefer_renditions` | `false` | **Ignored.** It asked for a downsized copy, which only the removed Google Photos connector offered. Still accepted, so an existing config keeps loading. |
 | `remote_vlm` | unset | **As of PR 4 (2026-09-05).** Names the ONE vendor allowed to receive a per-artifact remote-vision grant: `anthropic`, `openai` or `gemini` — a deliberately narrower set than `[llm.remote.*]`'s four text vendors (no `xai`; it ships no vision adapter here). **Images only** — this key has no effect on audio or video, which stay local-only regardless of its value. Unset (the default) means no remote vendor is configured, and `nimbus media allow-remote` refuses every grant request outright rather than silently picking one. An unsupported or misspelled name **refuses to load `[multimodal]` at all**, naming the offending value — the same loud-refusal posture as a non-loopback `vlm_base_url`, and for the same reason: a silently-disabled section would be indistinguishable from the feature not existing. The vendor's API key is **reused**, never re-entered: it is the existing `[llm.remote.<vendor>]` Vault entry (`nimbus vault set <vendor>.api_key` — see the "Cloud vendors" subsection below). Reusing the credential is deliberate and its limit is stated plainly: having given that vendor a key for `nimbus ask` does **not** grant it permission to see this machine's photos — that permission is `nimbus media allow-remote`'s alone, artifact by artifact. |
 
 **Requires three external binaries on PATH:** `ffmpeg` (transcode + frame extraction) and
@@ -3872,21 +3872,21 @@ nimbus media understand --modality image       # still images only
 nimbus media understand --modality av          # audio/video only
 nimbus media understand --since 30             # modified within 30 days
 nimbus media understand --budget 500MB         # cap this run's cloud byte-fetches
-nimbus media understand --renditions           # prefer smaller downsized copies (Photos only)
-nimbus media understand --originals            # always fetch the original (mutually exclusive with --renditions)
+nimbus media understand --renditions           # accepted, does nothing (says so on stderr)
+nimbus media understand --originals            # accepted, does nothing: the original is always fetched
 nimbus media understand --json                 # machine-readable summary
 ```
 
 **Cloud-backed as of PR 3 (2026-09-04).** Alongside local files under `[[filesystem.roots]]`,
-the pass now discovers and fetches candidate bytes from Google Photos, Google Drive and
-OneDrive — the same three OAuth-backed services already indexed elsewhere. `--budget <size>`
+the pass now discovers and fetches candidate bytes from Google Drive and
+OneDrive — OAuth-backed services already indexed elsewhere (Google Photos was a third until
+its connector was removed). `--budget <size>`
 bounds one run's cloud byte-fetches (a raw byte count, or a number with a unit suffix —
 decimal `KB`/`MB`/`GB`, 10^3n, vs. binary `KiB`/`MiB`/`GiB`, 2^10n; the two are **not**
 interchangeable, e.g. `4GB` = 4,000,000,000 bytes but `4GiB` = 4,294,967,296), overriding
-`[multimodal] fetch_budget_bytes` for that run. `--renditions` asks Google Photos for a
-downsized copy rather than the original (Drive and OneDrive always serve the original
-regardless); `--originals` is the explicit opposite; the two are mutually exclusive. The
-whole candidate batch is priced before any fetch: if the known cost already exceeds the
+`[multimodal] fetch_budget_bytes` for that run. `--renditions` and `--originals` are still
+accepted (and still mutually exclusive) but change nothing: the original is always fetched.
+The whole candidate batch is priced before any fetch: if the known cost already exceeds the
 budget, the run refuses up front rather than fetching part of it and stopping mid-way.
 
 **Resumable, with two different behaviors depending on WHY a run stopped.** Progress is a
@@ -4748,7 +4748,6 @@ The canonical per-connector credential keys live in `CONNECTOR_VAULT_SECRET_KEYS
 # Cloud storage / mail / calendar (OAuth PKCE — opens browser)
 nimbus connector auth google_drive
 nimbus connector auth gmail
-nimbus connector auth google_photos
 nimbus connector auth google_calendar   # its own consent: calendar.readonly and calendar
 nimbus connector auth onedrive
 nimbus connector auth outlook

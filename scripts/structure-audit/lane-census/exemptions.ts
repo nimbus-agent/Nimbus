@@ -189,7 +189,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "by-design",
     reads: 1,
     reason:
-      "findCandidates reads path into MediaCandidate.sourcePath; only filesystem media rows carry a local path, and a null sourcePath on a Google Photos/Drive/OneDrive candidate is what routes it to the cloud byte-fetch (multimodal/cloud-bytes.ts).",
+      "findCandidates reads path into MediaCandidate.sourcePath; only filesystem media rows carry a local path, and a null sourcePath on a Google Drive/OneDrive candidate is what routes it to the cloud byte-fetch (multimodal/cloud-bytes.ts).",
   },
   // ── metrics/ ─────────────────────────────────────────────────────────────────────────────
   {

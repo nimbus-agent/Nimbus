@@ -15,6 +15,7 @@ import {
 } from "../../connectors/connector-vault.ts";
 import { normaliseGithubApiBase } from "../../connectors/github-api-base.ts";
 import { cursorForNewToken } from "../../connectors/github-sync-cursor.ts";
+import { retiredConnectorReason } from "../../connectors/retired-connectors.ts";
 import { loadSchedulerState, setSchedulerCursor } from "../../sync/scheduler-store.ts";
 import { ConnectorRpcError, parseServiceArg } from "../connector-rpc-shared.ts";
 import { connectorAuthConfluence, connectorAuthJira } from "./auth/atlassian.ts";
@@ -186,6 +187,8 @@ export function patConnectorAuthServiceIds(): ConnectorServiceId[] {
  *    generic, ungated Vault-write arm for these services.
  */
 export function connectorAuthUnavailableMessage(id: ConnectorServiceId): string | null {
+  const retired = retiredConnectorReason(id);
+  if (retired !== undefined) return retired;
   const detail = oauthUnsupportedDetail(id);
   if (detail === undefined || PAT_CONNECTOR_AUTH_HANDLERS[id] !== undefined) {
     return null;

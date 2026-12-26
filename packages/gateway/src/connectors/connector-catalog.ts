@@ -369,7 +369,6 @@ export function oauthProfileForService(serviceId: ConnectorServiceId): Connector
   switch (serviceId) {
     case "google_drive":
     case "gmail":
-    case "google_photos":
     case "google_meet":
     case "google_calendar":
       // The Google consents' scopes, and why each is requested: `google-oauth-scopes.ts`.

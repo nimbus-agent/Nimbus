@@ -40,14 +40,7 @@ describe("findCandidates", () => {
     addMedia("/m/a.mp4");
     const [c] = findCandidates(db, { limit: 10 });
     if (c === undefined) throw new Error("expected a candidate");
-    writeUnderstanding(
-      db,
-      c,
-      { text: "t", model: "m", isLocal: true },
-      2000,
-      undefined,
-      "original",
-    );
+    writeUnderstanding(db, c, { text: "t", model: "m", isLocal: true }, 2000, undefined);
     expect(findCandidates(db, { limit: 10 })).toHaveLength(0);
   });
 
@@ -55,14 +48,7 @@ describe("findCandidates", () => {
     addMedia("/m/a.mp4");
     const [c] = findCandidates(db, { limit: 10 });
     if (c === undefined) throw new Error("expected a candidate");
-    writeUnderstanding(
-      db,
-      c,
-      { text: "t", model: "m", isLocal: true },
-      2000,
-      undefined,
-      "original",
-    );
+    writeUnderstanding(db, c, { text: "t", model: "m", isLocal: true }, 2000, undefined);
     db.run(
       "UPDATE item SET metadata = json_set(metadata, '$.understandingVersion', 0) WHERE type = 'video_understanding'",
     );
@@ -78,14 +64,7 @@ describe("findCandidates", () => {
     addMedia("/m/a.mp4");
     const [c] = findCandidates(db, { limit: 10 });
     if (c === undefined) throw new Error("expected a candidate");
-    writeUnderstanding(
-      db,
-      c,
-      { text: "t", model: "m", isLocal: true },
-      2000,
-      undefined,
-      "original",
-    );
+    writeUnderstanding(db, c, { text: "t", model: "m", isLocal: true }, 2000, undefined);
     db.run(
       "UPDATE item SET metadata = json_set(metadata, '$.understandingVersion', 1) WHERE type = 'video_understanding'",
     );
@@ -343,14 +322,7 @@ test("a file with a planted decoy in its path is understood once, not on every p
     addMedia("/m/z.mp4");
     const [c] = findCandidates(db, { limit: 10 });
     if (c === undefined) throw new Error("expected a candidate");
-    writeUnderstanding(
-      db,
-      c,
-      { text: "t", model: "m", isLocal: true },
-      2000,
-      undefined,
-      "original",
-    );
+    writeUnderstanding(db, c, { text: "t", model: "m", isLocal: true }, 2000, undefined);
     expect(findCandidates(db, { limit: 10 }).map((x) => x.title)).toEqual(["z.mp4"]);
     db.run(
       "UPDATE item SET metadata = json_set(metadata, '$.understandingVersion', 0) WHERE type = 'video_understanding'",

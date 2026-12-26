@@ -5,29 +5,28 @@
  * credential rule be tested with no network and no vault. This one talks to a provider, so it
  * takes its collaborators as injected functions rather than reaching for a global `fetch`.
  *
- * Drive alone needs no round-trip — its byte URL is constructed from the external id. The other
- * two must ASK, because a Photos `baseUrl` expires in about an hour and OneDrive's
- * `@microsoft.graph.downloadUrl` is never indexed. Same rule as the local arm's: what the item
- * stored is not trusted (§ 5.1) — there for security, here for plain correctness.
+ * Drive needs no round-trip — its byte URL is constructed from the external id. OneDrive must ASK,
+ * because its `@microsoft.graph.downloadUrl` is never indexed. Same rule as the local arm's: what
+ * the item stored is not trusted (§ 5.1) — there for security, here for plain correctness.
  *
- * The resolve request itself carries a bearer to a host WE construct. The URL it returns for
- * Photos and OneDrive is pre-signed and is fetched with no credential at all.
+ * The resolve request itself carries a bearer to a host WE construct. The URL it returns is
+ * pre-signed and is fetched with no credential at all.
  *
  * That resolve round-trip is a REAL outbound request carrying a credential, so it is ledgered in
  * its own right (I29, `sync` class): one row before it fires, fail-closed, with its own
  * `media.resolveByteUrl` method so it is distinguishable from the byte fetch that may follow.
- * Without it a Photos/OneDrive candidate made TWO outbound requests and only the second was
+ * Without it a OneDrive candidate made TWO outbound requests and only the second was
  * recorded — and a candidate that failed AT RESOLVE produced no row at all for a request that
  * really left the machine, which is the one thing `nimbus prove`'s zero-row window must never mean.
  */
-import { type ByteUrl, driveByteUrl, onedriveByteUrl, photosByteUrl } from "./cloud-renditions.ts";
+import { type ByteUrl, driveByteUrl, onedriveByteUrl } from "./cloud-renditions.ts";
 import type { MediaCandidate, SkipReason } from "./media-types.ts";
 
 export interface CloudUrlResolverDeps {
   readonly bearerFor: (service: string) => Promise<string | null>;
   /**
    * MUST NOT follow a redirect on its own — this module calls it with `redirect: "manual"` for
-   * exactly that reason, on the one request that carries a credential (the Photos/OneDrive
+   * exactly that reason, on the one request that carries a credential (the OneDrive
    * round-trip). A `fetchFn` that re-issues the request against a `Location` header would hand
    * that bearer to whatever host the provider named next — the same attack shape this module
    * exists to prevent, just one hop later. WIRED: `build-media-pass-deps.ts`'s
@@ -71,14 +70,13 @@ function stringField(body: unknown, key: string): string | null {
 
 export async function resolveCloudByteUrl(
   candidate: MediaCandidate,
-  preferRenditions: boolean,
   deps: CloudUrlResolverDeps,
 ): Promise<ResolvedByteUrl> {
   if (candidate.service === "google_drive") {
     return driveByteUrl(candidate.externalId);
   }
 
-  if (candidate.service !== "google_photos" && candidate.service !== "onedrive") {
+  if (candidate.service !== "onedrive") {
     return { error: "unresolvable_modality" };
   }
 
@@ -86,10 +84,7 @@ export async function resolveCloudByteUrl(
   if (token === null) return { error: "not_configured" };
 
   const id = encodeURIComponent(candidate.externalId);
-  const url =
-    candidate.service === "google_photos"
-      ? `https://photoslibrary.googleapis.com/v1/mediaItems/${id}`
-      : `https://graph.microsoft.com/v1.0/me/drive/items/${id}`;
+  const url = `https://graph.microsoft.com/v1.0/me/drive/items/${id}`;
 
   // Fail-closed: append BEFORE the round-trip fires, and deliberately OUTSIDE the try/catch below
   // — that catch exists to turn a transport failure into a per-item skip, and swallowing an append
@@ -110,13 +105,6 @@ export async function resolveCloudByteUrl(
     // error page) — either way the round-trip did not produce a usable answer, and there is
     // nothing left to trust it with.
     return { error: "fetch_miss" };
-  }
-
-  if (candidate.service === "google_photos") {
-    const baseUrl = stringField(body, "baseUrl");
-    return baseUrl === null
-      ? { error: "fetch_miss" }
-      : photosByteUrl(baseUrl, candidate.modality, preferRenditions);
   }
 
   const downloadUrl = stringField(body, "@microsoft.graph.downloadUrl");

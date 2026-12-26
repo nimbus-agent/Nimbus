@@ -24,7 +24,7 @@ describe("resolveGoogleOAuthVaultKey", () => {
 
   test("returns null when no credential exists", async () => {
     const vault = createMemoryVault();
-    expect(await resolveGoogleOAuthVaultKey(vault, "google_photos")).toBeNull();
+    expect(await resolveGoogleOAuthVaultKey(vault, "google_meet")).toBeNull();
   });
 });
 
@@ -54,7 +54,7 @@ describe("google_calendar is own-key-only (its own consent, never the shared key
     expect([...GOOGLE_OWN_KEY_ONLY_SERVICES]).toEqual(["google_calendar"]);
     const vault = createMemoryVault();
     await vault.set("google.oauth", '{"accessToken":"s","refreshToken":"r","expiresAt":9}');
-    for (const id of ["google_drive", "gmail", "google_photos", "google_meet"] as const) {
+    for (const id of ["google_drive", "gmail", "google_meet"] as const) {
       expect(await resolveGoogleOAuthVaultKey(vault, id), id).toBe("google.oauth");
     }
   });
@@ -70,5 +70,11 @@ describe("anyGoogleOAuthVaultPresent", () => {
     const vault = createMemoryVault();
     await vault.set("google_drive.oauth", "{}");
     expect(await anyGoogleOAuthVaultPresent(vault)).toBe(true);
+  });
+
+  test("the removed Google Photos connector's own key wakes nothing", async () => {
+    const vault = createMemoryVault();
+    await vault.set("google_photos.oauth", "{}");
+    expect(await anyGoogleOAuthVaultPresent(vault)).toBe(false);
   });
 });
