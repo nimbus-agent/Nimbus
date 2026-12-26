@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -82,12 +79,12 @@ async function loadSemgrepCreds(ctx: SyncContext): Promise<SemgrepCreds | null> 
 async function resolveDeploymentSlug(
   ctx: SyncContext,
   token: string,
-): Promise<{ slug: string | null; bytes: number; kind: "ok" | "http_error" | "parse_error" }> {
+): Promise<{ slug: string | null; bytes: number; failure: FailedRequest | null }> {
   const outcome = await semgrepGet(ctx, token, "/deployments");
   if (outcome.kind !== "ok") {
-    return { slug: null, bytes: outcome.bytes, kind: outcome.kind };
+    return { slug: null, bytes: outcome.bytes, failure: outcome };
   }
-  return { slug: firstDeploymentSlug(outcome.parsed), bytes: outcome.bytes, kind: "ok" };
+  return { slug: firstDeploymentSlug(outcome.parsed), bytes: outcome.bytes, failure: null };
 }
 
 /**
@@ -154,7 +151,7 @@ interface FindingsWalk {
   readonly upserted: number;
   readonly bytes: number;
   /** The first page's failure, which fails the cycle; a later page's failure keeps what was read. */
-  readonly firstPage: "http_error" | "parse_error" | null;
+  readonly firstPage: FailedRequest | null;
 }
 
 async function walkFindings(
@@ -169,7 +166,7 @@ async function walkFindings(
     const outcome = await semgrepGet(ctx, token, buildFindingsPath(slug, page));
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
-      return { upserted: seen.size, bytes, firstPage: page === 0 ? outcome.kind : null };
+      return { upserted: seen.size, bytes, firstPage: page === 0 ? outcome : null };
     }
     const findings = extractFindings(outcome.parsed);
     upsertSemgrepFindings(ctx, slug, findings, now, seen);
@@ -198,11 +195,8 @@ export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable
       if (slug === null) {
         const resolved = await resolveDeploymentSlug(ctx, creds.token);
         totalBytes += resolved.bytes;
-        if (resolved.kind === "http_error") {
-          return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
-        }
-        if (resolved.kind === "parse_error") {
-          return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        if (resolved.failure !== null) {
+          throw requestFailed("semgrep deployments", resolved.failure);
         }
         if (resolved.slug === null) {
           return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), 0);
@@ -212,11 +206,8 @@ export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable
 
       const walk = await walkFindings(ctx, creds.token, slug, Date.now());
       totalBytes += walk.bytes;
-      if (walk.firstPage === "http_error") {
-        return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
-      }
-      if (walk.firstPage === "parse_error") {
-        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+      if (walk.firstPage !== null) {
+        throw requestFailed("semgrep findings", walk.firstPage);
       }
       return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), walk.upserted);
     },

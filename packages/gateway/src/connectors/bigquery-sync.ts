@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed, signInFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type GcpAuth, gcloudPrintAccessToken, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
@@ -81,7 +78,7 @@ const tableIdOf = (entry: unknown) => referenceId(entry, "tableReference", "tabl
 interface DatasetIdsResult {
   readonly ids: string[];
   readonly bytes: number;
-  readonly firstOutcomeFailed: "http" | "parse" | null;
+  readonly firstOutcomeFailed: FailedRequest | null;
 }
 
 /** Append dataset ids on a single `datasets` page into `ids`, capped at `MAX_DATASETS`. */
@@ -111,7 +108,7 @@ async function collectDatasetIds(
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
       if (page === 0) {
-        return { ids, bytes, firstOutcomeFailed: outcome.kind === "http_error" ? "http" : "parse" };
+        return { ids, bytes, firstOutcomeFailed: outcome };
       }
       break;
     }
@@ -228,17 +225,14 @@ export function createBigquerySyncable(options: BigquerySyncableOptions): Syncab
       const token = await mint(creds.auth);
       if (token === null) {
         ctx.logger.warn({ serviceId: SERVICE_ID }, "bigquery sync: gcloud token mint failed");
-        // Preserve cursor; graceful empty pass (no throw past the Syncable boundary).
-        return syncPassCursorHttpEmpty(t0, 0, cursor, pass1Cursor());
+        throw signInFailed("bigquery");
       }
 
       const now = Date.now();
       const datasets = await collectDatasetIds(ctx, token, creds.project);
       let totalBytes = datasets.bytes;
       if (datasets.firstOutcomeFailed !== null) {
-        return datasets.firstOutcomeFailed === "http"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("bigquery datasets", datasets.firstOutcomeFailed);
       }
 
       let totalUpserted = 0;

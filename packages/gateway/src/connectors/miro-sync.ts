@@ -64,8 +64,9 @@ export function createMiroSyncable(options: MiroSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "miro boards",
         ensureRunning: options.ensureMiroMcpRunning,
-        loadCreds: () => oauthAccessToken(ctx),
+        loadCreds: () => oauthAccessToken(ctx, "miro sign-in"),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,

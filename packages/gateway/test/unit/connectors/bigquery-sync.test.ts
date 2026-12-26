@@ -83,22 +83,20 @@ describe("bigquery-sync — token mint failure", () => {
   });
   afterEach(() => fx.cleanup());
 
-  test("gcloud token mint returns null → graceful empty pass, preserves cursor, no fetch", async () => {
-    const res = await createBigquerySyncable(makeOptions(tokenFail)).sync(
-      fx.createSyncContext("bigquery"),
-      "preserved",
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("preserved");
+  test("a gcloud token mint that returns null fails the run, with no fetch", async () => {
+    await expect(
+      createBigquerySyncable(makeOptions(tokenFail)).sync(
+        fx.createSyncContext("bigquery"),
+        "preserved",
+      ),
+    ).rejects.toThrow("bigquery: could not sign in");
     expect(fx.fetchMock.calls).toHaveLength(0);
   });
 
-  test("token mint failure + null cursor → pass-1 default", async () => {
-    const res = await createBigquerySyncable(makeOptions(tokenFail)).sync(
-      fx.createSyncContext("bigquery"),
-      null,
-    );
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+  test("a token mint failure with a null cursor fails the run", async () => {
+    await expect(
+      createBigquerySyncable(makeOptions(tokenFail)).sync(fx.createSyncContext("bigquery"), null),
+    ).rejects.toThrow("bigquery: could not sign in");
   });
 });
 
@@ -183,24 +181,18 @@ describe("bigquery-sync — datasets→tables walk", () => {
     expect(datasetCalls).toHaveLength(2);
   });
 
-  test("HTTP error on first datasets page → http-empty pass cursor (preserves cursor)", async () => {
+  test("an HTTP error on the first datasets page fails the run", async () => {
     fx.fetchMock.respond("GET", DATASETS_URL, { error: "boom" }, { status: 403 });
-    const res = await createBigquerySyncable(makeOptions()).sync(
-      fx.createSyncContext("bigquery"),
-      "prev",
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("prev");
+    await expect(
+      createBigquerySyncable(makeOptions()).sync(fx.createSyncContext("bigquery"), "prev"),
+    ).rejects.toThrow("bigquery datasets: HTTP 403");
   });
 
-  test("parse error on first datasets page → parse-empty pass cursor (pass-1 default)", async () => {
+  test("a parse error on the first datasets page fails the run", async () => {
     fx.fetchMock.respondWithText("GET", DATASETS_URL, "not-json");
-    const res = await createBigquerySyncable(makeOptions()).sync(
-      fx.createSyncContext("bigquery"),
-      null,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      createBigquerySyncable(makeOptions()).sync(fx.createSyncContext("bigquery"), null),
+    ).rejects.toThrow("bigquery datasets: the answer was not JSON");
   });
 
   test("empty datasets → success with zero upserts", async () => {

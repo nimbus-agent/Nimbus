@@ -59,6 +59,7 @@ export function createCloudLoggingSyncable(options: CloudLoggingSyncableOptions)
     sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       return runGcloudListSync(ctx, cursor, {
         serviceId: SERVICE_ID,
+        what: "gcloud logging sinks list",
         ensureRunning: () => options.ensureCloudLoggingMcpRunning(),
         loadCreds: () => loadGcpProjectCreds(ctx),
         pass1Cursor,

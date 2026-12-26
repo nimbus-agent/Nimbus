@@ -60,11 +60,10 @@ function zoomRows(): { type: string; external_id: string }[] {
 }
 
 describe("zoom-sync — empty access token", () => {
-  test("a token that resolves to the empty string is a no-op: no request, cursor kept", async () => {
-    const res = await sync(ctx(""), "prev-zoom-cursor");
-
-    expect(res.cursor).toBe("prev-zoom-cursor");
-    expect(res.itemsUpserted).toBe(0);
+  test("a token that resolves to the empty string fails the run before any request", async () => {
+    await expect(sync(ctx(""), "prev-zoom-cursor")).rejects.toThrow(
+      "zoom sign-in: could not sign in",
+    );
     expect(fetchStub.calls).toHaveLength(0);
   });
 });

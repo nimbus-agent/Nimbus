@@ -1,7 +1,8 @@
 // A GCP sync that is one `gcloud ... list --format json` call: the whole list comes back as one
-// JSON array, so there is a single page, capped. A failed or unreadable call is an empty pass.
+// JSON array, so there is a single page, capped. A failed or unreadable call fails the run.
 
 import type { Provider } from "../../sync/rate-limiter.ts";
+import { gcloudFailed } from "../../sync/request-failed.ts";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
 import { runSinglePassCliShellSync, type SyncUpsertRow } from "./cli-shell-sync.ts";
 
@@ -16,6 +17,8 @@ function arrayPage(text: string, cap: number): unknown[] {
 
 export interface GcloudListSpec<C> {
   readonly serviceId: Provider;
+  /** What a failed or unreadable call is called in the connector's status: a literal. */
+  readonly what: string;
   readonly ensureRunning: () => Promise<void>;
   readonly loadCreds: () => Promise<C | null>;
   readonly pass1Cursor: () => string;
@@ -33,6 +36,8 @@ export function runGcloudListSync<C>(
   spec: GcloudListSpec<C>,
 ): Promise<SyncResult> {
   return runSinglePassCliShellSync(ctx, cursor, {
+    what: spec.what,
+    failure: () => gcloudFailed(spec.what),
     ensureRunning: spec.ensureRunning,
     loadCreds: spec.loadCreds,
     pass1Cursor: spec.pass1Cursor,

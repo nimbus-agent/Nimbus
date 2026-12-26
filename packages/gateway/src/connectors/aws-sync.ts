@@ -1,8 +1,5 @@
-import {
-  clampSyncTitle,
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-} from "../sync/pass-cursor-sync-result.ts";
+import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
+import { awsCliFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { awsCliJson, awsCredentialsExtra } from "./_lib/aws-cli.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -53,14 +50,14 @@ async function syncAwsLambdaListPage(
   const res = await awsCliJson(ctx, args);
   if (!res.ok) {
     ctx.logger.warn({ serviceId: SERVICE_ID }, "aws sync: list-functions failed");
-    return syncPassCursorHttpEmpty(t0, res.text.length, cursor, encodeAwsPassCursor(null));
+    throw awsCliFailed("aws lambda list-functions", res.stderr);
   }
 
   let root: unknown;
   try {
     root = JSON.parse(res.text) as unknown;
   } catch {
-    return syncPassCursorParseEmpty(t0, res.text.length, encodeAwsPassCursor(null));
+    throw notJson("aws lambda list-functions");
   }
   const rec = asRecord(root);
   const fns = rec !== undefined && Array.isArray(rec["Functions"]) ? rec["Functions"] : [];

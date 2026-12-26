@@ -69,7 +69,8 @@ describe("azure-sync — credential short-circuits", () => {
       const res = await createAzureSyncable(ENSURE_MCP).sync(iso.createSyncContext("azure"), null);
       expect(iso.spawnMock.calls).toHaveLength(0);
       expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(PASS_1_CURSOR);
+      // A half-filled sign-in is "not configured": the incoming cursor comes back as it was.
+      expect(res.cursor).toBeNull();
     });
   });
 
@@ -118,33 +119,28 @@ describe("azure-sync — with shared fixture", () => {
       expect(env["AZURE_CLIENT_SECRET"]).toBe("az-stub-client-secret");
     });
 
-    test("non-zero exit → http-empty pass cursor (preserves prior cursor)", async () => {
+    test("a non-zero exit fails the run", async () => {
       fixture.spawnMock.respond("az", { exitCode: 1, stderr: "InvalidCredentials" });
-      const res = await createAzureSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("azure"),
-        "preserved-cursor",
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe("preserved-cursor");
+      await expect(
+        createAzureSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("azure"),
+          "preserved-cursor",
+        ),
+      ).rejects.toThrow("az account show: the az command failed");
     });
 
-    test("non-zero exit + null cursor → falls back to pass-1 default", async () => {
+    test("a non-zero exit with a null cursor fails the run", async () => {
       fixture.spawnMock.respond("az", { exitCode: 1 });
-      const res = await createAzureSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("azure"),
-        null,
-      );
-      expect(res.cursor).toBe(PASS_1_CURSOR);
+      await expect(
+        createAzureSyncable(ENSURE_MCP).sync(fixture.createSyncContext("azure"), null),
+      ).rejects.toThrow("az account show: the az command failed");
     });
 
-    test("invalid JSON → parse-empty pass cursor", async () => {
+    test("invalid JSON fails the run", async () => {
       fixture.spawnMock.respond("az", { exitCode: 0, stdout: "not-json" });
-      const res = await createAzureSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("azure"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(PASS_1_CURSOR);
+      await expect(
+        createAzureSyncable(ENSURE_MCP).sync(fixture.createSyncContext("azure"), null),
+      ).rejects.toThrow("az account show: the answer was not JSON");
     });
   });
 

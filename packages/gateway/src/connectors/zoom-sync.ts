@@ -1,9 +1,6 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -403,7 +400,7 @@ async function runRecordingsWalk(
 type MeetingsWalkResult = {
   upserted: number;
   bytes: number;
-  firstPageError: "http_error" | "parse_error" | null;
+  firstPageError: FailedRequest | null;
 };
 
 async function runMeetingsWalk(
@@ -419,7 +416,7 @@ async function runMeetingsWalk(
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
       if (page === 1) {
-        return { upserted, bytes, firstPageError: outcome.kind };
+        return { upserted, bytes, firstPageError: outcome };
       }
       // Mid-walk meetings-list error: stop Walk A but still run Walk B for
       // this cycle (a transient meetings failure should not block it).
@@ -444,7 +441,7 @@ export function createZoomSyncable(options: ZoomSyncableOptions): Syncable {
       const t0 = performance.now();
       await options.ensureZoomMcpRunning();
 
-      const token = await oauthAccessToken(ctx);
+      const token = await oauthAccessToken(ctx, "zoom sign-in");
       if (token === null) {
         return syncNoopResult(cursor, t0);
       }
@@ -459,10 +456,7 @@ export function createZoomSyncable(options: ZoomSyncableOptions): Syncable {
       totalBytes += walkA.bytes;
       totalUpserted += walkA.upserted;
       if (walkA.firstPageError !== null) {
-        const fallbackCursor = encodeCursor(prev);
-        return walkA.firstPageError === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, fallbackCursor)
-          : syncPassCursorParseEmpty(t0, totalBytes, fallbackCursor);
+        throw requestFailed("zoom meetings", walkA.firstPageError);
       }
 
       // --- Walk B: recordings + transcripts --------------------------------

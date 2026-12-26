@@ -17,22 +17,22 @@ import {
 
 describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
   // ─── projects endpoint http_error → syncPassCursorHttpEmpty (lines 187,188) ─
-  test("returns http_error result when components fetch fails with non-ok status", async () => {
+  test("fails the run when the components fetch is non-ok", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Forbidden", { status: 403 }))) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
+    await expect(
+      sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null),
+    ).rejects.toThrow("sonarqube projects: HTTP 403");
 
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-sonarqube1:");
     expectServiceItemCount(db, "sonarqube", 0);
   });
 
   // ─── projects endpoint http_error preserves incoming cursor ───────────────
-  test("returns incoming cursor when components fetch returns http_error and cursor is non-null", async () => {
+  test("fails the run on a components HTTP error with a prior cursor", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -40,15 +40,13 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
 
     const sync = makeSyncable();
     const incoming = "nimbus-sonarqube1:prev";
-    const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), incoming);
-
-    // syncPassCursorHttpEmpty: returns incomingCursor when non-null
-    expect(r.cursor).toBe(incoming);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(
+      sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), incoming),
+    ).rejects.toThrow("sonarqube projects: HTTP 500");
   });
 
   // ─── projects endpoint parse_error → syncPassCursorParseEmpty (line 188) ──
-  test("returns parse_error result when components response is not valid JSON", async () => {
+  test("fails the run when the components response is not JSON", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -57,10 +55,10 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
+    await expect(
+      sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null),
+    ).rejects.toThrow("sonarqube projects: the answer was not JSON");
 
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-sonarqube1:");
     expectServiceItemCount(db, "sonarqube", 0);
   });
 

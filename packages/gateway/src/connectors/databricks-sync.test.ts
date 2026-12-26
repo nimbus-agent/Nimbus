@@ -191,7 +191,7 @@ describeWithFetchRestore("databricks-sync", () => {
   });
 
   // ── http_error on page 0 → syncPassCursorHttpEmpty ───────────────────────
-  test("returns http-empty result on HTTP error during first jobs page", async () => {
+  test("fails the run on an HTTP error on the first jobs page", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -203,26 +203,25 @@ describeWithFetchRestore("databricks-sync", () => {
     }) as typeof fetch;
 
     const sync = createDatabricksSyncable({ ensureDatabricksMcpRunning: MCP_NOOP });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "databricks.host": "https://my.databricks.com",
-          "databricks.token": "dapi-abc",
-        }),
-        "databricks",
+    await expect(
+      sync.sync(
+        syncTestContext(
+          db,
+          createStubVault({
+            "databricks.host": "https://my.databricks.com",
+            "databricks.token": "dapi-abc",
+          }),
+          "databricks",
+        ),
+        null,
       ),
-      null,
-    );
+    ).rejects.toThrow("databricks jobs: HTTP 503");
 
-    // syncPassCursorHttpEmpty: cursor preserved (null → null) but next cursor set
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-databricks1:");
     expectServiceItemCount(db, "databricks", 0);
   });
 
   // ── parse_error on page 0 → syncPassCursorParseEmpty ──────────────────────
-  test("returns parse-empty result when first jobs page has invalid JSON", async () => {
+  test("fails the run when the first jobs page has invalid JSON", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -235,20 +234,20 @@ describeWithFetchRestore("databricks-sync", () => {
     }) as typeof fetch;
 
     const sync = createDatabricksSyncable({ ensureDatabricksMcpRunning: MCP_NOOP });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "databricks.host": "https://my.databricks.com",
-          "databricks.token": "dapi-abc",
-        }),
-        "databricks",
+    await expect(
+      sync.sync(
+        syncTestContext(
+          db,
+          createStubVault({
+            "databricks.host": "https://my.databricks.com",
+            "databricks.token": "dapi-abc",
+          }),
+          "databricks",
+        ),
+        null,
       ),
-      null,
-    );
+    ).rejects.toThrow("databricks jobs: the answer was not JSON");
 
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-databricks1:");
     expectServiceItemCount(db, "databricks", 0);
   });
 

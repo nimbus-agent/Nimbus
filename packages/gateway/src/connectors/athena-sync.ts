@@ -1,9 +1,19 @@
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { awsCliFailed, notJson } from "../sync/request-failed.ts";
 import {
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { awsCliJson, awsCredentialsExtra, awsNextToken, parseJson } from "./_lib/aws-cli.ts";
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
+import {
+  awsCliJson,
+  awsCredentialsExtra,
+  awsNextToken,
+  parseJson,
+  type RunAwsCli,
+} from "./_lib/aws-cli.ts";
 import { mapAthenaTableToItem } from "./athena-table-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";
@@ -23,11 +33,7 @@ function pass1Cursor(): string {
   return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies AthenaCursorV1);
 }
 
-/** Injectable AWS-CLI runner — defaults to the shared `awsCliJson` spawn; tests pass a stub. */
-export type RunAwsCli = (
-  ctx: SyncContext,
-  args: string[],
-) => Promise<{ ok: boolean; text: string }>;
+export type { RunAwsCli };
 
 export type AthenaSyncableOptions = {
   ensureAthenaMcpRunning: () => Promise<void>;
@@ -42,7 +48,8 @@ function entryName(entry: unknown, key: string): string | null {
 interface ListResult {
   readonly items: string[];
   readonly bytes: number;
-  readonly firstPageFailed: boolean;
+  /** Why page 0 failed, else null. Only the catalog list throws it. */
+  readonly failure: SyncRequestFailedError | null;
 }
 
 /** Append the ids on a single result page into `items`, respecting `cap`. */
@@ -68,6 +75,7 @@ function collectPageIds(
 async function collectPaged(
   run: RunAwsCli,
   ctx: SyncContext,
+  what: string,
   baseArgs: string[],
   resultKey: string,
   idOf: (entry: unknown) => string | null,
@@ -86,11 +94,14 @@ async function collectPaged(
     bytes += res.text.length;
     if (!res.ok) {
       if (page === 0) {
-        return { items, bytes, firstPageFailed: true };
+        return { items, bytes, failure: awsCliFailed(what, res.stderr) };
       }
       break;
     }
     const parsed = parseJson(res.text);
+    if (parsed === undefined && page === 0) {
+      return { items, bytes, failure: notJson(what) };
+    }
     collectPageIds(parsed, resultKey, idOf, cap, items);
     token = awsNextToken(parsed, "NextToken");
     page += 1;
@@ -98,7 +109,7 @@ async function collectPaged(
       break;
     }
   }
-  return { items, bytes, firstPageFailed: false };
+  return { items, bytes, failure: null };
 }
 
 /** One catalog's databases (`aws athena list-databases`), paginated and capped. */
@@ -110,6 +121,7 @@ function listCatalogDatabases(
   return collectPaged(
     run,
     ctx,
+    "aws athena list-databases",
     ["athena", "list-databases", "--catalog-name", catalog],
     "DatabaseList",
     (entry) => entryName(entry, "Name"),
@@ -215,15 +227,15 @@ export function createAthenaSyncable(options: AthenaSyncableOptions): Syncable {
       const catalogs = await collectPaged(
         run,
         ctx,
+        "aws athena list-data-catalogs",
         ["athena", "list-data-catalogs"],
         "DataCatalogsSummary",
         (entry) => entryName(entry, "CatalogName"),
         MAX_CATALOGS,
       );
       let totalBytes = catalogs.bytes;
-      if (catalogs.firstPageFailed) {
-        // Graceful empty pass — no throw past the Syncable boundary.
-        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+      if (catalogs.failure !== null) {
+        throw catalogs.failure;
       }
 
       let totalUpserted = 0;

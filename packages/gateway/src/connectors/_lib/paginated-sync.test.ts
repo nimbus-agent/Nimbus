@@ -77,6 +77,7 @@ const parseErr = (bytes = 3): FetchOutcome => ({ kind: "parse_error", bytes });
 
 function baseSpec(over: Partial<PaginatedSyncSpec<{ ok: true }>>): PaginatedSyncSpec<{ ok: true }> {
   return {
+    what: "demo list",
     ensureRunning: async () => {},
     loadCreds: async () => ({ ok: true }),
     pass1Cursor: () => "nimbus-demo1:abc",
@@ -145,27 +146,22 @@ describe("runSinglePassPaginatedSync", () => {
     expect(res.hasMore).toBe(false);
   });
 
-  test("first-page http_error → http-empty result with incoming cursor", async () => {
+  test("a first-page http_error fails the run", async () => {
     h = makeCtx();
-    const res = await runSinglePassPaginatedSync(
-      h.ctx,
-      "keep-me",
-      baseSpec({ fetchPage: async () => httpErr(7) }),
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("keep-me");
-    expect(res.bytesTransferred).toBe(7);
+    await expect(
+      runSinglePassPaginatedSync(h.ctx, "keep-me", baseSpec({ fetchPage: async () => httpErr(7) })),
+    ).rejects.toThrow("HTTP ");
   });
 
-  test("first-page parse_error → parse-empty result with default cursor", async () => {
+  test("a first-page parse_error fails the run", async () => {
     h = makeCtx();
-    const res = await runSinglePassPaginatedSync(
-      h.ctx,
-      "ignored",
-      baseSpec({ fetchPage: async () => parseErr(5) }),
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("nimbus-demo1:abc");
+    await expect(
+      runSinglePassPaginatedSync(
+        h.ctx,
+        "ignored",
+        baseSpec({ fetchPage: async () => parseErr(5) }),
+      ),
+    ).rejects.toThrow(": the answer was not JSON");
   });
 
   test("error on a non-first page → break, success with items so far", async () => {

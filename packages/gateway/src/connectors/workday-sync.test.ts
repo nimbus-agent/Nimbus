@@ -84,7 +84,7 @@ describe("createWorkdaySyncable", () => {
     expectServiceItemCount(db, "workday", 1);
   });
 
-  test("no-ops when loadAccessToken throws", async () => {
+  test("fails the run when loadAccessToken throws", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "workday");
 
@@ -97,8 +97,7 @@ describe("createWorkdaySyncable", () => {
       fetchFn: fetchStub({}),
     });
 
-    const r = await syncable.sync(ctx, null);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(syncable.sync(ctx, null)).rejects.toThrow("workday sign-in: could not sign in");
     expectServiceItemCount(db, "workday", 0);
   });
 

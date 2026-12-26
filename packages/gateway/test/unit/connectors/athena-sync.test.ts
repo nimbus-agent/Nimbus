@@ -128,14 +128,14 @@ describe("athena-sync — metadata walk", () => {
     ]);
   });
 
-  test("first-page list-data-catalogs failure → parse-empty pass cursor, 0 upserts", async () => {
+  test("a first-page list-data-catalogs failure fails the run", async () => {
     const { run } = makeRunner({ "list-data-catalogs": [{ ok: false }] });
-    const res = await createAthenaSyncable({ ...ENSURE, runAwsCli: run }).sync(
-      fx.createSyncContext("athena"),
-      null,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      createAthenaSyncable({ ...ENSURE, runAwsCli: run }).sync(
+        fx.createSyncContext("athena"),
+        null,
+      ),
+    ).rejects.toThrow("aws athena list-data-catalogs: the aws command failed");
   });
 
   test("paginates catalogs via NextToken", async () => {

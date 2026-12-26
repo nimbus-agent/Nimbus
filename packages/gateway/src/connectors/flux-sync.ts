@@ -1,6 +1,13 @@
 import { FLUX_KINDS, trimTrailingSlash } from "@nimbus-dev/sdk";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { failWhenEveryPartFailed, requestFailed } from "../sync/request-failed.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapFluxResourceToItem } from "./flux-resource-mapping.ts";
@@ -61,6 +68,7 @@ export function createFluxSyncable(options: FluxSyncableOptions): Syncable {
       const now = Date.now();
       let totalBytes = 0;
       let totalUpserted = 0;
+      const failures: SyncRequestFailedError[] = [];
 
       // One read-only GET per Flux kind. FLUX_KINDS is a small, fixed SDK list of independent
       // endpoints, so they are fetched concurrently. The outcomes are then handled in FLUX_KINDS
@@ -81,6 +89,7 @@ export function createFluxSyncable(options: FluxSyncableOptions): Syncable {
             { serviceId: SERVICE_ID, kind: entry.kind, path },
             "flux GET failed; skipping kind",
           );
+          failures.push(requestFailed("flux resources", outcome));
           continue;
         }
         totalUpserted += upsertMapped(ctx, extractItems(outcome.parsed), (raw) =>
@@ -88,6 +97,7 @@ export function createFluxSyncable(options: FluxSyncableOptions): Syncable {
         );
       }
 
+      failWhenEveryPartFailed(fetched.length, failures);
       return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
     },
   };

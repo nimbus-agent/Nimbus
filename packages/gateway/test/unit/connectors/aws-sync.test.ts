@@ -184,29 +184,28 @@ describe("aws-sync — with shared fixture", () => {
       expect(env["AWS_DEFAULT_REGION"]).toBe("us-east-1");
     });
 
-    test("non-zero exit → 0 upserts, cursor preserved", async () => {
+    test("a non-zero exit fails the run", async () => {
       fixture.spawnMock.respond("aws", { exitCode: 1, stderr: "AccessDenied" });
-      const res = await createAwsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("aws"),
-        encodeCursor({ nextMarker: "m-1" }),
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(encodeCursor({ nextMarker: "m-1" }));
+      await expect(
+        createAwsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("aws"),
+          encodeCursor({ nextMarker: "m-1" }),
+        ),
+      ).rejects.toThrow("aws lambda list-functions: the aws command failed");
     });
 
-    test("non-zero exit + null cursor → falls back to encodeAwsPassCursor(null)", async () => {
+    test("a non-zero exit with a null cursor fails the run", async () => {
       fixture.spawnMock.respond("aws", { exitCode: 1 });
-      const res = await createAwsSyncable(ENSURE_MCP).sync(fixture.createSyncContext("aws"), null);
-      expect(res.cursor).toBe(encodeCursor({ nextMarker: null }));
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.hasMore).toBe(false);
+      await expect(
+        createAwsSyncable(ENSURE_MCP).sync(fixture.createSyncContext("aws"), null),
+      ).rejects.toThrow("aws lambda list-functions: the aws command failed");
     });
 
-    test("invalid JSON → parse-empty pass cursor with nextMarker null", async () => {
+    test("invalid JSON fails the run", async () => {
       fixture.spawnMock.respond("aws", { exitCode: 0, stdout: "not-json" });
-      const res = await createAwsSyncable(ENSURE_MCP).sync(fixture.createSyncContext("aws"), null);
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(encodeCursor({ nextMarker: null }));
+      await expect(
+        createAwsSyncable(ENSURE_MCP).sync(fixture.createSyncContext("aws"), null),
+      ).rejects.toThrow("aws lambda list-functions: the answer was not JSON");
     });
   });
 

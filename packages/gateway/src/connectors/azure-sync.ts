@@ -1,11 +1,7 @@
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
 import { spawnCapture } from "../platform/spawn-capture.ts";
-import {
-  clampSyncTitle,
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { azFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -61,22 +57,25 @@ export function createAzureSyncable(options: AzureSyncableOptions): Syncable {
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureAzureMcpRunning();
-      const tenant = await ctx.getSecret("tenant_id");
-      if (tenant === null || tenant.trim() === "") {
-        return syncNoopResult(cursor, t0);
+      // All three before `az` runs: a half-filled sign-in is not configured, not a failure.
+      for (const key of ["tenant_id", "client_id", "client_secret"] as const) {
+        const value = await ctx.getSecret(key);
+        if (value === null || value.trim() === "") {
+          return syncNoopResult(cursor, t0);
+        }
       }
 
       await ctx.rateLimiter.acquire("azure");
       const res = await azureCliJson(ctx, ["account", "show"]);
       if (!res.ok) {
         ctx.logger.warn({ serviceId: SERVICE_ID }, "azure sync: account show failed");
-        return syncPassCursorHttpEmpty(t0, res.text.length, cursor, pass1Cursor());
+        throw azFailed("az account show");
       }
       let root: unknown;
       try {
         root = JSON.parse(res.text) as unknown;
       } catch {
-        return syncPassCursorParseEmpty(t0, res.text.length, pass1Cursor());
+        throw notJson("az account show");
       }
       const rec = asRecord(root);
       const subId = stringField(rec ?? {}, "id");

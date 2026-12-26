@@ -166,14 +166,14 @@ describe("vertex-ai-sync — model metadata walk", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("gcloud failure → parse-empty pass cursor, 0 upserts, no throw", async () => {
+  test("a gcloud failure fails the run", async () => {
     const { run } = makeRunner([{ ok: false }]);
-    const res = await createVertexAiSyncable({ ...ENSURE, runGcloud: run }).sync(
-      fx.createSyncContext("vertex_ai"),
-      null,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      createVertexAiSyncable({ ...ENSURE, runGcloud: run }).sync(
+        fx.createSyncContext("vertex_ai"),
+        null,
+      ),
+    ).rejects.toThrow("gcloud ai models list: the gcloud command failed");
   });
 
   test("non-array gcloud output → 0 upserts, success cursor", async () => {
@@ -265,17 +265,14 @@ describe("vertex-ai-sync — default gcloud runner (hermetic spawn mock)", () =>
     }
   });
 
-  test("spawn throws (gcloud absent) → graceful empty pass, no throw", async () => {
+  test("a gcloud that cannot be spawned fails the run", async () => {
     const spy = spyOn(spawnCaptureInternals, "spawn").mockImplementation((() => {
       throw new Error("ENOENT: gcloud not found");
     }) as never);
     try {
-      const res = await createVertexAiSyncable(ENSURE).sync(
-        fx.createSyncContext("vertex_ai"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(PASS_1_CURSOR);
+      await expect(
+        createVertexAiSyncable(ENSURE).sync(fx.createSyncContext("vertex_ai"), null),
+      ).rejects.toThrow("gcloud ai models list: the gcloud command failed");
     } finally {
       spy.mockRestore();
     }

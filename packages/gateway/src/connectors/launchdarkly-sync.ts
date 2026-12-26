@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -103,7 +100,7 @@ function upsertFlags(
 
 type ProjectKeysOutcome =
   | { readonly keys: string[]; readonly bytes: number }
-  | { readonly error: "http_error" | "parse_error"; readonly bytes: number };
+  | { readonly error: FailedRequest; readonly bytes: number };
 
 async function resolveProjectKeys(
   ctx: SyncContext,
@@ -114,7 +111,7 @@ async function resolveProjectKeys(
     if (outcome.kind === "ok") {
       return { keys: extractProjectKeys(outcome.parsed), bytes: outcome.bytes };
     }
-    return { error: outcome.kind, bytes: outcome.bytes };
+    return { error: outcome, bytes: outcome.bytes };
   }
   return { keys: [creds.projectKey], bytes: 0 };
 }
@@ -125,6 +122,8 @@ async function syncProjectFlags(
   projectKey: string,
   now: number,
 ): Promise<{ upserted: number; bytes: number; envs: LdProjectEnvironments }> {
+  // The owner named the project: its first flags page is then the run's main request.
+  const configured = creds.projectKey !== null;
   let upserted = 0;
   let bytes = 0;
   let complete = false;
@@ -132,10 +131,16 @@ async function syncProjectFlags(
     const outcome = await ldGet(ctx, creds, flagsPath(projectKey, page * PAGE_SIZE));
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
+      if (configured && page === 0) {
+        throw requestFailed("launchdarkly flags", outcome);
+      }
       break;
     }
     // A page without an `items` array is a failure, never a short (complete) page.
     if (!Array.isArray(asRecord(outcome.parsed)?.["items"])) {
+      if (configured && page === 0) {
+        throw unexpectedAnswer("launchdarkly flags");
+      }
       break;
     }
     const flags = extractItems(outcome.parsed);
@@ -165,9 +170,7 @@ export function createLaunchdarklySyncable(options: LaunchdarklySyncableOptions)
       const resolved = await resolveProjectKeys(ctx, creds);
       let totalBytes = resolved.bytes;
       if ("error" in resolved) {
-        return resolved.error === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("launchdarkly projects", resolved.error);
       }
 
       const now = Date.now();

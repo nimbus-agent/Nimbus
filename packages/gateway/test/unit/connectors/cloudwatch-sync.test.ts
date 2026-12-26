@@ -135,14 +135,14 @@ describe("cloudwatch-sync — log-group metadata walk", () => {
     ]);
   });
 
-  test("first-page describe-log-groups failure → parse-empty pass cursor, 0 upserts", async () => {
+  test("a first-page describe-log-groups failure fails the run", async () => {
     const { run } = makeRunner({ "describe-log-groups": [{ ok: false }] });
-    const res = await createCloudwatchSyncable({ ...ENSURE, runAwsCli: run }).sync(
-      fx.createSyncContext("cloudwatch"),
-      null,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      createCloudwatchSyncable({ ...ENSURE, runAwsCli: run }).sync(
+        fx.createSyncContext("cloudwatch"),
+        null,
+      ),
+    ).rejects.toThrow("aws logs describe-log-groups: the aws command failed");
   });
 
   test("paginates log groups via nextToken", async () => {

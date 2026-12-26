@@ -5,7 +5,14 @@ import {
 } from "@nimbus-dev/sdk";
 
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { failWhenEveryPartFailed, requestFailed, signInFailed } from "../sync/request-failed.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type FirebaseMappedRow, mapFirebaseReleaseToItem } from "./firebase-release-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -106,13 +113,15 @@ export function createFirebaseSyncable(options: FirebaseSyncableOptions): Syncab
 
       const accessToken = await mintToken(config.serviceAccount);
       if (accessToken === null) {
-        return syncPassCursorSuccess(t0, 0, pass1Cursor(), 0);
+        throw signInFailed("firebase sign-in");
       }
       const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
 
       const now = Date.now();
       let upserted = 0;
       let totalBytes = 0;
+      let attempted = 0;
+      const failures: SyncRequestFailedError[] = [];
 
       for (const appId of config.appIds) {
         const url = releasesUrl(appId);
@@ -121,7 +130,9 @@ export function createFirebaseSyncable(options: FirebaseSyncableOptions): Syncab
         }
         const outcome = await connectorFetch(ctx, SERVICE_ID, url, { headers }); // NOSONAR S9382: one app at a time through the shared Firebase rate limiter - `app_ids` is an uncapped owner-supplied list, so Promise.all would be an unbounded burst
         totalBytes += outcome.bytes;
+        attempted += 1;
         if (outcome.kind !== "ok") {
+          failures.push(requestFailed("firebase releases", outcome));
           continue;
         }
         for (const release of extractReleases(outcome.parsed)) {
@@ -134,6 +145,7 @@ export function createFirebaseSyncable(options: FirebaseSyncableOptions): Syncab
         }
       }
 
+      failWhenEveryPartFailed(attempted, failures);
       return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), upserted);
     },
   };

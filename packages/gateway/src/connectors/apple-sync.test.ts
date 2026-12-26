@@ -18,6 +18,7 @@
  *  - Calendar pass: skipped when CalDAV creds absent.
  */
 import { describe, expect, test } from "bun:test";
+import { SyncRequestFailedError } from "../sync/types.ts";
 import { type AppleSyncableOptions, createAppleSyncable, loadMailConfig } from "./apple-sync.ts";
 import {
   createMemoryIndexDb,
@@ -229,17 +230,16 @@ describe("createAppleSyncable (mail path)", () => {
     expect(r.cursor).toContain("nimbus-apple1:");
   });
 
-  test("IMAP fetch error returns a transient result (preserves cursor, 0 upserts)", async () => {
+  test("IMAP fetch error fails the run without the server's text", async () => {
     const db = createMemoryIndexDb();
     const syncable = createAppleSyncable({
       ensureAppleMcpRunning: async () => {},
       fetchMessages: errorFetcher(),
       fetchEvents: noopEventFetcher(),
     });
-    const r = await syncable.sync(syncTestContext(db, credsVault(), "apple"), "existing-cursor");
-    expect(r.itemsUpserted).toBe(0);
-    // On {ok:false} with an existing cursor, the cursor is preserved.
-    expect(r.cursor).toBe("existing-cursor");
+    await expect(
+      syncable.sync(syncTestContext(db, credsVault(), "apple"), "existing-cursor"),
+    ).rejects.toThrow(new SyncRequestFailedError("apple mail: the mail server could not be read"));
     expectServiceItemCount(db, "apple", 0);
   });
 

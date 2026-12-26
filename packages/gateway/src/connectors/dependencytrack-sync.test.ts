@@ -269,7 +269,7 @@ describeWithFetchRestore("dependencytrack-sync", () => {
   });
 
   // ─── line 108 false branch: parse_error on page 1 → syncPassCursorParseEmpty ──
-  test("returns parse-empty cursor on parse_error on first page (line-108 false branch)", async () => {
+  test("fails the run on a parse error on the first page", async () => {
     const db = createMemoryIndexDb();
 
     // ok=true but body is not valid JSON → parse_error
@@ -279,28 +279,26 @@ describeWithFetchRestore("dependencytrack-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeDTSyncable();
-    const r = await sync.sync(syncTestContext(db, makeStubVault(), "dependencytrack"), null);
-    expect(r.itemsUpserted).toBe(0);
-    // syncPassCursorParseEmpty always uses the defaultCursor (pass1Cursor), never null
-    expect(r.cursor).toContain("nimbus-dependencytrack1:");
+    await expect(
+      sync.sync(syncTestContext(db, makeStubVault(), "dependencytrack"), null),
+    ).rejects.toThrow("dependency-track projects: the answer was not JSON");
   });
 
   // ─── line 107+108 true branch: http_error on page 1 → syncPassCursorHttpEmpty ──
-  test("returns http-empty cursor on http_error on first page (line-108 true branch)", async () => {
+  test("fails the run on an HTTP error on the first page", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Server Error", { status: 500 }))) as unknown as typeof fetch;
 
     const sync = makeDTSyncable();
-    const r = await sync.sync(syncTestContext(db, makeStubVault(), "dependencytrack"), null);
-    expect(r.itemsUpserted).toBe(0);
-    // syncPassCursorHttpEmpty preserves the incoming cursor (null → defaultCursor)
-    expect(r.cursor).toContain("nimbus-dependencytrack1:");
+    await expect(
+      sync.sync(syncTestContext(db, makeStubVault(), "dependencytrack"), null),
+    ).rejects.toThrow("dependency-track projects: HTTP 500");
   });
 
   // ─── http_error page 1 with existing cursor → cursor preserved ───────────
-  test("http_error on page 1 preserves the incoming cursor", async () => {
+  test("an HTTP error on the first page fails the run with a prior cursor too", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -308,13 +306,9 @@ describeWithFetchRestore("dependencytrack-sync", () => {
 
     const sync = makeDTSyncable();
     const existingCursor = "nimbus-dependencytrack1:some-cursor";
-    const r = await sync.sync(
-      syncTestContext(db, makeStubVault(), "dependencytrack"),
-      existingCursor,
-    );
-    expect(r.itemsUpserted).toBe(0);
-    // syncPassCursorHttpEmpty: incomingCursor ?? defaultCursor → returns existingCursor
-    expect(r.cursor).toBe(existingCursor);
+    await expect(
+      sync.sync(syncTestContext(db, makeStubVault(), "dependencytrack"), existingCursor),
+    ).rejects.toThrow("dependency-track projects: HTTP 502");
   });
 
   // ─── parse_error on page > 1 → break (line-112 exec) ─────────────────────

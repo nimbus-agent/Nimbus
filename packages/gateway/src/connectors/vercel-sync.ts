@@ -77,6 +77,7 @@ export function createVercelSyncable(options: VercelSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "vercel deployments",
         ensureRunning: options.ensureVercelMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

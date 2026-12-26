@@ -70,6 +70,7 @@ export function createStripeSyncable(options: StripeSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "stripe invoices",
         ensureRunning: options.ensureStripeMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

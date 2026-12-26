@@ -1,6 +1,7 @@
 // The scheduled sync: the job list, each job's new builds, and the cursor that bounds them.
 
 import { syncPassCursorSuccess } from "../../sync/pass-cursor-sync-result.ts";
+import { httpFailed, unreadableAnswer } from "../../sync/request-failed.ts";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
 import {
   flattenJenkinsApiJobs,
@@ -96,7 +97,9 @@ export async function runJenkinsSyncAfterAuth(
       { serviceId: SERVICE_ID, status: jobsRes.status },
       "jenkins sync: failed to list jobs",
     );
-    return syncPassCursorSuccess(t0, bytes, encodeCursor(prev), 0);
+    throw jobsRes.ok
+      ? unreadableAnswer("jenkins jobs", jobsRes.text)
+      : httpFailed("jenkins jobs", jobsRes.status);
   }
 
   const jobsRoot = jobsRes.json as Record<string, unknown>;

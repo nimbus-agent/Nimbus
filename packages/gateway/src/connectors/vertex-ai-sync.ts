@@ -98,6 +98,7 @@ export function createVertexAiSyncable(options: VertexAiSyncableOptions): Syncab
     sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       return runGcloudListSync(ctx, cursor, {
         serviceId: SERVICE_ID,
+        what: "gcloud ai models list",
         ensureRunning: () => options.ensureVertexAiMcpRunning(),
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

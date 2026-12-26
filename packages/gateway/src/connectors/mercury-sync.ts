@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -197,9 +194,7 @@ export function createMercurySyncable(options: MercurySyncableOptions): Syncable
         headers: authHeaders(creds),
       });
       if (outcome.kind !== "ok") {
-        return outcome.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, outcome.bytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, outcome.bytes, pass1Cursor());
+        throw requestFailed("mercury accounts", outcome);
       }
 
       const accounts = extractAccounts(outcome.parsed);

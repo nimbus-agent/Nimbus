@@ -5,7 +5,19 @@
 // (`gitguardian-incident-mapping.ts`) is the index guard: no secret, match or hash is ever read.
 
 import { itemPrimaryKey } from "../index/item-key.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import {
+  httpFailed,
+  redirectRefused,
+  unexpectedAnswer,
+  unreachable,
+} from "../sync/request-failed.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
 import {
   cursorFromLink,
   GITGUARDIAN_DEFAULT_API_URL,
@@ -270,6 +282,23 @@ function nextCursor(state: CycleState, link: string | null, url: string): string
   return next.cursor;
 }
 
+/** Why the first page of incidents was not read. */
+function incidentsFailed(
+  out: Exclude<GitguardianGetOutcome, { readonly kind: "ok" }>,
+): SyncRequestFailedError {
+  const what = "gitguardian incidents";
+  switch (out.kind) {
+    case "http_error":
+      return httpFailed(what, out.status);
+    case "parse_error":
+      return unexpectedAnswer(what);
+    case "redirect_refused":
+      return redirectRefused(what);
+    case "network_error":
+      return unreachable(what);
+  }
+}
+
 /** The walk (G3): up to `MAX_INCIDENT_PAGES` pages from the stored `resume`. */
 async function walk(state: CycleState, incoming: string | null, t0: number): Promise<SyncResult> {
   let pageCursor = decodeGitguardianResume(incoming);
@@ -285,10 +314,12 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
       return result(t0, state, encodeGitguardianCursor(null), upserted);
     }
     if (out.kind !== "ok") {
+      if (page === 0) throw incidentsFailed(out);
       return failed();
     }
     const rows = await mapPage(state, out.parsed);
     if (rows === "refused") {
+      if (page === 0) throw redirectRefused("gitguardian occurrences");
       return failed();
     }
     upserted += upsertRows(state.ctx, rows);

@@ -51,6 +51,7 @@ export function createGreenhouseSyncable(options: GreenhouseSyncableOptions): Sy
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "greenhouse jobs",
         ensureRunning: options.ensureGreenhouseMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

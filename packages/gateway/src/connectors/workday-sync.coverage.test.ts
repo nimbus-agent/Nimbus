@@ -10,10 +10,10 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import pino, { type Logger } from "pino";
-
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
 import {
   createMemoryIndexDb,
+  createStubVault,
   EMPTY_NIMBUS_VAULT,
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
@@ -265,7 +265,7 @@ describe("the token, when no loadAccessToken override is given", () => {
     const { fetchFn, auth } = authRecordingFetch();
     let tokenCalls = 0;
     const ctx = {
-      ...syncTestContext(db, EMPTY_NIMBUS_VAULT, "workday"),
+      ...syncTestContext(db, createStubVault({ "workday.oauth": "{}" }), "workday"),
       accessToken: (): Promise<string> => {
         tokenCalls += 1;
         return Promise.resolve("ctx-token");
@@ -281,7 +281,7 @@ describe("the token, when no loadAccessToken override is given", () => {
     expect(offsets(r.cursor)).toEqual({ workerOffset: 0, timeOffOffset: 0, jobPostingOffset: 0 });
   });
 
-  test("a context that cannot produce one makes the run a no-op that sends nothing", async () => {
+  test("a context that cannot produce one fails the run and sends nothing", async () => {
     const db = createMemoryIndexDb();
     const { fetchFn, auth } = authRecordingFetch();
     const prior = encodeNimbusJsonCursor(CURSOR_PREFIX, {
@@ -290,17 +290,15 @@ describe("the token, when no loadAccessToken override is given", () => {
       jobPostingOffset: 0,
     });
     const ctx = {
-      ...syncTestContext(db, EMPTY_NIMBUS_VAULT, "workday"),
+      ...syncTestContext(db, createStubVault({ "workday.oauth": "{}" }), "workday"),
       accessToken: (): Promise<string> => Promise.reject(new Error("workday is not connected")),
     };
 
-    const r = await syncableWithoutTokenLoader(fetchFn).sync(ctx, prior);
+    await expect(syncableWithoutTokenLoader(fetchFn).sync(ctx, prior)).rejects.toThrow(
+      "workday sign-in: could not sign in",
+    );
     db.close();
 
     expect(auth).toEqual([]);
-    // The incoming cursor is handed back untouched, so the next connected run resumes from it.
-    expect(r.cursor).toBe(prior);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.hasMore).toBe(false);
   });
 });
