@@ -120,11 +120,12 @@ function upsertSubscription(ctx: SyncContext, entry: unknown, now: number): numb
 async function readSubscriptions(
   ctx: SyncContext,
   token: string,
-): Promise<{ readonly upserted: number; readonly bytes: number }> {
+): Promise<{ readonly upserted: number; readonly bytes: number; readonly truncated?: string }> {
   const seen = new Set<string>();
   const now = Date.now();
   let upserted = 0;
   let bytes = 0;
+  let truncated: string | undefined;
   let url: string | null = SUBSCRIPTIONS_URL;
   while (url !== null) {
     let page: SubscriptionPage;
@@ -136,6 +137,7 @@ async function readSubscriptions(
         { serviceId: SERVICE_ID, reason: err.message },
         "azure sync: a later page of subscriptions could not be read",
       );
+      truncated = "azure_later_page_failed";
       break;
     }
     seen.add(new URL(url).toString());
@@ -147,10 +149,11 @@ async function readSubscriptions(
         { serviceId: SERVICE_ID, pages: seen.size },
         "azure sync: the next page of subscriptions was not followed",
       );
+      truncated = seen.size >= MAX_PAGES ? "azure_page_cap" : "azure_next_link_refused";
       break;
     }
   }
-  return { upserted, bytes };
+  return { upserted, bytes, ...(truncated === undefined ? {} : { truncated }) };
 }
 
 export type AzureSyncableOptions = {
@@ -168,19 +171,18 @@ export function createAzureSyncable(options: AzureSyncableOptions): Syncable {
       const app = await savedApp(ctx);
       if (app === null) return syncNoopResult(cursor, t0);
 
-      const { upserted, bytes } = await readSubscriptions(ctx, await signIn(ctx, app));
+      const { upserted, bytes, truncated } = await readSubscriptions(ctx, await signIn(ctx, app));
       if (upserted === 0) {
         ctx.logger.info(
           { serviceId: SERVICE_ID },
           "azure sync: the saved app can read no subscription (give it the Reader role on one)",
         );
       }
-      return syncPassCursorSuccess(
-        t0,
-        bytes,
-        encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 }),
-        upserted,
-      );
+      const nextCursor = encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 });
+      return {
+        ...syncPassCursorSuccess(t0, bytes, nextCursor, upserted),
+        ...(truncated === undefined ? {} : { truncated }),
+      };
     },
   };
 }

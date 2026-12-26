@@ -90,6 +90,7 @@ describe("azure-sync", () => {
     const res = await sync();
     expect(res).toMatchObject({ itemsUpserted: 2, cursor: PASS_1_CURSOR, hasMore: false });
     expect(res.bytesTransferred).toBeGreaterThan(0);
+    expect(res.truncated).toBeUndefined();
     expect(ids()).toEqual(["sub-a", "sub-b"]);
     expect(stored()[0]).toMatchObject({ title: "Name sub-a", body_preview: "sub-a" });
     expect(JSON.parse(stored()[0]?.metadata ?? "{}")).toMatchObject({ subscriptionId: "sub-a" });
@@ -154,7 +155,7 @@ describe("azure-sync", () => {
     answers.set(LIST, page(["sub-a"], two));
     answers.set(two, page(["sub-b"], three));
     answers.set(three, () => new Response("", { status: 500 }));
-    expect((await sync()).itemsUpserted).toBe(2);
+    expect(await sync()).toMatchObject({ itemsUpserted: 2, truncated: "azure_later_page_failed" });
     expect(ids()).toEqual(["sub-a", "sub-b"]);
     expect(JSON.stringify(warnings)).toContain("azure subscriptions: HTTP 500");
   });
@@ -166,7 +167,10 @@ describe("azure-sync", () => {
   ])("a next link to %s is not followed", async (_name, link) => {
     await saveApp();
     answers.set(LIST, page(["sub-a"], link));
-    expect((await sync()).itemsUpserted).toBe(1);
+    expect(await sync()).toMatchObject({
+      itemsUpserted: 1,
+      truncated: "azure_next_link_refused",
+    });
     expect(requests).toHaveLength(2);
     expect(warnings).toHaveLength(1);
   });
@@ -175,7 +179,7 @@ describe("azure-sync", () => {
     await saveApp();
     const link = (n: number): string => (n === 0 ? LIST : `${LIST}&$skiptoken=${String(n)}`);
     for (let n = 0; n < 12; n++) answers.set(link(n), page([`sub-${String(n)}`], link(n + 1)));
-    expect((await sync()).itemsUpserted).toBe(10);
+    expect(await sync()).toMatchObject({ itemsUpserted: 10, truncated: "azure_page_cap" });
     expect(warnings).toHaveLength(1);
   });
 
