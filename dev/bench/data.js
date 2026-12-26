@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798265380599,
+  "lastUpdate": 1798266357750,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "944c8535369ba4bacdd45deaae2133ba28047ebe",
-          "message": "chore: release main (#2008)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.61.0</summary>\n\n##\n[10.61.0](https://github.com/nimbus-agent/Nimbus/compare/v10.60.0...v10.61.0)\n(2026-11-15)\n\n\n### Features\n\n* **gateway:** a user MCP server can be given a directory to write in,\napproved by a person and re-checked at every start (agent door AD5b-2)\n([#2010](https://github.com/nimbus-agent/Nimbus/issues/2010))\n([cbd2c34](https://github.com/nimbus-agent/Nimbus/commit/cbd2c3467dc11e42d59ea7c6fd941c2191aaa4f2))\n* **gateway:** let the owner approve user MCP tools for outside agents\nby name, and hold every agent call to that approval (agent door AD5a)\n([#2007](https://github.com/nimbus-agent/Nimbus/issues/2007))\n([43e17fd](https://github.com/nimbus-agent/Nimbus/commit/43e17fd23c9aacb791627467424c05a0ce6aea17))\n* **gateway:** the sandbox can confine a write directory on all three\nOSes, measured, with nothing using it yet (agent door AD5b-1)\n([#2009](https://github.com/nimbus-agent/Nimbus/issues/2009))\n([c0ffb28](https://github.com/nimbus-agent/Nimbus/commit/c0ffb286eb00261c7c56c86fd90c203cdb007f32))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-15T18:17:04Z",
-          "tree_id": "3945504715388fe1e6f604b42881f050b3c28b37",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/944c8535369ba4bacdd45deaae2133ba28047ebe"
-        },
-        "date": 1794767107451,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 210.01370260000203,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 209.5343026000035,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.88011799999893,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "30acdda37136f8a0e5ef575b4b5972b1eecc6dd5",
+          "message": "feat(security): withhold a user MCP server's changed tools from the model until re-approved (#2577)\n\nA server added with `nimbus connector add --mcp ... --model` is listed\nagain on every turn, and whatever it lists was offered to the model. It\ncould change a tool's description or add a tool, and the model would\nread the new text without the owner knowing. Each call still asks the\nowner (I42), so this is a second layer. The agent door already had it.\n\n**Now**\n- The model's first use of a server records each tool's description and\ninput schema. Servers already in use need no action.\n- A tool that changed, or that is new, is withheld from the model. It\nstays withheld if it changes back.\n- `nimbus connector writes enable mcp_<id> --door model --approve\n<tool>` approves it again. Only a person can answer, and the prompt\nshows the text and input schema the model would read, marking any cut.\n- `nimbus connector tools mcp_<id>` marks what is withheld.\n\n**How.** The records are rows of the existing approval table with `door\n= model`, so there is no schema change. Every read names one door, so\nthey never count as an approval for outside agents. `writes disable`\ndoes not remove them: with none left, a changed tool would pass as a\nfirst use. Its message for a user MCP server now says it does not change\nwhat the model may use.\n\n**Limits**\n- A server that rewrites its descriptions at every start is withheld at\nevery change (accepted by the owner, 2026-12-23).\n- The first use is trusted, and the check covers what a server lists,\nnot what its code does.\n- Extensions are not covered; their code is pinned by its digest.\n- A Mastra upgrade that converts schemas differently would withhold\ntools until they are approved again.\n\n**Review.** The design and the code were each reviewed by a separate\nClaude agent and by Antigravity, and the findings fixed.\n\nTests: `preflight:fast`, 6,202 connector, IPC, CLI and I42/I58 tests,\nand 82 integration and end-to-end tests of user MCP servers and the\nagent door pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* User MCP servers can now provide tools to models through a separate\napproval flow. Tool definitions are pinned on first use, and new or\nchanged tools are withheld until approved.\n* Connector listings identify withheld tools and show how to review and\napprove them. Approval prompts include tool details and model-specific\nnaming guidance.\n* **Documentation**\n* Updated CLI help, reference guides, and security and architecture\ndocumentation with model access, approval, and pinning details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T06:17:59Z",
+          "tree_id": "63501d02736ba55995ea67c1c1f350562e1f3197",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/30acdda37136f8a0e5ef575b4b5972b1eecc6dd5"
+        },
+        "date": 1798266350315,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.86281250000212,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 222.84932375000463,
             "unit": "ms"
           }
         ]
