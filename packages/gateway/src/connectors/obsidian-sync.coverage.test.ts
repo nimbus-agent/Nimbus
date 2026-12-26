@@ -111,7 +111,10 @@ describe("obsidian-sync — a note that cannot be read", () => {
       expect(res.itemsUpserted).toBe(1);
       expect(notePaths()).toEqual(["A.md"]);
       // The cursor advances only as far as the note that was actually read.
-      expect(JSON.parse(res.cursor ?? "{}")).toEqual({ tip: tipOfA });
+      const cursor = JSON.parse(res.cursor ?? "{}") as { tip: number; found: object };
+      expect(cursor.tip).toBe(tipOfA);
+      // And the folder is said to hold the one note, not two.
+      expect(Object.values(cursor.found)).toEqual([{ notes: 1 }]);
     } else {
       expect(res.itemsUpserted).toBe(2);
       expect(notePaths()).toEqual(["A.md", "B.md"]);
