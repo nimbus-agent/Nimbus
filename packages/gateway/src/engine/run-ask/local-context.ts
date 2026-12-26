@@ -1,11 +1,16 @@
 import type { PointInTimeFacts } from "../../index/item-history-at.ts";
-import { escapeLikeLiteral } from "../../index/item-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { RankedIndexItem } from "../../index/ranked-item.ts";
-import { describeRetrieval, type SearchRetrieval } from "../../index/search-retrieval.ts";
+import {
+  describeRetrieval,
+  type SearchRankedResult,
+  type SearchRetrieval,
+} from "../../index/search-retrieval.ts";
 import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-explain-types.ts";
+import { type AskedState, askedState, isInState, withoutStateWords } from "../asked-state.ts";
 import { capPerService, stripInternalRankField } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
+import { namedListTypes } from "../index-count-question.ts";
 import { fallbackSearchTerms, questionSearchTerms } from "../question-search-terms.ts";
 import { wrapToolOutput } from "../tool-output-envelope.ts";
 import {
@@ -16,10 +21,13 @@ import {
 import {
   cleanContextText,
   clipContextText,
+  itemState,
   LOCAL_CONTEXT_PREVIEW_MAX_CHARS,
   type LocalContextItem,
 } from "./context-item.ts";
+import { itemsOfRepository, type Listing, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
+import type { ScopeOutcome, SourceScope } from "./source-scope.ts";
 
 const DEFAULT_LOCAL_CONTEXT_ITEM_LIMIT = 8;
 
@@ -78,19 +86,6 @@ function extractQuotedSearchQueries(input: string): string[] {
   return out;
 }
 
-function extractGithubRepoSlugs(input: string): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const match of input.matchAll(/\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\b/g)) {
-    const slug = (match[1] ?? "").toLowerCase();
-    if (slug !== "" && !seen.has(slug)) {
-      seen.add(slug);
-      out.push(slug);
-    }
-  }
-  return out;
-}
-
 function formatContextItem(
   localIndex: LocalIndex,
   item: RankedIndexItem,
@@ -109,58 +104,8 @@ function formatContextItem(
       ? {}
       : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
     ...(url === "" ? {} : { url }),
-    ...(item.asOf === undefined ? {} : { asOf: item.asOf }),
+    ...(item.asOf === undefined ? itemState(item.indexedType, item.rawMeta) : { asOf: item.asOf }),
   };
-}
-
-type GithubIssueContextRow = {
-  id: string;
-  service: string;
-  type: string;
-  title: string;
-  body_preview: string | null;
-  url: string | null;
-};
-
-function githubIssueContextItemsForRepo(
-  localIndex: LocalIndex,
-  repoSlug: string,
-): Array<Omit<LocalContextItem, "rank">> {
-  // Issues AND PRs (F12a). This filtered to `type = 'issue'`, so asking about a repo silently
-  // excluded every pull request — and on the audited index `github`/`issue` held ZERO rows, so
-  // the path contributed nothing at all while 16 PRs sat unreachable.
-  // `_` (legal in a slug) and `%` are LIKE wildcards: escape them, and say so with ESCAPE.
-  const escapedSlug = escapeLikeLiteral(repoSlug);
-  const like = `${escapedSlug}#%`;
-  // Host-agnostic on purpose: the service filter below already restricts to `github` rows, and a
-  // gateway serves github.com OR one GitHub Enterprise Server, so a GHES `html_url` must match too.
-  const urlLike = `%/${escapedSlug}/%`;
-  const rows = localIndex
-    .getDatabase()
-    .query(
-      String.raw`SELECT id, service, type, title, body_preview, url
-       FROM item
-       WHERE service = 'github'
-         AND type IN ('issue', 'pr')
-         AND (lower(external_id) LIKE ? ESCAPE '\' OR lower(url) LIKE ? ESCAPE '\')
-       ORDER BY modified_at DESC, synced_at DESC, title ASC
-       LIMIT ?`,
-    )
-    .all(like, urlLike, resolveLocalContextItemLimit()) as GithubIssueContextRow[];
-  return rows.map((row) => {
-    const preview = cleanContextText(row.body_preview ?? "");
-    const url = cleanContextText(row.url ?? "");
-    return {
-      sourceId: row.id,
-      service: row.service,
-      indexedType: row.type,
-      title: cleanContextText(row.title),
-      ...(preview === ""
-        ? {}
-        : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
-      ...(url === "" ? {} : { url }),
-    };
-  });
 }
 
 export interface LocalIndexedContext {
@@ -177,6 +122,8 @@ export interface LocalIndexedContext {
 
 /** What the build has gathered so far, by id, with the pass that first found each item. */
 type Gathered = {
+  /** Set when the question asks for a list in one state: no item known to be in another is added then. */
+  readonly state: AskedState | undefined;
   readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
   readonly passById: Map<string, ContributingPass>;
   /** The scores survive ONLY here: `formatContextItem` drops them, and `byId` never gets them back (spec §2.4). */
@@ -189,6 +136,22 @@ type Gathered = {
    */
   readonly supplementary: { readonly ids: Set<string>; full: boolean };
 };
+
+/** What every search of one build carries: the instant, and the sources it is limited to. */
+type SearchScope = { readonly atMs?: number; readonly service?: readonly string[] };
+
+const NO_SEARCH: SearchRetrieval = {
+  vectorRanked: false,
+  reason: "no_query",
+  partial: null,
+  backfill: null,
+};
+const LIST_ONLY_NOTE = "No word search was run: the question asks for a list.";
+
+/** Whether an item is known to be in another state than the one listed. */
+function isOutsideState(g: Gathered, item: RankedIndexItem): boolean {
+  return g.state !== undefined && isInState(item.rawMeta, g.state) === false;
+}
 
 /** Records a supplementary pass's results as matches. A pass as long as its limit may have left some out. */
 function noteSupplementary(g: Gathered, ids: readonly string[], limit: number): void {
@@ -203,7 +166,7 @@ function addRankedResults(
   pass: ContributingPass,
 ): void {
   for (const item of items) {
-    if (!g.byId.has(item.indexPrimaryKey)) {
+    if (!isOutsideState(g, item) && !g.byId.has(item.indexPrimaryKey)) {
       g.byId.set(item.indexPrimaryKey, formatContextItem(localIndex, item));
       g.passById.set(item.indexPrimaryKey, pass);
       g.rankedById.set(item.indexPrimaryKey, item);
@@ -233,11 +196,8 @@ function addContextItems(
  * strictest part relaxed, not a different one. Returns the term that found something.
  */
 function runFallbackTerms(
-  g: Gathered,
-  localIndex: LocalIndex,
+  { g, localIndex, scope, noteFacts }: Search,
   searchTerms: string,
-  at: { readonly atMs?: number },
-  noteFacts: (name: string, limit: number) => void,
 ): string | undefined {
   for (const term of fallbackSearchTerms(searchTerms)) {
     noteFacts(term, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
@@ -248,7 +208,7 @@ function runFallbackTerms(
     const found = localIndex.searchRanked({
       name: term,
       limit: LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
-      ...at,
+      ...scope,
     });
     noteSupplementary(
       g,
@@ -296,80 +256,201 @@ function matchTotal(
 }
 
 /**
+ * The context inside the question's limit. A preferred limit that gives nothing is dropped and all sources are searched;
+ * a strict one never is.
+ */
+export async function buildScopedContext(
+  localIndex: LocalIndex,
+  input: string,
+  scope: SourceScope | undefined,
+  atMs?: number,
+  searched?: PointInTimeFacts[],
+): Promise<{ readonly context: LocalIndexedContext | undefined; readonly outcome?: ScopeOutcome }> {
+  if (scope === undefined) {
+    return { context: await buildLocalIndexedContext(localIndex, input, atMs, searched) };
+  }
+  if (scope.missing.length < scope.services.length) {
+    const facts: PointInTimeFacts[] = [];
+    const { rest, services } = scope;
+    const context = await buildLocalIndexedContext(localIndex, rest, atMs, facts, services);
+    searched?.push(...facts);
+    if (context !== undefined || scope.strict) {
+      return { context, outcome: context === undefined ? "nothing" : "items" };
+    }
+  } else if (scope.strict) {
+    return { context: undefined, outcome: "nothing" };
+  }
+  const context = await buildLocalIndexedContext(localIndex, scope.rest, atMs, searched);
+  return { context, outcome: "all-sources" };
+}
+
+/** Shares the places, and says of every candidate whether it got one. */
+function chooseItems(
+  g: Gathered,
+  listed: readonly Omit<LocalContextItem, "rank">[],
+  primary: readonly RankedIndexItem[],
+  limit: number,
+): { readonly shown: LocalContextItem[]; readonly pool: LocalCandidate[] } {
+  // A list asked for takes the places first: sharing them would cut the very items the question is about.
+  const first = capPerService([...listed], limit);
+  const others = [...g.byId.values()].slice(listed.length);
+  // Round-robin across services before slicing (F12b): `github_actions` held 11,979 items to
+  // `github`'s 214 on the audited index, so the eight highest-ranked were all CI runs and a
+  // question about a repo never saw a PR.
+  const shown = [...first, ...capPerService(others, limit - first.length)].map((item, idx) => ({
+    ...item,
+    rank: idx + 1,
+  }));
+  const { byId, passById, rankedById } = g;
+  const shownIds = new Set(shown.map((i) => i.sourceId));
+  return {
+    shown,
+    pool: buildCandidatePool({ byId, passById, rankedById, primary, shownIds, limit }),
+  };
+}
+
+/** What the word searches of one build share. */
+type Search = {
+  readonly g: Gathered;
+  readonly localIndex: LocalIndex;
+  /** Carried by EVERY search: a time-travel context must never mix in a row the index did not hold then. */
+  readonly scope: SearchScope;
+  readonly limit: number;
+  /** The supplementary searches' gap facts: `searchRanked` returns items only. */
+  readonly noteFacts: (name: string, limit: number) => void;
+};
+
+function searchWithin(
+  base: Pick<Search, "g" | "localIndex" | "limit">,
+  atMs: number | undefined,
+  services: readonly string[] | undefined,
+  searched: PointInTimeFacts[] | undefined,
+): Search {
+  const scope: SearchScope = {
+    ...(atMs === undefined ? {} : { atMs }),
+    ...(services === undefined ? {} : { service: services }),
+  };
+  return {
+    ...base,
+    scope,
+    noteFacts: (name, limit) => {
+      if (atMs === undefined || searched === undefined) return;
+      const facts = base.localIndex.pointInTimeFacts({ name, limit, ...scope });
+      if (facts !== undefined) searched.push(facts);
+    },
+  };
+}
+
+function runQuotedSearches(s: Search, query: string): void {
+  for (const quotedQuery of extractQuotedSearchQueries(query)) {
+    s.noteFacts(quotedQuery, s.limit);
+    const found = s.localIndex.searchRanked({ name: quotedQuery, limit: s.limit, ...s.scope });
+    const ids = found.map((i) => i.indexPrimaryKey);
+    noteSupplementary(s.g, ids, s.limit);
+    addRankedResults(s.g, s.localIndex, found, { kind: "quoted", query: quotedQuery });
+  }
+}
+
+function addRepositories(s: Search, slugs: readonly string[]): void {
+  for (const slug of slugs) {
+    const by = { services: s.scope.service, state: s.g.state, orUnknown: true };
+    const found = itemsOfRepository(s.localIndex.getDatabase(), slug, by, s.limit);
+    const ids = found.map((i) => i.sourceId);
+    noteSupplementary(s.g, ids, s.limit);
+    addContextItems(s.g, found, { kind: "listed", slug });
+  }
+}
+
+function listTotal(listings: readonly Listing[], total: number) {
+  return {
+    total,
+    atLeast: listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
+  };
+}
+
+function retrievalNotes(
+  searchTerms: string | undefined,
+  retrieval: SearchRankedResult["retrieval"],
+) {
+  return searchTerms === undefined ? [LIST_ONLY_NOTE] : describeRetrieval(retrieval);
+}
+
+/** The question with no state words where a list answers them; undefined when no search term is left. */
+function searchTermsOf(query: string, hasList: boolean): string | undefined {
+  return questionSearchTerms(hasList ? withoutStateWords(query) : query);
+}
+
+/** The word search. Not run for a question that is nothing but a list ("what is open on GitLab?"). */
+async function runPrimarySearch(
+  localIndex: LocalIndex,
+  name: string | undefined,
+  scope: SearchScope,
+): Promise<SearchRankedResult> {
+  if (name === undefined) return { items: [], retrieval: NO_SEARCH };
+  // Probe wide, serve narrow: the length of this result is the only honest source for "how many match". Every
+  // other search is itself capped, so counting what was gathered would just re-measure the truncation.
+  return localIndex.searchRankedAsync(
+    { name, limit: LOCAL_CONTEXT_TOTAL_PROBE_LIMIT, ...scope },
+    { semantic: true, contextChunks: 2 },
+  );
+}
+
+/**
  * `searched` (point-in-time turns): receives the facts of EVERY keyword search the build ran (primary, quoted,
  * fallback), pushed as each ran, so they survive a build that returns no context and a context whose items came
- * from a supplementary search.
+ * from a supplementary search. `services`: the only sources read.
  */
 export async function buildLocalIndexedContext(
   localIndex: LocalIndex,
   input: string,
   atMs?: number,
   searched?: PointInTimeFacts[],
+  services?: readonly string[],
 ): Promise<LocalIndexedContext | undefined> {
   const query = input.trim();
   if (query === "") {
     return undefined;
   }
   try {
+    const limit = resolveLocalContextItemLimit();
+    // Listings read the CURRENT items with raw SQL: none on a point-in-time turn.
+    const current = atMs === undefined;
+    const slugs = current ? repositorySlugs(query) : [];
+    const state = current ? askedState(query) : undefined;
+    const db = localIndex.getDatabase();
+    const want = { slugs, services, state, types: namedListTypes(query) };
+    const { asked, listings } = listByState(db, want, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
+    const hasList = listings.length > 0;
+    // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
+    // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
+    // prefix term nothing matches — and the whole conjunction is unsatisfiable even though the
+    // symbol is indexed and trivially findable on its own.
+    const searchTerms = searchTermsOf(query, hasList);
+    if (searchTerms === undefined && !hasList) {
+      return undefined;
+    }
     const g: Gathered = {
+      state: asked ? state : undefined,
       byId: new Map(),
       passById: new Map(),
       rankedById: new Map(),
       supplementary: { ids: new Set(), full: false },
     };
-    const { byId, passById, rankedById } = g;
-    // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
-    // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
-    // prefix term nothing matches — and the whole conjunction is unsatisfiable even though the
-    // symbol is indexed and trivially findable on its own.
-    const searchTerms = questionSearchTerms(query);
-    if (searchTerms === undefined) {
-      return undefined;
-    }
-    // Probe wide, serve narrow. `primary.length` is the only honest source for "how many
-    // match" — every other search below is itself capped, so counting `byId` would just
-    // re-measure the truncation instead of the substrate.
-    // Every search below carries the instant when there is one: a time-travel context must never mix in
-    // a row the index did not hold then.
-    const at = atMs === undefined ? {} : { atMs };
-    const primarySearch = await localIndex.searchRankedAsync(
-      { name: searchTerms, limit: LOCAL_CONTEXT_TOTAL_PROBE_LIMIT, ...at },
-      { semantic: true, contextChunks: 2 },
+    for (const { items, pass } of listings) addContextItems(g, items, pass);
+    const listed = [...g.byId.values()];
+    const s = searchWithin({ g, localIndex, limit }, atMs, services, searched);
+    const { items, retrieval, pointInTime } = await runPrimarySearch(
+      localIndex,
+      searchTerms,
+      s.scope,
     );
-    const primary = primarySearch.items;
-    if (primarySearch.pointInTime !== undefined) searched?.push(primarySearch.pointInTime);
-    // The supplementary searches' gap facts: `searchRanked` returns items only.
-    const noteFacts = (name: string, limit: number): void => {
-      if (atMs === undefined || searched === undefined) return;
-      const facts = localIndex.pointInTimeFacts({ name, limit, atMs });
-      if (facts !== undefined) searched.push(facts);
-    };
-    addRankedResults(g, localIndex, primary.slice(0, resolveLocalContextItemLimit()), {
-      kind: "primary-hybrid",
-    });
-    for (const quotedQuery of extractQuotedSearchQueries(query)) {
-      const limit = resolveLocalContextItemLimit();
-      noteFacts(quotedQuery, limit);
-      const found = localIndex.searchRanked({ name: quotedQuery, limit, ...at });
-      noteSupplementary(
-        g,
-        found.map((i) => i.indexPrimaryKey),
-        limit,
-      );
-      addRankedResults(g, localIndex, found, { kind: "quoted", query: quotedQuery });
-    }
-    // The repo-slug pass reads the CURRENT issue and PR list with raw SQL: skipped on a point-in-time turn.
-    for (const repoSlug of atMs === undefined ? extractGithubRepoSlugs(query) : []) {
-      const found = githubIssueContextItemsForRepo(localIndex, repoSlug);
-      noteSupplementary(
-        g,
-        found.map((i) => i.sourceId),
-        resolveLocalContextItemLimit(),
-      );
-      addContextItems(g, found, { kind: "repo-slug", slug: repoSlug });
-    }
+    if (pointInTime !== undefined) searched?.push(pointInTime);
+    const primary = items.filter((item) => !isOutsideState(g, item));
+    addRankedResults(g, localIndex, primary.slice(0, limit), { kind: "primary-hybrid" });
+    runQuotedSearches(s, query);
+    if (!hasList) addRepositories(s, slugs);
     const fallbackTermFired =
-      byId.size === 0 ? runFallbackTerms(g, localIndex, searchTerms, at, noteFacts) : undefined;
+      g.byId.size === 0 && searchTerms !== undefined ? runFallbackTerms(s, searchTerms) : undefined;
     // The no-name fallback is GONE (F1, fix 2). `searchRanked` with no `name` sets
     // `useFts = false` and returns arbitrary recent items, which were then handed to the model
     // under an authoritative "Indexed Nimbus context:" header inside a `<tool_output>` envelope.
@@ -381,26 +462,10 @@ export async function buildLocalIndexedContext(
     // "(GitHub Actions)". It reported its source honestly; the retrieval layer had asserted a
     // relevance it did not have. No prompt change fixes that, and no context is better than
     // confident, specific, false claims about someone's production infrastructure.
-    if (byId.size === 0) {
+    if (g.byId.size === 0) {
       return undefined;
     }
-    // Round-robin across services before slicing (F12b): `github_actions` held 11,979 items to
-    // `github`'s 214 on the audited index, so the eight highest-ranked were all CI runs and a
-    // question about a repo never saw a PR.
-    const contextItems = capPerService([...byId.values()], resolveLocalContextItemLimit()).map(
-      (item, idx) => ({ ...item, rank: idx + 1 }),
-    );
-
-    const pool = buildCandidatePool({
-      byId,
-      passById,
-      rankedById,
-      primary,
-      shownIds: new Set(contextItems.map((i) => i.sourceId)),
-      limit: resolveLocalContextItemLimit(),
-    });
-    const discardedTail = summarizeDiscardedTail(pool);
-
+    const { shown, pool } = chooseItems(g, listed, primary, limit);
     return {
       // `rank` is stripped before serialising (F12c). It is internal relevance ordering, the
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
@@ -408,21 +473,23 @@ export async function buildLocalIndexedContext(
       // infrastructure". Deleting the field works for every model; a prompt rule would not.
       text: `Indexed Nimbus context:\n${wrapToolOutput(
         { service: "nimbus", tool: "localIndex.searchRanked" },
-        stripInternalRankField(contextItems),
+        stripInternalRankField(shown),
       )}`,
       truncation: {
-        shown: contextItems.length,
-        ...matchTotal(g, primary.length, primarySearch.retrieval),
+        shown: shown.length,
+        ...(hasList
+          ? listTotal(listings, Math.max(listed.length, shown.length))
+          : matchTotal(g, primary.length, retrieval)),
       },
       explain: {
-        searchTerms,
+        searchTerms: searchTerms ?? "",
         primaryRetrieval: {
-          ...primarySearch.retrieval,
-          notes: describeRetrieval(primarySearch.retrieval),
+          ...retrieval,
+          notes: retrievalNotes(searchTerms, retrieval),
         },
         ...(fallbackTermFired === undefined ? {} : { fallbackTermFired }),
         pool,
-        discardedTail,
+        discardedTail: summarizeDiscardedTail(pool),
       },
     };
   } catch (e) {

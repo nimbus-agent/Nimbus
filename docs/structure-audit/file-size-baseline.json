@@ -18,7 +18,7 @@
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 886,
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/engine/executor.ts": 1874,
-    "packages/gateway/src/engine/run-ask.ts": 826,
+    "packages/gateway/src/engine/run-ask.ts": 811,
     "packages/gateway/src/extensions/verify-extensions.test.ts": 1828,
     "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
     "packages/gateway/src/ipc/automation-rpc.test.ts": 2074,

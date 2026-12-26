@@ -1,6 +1,6 @@
 /** The lines of an explain record that every record has: when, where the model ran and how it was routed. */
 
-import type { ClassifierVerdict, ExplainRecordView, ModelRoute } from "./types.ts";
+import type { ClassifierVerdict, ExplainRecordView, ModelRoute, NamedSources } from "./types.ts";
 
 export const fmtTimestamp = (ms: number): string =>
   `${new Date(ms).toISOString().replace("T", " ").slice(0, 19)} UTC`;
@@ -19,6 +19,11 @@ function renderClassifier(c: ClassifierVerdict): string {
   return `intent=${c.intent} confidence=${c.confidence.toFixed(2)} destination=${c.destination}${entitiesPart}`;
 }
 
+function renderSources(s: NamedSources): string {
+  const empty = s.missing.length === 0 ? "" : ` (nothing indexed from ${s.missing.join(", ")})`;
+  return `${s.services.join(", ")} — ${s.strict ? "only these" : "these first"}${empty}`;
+}
+
 export function renderCommonFields(r: ExplainRecordView): string[] {
   const lines: string[] = [
     `Asked:       ${fmtTimestamp(r.askedAt)}`,
@@ -29,6 +34,7 @@ export function renderCommonFields(r: ExplainRecordView): string[] {
     `Model route: ${renderModelRoute(r.modelRoute)}`,
     `Classifier:  ${renderClassifier(r.classifier)}`,
   ];
+  if (r.sources !== undefined) lines.push(`Asked of:    ${renderSources(r.sources)}`);
   if (r.fallbackFromLocalRouter !== undefined) {
     lines.push(
       "",

@@ -10,7 +10,9 @@ export type CandidateOutcome =
 export type ContributingPass =
   | { readonly kind: "primary-hybrid" }
   | { readonly kind: "quoted"; readonly query: string }
+  /** What an older gateway sends for `listed` with a repository. */
   | { readonly kind: "repo-slug"; readonly slug: string }
+  | { readonly kind: "listed"; readonly slug?: string; readonly state?: string }
   | { readonly kind: "fallback-term"; readonly term: string };
 
 export type LocalCandidate = {
@@ -67,6 +69,14 @@ export type ClassifierVerdict =
       readonly destination: string;
     };
 
+export type NamedSources = {
+  readonly services: readonly string[];
+  /** Nothing else was used; false: these were searched first. */
+  readonly strict: boolean;
+  /** Those that hold no items. */
+  readonly missing: readonly string[];
+};
+
 export type FallbackInfo = { readonly error: string };
 
 export type Truncation = {
@@ -101,6 +111,8 @@ export type ExplainRecordBase = {
   /** Absent means "no model route was resolved" — never fabricated. */
   readonly modelRoute?: ModelRoute;
   readonly classifier: ClassifierVerdict;
+  /** The sources the question named as its limit. OPTIONAL on the wire: an older gateway sends none. */
+  readonly sources?: NamedSources;
   /** Present when the local router threw and the turn silently re-ran on the agent. */
   readonly fallbackFromLocalRouter?: FallbackInfo;
 };

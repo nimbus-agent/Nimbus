@@ -34,7 +34,6 @@ import {
   type ToolExecutorExtras,
 } from "./executor.ts";
 import { GatewayAgentUnavailableError } from "./gateway-agent-error.ts";
-import { indexCountFor, indexCountLine } from "./index-count-question.ts";
 import { createOwnerOnlyAsk } from "./owner-only-approval.ts";
 import { type PlanResult, planFromIntent } from "./planner.ts";
 import type { ClassifiedIntent } from "./router.ts";
@@ -42,14 +41,13 @@ import { classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
 import {
   conversationalAgentParams,
   noteConversationalOutcome,
-  shouldBuildLocalContext,
+  retrieveForTurn,
 } from "./run-ask/conversational.ts";
 import type { RunAskResult } from "./run-ask/empty-index.ts";
 import { countIndexedItems, emptyIndexGuidanceIfNeeded } from "./run-ask/empty-index.ts";
 import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
-import { buildLocalIndexedContext } from "./run-ask/local-context.ts";
 import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
 import {
   canUseConversation,
@@ -319,32 +317,19 @@ async function answerConversationally(
   partial.stage = "retrieval";
   const memoryBlock = await recallBlockFor(p, atMs);
   const searchedFacts: PointInTimeFacts[] = [];
-  const localContext = shouldBuildLocalContext(p)
-    ? await buildLocalIndexedContext(p.localIndex, p.input, atMs, searchedFacts)
-    : undefined;
-
-  // Same guard as `countIndexedItems`: `localIndex.getDatabase` is optional on the interface, and
-  // a test stub without it must not take the whole turn down over a disclosure line.
-  const countDb =
-    typeof p.localIndex.getDatabase === "function" ? p.localIndex.getDatabase() : undefined;
-  // The "N indexed" line is a CURRENT count: omitted on a point-in-time turn.
-  const count =
-    countDb === undefined || atMs !== undefined ? undefined : indexCountFor(countDb, p.input);
-  const countLine = count === undefined ? undefined : indexCountLine(count);
+  const retrieved = await retrieveForTurn(p, atMs, searchedFacts, partial);
 
   partial.stage = "model";
   const result = await runConversationalAgent(
     conversationalAgentParams(p, {
       priorTurns,
-      localContext,
+      ...retrieved,
       memoryBlock,
-      countLine,
       atMs,
       searchedFacts,
-      countDb,
     }),
   );
-  noteConversationalOutcome(partial, result, localContext);
+  noteConversationalOutcome(partial, result, retrieved.localContext);
   let saved: { turnSaved?: true } = {};
   if (atMs === undefined) {
     saved = await persistConversationTurn(p, sessionId, result.reply);
