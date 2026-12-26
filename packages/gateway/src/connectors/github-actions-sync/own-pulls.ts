@@ -1,5 +1,7 @@
+import { isValidRepoId } from "../../servicecatalog/repo-file-fetch.ts";
 import { asRecord, extractArray, numberField, stringField } from "../unknown-record.ts";
 import { type GhaRun, tryGithubQuery } from "./api.ts";
+import { LOGIN } from "./login.ts";
 
 /** One of the owner's pull requests, as far as its runs are recognised by it. */
 export interface OwnPull {
@@ -79,6 +81,8 @@ async function ownPullPage(
   login: string,
   opts: { readonly sort: string; readonly first: number; readonly after?: string },
 ): Promise<OwnPullPage | null> {
+  // Both go into the text of a search, so neither may carry more than a name.
+  if (!isValidRepoId("github", full) || !LOGIN.test(login)) return null;
   const answer = await tryGithubQuery(run, QUERY, {
     q: `repo:${full} is:pr author:${login} sort:${opts.sort}`,
     first: opts.first,

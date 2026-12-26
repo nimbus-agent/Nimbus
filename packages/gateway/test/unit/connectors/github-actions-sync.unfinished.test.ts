@@ -118,12 +118,33 @@ describe("stored runs that had not ended", () => {
     expect(b.penalties).toEqual([60_000]);
   });
 
+  test("a plain refusal without rate-limit marks holds up nothing", async () => {
+    running(1, { syncedMs: T0 - DAY });
+    running(2);
+    b.github.runs = [{ id: 2, full: OWN }];
+    const real = b.github.fetch;
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) =>
+      String(input).endsWith("/runs/1")
+        ? new Response("no", { status: 403 })
+        : real(input, init)) as typeof globalThis.fetch;
+    await b.sync();
+    expect(b.penalties).toEqual([]);
+    expect(b.conclusionOf(2, OWN)).toBe("success");
+  });
+
   test("rows of another instance, or without a usable id, are never asked for", async () => {
     running(1, { url: `https://ghe.example.com/${OWN}/actions/runs/1` });
     running(2);
-    b.fixture.db.run("UPDATE item SET external_id = 'me/app#run-x' WHERE external_id = ?", [
-      `${OWN}#run-2`,
-    ]);
+    running(3);
+    for (const [id, broken] of [
+      [2, "x"],
+      [3, ""],
+    ]) {
+      b.fixture.db.run("UPDATE item SET external_id = ? WHERE external_id = ?", [
+        `${OWN}#run-${String(broken)}`,
+        `${OWN}#run-${String(id)}`,
+      ]);
+    }
     await b.sync();
     expect(b.github.count("/actions/runs/")).toBe(0);
   });

@@ -2,7 +2,6 @@ import { RUN_MARK } from "../../index/ci-run-store.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { buildCiRunMetadata, normalizeGithubActionsConclusion } from "../ci-run-meta.ts";
 import { numberField, stringField } from "../unknown-record.ts";
-import { SERVICE_ID } from "./api.ts";
 
 function runTitle(run: Record<string, unknown>, id: number): string {
   const conclusion = stringField(run, "conclusion");
@@ -74,7 +73,8 @@ export function writeRun(
   const title = runTitle(run, id);
   const createdMs = runCreatedMs(run);
   ctx.upsertItem({
-    service: SERVICE_ID,
+    // Written out: the lane census reads this file on its own.
+    service: "github_actions",
     type: "ci_run",
     externalId: runExternalId(full, id),
     title: title.length > 512 ? title.slice(0, 512) : title,

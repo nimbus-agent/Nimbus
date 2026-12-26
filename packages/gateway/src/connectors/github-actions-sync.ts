@@ -1,3 +1,6 @@
+import { blake3 } from "@noble/hashes/blake3.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+
 import { failWhenEveryPartFailed } from "../sync/request-failed.ts";
 import {
   type Syncable,
@@ -35,6 +38,8 @@ export type GithubActionsSyncableOptions = {
 
 /** What the syncable remembers between runs; all of it may be lost at any time. */
 interface Memory {
+  /** Tells a changed token from the last one, without keeping it. */
+  token: string;
   /** The account it belongs to. */
   account: string;
   /** When someone else's repository is next looked at, by lower-case name. */
@@ -43,8 +48,9 @@ interface Memory {
   unfinished: UnfinishedMemory;
 }
 
-function newMemory(account: string): Memory {
+function newMemory(token: string, account: string): Memory {
   return {
+    token,
     account,
     ownReadAt: new Map(),
     keepLists: new Map(),
@@ -78,7 +84,7 @@ async function readRepo(
   memory: Memory,
   full: string,
   named: Named,
-): Promise<RepoRuns | null> {
+): Promise<(RepoRuns & { readonly visited?: string }) | null> {
   const login = cursor.account?.login;
   if (login === undefined || routeOf(cursor, full, named) === "all") {
     return readAllRuns(run, cursor.repos, full);
@@ -86,9 +92,23 @@ async function readRepo(
   const key = full.toLowerCase();
   const due = run.ctx.forced === true || run.now >= (memory.ownReadAt.get(key) ?? 0);
   if (run.limited || !due) return null;
-  const read = await readOwnRuns(run, full, login);
-  if (read.failure === null) memory.ownReadAt.set(key, run.now + OWN_READ_EVERY_MS);
-  return read;
+  return { ...(await readOwnRuns(run, full, login)), visited: key };
+}
+
+const NOTHING_LATER = { upserted: 0, deleted: 0 };
+
+/** The one-time removal, then the runs that had not ended. */
+async function laterPasses(
+  run: GhaRun,
+  cursor: GhaCursor,
+  memory: Memory,
+  known: { readonly repos: readonly string[]; readonly stored: readonly string[]; named: Named },
+): Promise<{ upserted: number; deleted: number }> {
+  decideCleaning(run, cursor, known.repos, new Set(known.stored), known.named);
+  const cleaned = await removeOthersRuns(run, cursor, memory.keepLists, known.named);
+  if (run.otherAccount) return { upserted: 0, deleted: cleaned.removed };
+  const late = await refreshUnfinishedRuns(run, memory.unfinished, cleaned.active);
+  return { upserted: late.upserted, deleted: cleaned.removed + late.deleted };
 }
 
 function isRepoName(full: string): boolean {
@@ -97,7 +117,7 @@ function isRepoName(full: string): boolean {
 }
 
 export function createGithubActionsSyncable(options: GithubActionsSyncableOptions): Syncable {
-  let memory = newMemory("");
+  let memory = newMemory("", "");
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 60 * 1000,
@@ -117,6 +137,11 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       if (indexed.length === 0 && stored.length === 0) return syncNoopResult(rawCursor, t0);
 
       const cursor = decodeCursor(rawCursor);
+      // A token not seen by this process can be another person's: ask before anything rests on it.
+      const token = bytesToHex(blake3(new TextEncoder().encode(pat)));
+      if (memory.token !== token && cursor.account !== undefined) {
+        cursor.account = { ...cursor.account, nextAt: 0 };
+      }
       const named = ctx.githubNamedRepos();
       const run: GhaRun = {
         ctx,
@@ -134,11 +159,12 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       const repos = [...new Set([...indexed, ...undecided])];
       await refreshRoutes(run, cursor, repos, named);
       const account = `${base.webOrigin} ${cursor.account?.login ?? ""}`;
-      if (memory.account !== account) memory = newMemory(account);
+      if (memory.token !== token || memory.account !== account) memory = newMemory(token, account);
 
       let upserted = 0;
       let attempted = 0;
       const failures: SyncRequestFailedError[] = [];
+      const visited: string[] = [];
       for (const full of indexed) {
         // One repository at a time: a rate-limit answer must slow the next request down.
         const read = await readRepo(run, cursor, memory, full, named);
@@ -146,19 +172,24 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         upserted += read.upserted;
         attempted += 1;
         if (read.failure !== null) failures.push(read.failure);
+        if (read.visited !== undefined) visited.push(read.visited);
       }
       // Before the two passes below, so that a run that ends here loses nothing they did.
       failWhenEveryPartFailed(attempted, failures);
+      // Also for one that failed beside others that did not: it must not be asked for every minute.
+      if (!run.limited) {
+        for (const key of visited) memory.ownReadAt.set(key, run.now + OWN_READ_EVERY_MS);
+      }
 
-      decideCleaning(run, cursor, repos, new Set(stored), named);
-      const cleaned = await removeOthersRuns(run, cursor, memory.keepLists);
-      const late = await refreshUnfinishedRuns(run, memory.unfinished, cleaned.active);
+      const later = run.otherAccount
+        ? NOTHING_LATER
+        : await laterPasses(run, cursor, memory, { repos, stored, named });
       if (run.otherAccount) forget(cursor);
 
       return {
         cursor: encodeCursor(cursor),
-        itemsUpserted: upserted + late.upserted,
-        itemsDeleted: cleaned.removed + late.deleted,
+        itemsUpserted: upserted + later.upserted,
+        itemsDeleted: later.deleted,
         hasMore: false,
         durationMs: Math.round(performance.now() - t0),
         bytesTransferred: run.bytes,

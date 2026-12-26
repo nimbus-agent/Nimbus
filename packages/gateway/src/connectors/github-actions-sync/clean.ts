@@ -59,12 +59,11 @@ export function isRemovable(
   } catch {
     return false;
   }
-  // lane-census: scope=ci_run service=github_actions
   const event = stringField(meta, "event");
   if (event === undefined || event === "") return false;
   if (!event.startsWith("pull_request")) return true;
   const branch = stringField(meta, "headBranch");
-  if (branch === undefined || keep.branches.has(branch)) return false;
+  if (branch === undefined || branch === "" || keep.branches.has(branch)) return false;
   return !keep.shas.has(stringField(meta, "headSha") ?? "");
 }
 
@@ -117,7 +116,7 @@ async function cleanRepo(
       removed += gone.length;
     }
     const last = rows.at(-1);
-    state = last === undefined ? "done" : { after: last.externalId, since };
+    state = last === undefined || rows.length < BATCH ? "done" : { after: last.externalId, since };
     cursor.clean[full] = state;
     await delay(PAUSE_MS);
   }
@@ -127,24 +126,34 @@ async function cleanRepo(
 /**
  * The one-time removal (owner ruling 2026-12-26): runs of other people's work in repositories the owner
  * cannot write to, from the local database only. A little in each run of the sync. `active`: the
- * repositories where it goes on next time.
+ * repositories where it goes on next time; one where it cannot go on now is not among them.
  */
 export async function removeOthersRuns(
   run: GhaRun,
   cursor: GhaCursor,
   lists: KeepLists,
+  named: Named,
 ): Promise<{ removed: number; active: ReadonlySet<string> }> {
   const active = new Set<string>();
   const login = cursor.account?.login;
-  if (login === undefined) return { removed: 0, active };
+  // An unreadable config could name any repository.
+  if (login === undefined || named === null) return { removed: 0, active };
   const deadline = performance.now() + BUDGET_MS;
   let removed = 0;
   for (const full of cleaningOpen(cursor)) {
-    if (performance.now() >= deadline) break;
+    if (run.otherAccount) break;
+    if (named(full)) {
+      cursor.clean[full] = "kept";
+      continue;
+    }
     // GitHub must say it again now: a route from an earlier hour could be out of date.
     const route = cursor.routes[full.toLowerCase()];
     if (route?.known !== true || route.route !== "own") continue;
     if (run.now - route.at >= ASK_AGAIN_MS) continue;
+    if (performance.now() >= deadline) {
+      active.add(full);
+      continue;
+    }
     const keep = await keepListFor(run, lists, full, login);
     if (keep === null) continue;
     const n = await cleanRepo(run, cursor, full, keep, deadline);

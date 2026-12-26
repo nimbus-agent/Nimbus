@@ -98,7 +98,11 @@ export function isRunOf(pull: OwnPull, r: Record<string, unknown>): boolean {
 function pullsToVisit(run: GhaRun, pulls: readonly OwnPull[]): OwnPull[] {
   const recent = pulls.filter((p) => p.open || run.now - p.updatedMs < DAY_MS);
   // Two pull requests can come from one branch; it is asked for once.
-  const byBranch = new Map(recent.map((p) => [`${p.headOwner ?? p.headSha}:${p.branch}`, p]));
+  const byBranch = new Map<string, OwnPull>();
+  for (const p of recent) {
+    const key = `${p.headOwner ?? p.headSha}:${p.branch}`;
+    if (!byBranch.has(key)) byBranch.set(key, p);
+  }
   return [...byBranch.values()].slice(0, OWN_PULLS_PER_VISIT);
 }
 

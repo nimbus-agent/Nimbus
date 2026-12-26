@@ -2,12 +2,12 @@ import { isValidRepoId } from "../../servicecatalog/repo-file-fetch.ts";
 import { asRecord, stringField } from "../unknown-record.ts";
 import { type GhaRun, type GithubAnswer, repoUrl, tryGithubGet } from "./api.ts";
 import type { GhaCursor, Route, RouteState } from "./cursor.ts";
+import { LOGIN } from "./login.ts";
 import { newestOwnPulls } from "./own-pulls.ts";
 
 /** An answer is good for this long. */
 export const ASK_AGAIN_MS = 3_600_000;
 const RETRY_MS = 600_000;
-const LOGIN = /^[a-z\d](?:[a-z\d_-]{0,98})$/;
 
 /** What GitHub calls an author who has no say in a repository. */
 const OUTSIDER: ReadonlySet<string> = new Set([
@@ -21,12 +21,10 @@ const OUTSIDER: ReadonlySet<string> = new Set([
 export type Named = ((repoFull: string) => boolean) | null;
 
 /**
- * Asks GitHub whose token this is, once an hour. Another account or another instance starts over: its
- * routes and its removal say nothing about this one. An unanswered question keeps the last answer.
+ * Asks GitHub whose token this is, once an hour. Another account starts over: its routes and its removal
+ * say nothing about this one. An unanswered question keeps the last answer.
  */
-export async function refreshAccount(run: GhaRun, cursor: GhaCursor): Promise<void> {
-  const origin = run.base.webOrigin;
-  if (cursor.account !== undefined && cursor.account.origin !== origin) forget(cursor);
+async function refreshAccount(run: GhaRun, cursor: GhaCursor): Promise<void> {
   if (cursor.account !== undefined && run.now < cursor.account.nextAt) return;
   const answer = await tryGithubGet(run, `${run.base.restRoot}/user`);
   const login = stringField(asRecord(answer.json) ?? {}, "login")?.toLowerCase();
@@ -37,7 +35,7 @@ export async function refreshAccount(run: GhaRun, cursor: GhaCursor): Promise<vo
     return;
   }
   if (cursor.account !== undefined && cursor.account.login !== login) forget(cursor);
-  cursor.account = { login, origin, nextAt: run.now + ASK_AGAIN_MS };
+  cursor.account = { login, origin: run.base.webOrigin, nextAt: run.now + ASK_AGAIN_MS };
 }
 
 /** Drops everything that rests on the account. */
@@ -81,6 +79,8 @@ export async function refreshRoutes(
   repos: readonly string[],
   named: Named,
 ): Promise<void> {
+  // Another instance starts over, whether or not the config can be read.
+  if (cursor.account !== undefined && cursor.account.origin !== run.base.webOrigin) forget(cursor);
   // Without the config nobody can say that a repository is not named, so there is nothing to ask for.
   if (named === null) return;
   await refreshAccount(run, cursor);

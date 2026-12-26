@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { Bench, DAY, FOREIGN, HOUR, MINUTE, T0 } from "./github-actions-sync.fake-github.ts";
+import { Bench, DAY, FOREIGN, MINUTE, T0 } from "./github-actions-sync.fake-github.ts";
 import { seedGithubRepo } from "./github-actions-sync.test-helpers.ts";
 
 let b: Bench;
@@ -86,6 +86,14 @@ describe("a repository the owner cannot write to", () => {
     await b.sync();
     expect(b.stored()).toEqual([]);
     expect(b.github.count("branch=mine")).toBe(0);
+  });
+
+  test("a visit that fails is not tried again every minute", async () => {
+    b.github.permissions["me/app"] = { push: true };
+    seedGithubRepo(b.context(), "me/app");
+    b.github.overrides = [{ match: "/graphql", status: 502 }];
+    for (let m = 0; m <= 9; m++) await b.sync(T0 + m * MINUTE);
+    expect(b.github.calls.filter((c) => c.body.includes("updated-desc"))).toHaveLength(1);
   });
 
   test("a visit in which nothing could be read fails the run", async () => {
@@ -206,7 +214,8 @@ describe("the answer over time", () => {
     b.github.login = "other";
     await expect(b.sync(T0 + 11 * MINUTE)).rejects.toThrow();
     b.github.permissions[FOREIGN] = { push: true };
-    await b.sync(T0 + HOUR + MINUTE);
+    b.restart();
+    await b.sync(T0 + 12 * MINUTE);
     expect(b.stored()).toEqual(READ_ALL);
   });
 });

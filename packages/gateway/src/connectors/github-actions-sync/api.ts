@@ -36,13 +36,17 @@ const NO_ANSWER: GithubAnswer = {
   headers: new Headers(),
 };
 
-/** Slows the shared GitHub limiter down when the answer says so. */
-function noteRateLimit(run: GhaRun, res: Response): void {
+/**
+ * Slows the shared GitHub limiter down when the answer says so. A 403 without a mark is a plain refusal:
+ * an Enterprise Server can run without limits, and must not have every refusal end the run's passes.
+ */
+function noteRateLimit(run: GhaRun, res: Response, body: string): void {
   const retryAfter = res.headers.get("retry-after");
   const remaining = res.headers.get("x-ratelimit-remaining");
   const limited =
     res.status === 429 ||
-    (res.status === 403 && (remaining === "0" || remaining === null || retryAfter !== null));
+    (res.status === 403 &&
+      (remaining === "0" || retryAfter !== null || /rate limit/i.test(body.slice(0, 4096))));
   if (!limited) return;
   run.limited = true;
   const seconds = Number.parseInt(retryAfter ?? "", 10);
@@ -58,7 +62,7 @@ async function send(run: GhaRun, url: string, init: RequestInit): Promise<Github
   const res = await fetchSameOriginOnly(url, init);
   const text = await res.text();
   run.bytes += text.length;
-  noteRateLimit(run, res);
+  noteRateLimit(run, res, text);
   let json: unknown;
   if (res.ok) {
     try {

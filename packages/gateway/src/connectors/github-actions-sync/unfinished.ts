@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { RUN_MARK, type StoredCiRun } from "../../index/ci-run-store.ts";
+import { isValidRepoId } from "../../servicecatalog/repo-file-fetch.ts";
 import { storedRunIsUnfinished } from "../ci-run-refresh.ts";
 import { asRecord, numberField } from "../unknown-record.ts";
 import { type GhaRun, repoUrl, SERVICE_ID, tryGithubGet } from "./api.ts";
@@ -45,9 +46,11 @@ interface DueRun {
 
 function asDue(run: GhaRun, memory: UnfinishedMemory, row: StoredCiRun): DueRun | null {
   const cut = row.externalId.indexOf(RUN_MARK);
-  const full = row.externalId.slice(0, cut);
-  const id = Number(row.externalId.slice(cut + RUN_MARK.length));
-  if (cut <= 0 || full.split("/").length !== 2 || !Number.isSafeInteger(id)) return null;
+  const full = row.externalId.slice(0, Math.max(0, cut));
+  const digits = row.externalId.slice(cut + RUN_MARK.length);
+  const id = Number(digits);
+  if (!isValidRepoId("github", full) || !/^[1-9]\d*$/.test(digits)) return null;
+  if (!Number.isSafeInteger(id)) return null;
   if (row.url?.startsWith(`${run.base.webOrigin}/`) !== true) return null;
   if (!storedRunIsUnfinished(() => row.metadata, SERVICE_ID, row.externalId)) return null;
   if (run.now - row.syncedAt < askAgainAfterMs(run.now - row.modifiedAt)) return null;
@@ -74,26 +77,30 @@ async function dueRuns(run: GhaRun, memory: UnfinishedMemory): Promise<DueRun[]>
   return due.sort((a, b) => a.row.syncedAt - b.row.syncedAt);
 }
 
+/** What one pass has sent, and which repositories it found readable. */
+interface Pass {
+  asked: number;
+  readonly readable: Map<string, boolean>;
+}
+
 type Outcome = "written" | "gone" | "unanswered";
 
 /** Whether the repository itself is readable now; without that a missing run proves nothing. */
-async function repoAnswers(
-  run: GhaRun,
-  readable: Map<string, boolean>,
-  full: string,
-): Promise<boolean> {
+async function repoAnswers(run: GhaRun, pass: Pass, full: string): Promise<boolean> {
   const key = full.toLowerCase();
-  const known = readable.get(key);
+  const known = pass.readable.get(key);
   if (known !== undefined) return known;
-  const { ok } = await tryGithubGet(run, repoUrl(run, full));
-  readable.set(key, ok);
-  return ok;
+  pass.asked += 1;
+  const readable = (await tryGithubGet(run, repoUrl(run, full))).status === 200;
+  pass.readable.set(key, readable);
+  return readable;
 }
 
-async function askFor(run: GhaRun, readable: Map<string, boolean>, due: DueRun): Promise<Outcome> {
+async function askFor(run: GhaRun, pass: Pass, due: DueRun): Promise<Outcome> {
+  pass.asked += 1;
   const answer = await tryGithubGet(run, repoUrl(run, due.full, `/actions/runs/${String(due.id)}`));
   if (answer.status === 404 || answer.status === 410) {
-    if (!(await repoAnswers(run, readable, due.full))) return "unanswered";
+    if (!(await repoAnswers(run, pass, due.full))) return "unanswered";
     run.ctx.deleteItemById(due.row.id);
     return "gone";
   }
@@ -126,16 +133,14 @@ export async function refreshUnfinishedRuns(
   const done = { upserted: 0, deleted: 0 };
   if (run.limited || (run.ctx.forced !== true && run.now < memory.nextPassAt)) return done;
   memory.nextPassAt = run.now + PASS_EVERY_MS;
-  const readable = new Map<string, boolean>();
+  const pass: Pass = { asked: 0, readable: new Map() };
   const failures = new Map<string, number>();
-  let asked = 0;
   for (const due of await dueRuns(run, memory)) {
     const key = due.full.toLowerCase();
-    if (asked >= REQUESTS_PER_PASS) break;
+    if (pass.asked >= REQUESTS_PER_PASS) break;
     if (leaveOut.has(due.full)) continue;
     if (run.now < (memory.paused.get(key) ?? 0)) continue;
-    asked += 1;
-    const outcome = await askFor(run, readable, due);
+    const outcome = await askFor(run, pass, due);
     // Told to slow down: that says nothing about this run.
     if (run.limited) break;
     if (outcome !== "unanswered") {

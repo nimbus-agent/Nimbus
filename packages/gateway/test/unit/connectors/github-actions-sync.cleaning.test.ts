@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import type { SyncOnly } from "../../../src/db/write.ts";
 import { Bench, FOREIGN, HOUR, MINUTE, T0 } from "./github-actions-sync.fake-github.ts";
 
 let b: Bench;
@@ -82,7 +83,7 @@ describe("the one-time removal of other people's runs", () => {
     let batches = 0;
     const failing = {
       ...ctx,
-      writeBatch: <T>(fn: () => T): T => {
+      writeBatch: <T>(fn: () => SyncOnly<T>): T => {
         batches += 1;
         if (batches === 2) throw new Error("stopped here");
         return ctx.writeBatch(fn);
@@ -212,6 +213,42 @@ describe("nothing is removed", () => {
     b.config(`[github]\nwatch_repos = ["${FOREIGN}"]\n`);
     await b.sync(T0 + MINUTE);
     b.config("");
+    await b.sync(T0 + 2 * MINUTE);
+    expect(b.stored()).toEqual([1]);
+  });
+
+  test("while the config cannot be read, also when the removal had begun", async () => {
+    b.store({ id: 1 });
+    b.github.pullCount = 1001;
+    await b.sync();
+    b.github.pullCount = undefined;
+    await b.sync(T0 + MINUTE, { ...b.context(), githubNamedRepos: () => null });
+    expect(b.stored()).toEqual([1]);
+    await b.sync(T0 + 2 * MINUTE);
+    expect(b.stored()).toEqual([]);
+  });
+
+  test("on another instance, even one with the same names and an unreadable config", async () => {
+    b.store({ id: 1, url: `https://ghe.example.com/${FOREIGN}/actions/runs/1` });
+    b.github.pullCount = 1001;
+    await b.sync();
+    b.github.pullCount = undefined;
+    await b.fixture.vault.set("github.api_base", "https://ghe.example.com");
+    b.github.overrides = [{ match: "ghe.example.com", status: 403 }];
+    await b.sync(T0 + MINUTE, { ...b.context(), githubNamedRepos: () => null }).catch(() => null);
+    await b.sync(T0 + 2 * MINUTE).catch(() => null);
+    expect(b.stored()).toEqual([1]);
+  });
+
+  test("with another person's token, from its first run on", async () => {
+    b.store({ id: 1 });
+    b.github.pullCount = 1001;
+    await b.sync();
+    b.github.pullCount = undefined;
+    b.github.login = "other";
+    b.github.permissions[FOREIGN] = { push: true };
+    await b.fixture.vault.set("github.pat", "another-stub-pat");
+    await b.sync(T0 + MINUTE);
     await b.sync(T0 + 2 * MINUTE);
     expect(b.stored()).toEqual([1]);
   });
