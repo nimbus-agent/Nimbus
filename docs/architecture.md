@@ -4794,7 +4794,8 @@ const streamReq: JSONRPCRequest = {
 //   constructed and the method throws `ERR_PREMORTEM_DISABLED` rather than surfacing as
 //   "Method not found" — `dispatchPremortemRpc` always claims the `premortem.` prefix.
 //   **Two trackers (Phase 10 PM2):** the discover stage runs one statement per tracker in
-//   `EPIC_TRACKERS` (`premortem/epic-tracker.ts`), merged by `(modified_at, id)`: Jira keys on
+//   `EPIC_TRACKERS` (`trackers/registry.ts`; each description in `trackers/epics.ts`), merged by
+//   `(modified_at, id)`: Jira keys on
 //   `metadata.issue_type = 'Epic'` (written by `jira-sync/issue-row.ts`), Linear on `type = 'project'`
 //   (`linear:project` items written by `connectors/linear-projects.ts`; `linear-sync.ts` never
 //   writes `issue_type`). The cohort, child-count and affected-service queries take the same
@@ -4803,8 +4804,9 @@ const streamReq: JSONRPCRequest = {
 //   project with Linear projects. A Linear project's children are the issues whose `project_id`
 //   equals its UUID; its human reference is its slug id (never the UUID). The pass keeps ONE global
 //   watermark, so a Linear project last updated before it is never mined: the brief reports that as
-//   an upper bound (`mayBeUnminedLinearProjects`), and a per-tracker watermark is a follow-up that
-//   needs a migration.
+//   an upper bound (`mayBeUnminedEpics`, said for a tracker whose description sets
+//   `reportUnmined`, today Linear), and a per-tracker watermark is a follow-up that needs a
+//   migration.
 //   **`parent_key` is TEAM-MANAGED-Jira-only, narrower still:** `connectors/jira-sync/issue-row.ts`
 //   writes `metadata.parent_key` only on team-managed projects; classic company-managed projects express
 //   epic membership through a per-instance `customfield_100xx` this connector does not chase, so
