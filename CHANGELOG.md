@@ -2,6 +2,14 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.22.0](https://github.com/nimbus-agent/Nimbus/compare/v12.21.0...v12.22.0) (2026-12-26)
+
+
+### Features
+
+* **metrics:** annotated deployments count for lead time and change failure rate ([#2641](https://github.com/nimbus-agent/Nimbus/issues/2641)) ([21ecc4a](https://github.com/nimbus-agent/Nimbus/commit/21ecc4a4f223f99778896f8e664b8bc40b596956))
+* **security:** withhold a user MCP server's changed tools from the model until re-approved ([#2577](https://github.com/nimbus-agent/Nimbus/issues/2577)) ([30acdda](https://github.com/nimbus-agent/Nimbus/commit/30acdda37136f8a0e5ef575b4b5972b1eecc6dd5))
+
 ## [12.21.0](https://github.com/nimbus-agent/Nimbus/compare/v12.20.1...v12.21.0) (2026-12-26)
 
 
