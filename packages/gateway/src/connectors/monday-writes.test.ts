@@ -161,6 +161,20 @@ describe("monday.com writes through the gate", () => {
     expect(monday.state.mutations).toEqual([]);
   });
 
+  test("a second read that fails refuses the write, and does not say the item changed", async () => {
+    const { executor, seen } = mondayHarness(connector, {
+      whileAsked: () => {
+        monday.state.unreadable = true;
+      },
+    });
+    expect(await executor.execute(write("monday_item_update"))).toMatchObject({
+      status: "rejected",
+      reason: PINNED_UNREAD_REFUSAL,
+    });
+    expect(seen.prompts).toHaveLength(1);
+    expect(monday.state.mutations).toEqual([]);
+  });
+
   test.each(PINNED)("%s: refused by an executor that cannot read", async (id) => {
     const { executor, seen } = mondayHarness(connector, { withRunner: false });
     expect(await executor.execute(write(id))).toMatchObject({ reason: PINNED_UNREAD_REFUSAL });

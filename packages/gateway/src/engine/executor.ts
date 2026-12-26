@@ -85,12 +85,7 @@ import {
   promptRowKeys,
 } from "./incident-link.ts";
 import { isAgentOrigin, isOutsideOrigin } from "./outside-origin.ts";
-import {
-  missingPin,
-  PINNED_CHANGED_REFUSAL,
-  PINNED_UNREAD_REFUSAL,
-  splitPin,
-} from "./pinned-state.ts";
+import { missingPin, PINNED_UNREAD_REFUSAL, pinRefusal, splitPin } from "./pinned-state.ts";
 import {
   boundInputRefusal,
   injectBoundFields,
@@ -1095,11 +1090,11 @@ export class ToolExecutor {
     outcome: ApprovalOutcome,
   ): Promise<ApprovalOutcome> {
     if (scope.pin === undefined || outcome.kind === "rejected") return outcome;
-    const again = await this.readBeforeStateOf(action, opts, scope);
-    if (again.kind === "read" && again.pin === scope.pin) return outcome;
-    refuseGate(record, PINNED_CHANGED_REFUSAL);
+    const reason = pinRefusal(scope.pin, await this.readBeforeStateOf(action, opts, scope));
+    if (reason === undefined) return outcome;
+    refuseGate(record, reason);
     const answerSource = outcome.kind === "approved" ? outcome.answerSource : "none";
-    return { kind: "rejected", reason: PINNED_CHANGED_REFUSAL, answerSource };
+    return { kind: "rejected", reason, answerSource };
   }
 
   /**

@@ -26,6 +26,15 @@ export function splitPin(outcome: BeforeStateOutcome | undefined): {
   return { before, pin };
 }
 
+/** Why the second read stops the write, or `undefined` when it found what the prompt showed. */
+export function pinRefusal(
+  shown: string,
+  again: { readonly kind: string; readonly pin?: string | undefined },
+): string | undefined {
+  if (again.pin === undefined) return PINNED_UNREAD_REFUSAL;
+  return again.pin === shown ? undefined : PINNED_CHANGED_REFUSAL;
+}
+
 /**
  * A pinned row with no pin, so nothing to compare a second read with: the read failed, or this
  * executor has no before-state runner at all. Refused before the prompt.
