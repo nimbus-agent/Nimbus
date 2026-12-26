@@ -18,6 +18,8 @@ export type Job = {
   waiters?: ForceWaiter[];
   /** Clear the persisted cursor right before this job loads its state (`connector.sync --full`). */
   clearCursor?: boolean;
+  /** Its connector was removed while it ran: its outcome is not recorded, also when the connector is back by then. */
+  withdrawn?: boolean;
 };
 
 /** A waiter that settles the promise a `forceSync` caller holds. */

@@ -78,6 +78,26 @@ describe("offerUserMcpTools crosses both agent entry points from the session's k
     });
   }
 
+  test("engine.askStream hands over the signal that cancelling the stream aborts", async () => {
+    const called = Promise.withResolvers<AbortSignal | undefined>();
+    const finish = Promise.withResolvers<void>();
+    const ctx = makeCtx({
+      agentInvokeHandler: async (p: unknown) => {
+        called.resolve((p as { signal?: AbortSignal }).signal);
+        await finish.promise;
+        return { reply: "done" };
+      },
+      clientKind: "editor",
+    });
+    const { session } = makeSession();
+    const { streamId } = await dispatchEngineAskStream(ctx, session, "c", { input: "x" });
+    const signal = await called.promise;
+    expect(signal?.aborted).toBe(false);
+    ctx.streamRegistry.cancel(streamId);
+    expect(signal?.aborted).toBe(true);
+    finish.resolve();
+  });
+
   test("the kind is looked up for THIS session's clientId, never a param the caller sends", async () => {
     const seen: string[] = [];
     let captured: Record<string, unknown> | undefined;

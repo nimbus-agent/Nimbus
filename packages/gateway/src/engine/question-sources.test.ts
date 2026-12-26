@@ -1,0 +1,91 @@
+import { describe, expect, test } from "bun:test";
+import { questionSources } from "./question-sources.ts";
+
+const named = (q: string): string | undefined => {
+  const s = questionSources(q);
+  return s === undefined ? undefined : `${s.strict ? "only" : "first"} ${s.services.join(",")}`;
+};
+
+describe("questionSources", () => {
+  test.each([
+    ["Use only GitLab.", "only gitlab"],
+    ["use only the gitlab issues", "only gitlab"],
+    ["What is open, GitLab only?", "only gitlab"],
+    ["just Jira please, what is open", "only jira"],
+    ["nothing but GitHub Actions", "only github_actions"],
+    ["What is open on GitLab?", "first gitlab"],
+    ["what is new in our jira", "first jira"],
+    ["show me mail from Gmail", "first gmail"],
+    ["what is in Google Drive about budgets", "first google_drive"],
+    ["What is open on GitLab and Jira?", "first gitlab,jira"],
+    ["only GitHub, GitLab or Bitbucket", "only github,gitlab,bitbucket"],
+    ["what moved from GitHub to GitLab", "first github,gitlab"],
+    ["What is open in acme/shop on GitLab? Use only GitLab.", "only gitlab"],
+    ["What did we decide in Notion?", "first notion"],
+    ["Search exclusively on GitLab", "only gitlab"],
+    ["Use GitLab only to find failing pipelines", "only gitlab"],
+    ["look in GitLab only for the basket", "only gitlab"],
+  ])("%s", (question, expected) => {
+    expect(named(question)).toBe(expected);
+  });
+
+  test.each([
+    "why did the Sentry webhook fail?",
+    "GitLab runners are slow",
+    "what is not on GitLab?",
+    "not only GitLab",
+    "don't use GitLab",
+    "do not use only GitLab",
+    "everything except GitHub",
+    "the teams we work with",
+    "how we split in teams",
+    "from a vantage point",
+    'find "only GitLab" in the notes',
+    `Find "only GitLab failures in Alice's team" in the notes`,
+    `find "${"only GitLab ".repeat(20)}" in the notes`,
+    "Do not search exclusively on GitLab",
+    "GitLab only for paying users is a bad idea",
+    "GitLab only shows failed pipelines",
+    "open https://gitlab.com/acme/shop",
+    "what is in github/linguist",
+    "the file on gitlab.rb",
+    "",
+  ])("limits nothing: %s", (question) => {
+    expect(questionSources(question)).toBeUndefined();
+  });
+
+  test("a source that is only the topic stays in the search text", () => {
+    expect(questionSources("On GitHub, why did the Sentry webhook fail?")).toEqual({
+      services: ["github"],
+      labels: ["GitHub"],
+      strict: false,
+      rest: ", why did the Sentry webhook fail?",
+    });
+    expect(questionSources("only GitLab, issues that mention Slack")).toMatchObject({
+      services: ["gitlab"],
+      rest: ", issues that mention Slack",
+    });
+  });
+
+  test("a strict limit wins over a place, which then stays in the text", () => {
+    expect(questionSources("Use only GitLab: what was said in Slack?")).toMatchObject({
+      services: ["gitlab"],
+      strict: true,
+      rest: ": what was said in Slack?",
+    });
+  });
+
+  test.each([
+    ["Search only GitLab for the basket", "for the basket"],
+    ["the basket, please check GitLab only", "the basket,"],
+    ["Use GitLab only to find failing pipelines", "to find failing pipelines"],
+  ])("the verb that asks for the limit goes with it: %s", (question, rest) => {
+    expect(questionSources(question)).toMatchObject({ strict: true, rest });
+  });
+
+  test("every mention that set the limit leaves the text, quotes never do", () => {
+    expect(
+      questionSources('What is "on GitLab" in acme/shop on GitLab? Use only GitLab.')?.rest,
+    ).toBe('What is "on GitLab" in acme/shop ? .');
+  });
+});

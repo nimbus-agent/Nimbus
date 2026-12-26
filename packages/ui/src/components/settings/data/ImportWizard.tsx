@@ -7,12 +7,15 @@ interface ImportWizardProps {
   readonly onClose: () => void;
 }
 
+/** The steps that offer Cancel or Close. */
+const CLOSABLE_STEPS: ReadonlySet<string> = new Set(["file", "error-retryable", "error-terminal"]);
+
 export function ImportWizard({ onClose }: ImportWizardProps) {
   const run = useImportRun();
   const { step, setStep, picked, progress } = run;
 
   return (
-    <WizardDialog testId="import-wizard">
+    <WizardDialog testId="import-wizard" onEscape={CLOSABLE_STEPS.has(step) ? onClose : undefined}>
       {step === "file" && (
         <FileStep pickError={run.pickError} onClose={onClose} onPick={run.onPickFile} />
       )}
@@ -52,6 +55,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
           credentialsRestored={run.credentialsRestored}
           oauthEntriesFlagged={run.oauthEntriesFlagged}
           indexRestart={run.indexRestart}
+          onReload={() => globalThis.location.reload()}
         />
       )}
 

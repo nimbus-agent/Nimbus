@@ -299,7 +299,7 @@ function stubIndex(opts: {
   readonly primary?: readonly RankedIndexItem[];
   readonly primaryRejects?: Error;
   readonly onSearchRanked?: (name: string | undefined) => void;
-  readonly onRepoQuery?: (like: unknown) => void;
+  readonly onRepoQuery?: (bound: readonly unknown[]) => void;
 }): { index: LocalIndex; primaryCalls: () => number } {
   let primaryCalls = 0;
   const index = {
@@ -318,8 +318,8 @@ function stubIndex(opts: {
     getBodyPreview: (): string | undefined => undefined,
     getDatabase: () => ({
       query: () => ({
-        all: (like: unknown) => {
-          opts.onRepoQuery?.(like);
+        all: (...bound: unknown[]) => {
+          opts.onRepoQuery?.(bound);
           return [];
         },
       }),
@@ -383,10 +383,11 @@ describe("buildLocalIndexedContext", () => {
   });
 
   test("a repo slug named twice in different case is queried once", async () => {
-    const likes: unknown[] = [];
-    const { index } = stubIndex({ primary: [UNSCORED_HIT], onRepoQuery: (l) => likes.push(l) });
+    const queries: (readonly unknown[])[] = [];
+    const { index } = stubIndex({ primary: [UNSCORED_HIT], onRepoQuery: (b) => queries.push(b) });
     await buildLocalIndexedContextForTest(index, "compare acme/app with ACME/App");
-    expect(likes).toEqual(["acme/app#%"]);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain("acme/app#%");
   });
 
   test("the discarded tail is grouped by service + type and ordered largest group first", async () => {
@@ -444,7 +445,7 @@ describe("runAsk — session history", () => {
           { role: "assistant", text: "earlier answer", sessionId, createdAt: 2 },
         ]);
       },
-      append: () => Promise.resolve(),
+      appendAll: () => Promise.resolve(),
     } as unknown as SessionMemoryStore;
     const idx = realIndex(1);
     try {

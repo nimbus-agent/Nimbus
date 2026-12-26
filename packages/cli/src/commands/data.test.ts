@@ -336,6 +336,7 @@ describe("runData import", () => {
     await runData(["import", IMPORT_BUNDLE, "--passphrase", "pw", "--yes"]);
     expect(ipc.calls[0]?.method).toBe("data.import");
     expect(out.stdout).toContain("[ok] restored 5 credentials");
+    expect(out.stdout).toContain("Settings are not part of a bundle: copy nimbus.toml");
   });
 
   it("prints the warn line when oauthEntriesFlagged > 0", async () => {

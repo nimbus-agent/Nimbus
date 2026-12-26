@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { escapeIdentifier } from "../db/write.ts";
 import { SUPPORTED_EMBEDDING_DIMS } from "../embedding/routing.ts";
 import type { AtClause } from "../index/item-history-at.ts";
+import { type ServiceFilter, serviceCondition } from "../index/service-filter.ts";
 
 export type VectorChunkHit = {
   itemId: string;
@@ -15,7 +16,7 @@ export type VectorSearchChunkOptions = {
   queryEmbedding: Float32Array;
   model: string;
   limit: number;
-  service?: string;
+  service?: ServiceFilter;
   itemType?: string;
   since?: number;
   until?: number;
@@ -96,9 +97,10 @@ export function buildVectorChunkQuery(options: VectorSearchChunkOptions): {
     WHERE 1 = 1
   `;
   const params: Array<string | number | Float32Array> = [q, lim, options.model];
-  if (options.service !== undefined && options.service !== "") {
-    sql += ` AND i.service = ?`;
-    params.push(options.service);
+  const inServices = serviceCondition(options.service);
+  if (inServices !== undefined) {
+    sql += ` AND ${inServices.sql}`;
+    params.push(...inServices.params);
   }
   if (options.itemType !== undefined && options.itemType !== "") {
     sql += ` AND i.type = ?`;
