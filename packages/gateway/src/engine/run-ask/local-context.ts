@@ -10,6 +10,7 @@ import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-
 import { askedState, isInState, withoutStateWords } from "../asked-state.ts";
 import { stripInternalRankField } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
+import { namedListTypes } from "../index-count-question.ts";
 import { fallbackSearchTerms, questionSearchTerms } from "../question-search-terms.ts";
 import { wrapToolOutput } from "../tool-output-envelope.ts";
 import { type DiscardedTailEntry, summarizeDiscardedTail } from "./candidate-pool.ts";
@@ -27,7 +28,13 @@ import {
   LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
   truncationOf,
 } from "./context-selection.ts";
-import { contextAuthor, contextDate, gatherKindContext, NO_KIND_CONTEXT } from "./item-kinds.ts";
+import {
+  contextAuthor,
+  contextDate,
+  gatherKindContext,
+  kindShares,
+  NO_KIND_CONTEXT,
+} from "./item-kinds.ts";
 import { itemsOfRepository, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
 import type { ScopeOutcome, SourceScope } from "./source-scope.ts";
@@ -239,8 +246,8 @@ export async function buildScopedContext(
       ...people,
       services,
     });
+    searched?.push(...facts);
     if (context !== undefined || scope.strict) {
-      searched?.push(...facts);
       return { context, outcome: context === undefined ? "nothing" : "items" };
     }
   } else if (scope.strict) {
@@ -294,7 +301,7 @@ function runQuotedSearches(s: Search, query: string): void {
 
 function addRepositories(s: Search, slugs: readonly string[]): void {
   for (const slug of slugs) {
-    const by = { services: s.scope.service };
+    const by = { services: s.scope.service, state: s.g.state, orUnknown: true };
     const found = itemsOfRepository(s.localIndex.getDatabase(), slug, by, s.limit);
     const ids = found.map((i) => i.sourceId);
     noteSupplementary(s.g, ids, s.limit);
@@ -352,7 +359,8 @@ export async function buildLocalIndexedContext(
     const slugs = current ? repositorySlugs(query) : [];
     const state = current ? askedState(query) : undefined;
     const db = localIndex.getDatabase();
-    const listings = listByState(db, slugs, services, state, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
+    const want = { slugs, services, state, types: namedListTypes(query) };
+    const { asked, listings } = listByState(db, want, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
     const hasList = listings.length > 0;
     // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
     // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
@@ -364,7 +372,7 @@ export async function buildLocalIndexedContext(
     }
     const g: Gathered = {
       facts: { pointInTime: !current, namePeople },
-      state: hasList ? state : undefined,
+      state: asked ? state : undefined,
       byId: new Map(),
       passById: new Map(),
       rankedById: new Map(),
@@ -411,7 +419,7 @@ export async function buildLocalIndexedContext(
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
       // ranked 1st" for GitHub, and for CloudWatch an invented "priority within the RequiemNexus
       // infrastructure". Deleting the field works for every model; a prompt rule would not.
-      text: `Indexed Nimbus context${kind.note}:\n${wrapToolOutput(
+      text: `Indexed Nimbus context${kindShares(kind, shown).note}:\n${wrapToolOutput(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(shown),
       )}`,
@@ -419,7 +427,7 @@ export async function buildLocalIndexedContext(
         g,
         kind,
         { listings, listed: listed.length, primary, retrieval },
-        shown.length,
+        shown,
       ),
       explain: {
         searchTerms: searchTerms ?? "",

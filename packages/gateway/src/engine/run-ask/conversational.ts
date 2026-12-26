@@ -89,16 +89,16 @@ export async function retrieveForTurn(
       ? undefined
       : indexCountFor(countDb, p.input, scope);
   const countLine = count === undefined ? undefined : indexCountLine(count);
+  if (scope !== undefined) {
+    const { services, strict, missing } = scope;
+    partial.sources = { services, strict, missing };
+  }
   if (!shouldBuildLocalContext(p)) {
     return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
   }
   const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched, {
     namePeople: atMs === undefined && (await mayNamePeople(p)),
   });
-  if (scope !== undefined) {
-    const { services, strict, missing } = scope;
-    partial.sources = { services, strict, missing };
-  }
   return {
     localContext: built.context,
     countLine,

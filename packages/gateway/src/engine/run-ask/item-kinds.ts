@@ -84,7 +84,9 @@ export function contextDate(
 ): string | undefined {
   if (modifiedAt === undefined || !Number.isFinite(modifiedAt) || modifiedAt <= 0) return undefined;
   if (!OWN_TIME_PAIRS.has(`${service}\u0000${type}`)) return undefined;
-  return new Date(modifiedAt).toISOString();
+  // A finite number can still be no date: a commit time is whatever its writer put there.
+  const date = new Date(modifiedAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 /**
@@ -116,21 +118,68 @@ export type KindContext = {
   readonly items: ReadonlyArray<Omit<LocalContextItem, "rank">>;
   /** The index type each shown item was read as, by `sourceId`. */
   readonly typeById: ReadonlyMap<string, string>;
-  /** Said in the context's header: one clause per kind that holds more than is shown. */
-  readonly note: string;
+  /** The kinds those items are of, in their order. */
+  readonly kinds: readonly GatheredKind[];
   /** How many items of the shown kinds the index holds. */
   readonly total: number;
-  /** "4 of the 25 indexed commits", for the kinds that hold more than is shown. */
-  readonly share?: string;
+};
+
+type GatheredKind = Pick<ItemKind, "type" | "singular" | "plural" | "ownTime"> & {
+  /** How many the index holds, and how many of the newest this pass took. */
+  readonly held: number;
+  readonly taken: number;
 };
 
 /** What a turn that runs no kind pass has. */
 export const NO_KIND_CONTEXT: KindContext = {
   items: [],
   typeById: new Map(),
-  note: "",
+  kinds: [],
   total: 0,
 };
+
+function includedClause(kind: GatheredKind, given: number): string {
+  const n = String(given);
+  if (!kind.ownTime) {
+    return given === 1 ? `one ${kind.singular} is included` : `${n} ${kind.plural} are included`;
+  }
+  const newest =
+    kind.taken === 1
+      ? `the newest ${kind.singular}`
+      : `the ${String(kind.taken)} newest ${kind.plural}`;
+  // What the words found besides is older than some that are left out.
+  if (given > kind.taken) return `${n} ${kind.plural} are included, ${newest} among them`;
+  return `${newest} ${given === 1 ? "is" : "are"} included`;
+}
+
+/**
+ * What is said of the kinds the index holds more of than `shown` gives. Counted over everything
+ * shown: the question's words can bring in an item of the kind that is not among its newest.
+ *
+ * `note`: for the context's header. `share`: "4 of the 25 indexed commits". `given`: how many of the
+ * shown items are of any named kind.
+ */
+export function kindShares(
+  context: KindContext,
+  shown: readonly Pick<LocalContextItem, "indexedType">[],
+): { readonly note: string; readonly share?: string; readonly given: number } {
+  const counted = context.kinds.map((kind) => ({
+    kind,
+    given: shown.filter((item) => item.indexedType === kind.type).length,
+  }));
+  const given = counted.reduce((sum, c) => sum + c.given, 0);
+  const cut = counted.filter((c) => c.kind.held > c.given);
+  if (cut.length === 0) return { note: "", given };
+  const clauses = cut.map((c) => includedClause(c.kind, c.given));
+  const shares = cut.map(
+    (c) => `${String(c.given)} of the ${String(c.kind.held)} indexed ${c.kind.plural}`,
+  );
+  return {
+    note: ` (${clauses.join(", ")}, the index holds more)`,
+    share: shares.join(" and "),
+    given,
+  };
+}
 
 function countOfType(
   localIndex: LocalIndex,
@@ -165,8 +214,7 @@ export function gatherKindContext(
   const budgets = kindBudgets(kinds.length, limit);
   const items: Array<Omit<LocalContextItem, "rank">> = [];
   const typeById = new Map<string, string>();
-  const clauses: string[] = [];
-  const shares: string[] = [];
+  const gathered: GatheredKind[] = [];
   let total = 0;
   kinds.forEach((kind, i) => {
     const budget = budgets[i] ?? 0;
@@ -198,20 +246,10 @@ export function gatherKindContext(
         ...(author === undefined ? {} : { author }),
       });
     }
-    if (held > shown.length && shown.length > 0) {
-      const n = String(shown.length);
-      const newest =
-        shown.length === 1 ? `the newest ${kind.singular}` : `the ${n} newest ${kind.plural}`;
-      const some = shown.length === 1 ? `one ${kind.singular}` : `${n} ${kind.plural}`;
-      clauses.push(`${kind.ownTime ? newest : some} ${shown.length === 1 ? "is" : "are"} included`);
-      shares.push(`${n} of the ${String(held)} indexed ${kind.plural}`);
+    if (shown.length > 0) {
+      const { type, singular, plural, ownTime } = kind;
+      gathered.push({ type, singular, plural, ownTime, held, taken: shown.length });
     }
   });
-  return {
-    items,
-    typeById,
-    note: clauses.length === 0 ? "" : ` (${clauses.join(", ")}, the index holds more)`,
-    total,
-    ...(shares.length === 0 ? {} : { share: shares.join(" and ") }),
-  };
+  return { items, typeById, kinds: gathered, total };
 }

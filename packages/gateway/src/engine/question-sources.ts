@@ -1,4 +1,5 @@
 import { CONNECTOR_CATALOG_META } from "../catalog/connector-catalog-meta.ts";
+import { maskQuoted } from "./quoted-text.ts";
 
 /**
  * Which sources a question limits itself to: "only GitLab", "what is open on GitLab?".
@@ -57,11 +58,10 @@ const ANY_NAME = new RegExp(
     .join("|")})(?![\w/@-]|\.\w)`,
   "gi",
 );
-const QUOTED = /(?<=^|[\s(])(["'`])[^"'`]{2,120}\1(?=$|[\s),.;:!?])/g;
 
 const FILLER = String.raw`(?:(?:on|in|from|at|for|the|our|my|use|using|used|show|list|search|check|read|look|me|with)\s+){0,3}`;
 const NEGATED = new RegExp(
-  String.raw`(?:\bnot|n't|\bexcept|\bwithout|\bexcluding|\bexclude|\bother than|\bbesides|\bignore)\s+${FILLER}(?:(?:only|just)\s+)?${FILLER}$`,
+  String.raw`(?:\bnot|n't|\bexcept|\bwithout|\bexcluding|\bexclude|\bother than|\bbesides|\bignore)\s+${FILLER}(?:(?:only|just|nothing but|exclusively)\s+)?${FILLER}$`,
   "i",
 );
 const ONLY_BEFORE = new RegExp(
@@ -69,6 +69,12 @@ const ONLY_BEFORE = new RegExp(
   "i",
 );
 const ONLY_AFTER = /^\s+only(?=\s*(?:$|[.,;:!?)]))/i;
+/** "Use GitLab only to find ...". Without a verb before it, "GitLab only for ..." may be a statement. */
+const ONLY_THEN_MORE = /^\s+only(?=\s+(?:to|for|and|when|please)\b)/i;
+const VERB_FOR_PLACE = new RegExp(
+  String.raw`\b(?:use|using|search|check|read|look)\s+${FILLER}$`,
+  "i",
+);
 /** What asks for the limit and is no search word: "search only GitLab for ...". */
 const VERB_BEFORE = /\b(?:please\s+)?(?:use|using|search|check|read|look)\s+$/i;
 const PLACE_BEFORE = /\b(?:on|in|from|at)\s+(?:(?:the|our|my)\s+)?$/i;
@@ -117,7 +123,9 @@ function limitsIn(text: string): Group[] {
     const before = text.slice(0, first.start);
     if (NEGATED.test(before)) return [];
     const only = ONLY_BEFORE.exec(before);
-    const after = ONLY_AFTER.exec(text.slice(last.end));
+    const rest = text.slice(last.end);
+    const after =
+      ONLY_AFTER.exec(rest) ?? (VERB_FOR_PLACE.test(before) ? ONLY_THEN_MORE.exec(rest) : null);
     const place = PLACE_BEFORE.exec(before);
     if (only === null && after === null && place === null) return [];
     const strict = only !== null || after !== null;
@@ -135,8 +143,8 @@ function limitsIn(text: string): Group[] {
 }
 
 export function questionSources(question: string): QuestionSources | undefined {
-  // Quoted text is what to look for, never where. Same length, so positions stay those of the question.
-  const text = question.replaceAll(QUOTED, (q) => "\0".repeat(q.length));
+  // Quoted text is what to look for, never where.
+  const text = maskQuoted(question);
   const all = limitsIn(text);
   const strict = all.some((g) => g.strict);
   const used = strict ? all.filter((g) => g.strict) : all;

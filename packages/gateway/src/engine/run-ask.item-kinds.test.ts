@@ -263,7 +263,7 @@ describe("a question that names commits", () => {
     expect(commits.map((c) => [c.pass, c.outcome])).toEqual(
       Array.from({ length: 4 }, () => [{ kind: "item-kind", type: "git_commit" }, "shown"]),
     );
-    // The fifth commit was read only to learn that more exist. It is not a candidate.
+    // The fifth commit is only counted, never read, so it is not a candidate.
     expect((out?.explain.pool ?? []).some((c) => c.sourceId === "filesystem:sha0_r1")).toBe(false);
   });
 });
@@ -347,6 +347,52 @@ describe("the budget", () => {
       }),
     ).toStartWith("_Note: this answer was given 4 of the 5 indexed commits. Any list above");
     expect(contextTruncationLine({ shown: 8, total: 5, atLeast: true })).toBeUndefined();
+  });
+
+  test("a commit the words brought in beside the newest is counted as given", async () => {
+    // Four newest by kind, and the oldest by its title: all five are there, so nothing is said.
+    const all = await buildLocalIndexedContextForTest(seed(), "invoice export commits");
+    const shown = shownIn(all?.text ?? "").filter((i) => i.indexedType === "git_commit");
+    expect(shown).toHaveLength(5);
+    expect(header(all?.text ?? "")).toBe("Indexed Nimbus context:");
+    expect(all?.truncation.kindShare).toBeUndefined();
+
+    const index = seed();
+    for (let i = 0; i < 5; i++) {
+      upsertIndexedItem(index.getDatabase(), {
+        service: "filesystem",
+        type: "git_commit",
+        externalId: `old${String(i)}_r1`,
+        title: `Chore ${String(i)}`,
+        bodyPreview: "",
+        modifiedAt: BASE - (i + 1) * DAY,
+        syncedAt: BASE,
+        metadata: {},
+      });
+    }
+    const some = await buildLocalIndexedContextForTest(index, "invoice export commits");
+    expect(header(some?.text ?? "")).toBe(
+      "Indexed Nimbus context (5 commits are included, the 4 newest commits among them, the index holds more):",
+    );
+    expect(some?.truncation.kindShare).toBe("5 of the 10 indexed commits");
+  });
+
+  test("a commit whose stored time is no date is given without one", async () => {
+    const index = seed();
+    upsertIndexedItem(index.getDatabase(), {
+      service: "filesystem",
+      type: "git_commit",
+      externalId: "far_r1",
+      title: "From the far future",
+      bodyPreview: "",
+      modifiedAt: 9e15,
+      syncedAt: BASE,
+      metadata: {},
+    });
+    const out = await buildLocalIndexedContextForTest(index, COMMIT_QUESTION);
+    const first = shownIn(out?.text ?? "")[0];
+    expect(first?.title).toBe("From the far future");
+    expect(first?.date).toBeUndefined();
   });
 
   test("with several services the kind items are all shown, and the rest is shared as before", async () => {

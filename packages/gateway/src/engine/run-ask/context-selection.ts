@@ -6,7 +6,7 @@ import { capPerService } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
 import { buildCandidatePool } from "./candidate-pool.ts";
 import type { LocalContextItem } from "./context-item.ts";
-import type { KindContext } from "./item-kinds.ts";
+import { type KindContext, kindShares } from "./item-kinds.ts";
 import type { Listing } from "./listed-items.ts";
 
 /** Of everything one build gathered: what the model is given, and how much was left out. */
@@ -31,7 +31,7 @@ export type ItemFacts = { readonly pointInTime: boolean; readonly namePeople: bo
 /** What the build has gathered so far, by id, with the pass that first found each item. */
 export type Gathered = {
   readonly facts: ItemFacts;
-  /** Set when the question asks for a state and the listing found items in it: no other state is added then. */
+  /** Set when the question asks for a list in one state: no item known to be in another is added then. */
   readonly state: AskedState | undefined;
   readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
   readonly passById: Map<string, ContributingPass>;
@@ -149,18 +149,22 @@ export function truncationOf(
     readonly primary: readonly RankedIndexItem[];
     readonly retrieval: SearchRetrieval;
   },
-  shown: number,
+  items: readonly LocalContextItem[],
 ): ContextTruncation {
+  const shown = items.length;
+  const { share, given } = kindShares(kind, items);
+  // A listing as long as its limit may have left some out: how many others match is then not known.
+  const cutList = from.listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
   const { others, ...matches } =
     from.listings.length === 0
       ? matchTotal(g, kind, from.primary, from.retrieval)
       : {
           total: Math.max(from.listed + kind.total, shown),
-          atLeast: from.listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
-          others: from.listed,
+          atLeast: cutList,
+          others: cutList ? undefined : from.listed,
         };
   // Said when only items of the kind were left out, or when the totals would say nothing was.
-  const onlyKind = others !== undefined && others <= shown - kind.items.length;
-  const said = kind.share !== undefined && (onlyKind || matches.total <= shown);
-  return { shown, ...matches, ...(said ? { kindShare: kind.share } : {}) };
+  const onlyKind = others !== undefined && others <= shown - given;
+  const said = share !== undefined && (onlyKind || matches.total <= shown);
+  return { shown, ...matches, ...(said ? { kindShare: share } : {}) };
 }

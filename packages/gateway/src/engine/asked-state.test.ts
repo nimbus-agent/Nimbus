@@ -1,6 +1,13 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { type AskedState, askedState, isInState, stateCondition } from "./asked-state.ts";
+import {
+  type AskedState,
+  askedState,
+  excludesState,
+  isInState,
+  stateCondition,
+  withoutStateWords,
+} from "./asked-state.ts";
 
 describe("askedState", () => {
   test.each([
@@ -11,9 +18,27 @@ describe("askedState", () => {
     ["the open-source policy", undefined],
     ["read docs/open.md", undefined],
     ["who opened it", undefined],
+    ['which issues mention "closed"?', undefined],
+    ['open issues that mention "closed"', "open"],
+    ["which are not closed?", undefined],
+    ["which PRs aren't merged", undefined],
+    ["everything except the closed ones", undefined],
+    ["not yet merged", undefined],
+    ["merged, not on GitHub", "merged"],
   ] as const)("%s", (question, expected) => {
     expect(askedState(question)).toBe(expected);
   });
+});
+
+test("a state that is left out is told apart from none", () => {
+  expect(excludesState("which are not closed?")).toBe(true);
+  expect(excludesState("which are closed?")).toBe(false);
+  expect(excludesState('not "closed"')).toBe(false);
+});
+
+test("state words leave the search text, quoted ones stay", () => {
+  const rest = withoutStateWords('open issues about "open basket" merged');
+  expect(rest.replaceAll(/\s+/g, " ").trim()).toBe('issues about "open basket"');
 });
 
 describe("isInState and stateCondition", () => {
@@ -40,6 +65,9 @@ describe("isInState and stateCondition", () => {
       const found = db.query(`SELECT 1 FROM item WHERE ${c.sql}`).all(...c.params).length > 0;
       expect(found).toBe(states.includes(state));
       expect(isInState(parsed, state)).toBe(known ? states.includes(state) : undefined);
+      // NULL where nothing is known: a list can keep those beside the ones in the state.
+      const row = db.query(`SELECT ${c.sql} IS NULL AS unknown FROM item`).get(...c.params);
+      expect(row).toEqual({ unknown: known ? 0 : 1 });
     }
     db.close();
   });

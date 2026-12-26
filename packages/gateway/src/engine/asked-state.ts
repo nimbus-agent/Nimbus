@@ -1,3 +1,5 @@
+import { maskQuoted } from "./quoted-text.ts";
+
 /**
  * "What is open", "what was merged": the state a question asks about, and which stored items are in it.
  *
@@ -8,14 +10,35 @@ export type AskedState = "open" | "closed" | "merged";
 
 const STATE_WORD = /(?<![\w/.-])(open|closed|merged)(?![\w/-]|\.\w)/gi;
 
-/** The one state a question names. None, or two ("open or closed"), is no question about a state. */
-export function askedState(question: string): AskedState | undefined {
-  const named = new Set([...question.matchAll(STATE_WORD)].map((m) => m[0].toLowerCase()));
-  return named.size === 1 ? ([...named][0] as AskedState) : undefined;
+/** What turns a state round, with at most two words between: "not yet merged", "except the closed". */
+const NEGATED =
+  /(?:\b(?:not|never|no longer|without|except|excluding|exclude|besides|other than|ignore|ignoring)|n't)\s+(?:[\w']+\s+){0,2}$/i;
+
+function stateWords(question: string): RegExpExecArray[] {
+  return [...maskQuoted(question).matchAll(STATE_WORD)];
 }
 
+/** Whether the question leaves a state out ("which are not closed?"): no list or count here answers that. */
+export function excludesState(question: string): boolean {
+  return stateWords(question).some((m) =>
+    NEGATED.test(m.input.slice(Math.max(0, m.index - 80), m.index)),
+  );
+}
+
+/** The one state a question names. None, two ("open or closed") or a negated one is no question about a state. */
+export function askedState(question: string): AskedState | undefined {
+  const named = new Set(stateWords(question).map((m) => m[0].toLowerCase()));
+  if (named.size !== 1 || excludesState(question)) return undefined;
+  return [...named][0] as AskedState;
+}
+
+/** The question without its state words; one inside quotes is search text and stays. */
 export function withoutStateWords(question: string): string {
-  return question.replaceAll(STATE_WORD, " ");
+  let rest = question;
+  for (const m of stateWords(question).toReversed()) {
+    rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`;
+  }
+  return rest;
 }
 
 const TICKET_CATEGORIES: Readonly<Record<AskedState, readonly string[]>> = {
@@ -38,17 +61,18 @@ export function isInState(
   return TICKET_CATEGORIES[state].includes(category);
 }
 
-/** The same rule for a query over `item`. A damaged row (`metadata` is not JSON) is in no state. */
+/** The same rule for a query over `item`: NULL where nothing says a state. A damaged row (`metadata` is not JSON) is in no state. */
 export function stateCondition(state: AskedState): {
   readonly sql: string;
   readonly params: readonly string[];
 } {
   const read = (path: string): string =>
     `CASE WHEN json_valid(metadata) THEN json_extract(metadata, '${path}') END`;
+  const stored = read("$.state");
+  const category = `NULLIF(${read("$.status_category")}, 'unknown')`;
   const categories = TICKET_CATEGORIES[state];
-  if (categories.length === 0) return { sql: `${read("$.state")} = ?`, params: [state] };
   return {
-    sql: `(${read("$.state")} = ? OR (${read("$.state")} IS NULL AND ${read("$.status_category")} IN (${categories.map(() => "?").join(", ")})))`,
+    sql: `(CASE WHEN ${stored} IS NOT NULL THEN ${stored} = ? WHEN ${category} IS NOT NULL THEN ${category} IN (${categories.map(() => "?").join(", ")}) END)`,
     params: [state, ...categories],
   };
 }
