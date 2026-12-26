@@ -163,6 +163,21 @@ describe("which CI run an annotation describes", () => {
     expect(ids()).toEqual(["far", "weeks-ago", a].sort());
   });
 
+  test("the commit names a run of the annotation's own provider, when that is known", () => {
+    const both = baseConfig({
+      repos: [
+        { provider: "gitlab", providerId: "org/repo" },
+        { provider: "github", providerId: "org/repo" },
+      ],
+    });
+    ciRun("gl", { service: "gitlab", at: T - HOUR });
+    ciRun("gh", { at: T });
+    const a = annotate({ provider: "gitlab" });
+    expect(ids(both)).toEqual([a, "gh"].sort());
+    const other = annotate({ provider: "other", sha: SHA_A.slice(0, 12) });
+    expect(ids(both)).toEqual([a, other].sort());
+  });
+
   test("a commit-only annotation does not take the run another one names", () => {
     ciRun("101", { at: T });
     ciRun("102", { at: T + 5 * 60_000 });
@@ -250,6 +265,21 @@ describe("lead time", () => {
     expect(lead()).toMatchObject({ value: 7200, sample: 1 });
   });
 
+  test("a short sha that also fits a merge outside the window, a bot's included, matches neither", () => {
+    const one = `abcdef1${"0".repeat(33)}`;
+    pr(one, T - HOUR);
+    pr(`abcdef1${"1".repeat(33)}`, NOW - SINCE - ONE_DAY);
+    annotate({ sha: "abcdef1" });
+    expect(lead()).toMatchObject({ value: null, gap: "approximate_lead_time" });
+    db.run(
+      "UPDATE item SET metadata = json_set(metadata, '$.bot_pr', 1), modified_at = ? WHERE id = 'pr-2'",
+      [T],
+    );
+    expect(lead()).toMatchObject({ value: null, gap: "approximate_lead_time" });
+    db.run("DELETE FROM item WHERE id = 'pr-2'");
+    expect(lead()).toMatchObject({ value: 3600, sample: 1 });
+  });
+
   test("only failed deployments: no deployment data, also where CI cannot be judged", () => {
     annotate({ status: "failure" });
     const circle = baseConfig({ repos: [{ provider: "circleci", providerId: "org/repo" }] });
@@ -283,6 +313,14 @@ describe("change failure rate", () => {
     incident(T + 60_000);
     expect(rate()).toMatchObject({ value: 1, sample: 1 });
     expect(rate(baseConfig(), T + 2 * HOUR, 90 * 60_000)).toMatchObject({ value: 1, sample: 1 });
+  });
+
+  test("a long rollout is blamed until the window after it finished, and no later", () => {
+    annotate({ started_at_ms: T, finished_at_ms: T + 2 * HOUR });
+    incident(T + 3 * HOUR + 1);
+    expect(rate()).toMatchObject({ value: 0, sample: 1 });
+    incident(T + 2.5 * HOUR);
+    expect(rate()).toMatchObject({ value: 1, sample: 1 });
   });
 
   test("without PagerDuty: a value from annotations, 0 included, none from CI runs alone", () => {

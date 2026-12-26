@@ -6,11 +6,11 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 735,
+    "reads": 737,
     "writes": 157,
-    "unmatchedItemReads": 100,
+    "unmatchedItemReads": 101,
     "totalAbsence": 45,
-    "partialCoverage": 55,
+    "partialCoverage": 56,
     "ambiguousReadCount": 10,
     "parameterizedReads": 37,
     "nonItemReads": 12,
@@ -1073,14 +1073,28 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 123
+      "line": 37
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merge_commit_sha",
+      "file": "packages/gateway/src/metrics/dora/lead-time.ts",
+      "line": 35
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/metrics/dora/lead-time.ts",
+      "line": 135
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 124
+      "line": 136
     },
     {
       "table": "item",
@@ -1094,35 +1108,35 @@
       "kind": "metadata-key",
       "value": "merged",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 66
+      "line": 78
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_from_search",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 66
+      "line": 78
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 69
+      "line": 81
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 70
+      "line": 82
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 75
+      "line": 87
     },
     {
       "table": "item",
@@ -7892,9 +7906,20 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "merge_commit_sha",
+      "file": "packages/gateway/src/metrics/dora/lead-time.ts",
+      "line": 35,
+      "matchState": "partial",
+      "partialCoverage": [
+        "github"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 124,
+      "line": 136,
       "matchState": "unmatched"
     },
     {
@@ -7913,7 +7938,7 @@
       "kind": "metadata-key",
       "value": "merged_from_search",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 66,
+      "line": 78,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -7924,7 +7949,7 @@
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 69,
+      "line": 81,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -7935,7 +7960,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 70,
+      "line": 82,
       "matchState": "partial",
       "partialCoverage": [
         "github",
@@ -7947,7 +7972,7 @@
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 75,
+      "line": 87,
       "matchState": "partial",
       "partialCoverage": [
         "github"

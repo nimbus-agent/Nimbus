@@ -15,10 +15,10 @@ type PrRow = {
 const SHORT_SHA = /^[0-9a-f]{7,64}$/;
 
 /** The deployed commit is this merge commit: the same sha, or a short one that only this merge commit fits. */
-function deployedCommit(sha: string, mergeSha: string, mergeShas: ReadonlySet<string>): boolean {
+function deployedCommit(sha: string, mergeSha: string, mergeShas: readonly string[]): boolean {
   if (sha === mergeSha) return true;
   if (!SHORT_SHA.test(sha) || !mergeSha.startsWith(sha)) return false;
-  return [...mergeShas].filter((m) => m.startsWith(sha)).length === 1;
+  return mergeShas.filter((m) => m.startsWith(sha)).length === 1;
 }
 
 // lane-census: scope=pr
@@ -27,8 +27,20 @@ function mergeShaOf(meta: Record<string, unknown> | null): string | null {
   return typeof raw === "string" ? raw.toLowerCase() : null;
 }
 
-const metaOf = (pr: PrRow): Record<string, unknown> | null =>
-  pr.metadata ? (JSON.parse(pr.metadata) as Record<string, unknown>) : null;
+/** Every indexed merge commit, whatever its age or author: an older one can be the one redeployed. */
+// lane-census: scope=pr
+function allMergeShas(db: Database, prServices: readonly string[]): string[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT lower(json_extract(metadata, '$.merge_commit_sha')) AS sha FROM item
+       WHERE service IN (${prServices.map(() => "?").join(",")})
+         AND type = 'pr'
+         AND json_valid(metadata)
+         AND json_type(metadata, '$.merge_commit_sha') = 'text'`,
+    )
+    .all(...prServices) as { sha: string }[];
+  return rows.map((r) => r.sha);
+}
 
 type PrLeadTime = {
   leadTime: number | null;
@@ -58,7 +70,7 @@ function leadTimeGap(
 function prLeadTime(
   pr: PrRow,
   deploys: readonly Deploy[],
-  mergeShas: ReadonlySet<string>,
+  mergeShas: readonly string[],
   excludePrLabels: readonly string[],
 ): PrLeadTime {
   const meta = pr.metadata ? (JSON.parse(pr.metadata) as Record<string, unknown>) : null;
@@ -126,7 +138,9 @@ export function leadTimeForChanges(
     )
     .all(...prServices, nowMs - sinceMs, nowMs) as PrRow[];
 
-  const mergeShas = new Set(prRows.map((pr) => mergeShaOf(metaOf(pr))).filter((s) => s !== null));
+  // Only a short sha is ever compared with them.
+  const anyShort = deploys.some((d) => d.sha !== null && d.sha.length < 40);
+  const mergeShas = anyShort ? allMergeShas(db, prServices) : [];
   const leadTimes: number[] = [];
   let anyApproximate = false;
   let anyMergeTimeUnknown = false;

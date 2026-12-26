@@ -191,21 +191,24 @@ export function changeFailureRate(
   });
 }
 
-/** The deploys reported as failed, and the one that last started before each incident, inside the window. */
+/**
+ * The deploys reported as failed, and for each incident the one that last started before it, if it opened during
+ * that rollout or at most the window after it finished.
+ */
 function failedDeploys(
   deploys: readonly Deploy[],
   incidents: readonly AttributionIncident[],
   windowMs: number,
 ): ReadonlySet<string> {
   const sortedDeploys = deploys
-    .map((d) => ({ id: d.id, t: d.startedAt }))
+    .map((d) => ({ id: d.id, t: d.startedAt, until: Math.max(d.at, d.startedAt) + windowMs }))
     .sort((a, b) => a.t - b.t);
   const failedDeployIds = new Set(deploys.filter((d) => d.outcome === "failure").map((d) => d.id));
   for (const inc of incidents) {
     let attributed: string | undefined;
     for (const d of sortedDeploys) {
-      if (d.t <= inc.opened && inc.opened - d.t <= windowMs) attributed = d.id;
       if (d.t > inc.opened) break;
+      if (inc.opened <= d.until) attributed = d.id;
     }
     if (attributed !== undefined) failedDeployIds.add(attributed);
   }

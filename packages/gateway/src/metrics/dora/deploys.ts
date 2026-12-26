@@ -176,6 +176,13 @@ function selectAnnotations(db: Database, cfg: ServiceConfig, lo: number, hi: num
   });
 }
 
+/** The CI service an annotation's provider writes to; undefined for one that names none (`other`). */
+function ciServiceOf(provider: string): string | undefined {
+  const known = CI_BY_PROVIDER[provider]?.service;
+  if (known !== undefined) return known;
+  return provider === "jenkins" || provider === "bitbucket" ? provider : undefined;
+}
+
 type MatchRule = (a: Annotation, runs: ReadonlySet<CiRun>) => CiRun | undefined;
 
 const byRunId: MatchRule = (a, runs) => {
@@ -192,9 +199,11 @@ const byAddress: MatchRule = (a, runs) =>
 const byCommit: MatchRule = (a, runs) => {
   const sha = a.deploy.sha;
   if (sha === null) return undefined;
+  const service = ciServiceOf(a.provider);
   let best: CiRun | undefined;
   let bestDistance = DAY_MS;
   for (const r of runs) {
+    if (service !== undefined && r.service !== service) continue;
     const distance = Math.abs(r.deploy.startedAt - a.deploy.startedAt);
     if (r.deploy.sha?.startsWith(sha) !== true || distance > bestDistance) continue;
     if (best !== undefined && distance === bestDistance) continue;
