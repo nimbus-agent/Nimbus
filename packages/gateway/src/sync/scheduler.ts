@@ -15,6 +15,7 @@ import { type Job, JobQueue, promiseWaiter, settleJob } from "./scheduler/job-qu
 import type { SyncSchedulerOptions } from "./scheduler/options-types.ts";
 import { preflightRefusal } from "./scheduler/preflight.ts";
 import { RunRecorder } from "./scheduler/run-recorder.ts";
+import { overdueSyncTime } from "./scheduler/startup-due.ts";
 import { connectorDepth, syncStatusOf } from "./scheduler/status-view.ts";
 import { buildServiceContext, type RunExtras } from "./scheduler-run-context.ts";
 import {
@@ -42,8 +43,6 @@ const DEFAULT_CONFIG: SyncSchedulerConfig = {
   catchUpOnRestart: false,
   retentionDays: 90,
 };
-
-const STARTUP_NEXT_SYNC_SLACK_MS = 250;
 
 export class SyncDisabledError extends Error {
   constructor(serviceId: string) {
@@ -203,11 +202,9 @@ export class SyncScheduler {
     if (!this.config.catchUpOnRestart) {
       for (const id of this.connectors.keys()) {
         const row = this.sched.loadState(id);
-        if (row?.next_sync_at != null && row.next_sync_at < now) {
-          const overdueMs = now - row.next_sync_at;
-          const nextAt = overdueMs <= STARTUP_NEXT_SYNC_SLACK_MS ? now : now + row.interval_ms;
-          this.sched.writeNextSyncAt(id, nextAt);
-        }
+        if (row?.next_sync_at == null) continue;
+        const nextAt = overdueSyncTime(now, row.next_sync_at, row.interval_ms);
+        if (nextAt !== null) this.sched.writeNextSyncAt(id, nextAt);
       }
     }
     void reconcileConnectorSyncState(this.db, this.connectors.keys(), this.ctx);
