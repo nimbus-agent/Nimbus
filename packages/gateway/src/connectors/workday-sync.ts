@@ -4,7 +4,7 @@ import {
 } from "../config/nimbus-toml-workday.ts";
 import { Config } from "../config.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson, requireAccessToken } from "../sync/request-failed.ts";
+import { httpFailed, notJson, requireAccessToken, unreachable } from "../sync/request-failed.ts";
 import {
   type Syncable,
   type SyncContext,
@@ -97,12 +97,14 @@ function reportRowsFrom(root: unknown): unknown[] {
   return Array.isArray(root) ? root : [];
 }
 
+type DomainPage = { rows: unknown[]; bytes: number; failure: SyncRequestFailedError | null };
+
 async function fetchDomainPage(
   ctx: SyncContext,
   url: string,
   token: string,
   fetchFn: FetchFn,
-): Promise<{ rows: unknown[]; bytes: number; failure: SyncRequestFailedError | null }> {
+): Promise<DomainPage> {
   await ctx.rateLimiter.acquire(SERVICE_ID);
   const res = await fetchFn(url, {
     headers: { Authorization: `Bearer ${token}` },
@@ -127,6 +129,21 @@ async function fetchDomainPage(
       ? (parsed as Record<string, unknown>)["data"]
       : parsed;
   return { rows: Array.isArray(data) ? data : [], bytes, failure: null };
+}
+
+/** A page after the first: one that gets no answer is a failed page, so what was read is kept. */
+async function fetchLaterPage(
+  ctx: SyncContext,
+  url: string,
+  token: string,
+  fetchFn: FetchFn,
+): Promise<DomainPage> {
+  try {
+    return await fetchDomainPage(ctx, url, token, fetchFn);
+  } catch (err) {
+    ctx.logger.warn({ serviceId: SERVICE_ID, err }, "workday page error; keeping the pages read");
+    return { rows: [], bytes: 0, failure: unreachable("workday list") };
+  }
 }
 
 interface WalkDomainArgs {
@@ -165,7 +182,8 @@ async function walkDomain(args: WalkDomainArgs): Promise<DomainResult> {
       ...extraParams,
     });
     const url = `${baseUrl}?${params.toString()}`;
-    const read = await fetchDomainPage(ctx, url, token, fetchFn);
+    const fetchPage = page === 0 ? fetchDomainPage : fetchLaterPage;
+    const read = await fetchPage(ctx, url, token, fetchFn);
     const { rows } = read;
     totalBytes += read.bytes;
     if (read.failure !== null) {
