@@ -233,7 +233,7 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
     // A user MCP server's listing reaches the agent only through the pin check, and the
     // registration is read before the listing.
     expect(source).toMatch(
-      /getUserMcpConnector\([\s\S]*await deps\.listOwnerCodeServerTools\(serviceId\)[\s\S]*return offerPinnedTools\(/,
+      /getUserMcpConnector\([\s\S]*await deps\.listUserMcpServer\(serviceId\)[\s\S]*return offerPinnedTools\(/,
     );
     expect(source).not.toMatch(/listUserMcpConnectors|\blistModelAccessibleUserMcpIds\b/);
     const whole = stripComments(await readSplitModule("packages/gateway/src/gateway-main.ts"));

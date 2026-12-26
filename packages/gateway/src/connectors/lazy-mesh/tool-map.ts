@@ -26,6 +26,12 @@ export type LazyMeshToolMap = Record<
   { execute?: (input: unknown, context?: unknown) => Promise<unknown> }
 >;
 
+/** One user MCP server's listing. `answered`: the server gave it, rather than failing to start. */
+export interface UserMcpServerListing {
+  readonly tools: LazyMeshToolMap;
+  readonly answered: boolean;
+}
+
 export async function listLazyMeshClientTools(
   client: MCPClient | undefined,
 ): Promise<LazyMeshToolMap> {

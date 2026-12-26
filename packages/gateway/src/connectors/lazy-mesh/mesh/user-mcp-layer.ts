@@ -1,5 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 
+import type { MCPClient } from "@mastra/mcp";
+
 import { processEnvGet } from "../../../platform/env-access.ts";
 import { sandboxCwdFor } from "../../../platform/sandbox/sandbox-cwd.ts";
 import type { SandboxPolicy } from "../../../platform/sandbox/sandbox-policy.ts";
@@ -12,7 +14,11 @@ import { transitionHealth } from "../../health.ts";
 import type { UserMcpConnectorRow } from "../../user-mcp-store.ts";
 import type { WriteDirDeps } from "../../write-dir-rules.ts";
 import { USER_MESH_PREFIX, userMcpMeshKey } from "../keys.ts";
-import { type LazyMeshToolMap, listLazyMeshClientTools } from "../tool-map.ts";
+import {
+  type LazyMeshToolMap,
+  listLazyMeshClientTools,
+  type UserMcpServerListing,
+} from "../tool-map.ts";
 import { ensureUserMcpClient, parseStringArrayColumn } from "../user-mcp.ts";
 import { productionWriteDirDeps, registeredWriteDirsOf } from "../user-mcp-write-deps.ts";
 import {
@@ -319,6 +325,18 @@ export abstract class MeshUserMcp extends MeshObsidian {
     serviceId: string,
     expired?: AbortSignal,
   ): Promise<LazyMeshToolMap | undefined> {
+    const slot = await this.readyUserMcpSlot(serviceId, expired);
+    return slot === undefined ? undefined : listLazyMeshClientTools(slot.client);
+  }
+
+  /**
+   * The server's ensured slot; `undefined` when no row names the id or the caller gave up. A slot
+   * without a client is a registered server whose spawn could not be prepared.
+   */
+  private async readyUserMcpSlot(
+    serviceId: string,
+    expired?: AbortSignal,
+  ): Promise<{ readonly client: MCPClient | undefined } | undefined> {
     const registered = this.listUserMcpConnectors().some((r) => r.service_id === serviceId);
     if (!registered) {
       return undefined;
@@ -334,19 +352,20 @@ export abstract class MeshUserMcp extends MeshObsidian {
       return undefined;
     }
     await this.ensureUserMcpRunning(serviceId);
-    return listLazyMeshClientTools(this.getLazyClient(userMcpMeshKey(serviceId)));
+    return { client: this.getLazyClient(userMcpMeshKey(serviceId)) };
   }
 
   /**
-   * True when the server's slot is running and the server answers that it has no tool. An empty
-   * {@link listUserMcpTools} does not say so: the MCP client swallows a failed start and lists none.
-   * Asked after such a listing, and it starts nothing itself.
+   * {@link listUserMcpTools}, with whether the server gave the listing: an empty one alone does not
+   * say so, since the MCP client swallows a failed start and lists none. One request, so a server
+   * that cannot be started is tried once.
    */
-  async userMcpServerListsNoTools(serviceId: string): Promise<boolean> {
-    const client = this.getLazyClient(userMcpMeshKey(serviceId));
-    if (client === undefined) return false;
-    const { tools, errors } = await client.listToolsWithErrors();
-    return Object.keys(tools).length === 0 && Object.keys(errors).length === 0;
+  async listUserMcpServer(serviceId: string): Promise<UserMcpServerListing | undefined> {
+    const slot = await this.readyUserMcpSlot(serviceId);
+    if (slot === undefined) return undefined;
+    if (slot.client === undefined) return { tools: {}, answered: false };
+    const { tools, errors } = await slot.client.listToolsWithErrors();
+    return { tools: tools as LazyMeshToolMap, answered: Object.keys(errors).length === 0 };
   }
 
   /**

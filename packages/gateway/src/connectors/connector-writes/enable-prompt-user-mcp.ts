@@ -25,6 +25,11 @@ const USER_MCP_TOOL_STATE_TEXT: Readonly<Record<string, string>> = AGENT_STATE_T
 /** At most this many reach lines of each kind are printed before "and N more". */
 const USER_MCP_REACH_LINES_MAX = 20;
 
+/** A count the prompt can state: a whole number above zero. */
+function isPositiveCount(v: unknown): v is number {
+  return Number.isSafeInteger(v) && Number(v) > 0;
+}
+
 function reachLines(label: string, values: readonly string[]): string[] {
   if (values.length === 0) return [`  ${label}: none`];
   const lines = values
@@ -84,7 +89,7 @@ export function userMcpEnablePromptLines(payload: Record<string, unknown>): stri
   const writePlatform = payload["writePlatform"];
   if (
     (door !== "agent" && door !== "model") ||
-    (alsoPins !== undefined && (door !== "model" || !Number.isSafeInteger(alsoPins))) ||
+    (alsoPins !== undefined && (door !== "model" || !isPositiveCount(alsoPins))) ||
     writePaths === undefined ||
     (writePaths.length > 0 && typeof writePlatform !== "string") ||
     typeof service !== "string" ||

@@ -50,12 +50,12 @@ function source() {
   return createOwnerCodeToolSource({
     db,
     enforcedPolicy: () => ({ capabilitiesDisabled: new Set<string>() }),
-    listOwnerCodeServerTools: async (id) => {
+    listOwnerCodeServerTools: async (id) => listing(id),
+    listUserMcpServer: async (id) => {
       const l = listing(id);
       duringListing();
-      return l;
+      return { tools: l, answered: answers };
     },
-    listsNoTools: async () => answers,
     warn: (bindings, msg) => void warnings.push({ bindings, msg }),
     now: () => 500,
   });
@@ -188,7 +188,7 @@ describe("the pinned definitions of a --model server (I42)", () => {
       db,
       enforcedPolicy: () => undefined,
       listOwnerCodeServerTools: async () => undefined,
-      listsNoTools: async () => false,
+      listUserMcpServer: async () => undefined,
       warn: (bindings, msg) => void warnings.push({ bindings, msg }),
     });
     expect(await src.listTools(ID)).toBeUndefined();
@@ -200,8 +200,8 @@ describe("the pinned definitions of a --model server (I42)", () => {
     const src = createOwnerCodeToolSource({
       db,
       enforcedPolicy: () => undefined,
-      listOwnerCodeServerTools: async (id) => listing(id),
-      listsNoTools: async () => false,
+      listOwnerCodeServerTools: async () => undefined,
+      listUserMcpServer: async (id) => ({ tools: listing(id), answered: true }),
       warn: (bindings, msg) => void warnings.push({ bindings, msg }),
     });
     const before = Date.now();

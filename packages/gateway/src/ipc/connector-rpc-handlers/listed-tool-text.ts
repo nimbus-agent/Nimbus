@@ -18,7 +18,6 @@ export function cutDescription(s: string, max: number): string {
 
 /** {@link cutDescription} for text whose cut the owner must know about. */
 export function cutAndSay(s: string, max: number): string {
-  const cut = cutDescription(s, max);
-  const more = s.length - cut.length;
-  return more === 0 ? s : `${cut} [cut here; ${String(more)} more characters]`;
+  const more = Array.from(s).length - max;
+  return more <= 0 ? s : `${cutDescription(s, max)} [cut here; ${String(more)} more characters]`;
 }

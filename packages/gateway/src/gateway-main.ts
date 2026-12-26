@@ -129,7 +129,7 @@ export async function main(): Promise<void> {
             db: platform.localIndex.getDatabase(),
             enforcedPolicy: () => platform.enforcedPolicy?.(),
             listOwnerCodeServerTools: (id) => platform.connectorMesh.listOwnerCodeServerTools(id),
-            listsNoTools: (id) => platform.connectorMesh.userMcpServerListsNoTools(id),
+            listUserMcpServer: (id) => platform.connectorMesh.listUserMcpServer(id),
             warn: (bindings, msg) => userMcpLogger.warn(bindings, msg),
           }),
           // The model's connector-write door (Phase 9.7, D1): offered only on a turn whose request

@@ -6,22 +6,18 @@ import type { Database } from "bun:sqlite";
 
 import type { UserMcpAgentToolSource } from "../engine/user-mcp-agent-tools.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
-import {
-  type ModelToolView,
-  offerPinnedTools,
-  readModelPins,
-} from "./connector-writes/model-tool-pins.ts";
-import type { LazyMeshToolMap } from "./lazy-mesh/tool-map.ts";
+import { type ModelToolView, offerPinnedTools } from "./connector-writes/model-tool-pins.ts";
+import type { LazyMeshToolMap, UserMcpServerListing } from "./lazy-mesh/tool-map.ts";
 import { listPolicyGatedModelAccessibleOwnerCodeServerIds } from "./user-mcp-model-capability.ts";
 import { getUserMcpConnector, USER_MCP_SERVICE_ID_PATTERN } from "./user-mcp-store.ts";
 
 export interface OwnerCodeToolSourceDeps {
   readonly db: Database;
   readonly enforcedPolicy: () => Pick<EnforcedPolicy, "capabilitiesDisabled"> | undefined;
-  /** The mesh's one router: `ext_*` lists via the extension slot, else as a user MCP server. */
+  /** An extension's tools (`ext_*`), through the mesh's one router. */
   readonly listOwnerCodeServerTools: (serviceId: string) => Promise<LazyMeshToolMap | undefined>;
-  /** Whether the server is running and says it has no tool. False when it could not be asked. */
-  readonly listsNoTools: (serviceId: string) => Promise<boolean>;
+  /** A user MCP server's tools, and whether the server gave that listing. */
+  readonly listUserMcpServer: (serviceId: string) => Promise<UserMcpServerListing | undefined>;
   readonly warn: UserMcpAgentToolSource["warn"];
   readonly now?: () => number;
 }
@@ -61,13 +57,16 @@ export function createOwnerCodeToolSource(deps: OwnerCodeToolSourceDeps): UserMc
       }
       const server = getUserMcpConnector(deps.db, serviceId);
       if (server === null) return undefined;
-      const listing = await deps.listOwnerCodeServerTools(serviceId);
+      const listing = await deps.listUserMcpServer(serviceId);
       if (listing === undefined) return undefined;
-      const answered =
-        Object.keys(listing).length > 0 ||
-        (!readModelPins(deps.db, serviceId).pinned && (await deps.listsNoTools(serviceId)));
       const pinDeps = { db: deps.db, now: deps.now ?? Date.now, onWithheld };
-      return offerPinnedTools(pinDeps, serviceId, server.created_at, listing, answered);
+      return offerPinnedTools(
+        pinDeps,
+        serviceId,
+        server.created_at,
+        listing.tools,
+        listing.answered,
+      );
     },
     warn: deps.warn,
   };
