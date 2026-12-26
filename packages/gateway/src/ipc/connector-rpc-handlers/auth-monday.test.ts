@@ -17,10 +17,12 @@ const me = (id: unknown, slug: unknown): MondayFetch => {
 function harness() {
   const index = new LocalIndex(memoryDb());
   const secrets = new Map<string, string>();
+  const failSetOf = new Set<string>();
   const vault: NimbusVault = {
     ...createStubVault({}),
     get: async (k) => secrets.get(k) ?? null,
     set: async (k, v) => {
+      if (failSetOf.has(k)) throw new Error("vault is locked");
       secrets.set(k, v);
     },
     delete: async (k) => {
@@ -51,7 +53,15 @@ function harness() {
     };
     return handleConnectorAuth(ctx);
   };
-  return { index, db: index.getDatabase(), secrets, seq, auth, restarts: () => restarted };
+  return {
+    index,
+    db: index.getDatabase(),
+    secrets,
+    failSetOf,
+    seq,
+    auth,
+    restarts: () => restarted,
+  };
 }
 
 function memoryDb(): Database {
@@ -120,19 +130,36 @@ describe("connector.auth monday", () => {
   });
 
   test.each([
-    ["another user", "43", "acme"],
-    ["another account", "42", "other"],
-  ])("signing in as %s forgets the cursor and the day's calls", async (_name, id, slug) => {
+    ["another user", "keeps", "43", "acme", 1],
+    ["another account", "forgets", "42", "other", 0],
+  ])(
+    "signing in as %s forgets the cursor and %s the day's calls",
+    async (_n, _k, id, slug, calls) => {
+      const h = harness();
+      await h.auth(me("42", "acme"));
+      setSchedulerCursor(h.db, "monday", "old-cursor");
+      countCall(h.db, "monday", today());
+      h.db.run(
+        "UPDATE scheduler_state SET next_sync_at = 9999999999999 WHERE service_id = 'monday'",
+      );
+      await h.auth(me(id, slug));
+      const state = loadSchedulerState(h.db, "monday");
+      expect(state?.cursor).toBeNull();
+      expect(state?.next_sync_at).toBeLessThanOrEqual(Date.now());
+      expect(readCallBudget(h.db, "monday", today()).calls).toBe(calls);
+    },
+  );
+
+  test("a sign-in as another user that is cut off is still seen as a change by the next", async () => {
     const h = harness();
     await h.auth(me("42", "acme"));
     setSchedulerCursor(h.db, "monday", "old-cursor");
-    countCall(h.db, "monday", today());
-    h.db.run("UPDATE scheduler_state SET next_sync_at = 9999999999999 WHERE service_id = 'monday'");
-    await h.auth(me(id, slug));
-    const state = loadSchedulerState(h.db, "monday");
-    expect(state?.cursor).toBeNull();
-    expect(state?.next_sync_at).toBeLessThanOrEqual(Date.now());
-    expect(readCallBudget(h.db, "monday", today()).calls).toBe(0);
+    h.failSetOf.add("monday.api_token");
+    await expect(h.auth(me("43", "acme"))).rejects.toThrow("vault is locked");
+    expect(h.secrets.has("monday.api_token")).toBe(false);
+    h.failSetOf.clear();
+    await h.auth(me("43", "acme"));
+    expect(loadSchedulerState(h.db, "monday")?.cursor).toBeNull();
   });
 
   test("a new token for the same user keeps the cursor and the day's calls", async () => {

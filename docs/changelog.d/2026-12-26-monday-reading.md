@@ -9,5 +9,8 @@
   Stated bounds: monday.com is new; reading was checked against one small real account (one board, three items). Writing is its
   own entry, monday.com writes. "My work", opening an item by its address, and the decisions and glossary passes are the next entry,
   monday.com in the briefs. Archived and deleted items stay in the index.
-  The board list is read in one run of at most 40 calls, so an account with more than about 4,000 boards does not sync.
+  A run makes at most 40 calls; a longer board list or board goes on in the next run.
+  `connector remove` and `vault delete` now stop the running process of monday.com, Jira, GitHub,
+  PagerDuty and the bundled connectors, which kept the removed credential until it had been idle;
+  connectors with a process of their own (Linear, Slack, Notion and others) still do.
   Who must act: nobody.

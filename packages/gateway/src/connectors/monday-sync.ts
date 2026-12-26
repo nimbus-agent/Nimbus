@@ -34,7 +34,7 @@ import {
 } from "./monday-sync/cursor.ts";
 import { fetchMondayItem, mondayOutOfCalls } from "./monday-sync/fetch-one.ts";
 import { askAssignedToMe } from "./monday-sync/mine.ts";
-import { type PassRun, runPass } from "./monday-sync/pass.ts";
+import { addHiddenBoard, type PassRun, runPass } from "./monday-sync/pass.ts";
 import { ME_QUERY } from "./monday-sync/queries.ts";
 import { CallsSpent, MondaySession } from "./monday-sync/session.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -111,14 +111,16 @@ async function refreshBoards(run: PassRun): Promise<void> {
   const { state, session } = run;
   const now = session.now();
   // An empty list is read again, so a run never ends without asking monday anything.
-  if (state.boards.length > 0 && now - state.boardsAt < BOARDS_MAX_AGE_MS) return;
-  state.boards = await listBoards(session);
+  const fresh = state.boards.length > 0 && now - state.boardsAt < BOARDS_MAX_AGE_MS;
+  if (fresh && state.listing === null) return;
+  state.boards = await listBoards(session, state);
   state.boardsAt = now;
   state.size = freshCursor(state.account).size;
   const listed = new Set(state.boards.map((b) => b.id));
   const kept = new Set([...listed, ...state.hidden]);
   state.marks = Object.fromEntries(Object.entries(state.marks).filter(([id]) => kept.has(id)));
   if (state.pass !== null) state.pass.queue = state.pass.queue.filter((id) => kept.has(id));
+  for (const id of state.boards.flatMap((b) => b.subitemBoards ?? [])) addHiddenBoard(state, id);
 }
 
 function startPass(run: PassRun, historyFloorMs: number | undefined): void {
@@ -133,6 +135,7 @@ function startPass(run: PassRun, historyFloorMs: number | undefined): void {
     floor,
     queue: [...new Set([...state.boards.map((b) => b.id), ...state.hidden])],
     partial: {},
+    backfill: {},
   };
 }
 
@@ -242,7 +245,7 @@ export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
 
       replaceMyWork(run, signedIn);
       state.report = reportFor(state, config);
-      const unfinished = state.pass !== null || state.boardsAt === 0;
+      const unfinished = state.pass !== null || state.listing !== null || state.boardsAt === 0;
       return {
         cursor: encodeCursor(state),
         itemsUpserted: run.upserted,

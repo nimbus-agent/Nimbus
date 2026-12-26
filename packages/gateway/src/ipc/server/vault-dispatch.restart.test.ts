@@ -114,6 +114,27 @@ describe("vault.set restarts the connector of the key", () => {
     expect(events).toEqual([]);
   });
 
+  test.each([
+    ["monday.api_token", "monday"],
+    ["github.pat", "github"],
+    ["grafana.api_token", "bundle"],
+  ])(
+    "vault.delete of %s stops the child that read it, and restarts no sync",
+    async (key, child) => {
+      await vault.set(key, "old");
+      await call("vault.delete", { key });
+      expect(await vault.get(key)).toBeNull();
+      expect(events).toContain(child);
+      expect(events.some((e) => e.startsWith("replaced:"))).toBe(false);
+    },
+  );
+
+  test("a refused vault.delete stops nothing", async () => {
+    await vault.set("monday.api_token", "old");
+    await expect(call("vault.delete", { key: "monday.api_token" }, false)).rejects.toThrow();
+    expect(events).toEqual([]);
+  });
+
   test("vault.delete restarts nothing", async () => {
     stopped(db, "circleci");
     await call("vault.delete", { key: "circleci.api_token" });

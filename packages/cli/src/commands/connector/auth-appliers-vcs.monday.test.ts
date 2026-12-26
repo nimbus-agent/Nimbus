@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { applyMondayConnectorAuth } from "./auth-appliers-vcs.ts";
 import type { ConnectorAuthParams } from "./auth-env.ts";
 
 const KEY = "NIMBUS_MONDAY_API_TOKEN";
+let original: string | undefined;
+beforeEach(() => {
+  original = process.env[KEY];
+});
 afterEach(() => {
-  delete process.env[KEY];
+  if (original === undefined) delete process.env[KEY];
+  else process.env[KEY] = original;
 });
 
 const params = (): ConnectorAuthParams => ({ service: "monday" }) as ConnectorAuthParams;

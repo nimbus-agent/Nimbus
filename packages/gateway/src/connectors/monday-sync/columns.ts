@@ -26,16 +26,27 @@ const READ_TYPES: ReadonlySet<string> = new Set([
   "long_text",
 ]);
 
-function labelsOf(settings: unknown): StatusLabel[] {
-  let parsed = settings;
-  if (typeof settings === "string") {
-    try {
-      parsed = JSON.parse(settings) as unknown;
-    } catch {
-      return [];
-    }
+function settingsOf(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
   }
-  return extractRecords(parsed, "labels").flatMap((label) => {
+}
+
+/** The boards a board's subitems column names: found without reading the board's items. */
+export function subitemBoardIds(board: Record<string, unknown>): string[] {
+  return extractRecords(board, "columns").flatMap((column) => {
+    if (stringField(column, "type") !== "subtasks") return [];
+    const settings = asRecord(settingsOf(column["settings"]));
+    const ids = settings?.["boardIds"] ?? settings?.["board_ids"];
+    return Array.isArray(ids) ? ids.map(String).filter((id) => /^\d+$/.test(id)) : [];
+  });
+}
+
+function labelsOf(settings: unknown): StatusLabel[] {
+  return extractRecords(settingsOf(settings), "labels").flatMap((label) => {
     const id = numberField(label, "id");
     if (id === undefined) return [];
     return [{ id, title: stringField(label, "label") ?? "", done: label["is_done"] === true }];

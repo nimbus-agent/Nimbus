@@ -10,7 +10,14 @@ import {
 import { LocalIndex } from "./local-index.ts";
 import { runIndexedSchemaMigrations } from "./migrations/runner.ts";
 
-const EMPTY = { calls: 0, total: null, consumption: null, readAt: null, smallAccount: false };
+const EMPTY = {
+  calls: 0,
+  total: null,
+  consumption: null,
+  callsAtRead: null,
+  readAt: null,
+  smallAccount: false,
+};
 const DAY = "2026-12-01";
 const NEXT = "2026-12-02";
 
@@ -40,12 +47,24 @@ describe("the call budget store", () => {
       calls: 2,
       total: 1000,
       consumption: 5,
+      callsAtRead: 2,
       readAt: 7,
       smallAccount: false,
     });
     expect(readCallBudget(d, "monday", NEXT)).toEqual(EMPTY);
     countCall(d, "monday", NEXT);
     expect(readCallBudget(d, "monday", NEXT)).toEqual({ ...EMPTY, calls: 1 });
+    // Read from the row itself: the reader would hide a value left over from the day before.
+    expect(d.query("SELECT * FROM connector_call_budget").get()).toEqual({
+      service: "monday",
+      day: NEXT,
+      calls: 1,
+      total: null,
+      consumption: null,
+      calls_at_read: null,
+      read_at: null,
+      small_account: 0,
+    });
   });
 
   test("a small account stays marked over days, until a limit is told", () => {

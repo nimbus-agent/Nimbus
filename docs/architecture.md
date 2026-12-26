@@ -5201,6 +5201,12 @@ the sync cursor, which `sync --full` and `index rebody` clear. The sync names it
 takes the token, and `connector.status` adds `callsToday`, `dailyCallBudget`, `accountDailyLimit` and
 `boardsWithoutColumns`.
 
+A run makes at most 40 calls, so the cursor keeps every half-done part: the pages of a board list not
+yet complete (the old list stays in use until then), each board's page position, and, once monday has
+dropped a position after an hour, the oldest change read, from which a `__last_updated__` rule goes on.
+A subitem board the list does not show is found through its parent board's subitems column, or through
+an item naming it; the column's settings were not seen on a real account.
+
 ## Local Database Schema
 
 The full table-by-table SQL — the unified V3 `item`, `item_fts`, `vec_items_384` / `vec_items_1536`, `audit_log`, `sync_state`, `connector_health_history`, `api_endpoint`, `obsidian_notes`, the latency/slow-query logs, `llm_models`, `sub_task_results`, `tool_call_log`, `extension_dependency`, `git_blame_line`, `extensions`, the Phase 6 federation / org-policy / share tables, the V44 `egress_ledger`, the V45 `glossary_term` / `glossary_pass_state` tables, the V46 rebuild of `glossary_term` (widened `definition_source` CHECK), and the V57 `cu_session` / `cu_action` computer-use tables — lives in **[`schema-reference.md`](./schema-reference.md)**. It was extracted from this document so the architecture narrative stays focused on shape rather than every column; it grows with every migration.

@@ -74,6 +74,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
   if (email !== undefined) {
     const byEmail = findPersonByCanonicalEmail(db, email);
     if (byEmail !== null) {
+      joinMondayHolder(db, byEmail.id, hints);
       mergeHintsIntoPerson(db, byEmail.id, hints, { forceLinked: true });
       return byEmail.id;
     }
@@ -118,6 +119,19 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
   }
 
   return resolveHandleOnlyPerson(db, hints);
+}
+
+/**
+ * One monday.com user is one person. An item naming only the id makes a person without an address,
+ * so once the id arrives with the address of `id`, that person is joined to `id`. A holder with
+ * another address (the user changed theirs) stays, and only gives up the monday.com id.
+ */
+function joinMondayHolder(db: Database, id: string, hints: PersonSyncHints): void {
+  if (!nonEmpty(hints.mondayUserId)) return;
+  const holder = findPersonByMondayUserId(db, hints.mondayUserId.trim());
+  if (holder === null || holder.id === id) return;
+  if (holder.canonicalEmail === null) mergePeople(db, id, holder.id);
+  else updatePersonHandles(db, holder.id, { mondayUserId: null });
 }
 
 function findExistingPersonByHandles(db: Database, hints: PersonSyncHints): PersonRecord | null {
