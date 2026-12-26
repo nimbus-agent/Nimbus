@@ -105,11 +105,11 @@ export interface PlatformServices {
   notifications: NotificationService;
 }
 
-export async function createPlatformServices(): Promise<PlatformServices> {
+export async function createPlatformServices(paths: PlatformPaths): Promise<PlatformServices> {
   switch (platform()) {
-    case "win32":  return (await import("./win32.ts")).create();
-    case "darwin": return (await import("./darwin.ts")).create();
-    case "linux":  return (await import("./linux.ts")).create();
+    case "win32":  return (await import("./win32.ts")).create(paths);
+    case "darwin": return (await import("./darwin.ts")).create(paths);
+    case "linux":  return (await import("./linux.ts")).create(paths);
     default:       throw new Error(`Unsupported platform: ${platform()}`);
   }
 }
@@ -137,6 +137,9 @@ export async function createPlatformServices(): Promise<PlatformServices> {
 ```typescript
 // packages/gateway/src/platform/paths.ts
 export interface PlatformPaths {
+  runtimeDir: string;     // gateway.json, IPC proof key, desktop update record, downloaded models
+  baseConfigDir: string;  // the profile marker and the profile settings files
+  profile: PlatformProfile; // { name, separate, source, scope? }, chosen once at boot
   configDir: string;      // nimbus.toml
   dataDir: string;        // SQLite DB, embeddings
   logDir: string;         // structured JSON logs
@@ -146,6 +149,15 @@ export interface PlatformPaths {
   demo?: true;            // set only by the demo-root resolvers (I41); see below
 }
 ```
+
+`runtimeDir` and `baseConfigDir` are where every client looks, so they do not depend on the chosen
+profile; today they equal `dataDir` and `configDir`. The gateway resolves the paths and the profile
+once, before anything else (`platform/boot-paths.ts`), and `gateway.json` records `profile` and
+`dataDir` beside the pid and socket. A profile that cannot be opened stops the boot, logged under
+`<runtimeDir>/logs`. The CLI mirrors this in `cli/src/paths.ts`: `getCliBasePaths()` never fails on
+the profile and has no `configDir` or `dataDir`; `requireProfilePaths()` is for a command that opens
+the profile's files. `scripts/parity/platform-paths.parity.test.ts` holds the two equal, and
+`scripts/structure-audit/invariants/profile-paths.ts` lists who may name the two folders.
 
 **The demo root (`NIMBUS_DEMO=1`, the CLI's global `--demo`).** A second, throwaway Nimbus inside
 `<dataDir>/demo`, resolved by `platform/demo-root.ts` (mirrored in `cli/src/lib/demo-root.ts`, held
@@ -169,7 +181,7 @@ once and threads that value to the reap, the sidecars, `updaterStartupCheck` and
 `createSchedulerWithMesh` (`syncScheduler`) and the extension auto-update wiring
 (`extensionsAutoUpdate`) each call `bootPolicyFor(paths)` again on the same `paths`;
 `embedding/create-embedding-runtime.ts` calls it on the `paths` it is handed at boot; and
-`ipc/index-reembed-rpc.ts` calls it on a narrowed `{ dataDir, demo }` that
+`ipc/index-reembed-rpc.ts` calls it on a narrowed `{ dataDir, runtimeDir, demo }` that
 `ipc/server/dispatchers.ts` builds from `ctx.options.demo` — which `assemble.ts` set from
 `paths.demo === true` when it built the IPC server — because the model-download decision has two
 entry points, boot and a live `index.reembed` call. A demo-rooted gateway therefore skips all five. The sync
