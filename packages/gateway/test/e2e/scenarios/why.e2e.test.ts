@@ -165,11 +165,15 @@ describe("nimbus why (e2e, in-process)", () => {
 
     expect(brief.gaps.length).toBeGreaterThanOrEqual(3);
     const gapText = brief.gaps.map((g) => `${g.detail} ${g.remediation ?? ""}`).join(" \n ");
-    // Wording sourced from `_lib/gap-notes.ts`'s `detectMissingRelationEmit` /
-    // `detectMissingEntityType` remediation strings, not invented here.
-    expect(gapText).toContain("merged_as");
-    expect(gapText).toContain("mentions");
+    // Wording sourced from `_lib/gap-notes.ts` (`MISSING_LINK_IN_WORDS`, `detectMissingEntityType`),
+    // not invented here. The notes are written for the reader, so they no longer carry the
+    // relation's own name (`merged_as`, `mentions`): each lane is recognised by its sentence.
+    expect(gapText).toContain(
+      "Nothing in the index links a pull request to the commit it was merged as.",
+    );
+    expect(gapText).toContain("Nothing in the index records a message that mentions this.");
     expect(gapText).toContain("incident");
+    expect(gapText).not.toContain("graph populator");
   });
 
   test("structural HITL-free: why.ts / why-peek.ts / _lib/blame-on-demand.ts never touch the executor gate", () => {

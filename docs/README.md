@@ -70,7 +70,7 @@ The non-negotiables in [Contributing](#contributing) follow from that question �
 
 - **local** — the SQLite index, the Vault, and the audit log all live on your machine. The cloud is a connector, not the source of truth. Telemetry is opt-in and off by default (`[telemetry] enabled = false`).
 - **consent-gated** — every destructive or outbound action is intercepted by a human-in-the-loop gate *before* it runs. It lives in the executor, not the prompt, so it cannot be jailbroken away.
-- **MCP** — Nimbus speaks the [Model Context Protocol](https://modelcontextprotocol.io/) in both directions. As an **MCP client** it drives every connector as an MCP server, and hosts any third-party server you register with `nimbus connector add --mcp` — it runs sandboxed in its own working directory with only the read paths and hosts you approved (on Windows a network grant is all-or-nothing: approving any host opens every internet host to that server, and the approval prompt says so), and every tool call asks your approval first ; register it with `--model` and its tools are also offered to the model in `nimbus ask`, for you only, each call still asking your approval (the agent exists only with a remote `[llm.remote.*]` vendor enabled, so results reach that vendor). As an **MCP server**, it exposes your local index *and* its built-in agents to any MCP client through 21 read-only tools — 9 index tools plus 12 agent tools (`explainWhy`, `findExpert`, `assessImpact`, `getCatchup`, …) plus, when you turn on `[mcp_sink]` (default off), one opt-in write tool, `capture_note`, that saves an agent-authored note into your local index for you to review or revoke with `nimbus captures`. Install it with `npx -y @nimbus-dev/mcp`, or run `nimbus mcp-server --stdio` directly from a checkout. The engine never calls a cloud API directly.
+- **MCP** — Nimbus speaks the [Model Context Protocol](https://modelcontextprotocol.io/) in both directions. As an **MCP client** it drives every connector as an MCP server, and hosts any third-party server you register with `nimbus connector add --mcp` — it runs sandboxed in its own working directory with only the read paths and hosts you approved (on Windows a network grant is all-or-nothing: approving any host opens every internet host to that server, and the approval prompt says so), and every tool call asks your approval first ; register it with `--model` and its tools are also offered to the model in `nimbus ask`, for you only, each call still asking your approval (the agent exists only with a remote `[llm.remote.*]` vendor enabled, so results reach that vendor). As an **MCP server**, it exposes your local index *and* its built-in agents to any MCP client through 22 read-only tools — 9 index tools plus 13 agent tools (`explainWhy`, `findExpert`, `assessImpact`, `getCatchup`, …) plus, when you turn on `[mcp_sink]` (default off), one opt-in write tool, `capture_note`, that saves an agent-authored note into your local index for you to review or revoke with `nimbus captures`. Install it with `npx -y @nimbus-dev/mcp`, or run `nimbus mcp-server --stdio` directly from a checkout. The engine never calls a cloud API directly.
 
 ---
 
@@ -955,7 +955,7 @@ nimbus/
 │   │   └── src/
 │   │       ├── platform/     # PAL: win32, darwin, linux implementations
 │   │       ├── engine/       # Mastra agent, router, planner, HITL executor, persona
-│   │       ├── agents/       # The twenty-three built-in brief agents (all read-only but pre-mortem)
+│   │       ├── agents/       # The twenty-four built-in brief agents (all read-only but pre-mortem)
 │   │       ├── vault/        # DPAPI, Keychain, libsecret
 │   │       ├── db/           # verify, repair, snapshot, health, metrics, latency ring buffer
 │   │       ├── index/        # SQLite schema + migrations, item store, body/depth
@@ -1000,7 +1000,7 @@ nimbus/
 │   ├── README.md             # this file — the repository landing page
 │   ├── architecture.md       # subsystem design, IPC catalogue, schema reference
 │   ├── SECURITY.md           # security model + vulnerability reporting
-│   ├── SECURITY-INVARIANTS.md# I1–I72 rationale + anti-patterns
+│   ├── SECURITY-INVARIANTS.md# I1–I73 rationale + anti-patterns
 │   ├── roadmap.md            # acceptance-criteria-driven roadmap
 │   ├── CHANGELOG.md          # dated delivery log (canonical)
 │   ├── cli-reference.md      # full CLI + nimbus.toml reference

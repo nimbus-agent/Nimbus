@@ -1,5 +1,6 @@
 import { parseDoraRepoUrn } from "../../metrics/dora-config.ts";
 import { parseForgeRepoUrn } from "../../security/findings/normalize.ts";
+import { assertLayersReadable, layeredConfigText } from "../layered-config.ts";
 import {
   hasUnterminatedString,
   isTableHeader,
@@ -177,6 +178,13 @@ export function parseNimbusSecurityToml(
 
 export function loadNimbusSecurityFromPath(tomlPath: string): NimbusSecurityToml {
   return loadTomlSection(tomlPath, DEFAULT_NIMBUS_SECURITY_TOML, parseNimbusSecurityToml);
+}
+
+/** `[security.project_repos]` for a caller that must not take what it could not read for an empty table: it throws. */
+export function readSecurityProjectRepos(configDir: string): Readonly<Record<string, string>> {
+  assertLayersReadable(configDir);
+  const text = layeredConfigText(configDir);
+  return text === null ? {} : parseNimbusSecurityToml(text).securityProjectRepos;
 }
 
 export function loadNimbusSecurityFromConfigDir(configDir: string): NimbusSecurityToml {

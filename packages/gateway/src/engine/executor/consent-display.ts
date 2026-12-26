@@ -143,6 +143,13 @@ function otherDisplayPayload(action: PlannedAction): Record<string, unknown> | u
     // Only the extensions the owner is approving, plus the fixed fact that they run offline.
     return { extensions: action.payload["extensions"], network: "none" };
   }
+  if (action.type === "vault.set" || action.type === "vault.delete") {
+    // Here `key` is the NAME of the credential (`vault list` prints it), and the one thing the
+    // owner must see to decide. The value is never in the payload.
+    const { key, ...rest } = action.payload;
+    const shown = redactPayloadForConsentDisplay(rest) as Record<string, unknown>;
+    return typeof key === "string" ? { key, ...shown } : shown;
+  }
   if (usesPromptText(action.type)) {
     // `promptText` is the prompt body itself (printed by formatConsentPrompt); repeating it as
     // structured details would show the owner the same text twice.

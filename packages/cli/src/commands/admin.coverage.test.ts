@@ -92,7 +92,7 @@ describe("runAdmin", () => {
     const r = recorder();
     await expect(runAdmin(["bogus"], r.deps)).rejects.toEqual(new ExitCalled(1));
     expect(r.err).toEqual([
-      "Unknown subcommand: bogus\nUsage: nimbus admin [status|console|token]\n",
+      "Unknown subcommand: bogus\nUsage: nimbus admin [status [--json]|console|token]\n",
     ]);
     expect(r.events).toEqual([]);
   });
@@ -191,7 +191,7 @@ describe("runAdmin — production defaults", () => {
       restoreEnv();
     }
     expect(exitCap.stderrChunks.join("")).toBe(
-      "Unknown subcommand: bogus\nUsage: nimbus admin [status|console|token]\n",
+      "Unknown subcommand: bogus\nUsage: nimbus admin [status [--json]|console|token]\n",
     );
   });
 });

@@ -43,10 +43,41 @@ const TYPE_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\breviews?\b/i, "review"],
 ];
 
+/**
+ * A word whose items are stored under more than one `item.type`: a forge's commits are `commit`,
+ * a local repository's are `git_commit` (`connectors/git-commit-meta.ts`). Counting one of them
+ * answered "0 commits" on an index that held 25.
+ */
+const TYPES_COUNTED: Readonly<Record<string, readonly string[]>> = {
+  commit: ["commit", "git_commit"],
+};
+
+/**
+ * A question about the size of the index itself: "how many items are indexed", "how many things
+ * does the index hold". Both halves are needed. "How many items mention billing" names the same
+ * noun and asks for something else, and "how many files are indexed" names a kind this module
+ * cannot count.
+ */
+const EVERY_ITEM_NOUN = /\b(?:items?|things|entries|records)\b/i;
+const ABOUT_THE_INDEX =
+  /\b(?:indexed|in (?:the|my|this|your) index|(?:the|my|this|your) index (?:holds?|has|contains?))\b/i;
+
+/** Whether a count question asks for the number of all indexed items. */
+export function asksForEveryItem(input: string): boolean {
+  return (
+    countQuestionType(input) === null && EVERY_ITEM_NOUN.test(input) && ABOUT_THE_INDEX.test(input)
+  );
+}
+
 export interface IndexCount {
   /** The `item.type` counted, or `null` for every indexed item. */
   readonly itemType: string | null;
   readonly total: number;
+  /**
+   * With `itemType: null` only: the question asked for the size of the index, so the total IS its
+   * answer. Absent, the total is given because the question named no kind this module can count.
+   */
+  readonly everyItemAsked?: true;
 }
 
 /** The `item.type` a count question is about, or `undefined` when it is not a count question. */
@@ -66,12 +97,19 @@ export function indexCountFor(db: Database, input: string): IndexCount | undefin
   const itemType = countQuestionType(input);
   if (itemType === undefined) return undefined;
   try {
+    const types = itemType === null ? [] : (TYPES_COUNTED[itemType] ?? [itemType]);
     const row = (
-      itemType === null
+      types.length === 0
         ? db.query("SELECT COUNT(*) AS n FROM item")
-        : db.query("SELECT COUNT(*) AS n FROM item WHERE type = ?")
-    ).get(...(itemType === null ? [] : [itemType])) as { n: number } | null;
-    return { itemType, total: row?.n ?? 0 };
+        : db.query(
+            `SELECT COUNT(*) AS n FROM item WHERE type IN (${types.map(() => "?").join(", ")})`,
+          )
+    ).get(...types) as { n: number } | null;
+    return {
+      itemType,
+      total: row?.n ?? 0,
+      ...(asksForEveryItem(input) ? { everyItemAsked: true as const } : {}),
+    };
   } catch {
     // A count that cannot be read is not a count that is zero. Saying nothing leaves the model's
     // answer unqualified, which is where this started — but asserting 0 would be worse: it is a
@@ -87,10 +125,34 @@ export function indexCountFor(db: Database, input: string): IndexCount | undefin
  * above it — which may still say something else.
  */
 export function indexCountLine(count: IndexCount): string {
-  const what = count.itemType === null ? "indexed item" : `indexed \`${count.itemType}\` item`;
   const plural = count.total === 1 ? "" : "s";
+  if (count.itemType === null && count.everyItemAsked === true) {
+    // "How many items are indexed?": the size of the whole index is exactly what was asked.
+    return (
+      `_Counted from the index: **${String(count.total)}** indexed item${plural} of every type, ` +
+      "the size of the whole index. This number is a direct query, not the model's estimate — " +
+      "any count in the text above it was written from a handful of retrieved items._"
+    );
+  }
+  if (count.itemType === null) {
+    // The question named nothing this module can count ("how many files", "how many people"). The
+    // size of the whole index is a true number and not the answer: say both, or it reads as one.
+    return (
+      `_Counted from the index: **${String(count.total)}** indexed item${plural} of every type, ` +
+      "the size of the whole index. Nimbus could not tell which kind of item this question is " +
+      "about, so this is not a count of what was asked — and any count in the text above it was " +
+      "written from a handful of retrieved items._"
+    );
+  }
+  // A word counted over several storage types is named by the word, with the types after it:
+  // "3 indexed `commit` items" named one type for a total that only one of the three rows has.
+  const stored = TYPES_COUNTED[count.itemType];
+  const what =
+    stored === undefined
+      ? `indexed \`${count.itemType}\` item${plural}`
+      : `indexed ${count.itemType}${plural} (items of type ${stored.map((t) => `\`${t}\``).join(" or ")})`;
   return (
-    `_Counted from the index: **${String(count.total)}** ${what}${plural}. ` +
+    `_Counted from the index: **${String(count.total)}** ${what}. ` +
     "This number is a direct query, not the model's estimate — any count in the text above it " +
     "was written from a handful of retrieved items._"
   );

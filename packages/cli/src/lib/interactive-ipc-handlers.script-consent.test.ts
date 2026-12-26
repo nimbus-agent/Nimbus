@@ -227,6 +227,42 @@ describe("registerScriptConsentHandler — notification handler branches", () =>
     ]);
   });
 
+  test("with transcript 'stderr' the decision line leaves stdout alone", async () => {
+    // A command that prints a machine-read reply (`nimbus prove --json "<query>"`) keeps stdout for it.
+    const tmpDir = mkdtempSync(join(tmpdir(), "script-consent-stderr-"));
+    const source = join(tmpDir, "decisions.jsonl");
+    writeFileSync(source, '{"approved":true}\n', "utf8");
+
+    const { client, fire, calls } = makeMultiClient();
+
+    const written = { out: "", err: "" };
+    const origOut = process.stdout.write.bind(process.stdout);
+    const origErr = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((chunk: unknown) => {
+      written.out += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: unknown) => {
+      written.err += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      registerScriptConsentHandler(client, source, "stderr");
+      await fire("consent.request", { requestId: "r-err", prompt: "Deploy?" });
+    } finally {
+      process.stdout.write = origOut;
+      process.stderr.write = origErr;
+    }
+    expect(written.out).toBe("");
+    expect(written.err).toBe("[consent.request] Deploy?\n[scripted: approve]\n");
+    expect(calls).toEqual([
+      {
+        method: "consent.respond",
+        params: { requestId: "r-err", approved: true, answerSource: "script" },
+      },
+    ]);
+  });
+
   test("prints 'approve' and note suffix when decision has a note", async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), "script-consent-note-"));
     const source = join(tmpDir, "decisions.jsonl");

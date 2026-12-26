@@ -71,7 +71,7 @@ export function awaitAgentBrief<T>(
 
 /** Shared with `expert.ts`, which renders the same gap outside this dispatcher. */
 export const EMPTY_INDEX_HINT =
-  "No data indexed yet — run `nimbus connector sync <service>` first.\n";
+  "No data indexed yet — run `nimbus init` in a git repository, or `nimbus connector sync <service>`, first.\n";
 /** In the demo, the index is seeded by `nimbus demo`, not by connecting a service. */
 export const DEMO_EMPTY_INDEX_HINT = "The demo index is empty — run nimbus demo to seed it.\n";
 

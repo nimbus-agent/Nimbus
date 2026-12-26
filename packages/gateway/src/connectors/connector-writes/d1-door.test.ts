@@ -181,15 +181,18 @@ describe("D1 through the real door", () => {
   const writesOnly = (d: { dispatched: PlannedAction[] }) =>
     d.dispatched.filter((a) => !isBeforeReadActionType(a.type));
 
-  test("the 44 rows are on 19 services, and 44 names are expected", () => {
-    expect(D1_OFFERED).toHaveLength(44);
+  test("the 50 rows are on 22 services, and 50 names are expected", () => {
+    expect(D1_OFFERED).toHaveLength(50);
     expect(D1_SERVICES).toEqual([
       "apple",
       "argocd",
       "aws",
       "azure",
       "circleci",
+      "cloudhealth",
       "cloudzero",
+      "datadog",
+      "flexera",
       "flux",
       "gcp",
       "github",
@@ -206,7 +209,7 @@ describe("D1 through the real door", () => {
     ]);
   });
 
-  test("at max_wave 3 (the default) none of the 44 is offered, whatever was approved", async () => {
+  test("at max_wave 3 (the default) none of the 50 is offered, whatever was approved", async () => {
     enableAll(3, () => true);
     const d = await door({});
     expect(d.offered.filter((n) => OFFERED_NAMES.includes(n))).toEqual([]);
@@ -215,7 +218,7 @@ describe("D1 through the real door", () => {
     }
   });
 
-  test("at max_wave 4, with each write approved by name, exactly the 44 are offered, under names that fit", async () => {
+  test("at max_wave 4, with each write approved by name, exactly the 50 are offered, under names that fit", async () => {
     enableAll(4, () => true);
     const d = await door({});
     expect(d.offered.filter((n) => OFFERED_NAMES.includes(n))).toEqual(OFFERED_NAMES);
@@ -240,7 +243,7 @@ describe("D1 through the real door", () => {
             .length,
         0,
       ),
-    ).toBe(44);
+    ).toBe(50);
   });
 
   test("an opt-in from before D1 (wave 4, nothing approved by name) offers none; a write not approved is not offered", async () => {

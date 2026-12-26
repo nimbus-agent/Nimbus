@@ -112,7 +112,7 @@ describe("connect suggestions", () => {
     ]);
   });
 
-  it("connected = a string health that is not unauthenticated", () => {
+  it("connected = a string health that is neither unauthenticated nor not_configured", () => {
     expect([
       ...connectedIds([
         { serviceId: "a", healthState: "healthy" },
@@ -120,8 +120,10 @@ describe("connect suggestions", () => {
         { serviceId: "c" },
         { serviceId: "d", healthState: 1 },
         "junk",
+        { serviceId: "e", healthState: "not_configured" },
+        { serviceId: "f", healthState: "degraded" },
       ]),
-    ]).toEqual(["a"]);
+    ]).toEqual(["a", "f"]);
     expect(connectedIds("nope").size).toBe(0);
   });
 });

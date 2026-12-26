@@ -80,6 +80,31 @@ export class RunRecorder {
   }
 
   /**
+   * Records a run that was skipped because the connector has no credential. Nothing was synced, so
+   * nothing here says a sync happened: no telemetry row (a duration for it fed `telemetry show`
+   * and the anomaly detector), no `sync_success` transition (it logged `healthy` in the health
+   * history), and no sync time: `last_sync_at` is cleared here as `sync_state`'s stamp is cleared
+   * by `recordSuccessfulRun`, which also removes the time an older version stamped for each skip.
+   * The scheduler row is left clean and the next look is one normal interval away. The caller
+   * has already recorded `not_configured`.
+   */
+  skippedUnconfigured(serviceId: string, row: SchedulerStateRow): void {
+    const now = Date.now();
+    this.deps.sched.updateState({
+      serviceId,
+      cursor: row.cursor,
+      intervalMs: row.interval_ms,
+      lastSyncAt: null,
+      nextSyncAt: now + row.interval_ms,
+      status: "ok",
+      errorMsg: null,
+      consecutiveFailures: 0,
+      paused: row.paused === 1,
+    });
+    recordSuccessfulRun(this.deps.db, serviceId, now);
+  }
+
+  /**
    * Records a run that threw (the sync, or the pre-sync configured probe or egress append), and
    * returns what its force waiters are rejected with. Rate-limited and unauthenticated runs are
    * recorded as such; anything else as a sync failure.

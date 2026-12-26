@@ -17,6 +17,7 @@ import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSeededInMemoryDb } from "../../../test/helpers/migrated-db-seed.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
+import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { LineClient, openSockets } from "../testing/server-connections.test-helpers.ts";
 import type { IPCServer } from "../types.ts";
@@ -49,12 +50,12 @@ async function boot(): Promise<Booted> {
   const db = openSeededInMemoryDb(CURRENT_SCHEMA_VERSION);
   dbs.push(db);
   const localIndex = new LocalIndex(db);
-  localIndex.recordAudit({
-    actionType: "engine.askUser",
-    hitlStatus: "not_required",
-    actionJson: JSON.stringify({ text: SECRET_TURN }),
-    timestamp: 10,
+  // Saved the way `runAsk` saves a turn: in `session_memory`, which the transcript is read from.
+  await new SessionMemoryStore({ db, dims: 384, embedText: async () => null }).append({
     sessionId: SESSION,
+    role: "user",
+    text: SECRET_TURN,
+    createdAt: 10,
   });
   const path = listenPath();
   const server = createIpcServer({

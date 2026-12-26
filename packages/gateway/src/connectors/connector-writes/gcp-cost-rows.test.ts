@@ -3,14 +3,9 @@
 // The readers are tested in `gcp-cost-readers.test.ts`, the reversibility in
 // `gcp-cost-reversibility.test.ts`.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { HITL_REQUIRED } from "../../engine/executor.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
-import { installedConnectorsPackageRoot } from "../testing/connector-write-registrations.ts";
 import {
   ACCOUNT,
   BUDGET,
@@ -28,7 +23,11 @@ import {
 } from "../testing/gcp-cost-fixtures.ts";
 import { renderConfirmText } from "./confirm.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
-import { installedRegistration, objectKeysAt } from "./installed-schema-keys.test-helpers.ts";
+import {
+  installedRegistration,
+  installedToolsSource,
+  objectKeysAt,
+} from "./installed-schema-keys.test-helpers.ts";
 import {
   isModelOfferableRow,
   MODEL_NEVER_OFFERED_REASONS,
@@ -62,9 +61,9 @@ describe("GCP cost writes: the rows", () => {
       expect(r.transport, id).toBe("mesh");
       expect(serviceOf(r.actionType), id).toBe("gcp");
       expect(HITL_REQUIRED.has(r.actionType), id).toBe(true);
-      // The budget tools carry `mutates:` in their config; the marks through `markWrite("...")`.
+      // The budget tools carry `mutates:` in their config; the marks through `markWrite(google, "...")`.
       expect(installedRegistration(id, "gcp"), id).toMatch(
-        new RegExp(`(?:mutates: |markWrite\\()"${r.actionType.replaceAll(".", "\\.")}"`),
+        new RegExp(`(?:mutates: |markWrite\\(google, )"${r.actionType.replaceAll(".", "\\.")}"`),
       );
       expect(r.bound, id).toBeUndefined();
     }
@@ -106,12 +105,7 @@ describe("GCP cost writes: the rows", () => {
   });
 
   test("each template's keys are exactly the installed connector's schema keys", () => {
-    const costTools = stripComments(
-      readFileSync(
-        join(installedConnectorsPackageRoot(), "connectors", "gcp", "src", "cost-tools.ts"),
-        "utf8",
-      ),
-    );
+    const costTools = installedToolsSource("gcp");
     for (const id of IDS) {
       const t = rowOf(id).preview;
       if (t === undefined) throw new Error(id);

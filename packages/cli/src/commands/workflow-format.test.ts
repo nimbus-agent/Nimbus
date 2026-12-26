@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { formatRunSummary, formatWorkflowList } from "./workflow-format.ts";
+import { formatRunSummary, formatWorkflowList, runDidNotFinish } from "./workflow-format.ts";
 
 describe("formatWorkflowList", () => {
   it("shows name, step count, schedule, source and updated, and never the stored steps", () => {
@@ -41,6 +41,29 @@ describe("formatRunSummary", () => {
         stepResults: [{ status: "done" }, { status: "error" }, { status: "not_taken" }],
       }),
     ).toBe("Workflow run error: 3 steps, 1 ok, 1 failed, 1 other (run r1)");
+  });
+
+  it("gives the reason of each failed step, without control characters", () => {
+    expect(
+      formatRunSummary({
+        runId: "r1",
+        status: "error",
+        stepResults: [
+          { label: "note", status: "error", error: "not done: \u001b[31mUnknown vault_id" },
+        ],
+      }),
+    ).toMatch(
+      /^Workflow run error: 1 step, 0 ok, 1 failed \(run r1\)\n {2}note: not done: \P{Cc}*$/u,
+    );
+  });
+
+  it("only a run that did its work, or a preview, counts as finished", () => {
+    for (const status of ["error", "cancelled", "blocked_on_approval"]) {
+      expect(runDidNotFinish({ status })).toBe(true);
+    }
+    for (const out of [{ status: "done" }, { status: "preview" }, { ok: true }, null]) {
+      expect(runDidNotFinish(out)).toBe(false);
+    }
   });
 
   it("returns undefined for a payload that is not a run result", () => {

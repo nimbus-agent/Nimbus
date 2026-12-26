@@ -8,6 +8,7 @@ on:
       - "scripts/package-linux-installers.ts"
       - "scripts/package-linux-installers/**"
       - "scripts/release/connector-handshake-smoke.ts"
+      - "scripts/release/inline-code-smoke.ts"
       - "scripts/ci/headless-linux-smoke.sh"
       - ".github/workflows/install-smoke.yml"
       - ".github/workflows/release.yml"
@@ -58,7 +59,7 @@ jobs:
           # refs on a pull_request checkout, and `origin/main` can fail with
           # "ambiguous argument". Both SHAs are present because fetch-depth: 0.
           CHANGED=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
-          if echo "$CHANGED" | grep -qE '^(scripts/install/|scripts/package-linux-installers(\.ts|/)|scripts/release/connector-handshake-smoke\.ts|\.github/workflows/(install-smoke|release)\.yml)'; then
+          if echo "$CHANGED" | grep -qE '^(scripts/install/|scripts/package-linux-installers(\.ts|/)|scripts/release/(connector-handshake|inline-code)-smoke\.ts|\.github/workflows/(install-smoke|release)\.yml)'; then
             echo "matrix=$FULL" >> "$GITHUB_OUTPUT"
           else
             echo 'matrix=["ubuntu-24.04"]' >> "$GITHUB_OUTPUT"
@@ -473,12 +474,14 @@ jobs:
           grep -q '"openapi"' "$RUNNER_TEMP/openapi.json" || {
             echo "::error::GET /v1/openapi.json returned 200 but the body is not an OpenAPI document"; head -c 400 "$RUNNER_TEMP/openapi.json"; exit 1; }
 
-          # The admin console, embedded in the binary and bearer-gated by the vault key
-          # http_api.deployment_token. Negative control first: without a token the route must
-          # refuse — otherwise the 200 below would not prove the bearer was checked at all.
+          # The admin console, embedded in the binary. Its page is a constant file and is served
+          # without a token; its data is gated by the vault key http_api.deployment_token.
           code="$(curl -s -o /dev/null -w '%{http_code}' "$API/admin" || true)"
+          [ "$code" = "200" ] || {
+            echo "::error::GET /admin without a bearer returned '${code}', expected 200 (a browser cannot send one)"; exit 1; }
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$API/v1/admin/status" || true)"
           [ "$code" = "401" ] || {
-            echo "::error::GET /admin without a bearer returned '${code}', expected 401"; exit 1; }
+            echo "::error::GET /v1/admin/status without a bearer returned '${code}', expected 401"; exit 1; }
           # The token is resolved per request, so setting it on the running gateway is enough.
           # `vault.set` is HITL-gated (I2); NIMBUS_SCRIPT_CONSENT_SOURCE answers that ONE prompt
           # through the CLI's own scripted-consent handler — the gate still fires.
@@ -513,6 +516,14 @@ jobs:
         run: |
           set -euo pipefail
           bun scripts/release/connector-handshake-smoke.ts "$RUNNER_TEMP/fake-home/.local/bin/nimbus-gateway" github
+
+      # `nimbus exec` and a generated tool start this same binary with `-e <code>`.
+      - name: The installed binary runs approved code (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun scripts/release/inline-code-smoke.ts "$RUNNER_TEMP/fake-home/.local/bin/nimbus-gateway"
 
         # Name is quoted: an unquoted ` #932)` would be parsed as a YAML comment
         # and silently truncate the step name in the Actions UI.
@@ -921,12 +932,17 @@ jobs:
             exit 1
           }
 
-          # Admin console: negative control first (no bearer → 401), then set the vault key the
-          # route is gated on and expect the embedded index.html. vault.set is HITL-gated (I2);
+          # Admin console: the page is a constant file, served with no bearer; its data is not. Then
+          # set the vault key the data is gated on and check the embedded files. vault.set is HITL-gated (I2);
           # NIMBUS_SCRIPT_CONSENT_SOURCE answers that one prompt via the CLI's scripted handler.
           $code = curl.exe -s -o NUL -w "%{http_code}" "$api/admin"
+          if ($code -ne "200") {
+            Write-Error "GET /admin without a bearer returned '$code', expected 200 (a browser cannot send one)"
+            exit 1
+          }
+          $code = curl.exe -s -o NUL -w "%{http_code}" "$api/v1/admin/status"
           if ($code -ne "401") {
-            Write-Error "GET /admin without a bearer returned '$code', expected 401"
+            Write-Error "GET /v1/admin/status without a bearer returned '$code', expected 401"
             exit 1
           }
           $adminToken = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
@@ -974,6 +990,18 @@ jobs:
           bun scripts/release/connector-handshake-smoke.ts $gw github
           if ($LASTEXITCODE -ne 0) {
             Write-Error "connector handshake smoke failed (exit $LASTEXITCODE)"
+            exit 1
+          }
+
+      - name: The installed binary runs approved code (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gw = Join-Path $env:RUNNER_TEMP "fake-localappdata\Programs\Nimbus\bin\nimbus-gateway.exe"
+          bun scripts/release/inline-code-smoke.ts $gw
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "inline code smoke failed (exit $LASTEXITCODE)"
             exit 1
           }
 

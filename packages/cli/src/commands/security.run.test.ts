@@ -74,6 +74,11 @@ describe("runSecurity", () => {
     expect(stderrChunks.join("")).toContain("Usage: nimbus security triage <finding>");
   });
 
+  it("respond with no target prints its usage and exits 2 (no gateway call)", async () => {
+    await expect(runSecurity(["respond"])).rejects.toThrow("process.exit(2)");
+    expect(stderrChunks.join("")).toContain("Usage: nimbus security respond");
+  });
+
   it("prints help text when subcommand is 'help'", async () => {
     await runSecurity(["help"]);
     expect(stdoutChunks.join("")).toContain("nimbus security");

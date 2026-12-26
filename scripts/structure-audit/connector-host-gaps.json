@@ -14,6 +14,54 @@
   },
   "literalGaps": [
     {
+      "connector": "flexera",
+      "host": "login.flexera.eu",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the eu region. The manifest names the us hosts; a spawn for a stored eu region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.optima-eu.flexeraeng.com",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the eu region. The manifest names the us hosts; a spawn for a stored eu region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.flexera.eu",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the eu region. The manifest names the us hosts; a spawn for a stored eu region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "login.flexera.au",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the au region. The manifest names the us hosts; a spawn for a stored au region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.optima-apac.flexeraeng.com",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the au region. The manifest names the us hosts; a spawn for a stored au region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.flexera.au",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the au region. The manifest names the us hosts; a spawn for a stored au region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "okta",
+      "host": "example.okta.com",
+      "kind": "not called",
+      "reason": "The example in the message that refuses a malformed OKTA_ORG_URL; the host is the one the owner stores (org-url.ts)."
+    },
+    {
       "connector": "sonarqube",
       "host": "sonarqube.us",
       "kind": "not called",
@@ -550,6 +598,15 @@
       "decision": "addUrlAndSecretMcp adds the stored URL's host, labelled the owner's.",
       "covers": {
         "env": ["MLFLOW_HOST"],
+        "cli": [],
+        "dynamicUrls": []
+      }
+    },
+    "okta": {
+      "reaches": "OKTA_ORG_URL only.",
+      "decision": "The mesh adds the stored organization's host, labelled the owner's.",
+      "covers": {
+        "env": ["OKTA_ORG_URL"],
         "cli": [],
         "dynamicUrls": []
       }

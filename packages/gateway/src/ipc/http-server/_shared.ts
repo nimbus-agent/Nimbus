@@ -98,11 +98,37 @@ export async function requireScopedSurface(
   return { ok: true, clipsVault };
 }
 
-export function parsePositiveInt(raw: string | null, fallback: number, max: number): number {
+export function parsePositiveInt(url: URL, name: string, fallback: number, max: number): number {
+  const raw = url.searchParams.get(name);
   if (raw === null || raw === "") {
     return fallback;
   }
-  return Math.min(max, Math.max(1, Math.floor(Number.parseInt(raw, 10))));
+  return Math.min(max, Math.max(1, Math.floor(numberParam(name, raw))));
+}
+
+/** An optional query parameter that is present and cannot be read: the caller gets a 400 naming it. */
+export class InvalidQueryParamError extends Error {
+  override readonly name = "InvalidQueryParamError";
+  constructor(readonly field: string) {
+    super(`invalid query param: ${field}`);
+  }
+}
+
+/** Runs a read; a query parameter it could not read becomes the 400 `POST /v1/clips` also answers. */
+export async function answeringInvalidParams<T>(run: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!(e instanceof InvalidQueryParamError)) throw e;
+    return json({ error: "invalid_request", field: e.field }, 400);
+  }
+}
+
+/** `raw` as a finite number, else the 400: a mistyped bound must not read as "no bound". */
+export function numberParam(name: string, raw: string): number {
+  const n = raw.trim() === "" ? Number.NaN : Number(raw);
+  if (!Number.isFinite(n)) throw new InvalidQueryParamError(name);
+  return n;
 }
 
 /**
@@ -133,17 +159,17 @@ export function loadServiceConfigs(opts: ReadOnlyHttpServerOptions): Map<string,
 }
 
 /**
- * `?name=` as a non-negative integer, or undefined.
+ * `?name=` as a non-negative integer, or undefined when absent or blank.
  *
- * Undefined on anything unparseable rather than a 400: these are all optional window/paging
- * refinements, so a junk value should fall back to the route's default instead of failing a read
- * the caller is entitled to make.
+ * Anything else is a 400, never the default: these bound a window, and a signed receipt over the
+ * whole ledger answered to a mistyped `since` states something the caller did not ask.
  */
 export function intParam(url: URL, name: string): number | undefined {
   const raw = url.searchParams.get(name);
   if (raw === null || raw.trim() === "") return undefined;
-  const n = Number.parseInt(raw, 10);
-  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  const n = numberParam(name, raw);
+  if (!Number.isSafeInteger(n) || n < 0) throw new InvalidQueryParamError(name);
+  return n;
 }
 
 /**

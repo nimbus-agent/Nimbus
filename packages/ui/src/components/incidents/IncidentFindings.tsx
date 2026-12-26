@@ -1,20 +1,8 @@
 import type { ReactNode } from "react";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
+import { findingText } from "./finding-text";
 import { asIncidentFindings } from "./guards";
-import { isRecord, safeText, stamp } from "./safe";
-
-/** A finding's detail as `key: value` text, in key order; nested values are not expanded. */
-export function detailText(detail: unknown): string {
-  if (!isRecord(detail)) return "";
-  return Object.keys(detail)
-    .sort((a, b) => (a < b ? -1 : Number(a > b)))
-    .map((k) => {
-      const v = detail[k];
-      const shown = v === null || typeof v !== "object" ? String(v) : "(not shown)";
-      return `${safeText(k, 40)}: ${safeText(shown, 120)}`;
-    })
-    .join(", ");
-}
+import { safeText, stamp } from "./safe";
 
 /** Read-only (IC10b): the open findings of the expectation radar and the anomaly baseline (IC8). */
 export function IncidentFindings(): ReactNode {
@@ -35,12 +23,15 @@ export function IncidentFindings(): ReactNode {
         <p className="text-xs text-[var(--color-fg-muted)]">No open findings.</p>
       ) : (
         <ul className="space-y-1 text-xs">
-          {res.findings.map((f) => (
-            <li key={f.id}>
-              {`${safeText(f.kind, 20)} - ${safeText(f.service ?? "no service", 80)} - ${safeText(f.key, 120)} - since ${stamp(f.openedAtMs)}, last seen ${stamp(f.lastSeenAtMs)}`}
-              <span className="block text-[var(--color-fg-muted)]">{detailText(f.detail)}</span>
-            </li>
-          ))}
+          {res.findings.map((f) => {
+            const { headline, figures } = findingText(f);
+            return (
+              <li key={f.id}>
+                {`${headline} (since ${stamp(f.openedAtMs)}, last seen ${stamp(f.lastSeenAtMs)})`}
+                <span className="block text-[var(--color-fg-muted)]">{figures}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

@@ -13,6 +13,7 @@ import {
   refreshItemFingerprints,
 } from "../guard/fingerprints.ts";
 import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
+import { eraseIdentityEventsForService } from "../identity-events/store.ts";
 import {
   deleteSecurityFindingsForItems,
   deleteSecurityFindingsForService,
@@ -410,6 +411,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     deleteRepoFilesForProvider(db, service);
     eraseSupplyChainForService(db, service);
     eraseAccessReviewForService(db, service);
+    eraseIdentityEventsForService(db, service);
   })();
 }
 

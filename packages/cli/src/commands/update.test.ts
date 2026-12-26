@@ -322,6 +322,9 @@ describe("runUpdate dispatcher", () => {
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
     await runUpdate([], { channel: null });
     expect(out.stdout).toContain("No update available.");
+    // A statement: it used to print "Check for updates?" and then check without waiting.
+    expect(out.stdout).toContain("Checking for updates…");
+    expect(out.stdout).not.toContain("Check for updates?");
   });
 
   it("bare invocation with update available aborts under non-TTY stdin", async () => {

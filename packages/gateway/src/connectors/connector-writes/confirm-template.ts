@@ -42,6 +42,14 @@ export function isConfirmChar(cp: number): boolean {
   );
 }
 
+/**
+ * A character a VALUE in a confirm text may hold: {@link isConfirmChar}, and the `+` and `'` that
+ * real logins have (`sam+admin@`, `o'connor@`). Neither may stand in a template's own text.
+ */
+export function isConfirmValueChar(cp: number): boolean {
+  return isConfirmChar(cp) || cp === 0x2b || cp === 0x27;
+}
+
 function isLetter(cp: number): boolean {
   return (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
 }

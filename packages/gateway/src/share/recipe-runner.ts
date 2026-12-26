@@ -67,7 +67,7 @@ const FORBIDDEN_PARAM_KEYS: ReadonlySet<string> = new Set([
  *
  * Params arrive as attacker-controlled `unknown` from a share file and are handed straight to a
  * mesh tool's `execute`. This is defence in depth, NOT an authorization control: the real bounds on
- * replay are the positive read-only allowlist ({@link isReadOnlyToolId}), signature verification in
+ * replay are the positive read-only allowlist (`isReplayableToolId`), signature verification in
  * share-rpc, and {@link MAX_REPLAY_STEPS}. A schema-valid but hostile VALUE (someone else's file id)
  * is not something this can detect — only a per-tool `inputSchema` check could narrow that, and the
  * mesh tool map does not currently expose schemas.
@@ -108,7 +108,7 @@ export interface ReplayReport {
 }
 
 export interface RecipeRunnerDeps {
-  /** Positive read-only classifier (Task 1's `isReadOnlyToolId` in production). */
+  /** Positive read-only classifier (`isReplayableToolId` in production). */
   readonly isReadOnly: (toolId: string) => boolean;
   /** Execute one read-only tool locally and report the outcome (mesh-backed in production, Task 6). */
   readonly run: (toolId: string, params: unknown) => Promise<ToolRunOutcome>;

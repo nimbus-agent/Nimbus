@@ -105,7 +105,7 @@ describe("runExpert — subPrReviewed / subIncidentResolved suppressed gaps", ()
     // The commit-authorship lane legitimately reports no indexed git commits here; this test is
     // about the reviewed/resolves lanes, so set that one aside.
     const cats = brief.gaps
-      .filter((g) => g.remediation?.includes("gitAware") !== true)
+      .filter((g) => g.remediation?.includes("git_aware") !== true)
       .map((g) => g.category);
     expect(cats).not.toContain("missing_relation_emit");
     expect(cats).not.toContain("missing_entity_type");
@@ -171,7 +171,8 @@ describe("runExpert — subIncidentResolved regression: entity exists but relati
     const cats = brief.gaps.map((g) => g.category);
     expect(cats).toContain("missing_relation_emit");
     const relationGap = brief.gaps.find(
-      (g) => g.category === "missing_relation_emit" && g.detail.includes("resolves"),
+      (g) =>
+        g.category === "missing_relation_emit" && g.detail.includes("who resolved an incident"),
     );
     expect(relationGap).toBeDefined();
   });

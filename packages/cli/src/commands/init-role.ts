@@ -140,14 +140,22 @@ export function acceptedRoleValues(packList: unknown): readonly string[] {
   return [...out, ...FIXED_ROLES];
 }
 
+/**
+ * Whether a `connector.listStatus` health value means the connector is set up and signed in. The
+ * gateway reports `not_configured` for every connector nobody set up, so a row being present says
+ * nothing by itself.
+ */
+function isConnectedHealth(health: unknown): boolean {
+  return typeof health === "string" && health !== "unauthenticated" && health !== "not_configured";
+}
+
 function isSignIn(v: unknown): v is SignInKind {
   return v === "browser" || v === "atlassian" || v === "terminal";
 }
 
 /**
  * `catalog.list`'s suggestions in order, each with its catalog display name and sign-in kind, and
- * whether `connector.listStatus` shows it connected (a status row whose `healthState` is present
- * and not `unauthenticated` — the desktop's rule).
+ * whether `connector.listStatus` shows it connected (the desktop's rule, {@link isConnectedHealth}).
  */
 export function connectorSuggestions(
   catalog: unknown,
@@ -165,10 +173,7 @@ export function connectorSuggestions(
   for (const raw of Array.isArray(statuses) ? statuses : []) {
     const r = asOptionalRecord(raw);
     const id = r?.["serviceId"];
-    const health = r?.["healthState"];
-    if (typeof id === "string" && typeof health === "string" && health !== "unauthenticated") {
-      connected.add(id);
-    }
+    if (typeof id === "string" && isConnectedHealth(r?.["healthState"])) connected.add(id);
   }
   return stringList(c?.["suggestedConnectors"]).map((id) => {
     const row = byId.get(id);
@@ -199,7 +204,9 @@ export interface RoleStepDeps {
 }
 
 function errorText(e: unknown): string {
-  return stripControlChars(e instanceof Error ? e.message : String(e));
+  // Line by line: a sign-in failure can be a numbered list of steps.
+  const text = e instanceof Error ? e.message : String(e);
+  return text.split(/\r?\n/).map(stripControlChars).join("\n");
 }
 
 async function askRole(packList: unknown, deps: RoleStepDeps): Promise<RoleAnswer> {

@@ -190,8 +190,8 @@ test("connector present but no incident edges raises missing_relation_emit, not 
   const gap = brief.gaps.find((g) => g.category === "missing_relation_emit");
   expect(gap).toBeDefined();
   // Pinned against the honest, scoped detail `detectMissingIncidentPersonEdges` builds —
-  // the shared default ("not yet emitted by the graph populator") is false since
-  // `syncIncidentPersonEdges` shipped, and this must not silently revert to it.
+  // the shared default names no cause (it once said the link was "not yet emitted by the
+  // graph populator", false since `syncIncidentPersonEdges` shipped); this must not revert.
   expect(gap?.detail).toBe(
     "No PagerDuty incident in the index is attributed to a person — either none carry " +
       "an assignee or resolver, or their actor payloads carry no usable email.",
@@ -300,8 +300,7 @@ test("sentry present but no assignment edges yields a missing_relation_emit gap"
   const brief = await runNegotiate({ mePersonIdOverride: "person:me" }, ctxFor(db));
   const relationGaps = brief.gaps.filter((g) => g.category === "missing_relation_emit");
   expect(relationGaps.length).toBeGreaterThan(0);
-  // The remediation must be actionable, not the shared default — the default says
-  // the edges are "not yet emitted by the graph populator", which is false here.
+  // The remediation must be actionable, not the shared default, which names no cause.
   expect(relationGaps.some((g) => (g.remediation ?? "").includes("sentry"))).toBe(true);
   // Pinned against the honest, scoped detail `detectMissingErrorIssuePersonEdges` builds
   // — an unassigned Sentry issue is the NORM, so this must not silently revert to the

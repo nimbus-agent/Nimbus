@@ -105,13 +105,10 @@ function gapDetails(brief: Awaited<ReturnType<typeof runWhy>>): string[] {
   return brief.gaps.map((g) => g.detail);
 }
 
-const MERGED_AS_GAP =
-  "`merged_as` edges are defined in the schema but not yet emitted by the graph populator.";
-const MENTIONS_GAP =
-  "`mentions` edges are defined in the schema but not yet emitted by the graph populator.";
-const AFFECTS_GAP =
-  "`affects` edges are defined in the schema but not yet emitted by the graph populator.";
-const NO_INCIDENTS_GAP = "No `incident` graph entities — 0 incidents considered.";
+const MERGED_AS_GAP = "Nothing in the index links a pull request to the commit it was merged as.";
+const MENTIONS_GAP = "Nothing in the index records a message that mentions this.";
+const AFFECTS_GAP = "Nothing in the index records that an incident led to a change.";
+const NO_INCIDENTS_GAP = "No `incident` items in the index could be used here — 0 considered.";
 
 describe("runWhy — the item arm's gaps on a bare issue", () => {
   test("control: with nothing else indexed, the pull-request, discussion and driver lanes all gap", async () => {
@@ -341,9 +338,11 @@ describe("runWhy — the ref arm's file lanes", () => {
     const brief = await runWhy({ ref: path.join(ROOT, "src", "retry.ts") }, ctxFor(db, ROOTS));
 
     expect(brief.findings.filter((f) => f.lane === "downstream")).toEqual([]);
-    const gap = brief.gaps.find((g) => g.detail.includes("reverse `depends_on`"));
-    expect(gap?.detail).toBe("No reverse `depends_on` edges to this file's symbols.");
-    expect(gap?.remediation).toContain("symbol-level `depends_on` is a populator follow-up");
+    const gap = brief.gaps.find((g) => g.detail.includes("depending on"));
+    expect(gap?.detail).toBe(
+      "Nothing in the index is recorded as depending on what this file defines.",
+    );
+    expect(gap?.remediation).toContain("not which function or file uses another");
     expect(hasGap(brief, "No indexed code symbols")).toBe(false);
   });
 

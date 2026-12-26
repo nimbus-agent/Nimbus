@@ -63,7 +63,7 @@ describe("runExtensionKeygen", () => {
       expect(code).toBe(0);
       // stdout should contain the base64 pubkey
       expect(stdoutChunks.join("").trim().length).toBeGreaterThan(0);
-      expect(stderrChunks.join("")).toBe("");
+      expect(stderrChunks.join("")).toContain(`Public key file: ${outPath}.pub`);
     } finally {
       process.stdout.write = origWrite;
       process.stderr.write = origStderrWrite;

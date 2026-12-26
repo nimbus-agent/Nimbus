@@ -114,7 +114,7 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
     expect(dispatchAt).toBeGreaterThan(-1);
     const assertAt = src.indexOf("assertUserMcpKeyMatchesActionType(", dispatchAt);
     expect(assertAt).toBeGreaterThan(dispatchAt);
-    expect(assertAt).toBeLessThan(src.indexOf("execute(input, {})", dispatchAt));
+    expect(assertAt).toBeLessThan(src.indexOf("runToolCall(toolId, execute, input", dispatchAt));
   });
 
   test("ChatOps never offers user-MCP tools: its runAsk params say offerUserMcpTools: false explicitly", async () => {

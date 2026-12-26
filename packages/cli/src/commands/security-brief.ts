@@ -18,13 +18,14 @@ export const SECURITY_BRIEF_USAGE = [
   "                       [--severity <level>] [--limit <n>] [--include-suppressed] [--json]",
   "  <target>             a service id, else a repository (github:owner/name or owner/name)",
   "  --service <id>       a declared service id (scan --service takes a connector id instead)",
-  "  --repo <repo>        a repository; reaches a repo named scan, help or triage",
+  "  --repo <repo>        a repository; reaches a repo named scan, help, triage or respond",
   "  --team <owner>       the repositories of the services an owner owns",
   "  --severity <level>   critical | high | medium | low | info (default: info)",
   "  --limit <n>          findings per section, 1..100 (default: 20)",
   "  --include-suppressed also rank suppressed findings",
   "  --json               print structured findings instead of the brief",
-  "  Subcommands: scan (local secrets scan), triage (one finding, after your approval), help",
+  "  Subcommands: scan (local secrets scan), triage (one finding, after your approval),",
+  "    respond (an Okta account or a FireHydrant incident, after your approval), help",
 ].join("\n");
 
 export type SecurityBriefArgs = {
