@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798317403642,
+  "lastUpdate": 1798321578235,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d239b2d0a37f6bb61335c686a995a80e8d504414",
-          "message": "feat(gateway): nimbus pre-mortem works for Linear projects, indexed as linear:project items (#2032)\n\n## What\n\n`nimbus pre-mortem linear:<project>` now gives a risk brief for a Linear\nproject, as it already does for a Jira epic. The reference is the\nproject's slug id, URL, UUID or exact name; a bare `linear.app` project\nURL also works.\n\n- The Linear sync lists every project, archived ones included, at most\nevery 30 minutes and indexes each as a `linear:project` item. The pass\nis best effort and never fails the issue sync. A complete listing\nreplaces the set; a capped, failed or rate-limited listing keeps what it\nwrote and deletes nothing.\n- The cohort, child-count, affected-service and theme-discovery queries\nread through a per-tracker `EpicTracker` descriptor in\n`premortem/epic-tracker.ts`. A Linear project is compared only with\nclosed Linear projects, and a Jira epic only with Jira epics.\n- A reference that is not found, is ambiguous, or arrives before any\nproject is indexed is an error, never an empty brief.\n- `linear:project` bodies are embedded on the local model only.\n\nNo migration, no new invariant, static rule, HITL type, egress class or\nIPC method.\n\n## Stated bounds\n\n- A project reaches services only through pull requests whose title or\nopening text names an issue identifier and that were indexed after the\nissue.\n- Issues older than the 30-day sync window are absent.\n- Theme mining has one global watermark, so the brief reports an upper\nbound: \"up to N closed Linear projects may not have been mined\".\n- A closed project with neither `completedAt` nor `canceledAt` is in no\ncohort.\n- A workspace with more than 1,000 projects is indexed in part and\ndeletes nothing.\n- Reply shapes were checked against Linear's published GraphQL schema,\nnot a live account.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- Red-proved by reverting, each restored afterwards: the cross-tracker\ncohort refusal, the partial listing that deletes nothing, the `unknown`\nstatus mapping, and the local-only embedding routing.\n- Not run locally: the `RoutingEmbeddingPipeline` test for\n`linear:project`, which skips on Windows because sqlite-vec does not\nload there; the Linux and macOS legs; the coverage floor. CI is their\nfirst run.\n\n## Docs\n\n`docs/cli-reference.md`, `docs/architecture.md` and the pre-mortem\nlimits row of `docs/roadmap.md` are updated here. The status paragraph\nin CLAUDE.md and GEMINI.md, `docs/CHANGELOG.md` and `docs/README.md`\nfollow in the batch docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T14:43:41+02:00",
-          "tree_id": "f9e0e8f123e59b55a2616185b94c62c9f878164c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d239b2d0a37f6bb61335c686a995a80e8d504414"
-        },
-        "date": 1794833497404,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 172.40401089999978,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 173.7868711000021,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 174.56737740000318,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c51f18601ae575a818868f906edfe4ed7552c6f",
+          "message": "feat(connectors): monday.com in the briefing, pre-mortem, decisions and pull request links (#2650)\n\nmonday.com items now reach the same places Jira's do. Stacked on #2647\n(which waits for #2643 and #2645): merge those first. No schema change,\nno new IPC method.\n\n- **My work:** after each sync the open items assigned to you are listed\nfor the briefing, deadline notices, standup and on-call handoff. Once a\nUTC day monday.com is asked what is assigned to you, so an old item is\nlisted and an archived one leaves. Items assigned only to your team are\nleft out.\n- **Open by address:** `POST /v1/items/fetch` reads one item from its\nmonday.com address: https and the signed-in account only. It is one\ncounted call; with the day's budget used it answers `rate_limited`\nbefore any request or egress row.\n- **Pull requests** that hold an item's address link to it. A bare\nnumber never does.\n- **Pre-mortem:** `nimbus pre-mortem monday:<item id>` for an item with\nsubitems.\n- **Decisions and glossary** read monday.com items, from the beginning\nwhen some were indexed before this change.\n- **Jira:** a pre-mortem brief now says how many closed epics may not\nhave been mined for themes, as Linear's did. Both now say that their own\nticket comments are not indexed; \"no connector\" was no longer true.\n\nStated bounds: not checked against a real account, still reading only,\n`nimbus decisions --service` does not find monday.com items, and a very\nlarge account never gets the daily question, so its list comes from the\nindex alone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Monday.com items assigned to you now appear in work snapshots and can\nbe looked up from item links.\n* Monday.com items can be linked from pull requests and included in\npre-mortems, briefs, deadline notices, and on-call handoffs.\n* Monday.com items are now included in decisions and glossary indexing.\n* **Documentation**\n* Updated help, user guides, and architecture notes to describe\nMonday.com support and its limits.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T21:34:05Z",
+          "tree_id": "5ee908e2c40382904bd417ee0a972ddba14b94ba",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5c51f18601ae575a818868f906edfe4ed7552c6f"
+        },
+        "date": 1798321570849,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 295.04167295000224,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.5896457500003,
             "unit": "ms"
           }
         ]
