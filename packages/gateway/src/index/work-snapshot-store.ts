@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 /**
  * "My open work" snapshots (V91, Phase 10 MB1). The ONLY writer of `work_snapshot` (static D24 rule
@@ -43,7 +43,7 @@ export function replaceWorkSnapshotRows(
   const unique = [...new Set(externalIds)];
   const resolve = db.query("SELECT id FROM item WHERE service = ? AND external_id = ?");
   try {
-    return db.transaction(() => {
+    return dbTransaction(db, () => {
       dbRun(db, "DELETE FROM work_snapshot WHERE service = ? AND relation = ?", [
         service,
         relation,
@@ -60,7 +60,7 @@ export function replaceWorkSnapshotRows(
         stored += 1;
       }
       return { stored, dropped: unique.length - stored };
-    })();
+    });
   } finally {
     resolve.finalize();
   }

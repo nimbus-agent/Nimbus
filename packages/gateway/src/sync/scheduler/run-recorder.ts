@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { transitionHealth } from "../../connectors/health.ts";
+import { isDatabaseLocked } from "../../db/write.ts";
 import { unauthenticatedHealthEvent } from "../configured-probe.ts";
 import { recordSuccessfulRun } from "../connector-sync-state.ts";
 import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
@@ -162,7 +163,7 @@ export class RunRecorder {
       return err;
     }
     const msg = syncFailureUserMessage(err);
-    this.failure(serviceId, row, startedAt, msg);
+    this.failure(serviceId, row, startedAt, msg, isDatabaseLocked(err));
     return new Error(msg);
   }
 
@@ -215,10 +216,20 @@ export class RunRecorder {
     }
   }
 
-  private failure(serviceId: string, row: SchedulerStateRow, startedAt: number, msg: string): void {
+  /**
+   * After five failures in a row the service is stopped, unless the index was only locked by another
+   * writer: that says nothing about the service, so it keeps a next sync, further apart each time.
+   */
+  private failure(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    msg: string,
+    locked: boolean,
+  ): void {
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
-    if (failures >= 5) {
+    if (failures >= 5 && !locked) {
       this.deps.sched.updateState({
         serviceId,
         cursor: row.cursor,

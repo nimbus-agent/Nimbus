@@ -9,7 +9,7 @@ import {
   recordSlowQuery,
 } from "../db/latency-ring-buffer.ts";
 import { optimizeQueryPlanner } from "../db/writable-pragmas.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import {
   type TraverseGraphOptions,
   type TraverseGraphResult,
@@ -171,7 +171,7 @@ export class LocalIndex {
   }
 
   removeConnectorIndexData(serviceId: string): number {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const n = countItemsForService(this.db, serviceId);
       deleteAllItemsForService(this.db, serviceId);
       deleteChatReadMarkersForService(this.db, serviceId);
@@ -182,7 +182,7 @@ export class LocalIndex {
       prunePeopleAfterServiceRemoval(this.db, serviceId);
       deleteGraphOrphansOfService(this.db, serviceId);
       return n;
-    })();
+    });
   }
 
   listItemsForAuthor(personId: string, limit: number): NimbusItem[] {

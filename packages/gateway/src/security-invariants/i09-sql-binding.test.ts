@@ -51,7 +51,7 @@ describe("I9 — bound SQL parameters; identifiers go through escapeIdentifier",
 
   test("people/person-store.ts binds caller values via dbRun placeholders, never string-built SQL", async () => {
     const src = await read("packages/gateway/src/people/person-store.ts");
-    expect(src).toMatch(/import \{ dbRun \} from "\.\.\/db\/write\.ts"/);
+    expect(src).toMatch(/import \{[^}]*\bdbRun\b[^}]*\} from "\.\.\/db\/write\.ts"/);
     expect(src).toMatch(/WHERE id = \?/);
     // S5-F5: no caller-supplied value is interpolated into an UPDATE/SET clause.
     expect(src).not.toMatch(/SET\s+\w+\s*=\s*\$\{/);
