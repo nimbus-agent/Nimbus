@@ -19,6 +19,10 @@
         "requiredMetaVersion": 1
       },
       {
+        "service": "monday",
+        "requiredMetaVersion": 1
+      },
+      {
         "service": "pagerduty",
         "requiredMetaVersion": 2
       },
@@ -108,6 +112,7 @@
       "imap:email",
       "jira:issue",
       "linear:issue",
+      "monday:issue",
       "nimbus:glossary_term",
       "nimbus:research_brief",
       "notion:page",
@@ -340,6 +345,32 @@
         }
       ],
       [
+        "monday:issue",
+        {
+          "keys": [
+            {
+              "key": "status"
+            },
+            {
+              "key": "status_category",
+              "always": true
+            },
+            {
+              "key": "resolved_at_ms"
+            },
+            {
+              "key": "due_at_ms"
+            }
+          ],
+          "born": {
+            "key": "created_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": []
+        }
+      ],
+      [
         "montecarlo:data_quality_test",
         {
           "keys": [
@@ -472,7 +503,7 @@
       },
       {
         "category": "missing_entity_type",
-        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira and Linear are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear below.",
+        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira, Linear and monday.com are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear below.",
         "remediation": "No action available today — no connector indexes ticket comments or status transitions as their own item type."
       }
     ]

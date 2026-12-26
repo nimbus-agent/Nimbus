@@ -45,6 +45,7 @@ import { type PrCandidateScope, selectPrFileCandidates } from "../prfiles/pr-fil
 import { type BlameRow, pruneBlameForFile, upsertBlameLines } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { resolveAccessTokenForService } from "./access-token-registry.ts";
+import { type CallBudget, callBudgetFor } from "./call-budget-capabilities.ts";
 import {
   buildCostSyncCapabilities,
   type CostSyncCapabilities,
@@ -65,13 +66,9 @@ import {
  */
 
 /**
- * The ONLY cross-service credential reads in the codebase, enumerated rather than inferred.
- *
- * Four connectors legitimately authenticate with a SHARED credential family: BigQuery, Cloud
- * Logging and Vertex AI all use one `gcp.*` service account, and GitHub Actions uses the same
- * `github.pat` as the GitHub connector. `isConnectorConfigured`'s DERIVED_CONFIGURED_CHECKS already encodes the same relationships for I29's egress gating.
- *
- * A named, checked grant, so a NEW cross-service read is a deliberate edit here, not an accident.
+ * The ONLY cross-service credential reads in the codebase, enumerated rather than inferred: a named,
+ * checked grant, so a NEW one is a deliberate edit here. `isConnectorConfigured`'s
+ * DERIVED_CONFIGURED_CHECKS encodes the same relationships for I29's egress gating.
  */
 export const SHARED_CREDENTIAL_GRANTS = {
   bigquery: ["gcp"],
@@ -224,6 +221,8 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
    * them. Nesting is allowed and joins the outer batch.
    */
   writeBatch<T>(fn: () => T): T;
+  /** THIS service's call budget for a day (V125). */
+  callBudget(): CallBudget;
   /**
    * Replaces THIS service's snapshot of one relation of "my open work" (V91, Phase 10 MB1). Scoped to
    * the bound service: the service is never a parameter, an external id resolves only among this
@@ -335,6 +334,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       }
     },
     accessToken: () => resolveAccessTokenForService(deps.vault, serviceId),
+    callBudget: () => callBudgetFor(deps.db, serviceId),
     resolvePerson: (hints) => resolvePersonForSync(deps.db, hints),
     deleteItem: (service, externalId) => {
       deleteItemByServiceExternal(deps.db, service, externalId);
@@ -409,10 +409,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
 }
 
 /**
- * Capabilities for a context that is NOT bound to a service — `platform/assemble.ts`'s shared
- * `syncBase`, which every connector inherits from and which therefore cannot know whose secrets to
- * resolve.
- *
+ * Capabilities for a context NOT bound to a service (`platform/assemble.ts`'s shared `syncBase`).
  * They throw rather than being absent. An optional capability makes a missed binding a silent
  * `undefined` at runtime — the syncable reads no secret, writes no item, and reports success. A
  * throwing one names the mistake at the moment it is made. Fail-loud beats fail-open for something
@@ -492,6 +489,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     ...refusingRepoFileSyncCapabilities(refuse),
     replaceItemSet: () => refuse("replaceItemSet"),
     setChatReadMarkers: () => refuse("setChatReadMarkers"),
+    callBudget: () => refuse("callBudget"),
     upsertItem: () => refuse("upsertItem"),
     resolvePerson: () => refuse("resolvePerson"),
     writeBatch: () => refuse("writeBatch"),

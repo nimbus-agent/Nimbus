@@ -10,6 +10,7 @@ export type Provider =
   | "bitbucket"
   | "linear"
   | "jira"
+  | "monday"
   | "notion"
   | "confluence"
   | "discord"
@@ -122,6 +123,8 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   gitlab: { requestsPerMinute: 120, burstSize: 10 },
   bitbucket: { requestsPerMinute: 60, burstSize: 5 },
   linear: { requestsPerMinute: 60, burstSize: 10 },
+  // The day's call budget is what really bounds monday.com; this only keeps a pass unhurried.
+  monday: { requestsPerMinute: 60, burstSize: 10 },
   jira: { requestsPerMinute: 60, burstSize: 10 },
   notion: { requestsPerMinute: 120, burstSize: 5 },
   confluence: { requestsPerMinute: 60, burstSize: 10 },

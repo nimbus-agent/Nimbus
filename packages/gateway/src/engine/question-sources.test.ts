@@ -89,3 +89,24 @@ describe("questionSources", () => {
     ).toBe('What is "on GitLab" in acme/shop ? .');
   });
 });
+
+// "Monday" is a day of the week: only "monday.com" names the source.
+describe("monday.com", () => {
+  test.each([
+    "What is due on Monday?",
+    "what changed on monday",
+    "Show me what I did from Monday to Friday",
+    "Only Monday, please",
+    "What happened in Monday's standup?",
+  ])("%s names no source", (question) => {
+    expect(named(question)).toBeUndefined();
+  });
+
+  test.each([
+    ["What is open on monday.com?", "first monday"],
+    ["only Monday.com", "only monday"],
+    ["what is due on Monday in monday.com", "first monday"],
+  ])("%s", (question, expected) => {
+    expect(named(question)).toBe(expected);
+  });
+});

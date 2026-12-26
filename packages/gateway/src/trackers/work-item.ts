@@ -83,7 +83,10 @@ const SHARED = [
  * by file and cannot follow a key written here, so it takes this table as each row's emissions;
  * `work-item.test.ts` runs the real mappers and fails when the table and the rows disagree.
  */
-export const WORK_ITEM_EMITTED_KEYS: Readonly<Record<"jira" | "linear", ReadonlySet<string>>> = {
+export const WORK_ITEM_EMITTED_KEYS: Readonly<
+  Record<"jira" | "linear" | "monday", ReadonlySet<string>>
+> = {
   jira: new Set([...SHARED, "issue_type"]),
   linear: new Set([...SHARED, "project_id"]),
+  monday: new Set([...SHARED, "due_kind"]),
 };

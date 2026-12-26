@@ -38,9 +38,9 @@ const BUILTIN_SOURCE_KINDS: ReadonlyMap<string, SourceKind> = new Map<string, So
   ["notion:page", "doc"],
   ["confluence:page", "doc"],
   ["obsidian:obsidian_note", "doc"],
-  ...[...TRACKERS]
-    .sort((a, b) => a.sourceOrder - b.sourceOrder)
-    .map((t): [string, SourceKind] => [issueType(t), "ticket"]),
+  ...TRACKERS.flatMap((t) => (t.sourceOrder === null ? [] : [{ t, order: t.sourceOrder }]))
+    .sort((a, b) => a.order - b.order)
+    .map(({ t }): [string, SourceKind] => [issueType(t), "ticket"]),
   ["gitlab:issue", "ticket"],
   ["github:commit", "commit"],
   ["gitlab:commit", "commit"],

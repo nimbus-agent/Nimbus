@@ -39,5 +39,6 @@ export {
   ensureConfluenceMcp,
   ensureJiraMcp,
   ensureLinearMcp,
+  ensureMondayMcp,
   jiraCloudIdEnv,
 } from "./connector-spawns/work-tracking.ts";

@@ -26,6 +26,7 @@ import {
 } from "../sync/scheduler-store.ts";
 import type { SyncStatus } from "../sync/types.ts";
 import { deleteChatReadMarkersForService } from "./chat-read-marker-store.ts";
+import { deleteCallBudget } from "./connector-call-budget-store.ts";
 import type { PointInTimeFacts } from "./item-history-at.ts";
 import { buildItemListSql, type ItemListQueryParams } from "./item-list-query.ts";
 import {
@@ -73,7 +74,7 @@ export type {
 export type { RankedIndexItem } from "./ranked-item.ts";
 export type { IndexSearchQuery } from "./search-filters.ts";
 
-export const CURRENT_SCHEMA_VERSION = 124;
+export const CURRENT_SCHEMA_VERSION = 125;
 
 export { isAllowedMetaKey } from "./local-index/audit-and-meta.ts";
 
@@ -177,6 +178,7 @@ export class LocalIndex {
       // Records and pushed briefs that cite the service go in the same transaction (Phase 10 IC3, I57 (a)).
       eraseIncidentDataForService(this.db, serviceId);
       deleteSchedulerStateRow(this.db, serviceId);
+      deleteCallBudget(this.db, serviceId);
       dbRun(this.db, "DELETE FROM sync_state WHERE connector_id = ?", [serviceId]);
       prunePeopleAfterServiceRemoval(this.db, serviceId);
       deleteGraphOrphansOfService(this.db, serviceId);

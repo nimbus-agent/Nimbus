@@ -6,7 +6,7 @@
 
 import { type EpicTracker, type EpicTrackerId, JIRA_TRACKER, LINEAR_TRACKER } from "./epics.ts";
 
-export type TrackerService = "jira" | "linear" | "github";
+export type TrackerService = "jira" | "linear" | "monday" | "github";
 
 /** A due value that names a calendar day, or one that names a moment. */
 export type DueKind = "date" | "instant";
@@ -20,7 +20,10 @@ export type Tracker = {
    * shared keys; `state` is GitHub's own `open` / `closed`.
    */
   readonly open: "status_category" | "state";
-  /** Jira and Linear store a date-only due value; a GitHub milestone `due_on` is a timestamp. */
+  /**
+   * Jira and Linear store a date-only due value; a GitHub milestone `due_on` is a timestamp. A
+   * monday.com row says which it has (`due_kind`).
+   */
   readonly dueKind: DueKind;
   /** Whether the connector keeps a "my work" snapshot (`work_snapshot`). */
   readonly snapshot: boolean;
@@ -31,9 +34,10 @@ export type Tracker = {
   readonly rebody: boolean;
   /**
    * The place of the tracker's issues in the source-kinds table. That order is older than this list,
-   * and the frozen V74 migration pins it.
+   * and the frozen V74 migration pins it. `null`: the decisions and glossary passes do not read
+   * this tracker.
    */
-  readonly sourceOrder: number;
+  readonly sourceOrder: number | null;
   /** `null`: pre-mortem has no epic for this tracker. */
   readonly epic: EpicTracker | null;
 };
@@ -61,6 +65,16 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         rebody: true,
         sourceOrder: 1,
         epic: LINEAR_TRACKER,
+      },
+      {
+        service: "monday",
+        label: "monday.com",
+        open: "status_category",
+        dueKind: "date",
+        snapshot: false,
+        rebody: true,
+        sourceOrder: null,
+        epic: null,
       },
       {
         service: "github",
@@ -120,7 +134,7 @@ export function joinWords(words: readonly string[], conjunction: "and" | "or"): 
  * Whether a ticket's due value is a day or a moment. A row may say so itself (`due_kind`), for a
  * tracker that has both; otherwise the tracker's own rule holds. An unlisted service stores dates.
  */
-// lane-census: scope=issue service=jira,linear,github
+// lane-census: scope=issue service=jira,linear,monday,github
 export function effectiveDueKind(
   service: string,
   meta: Readonly<Record<string, unknown>>,

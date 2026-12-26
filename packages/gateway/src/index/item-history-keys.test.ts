@@ -16,6 +16,7 @@ import { extractPrMetadataForIndex, processEvent } from "../connectors/github-sy
 import { createJiraSyncable } from "../connectors/jira-sync.ts";
 import { mapJsmAlertToItem } from "../connectors/jsm-alert-mapping.ts";
 import { createLinearSyncable } from "../connectors/linear-sync.ts";
+import { upsertMondayItem } from "../connectors/monday-sync/item-row.ts";
 import { mapMonteCarloIncidentToItem } from "../connectors/monte-carlo-dq-mapping.ts";
 import { encodeNimbusJsonCursor } from "../connectors/nimbus-json-cursor.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
@@ -196,6 +197,40 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       ).toString("base64url")}`,
     );
     return storedMetadata(db, "linear");
+  },
+  "monday:issue": async () => {
+    const db = createMemoryIndexDb();
+    upsertMondayItem(
+      syncTestContext(db, createStubVault({}), "monday"),
+      {
+        id: "1",
+        name: "t",
+        created_at: "2026-03-01T12:00:00Z",
+        updated_at: "2026-04-01T12:00:00Z",
+        column_values: [
+          {
+            id: "s",
+            label: "Done",
+            is_done: true,
+            label_id: 1,
+            updated_at: "2026-04-01T12:00:00Z",
+          },
+          { id: "d", value: JSON.stringify({ date: "2026-04-05" }) },
+        ],
+      },
+      {
+        id: "2",
+        name: "Board",
+        choice: {
+          status: { id: "s", title: "Status", type: "status" },
+          due: { id: "d", title: "Due", type: "date" },
+          longText: [],
+          missing: [],
+        },
+      },
+      Date.parse("2026-04-02T00:00:00Z"),
+    );
+    return storedMetadata(db, "monday");
   },
   "jira:alert": async () =>
     (mapJsmAlertToItem(

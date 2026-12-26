@@ -12,11 +12,16 @@ import {
 } from "./registry.ts";
 
 describe("the tracker list", () => {
-  test("lists Jira, Linear and GitHub, in the order briefs show them", () => {
-    expect(TRACKERS.map((t) => t.service)).toEqual(["jira", "linear", "github"]);
-    expect(TRACKERS.map(issueType)).toEqual(["jira:issue", "linear:issue", "github:issue"]);
+  test("lists Jira, Linear, monday.com and GitHub, in the order briefs show them", () => {
+    expect(TRACKERS.map((t) => t.service)).toEqual(["jira", "linear", "monday", "github"]);
+    expect(TRACKERS.map(issueType)).toEqual([
+      "jira:issue",
+      "linear:issue",
+      "monday:issue",
+      "github:issue",
+    ]);
     expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "github"]);
-    expect(STATUS_CATEGORY_TRACKERS.map((t) => t.label)).toEqual(["Jira", "Linear"]);
+    expect(STATUS_CATEGORY_TRACKERS.map((t) => t.label)).toEqual(["Jira", "Linear", "monday.com"]);
   });
 
   test("cannot be changed at run time", () => {
@@ -25,7 +30,8 @@ describe("the tracker list", () => {
   });
 
   test("every place in the source-kinds table is its own", () => {
-    expect(new Set(TRACKERS.map((t) => t.sourceOrder)).size).toBe(TRACKERS.length);
+    const places = TRACKERS.flatMap((t) => (t.sourceOrder === null ? [] : [t.sourceOrder]));
+    expect(new Set(places).size).toBe(places.length);
   });
 
   test("an epic description belongs to the tracker that carries it", () => {

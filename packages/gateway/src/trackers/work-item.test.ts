@@ -2,6 +2,7 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 
 import { jiraIndexIssueKey } from "../connectors/jira-sync/issue-row.ts";
 import { linearUpsertIssueNodes } from "../connectors/linear-sync/issue-row.ts";
+import { upsertMondayItem } from "../connectors/monday-sync/item-row.ts";
 import { TICKET_META_VERSION } from "../connectors/ticket-depth.ts";
 import type { SyncContext } from "../sync/types.ts";
 import replies from "./__fixtures__/recorded-replies.json" with { type: "json" };
@@ -95,5 +96,50 @@ describe("WORK_ITEM_EMITTED_KEYS matches what the real mappers write", () => {
     );
     for (const own of ownKeys[service]) written.delete(own);
     expect([...written].sort()).toEqual([...WORK_ITEM_EMITTED_KEYS[service]].sort());
+  });
+});
+
+describe("monday.com rows", () => {
+  test("carry only the keys the table lists, and all of them when the item has everything", () => {
+    let metadata: Record<string, unknown> = {};
+    const ctx = {
+      upsertItem: (row: { metadata: Record<string, unknown> }) => {
+        metadata = row.metadata;
+      },
+      resolvePerson: () => null,
+    } as unknown as SyncContext;
+    upsertMondayItem(
+      ctx,
+      {
+        id: "1",
+        name: "Item",
+        created_at: "2026-11-01T00:00:00Z",
+        parent_item: { id: "9" },
+        column_values: [
+          {
+            id: "s",
+            label: "Done",
+            is_done: true,
+            label_id: 1,
+            updated_at: "2026-11-02T00:00:00Z",
+          },
+          { id: "d", value: JSON.stringify({ date: "2026-11-03" }) },
+        ],
+      },
+      {
+        id: "2",
+        name: "Board",
+        choice: {
+          status: { id: "s", title: "Status", type: "status" },
+          due: { id: "d", title: "Due", type: "date" },
+          longText: [],
+          missing: [],
+        },
+      },
+      SYNC_TIME,
+    );
+    const own = ["board_id", "board_name", "group", "assignee_ids", "status_column", "due_column"];
+    const shared = Object.keys(metadata).filter((k) => !own.includes(k));
+    expect(shared.sort()).toEqual([...WORK_ITEM_EMITTED_KEYS.monday].sort());
   });
 });

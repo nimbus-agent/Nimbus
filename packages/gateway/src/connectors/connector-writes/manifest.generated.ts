@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-write-manifest
 //
 // Every tool the installed @nimbus-dev/connectors package registers as a write, with the connector
-// that owns it. The gate-confined ids are left out (static D17/D19). The sync test
+// that owns it. The gate-confined ids (static D17/D19) and the ids with no row yet are left out. The sync test
 // (manifest.sync.test.ts) ties this file to the row table and to the package.
 
 export interface ConnectorWriteRegistration {

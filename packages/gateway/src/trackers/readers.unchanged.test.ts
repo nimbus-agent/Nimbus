@@ -324,7 +324,10 @@ async function captureReaders(): Promise<unknown> {
   ) as unknown;
 }
 
-/** `readers-before.json` was written by the readers when each still named the trackers itself. */
+/**
+ * `readers-before.json` was written by the readers when each still named the trackers itself;
+ * monday.com's entries (rebody, embedding, item history, the standup sentence) came with its tracker.
+ */
 describe("every reader's output is unchanged by the shared tracker list", () => {
   test("over a seeded index", async () => {
     const now = (await captureReaders()) as Record<string, Record<string, unknown>>;

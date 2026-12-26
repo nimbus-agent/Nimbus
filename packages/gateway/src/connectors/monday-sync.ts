@@ -1,0 +1,218 @@
+/**
+ * The monday.com sync (reads only). It spends at most a share of the account's daily API calls and
+ * names its own next run (`SyncResult.nextSyncAt`).
+ */
+
+import { DEFAULT_MONDAY_CONFIG, type NimbusMondayToml } from "../config/monday-toml.ts";
+import type { CallBudgetState } from "../sync/call-budget-capabilities.ts";
+import {
+  RateLimitError,
+  type Syncable,
+  type SyncContext,
+  type SyncResult,
+  syncNoopResult,
+  UnauthenticatedError,
+} from "../sync/types.ts";
+import { MondayDailyLimit, type MondayFetch, mondayQuery } from "./monday-sync/api.ts";
+import { listBoards } from "./monday-sync/boards.ts";
+import { dayPlan, nextSyncTime, utcDay } from "./monday-sync/budget.ts";
+import { chooseColumns } from "./monday-sync/columns.ts";
+import {
+  decodeCursor,
+  encodeCursor,
+  freshCursor,
+  type MondayCursor,
+  type MondayReport,
+} from "./monday-sync/cursor.ts";
+import { type PassRun, runPass } from "./monday-sync/pass.ts";
+import { ME_QUERY } from "./monday-sync/queries.ts";
+import { CallsSpent, MondaySession } from "./monday-sync/session.ts";
+import { asRecord, stringField } from "./unknown-record.ts";
+
+export type { MondayFetch } from "./monday-sync/api.ts";
+export { utcDay } from "./monday-sync/budget.ts";
+
+const SERVICE_ID = "monday";
+const FIRST_SYNC_DAYS = 30;
+const BOARDS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export type MondaySyncableOptions = {
+  ensureMondayMcpRunning: () => Promise<void>;
+  /** `[monday]`, read per sync so an edit applies without a restart. */
+  config?: () => NimbusMondayToml;
+  /** Test seams. */
+  fetch?: MondayFetch;
+  now?: () => number;
+};
+
+export type MondayAccount = { readonly userId: string; readonly baseUrl: string };
+
+/**
+ * Who a token belongs to. `null` when monday's answer does not name a numeric user id and an
+ * account address made of letters, digits and hyphens.
+ */
+export async function lookUpMondayAccount(
+  token: string,
+  fetchImpl?: MondayFetch,
+): Promise<MondayAccount | null> {
+  const { data } = await mondayQuery(token, ME_QUERY, {}, { fetch: fetchImpl });
+  const me = asRecord(data["me"]);
+  const id = me?.["id"];
+  const userId = typeof id === "number" ? String(id) : typeof id === "string" ? id : "";
+  const slug = stringField(asRecord(me?.["account"]) ?? {}, "slug") ?? "";
+  if (!/^\d+$/.test(userId) || !/^[a-z0-9-]+$/.test(slug)) return null;
+  return { userId, baseUrl: `https://${slug}.monday.com` };
+}
+
+function reportFor(state: MondayCursor, config: NimbusMondayToml): MondayReport {
+  const boardsWithoutColumns = state.boards.flatMap((board) => {
+    const { missing } = chooseColumns(board.columns, config.boards.get(board.id));
+    return missing.length === 0 ? [] : [{ id: board.id, name: board.name, missing }];
+  });
+  return {
+    ...(config.dailyCalls === undefined ? {} : { dailyCalls: config.dailyCalls }),
+    boardsWithoutColumns,
+  };
+}
+
+/** For `connector.status`: today's calls, and the boards on which a column was not found. */
+export function mondayStatusDetail(
+  cursor: string | null,
+  budget: CallBudgetState,
+): Record<string, unknown> {
+  const report = decodeCursor(cursor)?.report;
+  const plan = dayPlan(budget, report?.dailyCalls);
+  return {
+    callsToday: plan.used,
+    dailyCallBudget: plan.allowance,
+    accountDailyLimit: budget.total,
+    boardsWithoutColumns: (report?.boardsWithoutColumns ?? []).map((b) => ({
+      ...b,
+      fix: `[monday.boards."${b.id}"] ${b.missing.map((role) => `${role} = "<column id>" or "none"`).join(", ")}`,
+    })),
+  };
+}
+
+async function refreshBoards(run: PassRun): Promise<void> {
+  const { state, session } = run;
+  const now = session.now();
+  // An empty list is read again, so a run never ends without asking monday anything.
+  if (state.boards.length > 0 && now - state.boardsAt < BOARDS_MAX_AGE_MS) return;
+  state.boards = await listBoards(session);
+  state.boardsAt = now;
+  state.size = freshCursor(state.account).size;
+  const listed = new Set(state.boards.map((b) => b.id));
+  const kept = new Set([...listed, ...state.hidden]);
+  state.marks = Object.fromEntries(Object.entries(state.marks).filter(([id]) => kept.has(id)));
+  if (state.pass !== null) state.pass.queue = state.pass.queue.filter((id) => kept.has(id));
+}
+
+function startPass(run: PassRun, historyFloorMs: number | undefined): void {
+  const { state, session } = run;
+  if (state.pass !== null) return;
+  const cold = Object.keys(state.marks).length === 0;
+  const floor =
+    cold && historyFloorMs !== undefined && Number.isFinite(historyFloorMs)
+      ? historyFloorMs
+      : session.now() - FIRST_SYNC_DAYS * 86_400_000;
+  state.pass = {
+    floor,
+    queue: [...new Set([...state.boards.map((b) => b.id), ...state.hidden])],
+    partial: {},
+  };
+}
+
+async function runMondayPass(run: PassRun): Promise<void> {
+  try {
+    await run.session.open();
+    await refreshBoards(run);
+    startPass(run, run.ctx.historyFloorMs);
+    if (run.state.pass !== null) await runPass(run, run.state.pass);
+  } catch (err) {
+    if (!(err instanceof CallsSpent)) throw err;
+  }
+  if (run.state.pass?.queue.length === 0) run.state.pass = null;
+}
+
+/** A rate limit or a refused token keeps the place reached. */
+function stopped(run: PassRun, err: unknown): unknown {
+  run.state.report = reportFor(run.state, run.config);
+  const resumeCursor = encodeCursor(run.state);
+  if (err instanceof RateLimitError) {
+    const day = utcDay(run.session.now());
+    if (err instanceof MondayDailyLimit && !run.session.plan().totalKnown) {
+      run.ctx.callBudget().markSmallAccount(day);
+    }
+    return new RateLimitError(err.retryAfter, err.message, { resumeCursor });
+  }
+  if (err instanceof UnauthenticatedError) {
+    return new UnauthenticatedError(err.message, { resumeCursor });
+  }
+  return err;
+}
+
+async function readAccount(ctx: SyncContext): Promise<{ token: string; account: string } | null> {
+  const [token, userId, baseUrl] = await Promise.all([
+    ctx.getSecret("api_token"),
+    ctx.getSecret("user_id"),
+    ctx.getSecret("base_url"),
+  ]);
+  if (!token || !userId || !baseUrl) return null;
+  return { token, account: `${userId}@${baseUrl}` };
+}
+
+export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
+  const now = options.now ?? Date.now;
+  return {
+    serviceId: SERVICE_ID,
+    defaultIntervalMs: 10 * 60 * 1000,
+    initialSyncDepthDays: FIRST_SYNC_DAYS,
+    async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
+      const t0 = performance.now();
+      await options.ensureMondayMcpRunning();
+      const signedIn = await readAccount(ctx);
+      if (signedIn === null) return syncNoopResult(cursor, t0);
+
+      const config = options.config?.() ?? DEFAULT_MONDAY_CONFIG;
+      const stored = decodeCursor(cursor);
+      const state: MondayCursor =
+        stored?.account === signedIn.account ? stored : freshCursor(signedIn.account);
+      const session = new MondaySession(ctx, signedIn.token, config.dailyCalls, options.fetch, now);
+      const run: PassRun = { ctx, session, state, config, upserted: 0 };
+      // Signed in as someone else while this run was going: nothing of it applies to them.
+      const replaced = async (): Promise<boolean> =>
+        (await readAccount(ctx))?.account !== signedIn.account;
+      const afresh = (): SyncResult => ({
+        ...syncNoopResult(null, t0),
+        itemsUpserted: run.upserted,
+        nextSyncAt: now(),
+      });
+      try {
+        await runMondayPass(run);
+      } catch (err) {
+        if (await replaced()) return afresh();
+        throw stopped(run, err);
+      }
+      if (await replaced()) return afresh();
+
+      state.report = reportFor(state, config);
+      const unfinished = state.pass !== null || state.boardsAt === 0;
+      return {
+        cursor: encodeCursor(state),
+        itemsUpserted: run.upserted,
+        itemsDeleted: 0,
+        hasMore: unfinished,
+        nextSyncAt: nextSyncTime({
+          now: now(),
+          plan: session.plan(),
+          callsPerRun: unfinished
+            ? session.calls
+            : Math.ceil((state.boards.length || 1) / state.size.boards),
+          holdsPagePosition: Object.keys(state.pass?.partial ?? {}).length > 0,
+        }),
+        durationMs: Math.round(performance.now() - t0),
+        bytesTransferred: session.bytes,
+      };
+    },
+  };
+}
