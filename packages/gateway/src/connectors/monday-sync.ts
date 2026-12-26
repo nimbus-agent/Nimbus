@@ -32,11 +32,11 @@ import {
   type MondayCursor,
   type MondayReport,
 } from "./monday-sync/cursor.ts";
-import { fetchMondayItem, mondayOutOfCalls } from "./monday-sync/fetch-one.ts";
+import { fetchMondayItem, reserveMondayCall } from "./monday-sync/fetch-one.ts";
 import { askAssignedToMe } from "./monday-sync/mine.ts";
 import { addHiddenBoard, type PassRun, runPass } from "./monday-sync/pass.ts";
 import { ME_QUERY } from "./monday-sync/queries.ts";
-import { CallsSpent, MondaySession } from "./monday-sync/session.ts";
+import { CallsSpent, MondayRemoved, MondaySession } from "./monday-sync/session.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 export type { MondayFetch } from "./monday-sync/api.ts";
@@ -209,14 +209,25 @@ async function readAccount(ctx: SyncContext): Promise<SignedIn | null> {
 
 export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
   const now = options.now ?? Date.now;
+  // Counted, not a flag: the same object may be registered again after a new sign-in.
+  let removals = 0;
+  const removedSinceNow = (): (() => boolean) => {
+    const at = removals;
+    return () => removals !== at;
+  };
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 10 * 60 * 1000,
     initialSyncDepthDays: FIRST_SYNC_DAYS,
-    fetchOne: (ctx, url) => fetchMondayItem(ctx, url, { ...options, now }),
-    fetchOneOutOfCalls: (ctx) => mondayOutOfCalls(ctx, { ...options, now }),
+    fetchOne: (ctx, url) =>
+      fetchMondayItem(ctx, url, { ...options, now, removed: removedSinceNow() }),
+    reserveFetchOneCall: (ctx) => reserveMondayCall(ctx, { ...options, now }),
+    abortForRemoval: async () => {
+      removals += 1;
+    },
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
+      const removed = removedSinceNow();
       await options.ensureMondayMcpRunning();
       const signedIn = await readAccount(ctx);
       if (signedIn === null) return syncNoopResult(cursor, t0);
@@ -225,7 +236,14 @@ export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
       const stored = decodeCursor(cursor);
       const state: MondayCursor =
         stored?.account === signedIn.account ? stored : freshCursor(signedIn.account);
-      const session = new MondaySession(ctx, signedIn.token, config.dailyCalls, options.fetch, now);
+      const session = new MondaySession(
+        ctx,
+        signedIn.token,
+        config.dailyCalls,
+        options.fetch,
+        now,
+        removed,
+      );
       const run: PassRun = { ctx, session, state, config, upserted: 0 };
       // Signed in as someone else while this run was going: nothing of it applies to them.
       const replaced = async (): Promise<boolean> =>
@@ -238,10 +256,10 @@ export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
       try {
         await runMondayPass(run, signedIn.userId);
       } catch (err) {
-        if (await replaced()) return afresh();
+        if (err instanceof MondayRemoved || (await replaced())) return afresh();
         throw stopped(run, err);
       }
-      if (await replaced()) return afresh();
+      if ((await replaced()) || removed()) return afresh();
 
       replaceMyWork(run, signedIn);
       state.report = reportFor(state, config);

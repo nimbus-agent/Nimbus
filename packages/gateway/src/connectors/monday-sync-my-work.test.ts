@@ -90,6 +90,18 @@ describe("monday sync: my open work", () => {
     expect(mine(h.db)).toEqual(ids("11"));
   });
 
+  test("the list is empty once no board with an owner column is left", async () => {
+    const only = board("1", [item("10", RECENT, { values: [owners("42")] })]);
+    const fake = new FakeMonday([only]);
+    const h = mondayHarness(fake);
+    const first = await h.run(null);
+    expect(mine(h.db)).toEqual(ids("10"));
+    fake.boards = [];
+    h.clock.now += 24 * HOUR;
+    await h.run(first.cursor);
+    expect(mine(h.db)).toEqual([]);
+  });
+
   test("an item assigned after the answer joins the list without another question", async () => {
     const later = item("11", RECENT);
     const fake = new FakeMonday([
@@ -214,7 +226,9 @@ describe("monday sync: my open work", () => {
   });
 
   test("holds at most 1,000, the soonest due first", async () => {
-    const h = mondayHarness(new FakeMonday([]));
+    // Three calls leave none for the daily question, so the list comes from the index alone.
+    const config = { dailyCalls: 3, boards: new Map() };
+    const h = mondayHarness(new FakeMonday([board("1", [])]), { config });
     const ctx = h.context();
     ctx.writeBatch(() => {
       for (let n = 0; n <= WORK_SNAPSHOT_MAX_IDS; n += 1) {

@@ -202,10 +202,12 @@ export interface Syncable {
    */
   fetchOne?(ctx: SyncContext, url: string): Promise<FetchOneResult>;
   /**
-   * OPTIONAL, for a connector with a daily call budget: true when `fetchOne` may not ask the service
-   * now. Asked before the egress row, so a fetch that is not made is not recorded as one.
+   * OPTIONAL, for a connector with a daily call budget: takes the call `fetchOne` is about to make
+   * from the day's budget, or answers false when none is left. Asked before the egress row, so a
+   * fetch that is not made is not recorded as one. Synchronous, so two fetches cannot take the same
+   * last call; a fetch that then ends without a request has still used its call.
    */
-  fetchOneOutOfCalls?(ctx: SyncContext): boolean;
+  reserveFetchOneCall?(ctx: SyncContext): boolean;
 }
 
 export interface SyncResult {

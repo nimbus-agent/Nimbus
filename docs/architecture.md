@@ -5179,13 +5179,15 @@ the answer did not name is left out, which is how an archived item leaves. An an
 replaces nothing. An account change and connector removal clear the snapshot.
 
 **Opening an item.** `monday-sync/fetch-one.ts` takes only the signed-in account's https item
-address and writes the row as the sync does. It costs one call of the day's budget, and
-`Syncable.fetchOneOutOfCalls` makes `targetedFetch` answer `rate_limited` before any egress row once
-the budget is used.
+address and writes the row as the sync does. `Syncable.reserveFetchOneCall` takes its one call from
+the day's budget, or makes `targetedFetch` answer `rate_limited` before any egress row. An answer
+that arrives after the connector was removed is not written, by a fetch or by a sync.
 
 **Sources that joined later.** `monday:issue` is a decisions and glossary source that existing rows
-may predate, so when such rows are already behind a pass's cursor `sources/source-catchup.ts` starts
-the type's own cursor at zero (`JOINED_LATER_TYPES`); the V74 migration is unchanged.
+may predate, so once such rows are behind a pass's cursor `sources/source-catchup.ts` starts the
+type's own cursor at zero (`JOINED_LATER_TYPES`), also when the sign-in comes after a pass; the V74
+migration is unchanged. As for every source, an item indexed after that catch-up with a change time
+older than the pass's cursor is not read until a rebuild.
 
 monday's call limit is per account and per day, so the count is in `connector_call_budget` (schema
 **V125**, with `person.monday_user_id`), reached through the `callBudget` sync capability, and not in
