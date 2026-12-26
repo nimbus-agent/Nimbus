@@ -41,7 +41,7 @@ export type HealthEvent =
   | { type: "not_configured" }
   /** A credential IS present — clears the flag above. */
   | { type: "configured" }
-  | { type: "rate_limited"; retryAfter: Date }
+  | { type: "rate_limited"; retryAfter: Date; reason?: string }
   | { type: "unauthenticated"; credentialUnreadable?: CredentialUnreadableDetail | undefined }
   | { type: "transient_error"; error: string; attempt: number }
   | { type: "persistent_error"; error: string }

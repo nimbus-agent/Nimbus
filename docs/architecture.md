@@ -1805,6 +1805,7 @@ interface SyncResult {
   deleted: string[];          // item IDs to remove from index
   nextSyncToken: string;
   hasMore?: boolean;          // true → re-queue immediately without waiting for syncInterval
+  nextSyncAt?: number;        // the connector's own next time (epoch ms); wins over the interval and over hasMore
 }
 ```
 

@@ -77,7 +77,10 @@ export function healthPatchFor(
 
     case "rate_limited": {
       retryAfterMs = event.retryAfter.getTime();
-      reason = `rate_limited until ${event.retryAfter.toISOString()}`;
+      // Without a stated reason an earlier error goes too: it is not why the connector waits now.
+      lastError = event.reason === undefined ? null : truncate(event.reason);
+      const why = event.reason === undefined ? "" : `: ${event.reason}`;
+      reason = truncate(`rate_limited until ${event.retryAfter.toISOString()}${why}`);
       break;
     }
 
