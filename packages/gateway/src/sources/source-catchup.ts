@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { JOINED_LATER_TYPES, sourceTypesFor } from "./source-kinds.ts";
 
 /**
@@ -79,7 +79,7 @@ export function reconcileCatchupRows(
   builtin: ReadonlySet<string>,
   mainCursor: CatchupCursor,
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const rows = db
       .query("SELECT service_type, done FROM source_catchup_state WHERE pass = ?")
       .all(pass) as { service_type: string; done: number }[];
@@ -95,7 +95,7 @@ export function reconcileCatchupRows(
     for (const [serviceType, done] of known) {
       if (done && !eff.has(serviceType)) writeRow(db, pass, serviceType, mainCursor, false);
     }
-  })();
+  });
 }
 
 /** The effective types still to catch up, with their cursors, in a stable order. */
@@ -165,10 +165,10 @@ export function runCatchup<R extends { id: string; modified_at: number }>(
       const next =
         last === undefined ? cursor : { watermarkMs: last.modified_at, watermarkId: last.id };
       const done = rows.length < run.batchLimit;
-      db.transaction(() => {
+      dbTransaction(db, () => {
         discovered += run.mine(rows);
         writeRow(db, run.pass, t.serviceType, next, done);
-      })();
+      });
       scanned += rows.length;
       cursor = next;
       if (done) break;

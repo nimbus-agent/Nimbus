@@ -6,7 +6,7 @@ Nimbus is a **local-first AI agent framework**: a headless Bun Gateway that keep
 
 **Runtime:** Bun v1.4+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
 
-**Latest release:** `v12.20.1` <!-- x-release-please-version -->
+**Latest release:** `v12.22.0` <!-- x-release-please-version -->
 
 The line above is rewritten by release-please (an `extra-files` entry in `.release-please-config.json`); `audit:release-please` fails if it disagrees with the manifest. Keep it on its own line.
 
@@ -85,7 +85,7 @@ Each live invariant (I1–I73) has a production wiring site + an enforcement tes
 | I39 | generated tools reach the network only via the toolgen broker (D29) | `toolgen/toolgen-broker.ts` |
 | I40 | saved generated tool runs only under a live signature | `toolgen/toolgen-saved-store.ts` |
 | I41 | a demo-rooted process never reaches the real install; demo gateway is inert | `platform/demo-root.ts` |
-| I42 | every `mcp_*`/`ext_*` action needs HITL, never delegable; agent reach by named approval (D49(g),(h)) | `engine/executor.ts` |
+| I42 | every `mcp_*`/`ext_*` action needs HITL, never delegable; agent reach by named approval (D49(g),(h)); a `--model` server's changed or new tool is withheld from the model until re-approved | `engine/executor.ts`, `connectors/connector-writes/model-tool-pins.ts`, `connectors/user-mcp-model-source.ts` |
 | I43 | extension code runs only through `prepareSpawn` (D33(a)) | `extensions/extension-runtime.ts` |
 | I44 | registry code installed only through the verified chain | `extensions/registry/registry-fetch.ts` |
 | I45 | every gateway `Bun.serve` 403s a non-loopback `Host` | `locality/loopback-host-guard.ts` |
@@ -139,7 +139,7 @@ Paths are relative to `packages/gateway/src/` unless they start with `ui/`.
 Elsewhere (a change there is a PR in that repo):
 
 - `@nimbus-dev/sdk` — [nimbus-agent/nimbus-sdk](https://github.com/nimbus-agent/nimbus-sdk) (MIT)
-- `@nimbus-dev/connectors` — [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) (AGPL); the package exports 102 connectors, and 101 of them are bundled into the gateway binary via `BUNDLED_CONNECTORS` (Readwise ships as a signed extension). Per-connector **sync/indexing** logic stays here, so a new connector touches both repos. A publish there never blocks the gateway: the pin moves only in a gateway PR, which the lockfile, `audit:connector-registry-drift`, the write-row manifest sync and the compiled binary's connector boot gate (`bun run report:connector-version-skew` says what is published but unpinned; it never fails).
+- `@nimbus-dev/connectors` — [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) (AGPL); the package exports 106 connectors, and 105 of them are bundled into the gateway binary via `BUNDLED_CONNECTORS` (Readwise ships as a signed extension; Google Photos is retired). Per-connector **sync/indexing** logic stays here, so a new connector touches both repos. A publish there never blocks the gateway: the pin moves only in a gateway PR, which the lockfile, `audit:connector-registry-drift`, the write-row manifest sync and the compiled binary's connector boot gate (`bun run report:connector-version-skew` says what is published but unpinned; it never fails).
 - `@nimbus-dev/client` — [nimbus-agent/nimbus-client](https://github.com/nimbus-agent/nimbus-client) (MIT)
 - `@nimbus-dev/mcp` launcher — [nimbus-agent/nimbus-mcp](https://github.com/nimbus-agent/nimbus-mcp) (MIT; MCP Registry `io.github.nimbus-agent/nimbus`)
 - VS Code extension — [nimbus-agent/nimbus-vscode](https://github.com/nimbus-agent/nimbus-vscode)

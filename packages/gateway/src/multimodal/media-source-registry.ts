@@ -74,16 +74,11 @@ export const ITEM_TYPE_MODALITY: ReadonlyMap<string, MediaModality> = new Map([
 /**
  * Services whose items carry a GENERIC type and whose modality must come from mime instead.
  *
- * Drive and OneDrive index everything as `type: "file"`; Photos indexes both stills and videos as
- * `type: "photo"`. A mime type is the PROVIDER'S OWN DECLARATION, not our inference, so reading it
+ * Drive and OneDrive index everything as `type: "file"`. A mime type is the PROVIDER'S OWN DECLARATION, not our inference, so reading it
  * does not weaken the "never defaulted" rule this module states above — an absent or unrecognised
  * mime is still skipped rather than guessed.
  */
-export const MIME_KEYED_SERVICES: ReadonlySet<string> = new Set([
-  "google_photos",
-  "google_drive",
-  "onedrive",
-]);
+export const MIME_KEYED_SERVICES: ReadonlySet<string> = new Set(["google_drive", "onedrive"]);
 
 /** SQL `LIKE` patterns per modality. Bound as parameters, never concatenated (I9). */
 export const MIME_PATTERNS_FOR_MODALITY: Readonly<Record<MediaModality, readonly string[]>> = {
@@ -162,9 +157,8 @@ export function mediaItemTypePairsForModality(
  * of that field returns null silently, which degrades the byte budget rather than breaking
  * anything visibly — which is exactly why this is a named table and not an inline read.
  *
- * A service absent from this map has no size to read. `google_photos` is deliberately absent:
- * `mediaMetadata` carries width and height and no byte count, so its size is genuinely unknown and
- * must be reported as unknown rather than estimated (spec § 16.9).
+ * A service absent from this map has no size to read: it is reported as unknown rather than
+ * estimated (spec § 16.9).
  */
 const SOURCE_BYTES_KEY: ReadonlyMap<string, { readonly key: string; readonly numeric: boolean }> =
   new Map([

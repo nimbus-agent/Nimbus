@@ -87,31 +87,31 @@ describe("runImapLikeSync", () => {
     expect(res.cursor).toBe("PASS1");
   });
 
-  test("a thrown fetch degrades to a transient result preserving the cursor", async () => {
+  test("a thrown fetch fails the run", async () => {
     const { ctx, warns } = fakeCtx();
-    const res = await runImapLikeSync(ctx, "keep", {
-      ...BASE,
-      loadConfig: async () => ({}),
-      fetchMessages: async () => {
-        throw new Error("boom");
-      },
-      mapMessage: () => ROW,
-    });
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("keep");
+    await expect(
+      runImapLikeSync(ctx, "keep", {
+        ...BASE,
+        loadConfig: async () => ({}),
+        fetchMessages: async () => {
+          throw new Error("boom");
+        },
+        mapMessage: () => ROW,
+      }),
+    ).rejects.toThrow("mail: the mail server could not be read");
     expect(warns).toHaveLength(1);
   });
 
-  test("an {ok:false} outcome degrades to a transient result (cursor falls back to pass1)", async () => {
+  test("an {ok:false} outcome fails the run", async () => {
     const { ctx, warns } = fakeCtx();
-    const res = await runImapLikeSync(ctx, null, {
-      ...BASE,
-      loadConfig: async () => ({}),
-      fetchMessages: async () => ({ ok: false, error: "conn refused" }),
-      mapMessage: () => ROW,
-    });
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("PASS1");
+    await expect(
+      runImapLikeSync(ctx, null, {
+        ...BASE,
+        loadConfig: async () => ({}),
+        fetchMessages: async () => ({ ok: false, error: "conn refused" }),
+        mapMessage: () => ROW,
+      }),
+    ).rejects.toThrow("mail: the mail server could not be read");
     expect(warns).toHaveLength(1);
   });
 });

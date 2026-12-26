@@ -2,7 +2,7 @@ export const GOOGLE_OAUTH_CLIENT_ID_HELP = `Set NIMBUS_OAUTH_GOOGLE_CLIENT_ID to
 
 How to obtain:
 1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Application type: Desktop.
-2. Enable the APIs you need (Drive, Gmail, Photos, …) and complete the OAuth consent screen.
+2. Enable the APIs you need (Drive, Gmail, …) and complete the OAuth consent screen.
 3. Copy the Client ID (typically ends with .apps.googleusercontent.com).
 
 Before starting the gateway (PowerShell example):
@@ -51,7 +51,7 @@ Before starting the gateway (PowerShell example):
 export function printConnectorAuthHelpPointer(): void {
   console.log(`OAuth PKCE services — detailed setup for each:
 
-  nimbus connector auth google_drive --help   (also gmail, google_photos, google_meet, google_calendar)
+  nimbus connector auth google_drive --help   (also gmail, google_meet, google_calendar)
   nimbus connector auth onedrive --help       (also outlook, teams)
   nimbus connector auth slack --help
   nimbus connector auth notion --help

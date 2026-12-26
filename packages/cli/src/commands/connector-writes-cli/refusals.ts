@@ -105,15 +105,37 @@ const USER_MCP_REFUSALS: ReadonlyArray<readonly [code: string, message: string]>
   ],
 ];
 
+/** Where the model door of a user MCP server (I42) differs from {@link USER_MCP_REFUSALS}. */
+const USER_MCP_MODEL_REFUSALS: ReadonlyArray<readonly [code: string, message: string]> = [
+  [
+    "ERR_CONNECTOR_WRITES_MODEL_NOT_GRANTED",
+    "Refused: that server is not registered with --model, so your model is offered none of its tools.",
+  ],
+  [
+    "ERR_CONNECTOR_WRITES_POLICY",
+    "Refused: your organisation's policy does not let the model use user MCP tools (user_mcp_model_access).",
+  ],
+  [
+    "ERR_CONNECTOR_WRITES_AGENT_CLIENT",
+    "Refused: approving a tool for your model needs a terminal or desktop connection.",
+  ],
+  [
+    "ERR_CONNECTOR_WRITES_AGENT_SCOPE",
+    "Refused: a user MCP server takes no directory, cloud or namespace.",
+  ],
+];
+
 export function reportError(
   d: ConnectorWritesDeps,
   e: unknown,
   agentDoor = false,
-  userMcp = false,
+  userMcp?: "agent" | "model",
 ): void {
   const message = e instanceof Error ? e.message : String(e);
-  if (userMcp) {
-    const own = USER_MCP_REFUSALS.find(([code]) => message.includes(code));
+  if (userMcp !== undefined) {
+    const table =
+      userMcp === "model" ? [...USER_MCP_MODEL_REFUSALS, ...USER_MCP_REFUSALS] : USER_MCP_REFUSALS;
+    const own = table.find(([code]) => message.includes(code));
     if (own !== undefined) {
       d.error(own[1]);
       process.exitCode = 2;

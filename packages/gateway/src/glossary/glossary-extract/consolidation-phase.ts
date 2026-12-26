@@ -1,6 +1,7 @@
 /** Stage two of the pass: define the queued terms and tally what happened to each. */
 
 import type { Database } from "bun:sqlite";
+import { dbTransaction } from "../../db/write.ts";
 import { type ConsolidationOutcome, consolidateTerm } from "../glossary-consolidate.ts";
 import { unprojectTerm } from "../glossary-project.ts";
 import {
@@ -201,7 +202,7 @@ function applyDefinedOutcome(
   // never self-healed, since the sweep only re-verifies rows already
   // `consolidated` and this row genuinely is. `db.transaction` nests safely
   // via savepoints, so this composes with any outer transaction.
-  const applied = db.transaction((): boolean => {
+  const applied = dbTransaction(db, (): boolean => {
     // § 7.1: the definition is written from `ctx.snippetTypes`, so it is local-only if any of them, or
     // any type the term occurs in now, is not remote-eligible. Recorded on the row, so deleting
     // that item later cannot send this text to the remote embedder.
@@ -222,7 +223,7 @@ function applyDefinedOutcome(
     if (!changed && stored !== null) return false;
     if (stored !== null) syncTermProjection(db, stored.termKey, ctx.sets, ctx.nowMs, stats);
     return true;
-  })();
+  });
   if (!applied) return;
   if (unit.isUpgrade) tally.upgraded += 1;
   else tally.consolidated += 1;

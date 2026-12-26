@@ -2,7 +2,7 @@
 
 import { unevaluableCiServices } from "../ci-evaluability.ts";
 import { distinctCiServiceColumns, type ServiceConfig } from "../dora-config.ts";
-import type { DoraMetricValue } from "./types.ts";
+import type { Deploy, DoraMetricValue } from "./types.ts";
 
 export const LOW_SAMPLE_THRESHOLD = 3;
 
@@ -25,6 +25,14 @@ export function medianOfSorted(sorted: readonly number[]): number {
   const b = sorted[n / 2];
   if (a === undefined || b === undefined) throw new Error("medianOfSorted: undefined entry");
   return Math.floor((a + b) / 2);
+}
+
+export const hasAnnotation = (deploys: readonly Deploy[]): boolean =>
+  deploys.some((d) => d.source === "annotation");
+
+/** `mixed_source` when both annotated deploys and CI runs nobody annotated are in the count. */
+export function sourceGap(deploys: readonly Deploy[]): "mixed_source" | null {
+  return hasAnnotation(deploys) && deploys.some((d) => d.source === "ci") ? "mixed_source" : null;
 }
 
 /**

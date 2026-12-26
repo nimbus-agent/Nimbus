@@ -86,10 +86,6 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     network: ["www.googleapis.com", "gmail.googleapis.com", "oauth2.googleapis.com"],
     filesystem: { read: [], write: [] },
   }),
-  google_photos: baseManifest("com.nimbus.google-photos", {
-    network: ["www.googleapis.com", "photoslibrary.googleapis.com", "oauth2.googleapis.com"],
-    filesystem: { read: [], write: [] },
-  }),
   google_meet: baseManifest("com.nimbus.google-meet", {
     network: ["www.googleapis.com", "meet.googleapis.com", "oauth2.googleapis.com"],
     filesystem: { read: [], write: [] },

@@ -32,12 +32,12 @@ import {
  */
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/;
-const RUN_ID_PATTERN = /^\d{1,20}$/;
+export const RUN_ID_PATTERN = /^\d{1,20}$/;
 const MIN_SHA = 7;
 const MAX_SHA = 64;
 
 /** A deployment provider's CI service and the suffix its run ids carry in a `ci_run` external id. */
-const CI_BY_PROVIDER: Readonly<
+export const CI_BY_PROVIDER: Readonly<
   Record<string, { readonly service: string; readonly token: (runId: string) => string }>
 > = Object.freeze({
   "github-actions": { service: "github_actions", token: (id) => `#run-${id}` },

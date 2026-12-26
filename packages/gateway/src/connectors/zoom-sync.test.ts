@@ -117,19 +117,19 @@ describeWithFetchRestore("zoom-sync", () => {
     expectServiceItemCount(db, "zoom", 2);
   });
 
-  test("first-page HTTP error returns pass-cursor-empty (cursor unchanged)", async () => {
+  test("a first-page HTTP error fails the run", async () => {
     stubMeetingsFetch([{ meetings: [], next_page_token: "", status: 500 }]);
     const db = createMemoryIndexDb();
     const sync = createZoomSyncable({ ensureZoomMcpRunning: async () => {} });
     const priorCursor = "nimbus-zoom1:cHJpb3I=";
-    const r = await sync.sync(syncTestContext(db, makeZoomVault(), "zoom"), priorCursor);
+    await expect(
+      sync.sync(syncTestContext(db, makeZoomVault(), "zoom"), priorCursor),
+    ).rejects.toThrow("zoom meetings: HTTP 500");
 
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toBe(priorCursor);
     expectServiceItemCount(db, "zoom", 0);
   });
 
-  test("first-page parse error returns pass-cursor-empty (cursor reset to pass1)", async () => {
+  test("a first-page parse error fails the run", async () => {
     globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
       const url = urlFromFetchInput(input);
       if (!url.includes("/v2/users/me/meetings")) {
@@ -144,11 +144,9 @@ describeWithFetchRestore("zoom-sync", () => {
     const db = createMemoryIndexDb();
     const sync = createZoomSyncable({ ensureZoomMcpRunning: async () => {} });
 
-    const r = await sync.sync(syncTestContext(db, makeZoomVault(), "zoom"), null);
-
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).not.toBeNull();
-    expect((r.cursor as string).startsWith(CURSOR_PREFIX)).toBe(true);
+    await expect(sync.sync(syncTestContext(db, makeZoomVault(), "zoom"), null)).rejects.toThrow(
+      "zoom meetings: the answer was not JSON",
+    );
     expectServiceItemCount(db, "zoom", 0);
   });
 
@@ -199,7 +197,7 @@ describeWithFetchRestore("zoom-sync", () => {
 
   // ----- Additional branch coverage -----
 
-  test("noop when getValidZoomAccessToken throws (corrupt token store)", async () => {
+  test("fails the run when getValidZoomAccessToken throws (corrupt token store)", async () => {
     // vault has a zoom.oauth key but with a payload that causes getValidZoomAccessToken
     // to throw (expired token with no refresh token → the token-refresh path throws).
     const vault = createStubVault({
@@ -213,8 +211,9 @@ describeWithFetchRestore("zoom-sync", () => {
     // No HTTP stub — getValidZoomAccessToken will throw when it attempts refresh
     const db = createMemoryIndexDb();
     const sync = createZoomSyncable({ ensureZoomMcpRunning: async () => {} });
-    const r = await sync.sync(syncTestContext(db, vault, "zoom"), null);
-    expectSyncNoopResult(r);
+    await expect(sync.sync(syncTestContext(db, vault, "zoom"), null)).rejects.toThrow(
+      "zoom sign-in: could not sign in",
+    );
     expectServiceItemCount(db, "zoom", 0);
   });
 

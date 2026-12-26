@@ -4,23 +4,8 @@ import { rmSync } from "node:fs";
 import { type CloudBytes, fetchCloudBytes } from "../cloud-bytes.ts";
 import { type CloudUrlResolverDeps, resolveCloudByteUrl } from "../cloud-url-resolver.ts";
 import { resolveLocalMediaPath } from "../media-bytes.ts";
-import type { MediaCandidate, RenditionMode } from "../media-types.ts";
+import type { MediaCandidate } from "../media-types.ts";
 import type { CloudResolution, MediaPassDeps, PassAccumulator } from "./types.ts";
-
-/**
- * What rendition a cloud fetch actually used. Only a Google Photos fetch with `preferRenditions`
- * on ever differs from `"original"` — Drive and OneDrive always serve the original regardless of
- * this flag, since `cloud-renditions.ts`'s `driveByteUrl`/`onedriveByteUrl` take no rendition
- * argument at all. Deriving this per-service (rather than from `preferRenditions` alone) is what
- * keeps the recorded value honest: claiming a downsized rendition for a service that never offers
- * one would misstate what was actually fetched.
- */
-function renditionModeFor(candidate: MediaCandidate, preferRenditions: boolean): RenditionMode {
-  if (!preferRenditions || candidate.service !== "google_photos") {
-    return "original";
-  }
-  return candidate.modality === "image" ? "w2048-h2048" : "dv";
-}
 
 /**
  * A cloud candidate reaching `fetchCloudBytes` with no `scratchDir` is a caller-configuration
@@ -46,10 +31,9 @@ async function resolveCloudSource(
   deps: MediaPassDeps,
   budget: { remainingBudget: number; cloudBytesFetched: number },
 ): Promise<CloudResolution> {
-  // A cloud candidate has no usable URL until re-resolved: a Photos `baseUrl` expires in about an
-  // hour, and OneDrive's download URL is never indexed at all. Runs BEFORE fetchCloudBytes for
-  // exactly that reason.
-  const resolvedUrl = await resolveCloudByteUrl(candidate, deps.preferRenditions, {
+  // A OneDrive candidate has no usable URL until re-resolved: its download URL is never indexed.
+  // Runs BEFORE fetchCloudBytes for exactly that reason.
+  const resolvedUrl = await resolveCloudByteUrl(candidate, {
     bearerFor: deps.cloudBytes.bearerFor,
     fetchFn: deps.cloudBytes.fetchFn,
     appendEgress: deps.cloudBytes.appendEgress,
@@ -89,7 +73,7 @@ async function resolveCloudSource(
       //    last COMPLETED item.
       //  - PERMANENT: `budgetBeforeThisFetch === deps.fetchBudgetBytes` means NOTHING was spent
       //    before this attempt — the artifact was offered the ENTIRE run budget and still could
-      //    not fit (an unknown-size candidate, e.g. Google Photos, is the reachable case:
+      //    not fit (an unknown-size candidate, e.g. a Drive item with no `size`, is the reachable case:
       //    `priceRun`'s pre-flight admits it since it contributes nothing to `knownBytes`). No
       //    FUTURE run using this same budget can ever do better, so stopping here would make
       //    `runMediaPass` return the identical page and stop on the identical candidate forever —
@@ -108,19 +92,16 @@ async function resolveCloudSource(
     return { kind: "skip", reason: fetched.reason };
   }
 
-  const rendition = renditionModeFor(candidate, deps.preferRenditions);
   if (fetched.kind === "path") {
     return {
       kind: "source",
       source: { kind: "path", path: fetched.path },
-      rendition,
       cloudScratch: fetched.path,
     };
   }
   return {
     kind: "source",
     source: { kind: "bytes", bytes: fetched.bytes, mime: candidate.sourceMime },
-    rendition,
   };
 }
 
@@ -137,7 +118,7 @@ export async function resolveCandidateSource(
   if (candidate.sourcePath !== null) {
     const resolved = resolveLocalMediaPath(candidate, deps.roots, deps.maxBytes);
     return resolved.ok
-      ? { kind: "source", source: resolved.source, rendition: "original" }
+      ? { kind: "source", source: resolved.source }
       : { kind: "skip", reason: resolved.reason };
   }
   const budget = {

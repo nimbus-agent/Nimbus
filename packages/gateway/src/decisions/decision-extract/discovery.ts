@@ -1,6 +1,7 @@
 /** Stage one of the pass: find candidate decisions in what changed, then catch up on history. */
 
 import type { Database } from "bun:sqlite";
+import { dbTransaction } from "../../db/write.ts";
 import {
   CATCHUP_SCAN_SQL,
   type CatchupCursor,
@@ -167,7 +168,7 @@ function commitBatch(
   running: { scanned: number; discovered: number; scannedItemsBefore: number },
 ): number {
   let batchDiscovered = 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     batchDiscovered = mineRows(db, rows, opts);
     writePassState(db, {
       watermarkMs: last.modified_at,
@@ -176,7 +177,7 @@ function commitBatch(
       lastPassNew: running.discovered + batchDiscovered,
       scannedItems: running.scannedItemsBefore + running.scanned + rows.length,
     });
-  })();
+  });
   return batchDiscovered;
 }
 

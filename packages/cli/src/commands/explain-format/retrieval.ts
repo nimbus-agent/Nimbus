@@ -17,6 +17,8 @@ function passKey(pass: ContributingPass): string {
       return `quoted:${pass.query}`;
     case "repo-slug":
       return `repo-slug:${pass.slug}`;
+    case "item-kind":
+      return `item-kind:${pass.type}`;
     case "listed":
       return `listed:${pass.slug ?? ""}:${pass.state ?? ""}`;
     case "fallback-term":
@@ -51,6 +53,8 @@ function passLabel(
       return `quoted-phrase match "${pass.query}"`;
     case "repo-slug":
       return `repo-slug lookup ${pass.slug}`;
+    case "item-kind":
+      return `${pass.type} items (the question named them)`;
     case "listed": {
       const state = pass.state === undefined ? "" : `${pass.state} `;
       const where = pass.slug === undefined ? "" : ` in ${pass.slug}`;
@@ -145,14 +149,17 @@ function outcomeLabel(o: CandidateOutcome): string {
 }
 
 /** The "Given to the model" line: `total` matching items against the `shown` that were given. */
-function givenLine(shown: number, total: number, totalLabel: string): string {
+function givenLine(shown: number, total: number, totalLabel: string, kinds: boolean): string {
   if (total >= shown) {
     return `Given to the model: ${shown} of ${totalLabel} matching items`;
   }
   if (total === 0) {
     return `Given to the model: ${shown} items; no indexed item holds words of the question (those given are the nearest by meaning)`;
   }
-  return `Given to the model: ${shown} items; ${totalLabel} indexed items hold words of the question, and not all of those need be among the ${shown} (the others given are the nearest by meaning)`;
+  const match = kinds
+    ? "match the question, by its words or by a kind it names"
+    : "hold words of the question";
+  return `Given to the model: ${shown} items; ${totalLabel} indexed items ${match}, and not all of those need be among the ${shown} (the others given are the nearest by meaning)`;
 }
 
 /**
@@ -183,7 +190,8 @@ export function renderLocalContextPayload(
   // and the context is filled with the nearest by meaning, so the count can be BELOW what was
   // given. It is a count over the index, not over the items given: the per-service cap can leave
   // a counted item out, so the line does not say that all of them are among those given.
-  lines.push(givenLine(p.truncation.shown, p.truncation.total, totalLabel));
+  const kinds = p.pool.some((c) => c.pass.kind === "item-kind");
+  lines.push(givenLine(p.truncation.shown, p.truncation.total, totalLabel, kinds));
   for (const note of p.primaryRetrieval?.notes ?? []) {
     lines.push(`Retrieval note: ${note}`);
   }
