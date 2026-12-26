@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   awsCliFailed,
-  azFailed,
   failWhenEveryPartFailed,
   gcloudFailed,
   httpFailed,
@@ -34,7 +33,6 @@ describe("the messages of a failed request", () => {
     ],
     [requestFailed("x list", { kind: "http_error", status: 500 }), "x list: HTTP 500"],
     [requestFailed("x list", { kind: "parse_error" }), "x list: the answer was not JSON"],
-    [azFailed("x list"), "x list: the az command failed"],
     [gcloudFailed("x list"), "x list: the gcloud command failed"],
     [signInFailed("x"), "x: could not sign in"],
     [mailFailed("x mail"), "x mail: the mail server could not be read"],

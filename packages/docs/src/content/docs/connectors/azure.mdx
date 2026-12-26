@@ -3,14 +3,14 @@ title: Azure
 description: Index Azure subscription metadata, act on App Services and AKS node pools through the Azure CLI, and read and manage Azure cost (Cost Management, budgets and Advisor cost recommendations).
 ---
 
-The Azure connector indexes basic subscription metadata into the local SQLite index and exposes a small read + HITL-gated write surface. The MCP server shells out to the `az` CLI, using either a service-principal session seeded from the Vault or a pre-existing `az login` session.
+The Azure connector indexes the subscriptions your Azure app can read into the local SQLite index and exposes a small read + HITL-gated write surface. The sync signs in over HTTPS as the app you save, and never runs the `az` CLI.
 
 ---
 
 ## What's indexed
 
 - **Service id:** `azure`
-- **Item types:** `subscription`
+- **Item types:** `subscription` (every one the saved app can read; give it the Reader role on each you want to see)
 
 ## Authenticate
 
@@ -54,7 +54,7 @@ The budget writes (connectors 0.29.0) are Wave 4, approved by typing the budget 
 
 - Requires the **`az` CLI** on `PATH` — the MCP server invokes it via `Bun.spawn(["az", ...])`.
 - The cost tools call `management.azure.com` and, with a service principal, `login.microsoftonline.com`; both are on the spawn's network list already.
-- The sync handler runs `az account show` once per cycle to seed the indexed subscription item.
+- The sync lists the subscriptions once per cycle over HTTPS (`management.azure.com`, signing in at `login.microsoftonline.com`) as the saved app. It needs no `az` CLI and no `az login`; without a saved app the connector is not configured. When Azure refuses the app, the run fails and the connector says so.
 
 ## See also
 
