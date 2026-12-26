@@ -68,6 +68,7 @@ import {
 } from "./inline-handlers.ts";
 import type { BunSessionData, CreateIpcServerOptions } from "./options.ts";
 import { RpcMethodError } from "./rpc-error.ts";
+import { RunningRequests } from "./running-requests.ts";
 import {
   chmodListenSocketBestEffort,
   ensureListenFolderPrivate,
@@ -120,6 +121,7 @@ export function createIpcServer(
   });
 
   const streamRegistry = createStreamRegistry();
+  const runningRequests = new RunningRequests();
 
   let bunListener: ReturnType<typeof Bun.listen<BunSessionData>> | undefined;
   let netServer: net.Server | undefined;
@@ -179,6 +181,8 @@ export function createIpcServer(
     broadcastNotification,
     notifyClient,
     notifyClientsOfKind,
+    countClientsOfKind: (kind) => clientKinds.count(kind),
+    runningRequests,
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,
     getClientKind: (clientId: string) => clientKinds.get(clientId),
@@ -243,7 +247,9 @@ export function createIpcServer(
     const id: JsonRpcId = req.id;
 
     try {
-      const result = await dispatchMethod(clientId, session, req);
+      const result = await runningRequests.track(clientId, req.method, () =>
+        dispatchMethod(clientId, session, req),
+      );
       session.writeOutbound({ jsonrpc: "2.0", id, result });
     } catch (e) {
       if (e instanceof RpcMethodError) {

@@ -25,6 +25,8 @@ export function workflowRegistryKey(clientId: string, streamId: string): string 
   return `${clientId}${KEY_SEPARATOR}${streamId}`;
 }
 
+export const isWorkflowRegistryKey = (key: string): boolean => key.includes(KEY_SEPARATOR);
+
 /**
  * Rejects a streamId containing the registry key's separator byte. Must be
  * called at every site that parses a client-supplied streamId destined for
