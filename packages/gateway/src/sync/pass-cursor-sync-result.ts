@@ -9,11 +9,12 @@ export function syncPassCursorSuccess(
   bytesTransferred: number,
   defaultCursor: string,
   itemsUpserted: number,
+  itemsDeleted = 0,
 ): SyncResult {
   return {
     cursor: defaultCursor,
     itemsUpserted,
-    itemsDeleted: 0,
+    itemsDeleted,
     hasMore: false,
     durationMs: elapsedMs(t0),
     bytesTransferred,

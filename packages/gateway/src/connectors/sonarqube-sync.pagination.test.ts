@@ -214,8 +214,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     expectServiceItemCount(db, "sonarqube", 2);
   });
 
-  // ─── issues endpoint parse_error → break with partial bytes (line 122) ────
-  test("breaks from page loop when issues response is parse_error", async () => {
+  test("fails the run when the issues response is not JSON", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -231,11 +230,10 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     }) as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
-
-    // parse_error outcome.kind !== "ok" → break → upserted = 0
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-sonarqube1:");
+    await expect(
+      sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null),
+    ).rejects.toThrow("sonarqube issues: the answer was not JSON");
+    expectServiceItemCount(db, "sonarqube", 0);
   });
 
   // ─── extractIssues: parsed is null/array (asRecord ?? {}) → issues = [] ──

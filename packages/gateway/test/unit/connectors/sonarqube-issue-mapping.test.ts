@@ -245,9 +245,24 @@ describe("mapSonarIssueToItem", () => {
     expect(row).toMatchObject({ url: link, canonicalUrl: link, metadata: { canonical_url: link } });
   });
 
+  test.each([
+    [undefined, "acme_web:src/a.ts", "acme_web"],
+    ["", "acme_web:src/a.ts", "acme_web"],
+    ["", "acme_web", "acme_web"],
+    ["", ":src/a.ts", ""],
+  ])("project %p with component %p is %p", (project, component, expected) => {
+    const row = mapSonarIssueToItem(makeIssue({ project, component }), {
+      baseUrl: SAAS_BASE,
+      organization: ORG,
+      syncedAt: NOW,
+    });
+    expect(row?.metadata["project_key"]).toBe(expected);
+  });
+
   test("an issue without a project gets a link without one", () => {
     const issue = makeIssue();
     delete issue["project"];
+    delete issue["component"];
     const row = mapSonarIssueToItem(issue, {
       baseUrl: SAAS_BASE,
       organization: ORG,

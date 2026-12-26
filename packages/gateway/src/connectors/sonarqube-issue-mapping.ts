@@ -58,6 +58,13 @@ export function extractFilePath(component: string): string | null {
   return component.slice(idx + 1);
 }
 
+/** The issue's project, else the one its component names (`<project>:<path>`). */
+function projectKeyOf(project: string | undefined, component: string): string {
+  if (project !== undefined && project !== "") return project;
+  const colon = component.indexOf(":");
+  return colon < 0 ? component : component.slice(0, colon);
+}
+
 export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): SonarMappedRow | null {
   const row = asRecord(raw);
   if (row === undefined) {
@@ -71,7 +78,7 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
   const message = stringField(row, "message") ?? key;
   const rule = stringField(row, "rule") ?? null;
   const component = stringField(row, "component") ?? "";
-  const projectKey = stringField(row, "project") ?? "";
+  const projectKey = projectKeyOf(stringField(row, "project"), component);
   const severity = pickEnum<Severity>(row["severity"], SEVERITIES);
   const issueType = pickEnum<IssueType>(row["type"], ISSUE_TYPES);
   const status = pickEnum<IssueStatus>(row["status"], ISSUE_STATUSES);
