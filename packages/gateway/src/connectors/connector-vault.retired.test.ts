@@ -57,6 +57,20 @@ describe("clearOAuthVaultIfProviderUnused and the retired google_photos", () => 
     expect(await vault.listKeys()).toEqual([]);
   });
 
+  test("a live key that cannot be read keeps the shared key", async () => {
+    const vault = createMemoryVault();
+    const db = openMemoryIndexDatabase();
+    await vault.set("google.oauth", "shared");
+    await vault.set("google_photos.oauth", "photos");
+    // Linux: a failed keyring lookup reads as null, and only `holdsNothing` tells it from an absent key.
+    const linux = { ...vault, holdsNothing: async (key: string) => key !== "google_gmail.oauth" };
+
+    expect(await clearOAuthVaultIfProviderUnused(linux, db, "google_photos")).toEqual([
+      "google_photos.oauth",
+    ]);
+    expect(await vault.get("google.oauth")).toBe("shared");
+  });
+
   test("leftover photos no longer keep the live Google sign-ins when the last one is removed", async () => {
     const vault = createMemoryVault();
     const db = openMemoryIndexDatabase();

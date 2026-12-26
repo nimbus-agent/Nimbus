@@ -93,6 +93,10 @@ function pruneRetiredMedia(db: Database, serviceId: string): void {
   if (isRetiredConnector(serviceId)) pruneOrphanedMedia(db, Date.now());
 }
 
+/**
+ * Puts back what the failed removal deleted. A key that still holds something was not deleted, and may
+ * hold a newer sign-in than the backup.
+ */
 async function restoreGoogleAndMicrosoftOAuthBackups(
   vault: NimbusVault,
   googleOAuthBackup: Record<string, string> | null,
@@ -100,11 +104,12 @@ async function restoreGoogleAndMicrosoftOAuthBackups(
 ): Promise<void> {
   if (googleOAuthBackup !== null) {
     for (const [k, v] of Object.entries(googleOAuthBackup)) {
-      await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
+      if ((await vault.get(k)) === null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
     }
   }
   if (microsoftOAuthBackup !== null) {
-    await vault.set(sharedOAuthKey("microsoft"), microsoftOAuthBackup);
+    const key = sharedOAuthKey("microsoft");
+    if ((await vault.get(key)) === null) await vault.set(key, microsoftOAuthBackup);
   }
 }
 

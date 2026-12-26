@@ -69,21 +69,28 @@ describe("retireConnectors", () => {
     expect(await fixture.vault.get("google_photos.oauth")).toBe("x");
   });
 
-  test("a Vault that cannot say the key is absent counts it as present", async () => {
-    const vaults: NimbusVault[] = [
-      { ...fixture.vault, probeReadable: async () => "locked" },
-      { ...fixture.vault, holdsNothing: async () => false },
+  test.each<[string, Partial<NimbusVault>]>([
+    ["the keychain is locked", { probeReadable: async () => "locked" }],
+    ["the lookup failed", { holdsNothing: async () => false }],
+    [
+      "the read throws",
       {
-        ...fixture.vault,
         get: async () => {
           throw new Error("vault locked");
         },
       },
-    ];
-    for (const vault of vaults) {
-      await retireConnectors(vault, db());
-      expect(rows().scheduler?.paused).toBe(1);
-    }
+    ],
+  ])("a Vault that cannot say the key is absent counts it as present: %s", async (_what, over) => {
+    await retireConnectors({ ...fixture.vault, ...over }, db());
+    expectPaused();
+  });
+
+  test("a start that stopped before the row read as configured is finished by the next one", async () => {
+    addPhoto();
+    await retireConnectors(fixture.vault, db());
+    db().run("UPDATE sync_state SET configured = 0 WHERE connector_id = 'google_photos'");
+    await retireConnectors(fixture.vault, db());
+    expectPaused();
   });
 
   test("a probe that says absent is believed, ahead of get()", async () => {

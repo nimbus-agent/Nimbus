@@ -64,7 +64,8 @@ export function createLookupTools(deps: { readonly localIndex: LocalIndex }) {
           if (fromDb.length === 0) {
             return { connectors: [...listConnectorsStaticFallback] };
           }
-          const merged = new Set<string>(["filesystem", ...fromDb]);
+          const live = fromDb.filter((id) => !isRetiredConnector(id));
+          const merged = new Set<string>(["filesystem", ...live]);
           return { connectors: [...merged].sort((a, b) => a.localeCompare(b)) };
         } catch {
           return { connectors: [...listConnectorsStaticFallback] };

@@ -431,4 +431,28 @@ describe("handleConnectorRemove — retired google_photos", () => {
     expect(await inner.get("google_photos.oauth")).toBe("photos");
     expect(await inner.get("google.oauth")).toBe("shared");
   });
+
+  test("a failed removal does not undo a sign-in made meanwhile", async () => {
+    registerConnector("google_photos");
+    const inner = scene.fixture.vault;
+    await inner.set("google_gmail.oauth", "old gmail");
+    await inner.set("google_photos.oauth", "photos");
+    const vault: NimbusVault = {
+      ...inner,
+      get: (k) => inner.get(k),
+      set: (k, v) => inner.set(k, v),
+      listKeys: (p) => inner.listKeys(p),
+      delete: async () => {
+        await inner.set("google_gmail.oauth", "new gmail");
+        throw new Error("vault locked");
+      },
+    };
+
+    await expect(
+      handleConnectorRemove(buildCtx({ serviceId: "google_photos" }, undefined, vault)),
+    ).rejects.toThrow("vault locked");
+
+    expect(await inner.get("google_gmail.oauth")).toBe("new gmail");
+    expect(await inner.get("google_photos.oauth")).toBe("photos");
+  });
 });

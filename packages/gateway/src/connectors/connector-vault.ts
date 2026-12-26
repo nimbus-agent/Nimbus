@@ -76,6 +76,20 @@ export async function migrateToPerServiceOAuthKeys(vault: NimbusVault): Promise<
 }
 
 /**
+ * Fail closed: anything short of a clear "nothing is there" counts as present. `listKeys` is not
+ * used: on Linux it returns `[]` when `secret-tool` fails, and on macOS it reads only the key index.
+ */
+export async function provablyAbsent(vault: NimbusVault, key: string): Promise<boolean> {
+  try {
+    if (vault.probeReadable !== undefined) return (await vault.probeReadable(key)) === "absent";
+    if (vault.holdsNothing !== undefined) return (await vault.holdsNothing(key)) === true;
+    return (await vault.get(key)) === null;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Removing a retired connector deletes its own key only, and the shared key too when no live
  * Google connector holds a key or an item: the user must stay signed in to the others.
  */
@@ -88,12 +102,12 @@ async function clearRetiredGoogleKeys(
   if (own === undefined) return [];
   await vault.delete(own);
   if (countItemsForAnyService(db, LIVE_GOOGLE_SERVICES) !== 0) return [own];
-  const liveOwn = await Promise.all(
+  const absent = await Promise.all(
     LIVE_GOOGLE_OAUTH_VAULT_KEYS.filter((key) => key !== "google.oauth").map((key) =>
-      vault.get(key),
+      provablyAbsent(vault, key),
     ),
   );
-  if (liveOwn.some((value) => value !== null && value !== "")) return [own];
+  if (absent.includes(false)) return [own];
   await vault.delete("google.oauth");
   return [own, "google.oauth"];
 }

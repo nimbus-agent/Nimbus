@@ -14,27 +14,13 @@ import {
   setPaused,
 } from "../sync/scheduler-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
-import { perServiceOAuthVaultKey } from "./connector-vault.ts";
+import { perServiceOAuthVaultKey, provablyAbsent } from "./connector-vault.ts";
 import { deleteConnectorHealthRow, getConnectorHealth, transitionHealth } from "./health.ts";
 import {
   RETIRED_CONNECTOR_IDS,
   RETIRED_CONNECTOR_REASON,
   type RetiredConnectorId,
 } from "./retired-connectors.ts";
-
-/**
- * Fail closed: anything short of a clear "nothing is there" counts as present. `listKeys` is not
- * used: on Linux it returns `[]` when `secret-tool` fails, and on macOS it reads only the key index.
- */
-async function provablyAbsent(vault: NimbusVault, key: string): Promise<boolean> {
-  try {
-    if (vault.probeReadable !== undefined) return (await vault.probeReadable(key)) === "absent";
-    if (vault.holdsNothing !== undefined) return (await vault.holdsNothing(key)) === true;
-    return (await vault.get(key)) === null;
-  } catch {
-    return false;
-  }
-}
 
 async function retireOne(vault: NimbusVault, db: Database, id: RetiredConnectorId): Promise<void> {
   const row = loadSchedulerState(db, id);
@@ -51,7 +37,8 @@ async function retireOne(vault: NimbusVault, db: Database, id: RetiredConnectorI
   }
   const reason = RETIRED_CONNECTOR_REASON[id];
   // Already said: one health history entry, not one per start.
-  if (row.paused === 1 && getConnectorHealth(db, id).lastError === reason) return;
+  const health = getConnectorHealth(db, id);
+  if (row.paused === 1 && health.lastError === reason && health.state !== "not_configured") return;
   setPaused(db, id, true);
   transitionHealth(db, id, { type: "paused", reason });
   // A `configured = 0` row reads `not_configured`, which editors hide. No `configured` event: it
