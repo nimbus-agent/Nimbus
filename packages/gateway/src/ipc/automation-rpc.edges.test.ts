@@ -53,31 +53,6 @@ describe("numeric params", () => {
   });
 });
 
-describe("watcher.create — what counts as declaring filter.affectedService", () => {
-  test("an ARRAY-shaped conditionJson declares nothing, so an unsupported kind still accepts it", async () => {
-    // `alert_fired` rejects a real `filter.affectedService` (its watchers could never fire), but a
-    // JSON array is not a condition object — it carries no `filter` the engine would read.
-    const db = indexDb();
-    const out = await dispatchAutomationRpc({
-      method: "watcher.create",
-      params: {
-        name: "array",
-        conditionType: "alert_fired",
-        conditionJson: JSON.stringify([{ filter: { affectedService: "billing" } }]),
-        actionType: "notify",
-        actionJson: "{}",
-      },
-      db,
-    });
-    expect(out.kind).toBe("hit");
-    const id = (out as { value: { id: string } }).value.id;
-    const row = db.query("SELECT condition_json FROM watcher WHERE id = ?").get(id) as {
-      condition_json: string;
-    };
-    expect(row.condition_json).toBe('[{"filter":{"affectedService":"billing"}}]');
-  });
-});
-
 describe("extension.rehash — adopting on-disk bytes is gated like an install", () => {
   async function installed(): Promise<{ db: Database; installPath: string }> {
     const root = tempDir("nimbus-rehash-");

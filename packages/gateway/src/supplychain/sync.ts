@@ -8,8 +8,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { StrictConfig } from "../config/strict-section.ts";
 import type { SupplyChainConfig } from "../config/supply-chain-toml.ts";
 import type { GithubHost } from "../connectors/github-host.ts";
-import { ErasedDuringRunError } from "../db/erasure-watch.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { stoppableRun } from "../sync/stoppable-run.ts";
+import type { Syncable, SyncContext } from "../sync/types.ts";
 import { inOrder } from "../util/in-order.ts";
 import { type FetchLike, networkFetch, supplyChainClient } from "./fetch.ts";
 import { GAPS, StepGap } from "./gaps.ts";
@@ -104,17 +104,15 @@ async function syncRepository(
 }
 
 export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyChainSyncable {
-  const stopping = new AbortController();
   const now = options.now ?? Date.now;
-  let running: Promise<unknown> = Promise.resolve();
 
-  const run = async (ctx: SyncContext): Promise<void> => {
+  const run = async (ctx: SyncContext, signal: AbortSignal): Promise<void> => {
     const loaded = options.config();
     const refusal = supplyChainRefusal(loaded);
     if (loaded.kind === "error" || refusal !== null) throw new Error(refusal ?? CONFIG_REFUSED);
     const { config } = loaded;
     // Opened before the first wait: rows erased from here on do not come back.
-    const store = options.openStore(stopping.signal);
+    const store = options.openStore(signal);
     const token = (await ctx.getSharedSecret("github", "pat"))?.trim() ?? "";
     // Asked after the token is read: a sign-in to an Enterprise Server stores the address first, so a
     // token of one read here comes with its address, and is not sent to github.com.
@@ -122,12 +120,11 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
     const client = supplyChainClient({
       ctx,
       token,
-      signal: stopping.signal,
+      signal,
       appendEvidenceEgress: options.appendEvidenceEgress,
       fetch: options.fetch ?? networkFetch,
     });
-    const wait =
-      options.wait ?? ((ms: number) => delay(ms, undefined, { signal: stopping.signal }));
+    const wait = options.wait ?? ((ms: number) => delay(ms, undefined, { signal }));
     const deps: StepDeps = { client, store, now, wait };
     const runStep = stepRunner(store, now);
     const repos = store.begin(config.repos);
@@ -148,25 +145,8 @@ export function createSupplyChainSyncable(options: SupplyChainSyncDeps): SupplyC
     defaultIntervalMs: SUPPLY_CHAIN_INTERVAL_MS,
     initialSyncDepthDays: 1,
     preflight: () => supplyChainRefusal(options.config()),
-    async sync(ctx, cursor): Promise<SyncResult> {
-      const t0 = performance.now();
-      if (!stopping.signal.aborted) {
-        const current = run(ctx);
-        running = current.catch(() => {});
-        await current.catch((e: unknown) => {
-          if (!stopping.signal.aborted && !(e instanceof ErasedDuringRunError)) throw e;
-        });
-      }
-      return syncNoopResult(cursor, t0);
-    },
-    abortForRemoval: () => stop(),
-    stop: () => stop(),
+    ...stoppableRun(run),
   };
-
-  async function stop(): Promise<void> {
-    stopping.abort();
-    await running;
-  }
 }
 
 async function registriesOutcome(

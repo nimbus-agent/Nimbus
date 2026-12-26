@@ -56,7 +56,8 @@ What it does:
 1. Checks whether the current directory is a git repository. Outside one, `init` writes nothing,
    starts the Gateway (unless `--no-sync`), and goes straight to the role step below.
 2. **Appends** a `[[filesystem.roots]]` block for it to `nimbus.toml` with `git_aware = true` and `code_index = true`. Appending — never rewriting — is deliberate: it cannot reorder keys, strip comments, or reformat anything you wrote. An existing file is copied to `nimbus.toml.bak` first.
-3. Starts the Gateway if it is not already running, then syncs the `filesystem` connector.
+3. Starts the Gateway if it is not already running, then syncs the `filesystem` connector. If one is
+   running and has not loaded this folder, asks `Restart the gateway now?` first (see below).
 4. On a successful index, offers to reuse any local `gh`/`aws`/`kubectl`/`gcloud` login it finds — the same
    walk as [`nimbus connector detect`](#nimbus-connector-detect): interactively in a terminal, or a
    one-line count of what it found on a non-TTY shell (nothing is adopted there). Skip it with
@@ -110,13 +111,19 @@ Exit codes:
 | `0` | The repository was indexed (a concrete `nimbus why` target may or may not have been found — if the index had nothing to suggest yet, `init` says so and prints the generic next step), or there is no git repository here and there was nothing to index. |
 | `1` | A usage error: `--role` with no value, a malformed value, or a value no pack and no fixed role matches. |
 | `2` | The Gateway never became ready, so **nothing was indexed**. The failure names what happened, inlines the tail of the gateway log, and tells you what to run next. |
-| `3` | The Gateway is reachable but this repository was still not indexed — the `filesystem` sync failed, or a Gateway that is already running has to be restarted before it can see the new root. |
+| `3` | The Gateway is reachable but this repository was still not indexed — the `filesystem` sync failed, or a Gateway that is already running was not restarted, so it cannot see the new root. |
 
 A failed guided tour cannot turn a successful `init`'s exit `0` into anything else — the tour offer runs entirely after the exit code for indexing has already been decided.
 
 Two behaviours worth knowing:
 
-- **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. `nimbus init` says so and asks you to `nimbus stop && nimbus start` rather than syncing nothing or restarting your daemon for you (exit `3`).
+- **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. In a terminal `nimbus init` asks `Restart the gateway now?` (yes preselected), restarts it and carries on with indexing. When an approval is waiting or a task is running it says so first, and no is preselected; connector syncs and briefs are not counted, because they only read and run again. It does not ask, and exits `3` with what to do instead, when:
+  - there is no terminal, or `CI=true` is set: run `nimbus stop && nimbus start`, then `nimbus init`;
+  - the Nimbus desktop app is connected, because the app starts the Gateway again by itself: quit the app from its tray menu and open it again;
+  - this command could not start the Gateway again (its vault key comes from systemd, or the `[vault]` table cannot be read);
+  - the running Gateway does not answer: it is left as it is, and no second one is started. Try again, or run `nimbus stop && nimbus start`.
+
+  Answering no also exits `3`, and the next `nimbus init` asks again.
 - **The config edit is the durable half of the work** and survives every failure above — a second `nimbus init` after fixing the Gateway will not duplicate it. What does *not* survive is the pretence that the command succeeded: a run that indexed nothing exits non-zero and never prints a next step it cannot back up.
 
 `NIMBUS_CONFIG_DIR` overrides the config directory this command writes to (the Gateway honours the same variable). It moves the config directory only — never the data directory.
@@ -425,6 +432,8 @@ nimbus ask "Summarise everything that happened across my projects this week"
 ```
 
 A streamed answer always ends with a newline, so the shell prompt never lands on the same line as the answer's last line (the CLI adds one when the stream stops mid-line, for instance after the `_Note: this answer was given N indexed items..._` footer). When the question is read as a file search and the filesystem connector cannot start, `nimbus ask` answers from your indexed data instead of failing, and says so in a one-line note (`file search was unavailable`).
+
+**Naming a source.** With a local model, "only GitLab" (or "GitLab only") uses nothing else, also when GitLab has no match. "On GitLab" searches GitLab first, and every source only when GitLab gives nothing. A line under the answer says so. "What is open in acme/shop?" and "what was merged on GitHub?" read the matching issues and pull requests as a list, newest first. Words in quotes are what to look for, never a source or a state, and a question that leaves a state out ("which are not closed?") gets no such list and no count. A source counts by its product name, in English questions; a remote model chooses its own searches.
 
 **The two notes under a local answer.** `_Note: this answer was given N indexed items, but M match._` appears only when more items match than the model was given. With semantic ranking, M counts the items that hold words of the question (every word, or when those are few, any of them); the nearest items by meaning that hold none of its words fill the context but are not counted, so a relevant item written in other words is not counted either. M is a floor ("at least M") when a search that feeds it came back as long as its limit, also a search for a quoted phrase. `_Counted from the index: …_` appears under a counting question ("how many …"). It counts one kind of item when the question names one Nimbus knows (pull requests, issues, commits from a forge or a local repository, deployments, incidents, reviews). A question about the index itself ("how many items are indexed") gets the size of the whole index as its answer. For any other noun ("how many files") it gives the size of the whole index and says that this is not a count of what was asked.
 
@@ -8257,7 +8266,7 @@ The exported payload includes `row_hash` and `prev_hash` for each row, so the ch
 
 ## Data Sovereignty
 
-Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
+Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. **Your settings are not in a bundle**: `nimbus.toml` and the `nimbus.<profile>.toml` files stay behind, and both commands say so with the folder to copy them from or to. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
 
 ### `nimbus data export`
 

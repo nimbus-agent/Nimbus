@@ -31,6 +31,16 @@ function SkippedSecretsNotice({ keys }: { readonly keys: readonly string[] }) {
   );
 }
 
+/** A backup holds credentials, the audit log and the index; nothing else says that the settings stay behind. */
+function SettingsNotice() {
+  return (
+    <p className="text-sm text-[var(--color-text-muted)]">
+      Your settings are not in this backup. To move them too, copy <code>nimbus.toml</code> and any{" "}
+      <code>nimbus.&lt;profile&gt;.toml</code> from the Nimbus settings folder.
+    </p>
+  );
+}
+
 export function SeedFirstTimeStep({
   result,
   countdownMs,
@@ -53,6 +63,7 @@ export function SeedFirstTimeStep({
         Nimbus cannot recover this seed for you if you lose it.
       </p>
       <SkippedSecretsNotice keys={result.skippedUnreadable} />
+      <SettingsNotice />
       <pre
         data-testid="recovery-seed"
         className="p-3 bg-[var(--color-bg-subtle)] rounded text-sm whitespace-pre-wrap"
@@ -109,6 +120,7 @@ export function SeedReminderStep({
         Your recovery seed hasn't changed — keep your saved copy somewhere safe.
       </p>
       {result !== null && <SkippedSecretsNotice keys={result.skippedUnreadable} />}
+      <SettingsNotice />
       <WizardActions>
         <button
           type="button"
