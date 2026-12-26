@@ -269,9 +269,11 @@ The chain is tamper-**evident**, not tamper-**proof**: a process running at the 
 
 ### The Agent Door: What It Does Not Guard
 
-An outside agent (an MCP client such as a coding agent) can propose a connector write through Nimbus. You approve each one at your own terminal, behind the same typed preview and, for the riskiest writes, the same typed confirmation as Nimbus's own model.
+An outside agent (an MCP client such as a coding agent) can propose a connector write through Nimbus. You approve each one at your own terminal or in the desktop app, behind the same typed preview and, for the riskiest writes, the same typed confirmation as Nimbus's own model.
 
-The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. Until desktop approval ships, an agent that can run commands in your terminal can still approve its own proposals.
+The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. An agent that can run commands in your terminal can still approve its own proposals.
+
+To close that terminal route, set `approve_in = "desktop"` under `[mcp_sink]` in `nimbus.toml` and restart the gateway: a proposal is then approved only in the desktop app, which first shows the whole action in dialogs your operating system draws. An action longer than ten of those dialogs can then only be declined. This stops an agent that runs `nimbus approvals`. It does not stop a program that runs under your account and edits that file or imitates the app.
 
 The name shown beside a proposal is the name the agent declares, or the `--agent <name>` value in the server entry that starts `nimbus mcp-server`. The prompt says which of the two it is. Any process that can start that command can pass any name, so Nimbus shows the label as UNVERIFIED and makes no decision from it.
 

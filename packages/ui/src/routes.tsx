@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { createRoutesFromElements, Navigate, Route } from "react-router";
 import { PopupLayout } from "./layouts/PopupLayout";
 import { RootLayout } from "./layouts/RootLayout";
+import { Approvals } from "./pages/Approvals";
 import { BriefRun } from "./pages/BriefRun";
 import { Briefs } from "./pages/Briefs";
 import { Captures } from "./pages/Captures";
@@ -67,6 +68,7 @@ export const appRoutes = createRoutesFromElements(
       <Route path="oncall" element={<Oncall />} />
       <Route path="incidents" element={<Incidents />} />
       <Route path="infrastructure" element={<Infrastructure />} />
+      <Route path="approvals" element={<Approvals />} />
       <Route path="captures" element={<Captures />} />
       <Route path="briefs" element={<Briefs />} />
       <Route path="briefs/stored/:id" element={<StoredBrief />} />

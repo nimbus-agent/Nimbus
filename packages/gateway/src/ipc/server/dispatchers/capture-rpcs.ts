@@ -32,8 +32,9 @@ export async function tryDispatchCaptureRpc(
 
 /**
  * `approvals.*` (Phase 28 AD2): the owner's queue of agent proposals and the one-step approval.
- * LAN-forbidden (I5), not on the Tauri allowlist (I7). The connection's kind is the CONNECTION's
- * (`getClientKind`), never a param; only a connection that declared `cli` or `ui` is served.
+ * LAN-forbidden (I5). The renderer may call `list`, `get` and `decline`; `approve` comes only from
+ * the shell's `approve_proposal` (I7). The connection's kind is the CONNECTION's (`getClientKind`),
+ * never a param: `editor` is served the reads, `cli` and `ui` all of it.
  */
 export async function tryDispatchApprovalsRpc(
   ctx: ServerCtx,

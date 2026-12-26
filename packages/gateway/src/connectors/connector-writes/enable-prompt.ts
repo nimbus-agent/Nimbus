@@ -385,7 +385,7 @@ function agentEnablePromptLines(payload: Record<string, unknown>): string[] | un
   }
   lines.push(
     "",
-    "Each proposal still asks you, at `nimbus approvals`.",
+    "Each proposal still asks you, at `nimbus approvals` or in the desktop app.",
     "An agent holding its own credentials can act without Nimbus.",
   );
   return lines;

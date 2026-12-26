@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useApprovalsWaiting } from "../../hooks/useApprovals";
 import { useOncallBriefs } from "../../hooks/useOncallBriefs";
 import { useRolePacks } from "../../hooks/useRolePacks";
 import { useNimbusStore } from "../../store";
@@ -12,6 +13,7 @@ const AFTER_BRIEFS: ReadonlyArray<Entry> = [
   { to: "/oncall", icon: "☎", label: "On-call" },
   { to: "/incidents", icon: "🚨", label: "Incidents" },
   { to: "/infrastructure", icon: "▦", label: "Infrastructure" },
+  { to: "/approvals", icon: "✓", label: "Approvals" },
   { to: "/captures", icon: "✎", label: "Captures" },
   { to: "/hitl", icon: "⚠", label: "HITL" },
   { to: "/marketplace", icon: "⚙", label: "Marketplace" },
@@ -25,16 +27,21 @@ const BRIEFS_ENTRY: Entry = { to: "/briefs", icon: "📄", label: "Briefs" };
 export function Sidebar(): ReactNode {
   const pendingHitl = useNimbusStore((s) => s.pendingHitl);
   const lastSeenPushedAt = useNimbusStore((s) => s.lastSeenPushedAt);
+  const approvalsWaiting = useApprovalsWaiting();
   const newest = useOncallBriefs().list?.briefs[0];
   const { sections } = useRolePacks();
   const oncallDot = newest !== undefined && newest.createdAt > lastSeenPushedAt;
+  const badges: Readonly<Record<string, number | undefined>> = {
+    "/hitl": pendingHitl,
+    "/approvals": approvalsWaiting,
+  };
   const renderEntry = (e: Entry): ReactNode => (
     <NavItem
       key={e.to}
       to={e.to}
       icon={e.icon}
       label={e.label}
-      badge={e.to === "/hitl" ? pendingHitl : undefined}
+      badge={badges[e.to]}
       dot={e.to === "/oncall" ? oncallDot : undefined}
       dotLabel={e.to === "/oncall" ? "new pushed brief" : undefined}
     />

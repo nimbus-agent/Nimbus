@@ -18,6 +18,11 @@ vi.mock("../../../src/hooks/useRolePacks", () => ({
   useRolePacks: () => ({ packs: null, catalog: null, sections: rolePacks.sections, loaded: true }),
 }));
 
+const approvals = vi.hoisted(() => ({ waiting: undefined as number | undefined }));
+vi.mock("../../../src/hooks/useApprovals", () => ({
+  useApprovalsWaiting: () => approvals.waiting,
+}));
+
 import { Sidebar } from "../../../src/components/chrome/Sidebar";
 import { OncallBriefsContext, type OncallBriefsState } from "../../../src/hooks/useOncallBriefs";
 import type { PushedBriefList } from "../../../src/ipc/types";
@@ -48,7 +53,14 @@ beforeEach(() => {
 });
 
 describe("Sidebar", () => {
-  it("renders all ten top-level nav entries", () => {
+  it("counts the waiting proposals beside Approvals", () => {
+    approvals.waiting = 2;
+    renderSidebar(null);
+    approvals.waiting = undefined;
+    expect(screen.getByRole("link", { name: /Approvals/ })).toHaveTextContent("2");
+  });
+
+  it("renders every top-level nav entry", () => {
     renderSidebar(null);
     expect(screen.getByRole("link", { name: /Dashboard/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Briefs/i })).toBeInTheDocument();
@@ -73,7 +85,7 @@ describe("Sidebar", () => {
   it("adds only Briefs when there are no pack sections", () => {
     renderSidebar(null);
     expect(screen.queryAllByRole("group")).toHaveLength(0);
-    expect(screen.getAllByRole("link")).toHaveLength(11);
+    expect(screen.getAllByRole("link")).toHaveLength(12);
   });
 
   it("lists a pack's agents in a labelled group", () => {

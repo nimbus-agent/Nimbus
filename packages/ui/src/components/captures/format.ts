@@ -16,8 +16,8 @@ export function formatTimeLeft(expiresAt: number, nowMs: number): string {
 const PURGEABLE: ReadonlySet<string> = new Set(["executed", "failed", "rejected", "expired"]);
 
 /**
- * The terminal commands that act on this capture. The page performs none of them: every owner verb
- * stays CLI-only (it is absent from the Tauri allowlist), and this is only what to type.
+ * The terminal commands that act on this capture. This page performs none of them; it only says what
+ * to type. (A proposed action can also be approved or declined on the Approvals page.)
  */
 export function terminalCommands(
   c: Pick<CaptureSummary | CaptureDetail, "id" | "kind" | "state">,

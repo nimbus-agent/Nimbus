@@ -34,6 +34,8 @@ export interface CaptureStatusView {
   actionEnabled: boolean;
   actionPending: number;
   actionMaxPending: number;
+  /** `[mcp_sink] approve_in`; false from an older gateway, which has no such setting. */
+  approveInDesktop?: boolean;
   actionExpiringWithinHour: number;
 }
 
@@ -165,6 +167,7 @@ export function parseStatus(v: unknown): CaptureStatusView {
     actionEnabled: r["actionEnabled"] === true,
     actionPending: numOrNull(r["actionPending"]) ?? 0,
     actionMaxPending: numOrNull(r["actionMaxPending"]) ?? 0,
+    approveInDesktop: r["approveIn"] === "desktop",
     actionExpiringWithinHour: numOrNull(r["actionExpiringWithinHour"]) ?? 0,
   };
   if (typeof refused === "object" && refused !== null) {
@@ -266,63 +269,89 @@ export function formatCaptureDetail(d: CaptureDetailView): string {
   return `${lines.join("\n")}\n`;
 }
 
-export function doctorCapturesLines(s: CaptureStatusView): { lines: string[]; exit: number } {
-  if (!s.enabled) {
-    if (s.disabledReason === "config_error") {
-      return {
-        lines: [
-          "[warn] MCP capture sink: [mcp_sink] is invalid in nimbus.toml; the sink is OFF (see the gateway log).",
-        ],
-        exit: 1,
-      };
-    }
-    if (s.disabledReason === "policy") {
-      return {
-        lines: ["[info] MCP capture sink: locked off by org policy (mcp_capture)."],
-        exit: 0,
-      };
-    }
-    return { lines: [], exit: 0 };
+type DoctorLines = { lines: string[]; exit: number };
+
+function sinkOffLines(s: CaptureStatusView): DoctorLines {
+  if (s.disabledReason === "config_error") {
+    return {
+      lines: [
+        "[warn] MCP capture sink: [mcp_sink] is invalid in nimbus.toml; the sink is OFF (see the gateway log).",
+      ],
+      exit: 1,
+    };
   }
+  if (s.disabledReason === "policy") {
+    return {
+      lines: ["[info] MCP capture sink: locked off by org policy (mcp_capture)."],
+      exit: 0,
+    };
+  }
+  return { lines: [], exit: 0 };
+}
+
+function captureQueueLines(s: CaptureStatusView): DoctorLines {
+  if (s.pending >= s.maxPending) {
+    return {
+      lines: [
+        `[warn] MCP capture sink: capture queue full (${String(s.pending)}/${String(s.maxPending)}): new proposals are being refused — nimbus captures`,
+      ],
+      exit: 1,
+    };
+  }
+  if (s.pending > 0) {
+    return {
+      lines: [
+        `[info] MCP capture sink: ${String(s.pending)} captures awaiting review — nimbus captures`,
+      ],
+      exit: 0,
+    };
+  }
+  return { lines: [], exit: 0 };
+}
+
+function actionQueueLines(s: CaptureStatusView): DoctorLines {
+  if (!s.actionEnabled) return { lines: [], exit: 0 };
   const lines: string[] = [];
   let exit = 0;
-  if (s.pending >= s.maxPending) {
+  const where = s.approveInDesktop === true ? "Approvals page, Nimbus app" : "nimbus approvals";
+  if (s.approveInDesktop === true) {
+    lines.push("[info] MCP capture sink: agent proposals are approved only in the desktop app");
+  }
+  // The gateway's minimum action_max_pending is 1: the `> 0` guard only stops an older
+  // gateway's defaulted 0 from reading as "full".
+  if (s.actionMaxPending > 0 && s.actionPending >= s.actionMaxPending) {
     lines.push(
-      `[warn] MCP capture sink: capture queue full (${String(s.pending)}/${String(s.maxPending)}): new proposals are being refused — nimbus captures`,
+      `[warn] MCP capture sink: action queue full (${String(s.actionPending)}/${String(s.actionMaxPending)}): new action proposals are being refused — ${where}`,
     );
     exit = 1;
-  } else if (s.pending > 0) {
+  } else if (s.actionPending > 0) {
     lines.push(
-      `[info] MCP capture sink: ${String(s.pending)} captures awaiting review — nimbus captures`,
+      `[info] MCP capture sink: ${String(s.actionPending)} agent-proposed actions awaiting review (${String(s.actionExpiringWithinHour)} expire within 1h) — ${where}`,
     );
   }
-  if (s.actionEnabled) {
-    // The gateway's minimum action_max_pending is 1: the `> 0` guard only stops an older
-    // gateway's defaulted 0 from reading as "full".
-    if (s.actionMaxPending > 0 && s.actionPending >= s.actionMaxPending) {
-      lines.push(
-        `[warn] MCP capture sink: action queue full (${String(s.actionPending)}/${String(s.actionMaxPending)}): new action proposals are being refused — nimbus approvals`,
-      );
-      exit = 1;
-    } else if (s.actionPending > 0) {
-      lines.push(
-        `[info] MCP capture sink: ${String(s.actionPending)} agent-proposed actions awaiting review (${String(s.actionExpiringWithinHour)} expire within 1h) — nimbus approvals`,
-      );
-    }
-  }
+  return { lines, exit };
+}
+
+function refusedSinceStartLines(s: CaptureStatusView): string[] {
   const refused = Object.entries(s.refusedSinceStart);
-  if (refused.length > 0) {
-    // A counter that only grows for the process lifetime: one rate-limited burst must not fail
-    // `nimbus doctor` until the next restart. Reported, never an exit code.
-    const counts = refused.map(([k, n]) => `${k}×${String(n)}`).join(", ");
-    lines.push(`[info] MCP capture sink: refused since gateway start: ${counts}`);
-  }
+  if (refused.length === 0) return [];
+  // A counter that only grows for the process lifetime: one rate-limited burst must not fail
+  // `nimbus doctor` until the next restart. Reported, never an exit code.
+  const counts = refused.map(([k, n]) => `${k}×${String(n)}`).join(", ");
+  return [`[info] MCP capture sink: refused since gateway start: ${counts}`];
+}
+
+export function doctorCapturesLines(s: CaptureStatusView): DoctorLines {
+  if (!s.enabled) return sinkOffLines(s);
+  const captures = captureQueueLines(s);
+  const actions = actionQueueLines(s);
+  const lines = [...captures.lines, ...actions.lines, ...refusedSinceStartLines(s)];
   if (lines.length === 0) {
     lines.push(
       `[ok] MCP capture sink: on (kinds: ${s.kinds.join(", ")}). Review with \`nimbus captures\`.`,
     );
   }
-  return { lines, exit };
+  return { lines, exit: Math.max(captures.exit, actions.exit) };
 }
 
 export function kindNoun(nativeRef: string): string {

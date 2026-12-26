@@ -27,7 +27,8 @@ import type { ConsentCoordinator } from "./consent.ts";
  * connection (`APPROVAL_READ_BY_KIND`); approving or declining takes `cli` or `ui` only
  * (`APPROVER_BY_KIND`; the editor shows proposals read-only, I63). An undeclared `unknown`
  * connection is refused here though `captures.*` still serves it. LAN-forbidden by namespace (I5),
- * no HTTP route (I13), not on the Tauri allowlist (I7).
+ * no HTTP route (I13). The desktop's web page may call `list`, `get` and `decline` (I7); `approve` is
+ * not on its allowlist and comes only from the shell, after dialogs the operating system draws.
  *
  * `approvals.approve` reaches the act door ONLY through the gate's `acceptCapture` (the function
  * `captures.accept` uses), so `acceptAction` keeps its one caller (static D32(e)). What this module
@@ -44,7 +45,7 @@ export const APPROVALS_METHODS = [
 
 /** The fixed owner-side text when an approval was not answered by a person. */
 export const NON_HUMAN_REASON =
-  "the approval did not come from a person at a terminal (--yes, a script and an old client cannot approve); nothing was run";
+  "the approval did not come from a person (--yes, a script and an old client cannot approve); nothing was run";
 
 const GET_NOTE = "the typed preview and the target's current state appear when you approve";
 
