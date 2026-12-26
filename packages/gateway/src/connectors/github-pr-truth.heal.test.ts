@@ -183,6 +183,20 @@ describeWithFetchRestore("open rows nobody mentioned", () => {
     expect(world.takeRequests()).toEqual([]);
   });
 
+  test("rows whose name is no pull request do not hold the five places", async () => {
+    const { db, world, tick } = start();
+    for (const [i, id] of ["a#1", "../x#1", "o/r#0", "o/r#-1", "o/r#1x", "o/r#"].entries()) {
+      seedLinked(db, 900 + i, DOTCOM, "acme/app", { ...OLD, syncedAt: 1 });
+      db.run("UPDATE item SET external_id = ? WHERE external_id = ?", [
+        id,
+        `acme/app#${String(900 + i)}`,
+      ]);
+    }
+    seedLinked(db, 1, DOTCOM, "acme/app", OLD);
+    await tick();
+    expect(world.takeRequests()).toEqual(["acme/app/pulls/1"]);
+  });
+
   test("one GitHub no longer shows leaves the open list after a second answer a day later", async () => {
     const { db, world, tick } = start();
     seedLinked(db, 1, DOTCOM, "acme/app", OLD);

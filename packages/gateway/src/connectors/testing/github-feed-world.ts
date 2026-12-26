@@ -4,9 +4,13 @@
 import { upsertIndexedItem } from "../../index/item-store.ts";
 import { ProviderRateLimiter } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
-import { type createMemoryIndexDb, urlFromFetchInput } from "../connector-sync-test-helpers.ts";
+import {
+  type createMemoryIndexDb,
+  createStubVault,
+  syncTestContext,
+  urlFromFetchInput,
+} from "../connector-sync-test-helpers.ts";
 import { createGithubSyncable } from "../github-sync.ts";
-import { ctxWithPat } from "./github-sync.test-helpers.ts";
 
 export type FeedDb = ReturnType<typeof createMemoryIndexDb>;
 type Rec = Record<string, unknown>;
@@ -135,9 +139,12 @@ export class GithubWorld {
  * One syncable over one database, ticked by hand; `globalThis.fetch` must be the world's. The limiter never
  * makes it wait: the tests count requests, not seconds.
  */
-export function feedSession(db: FeedDb): { ctx: SyncContext; tick: () => Promise<void> } {
+export function feedSession(
+  db: FeedDb,
+  depth: SyncContext["depth"] = "full",
+): { ctx: SyncContext; tick: () => Promise<void> } {
   const ctx: SyncContext = {
-    ...(ctxWithPat(db, "pat-value") as unknown as SyncContext),
+    ...syncTestContext(db, createStubVault({ "github.pat": "pat-value" }), "github", depth),
     rateLimiter: new ProviderRateLimiter({
       github: { requestsPerMinute: 600_000, burstSize: 1000 },
     }),
@@ -155,6 +162,7 @@ export function feedSession(db: FeedDb): { ctx: SyncContext; tick: () => Promise
 export type StoredRow = {
   title: string;
   body: string | null;
+  body_preview: string | null;
   body_complete: number;
   url: string | null;
   canonical_url: string | null;

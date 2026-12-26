@@ -203,16 +203,35 @@ describeWithFetchRestore("a trimmed pull request event", () => {
     expect(row.meta["detail_due"]).toBe(true);
   });
 
-  test("a stored body kept at another depth survives", async () => {
-    const { db, world, session } = await healthy();
-    db.run("UPDATE item SET body = '', body_preview = '', body_complete = 0");
-    world.records.set("acme/app/pulls/1", 500);
-    world.publish(prEvent("labeled", 1, T + HOUR));
-    await session.tick();
-    const row = rowOf(db, "acme/app#1");
-    expect(row.body).toBe("");
-    expect(row.body_complete).toBe(0);
-  });
+  for (const [depth, kept] of [
+    ["summary", "Long body. ".repeat(100).slice(0, 512)],
+    ["metadata_only", ""],
+  ] as const) {
+    test(`a body stored at depth ${depth} survives an event and a "not shown" answer`, async () => {
+      const db = createMemoryIndexDb();
+      const world = new GithubWorld();
+      globalThis.fetch = world.fetch;
+      const session = feedSession(db, depth);
+      world.records.set("acme/app/pulls/1", fullPr(1, T, { body: "Long body. ".repeat(100) }));
+      world.publish(prEvent("opened", 1, T));
+      await session.tick();
+      const text = () => {
+        const { body, body_preview, body_complete } = rowOf(db, "acme/app#1");
+        return { body, body_preview, body_complete };
+      };
+      expect(text()).toEqual({ body: kept, body_preview: kept, body_complete: 0 });
+      world.records.set("acme/app/pulls/1", 500);
+      world.publish(prEvent("labeled", 1, T + HOUR));
+      await session.tick();
+      expect(rowOf(db, "acme/app#1").meta["detail_due"]).toBe(true);
+      expect(text()).toEqual({ body: kept, body_preview: kept, body_complete: 0 });
+      // A new session has no hour to wait after the failure.
+      world.records.set("acme/app/pulls/1", 404);
+      await feedSession(db, depth).tick();
+      expect(rowOf(db, "acme/app#1").meta["not_found_at_ms"]).toBeNumber();
+      expect(text()).toEqual({ body: kept, body_preview: kept, body_complete: 0 });
+    });
+  }
 });
 
 describeWithFetchRestore("a whole record that is older than the stored one", () => {

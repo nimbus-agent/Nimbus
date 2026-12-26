@@ -98,12 +98,16 @@ function hasStats(metadata: Record<string, unknown>): boolean {
   return metadata["additions"] !== undefined && metadata["additions"] !== null;
 }
 
+const NUMBER_RE = /^[1-9]\d{0,9}$/;
+
 /** `<owner>/<repo>#<n>` split; null for a name that is no repository or a number that is none. */
 function prRef(externalId: string): { repoFull: string; num: number } | null {
   const hash = externalId.lastIndexOf("#");
   const repoFull = externalId.slice(0, Math.max(0, hash));
-  const num = Number.parseInt(externalId.slice(hash + 1), 10);
-  return Number.isFinite(num) && isGithubRepoFull(repoFull) ? { repoFull, num } : null;
+  const digits = externalId.slice(hash + 1);
+  return NUMBER_RE.test(digits) && isGithubRepoFull(repoFull)
+    ? { repoFull, num: Number.parseInt(digits, 10) }
+    : null;
 }
 
 /**
@@ -224,7 +228,8 @@ function issueRef(externalId: string): { repoFull: string; num: number } | null 
 /**
  * Open pull requests and issues of this instance whose record was not read for a while, the longest unread
  * first: an hour when changed within a week, else a day (a bot PR always a day). `synced_at` is the clock,
- * because every whole record written moves it. A row with `$.detail_due` belongs to the pass above.
+ * because every whole record written moves it. A row with `$.detail_due` belongs to the pass above. The limit
+ * is applied after the names are checked: a row that can never be asked about must not hold a place.
  */
 // lane-census: scope=pr,issue service=github
 export function selectOpenRecheckCandidates(
@@ -237,7 +242,7 @@ export function selectOpenRecheckCandidates(
   const rows = db
     .query<
       { external_id: string; type: "pr" | "issue" },
-      [string, number, number, number, number, string, number]
+      [string, number, number, number, number, string]
     >(
       String.raw`SELECT external_id, type FROM item
        WHERE service = 'github' AND type IN ('pr', 'issue') AND json_valid(metadata)
@@ -248,7 +253,7 @@ export function selectOpenRecheckCandidates(
                WHEN modified_at >= ? AND json_extract(metadata, '$.bot_pr') IS NULL THEN ? ELSE ? END
          AND (json_extract(metadata, '$.not_found_at_ms') IS NULL OR json_extract(metadata, '$.not_found_at_ms') <= ?)
          AND external_id NOT IN (SELECT value FROM json_each(?))
-       ORDER BY synced_at, id LIMIT ?`,
+       ORDER BY synced_at, id`,
     )
     .all(
       webOriginUrlLikePattern(webOrigin),
@@ -257,10 +262,12 @@ export function selectOpenRecheckCandidates(
       now - RECHECK_OLD_MS,
       now - NOT_SHOWN_RETRY_MS,
       JSON.stringify(opts.skip ?? []),
-      limit,
     );
-  return rows.flatMap((r) => {
+  const out: OpenRecheckCandidate[] = [];
+  for (const r of rows) {
+    if (out.length >= limit) break;
     const ref = r.type === "issue" ? issueRef(r.external_id) : prRef(r.external_id);
-    return ref === null ? [] : [{ externalId: r.external_id, type: r.type, ...ref }];
-  });
+    if (ref !== null) out.push({ externalId: r.external_id, type: r.type, ...ref });
+  }
+  return out;
 }
