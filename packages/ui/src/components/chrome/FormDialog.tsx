@@ -1,5 +1,5 @@
 import type { ReactNode, SyntheticEvent } from "react";
-import { useEscape } from "../../hooks/useEscape";
+import { useModal } from "../../hooks/useModal";
 
 interface FormDialogProps {
   readonly label: string;
@@ -16,9 +16,10 @@ interface FormDialogProps {
 
 /** A modal form: title, fields, the failure of the last submit, Cancel and the submit button. */
 export function FormDialog(props: FormDialogProps) {
-  useEscape(props.onClose);
+  const dialogRef = useModal(props.onClose);
   return (
     <dialog
+      ref={dialogRef}
       open
       aria-modal="true"
       aria-label={props.label}

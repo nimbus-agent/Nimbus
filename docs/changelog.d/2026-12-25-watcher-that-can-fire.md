@@ -6,7 +6,7 @@
   what was typed. It no longer offers the actions "webhook" and "workflow": nothing ever performed them, and such a
   watcher only showed a notification.
   Escape now closes each pop-up window that offers Cancel or Close, also with the cursor in a field, and each is
-  marked as modal for screen readers. A running export, import or deletion stays open.
+  marked as modal for screen readers: focus moves into it, Tab stays inside, and focus returns when it closes. A running export, import or deletion stays open.
   Stated bounds: watchers saved earlier are left as they are, broken ones included.
   Who must act: nobody has to. If you saved a watcher with the action "webhook" or "workflow", know that it notifies
   and does nothing else.

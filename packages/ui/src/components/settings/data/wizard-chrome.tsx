@@ -1,7 +1,7 @@
 /** The dialog frame, button row and progress bar the data dialogs share. */
 
 import type { ReactNode } from "react";
-import { useEscape } from "../../../hooks/useEscape";
+import { useModal } from "../../../hooks/useModal";
 
 export function WizardDialog({
   testId,
@@ -13,9 +13,10 @@ export function WizardDialog({
   readonly onEscape: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
-  useEscape(onEscape);
+  const dialogRef = useModal(onEscape);
   return (
     <dialog
+      ref={dialogRef}
       open
       aria-modal="true"
       data-testid={testId}

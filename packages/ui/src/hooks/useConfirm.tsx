@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from "react";
-import { useEscape } from "./useEscape";
+import { useModal } from "./useModal";
 
 export interface ConfirmOptions {
   readonly title: string;
@@ -37,7 +37,7 @@ export function useConfirm(): ((options: ConfirmOptions) => Promise<boolean>) & 
     [state],
   );
 
-  useEscape(() => close(false), state !== null);
+  const dialogRef = useModal(() => close(false), state !== null);
 
   const match = state?.options.expectedText;
   const canConfirm = match === undefined || typed === match;
@@ -45,6 +45,7 @@ export function useConfirm(): ((options: ConfirmOptions) => Promise<boolean>) & 
   const modal: ReactNode =
     state === null ? null : (
       <dialog
+        ref={dialogRef}
         open
         aria-modal="true"
         aria-label={state.options.title}

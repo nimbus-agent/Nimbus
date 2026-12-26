@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useEscape } from "../../hooks/useEscape";
+import { useModal } from "../../hooks/useModal";
 import { createIpcClient } from "../../ipc/client";
 
 interface RunWithParamsDialogProps {
@@ -18,7 +18,7 @@ export function RunWithParamsDialog({
   const [json, setJson] = useState("{}");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  useEscape(onClose);
+  const dialogRef = useModal(onClose);
 
   async function handleConfirm() {
     setError(null);
@@ -51,6 +51,7 @@ export function RunWithParamsDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       open
       aria-modal="true"
       aria-label={`Run ${workflowName} with params override`}
