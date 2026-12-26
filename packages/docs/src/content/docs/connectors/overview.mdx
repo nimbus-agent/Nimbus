@@ -32,4 +32,4 @@ Use `nimbus connector help` for the full command surface. Each connector's MCP s
 
 ### Health
 
-Connectors report **health** (`healthy`, `degraded`, `error`, `rate_limited`, `unauthenticated`, `paused`). When you filter index search by `service`, the agent tools may include a **`connectorHealthCaveat`** field so the assistant can warn you if results may be incomplete. When search is **not** scoped to a single service, **`connectorHealthCaveats`** (a short list) may appear if several connectors in the result set are non-healthy.
+Connectors report **health** (`healthy`, `degraded`, `error`, `rate_limited`, `unauthenticated`, `paused`, `not_configured`). When you filter index search by `service`, the agent tools may include a **`connectorHealthCaveat`** field so the assistant can warn you if results may be incomplete. When search is **not** scoped to a single service, **`connectorHealthCaveats`** (a short list) may appear if several connectors in the result set are non-healthy.

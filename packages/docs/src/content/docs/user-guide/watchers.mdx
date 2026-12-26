@@ -7,11 +7,8 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 A **watcher** is a saved condition that Nimbus re-evaluates every time a
 connector sync completes. When the condition is satisfied, the fire is recorded
-to the local index and an audit-log entry is written. Optionally, a watcher can
-trigger a saved workflow automatically.
-
-Watchers are a **pull** surface, not a push one: nothing is delivered to you when
-one fires. See "What happens when it fires" below for how to read them.
+in the local index and you get a notification on your computer. That is all a
+watcher does: it does not run a workflow.
 
 Because watchers evaluate against the **local SQLite index** — not by polling
 a cloud API — each check typically completes in under 10 ms. The evaluation
@@ -28,7 +25,7 @@ Each watcher has three parts:
 | Part | Purpose |
 |---|---|
 | **condition** | A query against the local index — what to watch for |
-| **action** | What to do when the condition fires (notify, run workflow) |
+| **action** | Always `notify`; any other action is refused |
 | **graph predicate** | Optional V22 graph-layer filter applied after the index query |
 
 A watcher fires at most once per sync cycle. After firing, it records
@@ -38,11 +35,16 @@ action result — is written to the `watcher_event` table in the local index.
 
 ---
 
-## Worked example — alert notification
+## Worked example — incident notification
 
-The current condition type is `alert_fired`. A watcher with this type fires
-when an item of `type = 'alert'` appears in the index with a `modified_at`
-timestamp newer than the watcher's last check.
+There are three condition types. Each looks at items whose `modified_at` is newer
+than the watcher's last check:
+
+| Condition type | Fires on |
+|---|---|
+| `incident_opened` | A PagerDuty incident whose status is `triggered` |
+| `alert_fired` | A Jira Service Management alert that is not closed |
+| `deploy_failed` | A failed deployment recorded with `nimbus deploy annotate` or `POST /v1/deployments` |
 
 **Creating a watcher via IPC** (a CLI `nimbus watch add` subcommand is not yet
 implemented — use the IPC method directly; the desktop app's Watchers panel offers it too):
@@ -53,23 +55,26 @@ implemented — use the IPC method directly; the desktop app's Watchers panel of
   "id": 1,
   "method": "watcher.create",
   "params": {
-    "name": "pagerduty-critical",
-    "condition_type": "alert_fired",
-    "condition_json": "{\"filter\":{\"service\":\"pagerduty\"}}",
-    "action_type": "notify",
-    "action_json": "{}"
+    "name": "pagerduty-incidents",
+    "conditionType": "incident_opened",
+    "conditionJson": "{\"filter\":{\"service\":\"pagerduty\"}}",
+    "actionType": "notify",
+    "actionJson": "{}"
   }
 }
 ```
+
+The reply is the new watcher's `id`. A condition that could never fire (not JSON, or without a
+`filter` object) is refused with the reason; `{ "filter": {} }` means every service.
 
 The resulting watcher record stored in the index looks like this:
 
 ```json
 {
   "id": "3fa2c1d0-...",
-  "name": "pagerduty-critical",
+  "name": "pagerduty-incidents",
   "enabled": 1,
-  "condition_type": "alert_fired",
+  "condition_type": "incident_opened",
   "condition_json": "{\"filter\":{\"service\":\"pagerduty\"}}",
   "action_type": "notify",
   "action_json": "{}",
@@ -82,10 +87,10 @@ The resulting watcher record stored in the index looks like this:
 
 **What happens when it fires:**
 
-1. The watcher engine detects a new `alert` item from PagerDuty whose
+1. The watcher engine detects a new `incident` item from PagerDuty whose
    `modified_at` is newer than `last_checked_at`.
 2. A row is inserted into `watcher_event` containing the condition snapshot
-   (the matching alert ids + the raw condition JSON) and the action result.
+   (the matching items + the raw condition JSON) and the action result.
 3. `last_fired_at` is updated on the watcher row.
 
 4. An OS notification titled **Nimbus watcher** is raised, its body the watcher's name
@@ -97,7 +102,8 @@ on by default; `[notifications] enabled = false` in `nimbus.toml` turns it off, 
 `content = "title_only"` keeps the body — which can name indexed items — off your lock
 screen. At most 5 notifications are shown per minute, then one summary. Run
 `nimbus notifications test` to check that they reach you; on macOS you may need to allow
-notifications for Script Editor once. Watcher alerts are not routed to Slack or Teams.
+notifications for Script Editor once. Watcher alerts reach Slack only if
+you turn on `[watcher.chatops]`, and never Teams.
 
 The fire is committed to `watcher_event` before the notification is raised, so nothing
 is lost if it is not shown: `nimbus watch list` (the `last_fired_at` field) and the
@@ -135,22 +141,23 @@ index columns. Supported filter keys:
 
 | Key | Matches |
 |---|---|
-| `service` | The `service` column on `item` (e.g. `"pagerduty"`, `"github"`, `"linear"`) |
+| `service` | The `service` column on `item` (e.g. `"pagerduty"`, `"jira"`) |
+| `affectedService` | The id of your configured service the event is about; for `incident_opened` and `deploy_failed` only |
 
-The engine queries for `item` rows of `type = 'alert'` where `modified_at`
+The engine queries for `item` rows of the condition's type where `modified_at`
 is newer than the last check timestamp, optionally filtered by `service`. Up
 to five matching items are returned; the first becomes the fire's summary line,
 stored on the `watcher_event` row.
 
 ### Graph predicates
 
-Graph predicates are an opt-in layer of filtering applied **after** the index
-query. They are enabled by setting `graph_conditions = true` under
-`[automation]` in your `nimbus.toml`:
+A graph predicate is an optional filter applied **after** the index query. It is
+on by default. With `graph_conditions = false` under `[automation]` in your
+`nimbus.toml` predicates are ignored, so a watcher that has one fires without it:
 
 ```toml
 [automation]
-graph_conditions = true
+graph_conditions = false
 ```
 
 A graph predicate is stored as JSON in the `graph_predicate_json` column of
@@ -183,14 +190,15 @@ The three supported `relation` values are:
 | `upstream_of` | The alert item has a direct outgoing edge to the target entity |
 | `downstream_of` | The target entity has a direct outgoing edge to the alert item |
 
-If the graph predicate fails to parse, the watcher fires closed (no
+A graph predicate that does not parse is refused when the watcher is created. If a
+stored one fails to parse, the watcher fires closed (no
 notification) rather than firing without the graph filter. This is a
 fail-closed design: an invalid predicate suppresses fires rather than
 producing spurious ones.
 
-To attach a graph predicate to an existing watcher, call the IPC method
-`watcher.setGraphPredicate` with the watcher `id` and the predicate JSON
-string. The desktop app's Watchers panel has a visual editor for this.
+A graph predicate is given when the watcher is created: `graphPredicateJson` in
+`watcher.create`, or the visual editor in the desktop app's create window. It
+cannot be added to an existing watcher; delete that one and create it again.
 
 For a deeper explanation of the graph schema and relation types, see the
 [Architecture overview](/architecture-overview/).
@@ -208,9 +216,7 @@ records:
 - `action_result` — JSON result of the action (e.g. `{"ok":true}`)
 
 The Tauri Watchers panel has a history drawer per watcher showing the last N fires
-including the full payload — code-complete, but the desktop app ships in no released
-binary yet, so today this table is reachable through the `watcher.listHistory` IPC
-method. The `nimbus connector history` CLI command surfaces connector-level sync
+including the full payload; the `watcher.listHistory` IPC method reads the same table. The `nimbus connector history` CLI command surfaces connector-level sync
 history; a dedicated `nimbus watch history` subcommand is forthcoming.
 
 ---
@@ -226,8 +232,7 @@ nimbus watch resume <id>
 ```
 
 **Removing** a watcher is done through the IPC method `watcher.delete` (there is no
-`nimbus watch delete` yet) or in the desktop app's Watchers panel. Because deleting a watcher is a configuration write,
-it is logged to the audit chain.
+`nimbus watch delete` yet) or in the desktop app's Watchers panel.
 
 ---
 

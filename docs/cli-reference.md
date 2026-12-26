@@ -384,7 +384,7 @@ nimbus status --json | jq -r '.version'
 
 `nimbus status` reads exactly three flags — `--verbose`, `--drift`, and `--json`. Any other dash-argument is silently ignored.
 
-**Output includes:** Gateway PID, uptime, active profile, total indexed items, agent limits (`depth=N  tool-calls/session=N`), connector list with health state (`healthy` / `degraded` / `error` / `rate_limited` / `unauthenticated` / `paused`).
+**Output includes:** Gateway PID, uptime, active profile, total indexed items, agent limits (`depth=N  tool-calls/session=N`), connector list with health state (`healthy` / `degraded` / `error` / `rate_limited` / `unauthenticated` / `paused` / `not_configured`).
 
 **`--json` shape.** One object; **every key is always present**, using `null` for absent data, so `jq` never has to guard for existence:
 
@@ -4673,7 +4673,7 @@ Fallback path prints exactly one reason (first match wins) to stderr before hand
 - Input dimmed and disabled; `Ctrl+C` still exits.
 - Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats). Input re-enables on reconnect; `✓ Reconnected` fade confirms recovery.
 
-**Cancel note:** the Gateway has an `engine.cancelStream` handler (`ipc/engine-cancel-stream.ts`) that stops token streaming immediately on `Ctrl+C`. The underlying LLM generation may still complete in the background — the `AbortSignal` is not yet plumbed into the agent invocation context (see `architecture.md` § *AbortController scope in `engine.cancelStream`*), so full-fidelity cancellation remains a follow-up.
+**Cancel note:** `Ctrl+C` in the TUI only stops showing the answer; the model may go on writing it. The gateway can stop the model too (`engine.cancelStream`, see `architecture.md` § *AbortController scope in `engine.cancelStream`*), but the TUI does not call it yet.
 
 ---
 
@@ -5002,7 +5002,7 @@ nimbus connector resume github
 
 ### `nimbus connector set-interval <name> <duration>`
 
-Override the sync interval for a connector. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
+Override the sync interval for a connector. A sync that is overdue when the gateway starts runs after its interval or five minutes, whichever is shorter. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
 
 ```bash
 nimbus connector set-interval github 5m
@@ -7810,7 +7810,7 @@ Output is JSON in all forms, and `--json` is accepted: pass it in scripts, becau
 
 ### `nimbus watch list` / `pause <id>` / `resume <id>`
 
-Inspect and toggle scheduling on watchers over the IPC `watcher.*` surface. Watcher creation and editing flow through the `nimbus workflow` family (watchers are workflow pipelines with a trigger).
+Inspect and toggle scheduling on watchers over the IPC `watcher.*` surface. A watcher is created and deleted in the desktop app or with the IPC methods `watcher.create` and `watcher.delete`; there is no CLI command for either. A watcher that fires only notifies: it does not run a workflow.
 
 ```bash
 nimbus watch list                # All watchers + enabled state + last-fired time

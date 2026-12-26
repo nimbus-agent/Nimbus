@@ -104,16 +104,17 @@ Nimbus follows a strict **credential-injection model**:
 
 ## Connector health
 
-Every connector reports one of six health states:
+Every connector reports one of seven health states:
 
 | State | Meaning |
 |---|---|
 | `healthy` | Last sync succeeded within the expected window. |
 | `degraded` | Sync is failing intermittently; partial data may be stale. |
 | `error` | Sync has failed enough times to reach the error threshold. |
-| `rate_limited` | The upstream API returned a rate-limit response; connector is backing off. |
+| `rate_limited` | The service said Nimbus asks too often. Nimbus waits for the time shown and counts no failure. |
 | `unauthenticated` | The stored token is expired or missing; re-auth required. |
 | `paused` | Connector is manually paused or waiting for a scheduled window. |
+| `not_configured` | Nobody has set this connector up: it has no credential and is never synced. |
 
 When a service refuses a sync, or answers with something Nimbus cannot read, the sync is shown as failed, with the reason (for example `HTTP 401, sign in again`). Nimbus keeps what it already has and tries again at the usual interval. `nimbus connector sync <id>` fails with the same reason.
 
@@ -123,16 +124,13 @@ The desktop app's tray reflects the **worst state across all connectors**. The C
 nimbus connector list
 ```
 
-```
-github          healthy   last sync 43s ago
-gitlab          healthy   last sync 1m ago
-slack           degraded  last sync 11m ago  (rate limited, retrying in 4m)
-jira            unauthenticated  → re-auth: nimbus connector auth jira
-```
+The table has one row per connector: its status and health, when a rate limit ends, the last and the next sync, the number of items, the failures in a row and the last error. For a connector shown as `unauthenticated`, run `nimbus connector auth <service>` again.
 
 ---
 
 ## Sync intervals
+
+A sync that came due while Nimbus was not running starts within five minutes of the next start.
 
 Each connector runs on its default sync cadence (shown in the tables above). Connectors that support delta APIs — Google Drive, Gmail, OneDrive, Outlook — only fetch changes since the last sync token, so each incremental sync is fast regardless of the total corpus size.
 
