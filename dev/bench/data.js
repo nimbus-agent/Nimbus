@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798290228195,
+  "lastUpdate": 1798294366834,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "44eb04bd2e9b28ff62cc39b3ab8fb41f117e1b59",
-          "message": "feat(gateway): notify the owner of a sync anomaly with a local OS notification, off by default (#2017)\n\nA carried-in S4 item: the sync anomaly detector scored telemetry and\nonly wrote a log line. It can now tell the owner.\n\n## What you can do now\n\nSet `[watcher.anomaly] notify = true`. It is off by default. When a\nconnector's sync duration or item count scores at least `min_score`\nagainst its rolling window, Nimbus raises one local OS notification:\n\n`Unusual sync activity on <connector> (<n.n> standard deviations from\nthe usual)`\n\n| Key | Default | Range |\n| --- | --- | --- |\n| `notify` | `false` | |\n| `min_interval_minutes` | 60 | 5 to 1440 |\n| `min_score` | 3 | 3 to 20 |\n\n## What it does not do\n\n- The text carries the connector name and one number. Nothing the\nconnector indexed appears in it, since a toast shows on a locked or\nshared screen.\n- Nothing leaves the machine. No egress row, no ChatOps post, no model.\n- A demo gateway sends none (I41).\n- A failing notification backend never reaches the sync path: delivery\ngoes through `showIgnoringFailure`.\n\n## Stated bounds\n\n- The detector is still a rolling z-score over a 64-sample window, with\nno seasonality.\n- The rate limit is kept in memory, so a restart resets it.\n- The setting is read when the gateway starts.\n- No real toast was checked on any OS in this change.\n\n## Checks run\n\n- `bun run preflight:fast`: passed.\n- `bun test packages/gateway/src/watcher packages/gateway/src/config`:\npassed. The new tests cover the threshold, the per-connector rate limit,\noff by default, the demo gateway, a failing notifier, the text, and the\nproduction wiring in `platform/assemble.ts`.\n- Not run locally: the full `preflight` and the coverage floor. CI runs\nboth.\n\nNo schema migration, invariant, HITL type, egress class or IPC method.\nDocs: CLAUDE.md, GEMINI.md, roadmap (row ticked), architecture, README\nand the changelog; `cli-reference.md` is unchanged because no command\nchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added optional operating-system notifications for unusual connector\nsync activity. Notifications are off by default, configurable by minimum\nscore and interval, and limited to one per connector per interval.\n* Notices display a connector name and rounded anomaly score. They are\nnot sent in demo mode.\n\n* **Documentation**\n* Updated project status, configuration, architecture, and roadmap\ndocumentation to describe notification settings, behavior, and\nlimitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T10:06:04Z",
-          "tree_id": "afd1a3c93fdda594eb4886893a4cd25763e0d85b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/44eb04bd2e9b28ff62cc39b3ab8fb41f117e1b59"
-        },
-        "date": 1794824221620,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 251.34227700000264,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 252.593835100003,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 162.10028599999677,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "baa90d80593f2d0d5ddb1614cd10cc10f2f955c5",
+          "message": "fix(connectors): the Azure sync signs in as the saved app, without the az command (#2661)\n\n## Problem\n\nThe owner saves an Azure app (tenant id, client id, client secret). The\nsync ran `az account show` with those values in the environment, but\n`az` does not read them. So the sync failed, or acted with the rights of\nwhoever last ran `az login`.\n\n## Change\n\n- The sync signs in over HTTPS as the saved app (`_lib/azure-token.ts`,\nas the cost sync does) and lists `management.azure.com/subscriptions`.\nNo `az` process is started by the gateway any more.\n- Every subscription the app can read is indexed (at most ten pages),\nnot only the default one of `az`. A next link is followed only on\n`management.azure.com` over https and never twice.\n- A refused app, a refused list, a redirect and an unreadable answer\nfail the run, with fixed texts that hold no secret and nothing Azure\nanswered.\n- An app with no role on any subscription is a success with 0 items; the\ngateway log names the Reader role.\n\nThe four connector tools that had the same fault are fixed in\n`@nimbus-dev/connectors` 0.39.1; the version pin moves in the monday.com\npull request, which needs 0.39 anyway.\n\n## Who must act\n\nOnly someone whose saved app has no role: give it Reader on the\nsubscriptions to index.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Azure sync now uses the saved Azure app to list and index\nsubscriptions it can read, without requiring the Azure CLI.\n* The app needs the Reader role on subscriptions. If Azure refuses\naccess, the sync is reported as failed.\n  * Sync checks up to ten pages of subscriptions.\n\n* **Documentation**\n* Updated the Azure connector guide with the new sign-in, subscription\nlisting, and access requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T14:02:06Z",
+          "tree_id": "48daf3ccdc37a747e1d3969fa0716783df84e73f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/baa90d80593f2d0d5ddb1614cd10cc10f2f955c5"
+        },
+        "date": 1798294359679,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.60489660000275,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 280.4302049500035,
             "unit": "ms"
           }
         ]
