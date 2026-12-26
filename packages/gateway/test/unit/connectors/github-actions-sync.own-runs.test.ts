@@ -36,14 +36,14 @@ describe("a repository the owner cannot write to", () => {
     expect(b.stored()).toEqual([1, 5, 6]);
   });
 
-  test("an hour costs at most 38 requests", async () => {
+  test("an hour costs at most 39 requests", async () => {
     b.github.pulls[FOREIGN] = Array.from({ length: 9 }, (_, i) => ({
       branch: `mine-${String(i)}`,
     }));
     await b.sync();
     b.github.calls.length = 0;
     for (let m = 1; m <= 60; m++) await b.sync(T0 + m * MINUTE);
-    expect(b.github.calls.length).toBeLessThanOrEqual(38);
+    expect(b.github.calls.length).toBeLessThanOrEqual(39);
     expect(b.github.count("branch=")).toBe(30);
   });
 
@@ -91,16 +91,19 @@ describe("a repository the owner cannot write to", () => {
   test("a visit that fails is not tried again every minute", async () => {
     b.github.permissions["me/app"] = { push: true };
     seedGithubRepo(b.context(), "me/app");
+    await b.sync();
+    b.github.calls.length = 0;
     b.github.overrides = [{ match: "/graphql", status: 502 }];
-    for (let m = 0; m <= 9; m++) await b.sync(T0 + m * MINUTE);
+    for (let m = 10; m <= 19; m++) await b.sync(T0 + m * MINUTE);
     expect(b.github.calls.filter((c) => c.body.includes("updated-desc"))).toHaveLength(1);
   });
 
   test("a visit in which nothing could be read fails the run", async () => {
+    await b.sync();
     b.github.overrides = [{ match: "/graphql", status: 502 }];
-    await expect(b.sync()).rejects.toThrow("could not be reached");
+    await expect(b.sync(T0 + 11 * MINUTE)).rejects.toThrow("could not be reached");
     b.github.overrides = [{ match: "branch=", status: 500 }];
-    await expect(b.sync()).rejects.toThrow("HTTP 500");
+    await expect(b.sync(T0 + 12 * MINUTE)).rejects.toThrow("HTTP 500");
   });
 });
 
@@ -193,6 +196,19 @@ describe("a token that is limited to some repositories", () => {
   ])("not when the owner is %s", async (_what, pulls) => {
     b.github.pulls[FOREIGN] = pulls;
     await b.sync();
+    expect(b.stored()).toEqual(READ_ALL);
+  });
+});
+
+describe("a classic token", () => {
+  test("is believed without pull requests there, but not against GitHub's word on one of them", async () => {
+    b.github.pulls[FOREIGN] = [];
+    await b.sync();
+    expect(b.stored()).toEqual([]);
+    b.restart();
+    b.cursor = null;
+    b.github.pulls[FOREIGN] = [{ branch: "mine" }, { branch: "b", association: "COLLABORATOR" }];
+    await b.sync(T0 + MINUTE);
     expect(b.stored()).toEqual(READ_ALL);
   });
 });

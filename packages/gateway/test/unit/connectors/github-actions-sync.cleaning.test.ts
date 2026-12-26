@@ -146,6 +146,12 @@ describe("nothing is removed", () => {
       },
     ],
     [
+      "GitHub calls the owner a member on one of their pull requests",
+      () => {
+        b.github.pulls[FOREIGN] = [{ branch: "mine" }, { branch: "b", association: "MEMBER" }];
+      },
+    ],
+    [
       "there are more pull requests than GitHub lists",
       () => {
         b.github.pullCount = 1001;
@@ -173,9 +179,11 @@ describe("nothing is removed", () => {
 
   test("when the list of pull requests has an error; the next run tries again", async () => {
     b.store({ id: 1 });
-    await b.sync(T0, { ...b.context(), githubNamedRepos: () => null });
+    b.github.pullCount = 1001;
+    await b.sync();
+    b.github.pullCount = undefined;
     b.github.overrides = [{ match: "/graphql", status: 200, body: { errors: [{ message: "x" }] } }];
-    await b.sync(T0 + MINUTE).catch(() => undefined);
+    await b.sync(T0 + MINUTE);
     expect(b.stored()).toEqual([1]);
     b.github.overrides = [];
     await b.sync(T0 + 2 * MINUTE);

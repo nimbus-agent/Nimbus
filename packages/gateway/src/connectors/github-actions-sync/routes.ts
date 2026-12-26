@@ -64,12 +64,12 @@ async function askRoute(run: GhaRun, full: string, login: string): Promise<Route
   const write = mayWrite(answer, full);
   if (write === undefined) return null;
   if (write) return "all";
-  // "May not push" can be the token's limit and not the person's. A classic token lists its scopes and
-  // has no limit per repository; for any other the owner must be an outsider on their own pull requests.
-  if (answer.headers.has("x-oauth-scopes")) return "own";
+  // "May not push" can be the token's limit and not the person's, so GitHub must not contradict it on the
+  // owner's own pull requests. A classic token lists its scopes and has no limit per repository: with one,
+  // no pull requests at all is no contradiction. For any other token it is not enough.
   const page = await newestOwnPulls(run, full, login);
-  if (page === null || page.pulls.length === 0) return null;
-  return page.pulls.every((p) => OUTSIDER.has(p.association)) ? "own" : null;
+  if (page === null || !page.pulls.every((p) => OUTSIDER.has(p.association))) return null;
+  return page.pulls.length > 0 || answer.headers.has("x-oauth-scopes") ? "own" : null;
 }
 
 /** Brings the routes of `repos` up to date. Without an answer the last one stays, else all is read. */

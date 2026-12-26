@@ -9,9 +9,9 @@
   is now asked for again until it ends, less often the older it is, at most 25 runs every five minutes;
   a run that GitHub has deleted is removed.
   Stated bounds: nothing is removed where GitHub does not clearly say that you cannot write to the
-  repository, where you have more than 1,000 pull requests, or while the config cannot be read. With a
-  fine-grained token, Nimbus also needs your own pull requests there to show you as an outside
-  contributor. A stored run on a branch with the same name as one of yours stays. The database file
+  repository, where it shows you as a member or collaborator on one of your recent pull requests, where
+  you have more than 1,000 pull requests, or while the config cannot be read. With a fine-grained token,
+  Nimbus also needs at least one pull request of yours there. A stored run on a branch with the same name as one of yours stays. The database file
   does not get smaller: SQLite uses the freed space for new rows, and Nimbus does not run `VACUUM`.
   Who must act: only someone who wants all runs of a project they cannot write to. Add it to
   `watch_repos` under `[github]` before you update (its dependency-bot pull requests are then read as
