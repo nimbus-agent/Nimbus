@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798251852661,
+  "lastUpdate": 1798255417263,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7f1c3791a8f6483d13f8da9e00c58e1b5b5feba3",
-          "message": "chore: release main (#2000)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.59.0</summary>\n\n##\n[10.59.0](https://github.com/nimbus-agent/Nimbus/compare/v10.58.0...v10.59.0)\n(2026-11-14)\n\n\n### Features\n\n* **gateway:** add describe_actions, the read tool that tells an outside\nagent which writes it may propose\n([#2003](https://github.com/nimbus-agent/Nimbus/issues/2003))\n([afc65de](https://github.com/nimbus-agent/Nimbus/commit/afc65de31e590008380819db968fa834e7e41144))\n* **gateway:** record which connector writes the owner approves for\noutside agents, by name and by definition hash (agent door AD3a-1)\n([#1999](https://github.com/nimbus-agent/Nimbus/issues/1999))\n([1bc2a18](https://github.com/nimbus-agent/Nimbus/commit/1bc2a183c297cae6be667e51a4aeed7d36bc761a))\n* **gateway:** the owner's per-door list now decides what outside agents\ncan propose, with a one-release window for earlier proposals (agent door\nAD3a-2a) ([#2001](https://github.com/nimbus-agent/Nimbus/issues/2001))\n([5e457bd](https://github.com/nimbus-agent/Nimbus/commit/5e457bd0e03d53499e703f71a0d97a90295e5ac8))\n\n\n### Bug Fixes\n\n* **deps:** move astro to 7.4.12 for two new advisories\n([#2004](https://github.com/nimbus-agent/Nimbus/issues/2004))\n([cab13e6](https://github.com/nimbus-agent/Nimbus/commit/cab13e6b0c6a41214a67e5087d3d611a5d61da81))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-14T05:55:53Z",
-          "tree_id": "bd483bf365d1ed8a5555d8cd78efb416569ac56b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7f1c3791a8f6483d13f8da9e00c58e1b5b5feba3"
-        },
-        "date": 1794636515320,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.965648600004,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 295.69750189999723,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 213.7970892999987,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0288dd230b0ba22a06ad1d9af31df2c6439de71d",
+          "message": "fix(ask): keep to the source a question names, and know what is open (#2640)\n\n`nimbus ask \"What is open in acme/shop on GitLab? Use only GitLab.\"`\nwith a local model called a merged merge request open and left out the\nopen one. The model was given GitHub and GitLab items together, and no\nitem's state.\n\nFor answers by a local model:\n\n- **\"Only GitLab\"** uses nothing else, also when nothing is found. **\"On\nGitLab\"** is searched first; every source is searched only when it gives\nnothing. The gateway writes a line under the answer that says so.\n- **Open, closed, merged** is read as a list, by source or by\nrepository, on GitHub, GitLab and Bitbucket. The listed items take the\nplaces first, so sharing between sources cannot cut them.\n- **Each item's state** reaches the model. An issue or pull request\nwithout a stored state says \"unknown\".\n- When a strict limit finds nothing, the model is told so. Before, \"use\nonly Bitbucket, what is new?\" was answered from general knowledge about\nBitbucket.\n\nWith either kind of model, \"how many\" questions count inside the source\nand state named. `nimbus explain last` shows the sources asked for.\n\n`service` in a search now takes one source or a list, through one helper\nwith bound values.\n\n**Limits:** English only. A source counts by its product name, in lower\ncase only for names that are no English words. A source from an\nextension is not recognised. A remote model still chooses its own\nsearches.\n\n**Tested:** unit tests and tests over a real index with same-named\nrepositories on two forges; the original question and six others with\nqwen3:14b on test data.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Local-model answers can now be scoped to named sources. “Only GitLab”\nsearches only GitLab; “on GitLab” searches GitLab first and falls back\nto other sources if there are no matches.\n* Ask for issues or pull requests by repository or state—open, closed,\nor merged—and get counts scoped to named sources and states.\n  * `nimbus explain last` now reports which sources were requested.\n* **Documentation**\n* Updated the CLI reference and changelog with source selection behavior\nand its limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T03:16:41Z",
+          "tree_id": "21cf6db99b6ba78f838a30527258f32ece783a02",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0288dd230b0ba22a06ad1d9af31df2c6439de71d"
+        },
+        "date": 1798255411607,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.70341330000284,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.24524514999865,
             "unit": "ms"
           }
         ]
