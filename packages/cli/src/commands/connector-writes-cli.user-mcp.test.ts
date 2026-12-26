@@ -218,6 +218,12 @@ describe("connector writes enable mcp_<id> --door agent", () => {
     expect(out).not.toContain("agent");
   });
 
+  it("--door model says that a name can also be too long", async () => {
+    const h = harness({ listOnly: true, tools: [], notApprovable: ["x".repeat(80)] });
+    await runConnectorWrites(["enable", "mcp_notes", "--door", "model"], h.deps);
+    expect(h.logs.join("\n")).toContain("mcp_notes__<tool> may be at most 64 characters long");
+  });
+
   it("--door model lists the withheld tools and the command that approves them", async () => {
     const tools = [
       { toolId: "append", sha12: "3fa9c1d2e4b7", state: "reapproved_changed" },

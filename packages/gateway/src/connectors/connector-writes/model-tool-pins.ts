@@ -109,15 +109,14 @@ export interface ModelToolPinDeps {
  * listing: one that belongs to a server removed or registered again since is dropped whole
  * (`undefined`), or it would become the new server's first listing. Everything after the listing is
  * one synchronous transaction, so of two turns listing a new server the second is compared with the
- * first one's pins. `answered`: the server gave this listing, which an empty one alone cannot show
- * (a server that could not be started lists nothing too).
+ * first one's pins. The server must have GIVEN this listing: an empty one is pinned as empty, and a
+ * server that could not be started lists nothing too.
  */
 export function offerPinnedTools(
   deps: ModelToolPinDeps,
   serviceId: string,
   registeredAt: number,
   listing: LazyMeshToolMap,
-  answered: boolean,
 ): LazyMeshToolMap | undefined {
   const views = deps.db.transaction((): ModelToolView[] | undefined => {
     const server = getUserMcpConnector(deps.db, serviceId);
@@ -127,7 +126,7 @@ export function offerPinnedTools(
     const first = seen.filter((v) => v.state === "unpinned");
     if (first.length > 0) {
       upsertDoorApprovals(deps.db, "model", serviceId, first.map(pinOf), deps.now());
-    } else if (!pins.pinned && answered) {
+    } else if (!pins.pinned) {
       markDoorListedEmpty(deps.db, "model", serviceId, deps.now());
     }
     for (const v of seen) {

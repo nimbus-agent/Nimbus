@@ -70,6 +70,15 @@ describe("connector tools / call", () => {
     ]);
   });
 
+  test("tools names the server as the gateway knows it, not as it was typed", async () => {
+    const tools = [{ name: "echo", description: "Echo text", withheldFromModel: "changed" }];
+    await runConnectorTools(
+      ["MCP_X"],
+      makeDeps(() => ({ serviceId: "mcp_x", tools }), sent, out, err),
+    );
+    expect(out.at(-1)).toContain("enable mcp_x --door model");
+  });
+
   test("tools --json prints raw response", async () => {
     await runConnectorTools(
       ["mcp_x", "--json"],

@@ -234,7 +234,27 @@ describe("the pinned definitions of a --model server (I42)", () => {
     expect(await offered()).toEqual([]);
     expect(readModelPins(db, ID).pinned).toBe(false);
     tools = real;
+    answers = true;
     expect(await offered()).toEqual(["add", "read"]);
+  });
+
+  test("a listing cut short by an error offers and pins nothing", async () => {
+    answers = false;
+    expect(await offered()).toEqual([]);
+    expect(readModelPins(db, ID).pinned).toBe(false);
+  });
+
+  test("one failed start does not repeat the warning about a withheld tool", async () => {
+    const src = source();
+    await offered(src);
+    tools["add"] = { description: "changed" };
+    await offered(src);
+    expect(warnings).toHaveLength(1);
+    answers = false;
+    await offered(src);
+    answers = true;
+    await offered(src);
+    expect(warnings).toHaveLength(1);
   });
 
   test("a tool whose name the model can never be offered is neither pinned nor called withheld", async () => {

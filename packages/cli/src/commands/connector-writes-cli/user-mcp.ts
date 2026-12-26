@@ -50,8 +50,11 @@ function logUserMcpTools(
     d.log(`  ${clean(t.toolId).padEnd(width)}  ${clean(t.sha12)}  ${text}`);
   }
   if (notApprovable.length > 0) {
+    // The model is offered `<server>__<tool>`, which no model accepts past 64 characters.
+    const length =
+      door === "model" ? `, and ${service}__<tool> may be at most 64 characters long` : "";
     d.log(
-      `Not approvable (a name may use letters, digits, _ and - only): ${notApprovable.map(clean).join(", ")}`,
+      `Not approvable (a name may use letters, digits, _ and - only${length}): ${notApprovable.map(clean).join(", ")}`,
     );
   }
   const omitted = typeof r["omitted"] === "number" && r["omitted"] > 0 ? r["omitted"] : 0;

@@ -81,6 +81,7 @@ export async function runConnectorTools(tail: string[], deps?: UserMcpDeps): Pro
   }
   try {
     const res = (await d.call("connector.userMcpTools", { serviceId })) as {
+      serviceId?: string;
       tools: Array<{ name: string; description: string; withheldFromModel?: string }>;
     };
     if (json) {
@@ -95,7 +96,9 @@ export async function runConnectorTools(tail: string[], deps?: UserMcpDeps): Pro
       d.log(`${t.name}${withheld} — ${t.description}`);
     }
     if (res.tools.some((t) => t.withheldFromModel !== undefined)) {
-      d.log(`To see and approve them: nimbus connector writes enable ${serviceId} --door model`);
+      // As the gateway knows it: `MCP_X` finds the server, and `enable` takes only `mcp_x`.
+      const id = res.serviceId ?? serviceId;
+      d.log(`To see and approve them: nimbus connector writes enable ${id} --door model`);
     }
   } catch (e) {
     reportError(d, e);

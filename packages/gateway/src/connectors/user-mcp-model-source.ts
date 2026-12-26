@@ -58,15 +58,10 @@ export function createOwnerCodeToolSource(deps: OwnerCodeToolSourceDeps): UserMc
       const server = getUserMcpConnector(deps.db, serviceId);
       if (server === null) return undefined;
       const listing = await deps.listUserMcpServer(serviceId);
-      if (listing === undefined) return undefined;
+      // A listing the server did not give says nothing: no pin, no warning, and nothing is offered.
+      if (listing?.answered !== true) return undefined;
       const pinDeps = { db: deps.db, now: deps.now ?? Date.now, onWithheld };
-      return offerPinnedTools(
-        pinDeps,
-        serviceId,
-        server.created_at,
-        listing.tools,
-        listing.answered,
-      );
+      return offerPinnedTools(pinDeps, serviceId, server.created_at, listing.tools);
     },
     warn: deps.warn,
   };
