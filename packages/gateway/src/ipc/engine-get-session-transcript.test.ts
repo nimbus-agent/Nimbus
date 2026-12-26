@@ -44,8 +44,16 @@ describe("createGetSessionTranscriptHandler", () => {
     // The regression this file exists for: the handler used to read audit rows that nothing wrote,
     // so every saved session came back empty. Seeded through the same call `runAsk` makes.
     const { db, store } = open();
-    await persistConversationTurn(store, "sess-ask", "what changed today?", "Three pull requests.");
-    await persistConversationTurn(store, "sess-ask", "and yesterday?", "Nothing.");
+    await persistConversationTurn(
+      { sessionMemoryStore: store, input: "what changed today?" },
+      "sess-ask",
+      "Three pull requests.",
+    );
+    await persistConversationTurn(
+      { sessionMemoryStore: store, input: "and yesterday?" },
+      "sess-ask",
+      "Nothing.",
+    );
 
     const result = await createGetSessionTranscriptHandler(db)({ sessionId: "sess-ask" });
     expect(result.turns.map((t) => [t.role, t.text])).toEqual([
@@ -125,7 +133,11 @@ describe("createGetSessionTranscriptHandler", () => {
 
   test("a cleared session has no transcript left", async () => {
     const { db, store } = open();
-    await persistConversationTurn(store, "sess-gone", "a private question", "a private answer");
+    await persistConversationTurn(
+      { sessionMemoryStore: store, input: "a private question" },
+      "sess-gone",
+      "a private answer",
+    );
     store.deleteSession("sess-gone");
     const result = await createGetSessionTranscriptHandler(db)({ sessionId: "sess-gone" });
     expect(result.turns).toEqual([]);

@@ -60,6 +60,7 @@ export class AnthropicProvider extends CloudLlmProvider implements LlmProvider {
         ...(opts.temperature === undefined ? {} : { temperature: opts.temperature }),
         messages: [{ role: "user", content: opts.prompt }],
       },
+      opts.signal,
     );
 
     if (!resp.ok) {

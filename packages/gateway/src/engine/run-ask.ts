@@ -8,6 +8,7 @@ import type { EgressSink } from "../egress/egress-ledger.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
+import { throwIfAskStopped } from "../llm/ask-stopped.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import type { SessionMemoryStore } from "../memory/session-memory-store.ts";
 import type { PlatformPaths } from "../platform/paths.ts";
@@ -48,7 +49,13 @@ import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
 import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
-import { demoAwareAskError, isDemo, recordLatencySafely } from "./run-ask/turn-guards.ts";
+import {
+  canUseConversation,
+  demoAwareAskError,
+  forcedConversationalReason,
+  isDemo,
+  recordLatencySafely,
+} from "./run-ask/turn-guards.ts";
 import {
   formatResultSummary,
   loadRecentConversationHistory,
@@ -93,6 +100,8 @@ export type RunAskParams = {
    */
   egressSink: EgressSink;
   sendChunk: (text: string) => void;
+  /** Aborted when the owner stops the answer: no further step runs and the turn is not saved. */
+  signal?: AbortSignal;
   conversationalAgent?: Agent;
   /** The engine agent `conversationalAgent` is; the local router answers as it too (engine/agent-choice.ts). */
   agentName?: EngineAgentName;
@@ -192,10 +201,6 @@ export type RunAskParams = {
   notifyGasLimit?: NotifyGasLimit;
 };
 
-function canUseConversation(p: RunAskParams): boolean {
-  return p.conversationalAgent !== undefined || p.llmRouter?.prefersLocal() === true;
-}
-
 /**
  * Put this turn's dispatching executor into the request context when — and only when — the
  * caller decided this is the local owner's turn (`p.offerUserMcpTools === true`). Its presence is
@@ -294,6 +299,7 @@ async function answerConversationally(
   p: RunAskParams,
   partial: ExplainPartial,
 ): Promise<RunAskResult> {
+  throwIfAskStopped(p.signal);
   const atMs = p.pointInTimeMs;
   markPointInTimeTurn(atMs);
   if (atMs === undefined) {
@@ -326,7 +332,7 @@ async function answerConversationally(
   noteConversationalOutcome(partial, result, retrieved.localContext);
   let saved: { turnSaved?: true } = {};
   if (atMs === undefined) {
-    saved = await persistConversationTurn(p.sessionMemoryStore, sessionId, p.input, result.reply);
+    saved = await persistConversationTurn(p, sessionId, result.reply);
     recordEpisodicTurn(p, sessionId, result.reply);
   }
   return {
@@ -688,6 +694,7 @@ async function runActionsPlan(
   const structured: unknown[] = [];
 
   for (const action of actions) {
+    throwIfAskStopped(p.signal); // a stopped turn starts no further action
     if (p.stream) {
       p.sendChunk(`Running: ${action.type}…\n`);
     }
@@ -723,15 +730,6 @@ async function dispatchPlan(p: RunAskParams, plan: PlanResult): Promise<{ reply:
   return await runActionsPlan(p, plan.actions);
 }
 
-/** Why this turn skips the classifier and answers conversationally, or `undefined` when it does not. */
-function forcedConversationalReason(p: RunAskParams): string | undefined {
-  if (p.devil === true) return "devil mode bypasses the classifier";
-  if (p.pointInTimeMs !== undefined) return "point-in-time mode bypasses the classifier";
-  // A turn that named a computer-use session must reach the agent that drives it, never a plan.
-  if (p.computerSessionId !== undefined) return "a computer-use turn bypasses the classifier";
-  return undefined;
-}
-
 async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<RunAskResult> {
   const indexed = countIndexedItems(p.localIndex);
   const empty = emptyIndexGuidanceIfNeeded(p, isDemo(p), indexed);
@@ -758,6 +756,7 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
 
   const { classified, classifierDestination, classifierSkipReason, classifierRoute } =
     await classifyIntentForAskWithLocalFallback(p);
+  throwIfAskStopped(p.signal);
   partial.classifier =
     classifierDestination === undefined
       ? { called: false, reason: classifierSkipReason ?? "classifier produced no destination" }

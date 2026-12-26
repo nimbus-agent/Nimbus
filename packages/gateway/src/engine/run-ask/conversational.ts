@@ -39,6 +39,7 @@ export function conversationalAgentParams(
     input: p.input,
     stream: p.stream,
     sendChunk: p.sendChunk,
+    ...(p.signal === undefined ? {} : { signal: p.signal }),
     priorTurns: c.priorTurns,
     ...(p.conversationalAgent === undefined ? {} : { agent: p.conversationalAgent }),
     ...(p.agentName === undefined ? {} : { agentName: p.agentName }),
