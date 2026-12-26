@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798300452729,
+  "lastUpdate": 1798305130225,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "de028d8039fbcfa282ed8d5302380eddc8a7b813",
-          "message": "chore: release main (#2026)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.66.0</summary>\n\n##\n[10.66.0](https://github.com/nimbus-agent/Nimbus/compare/v10.65.0...v10.66.0)\n(2026-11-16)\n\n\n### Features\n\n* **gateway:** add an advisory deploy-risk block to deploy preflight,\neach factor with its evidence\n([#2023](https://github.com/nimbus-agent/Nimbus/issues/2023))\n([87c3039](https://github.com/nimbus-agent/Nimbus/commit/87c3039058acb0bc4231f2ae4cd30d86a486d8d6))\n* **gateway:** add nimbus cost anomalies, a local detector over the\nindexed daily cost series\n([#2021](https://github.com/nimbus-agent/Nimbus/issues/2021))\n([d930c37](https://github.com/nimbus-agent/Nimbus/commit/d930c376caf3002cfef53d7a7a0ade75fa0cac8c))\n* **gateway:** notify the owner of a sync anomaly with a local OS\nnotification, off by default\n([#2017](https://github.com/nimbus-agent/Nimbus/issues/2017))\n([44eb04b](https://github.com/nimbus-agent/Nimbus/commit/44eb04bd2e9b28ff62cc39b3ab8fb41f117e1b59))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-16T12:40:13+02:00",
-          "tree_id": "c45e1d4912142988cdaae135385cc8bcdb077d5f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/de028d8039fbcfa282ed8d5302380eddc8a7b813"
-        },
-        "date": 1794826674260,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 204.73040139999975,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 194.4828106999972,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 286.1259376500013,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "adc576d3ce12b1484b71e9f61d80c618f70c208c",
+          "message": "fix(sync): take the write lock first, so a sync waits instead of failing (#2667)\n\n## Problem\n\nA sync could fail with \"database is locked\" while Nimbus was indexing\ntext, and after five failures the connector stopped with no next sync.\nSeen with a real OneDrive account: 22 failures in a row.\n\nA transaction that reads before its first write began deferred. When the\nembedding worker committed in between, SQLite refused the write at once;\nthe 8-second busy timeout does not apply there. The real OneDrive sync\nagainst a file database, with the embedding pipeline writing beside it,\nfailed in up to 29 of 30 runs on a page with 100 deletions.\n\n## Change\n\n- `db/write.ts` gains `dbTransaction` (takes the write lock first, and\nwaits for it), `dbDeferredTransaction` and `isDatabaseLocked`. An async\ncallback does not compile, because Bun would commit before its first\n`await` ends.\n- 57 transactions in 35 files use `dbTransaction`: the item, graph,\npeople and health writes of a sync, the stores a sync feeds, the\nembedding pipeline, and the review passes that run after a sync.\n- A lock error that still happens keeps a next sync, further apart each\ntime, instead of stopping the connector. Any other error stops it at the\nfifth failure, as before.\n\nThe I9 test's import check for `person-store.ts` now accepts a second\nimported name; it still requires `dbRun`.\n\n## Bounds\n\nThe other transactions (approvals, captures, memory, extensions,\nconnector removal) keep the old form and move in a later change, with a\nstatic rule.\n\n## Who must act\n\nNobody. A connector that already stopped starts again when a manual\n`nimbus connector sync` succeeds, or at the next sign-in.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Database lock contention during sync now keeps the connector in\nbackoff instead of stopping it after repeated failures. Other errors\nretain the existing stop behavior.\n* Improved handling of database writes across gateway features to reduce\nissues when transactions encounter lock contention.\n\n* **Documentation**\n* Added changelog notes describing affected transactions, connector\nretry behavior, and how to restart a stopped connector.\n\n* **Tests**\n  * Added coverage for sync behavior during database lock contention.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T17:04:41Z",
+          "tree_id": "c243f63d422cc773fa22a8f0ab75101a10750fb2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/adc576d3ce12b1484b71e9f61d80c618f70c208c"
+        },
+        "date": 1798305122604,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 220.1634321500023,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 214.6971669499955,
             "unit": "ms"
           }
         ]
