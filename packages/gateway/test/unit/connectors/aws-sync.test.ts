@@ -201,6 +201,13 @@ describe("aws-sync — with shared fixture", () => {
       ).rejects.toThrow("aws lambda list-functions: the aws command failed");
     });
 
+    test.each(["", "\n  \n"])("exit 0 with empty output %j is an empty reply", async (stdout) => {
+      fixture.spawnMock.respond("aws", { exitCode: 0, stdout });
+      const res = await createAwsSyncable(ENSURE_MCP).sync(fixture.createSyncContext("aws"), null);
+      expect(res.itemsUpserted).toBe(0);
+      expect(res.cursor).toBe(encodeCursor({ nextMarker: null }));
+    });
+
     test("invalid JSON fails the run", async () => {
       fixture.spawnMock.respond("aws", { exitCode: 0, stdout: "not-json" });
       await expect(

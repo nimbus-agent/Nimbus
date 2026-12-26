@@ -1,7 +1,7 @@
 import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
 import { awsCliFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { awsCliJson, awsCredentialsExtra } from "./_lib/aws-cli.ts";
+import { awsCliJson, awsCredentialsExtra, parseAwsReply } from "./_lib/aws-cli.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -53,10 +53,8 @@ async function syncAwsLambdaListPage(
     throw awsCliFailed("aws lambda list-functions", res.stderr);
   }
 
-  let root: unknown;
-  try {
-    root = JSON.parse(res.text) as unknown;
-  } catch {
+  const root = parseAwsReply(res.text);
+  if (root === undefined) {
     throw notJson("aws lambda list-functions");
   }
   const rec = asRecord(root);

@@ -217,6 +217,15 @@ export function parseJson(text: string): unknown {
   }
 }
 
+/**
+ * {@link parseJson} for the reply to an `aws ... --output json` command that exited 0. The CLI prints
+ * nothing at all when the response is `{}`, so empty output is an empty reply, not unreadable output.
+ * Only the `aws` CLI does this.
+ */
+export function parseAwsReply(text: string): unknown {
+  return text.trim() === "" ? {} : parseJson(text);
+}
+
 /** Read a non-empty string continuation token under `key` (e.g. `nextToken`/`NextToken`), else `null`. */
 export function awsNextToken(parsed: unknown, key: string): string | null {
   const rec = asRecord(parsed);
@@ -306,7 +315,7 @@ export async function runAwsCliPaginatedWalk<S extends BaseWalkState>(
       }
       break;
     }
-    const parsed = parseJson(res.text);
+    const parsed = parseAwsReply(res.text);
     if (parsed === undefined && page === 0) {
       throw notJson(spec.what);
     }

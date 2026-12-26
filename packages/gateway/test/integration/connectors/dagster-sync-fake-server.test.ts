@@ -251,13 +251,13 @@ describe("dagster-sync against Bun.serve fake API", () => {
     expect(h.fake.requests.filter((r) => r.path === "/graphql")).toHaveLength(1);
   });
 
-  test("a PythonError typename (HTTP 200) degrades gracefully with zero upserts", async () => {
+  test("a PythonError typename (HTTP 200) fails the run", async () => {
     h = startHarness({ pythonError: true });
     await setCreds(h);
     const syncable = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-dagster1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "dagster jobs query: the answer had an unexpected shape",
+    );
     expect(h.fake.requests.filter((r) => r.path === "/graphql")).toHaveLength(1);
   });
 

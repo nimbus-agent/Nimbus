@@ -285,8 +285,8 @@ describeWithFetchRestore("dagster-sync", () => {
     expectServiceItemCount(db, "dagster", 0);
   });
 
-  // ─── PythonError typename → 0 items ──────────────────────────────────────────
-  test("returns 0 upserted when repositoriesOrError is a PythonError", async () => {
+  // ─── PythonError typename fails the run ──────────────────────────────────────────
+  test("fails the run when repositoriesOrError is a PythonError, without its message", async () => {
     const db = createMemoryIndexDb();
     const body = JSON.stringify({
       data: {
@@ -300,18 +300,18 @@ describeWithFetchRestore("dagster-sync", () => {
       Promise.resolve(new Response(body, { status: 200 }))) as unknown as typeof fetch;
 
     const sync = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    const r = await sync.sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "dagster.base_url": "https://acme.dagster.cloud",
-          "dagster.api_token": "tok",
-        }),
-        "dagster",
-      ),
-      null,
+    const ctx = syncTestContext(
+      db,
+      createStubVault({
+        "dagster.base_url": "https://acme.dagster.cloud",
+        "dagster.api_token": "tok",
+      }),
+      "dagster",
     );
-    expect(r.itemsUpserted).toBe(0);
+    await expect(sync.sync(ctx, null)).rejects.toThrow(
+      "dagster jobs query: the answer had an unexpected shape",
+    );
+    await expect(sync.sync(ctx, null)).rejects.not.toThrow("Workspace error");
     expectServiceItemCount(db, "dagster", 0);
   });
 

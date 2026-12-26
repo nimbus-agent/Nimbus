@@ -91,11 +91,6 @@ async function dagsterGraphql(
 }
 
 /**
- * Flatten `data.repositoriesOrError.nodes[].pipelines[]` into per-job entries,
- * each carrying its repository + location. A `PythonError` typename (or a
- * missing connection) yields an empty list.
- */
-/**
  * Flatten one repository node's `pipelines[]` into `out`, returning `true` once
  * the `MAX_JOBS` cap is reached so the caller can stop walking repositories.
  */
@@ -128,6 +123,17 @@ function flattenRepoPipelines(node: unknown, out: DagsterFlatJob[]): boolean {
   return false;
 }
 
+function isPythonError(data: unknown): boolean {
+  const repos = asRecord(asRecord(data)?.["repositoriesOrError"]);
+  return repos?.["__typename"] === "PythonError";
+}
+
+/**
+ * Flatten `data.repositoriesOrError.nodes[].pipelines[]` into per-job entries,
+ * each carrying its repository + location. A `PythonError` typename (or a
+ * missing connection) yields an empty list; `sync` fails the run on a `PythonError`
+ * before it gets here.
+ */
 export function flattenJobs(parsed: unknown): DagsterFlatJob[] {
   const root = asRecord(parsed) ?? {};
   const repos = asRecord(root["repositoriesOrError"]) ?? {};
@@ -162,7 +168,7 @@ export function createDagsterSyncable(options: DagsterSyncableOptions): Syncable
 
       // The repositories query returns the full repo+job catalog in one
       // response — a single forward pass per cycle. A GraphQL-level error
-      // (PythonError typename or a top-level `errors` array → unexpected) or an
+      // (a top-level `errors` array, or a `PythonError` for the repositories) or an
       // HTTP error fails the run.
       const outcome = await dagsterGraphql(ctx, creds);
       let totalBytes = outcome.bytes;
@@ -171,6 +177,10 @@ export function createDagsterSyncable(options: DagsterSyncableOptions): Syncable
       }
       if (outcome.kind !== "ok") {
         throw requestFailed("dagster jobs query", outcome);
+      }
+      // A `PythonError` in place of the repositories is the query failing. Its message stays out.
+      if (isPythonError(outcome.parsed)) {
+        throw unexpectedAnswer("dagster jobs query");
       }
 
       const now = Date.now();

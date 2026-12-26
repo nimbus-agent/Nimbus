@@ -11,6 +11,7 @@ import {
   awsCliJson,
   awsCredentialsExtra,
   awsNextToken,
+  parseAwsReply,
   parseJson,
   type RunAwsCli,
 } from "./_lib/aws-cli.ts";
@@ -98,7 +99,7 @@ async function collectPaged(
       }
       break;
     }
-    const parsed = parseJson(res.text);
+    const parsed = parseAwsReply(res.text);
     if (parsed === undefined && page === 0) {
       return { items, bytes, failure: notJson(what) };
     }
