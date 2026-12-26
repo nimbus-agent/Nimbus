@@ -248,7 +248,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     expect(JSON.parse(decoded)).toMatchObject({ lastUpdated: updatedPage1 });
   });
 
-  test("response with incidents field missing returns null → early return", async () => {
+  test("a response with no incidents field fails the run", async () => {
     globalThis.fetch = (async (_input: Parameters<typeof fetch>[0]) => {
       // Object without "incidents" key
       return new Response(JSON.stringify({ total: 0, more: false }), {
@@ -260,12 +260,12 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const db = createMemoryIndexDb();
     const sync = createPagerdutySyncable({ ensurePagerdutyMcpRunning: async () => {} });
     const vault = createStubVault({ "pagerduty.api_token": "tok" });
-    const result = await sync.sync(syncTestContext(db, vault, "pagerduty"), null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
+    await expect(sync.sync(syncTestContext(db, vault, "pagerduty"), null)).rejects.toThrow(
+      "pagerduty incidents: the answer had an unexpected shape",
+    );
   });
 
-  test("response that is a JSON array (not object) returns null → early return", async () => {
+  test("a response that is a JSON array fails the run", async () => {
     globalThis.fetch = (async (_input: Parameters<typeof fetch>[0]) => {
       return new Response(JSON.stringify([{ id: "x" }]), {
         status: 200,
@@ -276,9 +276,9 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const db = createMemoryIndexDb();
     const sync = createPagerdutySyncable({ ensurePagerdutyMcpRunning: async () => {} });
     const vault = createStubVault({ "pagerduty.api_token": "tok" });
-    const result = await sync.sync(syncTestContext(db, vault, "pagerduty"), null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
+    await expect(sync.sync(syncTestContext(db, vault, "pagerduty"), null)).rejects.toThrow(
+      "pagerduty incidents: the answer had an unexpected shape",
+    );
   });
 
   // ── syncPagerdutyIncidentItems edge branches (via exported function) ─────
