@@ -5,9 +5,10 @@ import { gatewayZone } from "../../util/zoned-time.ts";
 import { indexCountFor, indexCountLine } from "../index-count-question.ts";
 import { resolveAskStyle } from "../personalization.ts";
 import type { RunAskParams } from "../run-ask.ts";
-import type {
-  RunConversationalAgentParams,
-  runConversationalAgent,
+import {
+  type RunConversationalAgentParams,
+  type runConversationalAgent,
+  shouldUseLocalRouter,
 } from "../run-conversational-agent.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
 import { buildScopedContext, type LocalIndexedContext } from "./local-context.ts";
@@ -87,14 +88,14 @@ export async function retrieveForTurn(
       ? undefined
       : indexCountFor(countDb, p.input, scope);
   const countLine = count === undefined ? undefined : indexCountLine(count);
-  if (!shouldBuildLocalContext(p)) {
-    return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
-  }
-  const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched);
   if (scope !== undefined) {
     const { services, strict, missing } = scope;
     partial.sources = { services, strict, missing };
   }
+  if (!shouldBuildLocalContext(p)) {
+    return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
+  }
+  const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched);
   return {
     localContext: built.context,
     countLine,
@@ -131,13 +132,11 @@ export function noteConversationalOutcome(
   partial.route = conversationalExplainRoute(result.toolless, localContext);
 }
 
-/** Indexed context is built for the local router: always with no agent, else only when it is preferred. */
-export function shouldBuildLocalContext(p: RunAskParams): boolean {
-  if (p.llmRouter === undefined) {
-    return false;
-  }
-  if (p.conversationalAgent === undefined) {
-    return true;
-  }
-  return p.llmRouter.prefersLocal();
+/** Indexed context is built for every turn the local router answers, which has no tools to look with. */
+export function shouldBuildLocalContext(
+  p: Pick<RunAskParams, "llmRouter" | "conversationalAgent">,
+): boolean {
+  const { llmRouter, conversationalAgent: agent } = p;
+  if (llmRouter === undefined) return false;
+  return shouldUseLocalRouter({ llmRouter, ...(agent === undefined ? {} : { agent }) });
 }

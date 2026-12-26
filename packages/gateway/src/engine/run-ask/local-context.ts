@@ -10,6 +10,7 @@ import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-
 import { type AskedState, askedState, isInState, withoutStateWords } from "../asked-state.ts";
 import { capPerService, stripInternalRankField } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
+import { namedListTypes } from "../index-count-question.ts";
 import { fallbackSearchTerms, questionSearchTerms } from "../question-search-terms.ts";
 import { wrapToolOutput } from "../tool-output-envelope.ts";
 import {
@@ -24,7 +25,7 @@ import {
   LOCAL_CONTEXT_PREVIEW_MAX_CHARS,
   type LocalContextItem,
 } from "./context-item.ts";
-import { itemsOfRepository, listByState, repositorySlugs } from "./listed-items.ts";
+import { itemsOfRepository, type Listing, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
 import type { ScopeOutcome, SourceScope } from "./source-scope.ts";
 
@@ -121,7 +122,7 @@ export interface LocalIndexedContext {
 
 /** What the build has gathered so far, by id, with the pass that first found each item. */
 type Gathered = {
-  /** Set when the question asks for a state and the listing found items in it: no other state is added then. */
+  /** Set when the question asks for a list in one state: no item known to be in another is added then. */
   readonly state: AskedState | undefined;
   readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
   readonly passById: Map<string, ContributingPass>;
@@ -272,8 +273,8 @@ export async function buildScopedContext(
     const facts: PointInTimeFacts[] = [];
     const { rest, services } = scope;
     const context = await buildLocalIndexedContext(localIndex, rest, atMs, facts, services);
+    searched?.push(...facts);
     if (context !== undefined || scope.strict) {
-      searched?.push(...facts);
       return { context, outcome: context === undefined ? "nothing" : "items" };
     }
   } else if (scope.strict) {
@@ -352,7 +353,7 @@ function runQuotedSearches(s: Search, query: string): void {
 
 function addRepositories(s: Search, slugs: readonly string[]): void {
   for (const slug of slugs) {
-    const by = { services: s.scope.service };
+    const by = { services: s.scope.service, state: s.g.state, orUnknown: true };
     const found = itemsOfRepository(s.localIndex.getDatabase(), slug, by, s.limit);
     const ids = found.map((i) => i.sourceId);
     noteSupplementary(s.g, ids, s.limit);
@@ -360,7 +361,7 @@ function addRepositories(s: Search, slugs: readonly string[]): void {
   }
 }
 
-function listTotal(listings: ReturnType<typeof listByState>, total: number) {
+function listTotal(listings: readonly Listing[], total: number) {
   return {
     total,
     atLeast: listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
@@ -417,7 +418,8 @@ export async function buildLocalIndexedContext(
     const slugs = current ? repositorySlugs(query) : [];
     const state = current ? askedState(query) : undefined;
     const db = localIndex.getDatabase();
-    const listings = listByState(db, slugs, services, state, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
+    const want = { slugs, services, state, types: namedListTypes(query) };
+    const { asked, listings } = listByState(db, want, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
     const hasList = listings.length > 0;
     // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
     // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a
@@ -428,7 +430,7 @@ export async function buildLocalIndexedContext(
       return undefined;
     }
     const g: Gathered = {
-      state: hasList ? state : undefined,
+      state: asked ? state : undefined,
       byId: new Map(),
       passById: new Map(),
       rankedById: new Map(),
