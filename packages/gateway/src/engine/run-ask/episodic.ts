@@ -24,8 +24,15 @@ export type EpisodicTurnGate = Pick<
   | "conversationalAgent"
 >;
 
+/** The local owner's own `cli` or `ui` turn, on a gateway that is not the demo. */
+export function isLocalOwnerTurn(
+  p: Pick<RunAskParams, "offerConnectorWriteTools" | "paths">,
+): boolean {
+  return !(p.offerConnectorWriteTools !== true || p.paths.demo === true);
+}
+
 export function episodicFor(p: EpisodicTurnGate): EpisodicTurnPort | undefined {
-  if (p.offerConnectorWriteTools !== true || p.paths.demo === true) return undefined;
+  if (!isLocalOwnerTurn(p)) return undefined;
   return p.sessionMemoryStore?.episodic;
 }
 

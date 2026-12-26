@@ -1,10 +1,7 @@
 import type { FeatureFlagBinding } from "../metrics/dora-config.ts";
 import { dropTrailingSlashes } from "../string/strip-trailing-slashes.ts";
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -190,9 +187,7 @@ export function createUnleashSyncable(options: UnleashSyncableOptions): Syncable
       const projects = await unGet(ctx, creds, "/projects");
       let totalBytes = projects.bytes;
       if (projects.kind !== "ok") {
-        return projects.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("unleash projects", projects);
       }
 
       const now = Date.now();

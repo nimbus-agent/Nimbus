@@ -10,6 +10,7 @@ import { type ExtensionRow, listExtensions } from "../automation/extension-store
 import type { ConfigSnapshot } from "../config/layered-config.ts";
 import { CONNECTOR_SERVICE_IDS, UNBUNDLED_CONNECTOR_IDS } from "../connectors/connector-catalog.ts";
 import { GATEWAY_SYNCABLE_SERVICE_IDS } from "../connectors/gateway-syncable-ids.ts";
+import { isRetiredConnector } from "../connectors/retired-connectors.ts";
 import { listUserMcpConnectors } from "../connectors/user-mcp-store.ts";
 import { readVerifiedManifest } from "../extensions/approve-run.ts";
 import { listRunGrants } from "../extensions/run-grant-store.ts";
@@ -98,7 +99,7 @@ export function builtinCatalogConnectorIds(): readonly string[] {
   // extension, never as built in.
   const unbundled: ReadonlySet<string> = new Set(UNBUNDLED_CONNECTOR_IDS);
   return [
-    ...CONNECTOR_SERVICE_IDS.filter((id) => !unbundled.has(id)),
+    ...CONNECTOR_SERVICE_IDS.filter((id) => !unbundled.has(id) && !isRetiredConnector(id)),
     ...GATEWAY_SYNCABLE_SERVICE_IDS,
   ];
 }

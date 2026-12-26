@@ -99,7 +99,7 @@ export function healthPatchFor(
       const maxBackoffMs = 3_600_000;
       const jitter = jitterBelowMs(500);
       const delay = Math.min(baseMs * 2 ** Math.max(0, event.attempt - 1), maxBackoffMs) + jitter;
-      backoffUntilMs = now + delay;
+      backoffUntilMs = event.retryAt?.getTime() ?? now + delay;
       break;
     }
 

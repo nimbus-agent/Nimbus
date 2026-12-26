@@ -124,25 +124,23 @@ describe("imap-sync", () => {
     expect(lastFetchConfig?.mailbox).toBe("INBOX");
   });
 
-  test("connection failure (ok:false) preserves the cursor with zero upserts", async () => {
+  test("a connection failure (ok:false) fails the run", async () => {
     await setCreds();
-    const res = await makeSyncable({ ok: false, error: "ECONNREFUSED" }).sync(
-      fx.createSyncContext("imap"),
-      PASS_1_CURSOR,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
-    expect(res.hasMore).toBe(false);
+    await expect(
+      makeSyncable({ ok: false, error: "ECONNREFUSED" }).sync(
+        fx.createSyncContext("imap"),
+        PASS_1_CURSOR,
+      ),
+    ).rejects.toThrow("imap mail: the mail server could not be read");
   });
 
-  test("a thrown fetcher is treated as transient — no crash, cursor preserved", async () => {
+  test("a thrown fetcher fails the run", async () => {
     await setCreds();
-    const res = await makeSyncable(() => {
-      throw new Error("socket exploded");
-    }).sync(fx.createSyncContext("imap"), null);
-    expect(res.itemsUpserted).toBe(0);
-    // null cursor → falls back to the pass-1 cursor.
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      makeSyncable(() => {
+        throw new Error("socket exploded");
+      }).sync(fx.createSyncContext("imap"), null),
+    ).rejects.toThrow("imap mail: the mail server could not be read");
   });
 
   test("requests at most MAX_MESSAGES (200) per pass", async () => {

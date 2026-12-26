@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { gitlabPipelineMetadata } from "../../../src/connectors/_lib/gitlab/pipelines.ts";
 import { githubActionsRunMetadata } from "../../../src/connectors/github-actions-sync.ts";
 import { jenkinsBuildMetadata } from "../../../src/connectors/jenkins-sync.ts";
+import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../../../src/metrics/dora-config.ts";
 import { openSeededDbFile } from "../../helpers/migrated-db-seed.ts";
 
@@ -121,7 +122,7 @@ export function setupDoraMetrics() {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nimbus-dora-"));
-    db = openSeededDbFile(join(dir, "nimbus.db"), 28);
+    db = openSeededDbFile(join(dir, "nimbus.db"), CURRENT_SCHEMA_VERSION);
   });
 
   afterEach(() => {

@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-registry
 //
 // Every first-party connector entrypoint, as a lazy dynamic import. The imports are static enough
-// for the bundler to retain all 106 in the compiled gateway binary, and lazy enough that
+// for the bundler to retain all 105 in the compiled gateway binary, and lazy enough that
 // only the requested connector is ever evaluated.
 
 export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -48,7 +48,6 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   "google-calendar": () => import("@nimbus-dev/connectors/google-calendar"),
   "google-drive": () => import("@nimbus-dev/connectors/google-drive"),
   "google-meet": () => import("@nimbus-dev/connectors/google-meet"),
-  "google-photos": () => import("@nimbus-dev/connectors/google-photos"),
   grafana: () => import("@nimbus-dev/connectors/grafana"),
   "great-expectations": () => import("@nimbus-dev/connectors/great-expectations"),
   greenhouse: () => import("@nimbus-dev/connectors/greenhouse"),

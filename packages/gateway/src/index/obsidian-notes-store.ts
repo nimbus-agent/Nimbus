@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { type BodyRow, type UpsertSyncDeps, upsertIndexedItemForSync } from "./item-store.ts";
 
 /** The `obsidian_notes` row a connector has parsed out of a vault file. */
@@ -89,7 +89,7 @@ function deleteNotesAbsentFromVault(
  * Writes one vault's notes and prunes the ones that are gone, in a SINGLE transaction.
  *
  * The batch is the unit deliberately. `obsidian-sync.ts` wrapped its per-note loop and its prune in
- * one `db.transaction(...)`, and a per-note capability would have issued N autocommitted writes
+ * one transaction, and a per-note capability would have issued N autocommitted writes
  * instead — a partial sync would leave `obsidian_notes` half-updated and still report success. The
  * connector parses; the gateway decides what reaches SQLite and when it commits.
  *
@@ -107,13 +107,13 @@ export function writeObsidianVault(
 ): { upserted: number; deleted: number } {
   let upserted = 0;
   let deleted = 0;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     for (const write of input.notes) {
       upsertIndexedItemForSync(deps, write.item);
       upsertObsidianNoteRow(deps.db, write.note, input.syncedAt);
       upserted++;
     }
     deleted = deleteNotesAbsentFromVault(deps.db, input.vaultId, input.keepIds);
-  })();
+  });
   return { upserted, deleted };
 }

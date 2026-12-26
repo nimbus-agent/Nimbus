@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { announceTransition } from "./health/announce.ts";
 import { transitionConfiguredFlag } from "./health/configured.ts";
 import { appendHistory } from "./health/history.ts";
@@ -43,7 +43,7 @@ export function transitionHealth(
   const patch = healthPatchFor(event, current, now, maxAttempts);
   const detail = event.type === "unauthenticated" ? event.credentialUnreadable : undefined;
 
-  db.transaction(() => {
+  dbTransaction(db, () => {
     upsertHealthRow(db, connectorId, {
       health_state: patch.state,
       retry_after: patch.retryAfterMs,
@@ -56,7 +56,7 @@ export function transitionHealth(
     if (detail !== undefined) {
       dbRun(db, "UPDATE sync_state SET configured = 1 WHERE connector_id = ?", [connectorId]);
     }
-  })();
+  });
 
   // AFTER the transaction, deliberately. Emitting from inside `appendHistory` would publish before
   // commit — a rollback would leave clients told of a transition that never happened — and would

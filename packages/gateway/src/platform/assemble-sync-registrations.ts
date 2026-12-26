@@ -34,7 +34,6 @@ import { createGmailSyncable } from "../connectors/gmail-sync.ts";
 import { createGoogleCalendarSyncable } from "../connectors/google-calendar-sync.ts";
 import { createGoogleDriveSyncable } from "../connectors/google-drive-sync.ts";
 import { createGoogleMeetSyncable } from "../connectors/google-meet-sync.ts";
-import { createGooglePhotosSyncable } from "../connectors/google-photos-sync.ts";
 import { createGrafanaSyncable } from "../connectors/grafana-sync.ts";
 import { createGreenhouseSyncable } from "../connectors/greenhouse-sync.ts";
 import { createHubspotSyncable } from "../connectors/hubspot-sync.ts";
@@ -114,11 +113,6 @@ export function registerConnectorMeshSyncables(
   );
   syncScheduler.register(
     createGmailSyncable({
-      ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createGooglePhotosSyncable({
       ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
     }),
   );

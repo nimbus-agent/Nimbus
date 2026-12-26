@@ -148,27 +148,25 @@ describe("gcp-sync — with shared fixture", () => {
       expect(env["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"]).toBe(CRED_PATH);
     });
 
-    test("non-zero exit → http-empty pass cursor (preserves prior cursor)", async () => {
+    test("a non-zero exit fails the run", async () => {
       fixture.spawnMock.respond("gcloud", { exitCode: 1, stderr: "PermissionDenied" });
-      const res = await createGcpSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("gcp"),
-        "preserved-cursor",
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe("preserved-cursor");
+      await expect(
+        createGcpSyncable(ENSURE_MCP).sync(fixture.createSyncContext("gcp"), "preserved-cursor"),
+      ).rejects.toThrow("gcloud projects describe: the gcloud command failed");
     });
 
-    test("non-zero exit + null cursor → falls back to pass-1 default", async () => {
+    test("a non-zero exit with a null cursor fails the run", async () => {
       fixture.spawnMock.respond("gcloud", { exitCode: 1 });
-      const res = await createGcpSyncable(ENSURE_MCP).sync(fixture.createSyncContext("gcp"), null);
-      expect(res.cursor).toBe(PASS_1_CURSOR);
+      await expect(
+        createGcpSyncable(ENSURE_MCP).sync(fixture.createSyncContext("gcp"), null),
+      ).rejects.toThrow("gcloud projects describe: the gcloud command failed");
     });
 
-    test("invalid JSON → parse-empty pass cursor (pass-1 default)", async () => {
+    test("invalid JSON fails the run", async () => {
       fixture.spawnMock.respond("gcloud", { exitCode: 0, stdout: "not-json" });
-      const res = await createGcpSyncable(ENSURE_MCP).sync(fixture.createSyncContext("gcp"), null);
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(PASS_1_CURSOR);
+      await expect(
+        createGcpSyncable(ENSURE_MCP).sync(fixture.createSyncContext("gcp"), null),
+      ).rejects.toThrow("gcloud projects describe: the answer was not JSON");
     });
 
     test("project_id is trimmed in argv (leading/trailing whitespace stripped)", async () => {

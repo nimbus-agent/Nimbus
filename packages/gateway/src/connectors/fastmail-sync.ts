@@ -12,11 +12,8 @@ import {
   previewFor,
 } from "@nimbus-dev/sdk";
 
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
@@ -164,21 +161,17 @@ export function createFastmailSyncable(options: FastmailSyncableOptions): Syncab
       const sessionOutcome = await getSession(ctx, creds);
       totalBytes += sessionOutcome.bytes;
       if (sessionOutcome.kind !== "ok") {
-        return sessionOutcome.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("fastmail session", sessionOutcome);
       }
       const session = parseSession(sessionOutcome.parsed);
       if (session === null) {
-        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw unexpectedAnswer("fastmail session");
       }
 
       const queryOutcome = await queryEmails(ctx, creds, session);
       totalBytes += queryOutcome.bytes;
       if (queryOutcome.kind !== "ok") {
-        return queryOutcome.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("fastmail mail query", queryOutcome);
       }
 
       const now = Date.now();

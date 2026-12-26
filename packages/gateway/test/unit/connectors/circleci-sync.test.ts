@@ -184,25 +184,20 @@ describe("circleci-sync — with shared fixture", () => {
       expect(row?.external_id).toBe("gh/acme/repo-b#p5");
     });
 
-    test("invalid JSON for one repo → bails for that repo (0 upserts)", async () => {
+    test("invalid JSON from the only repo fails the run", async () => {
       seedGithubRepo(fixture.createSyncContext("circleci"), "acme/repo-a");
       fixture.fetchMock.respondWithText("GET", PIPELINES_URL_ACME_REPO_A, "<html>not json</html>");
-      const res = await createCircleciSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("circleci"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
+      await expect(
+        createCircleciSyncable(ENSURE_MCP).sync(fixture.createSyncContext("circleci"), null),
+      ).rejects.toThrow("circleci pipelines: the answer was not JSON");
     });
 
-    test("non-array `items` field → bails for that repo (0 upserts)", async () => {
+    test("a non-array `items` field from the only repo fails the run", async () => {
       seedGithubRepo(fixture.createSyncContext("circleci"), "acme/repo-a");
       fixture.fetchMock.respond("GET", PIPELINES_URL_ACME_REPO_A, { items: "not-an-array" });
-      const res = await createCircleciSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("circleci"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
+      await expect(
+        createCircleciSyncable(ENSURE_MCP).sync(fixture.createSyncContext("circleci"), null),
+      ).rejects.toThrow("circleci pipelines: the answer had an unexpected shape");
     });
   });
 

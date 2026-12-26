@@ -1,11 +1,7 @@
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
 import { spawnCapture } from "../platform/spawn-capture.ts";
-import {
-  clampSyncTitle,
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { gcloudFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { type GcpAuth, gcloudAuthEnv, resolveGcpAuth } from "./_lib/gcp-auth.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -64,13 +60,13 @@ export function createGcpSyncable(options: GcpSyncableOptions): Syncable {
       const res = await gcloudJson(auth, ["projects", "describe", projectId]);
       if (!res.ok) {
         ctx.logger.warn({ serviceId: SERVICE_ID }, "gcp sync: projects describe failed");
-        return syncPassCursorHttpEmpty(t0, res.text.length, cursor, pass1Cursor());
+        throw gcloudFailed("gcloud projects describe");
       }
       let root: unknown;
       try {
         root = JSON.parse(res.text) as unknown;
       } catch {
-        return syncPassCursorParseEmpty(t0, res.text.length, pass1Cursor());
+        throw notJson("gcloud projects describe");
       }
       const rec = asRecord(root);
       const name = stringField(rec ?? {}, "name") ?? projectId;

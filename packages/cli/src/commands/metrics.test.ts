@@ -112,15 +112,15 @@ describe("renderMixedSourceHint", () => {
     expect(hint.length).toBeGreaterThan(0);
   });
 
-  test("mentions both deployment and ci_run data sources", () => {
+  test("mentions both annotated deployments and CI runs", () => {
     const hint = renderMixedSourceHint();
     expect(hint).toContain("deployment");
-    expect(hint).toContain("ci_run");
+    expect(hint).toContain("CI runs");
   });
 
   test("includes the actionable guidance phrase", () => {
     const hint = renderMixedSourceHint();
-    expect(hint).toContain("Annotate consistently");
+    expect(hint).toContain("Annotate every deployment");
   });
 });
 
@@ -169,12 +169,12 @@ describe("formatDoraPretty", () => {
       tty: false,
       noColor: true,
     });
-    expect(out).toContain("Annotate consistently");
+    expect(out).toContain("Annotate every deployment");
   });
 
   test("does NOT append hint when no metric is mixed_source", () => {
     const out = formatDoraPretty(envelopeFixture(), { tty: false, noColor: true });
-    expect(out).not.toContain("Annotate consistently");
+    expect(out).not.toContain("Annotate every deployment");
   });
 
   test("renders em-dash for null values", () => {

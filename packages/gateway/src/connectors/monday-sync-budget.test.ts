@@ -184,10 +184,11 @@ describe("monday sync: sign-in changes and refusals", () => {
     const err = await failure(h.run(null));
     expect(err).toBeInstanceOf(UnauthenticatedError);
     expect((err as UnauthenticatedError).resumeCursor).toBeDefined();
-    fake.failures.push({ body: { errors: [{ message: `odd failure for ${TOKEN}` }] } });
-    fake.failures.push({ body: { errors: [{ message: `odd failure for ${TOKEN}` }] } });
-    const other = await failure(h.run(null));
-    expect(String(other)).toContain("[redacted]");
-    expect(String(other)).not.toContain(TOKEN);
+    // A rate limit is the one reply monday is quoted from.
+    fake.failures.push({ status: 429, body: { errors: [{ message: `slow down, ${TOKEN}` }] } });
+    const limited = await failure(h.run(null));
+    expect(limited).toBeInstanceOf(RateLimitError);
+    expect(String(limited)).toContain("[redacted]");
+    expect(String(limited)).not.toContain(TOKEN);
   });
 });

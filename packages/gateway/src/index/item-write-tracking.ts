@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { dbTransaction } from "../db/write.ts";
 import { recordSchemaObservation } from "./schema-history.ts";
 import { schemaObservationOf } from "./schema-history-source.ts";
 
@@ -27,9 +28,9 @@ export function runTrackedItemWrite(
     p.writeItem();
     return;
   }
-  db.transaction(() => {
+  dbTransaction(db, () => {
     p.writeItem();
     p.recordHistory?.();
     if (schema !== undefined) recordSchemaObservation(db, schema, p.syncedAt);
-  })();
+  });
 }
