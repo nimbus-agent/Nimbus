@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
 import { compareCodeUnits } from "../security/findings/normalize.ts";
-import { isScannedCodeFile } from "./filesystem-v2-code-symbols.ts";
+import { isScannedCodeFile, wholeLinesWithin } from "./filesystem-v2-code-symbols.ts";
 
 /**
  * The code-file listing and exported-symbol extraction of filesystem v2, shared by the symbol pass
@@ -27,15 +27,24 @@ export const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 /** The most code files one root's walk lists, unless `code_max_files` says otherwise. */
 export const CODE_MAX_FILES_DEFAULT = 2_000;
 
+/** Files a code pass reads before it lets other gateway work run. */
+export const FILES_PER_YIELD = 25;
+
 /**
- * Whether a folder below the root holds somebody else's code, whatever `exclude` says (a user's own
- * `exclude` replaces the default list): a Python cache, installed packages or virtual environment,
- * or a Go `vendor` folder.
+ * A folder that is a Python cache or installed packages by its name alone. The walk never opens one:
+ * it can be large, and one that cannot be read must not make the walk incomplete.
+ */
+export function isThirdPartyCodeDirName(name: string): boolean {
+  return name === "__pycache__" || name === "site-packages";
+}
+
+/**
+ * Whether a folder below the root holds somebody else's code by what is in it, whatever `exclude`
+ * says (a user's own `exclude` replaces the default list): a virtual environment, or a Go `vendor`
+ * folder.
  */
 export function isThirdPartyCodeDir(dir: string, entries: readonly { name: string }[]): boolean {
-  const name = basename(dir);
-  if (name === "__pycache__" || name === "site-packages") return true;
-  const marker = name === "vendor" ? "modules.txt" : "pyvenv.cfg";
+  const marker = basename(dir) === "vendor" ? "modules.txt" : "pyvenv.cfg";
   return entries.some((e) => String(e.name) === marker);
 }
 
@@ -110,6 +119,7 @@ function walkCodeFilesRecursive(
       continue;
     }
     if (ent.isDirectory()) {
+      if (isThirdPartyCodeDirName(name)) continue;
       walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1, walk);
     } else if (ent.isFile() && isSymbolFile(name)) {
       if (found.length >= maxFiles) walk.capped = true;
@@ -145,8 +155,7 @@ export function extractExportedSymbols(
   filePath: string,
 ): { name: string; kind: string }[] {
   const out: { name: string; kind: string }[] = [];
-  const max = Math.min(source.length, 256_000);
-  const slice = source.slice(0, max);
+  const slice = wholeLinesWithin(source, 256_000);
   const exportFn = /export\s+async\s+function\s+(\w+)/g;
   const exportFn2 = /export\s+function\s+(\w+)/g;
   const exportConst = /export\s+const\s+(\w+)/g;

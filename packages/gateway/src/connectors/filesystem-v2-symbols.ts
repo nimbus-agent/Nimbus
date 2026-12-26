@@ -7,6 +7,7 @@ import {
   type CodeWalkStatus,
   excerptWithStartLine,
   extractExportedSymbols,
+  FILES_PER_YIELD,
   listCodeFiles,
 } from "./filesystem-v2-code-files.ts";
 import { type CodeSymbol, scanCodeSymbols, symbolExcerpt } from "./filesystem-v2-code-symbols.ts";
@@ -33,8 +34,6 @@ const SYMBOL_TYPE = "code_symbol";
 const EXCERPT_MAX_CHARS = 380;
 /** Files that may reach `git blame` (one subprocess each) in one run, over all roots. */
 export const BLAME_FILES_PER_RUN = 300;
-/** Files read before the pass lets other gateway work run. */
-const FILES_PER_YIELD = 25;
 
 /** What is left of `BLAME_FILES_PER_RUN`; one object per run, shared by its roots. */
 export interface BlameBudget {

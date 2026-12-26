@@ -116,7 +116,7 @@ async function syncFilesystemRoot(
     bytes += c.bytes;
     deleted += c.deleted;
     run.nextCodeMtimes[rk] = c.mtimes;
-    const i = syncFilesystemImportsForRoot(
+    const i = await syncFilesystemImportsForRoot(
       ctx,
       run.imports,
       { path: root, exclude: rootCfg.exclude, rk, ...maxFiles },

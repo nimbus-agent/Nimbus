@@ -18,6 +18,13 @@ const EXCERPT_LINES_FROM_DECLARATION = 10;
 /** What stands above a declaration may fill at most this much of its excerpt. */
 const EXCERPT_MAX_LEAD_CHARS = 190;
 
+/** The start of `source`, cut at the end of a line: a name cut in two would be stored as a name. */
+export function wholeLinesWithin(source: string, maxChars: number): string {
+  if (source.length <= maxChars) return source;
+  const end = source.lastIndexOf("\n", maxChars);
+  return source.slice(0, end >= 0 ? end : maxChars);
+}
+
 const SCANNERS: Readonly<Record<string, (source: string) => CodeSymbol[]>> = {
   ".py": extractPythonSymbols,
   ".go": extractGoSymbols,
@@ -38,7 +45,7 @@ export function isScannedCodeFile(fileName: string): boolean {
 export function scanCodeSymbols(source: string, filePath: string): CodeSymbol[] | null {
   const ext = extensionOf(filePath);
   if (!Object.hasOwn(SCANNERS, ext)) return null;
-  const text = source.replace(/^\uFEFF/, "").slice(0, READ_CAP_CHARS);
+  const text = wholeLinesWithin(source.replace(/^\uFEFF/, ""), READ_CAP_CHARS);
   return (SCANNERS[ext]?.(text) ?? [])
     .sort((a, b) => a.line - b.line)
     .slice(0, SYMBOLS_MAX_PER_FILE);
