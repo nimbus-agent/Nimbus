@@ -129,18 +129,28 @@ describe("sentry-sync — with shared fixture", () => {
       expect(call.headers["accept"]).toBe("application/json");
     });
 
-    test("a non-200 projects answer fails the run", async () => {
+    test("non-200 → no upserts, returns http-empty pass cursor", async () => {
       fixture.fetchMock.respond("GET", PROJECTS_DEFAULT_RE, { error: "boom" }, { status: 500 });
-      await expect(
-        createSentrySyncable(ENSURE_MCP).sync(fixture.createSyncContext("sentry"), null),
-      ).rejects.toThrow("sentry projects: HTTP 500");
+      const res = await createSentrySyncable(ENSURE_MCP).sync(
+        fixture.createSyncContext("sentry"),
+        null,
+      );
+      expect(res.itemsUpserted).toBe(0);
+      expect(res.cursor).not.toBeNull();
+      if (res.cursor === null) throw new Error("unexpected null cursor");
+      expect(res.cursor.startsWith(CURSOR_PREFIX)).toBe(true);
     });
 
-    test("invalid JSON from projects fails the run", async () => {
+    test("invalid JSON → returns parse-empty pass cursor", async () => {
       fixture.fetchMock.respondWithText("GET", PROJECTS_DEFAULT_RE, "<html>not json</html>");
-      await expect(
-        createSentrySyncable(ENSURE_MCP).sync(fixture.createSyncContext("sentry"), null),
-      ).rejects.toThrow("sentry projects: the answer was not JSON");
+      const res = await createSentrySyncable(ENSURE_MCP).sync(
+        fixture.createSyncContext("sentry"),
+        null,
+      );
+      expect(res.itemsUpserted).toBe(0);
+      expect(res.cursor).not.toBeNull();
+      if (res.cursor === null) throw new Error("unexpected null cursor");
+      expect(res.cursor.startsWith(CURSOR_PREFIX)).toBe(true);
     });
 
     test("non-array JSON body → 0 upserts, success pass cursor", async () => {
@@ -162,12 +172,14 @@ describe("sentry-sync — with shared fixture", () => {
     // existing "invalid JSON" test above can't observe this: it passes `null`
     // as the incoming cursor, so a synthesized {lastSeenMs: 0} and a
     // preserved `null -> synthesized` fallback look identical there.
-    test("an unparseable projects body fails the run, so the incoming cursor stays", async () => {
+    test("an unparseable projects body preserves a valid incoming cursor unchanged", async () => {
       const validCursor = encodeCursor({ lastSeenMs: 1_700_000_000_000 });
       fixture.fetchMock.respondWithText("GET", PROJECTS_DEFAULT_RE, "<html>nope</html>");
-      await expect(
-        createSentrySyncable(ENSURE_MCP).sync(fixture.createSyncContext("sentry"), validCursor),
-      ).rejects.toThrow("sentry projects: the answer was not JSON");
+      const res = await createSentrySyncable(ENSURE_MCP).sync(
+        fixture.createSyncContext("sentry"),
+        validCursor,
+      );
+      expect(res.cursor).toBe(validCursor);
     });
   });
 

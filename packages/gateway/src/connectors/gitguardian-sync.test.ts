@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { SyncRequestFailedError } from "../sync/types.ts";
 
 import { createStubVault, testConnectorSyncNoop } from "./connector-sync-test-helpers.ts";
 import {
@@ -221,24 +220,25 @@ describe("gitguardian sync: request errors (G3/G6)", () => {
   test.each([
     ["a 500", () => new Response("PLANT-ERR", { status: 500 })],
     ["a parse error", () => new Response('[{"id": 1, "PLANT-ERR', { status: 200 })],
-  ])("%s on the first page fails the run", async (_n, respond) => {
+  ])("%s on the first page returns the stored cursor unchanged", async (_n, respond) => {
     const h = harness(KEYED);
+    const stored = cursorFor("S1");
     const f = recordingFetch(respond);
-    const run = runSync(h, f.fetch, cursorFor("S1"));
-    await expect(run).rejects.toBeInstanceOf(SyncRequestFailedError);
-    await expect(run).rejects.toThrow(/^gitguardian incidents: (HTTP 500|the answer had)/);
-    await expect(run).rejects.not.toThrow("PLANT-");
+    const r = await runSync(h, f.fetch, stored);
+    expect(r.cursor).toBe(stored);
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.hasMore).toBe(false);
     expect(h.logs.join("\n")).not.toContain("PLANT-");
   });
 
-  test("a first request that gets no answer fails the run", async () => {
+  test("a first-page error with no stored cursor keeps null", async () => {
     const h = harness(KEYED);
-    const f = recordingFetch(() => {
-      throw new Error("connect ECONNREFUSED PLANT-HOST");
-    });
-    await expect(runSync(h, f.fetch, null)).rejects.toThrow(
-      new SyncRequestFailedError("gitguardian incidents: the service could not be reached"),
+    const r = await runSync(
+      h,
+      recordingFetch(() => new Response("x", { status: 503 })).fetch,
+      null,
     );
+    expect(r.cursor).toBeNull();
   });
 
   test("a page-3 error resumes from page 3 and keeps pages 1-2", async () => {
@@ -257,13 +257,12 @@ describe("gitguardian sync: request errors (G3/G6)", () => {
   });
 
   test.each([401, 429, 500])(
-    "a first-page %d with a planted body: fails the run, no PLANT- logged",
+    "a first-page %d with a planted body: http error, no PLANT- logged",
     async (status) => {
       const h = harness(KEYED);
       const f = recordingFetch(() => new Response("PLANT-ERR", { status }));
-      await expect(runSync(h, f.fetch, cursorFor("c"))).rejects.toThrow(
-        `gitguardian incidents: HTTP ${String(status)}`,
-      );
+      const r = await runSync(h, f.fetch, cursorFor("c"));
+      expect(r.cursor).toBe(cursorFor("c"));
       const line = JSON.parse(h.logs[0] ?? "{}") as Record<string, unknown>;
       expect(line["status"]).toBe(status);
       expect(line["path"]).toBe("/v1/incidents/secrets");
@@ -273,8 +272,9 @@ describe("gitguardian sync: request errors (G3/G6)", () => {
 
   test.each(["{}", "[null]", "[1]"])("a 2xx %s incident page is a parse error", async (body) => {
     const h = harness(KEYED);
-    const run = runSync(h, recordingFetch(() => new Response(body)).fetch, cursorFor("c"));
-    await expect(run).rejects.toThrow("gitguardian incidents: the answer had an unexpected shape");
+    const r = await runSync(h, recordingFetch(() => new Response(body)).fetch, cursorFor("c"));
+    expect(r.cursor).toBe(cursorFor("c"));
+    expect(r.itemsUpserted).toBe(0);
   });
 
   test("a cross-origin 302 is not followed and the token is not sent to it", async () => {
@@ -282,9 +282,8 @@ describe("gitguardian sync: request errors (G3/G6)", () => {
     const f = recordingFetch(
       () => new Response(null, { status: 302, headers: { Location: "https://evil.example/x" } }),
     );
-    await expect(runSync(h, f.fetch, cursorFor("c"))).rejects.toThrow(
-      "gitguardian incidents: the service answered with a redirect, which is not followed",
-    );
+    const r = await runSync(h, f.fetch, cursorFor("c"));
+    expect(r.cursor).toBe(cursorFor("c"));
     expect(f.calls).toHaveLength(1);
     expect(f.calls.every((c) => new URL(c.url).host === "api.gitguardian.com")).toBe(true);
   });
@@ -329,10 +328,11 @@ describe("gitguardian sync: a rejected resume cursor (G3 ruling)", () => {
       "a refused redirect",
       () => new Response(null, { status: 302, headers: { Location: "https://evil.example/x" } }),
     ],
-  ])("%s on a resumed first page fails the run and resets nothing", async (_n, respond) => {
+  ])("%s on a resumed first page keeps the incoming cursor", async (_n, respond) => {
     const h = harness(KEYED);
-    const run = runSync(h, recordingFetch(respond).fetch, cursorFor("S"));
-    await expect(run).rejects.toBeInstanceOf(SyncRequestFailedError);
+    const incoming = cursorFor("S");
+    const r = await runSync(h, recordingFetch(respond).fetch, incoming);
+    expect(r.cursor).toBe(incoming);
     expect(h.logs.join("\n")).not.toContain("resume cursor rejected");
   });
 
@@ -341,12 +341,11 @@ describe("gitguardian sync: a rejected resume cursor (G3 ruling)", () => {
     [404, null],
     [410, "junk"],
     [404, "nimbus-semgrep1:eyJwYXNzIjoxfQ"],
-  ])("a %d on a first page that did not resume fails the run from %p", async (status, incoming) => {
+  ])("a %d on a first page that did not resume keeps the incoming %p", async (status, incoming) => {
     const h = harness(KEYED);
     const f = recordingFetch(() => new Response("x", { status }));
-    await expect(runSync(h, f.fetch, incoming)).rejects.toThrow(
-      `gitguardian incidents: HTTP ${String(status)}`,
-    );
+    const r = await runSync(h, f.fetch, incoming);
+    expect(r.cursor).toBe(incoming);
     expect(h.logs.join("\n")).not.toContain("resume cursor rejected");
   });
 

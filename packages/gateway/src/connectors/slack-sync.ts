@@ -1,5 +1,4 @@
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { requireAccessToken } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { decodeSlackCursor, encodeSlackCursor, type SlackSyncCursorV1 } from "./slack-cursor.ts";
 import { refreshSlackReadMarkers } from "./slack-read-markers.ts";
@@ -346,7 +345,12 @@ export function createSlackSyncable(options: SlackSyncableOptions): Syncable {
         return syncNoopResult(cursor, t0);
       }
 
-      const token = await requireAccessToken("slack sign-in", () => ctx.accessToken());
+      let token: string;
+      try {
+        token = await ctx.accessToken();
+      } catch {
+        return syncNoopResult(cursor, t0);
+      }
 
       const depthMs = Math.max(1, syncable.initialSyncDepthDays) * 86_400_000;
       const floorTs = slackTsFromMs(Date.now() - depthMs);

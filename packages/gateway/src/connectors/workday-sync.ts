@@ -4,14 +4,7 @@ import {
 } from "../config/nimbus-toml-workday.ts";
 import { Config } from "../config.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson, requireAccessToken } from "../sync/request-failed.ts";
-import {
-  type Syncable,
-  type SyncContext,
-  type SyncRequestFailedError,
-  type SyncResult,
-  syncNoopResult,
-} from "../sync/types.ts";
+import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import {
@@ -102,7 +95,7 @@ async function fetchDomainPage(
   url: string,
   token: string,
   fetchFn: FetchFn,
-): Promise<{ rows: unknown[]; bytes: number; failure: SyncRequestFailedError | null }> {
+): Promise<{ rows: unknown[]; bytes: number; ok: boolean }> {
   await ctx.rateLimiter.acquire(SERVICE_ID);
   const res = await fetchFn(url, {
     headers: { Authorization: `Bearer ${token}` },
@@ -114,19 +107,19 @@ async function fetchDomainPage(
       { serviceId: SERVICE_ID, status: res.status, url },
       "workday domain fetch failed",
     );
-    return { rows: [], bytes, failure: httpFailed("workday list", res.status) };
+    return { rows: [], bytes, ok: false };
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    return { rows: [], bytes, failure: notJson("workday list") };
+    return { rows: [], bytes, ok: false };
   }
   const data =
     parsed !== null && typeof parsed === "object" && "data" in (parsed as Record<string, unknown>)
       ? (parsed as Record<string, unknown>)["data"]
       : parsed;
-  return { rows: Array.isArray(data) ? data : [], bytes, failure: null };
+  return { rows: Array.isArray(data) ? data : [], bytes, ok: true };
 }
 
 interface WalkDomainArgs {
@@ -140,14 +133,7 @@ interface WalkDomainArgs {
   extraParams?: Record<string, string>;
 }
 
-type DomainResult = {
-  upserted: number;
-  totalBytes: number;
-  nextOffset: number;
-  hasMore: boolean;
-  /** Why the first page was not read; a later page's failure keeps what was read. */
-  failure: SyncRequestFailedError | null;
-};
+type DomainResult = { upserted: number; totalBytes: number; nextOffset: number; hasMore: boolean };
 
 async function walkDomain(args: WalkDomainArgs): Promise<DomainResult> {
   const { ctx, baseUrl, token, fetchFn, startOffset, mapper, mapCtx, extraParams } = args;
@@ -155,7 +141,6 @@ async function walkDomain(args: WalkDomainArgs): Promise<DomainResult> {
   let totalBytes = 0;
   let offset = startOffset;
   let hasMore = false;
-  let failure: SyncRequestFailedError | null = null;
   const pageSize = 50;
 
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -165,13 +150,9 @@ async function walkDomain(args: WalkDomainArgs): Promise<DomainResult> {
       ...extraParams,
     });
     const url = `${baseUrl}?${params.toString()}`;
-    const read = await fetchDomainPage(ctx, url, token, fetchFn);
-    const { rows } = read;
-    totalBytes += read.bytes;
-    if (read.failure !== null) {
-      if (page === 0) failure = read.failure;
-      break;
-    }
+    const { rows, bytes, ok } = await fetchDomainPage(ctx, url, token, fetchFn);
+    totalBytes += bytes;
+    if (!ok) break;
     upserted += upsertMapped(ctx, rows, (raw) => mapper(raw, mapCtx));
     if (rows.length < pageSize) {
       hasMore = false;
@@ -182,33 +163,19 @@ async function walkDomain(args: WalkDomainArgs): Promise<DomainResult> {
     hasMore = true;
   }
 
-  return { upserted, totalBytes, nextOffset: offset, hasMore, failure };
-}
-
-/** What the run attempted and what failed, over the REST lists and the RaaS reports. */
-interface Parts {
-  attempted: number;
-  readonly failures: unknown[];
+  return { upserted, totalBytes, nextOffset: offset, hasMore };
 }
 
 // Walk a single Workday domain, logging+swallowing its errors so one domain's failure does not
-// abort the others (returns null on a throw). Keeps `sync` flat (cognitive complexity).
-async function runDomain(
-  args: WalkDomainArgs,
-  domain: string,
-  parts: Parts,
-): Promise<DomainResult | null> {
-  parts.attempted += 1;
+// abort the others (returns null on failure). Keeps `sync` flat (cognitive complexity).
+async function runDomain(args: WalkDomainArgs, domain: string): Promise<DomainResult | null> {
   try {
-    const result = await walkDomain(args);
-    if (result.failure !== null) parts.failures.push(result.failure);
-    return result;
+    return await walkDomain(args);
   } catch (err) {
     args.ctx.logger.warn(
       { serviceId: SERVICE_ID, domain, err },
       `${domain} domain error; continuing`,
     );
-    parts.failures.push(err);
     return null;
   }
 }
@@ -220,7 +187,6 @@ interface RaasReportsArgs {
   token: string;
   fetchFn: FetchFn;
   mapCtx: WorkdayMapContext;
-  parts: Parts;
 }
 
 // Fetch each configured RaaS report (one request per URL) under same-host egress enforcement,
@@ -229,7 +195,7 @@ interface RaasReportsArgs {
 async function syncRaasReports(
   args: RaasReportsArgs,
 ): Promise<{ bytes: number; upserted: number }> {
-  const { ctx, reports, tenantHost, token, fetchFn, mapCtx, parts } = args;
+  const { ctx, reports, tenantHost, token, fetchFn, mapCtx } = args;
   let bytes = 0;
   let upserted = 0;
   for (const report of reports) {
@@ -240,7 +206,6 @@ async function syncRaasReports(
       );
       continue;
     }
-    parts.attempted += 1;
     try {
       await ctx.rateLimiter.acquire(SERVICE_ID); // NOSONAR S9382: one report at a time through the shared Workday rate limiter - the configured report list is uncapped, and each report's warnings and index writes land in config order
       const res = await fetchFn(report.url, { headers: { Authorization: `Bearer ${token}` } }); // NOSONAR S9382: one report request in flight at a time (see the acquire above)
@@ -251,7 +216,6 @@ async function syncRaasReports(
           { serviceId: SERVICE_ID, reportLabel: report.label, status: res.status },
           "workday report fetch failed; skipping",
         );
-        parts.failures.push(httpFailed("workday report", res.status));
         continue;
       }
       let parsed: unknown;
@@ -262,7 +226,6 @@ async function syncRaasReports(
           { serviceId: SERVICE_ID, reportLabel: report.label },
           "workday report response is not valid JSON; skipping",
         );
-        parts.failures.push(notJson("workday report"));
         continue;
       }
       for (const row of reportRowsFrom(parsed)) {
@@ -277,7 +240,6 @@ async function syncRaasReports(
         { serviceId: SERVICE_ID, reportLabel: report.label, err },
         "workday report fetch error; skipping",
       );
-      parts.failures.push(err);
     }
   }
   return { bytes, upserted };
@@ -308,16 +270,15 @@ export function createWorkdaySyncable(options: WorkdaySyncableOptions): Syncable
       const t0 = performance.now();
       await options.ensureWorkdayMcpRunning();
 
-      if (options.loadAccessToken === undefined) {
-        const oauth = await ctx.getSecret("oauth");
-        if (oauth === null || oauth === "") {
-          return syncNoopResult(cursor, t0);
-        }
+      let accessToken: string;
+      try {
+        accessToken =
+          options.loadAccessToken === undefined
+            ? await ctx.accessToken()
+            : await options.loadAccessToken();
+      } catch {
+        return syncNoopResult(cursor, t0);
       }
-      const accessToken = await requireAccessToken(
-        "workday sign-in",
-        options.loadAccessToken ?? (() => ctx.accessToken()),
-      );
 
       const loadConfig = options.loadWorkdayConfig ?? (() => DEFAULT_NIMBUS_WORKDAY_TOML);
       const workdayConfig = loadConfig();
@@ -340,8 +301,6 @@ export function createWorkdaySyncable(options: WorkdaySyncableOptions): Syncable
         jobPosting: { offset: prev?.jobPostingOffset ?? 0, hasMore: false },
       };
 
-      const parts: Parts = { attempted: 0, failures: [] };
-
       // Domain 1: /workers
       const worker = await runDomain(
         {
@@ -354,7 +313,6 @@ export function createWorkdaySyncable(options: WorkdaySyncableOptions): Syncable
           mapCtx,
         },
         "workers",
-        parts,
       );
       if (worker !== null) {
         totalUpserted += worker.upserted;
@@ -375,7 +333,6 @@ export function createWorkdaySyncable(options: WorkdaySyncableOptions): Syncable
           extraParams: { from: daysAgoIso(workdayConfig.timeOffHistoryDays) },
         },
         "timeOff",
-        parts,
       );
       if (timeOff !== null) {
         totalUpserted += timeOff.upserted;
@@ -395,7 +352,6 @@ export function createWorkdaySyncable(options: WorkdaySyncableOptions): Syncable
           mapCtx,
         },
         "jobRequisitions",
-        parts,
       );
       if (jobPosting !== null) {
         totalUpserted += jobPosting.upserted;
@@ -411,10 +367,7 @@ export function createWorkdaySyncable(options: WorkdaySyncableOptions): Syncable
         token: accessToken,
         fetchFn,
         mapCtx,
-        parts,
       });
-      // Every list and report failed: the run failed. A thrown error keeps its own arm.
-      if (parts.failures.length === parts.attempted) throw parts.failures[0];
       totalBytes += reports.bytes;
       totalUpserted += reports.upserted;
 

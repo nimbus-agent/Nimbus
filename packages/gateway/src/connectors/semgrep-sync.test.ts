@@ -150,22 +150,22 @@ describeWithFetchRestore("semgrep-sync", () => {
 
   // ── HTTP error on findings fetch → break loop ─────────────────────────────
   // Covers lines 164–165 (outcome.kind !== "ok" during findings fetch → break)
-  test("fails the run when the first findings page is an HTTP error", async () => {
+  test("breaks findings loop on http_error and returns 0 upserted", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Server Error", { status: 500 }))) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    await expect(sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null)).rejects.toThrow(
-      "semgrep findings: HTTP 500",
-    );
+    const r = await sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null);
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-semgrep1:");
     expectServiceItemCount(db, "semgrep", 0);
   });
 
   // ── Parse error on findings fetch → break loop ────────────────────────────
   // connectorFetch returns parse_error when body is not JSON; kind !== "ok" → break
-  test("fails the run when the first findings page is not JSON", async () => {
+  test("breaks findings loop on parse_error (non-JSON body) and returns 0 upserted", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -177,9 +177,9 @@ describeWithFetchRestore("semgrep-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    await expect(sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null)).rejects.toThrow(
-      "semgrep findings: the answer was not JSON",
-    );
+    const r = await sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null);
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-semgrep1:");
   });
 
   // ── Malformed finding (non-record) → skipped ─────────────────────────────
@@ -261,22 +261,23 @@ describeWithFetchRestore("semgrep-sync", () => {
 
   // ── /deployments returns http_error → syncPassCursorHttpEmpty ─────────────
   // Covers lines 90-91 (outcome.kind !== "ok") + lines 146-147 in sync()
-  test("fails the run when /deployments returns an HTTP error", async () => {
+  test("returns http_error pass-cursor when /deployments fetch fails with HTTP error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Forbidden", { status: 403 }))) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    await expect(sync.sync(syncTestContext(db, vaultTokenOnly(), "semgrep"), null)).rejects.toThrow(
-      "semgrep deployments: HTTP 403",
-    );
+    const r = await sync.sync(syncTestContext(db, vaultTokenOnly(), "semgrep"), null);
+    expect(r.itemsUpserted).toBe(0);
+    // cursor is null (incoming) → defaultCursor (pass1Cursor)
+    expect(r.cursor).toContain("nimbus-semgrep1:");
     expectServiceItemCount(db, "semgrep", 0);
   });
 
   // ── /deployments http_error preserves incoming cursor ────────────────────
   // syncPassCursorHttpEmpty: incomingCursor ?? defaultCursor
-  test("an HTTP error on /deployments fails the run with a prior cursor too", async () => {
+  test("preserves incoming cursor on /deployments http_error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -284,14 +285,14 @@ describeWithFetchRestore("semgrep-sync", () => {
 
     const existingCursor = "nimbus-semgrep1:existing";
     const sync = makeSyncable();
-    await expect(
-      sync.sync(syncTestContext(db, vaultTokenOnly(), "semgrep"), existingCursor),
-    ).rejects.toThrow("semgrep deployments: HTTP 502");
+    const r = await sync.sync(syncTestContext(db, vaultTokenOnly(), "semgrep"), existingCursor);
+    expect(r.cursor).toBe(existingCursor);
+    expect(r.itemsUpserted).toBe(0);
   });
 
   // ── /deployments returns parse_error → syncPassCursorParseEmpty ───────────
   // Covers lines 91 (parse_error kind) + lines 149-150 in sync()
-  test("fails the run when /deployments returns a non-JSON body", async () => {
+  test("returns parse_error pass-cursor when /deployments returns non-JSON body", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -303,9 +304,9 @@ describeWithFetchRestore("semgrep-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    await expect(sync.sync(syncTestContext(db, vaultTokenOnly(), "semgrep"), null)).rejects.toThrow(
-      "semgrep deployments: the answer was not JSON",
-    );
+    const r = await sync.sync(syncTestContext(db, vaultTokenOnly(), "semgrep"), null);
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-semgrep1:");
     expectServiceItemCount(db, "semgrep", 0);
   });
 

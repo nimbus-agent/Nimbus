@@ -1,12 +1,9 @@
-import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson, requestFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import {
-  type Syncable,
-  type SyncContext,
-  type SyncRequestFailedError,
-  type SyncResult,
-  syncNoopResult,
-} from "../sync/types.ts";
+  syncPassCursorHttpEmpty,
+  syncPassCursorParseEmpty,
+  syncPassCursorSuccess,
+} from "../sync/pass-cursor-sync-result.ts";
+import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -45,12 +42,10 @@ async function loadCreds(ctx: SyncContext): Promise<RampCreds | null> {
   return { clientId, clientSecret };
 }
 
-/** A token, or why there is none. */
-type Login =
-  | { readonly token: string; readonly bytes: number; readonly failure: null }
-  | { readonly token: null; readonly bytes: number; readonly failure: SyncRequestFailedError };
-
-async function exchangeToken(ctx: SyncContext, creds: RampCreds): Promise<Login> {
+async function exchangeToken(
+  ctx: SyncContext,
+  creds: RampCreds,
+): Promise<{ token: string | null; bytes: number }> {
   const basic = Buffer.from(`${creds.clientId}:${creds.clientSecret}`, "utf8").toString("base64");
   const body = new URLSearchParams({
     grant_type: "client_credentials",
@@ -66,22 +61,18 @@ async function exchangeToken(ctx: SyncContext, creds: RampCreds): Promise<Login>
     body: body.toString(),
   });
   if (outcome.kind === "http_error") {
-    return {
-      token: null,
-      bytes: outcome.bytes,
-      failure: httpFailed("ramp token exchange", outcome.status),
-    };
+    return { token: null, bytes: outcome.bytes };
   }
   if (outcome.kind === "parse_error") {
     ctx.logger.warn({ serviceId: SERVICE_ID }, "ramp token exchange returned invalid JSON");
-    return { token: null, bytes: outcome.bytes, failure: notJson("ramp token exchange") };
+    return { token: null, bytes: outcome.bytes };
   }
   const parsed = outcome.parsed as { access_token?: unknown };
   if (typeof parsed.access_token !== "string" || parsed.access_token === "") {
     ctx.logger.warn({ serviceId: SERVICE_ID }, "ramp token exchange returned no access_token");
-    return { token: null, bytes: outcome.bytes, failure: unexpectedAnswer("ramp token exchange") };
+    return { token: null, bytes: outcome.bytes };
   }
-  return { token: parsed.access_token, bytes: outcome.bytes, failure: null };
+  return { token: parsed.access_token, bytes: outcome.bytes };
 }
 
 function rampGet(ctx: SyncContext, token: string, url: string): Promise<FetchOutcome> {
@@ -117,8 +108,8 @@ interface PageWalkState {
 
 interface PageFetchResult {
   readonly outcome: FetchOutcome;
-  /** Why a mid-cycle re-exchange minted no fresh token, else null. */
-  readonly reExchangeFailed: SyncRequestFailedError | null;
+  /** Set when a mid-cycle re-exchange failed to mint a fresh token. */
+  readonly reExchangeFailed: boolean;
 }
 
 /**
@@ -140,26 +131,31 @@ async function fetchTransactionsPage(
     const refreshed = await exchangeToken(ctx, creds);
     state.bytes += refreshed.bytes;
     if (refreshed.token === null) {
-      return { outcome, reExchangeFailed: refreshed.failure };
+      return { outcome, reExchangeFailed: true };
     }
     state.token = refreshed.token;
     outcome = await rampGet(ctx, state.token, url);
     state.bytes += outcome.bytes;
   }
-  return { outcome, reExchangeFailed: null };
+  return { outcome, reExchangeFailed: false };
 }
 
-/** The page's body, or null when a later page could not be read; the first page fails the run. */
-function readTransactionsPage(
-  fetched: Awaited<ReturnType<typeof fetchTransactionsPage>>,
-  page: number,
-): { readonly parsed: unknown } | null {
-  const { outcome, reExchangeFailed } = fetched;
-  if (reExchangeFailed === null && outcome.kind === "ok") return { parsed: outcome.parsed };
-  if (page > 0) return null;
-  if (reExchangeFailed !== null) throw reExchangeFailed;
-  if (outcome.kind !== "ok") throw requestFailed("ramp transactions", outcome);
-  return null;
+/**
+ * Map a first-page failure to its terminal sync result: a transport/HTTP failure
+ * (including a failed mid-cycle token re-exchange) preserves the cursor; a parse
+ * failure resets it. Only the first page short-circuits the cycle this way —
+ * later-page failures simply stop the walk and commit what was already upserted.
+ */
+function pageZeroFailureResult(
+  fetchResult: PageFetchResult,
+  t0: number,
+  bytes: number,
+  cursor: string | null,
+): SyncResult {
+  if (fetchResult.reExchangeFailed || fetchResult.outcome.kind === "http_error") {
+    return syncPassCursorHttpEmpty(t0, bytes, cursor, pass1Cursor());
+  }
+  return syncPassCursorParseEmpty(t0, bytes, pass1Cursor());
 }
 
 export function createRampSyncable(options: RampSyncableOptions): Syncable {
@@ -177,7 +173,7 @@ export function createRampSyncable(options: RampSyncableOptions): Syncable {
 
       const auth = await exchangeToken(ctx, creds);
       if (auth.token === null) {
-        throw auth.failure;
+        return syncPassCursorHttpEmpty(t0, auth.bytes, cursor, pass1Cursor());
       }
 
       const now = Date.now();
@@ -187,15 +183,17 @@ export function createRampSyncable(options: RampSyncableOptions): Syncable {
       // at the end). Walk a single forward pass per cycle, page-capped.
       let url: string | null = `${BASE}${TRANSACTIONS_PATH}`;
       for (let page = 0; page < MAX_PAGES && url !== null; page += 1) {
-        const body = readTransactionsPage(
-          await fetchTransactionsPage(ctx, creds, url, state),
-          page,
-        );
-        if (body === null) {
+        const fetchResult = await fetchTransactionsPage(ctx, creds, url, state);
+        if (fetchResult.reExchangeFailed || fetchResult.outcome.kind !== "ok") {
+          if (page === 0) {
+            return pageZeroFailureResult(fetchResult, t0, state.bytes, cursor);
+          }
           break;
         }
-        totalUpserted += upsertTransactions(ctx, extractTransactions(body.parsed), now);
-        url = nextPageUrl(body.parsed);
+
+        const transactions = extractTransactions(fetchResult.outcome.parsed);
+        totalUpserted += upsertTransactions(ctx, transactions, now);
+        url = nextPageUrl(fetchResult.outcome.parsed);
       }
 
       return syncPassCursorSuccess(t0, state.bytes, pass1Cursor(), totalUpserted);

@@ -213,7 +213,7 @@ describeWithFetchRestore("metabase-sync", () => {
   });
 
   // ── outcome.kind === "http_error" → syncPassCursorHttpEmpty ───────────────────
-  test("fails the run when the dashboard endpoint returns 500", async () => {
+  test("returns http_error result when dashboard endpoint returns 500", async () => {
     const db = createMemoryIndexDb();
     const vault = createStubVault({
       "metabase.url": "https://mb.example.com",
@@ -226,15 +226,15 @@ describeWithFetchRestore("metabase-sync", () => {
     });
 
     const sync = createMetabaseSyncable(NO_OP_OPTIONS);
-    await expect(sync.sync(syncTestContext(db, vault, "metabase"), null)).rejects.toThrow(
-      "metabase dashboards: HTTP 500",
-    );
+    const r = await sync.sync(syncTestContext(db, vault, "metabase"), null);
 
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-metabase1:");
     expectServiceItemCount(db, "metabase", 0);
   });
 
   // ── outcome.kind === "parse_error" → syncPassCursorParseEmpty ─────────────────
-  test("fails the run when the dashboard endpoint returns invalid JSON", async () => {
+  test("returns parse_error result when dashboard endpoint returns invalid JSON", async () => {
     const db = createMemoryIndexDb();
     const vault = createStubVault({
       "metabase.url": "https://mb.example.com",
@@ -247,10 +247,10 @@ describeWithFetchRestore("metabase-sync", () => {
     });
 
     const sync = createMetabaseSyncable(NO_OP_OPTIONS);
-    await expect(sync.sync(syncTestContext(db, vault, "metabase"), null)).rejects.toThrow(
-      "metabase dashboards: the answer was not JSON",
-    );
+    const r = await sync.sync(syncTestContext(db, vault, "metabase"), null);
 
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-metabase1:");
     expectServiceItemCount(db, "metabase", 0);
   });
 

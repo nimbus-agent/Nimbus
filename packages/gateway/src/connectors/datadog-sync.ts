@@ -1,5 +1,9 @@
-import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson } from "../sync/request-failed.ts";
+import {
+  clampSyncTitle,
+  syncPassCursorHttpEmpty,
+  syncPassCursorParseEmpty,
+  syncPassCursorSuccess,
+} from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -70,6 +74,7 @@ async function fetchAndUpsertDatadogMonitors(
   apiKey: string,
   appKey: string,
   site: string,
+  cursor: string | null,
   t0: number,
 ): Promise<SyncResult> {
   const u = `https://${siteHost(site)}/api/v1/monitor`;
@@ -83,13 +88,13 @@ async function fetchAndUpsertDatadogMonitors(
   const text = await res.text();
   if (!res.ok) {
     ctx.logger.warn({ serviceId: SERVICE_ID, status: res.status }, "datadog sync: monitors failed");
-    throw httpFailed("datadog monitors", res.status);
+    return syncPassCursorHttpEmpty(t0, text.length, cursor, pass1Cursor());
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw notJson("datadog monitors");
+    return syncPassCursorParseEmpty(t0, text.length, pass1Cursor());
   }
   const list = Array.isArray(parsed) ? parsed : [];
   const now = Date.now();
@@ -119,7 +124,7 @@ export function createDatadogSyncable(options: DatadogSyncableOptions): Syncable
       const site = siteRaw !== null && siteRaw.trim() !== "" ? siteRaw.trim() : "datadoghq.com";
 
       await ctx.rateLimiter.acquire("datadog");
-      return fetchAndUpsertDatadogMonitors(ctx, apiKey, appKey, site, t0);
+      return fetchAndUpsertDatadogMonitors(ctx, apiKey, appKey, site, cursor, t0);
     },
   };
 }

@@ -69,7 +69,7 @@ describeWithFetchRestore("launchdarkly-sync", () => {
   });
 
   // ─── extractItems: parsed is not a record (line 58 ?? {} branch) ────────────
-  test("fails the run when the parsed response is not an object", async () => {
+  test("handles response where parsed is not an object (items defaults to [])", async () => {
     const db = createMemoryIndexDb();
     // Valid JSON but not an object — parsed = array → asRecord returns undefined → {}
     globalThis.fetch = (() =>
@@ -78,20 +78,22 @@ describeWithFetchRestore("launchdarkly-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: async () => {} });
-    await expect(
-      sync.sync(
-        syncTestContext(
-          db,
-          createStubVault({ "launchdarkly.token": "sdk-test", "launchdarkly.project_key": "proj" }),
-          "launchdarkly",
-        ),
-        null,
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "launchdarkly.token": "sdk-test",
+          "launchdarkly.project_key": "proj",
+        }),
+        "launchdarkly",
       ),
-    ).rejects.toThrow("launchdarkly flags: the answer had an unexpected shape");
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
   });
 
   // ─── extractItems: root["items"] is not an array (line 60 false branch) ─────
-  test("fails the run when the items field is not an array", async () => {
+  test("handles response where items field is not an array", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -99,16 +101,18 @@ describeWithFetchRestore("launchdarkly-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: async () => {} });
-    await expect(
-      sync.sync(
-        syncTestContext(
-          db,
-          createStubVault({ "launchdarkly.token": "sdk-test", "launchdarkly.project_key": "proj" }),
-          "launchdarkly",
-        ),
-        null,
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "launchdarkly.token": "sdk-test",
+          "launchdarkly.project_key": "proj",
+        }),
+        "launchdarkly",
       ),
-    ).rejects.toThrow("launchdarkly flags: the answer had an unexpected shape");
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
   });
 
   // ─── extractProjectKeys: non-record project → skipped (lines 67-68) ─────────

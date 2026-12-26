@@ -59,10 +59,11 @@ function filesRequestedFor(): string[] {
 }
 
 describe("figma-sync — empty access token", () => {
-  test("a token that resolves to the empty string fails the run before any request", async () => {
-    await expect(sync(ctx(""), "prev-figma-cursor")).rejects.toThrow(
-      "figma sign-in: could not sign in",
-    );
+  test("a token that resolves to the empty string is a no-op: no request, cursor kept", async () => {
+    const res = await sync(ctx(""), "prev-figma-cursor");
+
+    expect(res.cursor).toBe("prev-figma-cursor");
+    expect(res.itemsUpserted).toBe(0);
     expect(fetchStub.calls).toHaveLength(0);
   });
 });

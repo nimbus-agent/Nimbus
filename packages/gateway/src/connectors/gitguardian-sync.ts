@@ -5,19 +5,7 @@
 // (`gitguardian-incident-mapping.ts`) is the index guard: no secret, match or hash is ever read.
 
 import { itemPrimaryKey } from "../index/item-key.ts";
-import {
-  httpFailed,
-  redirectRefused,
-  unexpectedAnswer,
-  unreachable,
-} from "../sync/request-failed.ts";
-import {
-  type Syncable,
-  type SyncContext,
-  type SyncRequestFailedError,
-  type SyncResult,
-  syncNoopResult,
-} from "../sync/types.ts";
+import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import {
   cursorFromLink,
   GITGUARDIAN_DEFAULT_API_URL,
@@ -282,39 +270,6 @@ function nextCursor(state: CycleState, link: string | null, url: string): string
   return next.cursor;
 }
 
-/** Why the first page of incidents was not read. */
-function incidentsFailed(
-  out: Exclude<GitguardianGetOutcome, { readonly kind: "ok" }>,
-): SyncRequestFailedError {
-  const what = "gitguardian incidents";
-  switch (out.kind) {
-    case "http_error":
-      return httpFailed(what, out.status);
-    case "parse_error":
-      return unexpectedAnswer(what);
-    case "redirect_refused":
-      return redirectRefused(what);
-    case "network_error":
-      return unreachable(what);
-  }
-}
-
-/** One page's rows, or null when a later page could not be read; the first page fails the run. */
-async function readRows(
-  state: CycleState,
-  out: GitguardianGetOutcome,
-  page: number,
-): Promise<Exclude<Awaited<ReturnType<typeof mapPage>>, "refused"> | null> {
-  if (out.kind !== "ok") {
-    if (page === 0) throw incidentsFailed(out);
-    return null;
-  }
-  const rows = await mapPage(state, out.parsed);
-  if (rows !== "refused") return rows;
-  if (page === 0) throw redirectRefused("gitguardian occurrences");
-  return null;
-}
-
 /** The walk (G3): up to `MAX_INCIDENT_PAGES` pages from the stored `resume`. */
 async function walk(state: CycleState, incoming: string | null, t0: number): Promise<SyncResult> {
   let pageCursor = decodeGitguardianResume(incoming);
@@ -329,8 +284,13 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
     if (page === 0 && pageCursor !== null && resumeRejected(state, out, url)) {
       return result(t0, state, encodeGitguardianCursor(null), upserted);
     }
-    const rows = await readRows(state, out, page);
-    if (rows === null || out.kind !== "ok") return failed();
+    if (out.kind !== "ok") {
+      return failed();
+    }
+    const rows = await mapPage(state, out.parsed);
+    if (rows === "refused") {
+      return failed();
+    }
     upserted += upsertRows(state.ctx, rows);
     if (state.walkEndsAfterPage) {
       // The skipped incidents are retried next cycle from this same page (page 1: the incoming cursor).

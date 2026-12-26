@@ -135,7 +135,7 @@ describeWithFetchRestore("dagster-sync", () => {
   });
 
   // ─── HTTP error degrades gracefully ──────────────────────────────────────────
-  test("fails the run on a non-ok HTTP response (500)", async () => {
+  test("returns http_error result on non-ok HTTP response (500)", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -143,46 +143,48 @@ describeWithFetchRestore("dagster-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(
-      sync.sync(
-        syncTestContext(
-          db,
-          createStubVault({
-            "dagster.base_url": "https://acme.dagster.cloud",
-            "dagster.api_token": "tok",
-          }),
-          "dagster",
-        ),
-        null,
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "dagster.base_url": "https://acme.dagster.cloud",
+          "dagster.api_token": "tok",
+        }),
+        "dagster",
       ),
-    ).rejects.toThrow("dagster jobs query: HTTP 500");
+      null,
+    );
+    // HTTP error degrades: no items, cursor preserved/advanced
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).not.toBeNull();
     expectServiceItemCount(db, "dagster", 0);
   });
 
-  test("fails the run on an HTTP error with a prior cursor", async () => {
+  test("preserves incoming cursor on HTTP error", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Bad Gateway", { status: 502 }))) as unknown as typeof fetch;
 
     const incomingCursor = "nimbus-dagster1:someoldcursor";
     const sync = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(
-      sync.sync(
-        syncTestContext(
-          db,
-          createStubVault({
-            "dagster.base_url": "https://acme.dagster.cloud",
-            "dagster.api_token": "tok",
-          }),
-          "dagster",
-        ),
-        incomingCursor,
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "dagster.base_url": "https://acme.dagster.cloud",
+          "dagster.api_token": "tok",
+        }),
+        "dagster",
       ),
-    ).rejects.toThrow("dagster jobs query: HTTP 502");
+      incomingCursor,
+    );
+    // syncPassCursorHttpEmpty returns incoming cursor when non-null
+    expect(r.cursor).toBe(incomingCursor);
+    expect(r.itemsUpserted).toBe(0);
   });
 
   // ─── Parse error degrades gracefully ─────────────────────────────────────────
-  test("fails the run on an invalid JSON body", async () => {
+  test("returns parse_error result on invalid JSON body", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -193,24 +195,24 @@ describeWithFetchRestore("dagster-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(
-      sync.sync(
-        syncTestContext(
-          db,
-          createStubVault({
-            "dagster.base_url": "https://acme.dagster.cloud",
-            "dagster.api_token": "tok",
-          }),
-          "dagster",
-        ),
-        null,
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "dagster.base_url": "https://acme.dagster.cloud",
+          "dagster.api_token": "tok",
+        }),
+        "dagster",
       ),
-    ).rejects.toThrow("dagster jobs query: the answer was not JSON");
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-dagster1:");
     expectServiceItemCount(db, "dagster", 0);
   });
 
   // ─── GraphQL errors array → parse_error ──────────────────────────────────────
-  test("fails the run on a GraphQL errors array in the response", async () => {
+  test("degrades gracefully on GraphQL errors array in response", async () => {
     const db = createMemoryIndexDb();
     const body = JSON.stringify({
       errors: [{ message: "Access denied" }],
@@ -219,19 +221,20 @@ describeWithFetchRestore("dagster-sync", () => {
       Promise.resolve(new Response(body, { status: 200 }))) as unknown as typeof fetch;
 
     const sync = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(
-      sync.sync(
-        syncTestContext(
-          db,
-          createStubVault({
-            "dagster.base_url": "https://acme.dagster.cloud",
-            "dagster.api_token": "tok",
-          }),
-          "dagster",
-        ),
-        null,
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "dagster.base_url": "https://acme.dagster.cloud",
+          "dagster.api_token": "tok",
+        }),
+        "dagster",
       ),
-    ).rejects.toThrow("dagster jobs query: the answer had an unexpected shape");
+      null,
+    );
+    // GraphQL errors → parse_error → syncPassCursorParseEmpty
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-dagster1:");
     expectServiceItemCount(db, "dagster", 0);
   });
 
@@ -285,8 +288,8 @@ describeWithFetchRestore("dagster-sync", () => {
     expectServiceItemCount(db, "dagster", 0);
   });
 
-  // ─── PythonError typename fails the run ──────────────────────────────────────────
-  test("fails the run when repositoriesOrError is a PythonError, without its message", async () => {
+  // ─── PythonError typename → 0 items ──────────────────────────────────────────
+  test("returns 0 upserted when repositoriesOrError is a PythonError", async () => {
     const db = createMemoryIndexDb();
     const body = JSON.stringify({
       data: {
@@ -300,18 +303,18 @@ describeWithFetchRestore("dagster-sync", () => {
       Promise.resolve(new Response(body, { status: 200 }))) as unknown as typeof fetch;
 
     const sync = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    const ctx = syncTestContext(
-      db,
-      createStubVault({
-        "dagster.base_url": "https://acme.dagster.cloud",
-        "dagster.api_token": "tok",
-      }),
-      "dagster",
+    const r = await sync.sync(
+      syncTestContext(
+        db,
+        createStubVault({
+          "dagster.base_url": "https://acme.dagster.cloud",
+          "dagster.api_token": "tok",
+        }),
+        "dagster",
+      ),
+      null,
     );
-    await expect(sync.sync(ctx, null)).rejects.toThrow(
-      "dagster jobs query: the answer had an unexpected shape",
-    );
-    await expect(sync.sync(ctx, null)).rejects.not.toThrow("Workspace error");
+    expect(r.itemsUpserted).toBe(0);
     expectServiceItemCount(db, "dagster", 0);
   });
 

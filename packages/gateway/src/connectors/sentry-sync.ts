@@ -1,6 +1,5 @@
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
-import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson } from "../sync/request-failed.ts";
+import { clampSyncTitle, syncPassCursorHttpEmpty } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import type { SentryIssuePassResult } from "./sentry-issue-sync.ts";
@@ -140,13 +139,24 @@ export function createSentrySyncable(options: SentrySyncableOptions): Syncable {
           { serviceId: SERVICE_ID, status: res.status },
           "sentry sync: projects failed",
         );
-        throw httpFailed("sentry projects", res.status);
+        // The projects request itself failed: nothing is trustworthy enough to
+        // window an issue pass against, so the issue pass does not run this
+        // tick. Keep the incoming cursor untouched, or a cold-start marker if
+        // there was none.
+        return syncPassCursorHttpEmpty(t0, text.length, cursor, encodeCursor({ lastSeenMs: 0 }));
       }
       let root: unknown;
       try {
         root = JSON.parse(text) as unknown;
       } catch {
-        throw notJson("sentry projects");
+        // Same reasoning as the !res.ok arm above: an unparseable projects
+        // body means the issue pass is skipped too, AND — like that arm —
+        // a cursor the caller already trusted must not be destroyed by a
+        // failure in the OTHER pass. Echo it (or a cold-start marker if
+        // there was none), never synthesize a fresh {lastSeenMs: 0} over an
+        // established one. Hence the same helper as that arm:
+        // `syncPassCursorParseEmpty` would drop an established cursor.
+        return syncPassCursorHttpEmpty(t0, text.length, cursor, encodeCursor({ lastSeenMs: 0 }));
       }
       const list = Array.isArray(root) ? root : [];
       const now = Date.now();

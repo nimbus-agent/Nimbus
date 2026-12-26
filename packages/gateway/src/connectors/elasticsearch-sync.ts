@@ -1,5 +1,8 @@
-import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { requestFailed } from "../sync/request-failed.ts";
+import {
+  syncPassCursorHttpEmpty,
+  syncPassCursorParseEmpty,
+  syncPassCursorSuccess,
+} from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
@@ -195,7 +198,9 @@ export function createElasticsearchSyncable(options: ElasticsearchSyncableOption
       const listing = await esGet(ctx, creds, "/_cat/indices?format=json&bytes=b");
       let totalBytes = listing.bytes;
       if (listing.kind !== "ok") {
-        throw requestFailed("elasticsearch indices", listing);
+        return listing.kind === "http_error"
+          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
+          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
       }
 
       const walk = await walkIndices(ctx, creds, catRows(listing.parsed), now);

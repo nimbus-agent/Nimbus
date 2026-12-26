@@ -189,7 +189,7 @@ describe("gitguardian sync: occurrences (G4)", () => {
     expect(r.itemsUpserted).toBe(1);
   });
 
-  test("a cross-origin 302 on a first-page occurrence call fails the run", async () => {
+  test("a cross-origin 302 on an occurrence call ends the cycle as an http error", async () => {
     const h = harness(KEYED);
     const f = recordingFetch((u) => {
       if (isOccurrenceList(u)) {
@@ -199,9 +199,10 @@ describe("gitguardian sync: occurrences (G4)", () => {
         ? page([inc(1)], nextLink(`${ROOT}/incidents/secrets?cursor=p2`))
         : page([inc(2)]);
     });
-    await expect(runSync(h, f.fetch, cursorFor("S"))).rejects.toThrow(
-      "gitguardian occurrences: the service answered with a redirect, which is not followed",
-    );
+    const incoming = cursorFor("S");
+    const r = await runSync(h, f.fetch, incoming);
+    expect(r.cursor).toBe(incoming);
+    expect(r.itemsUpserted).toBe(0);
     expect(f.calls.every((c) => new URL(c.url).host === "api.gitguardian.com")).toBe(true);
   });
 

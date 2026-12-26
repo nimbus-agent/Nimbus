@@ -131,18 +131,26 @@ describe("datadog-sync — with shared fixture", () => {
       expect(call.headers["accept"]).toBe("application/json");
     });
 
-    test("a non-200 answer fails the run", async () => {
+    test("non-200 → no upserts, returns http-empty pass cursor", async () => {
       fixture.fetchMock.respond("GET", MONITORS_DEFAULT_URL, { error: "boom" }, { status: 500 });
-      await expect(
-        createDatadogSyncable(ENSURE_MCP).sync(fixture.createSyncContext("datadog"), null),
-      ).rejects.toThrow("datadog monitors: HTTP 500");
+      const res = await createDatadogSyncable(ENSURE_MCP).sync(
+        fixture.createSyncContext("datadog"),
+        null,
+      );
+      expect(res.itemsUpserted).toBe(0);
+      expect(res.cursor).not.toBeNull();
+      expect(res.cursor!.startsWith(CURSOR_PREFIX)).toBe(true);
     });
 
-    test("invalid JSON fails the run", async () => {
+    test("invalid JSON → returns parse-empty pass cursor", async () => {
       fixture.fetchMock.respondWithText("GET", MONITORS_DEFAULT_URL, "<html>not json</html>");
-      await expect(
-        createDatadogSyncable(ENSURE_MCP).sync(fixture.createSyncContext("datadog"), null),
-      ).rejects.toThrow("datadog monitors: the answer was not JSON");
+      const res = await createDatadogSyncable(ENSURE_MCP).sync(
+        fixture.createSyncContext("datadog"),
+        null,
+      );
+      expect(res.itemsUpserted).toBe(0);
+      expect(res.cursor).not.toBeNull();
+      expect(res.cursor!.startsWith(CURSOR_PREFIX)).toBe(true);
     });
 
     test("non-array root JSON → 0 upserts, success pass cursor", async () => {

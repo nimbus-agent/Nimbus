@@ -1,12 +1,9 @@
-import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson, requestFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import {
-  type Syncable,
-  type SyncContext,
-  type SyncRequestFailedError,
-  type SyncResult,
-  syncNoopResult,
-} from "../sync/types.ts";
+  syncPassCursorHttpEmpty,
+  syncPassCursorParseEmpty,
+  syncPassCursorSuccess,
+} from "../sync/pass-cursor-sync-result.ts";
+import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -45,12 +42,10 @@ async function loadCreds(ctx: SyncContext): Promise<SupersetCreds | null> {
   return { url: trimTrailingSlash(url), username, password };
 }
 
-/** A token, or why there is none. */
-type Login =
-  | { readonly token: string; readonly bytes: number; readonly failure: null }
-  | { readonly token: null; readonly bytes: number; readonly failure: SyncRequestFailedError };
-
-async function supersetLogin(ctx: SyncContext, creds: SupersetCreds): Promise<Login> {
+async function supersetLogin(
+  ctx: SyncContext,
+  creds: SupersetCreds,
+): Promise<{ token: string | null; bytes: number }> {
   const outcome = await connectorFetch(ctx, SERVICE_ID, `${creds.url}/api/v1/security/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -62,22 +57,18 @@ async function supersetLogin(ctx: SyncContext, creds: SupersetCreds): Promise<Lo
     }),
   });
   if (outcome.kind === "http_error") {
-    return {
-      token: null,
-      bytes: outcome.bytes,
-      failure: httpFailed("superset login", outcome.status),
-    };
+    return { token: null, bytes: outcome.bytes };
   }
   if (outcome.kind === "parse_error") {
     ctx.logger.warn({ serviceId: SERVICE_ID }, "superset login returned invalid JSON");
-    return { token: null, bytes: outcome.bytes, failure: notJson("superset login") };
+    return { token: null, bytes: outcome.bytes };
   }
   const parsed = outcome.parsed as { access_token?: unknown };
   if (typeof parsed.access_token !== "string" || parsed.access_token === "") {
     ctx.logger.warn({ serviceId: SERVICE_ID }, "superset login returned no access_token");
-    return { token: null, bytes: outcome.bytes, failure: unexpectedAnswer("superset login") };
+    return { token: null, bytes: outcome.bytes };
   }
-  return { token: parsed.access_token, bytes: outcome.bytes, failure: null };
+  return { token: parsed.access_token, bytes: outcome.bytes };
 }
 
 function supersetGet(ctx: SyncContext, creds: SupersetCreds, token: string, path: string) {
@@ -115,7 +106,7 @@ export function createSupersetSyncable(options: SupersetSyncableOptions): Syncab
       const auth = await supersetLogin(ctx, creds);
       let totalBytes = auth.bytes;
       if (auth.token === null) {
-        throw auth.failure;
+        return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
       }
 
       const now = Date.now();
@@ -125,7 +116,9 @@ export function createSupersetSyncable(options: SupersetSyncableOptions): Syncab
         totalBytes += outcome.bytes;
         if (outcome.kind !== "ok") {
           if (page === 0) {
-            throw requestFailed("superset dashboards", outcome);
+            return outcome.kind === "http_error"
+              ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
+              : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
           }
           break;
         }

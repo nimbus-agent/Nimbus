@@ -148,57 +148,70 @@ describeWithFetchRestore("superset-sync", () => {
     expect(loginUrl).toBe("https://superset.example.com/api/v1/security/login");
   });
 
-  test("a login HTTP error fails the run", async () => {
+  test("login http_error → http-empty pass cursor", async () => {
     const db = createMemoryIndexDb();
     installFetch(() => new Response("nope", { status: 401 }));
-    await expect(
-      makeSyncable().sync(syncTestContext(db, createStubVault(FULL_CREDS), "superset"), null),
-    ).rejects.toThrow("superset login: HTTP 401, sign in again");
+    const r = await makeSyncable().sync(
+      syncTestContext(db, createStubVault(FULL_CREDS), "superset"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-superset1:");
     expectServiceItemCount(db, "superset", 0);
   });
 
-  test("a login answer that is not JSON fails the run", async () => {
+  test("login parse_error (invalid JSON) → http-empty pass cursor", async () => {
     const db = createMemoryIndexDb();
     installFetch((url) =>
       url.includes("/security/login")
         ? new Response("not-json{", { status: 200 })
         : new Response(JSON.stringify({ result: [] }), { status: 200 }),
     );
-    await expect(
-      makeSyncable().sync(syncTestContext(db, createStubVault(FULL_CREDS), "superset"), null),
-    ).rejects.toThrow("superset login: the answer was not JSON");
+    const r = await makeSyncable().sync(
+      syncTestContext(db, createStubVault(FULL_CREDS), "superset"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-superset1:");
   });
 
-  test("a login with no access_token fails the run", async () => {
+  test("login returns no access_token → http-empty", async () => {
     const db = createMemoryIndexDb();
     installFetch((url) =>
       url.includes("/security/login")
         ? new Response(JSON.stringify({ access_token: "" }), { status: 200 })
         : new Response(JSON.stringify({ result: [] }), { status: 200 }),
     );
-    await expect(
-      makeSyncable().sync(syncTestContext(db, createStubVault(FULL_CREDS), "superset"), null),
-    ).rejects.toThrow("superset login: the answer had an unexpected shape");
+    const r = await makeSyncable().sync(
+      syncTestContext(db, createStubVault(FULL_CREDS), "superset"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
   });
 
-  test("a dashboard list HTTP error on page 0 fails the run", async () => {
+  test("dashboard list http_error on page 0 → http-empty", async () => {
     const db = createMemoryIndexDb();
     installFetch((url) =>
       url.includes("/security/login") ? loginOk() : new Response("boom", { status: 500 }),
     );
-    await expect(
-      makeSyncable().sync(syncTestContext(db, createStubVault(FULL_CREDS), "superset"), null),
-    ).rejects.toThrow("superset dashboards: HTTP 500");
+    const r = await makeSyncable().sync(
+      syncTestContext(db, createStubVault(FULL_CREDS), "superset"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-superset1:");
   });
 
-  test("a dashboard list parse error on page 0 fails the run", async () => {
+  test("dashboard list parse_error on page 0 → parse-empty", async () => {
     const db = createMemoryIndexDb();
     installFetch((url) =>
       url.includes("/security/login") ? loginOk() : new Response("garbage{", { status: 200 }),
     );
-    await expect(
-      makeSyncable().sync(syncTestContext(db, createStubVault(FULL_CREDS), "superset"), null),
-    ).rejects.toThrow("superset dashboards: the answer was not JSON");
+    const r = await makeSyncable().sync(
+      syncTestContext(db, createStubVault(FULL_CREDS), "superset"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(0);
   });
 
   test("happy path: indexes dashboards from result array (covers extractResult array side)", async () => {

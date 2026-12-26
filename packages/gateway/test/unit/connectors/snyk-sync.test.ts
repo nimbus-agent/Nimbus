@@ -75,18 +75,22 @@ describe("snyk-sync — with token", () => {
     expect(fixture.fetchMock.firstCall().headers["authorization"]).toBe("token snyk-stub-token");
   });
 
-  test("an HTTP 5xx on /orgs fails the run", async () => {
+  test("HTTP 5xx on /orgs short-circuits to http-empty pass cursor", async () => {
     fixture.fetchMock.respond("GET", ORGS_URL_RE, { error: "boom" }, { status: 500 });
-    await expect(
-      createSnykSyncable(ENSURE_MCP).sync(fixture.createSyncContext("snyk"), null),
-    ).rejects.toThrow("snyk organizations: HTTP 500");
+    const res = await createSnykSyncable(ENSURE_MCP).sync(fixture.createSyncContext("snyk"), null);
+    expect(res.itemsUpserted).toBe(0);
+    expect(res.cursor).not.toBeNull();
+    if (res.cursor === null) throw new Error("unexpected null cursor");
+    expect(res.cursor.startsWith(CURSOR_PREFIX)).toBe(true);
   });
 
-  test("invalid JSON on /orgs fails the run", async () => {
+  test("invalid JSON on /orgs returns parse-empty pass cursor", async () => {
     fixture.fetchMock.respondWithText("GET", ORGS_URL_RE, "<html>not json</html>");
-    await expect(
-      createSnykSyncable(ENSURE_MCP).sync(fixture.createSyncContext("snyk"), null),
-    ).rejects.toThrow("snyk organizations: the answer was not JSON");
+    const res = await createSnykSyncable(ENSURE_MCP).sync(fixture.createSyncContext("snyk"), null);
+    expect(res.itemsUpserted).toBe(0);
+    expect(res.cursor).not.toBeNull();
+    if (res.cursor === null) throw new Error("unexpected null cursor");
+    expect(res.cursor.startsWith(CURSOR_PREFIX)).toBe(true);
   });
 
   test("zero orgs → success cursor, zero upserts", async () => {

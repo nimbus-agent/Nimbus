@@ -22,7 +22,7 @@ import {
 
 describeWithFetchRestore("flagsmith-sync", () => {
   // ─── resolveProjects http_error → syncPassCursorHttpEmpty (line 158, 204–205)
-  test("a projects HTTP error fails the run", async () => {
+  test("resolveProjects http_error returns cursor pass-through with existing cursor", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -32,28 +32,30 @@ describeWithFetchRestore("flagsmith-sync", () => {
 
     const sync = makeSyncable();
     const prevCursor = "prev-cursor-value";
-    await expect(
-      sync.sync(syncTestContext(db, STUB_VAULT_WITH_TOKEN, "flagsmith"), prevCursor),
-    ).rejects.toThrow("flagsmith projects: HTTP 500");
+    const r = await sync.sync(syncTestContext(db, STUB_VAULT_WITH_TOKEN, "flagsmith"), prevCursor);
 
+    // http_error → syncPassCursorHttpEmpty → cursor = incomingCursor ?? defaultCursor
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toBe(prevCursor);
     expectServiceItemCount(db, "flagsmith", 0);
   });
 
   // ─── resolveProjects http_error with null cursor → default cursor ──────────
-  test("a projects HTTP error with a null cursor fails the run", async () => {
+  test("resolveProjects http_error with null cursor produces nimbus cursor", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Bad Gateway", { status: 502 }))) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    await expect(
-      sync.sync(syncTestContext(db, STUB_VAULT_WITH_TOKEN, "flagsmith"), null),
-    ).rejects.toThrow("flagsmith projects: HTTP 502");
+    const r = await sync.sync(syncTestContext(db, STUB_VAULT_WITH_TOKEN, "flagsmith"), null);
+
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-flagsmith1:");
   });
 
   // ─── resolveProjects parse_error → syncPassCursorParseEmpty (line 205 false branch)
-  test("a projects parse error fails the run", async () => {
+  test("resolveProjects parse_error returns nimbus cursor regardless of incoming cursor", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -65,9 +67,14 @@ describeWithFetchRestore("flagsmith-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    await expect(
-      sync.sync(syncTestContext(db, STUB_VAULT_WITH_TOKEN, "flagsmith"), "any-old-cursor"),
-    ).rejects.toThrow("flagsmith projects: the answer was not JSON");
+    const r = await sync.sync(
+      syncTestContext(db, STUB_VAULT_WITH_TOKEN, "flagsmith"),
+      "any-old-cursor",
+    );
+
+    // parse_error → syncPassCursorParseEmpty → cursor = pass1Cursor()
+    expect(r.itemsUpserted).toBe(0);
+    expect(r.cursor).toContain("nimbus-flagsmith1:");
   });
 
   // ─── tags fetch http_error → empty tagMap (line 172 branch: kind !== "ok") ─

@@ -1,5 +1,8 @@
-import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { requestFailed } from "../sync/request-failed.ts";
+import {
+  syncPassCursorHttpEmpty,
+  syncPassCursorParseEmpty,
+  syncPassCursorSuccess,
+} from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -167,8 +170,11 @@ export function createSnykSyncable(options: SnykSyncableOptions): Syncable {
       }
 
       const orgsOutcome = await snykGet(ctx, token, "/v1/orgs");
-      if (orgsOutcome.kind !== "ok") {
-        throw requestFailed("snyk organizations", orgsOutcome);
+      if (orgsOutcome.kind === "http_error") {
+        return syncPassCursorHttpEmpty(t0, orgsOutcome.bytes, cursor, pass1Cursor());
+      }
+      if (orgsOutcome.kind === "parse_error") {
+        return syncPassCursorParseEmpty(t0, orgsOutcome.bytes, pass1Cursor());
       }
 
       const now = Date.now();

@@ -217,47 +217,53 @@ describe("dagster-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 429 fails the run", async () => {
+  test("a 429 degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
     h = startHarness({ status: 429 });
     await setCreds(h);
     const syncable = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("dagster jobs query: HTTP 429");
+    const result = await syncable.sync(h.ctx, null);
+    expect(result.itemsUpserted).toBe(0);
+    expect(result.hasMore).toBe(false);
+    expect(result.cursor?.startsWith("nimbus-dagster1:")).toBe(true);
   });
 
-  test("a 401 (auth failure) fails the run", async () => {
+  test("a 401 (auth failure) degrades gracefully (no throw, zero upserts)", async () => {
     h = startHarness({ status: 401 });
     await h.vault.set("dagster.base_url", h.fake.baseUrl);
     await h.vault.set("dagster.api_token", "bad");
     const syncable = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
-      "dagster jobs query: HTTP 401, sign in again",
-    );
+    const result = await syncable.sync(h.ctx, null);
+    expect(result.itemsUpserted).toBe(0);
+    expect(result.cursor?.startsWith("nimbus-dagster1:")).toBe(true);
   });
 
-  test("a 403 (forbidden) fails the run", async () => {
+  test("a 403 (forbidden) degrades gracefully (no throw, zero upserts)", async () => {
     h = startHarness({ status: 403 });
     await setCreds(h);
     const syncable = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("dagster jobs query: HTTP 403");
+    const result = await syncable.sync(h.ctx, null);
+    expect(result.itemsUpserted).toBe(0);
+    expect(result.cursor?.startsWith("nimbus-dagster1:")).toBe(true);
   });
 
-  test("a top-level GraphQL errors array (HTTP 200) fails the run with zero upserts", async () => {
+  test("a top-level GraphQL errors array (HTTP 200) degrades gracefully with zero upserts", async () => {
     h = startHarness({ graphqlErrors: true });
     await setCreds(h);
     const syncable = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
-      "dagster jobs query: the answer had an unexpected shape",
-    );
+    const result = await syncable.sync(h.ctx, null);
+    expect(result.itemsUpserted).toBe(0);
+    expect(result.cursor?.startsWith("nimbus-dagster1:")).toBe(true);
+    // The GraphQL call was made (HTTP 200), but the errors envelope short-circuits.
     expect(h.fake.requests.filter((r) => r.path === "/graphql")).toHaveLength(1);
   });
 
-  test("a PythonError typename (HTTP 200) fails the run", async () => {
+  test("a PythonError typename (HTTP 200) degrades gracefully with zero upserts", async () => {
     h = startHarness({ pythonError: true });
     await setCreds(h);
     const syncable = createDagsterSyncable({ ensureDagsterMcpRunning: async () => {} });
-    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
-      "dagster jobs query: the answer had an unexpected shape",
-    );
+    const result = await syncable.sync(h.ctx, null);
+    expect(result.itemsUpserted).toBe(0);
+    expect(result.cursor?.startsWith("nimbus-dagster1:")).toBe(true);
     expect(h.fake.requests.filter((r) => r.path === "/graphql")).toHaveLength(1);
   });
 
