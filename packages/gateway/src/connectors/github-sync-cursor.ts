@@ -70,6 +70,23 @@ function decodeBotPrRuns(v: unknown, nowMs: number): BotPrRun[] | null {
   return out;
 }
 
+/**
+ * The cursor for a new token, which may be another account's: only what belongs to the watched repositories is kept.
+ * The login is looked up again by the next sync. A cursor that cannot be read holds no account and is returned as it is.
+ */
+export function cursorForNewToken(raw: string | null): string | null {
+  const cursor = decodeCursor(raw);
+  if (cursor === null) return raw;
+  return encodeCursor({
+    etag: null,
+    login: null,
+    snapAt: null,
+    reviewsAt: null,
+    openPrs: null,
+    botPrs: cursor.botPrs,
+  });
+}
+
 /** `nowMs` bounds the bot-PR pass's times (absent is `Date.now()`). */
 export function decodeCursor(
   raw: string | null,

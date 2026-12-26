@@ -1,6 +1,7 @@
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
+import { oktaOrgOrigin } from "../okta-org.ts";
 import { safeBase } from "../safe-base-url.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
 import { connectorSpawn } from "./keys.ts";
@@ -111,6 +112,39 @@ export async function phase3AddGitguardianMcp(
       : manifestWithStoredUrls("gitguardian", [base.root]),
     sandboxCwd,
   );
+}
+
+/** The org's address is the one host the server may reach; an address the sync would refuse registers no server. */
+export async function phase3AddOktaMcp(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+): Promise<void> {
+  const token = (await readConnectorSecret(vault, "okta", "token"))?.trim() ?? "";
+  const url = (await readConnectorSecret(vault, "okta", "org_url"))?.trim() ?? "";
+  const origin = oktaOrgOrigin(url);
+  if (token === "" || origin === null) return;
+  servers["okta"] = wrapServerSpec(
+    {
+      ...connectorSpawn("okta"),
+      env: extensionProcessEnv({ OKTA_API_TOKEN: token, OKTA_ORG_URL: origin }),
+    },
+    manifestWithStoredUrls("okta", [origin]),
+    sandboxCwd,
+  );
+}
+
+export async function phase3AddFirehydrantMcp(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+): Promise<void> {
+  await addSimpleTokenServer(vault, servers, sandboxCwd, {
+    serviceId: "firehydrant",
+    script: "firehydrant",
+    secretKey: "token",
+    envKey: "FIREHYDRANT_API_KEY",
+  });
 }
 
 export async function phase3AddWizMcp(

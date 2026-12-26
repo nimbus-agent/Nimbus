@@ -153,6 +153,33 @@ describe("winget", () => {
     }
   });
 
+  test("while winget-pkgs does not have the package, one waiting PR of any version ends the job too", () => {
+    const run = steps("winget")[at("winget", "Already submitted?")]?.run ?? "";
+    const order = [
+      // 1. the same version, as before
+      'in:title `"NimbusAgent.NimbusDesktop version $version`"',
+      // 2. is the package accepted? The listing must show the headless package or the step stops.
+      "gh api repos/microsoft/winget-pkgs/contents/manifests/n/NimbusAgent --jq '.[].name'",
+      "if ($packages -notcontains 'Nimbus') { throw",
+      "if ($packages -contains 'NimbusDesktop') {",
+      // 3. only for a package winget-pkgs does not have: any version's open pull request
+      'in:title `"NimbusAgent.NimbusDesktop version`""',
+      "if ($waiting.Count -gt 0) {",
+    ].map((needle) => run.indexOf(needle));
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // Every `gh` call is followed by its own exit-code check: a failed lookup never reads as "none".
+    expect(run.match(/gh api /g)?.length).toBe(3);
+    expect(run.match(/if \(\$LASTEXITCODE -ne 0\) \{ throw /g)?.length).toBe(3);
+    // An accepted package leaves the step with submitted=false before the any-version search.
+    const accepted = run.slice(order[3], order[4]);
+    expect(accepted).toContain('"submitted=false" >> $env:GITHUB_OUTPUT');
+    expect(accepted).toContain("exit 0");
+    // Four ways out: same version open, package accepted, another version waiting, nothing open.
+    expect(run.match(/"submitted=true" >> \$env:GITHUB_OUTPUT/g)?.length).toBe(2);
+    expect(run.match(/"submitted=false" >> \$env:GITHUB_OUTPUT/g)?.length).toBe(2);
+  });
+
   test("the exe is checked before the submit, which sends the generated directory", () => {
     const check = at("winget", "Check the setup exe against the manifest");
     const submit = at("winget", "Submit the manifests");

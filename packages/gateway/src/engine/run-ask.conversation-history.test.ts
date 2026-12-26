@@ -24,7 +24,7 @@ describe("runAsk", () => {
     const { store, appended } = spySessionMemoryStore();
 
     await agentRequestContext.run({ sessionId: "sess-runask" }, async () => {
-      await runAsk({
+      const out = await runAsk({
         input: "draft a gmail to me",
         stream: false,
         clientId: "test-client",
@@ -44,6 +44,8 @@ describe("runAsk", () => {
           confidence: 0,
         }),
       });
+      // Tells the client not to append the same turn again.
+      expect(out.turnSaved).toBe(true);
     });
 
     expect(appended).toHaveLength(2);
@@ -108,7 +110,7 @@ describe("runAsk", () => {
         storeQueried = true;
         return [];
       },
-      append: async () => {},
+      appendAll: async () => {},
     } as unknown as SessionMemoryStore;
 
     // Run inside a context with an explicit empty sessionId
@@ -151,7 +153,7 @@ describe("runAsk", () => {
       getRecentTurns: async (): Promise<never> => {
         throw new Error("db offline");
       },
-      append: async () => {},
+      appendAll: async () => {},
     } as unknown as SessionMemoryStore;
 
     let replyReceived = "";
@@ -184,7 +186,7 @@ describe("runAsk", () => {
     localIndex.close();
   });
 
-  test("persistConversationTurn swallows errors from store.append (line 429 catch branch)", async () => {
+  test("persistConversationTurn swallows errors from store.appendAll", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     db.run(
@@ -193,7 +195,7 @@ describe("runAsk", () => {
     const localIndex = new LocalIndex(db);
     const store = {
       getRecentTurns: async () => [],
-      append: async (): Promise<never> => {
+      appendAll: async (): Promise<never> => {
         throw new Error("write failed");
       },
     } as unknown as SessionMemoryStore;
@@ -221,6 +223,7 @@ describe("runAsk", () => {
         }),
       });
       replyReceived = out.reply;
+      expect(out.turnSaved).toBeUndefined();
     });
 
     // append errors are best-effort — the call must still complete successfully

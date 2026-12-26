@@ -2,9 +2,8 @@
 // Phase 9.7 D1c: the two multi-file commit rows, bound to the branch head their prepare tool read.
 // The reply fixtures follow the shape the INSTALLED connectors' prepare handlers build (pinned
 // against their source below), as bare objects and as the MCP-wrapped text the mesh returns.
+
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import {
   declaredInputKeys,
@@ -15,6 +14,7 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { commitHeadFrom } from "./commit-bound.ts";
 import { COMMIT_LIMITS } from "./commit-limits.ts";
 import { isModelOfferableRow } from "./model-offerable.ts";
@@ -39,7 +39,7 @@ function declaredKeys(toolId: string): string[] {
   if (reg === undefined) throw new Error(`${toolId}: not a registered write`);
   const code = stripComments(sources.find((s) => s.rel === reg.file)?.text ?? "");
   const call = code.slice(reg.span[0], reg.span[1] + 1);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call)).sort();
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file)).sort();
 }
 
 describe("the rows: shape, keys and offerability", () => {
@@ -53,13 +53,12 @@ describe("the rows: shape, keys and offerability", () => {
   });
 
   test("expectedHeadSha is REQUIRED by both write schemas, so a call without it cannot succeed", () => {
-    const root = installedConnectorsPackageRoot();
-    for (const [rel, id] of [
-      [join("connectors", "github", "src", "tools.ts"), "github_file_commit"],
-      [join("connectors", "gitlab", "src", "tools.ts"), "gitlab_commit_create"],
+    for (const [connector, id] of [
+      ["github", "github_file_commit"],
+      ["gitlab", "gitlab_commit_create"],
     ] as const) {
-      const text = readFileSync(join(root, rel), "utf8");
-      const at = text.indexOf(`registerWriteTool(\n    "${id}"`);
+      const text = installedConnectorSource(connector);
+      const at = text.search(new RegExp(String.raw`registerWriteTool\(\s*"${id}"`));
       expect(at, id).toBeGreaterThan(0);
       const body = text.slice(at, at + 6000);
       expect(body, id).toContain("expectedHeadSha: fullShaSchema,");
@@ -103,10 +102,8 @@ describe("the rows: shape, keys and offerability", () => {
 });
 
 describe("the installed connectors still reply the way the rows read them", () => {
-  const read = (...rel: string[]): string =>
-    stripComments(readFileSync(join(installedConnectorsPackageRoot(), ...rel), "utf8"));
-  const gh = read("connectors", "github", "src", "tools.ts");
-  const gl = read("connectors", "gitlab", "src", "tools.ts");
+  const gh = stripComments(installedConnectorSource("github"));
+  const gl = stripComments(installedConnectorSource("gitlab"));
 
   test("GitHub prepare: headSha and files with path, exists, mode, oldSha, oldContent", () => {
     expect(gh).toContain('if (!f.exists) return { path: f.path, exists: false, mode: "100644" };');

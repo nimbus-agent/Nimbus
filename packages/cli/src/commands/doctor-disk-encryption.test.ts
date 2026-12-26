@@ -240,9 +240,9 @@ describe("formatDiskEncryptionLine", () => {
     expect(r.line).toEndWith("do X.");
   });
 
-  test("could-not-tell is [warn] and never reads as encrypted", () => {
+  test("could-not-tell is [warn], severity 0, and never reads as encrypted", () => {
     const r = formatDiskEncryptionLine({ kind: "unknown", volume: "C:", reason: "r", check: "c" });
-    expect(r).toEqual({ line: "[warn] Disk encryption: could not tell for C: (r) — c.", exit: 1 });
+    expect(r).toEqual({ line: "[warn] Disk encryption: could not tell for C: (r) — c.", exit: 0 });
   });
 });
 

@@ -232,7 +232,7 @@ describe("runEgress (dispatcher)", () => {
     wiredGateway(ipc.client.call);
     await runEgress(["verify"]);
     expect(ipc.calls[0]?.method).toBe("egress.verify");
-    expect(out.stdout).toContain("9 rows verified");
+    expect(out.stdout).toContain("9 ledger rows verified");
   });
 
   it("dispatches 'prune' and prints the approved result", async () => {

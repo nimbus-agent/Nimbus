@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import {
   TEAM_CREDENTIAL_CONNECTORS,
@@ -19,6 +20,7 @@ function registeredSyncables(): Syncable[] {
     },
   ) as unknown as LazyConnectorMesh;
   registerConnectorMeshSyncables({ register: (s) => void out.push(s) }, mesh, {
+    db: new Database(":memory:"),
     pagerdutyMaxPagesPerSync: 1,
     workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
   });

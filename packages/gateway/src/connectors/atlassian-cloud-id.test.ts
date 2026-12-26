@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { isAtlassianCloudId } from "./atlassian-cloud-id.ts";
-import { installedConnectorsPackageRoot } from "./testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "./testing/installed-connector-source.ts";
 
 const LOWER = "0a1b2c3d-4e5f-6789-abcd-ef0123456789";
 
@@ -33,10 +30,7 @@ describe("isAtlassianCloudId (the connector's CLOUD_ID_PATTERN, ^[0-9a-f-]{36}$ 
   });
 
   test("the installed connector source still carries the same pattern", () => {
-    const text = readFileSync(
-      join(installedConnectorsPackageRoot(), "connectors", "jira", "src", "tools.ts"),
-      "utf8",
-    );
+    const text = installedConnectorSource("jira");
     expect(text).toMatch(/CLOUD_ID_PATTERN\s*=\s*\/\^\[0-9a-f-\]\{36\}\$\/i/);
   });
 });

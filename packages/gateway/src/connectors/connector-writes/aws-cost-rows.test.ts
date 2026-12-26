@@ -3,10 +3,6 @@
 // The readers are tested in `aws-cost-readers.test.ts`, the reversibility in
 // `aws-cost-reversibility.test.ts`.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { HITL_REQUIRED } from "../../engine/executor.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
@@ -20,10 +16,13 @@ import {
   SUBSCRIPTION,
   TAGS,
 } from "../testing/aws-cost-fixtures.ts";
-import { installedConnectorsPackageRoot } from "../testing/connector-write-registrations.ts";
 import { renderConfirmText } from "./confirm.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
-import { installedRegistration, objectKeysAt } from "./installed-schema-keys.test-helpers.ts";
+import {
+  installedRegistration,
+  installedToolsSource,
+  objectKeysAt,
+} from "./installed-schema-keys.test-helpers.ts";
 import {
   isModelOfferableRow,
   MODEL_NEVER_OFFERED_REASONS,
@@ -115,12 +114,7 @@ describe("AWS cost writes: the rows", () => {
   });
 
   test("each template's keys are exactly the installed connector's schema keys", () => {
-    const costTools = stripComments(
-      readFileSync(
-        join(installedConnectorsPackageRoot(), "connectors", "aws", "src", "cost-tools.ts"),
-        "utf8",
-      ),
-    );
+    const costTools = installedToolsSource("aws");
     for (const id of IDS) {
       const t = rowOf(id).preview;
       if (t === undefined) throw new Error(id);

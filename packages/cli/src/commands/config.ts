@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { cliWriteTargetPath } from "../lib/active-profile.ts";
+import { ENV_REFERENCE_URL } from "../lib/docs-links.ts";
 import type { TomlKeySource } from "../lib/nimbus-toml-config.ts";
 import {
   getTomlValueFromFile,
@@ -18,7 +19,7 @@ function printConfigHelp(): void {
 
 Usage:
   nimbus config validate   (requires Gateway — checks nimbus.toml in config dir)
-  nimbus config list [--json]   Print known keys with file vs env source + full file body
+  nimbus config list [--json]   Print the file, and which of the keys an environment variable can override are set (file or env)
   nimbus config get <section.key>   (e.g. telemetry.enabled) — env overrides file
   nimbus config set <section.key> <value>   Writes the ACTIVE profile file (nimbus.<name>.toml), else nimbus.toml
   nimbus config edit       Open the active profile file in $EDITOR (default: notepad on Windows, vi elsewhere)
@@ -55,9 +56,7 @@ function printAdditionalEnvOverrideLegend(): void {
     "  NIMBUS_PROFILE, NIMBUS_HTTP_PORT, NIMBUS_METRICS_PORT, NIMBUS_LOG_LEVEL, NIMBUS_EMBEDDINGS,",
   );
   console.log("  NIMBUS_EMBEDDING_MODEL_DIR, NIMBUS_ASK_MAX_STEPS, …");
-  console.log(
-    "  (see packages/gateway/src/config.ts and packages/gateway/src/platform/assemble.ts)",
-  );
+  console.log(`  (the full list: ${ENV_REFERENCE_URL})`);
 }
 
 /**
@@ -99,6 +98,11 @@ export function runConfigList(tomlPath: string, opts: { json?: boolean } = {}): 
       const src = r.source === "env" ? `env (${r.envVar ?? ""})` : "file";
       console.log(`${r.key}\t${src}\t${r.value}`);
     }
+  } else {
+    console.log("");
+    console.log(
+      "None of the keys an environment variable can override is set, in the file or in the environment.",
+    );
   }
   printAdditionalEnvOverrideLegend();
   if (!exists) {

@@ -73,6 +73,10 @@ describe("runAsk — happy paths", () => {
     });
     await runAsk(["hello", "world"]);
     expect(stdoutChunks.join("")).toContain("No connectors are registered");
+    // `init` needs no account, and `nimbus help` calls it the place to start: it comes first.
+    const text = stdoutChunks.join("");
+    expect(text).toContain("Start with `nimbus init` in a git repository");
+    expect(text.indexOf("nimbus init")).toBeLessThan(text.indexOf("nimbus connector auth github"));
     expect(stdoutChunks.join("")).toContain("nimbus connector auth github");
     expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "connector.listStatus"]);
   });

@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
 import { createAirflowSyncable } from "../connectors/airflow-sync.ts";
 import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
@@ -80,6 +81,8 @@ import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
 import { registerSecuritySyncables } from "./assemble-sync-registrations-security.ts";
 
 export type ConnectorMeshSyncableOptions = {
+  /** For the one sync that stores no items (I73). */
+  db: Database;
   pagerdutyMaxPagesPerSync: number;
   workdayConfig: NimbusWorkdayToml;
   /** `[briefing] snapshot_interval_minutes`, read per sync (Phase 10 MB1); absent means 15. */
@@ -325,7 +328,7 @@ export function registerConnectorMeshSyncables(
       ensureSonarqubeMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
     }),
   );
-  registerSecuritySyncables(syncScheduler, phase3);
+  registerSecuritySyncables(syncScheduler, phase3, options.db);
   registerFlagSyncables(syncScheduler, phase3, options.flagBindings);
   syncScheduler.register(
     createArgocdSyncable({

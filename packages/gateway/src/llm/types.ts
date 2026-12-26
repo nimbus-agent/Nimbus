@@ -31,6 +31,8 @@ export type LlmGenerateOptions = {
   temperature?: number;
   stream?: boolean;
   onToken?: (token: string) => void;
+  /** Aborted when the caller no longer wants the answer: the request is closed, and no other route is tried. */
+  signal?: AbortSignal;
   /**
    * The `method` this call records in `egress_ledger` when it reaches a NON-LOCAL route.
    * Omitted, the wrapper derives `llm.generate.<task>`.

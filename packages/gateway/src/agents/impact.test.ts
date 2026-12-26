@@ -351,6 +351,20 @@ describe("resolving a file path", () => {
     expect(brief.startEntityId).toBe("graph:symbol:parse");
   });
 
+  test("an underscore in a name is literal, not a wildcard", async () => {
+    const db = freshDb();
+    db.run(
+      "INSERT INTO graph_entity (id, type, external_id, label, service, metadata) VALUES " +
+        "('graph:symbol:wrong', 'symbol', 'sym:w', 'getXuser — a.ts', 'filesystem', '{}'), " +
+        "('graph:symbol:right', 'symbol', 'sym:r', 'get_user_by_email — src/b.ts', 'filesystem', '{}')",
+    );
+    const brief = await runImpact(
+      { fileOrPrUrl: "get_user" },
+      { db, sessionId: "impact-underscore", notify: () => {} },
+    );
+    expect(brief.startEntityId).toBe("graph:symbol:right");
+  });
+
   test("a file with no source_file entity still falls back to the symbol match", async () => {
     // The LIKE arm is not removed — it is only demoted below an exact file match.
     const db = freshDb();

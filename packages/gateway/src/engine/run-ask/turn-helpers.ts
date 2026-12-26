@@ -1,3 +1,4 @@
+import { throwIfAskStopped } from "../../llm/ask-stopped.ts";
 import type { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 
 export function formatResultSummary(results: unknown[]): string {
@@ -30,30 +31,33 @@ export async function loadRecentConversationHistory(
   }
 }
 
+/** Saves the question and the reply together. A stop during the save ends the turn with neither saved. */
 export async function persistConversationTurn(
-  store: SessionMemoryStore | undefined,
+  turn: {
+    readonly sessionMemoryStore?: SessionMemoryStore;
+    readonly input: string;
+    readonly signal?: AbortSignal;
+  },
   sessionId: string | undefined,
-  userInput: string,
   assistantReply: string,
-): Promise<void> {
+): Promise<{ turnSaved?: true }> {
+  const { sessionMemoryStore: store, input, signal } = turn;
   if (store === undefined || sessionId === undefined || sessionId === "") {
-    return;
+    return {};
   }
   const now = Date.now();
   try {
-    await store.append({
-      sessionId,
-      role: "user",
-      text: userInput,
-      createdAt: now,
-    });
-    await store.append({
-      sessionId,
-      role: "assistant",
-      text: assistantReply,
-      createdAt: now + 1,
-    });
+    await store.appendAll(
+      [
+        { sessionId, role: "user", text: input, createdAt: now },
+        { sessionId, role: "assistant", text: assistantReply, createdAt: now + 1 },
+      ],
+      signal,
+    );
+    return { turnSaved: true };
   } catch {
+    throwIfAskStopped(signal);
     // best-effort persistence
+    return {};
   }
 }

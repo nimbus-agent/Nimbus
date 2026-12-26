@@ -184,7 +184,7 @@ bun run audit:exclusion-parity               # sonar.coverage.exclusions <-> loc
 bun run audit:any                       # D8 any-count print
 bun run audit:file-size                 # new files < 500 lines; baseline files never grow (--update after a split)
 bun run audit:split-privacy             # a split folder X/ is imported only via its facade X.ts, its own folder and tests
-bun run audit:invariants                # static invariant complement D10–D58 (spawn rule, vault-key allow-list, SQL writes, federation/identity/team-vault gates, policy, chatops, preflight, tribal, connector writes, share, egress dispatch chokepoint, exec runConfined, computer-use actuation/driver/lane, remote-VLM constructor + media_grant table, fleet and push ClientKinds, extension self-role sentinel + run-grant table + grant writers (D33(a)–(c)), toolgen brokered-fetch literal/generated-manifest/vault-key-prefix confinement, full-SQLite init before any bun:sqlite Database construction, listener-registry registration, and D25's hidden connector spawns) — derive the range from `check-nimbus-invariants.ts`; see CLAUDE.md § Security Invariants
+bun run audit:invariants                # static invariant complement D10–D59 (spawn rule, vault-key allow-list, SQL writes, federation/identity/team-vault gates, policy, chatops, preflight, tribal, connector writes, share, egress dispatch chokepoint, exec runConfined, computer-use actuation/driver/lane, remote-VLM constructor + media_grant table, fleet and push ClientKinds, extension self-role sentinel + run-grant table + grant writers (D33(a)–(c)), toolgen brokered-fetch literal/generated-manifest/vault-key-prefix confinement, full-SQLite init before any bun:sqlite Database construction, listener-registry registration, and D25's hidden connector spawns) — derive the range from `check-nimbus-invariants.ts`; see CLAUDE.md § Security Invariants
 bun run audit:openapi-drift             # OpenAPI ↔ HTTP_ROUTES drift (Phase 5 T4 PR 1)
 bun run audit:trust-snapshot            # baked trust-feed snapshot verifies against the baked root; module = generator output (offline, preflight:fast + _test-suite.yml); --live compares with the live feed (daily, release-channel-drift.yml)
 bun run trust:refresh-snapshot          # regenerate packages/gateway/src/extensions/trust/trust-snapshot.ts from the live feed (verified, refuses rollback/equivocation); run before a release when the feed moved
@@ -286,12 +286,22 @@ nimbus connector reindex <name> [--depth <metadata_only|summary|full>]
 ### Phase 4 WS3 — Data Sovereignty
 
 ```bash
-nimbus data export --output <path.tar.gz> --passphrase <pw> [--no-index]
-nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>]
+nimbus data export --output <path.tar.gz> [--passphrase <pw>] [--no-index]   # without --passphrase: hidden prompt (twice), or stdin when piped
+nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>]   # with neither: hidden prompt, or stdin when piped
 nimbus data delete --service <name> [--dry-run] [--yes]
 nimbus audit verify [--full] [--since <id>]
 nimbus audit export --output <path.json>
 ```
+
+### Search quality
+
+```bash
+bun run bench:search-quality             # 50 known-answer questions over the demo data, real model, one score
+bun run bench:search-quality --misses    # also lists the questions whose answer was not first
+```
+
+Not in CI. Run it before and after a change to ranking, chunking or the embedding model. Set
+`NIMBUS_EMBEDDING_MODEL_DIR` to a folder that already holds the model to avoid the download.
 
 ### Phase 4 B2 — Perf bench
 
@@ -398,6 +408,8 @@ nimbus security [<target>] [--service <id>|--repo <repo>|--team <owner>] [--seve
 nimbus posture [<target>] [--severity <level>] [--limit <n>] [--json]   # IPC: agents.posture ([posture.target.<id>], else a Wiz account, else the cluster context)
 nimbus supply-chain <owner/name|service|release file> [--json]   # IPC: agents.supplyChain (repositories listed in [supply_chain] repos)
 nimbus access unused [<policy|user|role|group>] [--json]         # IPC: agents.accessReview (needs [access_review] aws = true)
+nimbus incident security <id> [--since <1h..90d>] [--json]       # IPC: agents.securityIncident (FireHydrant, PagerDuty, Jira, Wiz, GitGuardian or Okta event id)
+nimbus access draft <policy> [--only <permission>]... [--json]   # IPC: access.draft (terminal only; three approvals; [[access_review.terraform]])
 nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]   # IPC: agents.depsUpdate (≤5 github.deps.read searches, I66; --offline makes none)
 nimbus oncall [--incident <item-id>] [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.oncall
 nimbus oncall pushed [list] [--json] | nimbus oncall pushed <incident-id> [--retry] [--json]       # IPC: oncall.pushedList/pushedGet/pushedRetry

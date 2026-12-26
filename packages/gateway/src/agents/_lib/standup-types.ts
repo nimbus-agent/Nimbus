@@ -34,7 +34,7 @@ export type StandupCounts = {
  *
  * `source` is on the brief rather than kept internal to the resolver because it changes how much
  * the reader should trust an empty section. `"git"` means the local `git config user.email`
- * matched an indexed person — strong. `"os"` means the OS username matched a GitHub login, which
+ * matched an indexed person — strong; `"github"` that the GitHub connector's signed-in account did. `"os"` means the OS username matched a GitHub login, which
  * is a heuristic that can land on a colleague with the same handle. `"override"` means
  * `[user] me_person_id` was taken verbatim and was never checked against the `person` table at
  * all (`self-person.ts` short-circuits on it), so it can name nobody.

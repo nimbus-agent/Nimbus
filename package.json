@@ -1,6 +1,6 @@
 {
   "name": "nimbus",
-  "version": "12.16.0",
+  "version": "12.20.1",
   "private": true,
   "repository": {
     "type": "git",
@@ -136,6 +136,7 @@
     "test:ci": "bun scripts/run-tests.ts",
     "test:scripts": "bun test scripts",
     "kill-gateway": "bun scripts/kill-gateway.ts",
+    "bench:search-quality": "bun packages/gateway/test/benchmark/search-quality/run.ts",
     "test:unit": "bun test packages/gateway/src packages/cli/src",
     "test:integration": "bun test packages/gateway/test/integration/ packages/cli/test/integration/ --timeout 60000",
     "test:e2e:cli": "bun test packages/cli/test/e2e/",

@@ -45,8 +45,12 @@ const TIMEOUT_MS = 20_000;
 
 const PROTOCOL_VERSION = "2024-11-05";
 
-/** Same shape `connector-boot-smoke.ts` treats as a credential refusal — here, a failure. */
-const CREDENTIAL_REFUSAL_RE = /\b[A-Z][A-Z0-9_]* is not set\b/;
+/**
+ * Same shape `connector-boot-smoke.ts` treats as a credential refusal (`isCredentialRefusal` in
+ * `scripts/lib/connector-boot-refusal.ts`, one variable or several) — here, a failure. Kept as its
+ * own copy so this script stays one file with no imports.
+ */
+const CREDENTIAL_REFUSAL_RE = /\b[A-Z][A-Z0-9_]* (?:is|are) not set\b/;
 
 export type JsonRpcMessage = Readonly<Record<string, unknown>>;
 

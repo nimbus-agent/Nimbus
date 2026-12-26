@@ -1,4 +1,5 @@
 import { HELP_TEXT } from "../commands/help.ts";
+import { CLI_REFERENCE_URL } from "./docs-links.ts";
 
 /**
  * Central `--help` handling (P2-01, P2-06). `nimbus <command> … --help` (or `-h`) must print that
@@ -41,6 +42,26 @@ export function commandHelpLines(command: string, helpText: string = HELP_TEXT):
   return out;
 }
 
+/** The flags of the two commands whose `nimbus help` line has no room for them. */
+const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = {
+  ask: [
+    "  --session <id>    Keep the conversation: later questions with the same id see earlier ones",
+    "  --agent <name>    nimbus (default), devops or research",
+    "  --at <time>       Answer as the index stood then (2026-11-11T09:00, yesterday-09:00, -2h)",
+    "  --computer <id>   Let the model drive a session opened with nimbus computer",
+    "  --devil           Argue the other side of the question",
+  ],
+  search: [
+    "  -s, --service <name>   Only this connector (github, slack, …)",
+    "  -t, --type <type>      Only this item type (pr, issue, file, email, …)",
+    "  -n, --limit <n>        Maximum results, 1 to 500 (default 20)",
+    "  --keyword-only         No semantic ranking (also --no-semantic)",
+    "  --semantic             Semantic ranking, the default; undoes an earlier --keyword-only",
+    "  --at <time>            Answer as the index stood then (2026-11-11T09:00, yesterday-09:00, -2h)",
+    "  --pretty               Readable cards instead of JSON",
+  ],
+};
+
 /** The text printed for `nimbus <command> --help`. */
 export function commandUsageText(command: string): string {
   const lines = commandHelpLines(command);
@@ -48,7 +69,9 @@ export function commandUsageText(command: string): string {
     lines.length > 0
       ? lines.join("\n")
       : `  nimbus ${command} [options]   (see the full reference)`;
-  return `Usage:\n${body}\n\nFull reference: docs/cli-reference.md (nimbus help lists every command)`;
+  const flags = Object.hasOwn(COMMAND_FLAGS, command) ? COMMAND_FLAGS[command] : undefined;
+  const flagText = flags === undefined ? "" : `\n\nFlags:\n${flags.join("\n")}`;
+  return `Usage:\n${body}${flagText}\n\nFull reference: ${CLI_REFERENCE_URL} (nimbus help lists every command)`;
 }
 
 /**
@@ -68,7 +91,9 @@ const OWN_LEADING_HELP: ReadonlySet<string> = new Set([
   "deps",
   "diag",
   "iac",
+  "init",
   "llm",
+  "mcp-server",
   "media",
   "people",
   "profile",

@@ -170,6 +170,45 @@ describe("runCatchup", () => {
     );
     expect(brief.sections.every((s) => s.serviceId === "github")).toBe(true);
   });
+
+  test("a dependency or a code symbol being in the index is not something that happened", async () => {
+    // `nimbus catchup --since 30d` on a newly indexed repository listed "filesystem (14 items in
+    // window)": `typescript@^7.0.2`, `childExitCode (function)` and so on. A dependency item is
+    // stamped with the time of every sync, and a symbol with its file's modification time, so
+    // both are always "recent"; neither is an event.
+    const db = freshDb();
+    const now = Date.now();
+    db.run(
+      "INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, synced_at, pinned) VALUES " +
+        "('d', 'filesystem', 'dependency', 'dep:r:package.json:typescript:devDependency', 'typescript@^7.0.2', '', ?, ?, 0)," +
+        "('s', 'filesystem', 'code_symbol', 'sym:r:src/a.ts:childExitCode', 'childExitCode (function)', '', ?, ?, 0)," +
+        "('i', 'filesystem', 'code_import', 'imp:r:src/a.ts', 'src/a.ts', '', ?, ?, 0)," +
+        "('c', 'filesystem', 'git_commit', 'commit:r:abc', 'fix the exit code', '', ?, ?, 0)",
+      [now, now, now, now, now, now, now, now],
+    );
+    const brief = await runCatchup(
+      { sinceMs: 30 * 24 * 60 * 60 * 1000 },
+      { db, sessionId: "t-inventory", notify: () => {} },
+    );
+    const filesystem = brief.sections.find((s) => s.serviceId === "filesystem");
+    expect(filesystem?.items.map((i) => i.title)).toEqual(["fix the exit code"]);
+    expect(filesystem?.totalItemsInWindow).toBe(1);
+  });
+
+  test("a service that holds only inventory in the window has no section", async () => {
+    const db = freshDb();
+    const now = Date.now();
+    db.run(
+      "INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, synced_at, pinned) VALUES " +
+        "('d', 'filesystem', 'dependency', 'dep:r:package.json:typescript:devDependency', 'typescript@^7.0.2', '', ?, ?, 0)",
+      [now, now],
+    );
+    const brief = await runCatchup(
+      { sinceMs: 30 * 24 * 60 * 60 * 1000 },
+      { db, sessionId: "t-inventory-2", notify: () => {} },
+    );
+    expect(brief.sections).toEqual([]);
+  });
 });
 
 describe("catchup discloses when it could not personalise (F3)", () => {

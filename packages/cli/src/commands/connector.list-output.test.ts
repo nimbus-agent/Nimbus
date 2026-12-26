@@ -78,6 +78,30 @@ describe("runConnector list — relative-time + truncation formatting", () => {
     // valid health-retry stamp renders as ISO; the NaN one falls back to the em dash
     expect(out.stdout).toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
+
+  it("a connector nobody set up is not shown as ok with a next sync", async () => {
+    // On a new install all 123 rows read `ok  not_configured  …  52s ago  in 7s`.
+    const now = Date.now();
+    const ipc = createMockIpcClient([
+      [
+        row({ serviceId: "github", healthState: "not_configured", nextSyncAt: now + 7_000 }),
+        row({ serviceId: "filesystem", lastSyncAt: now - 5_000, nextSyncAt: now + 7_000 }),
+      ],
+    ]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await runConnector(["list"]);
+    const line = (id: string): string[] =>
+      (out.stdout.split("\n").find((l) => l.startsWith(id)) ?? "").split(/\s{2,}/);
+    // SERVICE, STATUS, HEALTH, RETRY, LAST SYNC, NEXT SYNC
+    expect(line("github").slice(0, 6)).toEqual(["github", "—", "not_configured", "—", "—", "—"]);
+    const fs = line("filesystem");
+    expect(fs.slice(0, 3)).toEqual(["filesystem", "ok", "healthy"]);
+    expect(fs[4]).toMatch(/s ago$/);
+    expect(fs[5]).toMatch(/^in \d+s$/);
+  });
 });
 
 describe("runConnector — short-flag aliases + flag edges", () => {

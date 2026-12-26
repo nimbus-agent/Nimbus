@@ -87,6 +87,8 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   semgrep: ["semgrep.token", "semgrep.deployment_slug"],
   wiz: ["wiz.client_id", "wiz.client_secret", "wiz.api_url", "wiz.auth_url"],
   gitguardian: ["gitguardian.api_key", "gitguardian.api_url"],
+  okta: ["okta.org_url", "okta.token"],
+  firehydrant: ["firehydrant.token"],
   launchdarkly: ["launchdarkly.token", "launchdarkly.base_url", "launchdarkly.project_key"],
   flagsmith: ["flagsmith.token", "flagsmith.api_base"],
   // Unleash is self-hosted: the instance URL is required (no default), beside the admin or personal

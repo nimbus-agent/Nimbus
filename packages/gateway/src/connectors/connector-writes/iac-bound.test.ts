@@ -2,6 +2,7 @@
 // Phase 9.7 D2: the declarations of the three plan-bound IaC rows, against the INSTALLED connector
 // source (fixtures are what the connector's writer returns, not what the gateway assumes), and the
 // row-level Pulumi refusal.
+
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import {
@@ -14,6 +15,7 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import {
   CFN_DEPLOY_BOUND,
   TERRAFORM_APPLY_BOUND,
@@ -36,9 +38,7 @@ import {
 
 const sources = readConnectorPackageSources(installedConnectorsPackageRoot());
 const scan = scanWriteToolRegistrations(sources);
-const iacCode = stripComments(
-  sources.find((s) => s.rel === "connectors/iac/src/tools.ts")?.text ?? "",
-);
+const iacCode = stripComments(installedConnectorSource("iac"));
 const rowOf = (id: string) => {
   const r = CONNECTOR_WRITE_ROWS.find((x) => x.toolId === id);
   if (r === undefined) throw new Error(`no row ${id}`);

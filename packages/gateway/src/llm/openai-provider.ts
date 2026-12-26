@@ -45,6 +45,7 @@ export async function generateOpenAiCompatible(
       ...(opts.maxTokens === undefined ? {} : { max_tokens: opts.maxTokens }),
       ...(opts.temperature === undefined ? {} : { temperature: opts.temperature }),
     },
+    opts.signal,
   );
 
   if (!resp.ok) {

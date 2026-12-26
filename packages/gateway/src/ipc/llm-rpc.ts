@@ -112,7 +112,10 @@ async function getRouteStatuses(ctx: LlmRpcContext): Promise<{ routes: LlmRouteS
       };
     }),
   );
-  return { routes: statuses };
+  // The llama.cpp route the gateway adds by itself is noise until a server answers on it.
+  return {
+    routes: statuses.filter((s) => s.available || !ctx.registry.isUnrequested(s.routeId)),
+  };
 }
 
 function handlePullModel(params: unknown, ctx: LlmRpcContext): { pullId: string } {
@@ -210,6 +213,7 @@ function handleSetDefault(
   }
   setNimbusTomlSectionKey(ctx.tomlPath, "[llm.tasks]", taskType, routeId);
   ctx.registry.llmRouter.setTaskPin(taskType as LlmTaskType, routeId);
+  ctx.registry.markRequested(routeId);
   return { taskType, provider, modelName };
 }
 
@@ -251,6 +255,7 @@ function handleLlmUse(params: unknown, ctx: LlmRpcContext): { ok: true } {
   }
   setNimbusTomlSectionKey(ctx.tomlPath, "[llm.tasks]", task, routeId);
   ctx.registry.llmRouter.setTaskPin(task as LlmTaskType, routeId);
+  ctx.registry.markRequested(routeId);
   return { ok: true };
 }
 

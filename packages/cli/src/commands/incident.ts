@@ -24,6 +24,7 @@ import {
 import { runPostmortemCommand } from "./incident-postmortem.ts";
 import { runRemediation } from "./incident-remediate.ts";
 import { runRunbookCommand } from "./incident-runbook.ts";
+import { runIncidentSecurityCommand } from "./incident-security.ts";
 import { runUpdateCommand } from "./incident-update.ts";
 
 /**
@@ -61,6 +62,8 @@ type GetReply = {
     versions: unknown[];
     /** IC4: where this record stands in the live cascade (a rendered block), absent on an older gateway. */
     cascade?: { status: "ok"; markdown: string } | { status: "unavailable" } | null;
+    /** Open findings in the service's repositories now; absent on an older gateway, `null` when it does not apply. */
+    openRisk?: { status: "ok"; critical: number; high: number } | { status: "unavailable" } | null;
   } | null;
   reason?: "no_item" | "not_assembled";
   triggerItemId?: string;
@@ -216,6 +219,16 @@ async function showFindings(
   return 0;
 }
 
+/** What the scanners report open on the record's service, and the command of the brief about it. */
+function openRiskLine({ openRisk, summary }: NonNullable<GetReply["record"]>): string {
+  if (openRisk === undefined || openRisk === null) return "";
+  const counted =
+    openRisk.status === "ok"
+      ? `${String(openRisk.critical)} critical, ${String(openRisk.high)} high`
+      : "could not be counted this time";
+  return `\nOpen findings in this service's repositories now: ${counted}. More: nimbus incident security ${stripTerminalText(summary.id)}\n`;
+}
+
 function printRecord(
   got: NonNullable<GetReply["record"]>,
   sink: IncidentSink,
@@ -232,8 +245,9 @@ function printRecord(
   } else if (got.cascade?.status === "unavailable") {
     cascade = "\nThe other open records could not be ranked this time.\n";
   }
+  const risk = openRiskLine(got);
   sink.out(
-    `${cleanMarkdown(got.markdown).trimEnd()}\n${cascade}${note}${recordFooter(got.summary, nowMs)}\n`,
+    `${cleanMarkdown(got.markdown).trimEnd()}\n${cascade}${risk}${note}${recordFooter(got.summary, nowMs)}\n`,
   );
 }
 
@@ -298,6 +312,8 @@ export async function runIncidentWith(
 export async function runIncidentCommand(args: string[]): Promise<void> {
   // IC7a: the post-mortem draft and push have their own flags, exit codes and (for the push) approval timeout.
   if (args[0] === "postmortem") return runPostmortemCommand(args.slice(1));
+  // Phase 12 Wave 3: the security brief, served as every brief is (a notification, not an answer).
+  if (args[0] === "security") return runIncidentSecurityCommand(args.slice(1));
   // IC9b: the update draft, send and queue have their own flags and (for the send) approval timeout.
   if (args[0] === "update") return runUpdateCommand(args.slice(1));
   // IC6: the owner's runbooks; a step blocks on the executor's prompt, which only a person answers.

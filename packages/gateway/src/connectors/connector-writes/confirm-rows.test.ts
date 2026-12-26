@@ -1,6 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/confirm-rows.test.ts
 // Phase 9.7 D0a: every wave 4 row declares a type-to-confirm target, and each target names only
 // REQUIRED top-level keys of the tool's input schema in the installed connector source.
+
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { serviceOf } from "../../engine/service-of.ts";
@@ -16,6 +17,7 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { renderConfirmText } from "./confirm.ts";
 import { parseConfirmTemplate } from "./confirm-template.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
@@ -31,7 +33,7 @@ const codeByFile = new Map(sources.map((s) => [s.rel, stripComments(s.text)]));
  * schema in their call: their input is `gitlabPipelineGetSchema`, which extends `projectPathArg`.
  */
 function gitlabPipelineDeclaration(): string {
-  const code = codeByFile.get("connectors/gitlab/src/tools.ts") ?? "";
+  const code = stripComments(installedConnectorSource("gitlab"));
   const parts = ["gitlabPipelineGetSchema", "projectPathArg"].map((n) => constStatement(code, n));
   return parts.join("\n");
 }
@@ -42,7 +44,7 @@ function gitlabPipelineDeclaration(): string {
  * declaration is that constant's literal wrapped back into the `z.object(...)` it feeds.
  */
 function iacApplyDeclaration(): string {
-  const code = codeByFile.get("connectors/iac/src/tools.ts") ?? "";
+  const code = stripComments(installedConnectorSource("iac"));
   const at = code.indexOf("const applyShape = {");
   if (at < 0) throw new Error("iac tools.ts: no applyShape declaration");
   const open = code.indexOf("{", at);
@@ -59,7 +61,7 @@ function declaration(toolId: string): string {
   if (reg === undefined) throw new Error(`${toolId}: not a registered write`);
   const code = codeByFile.get(reg.file) ?? "";
   const call = code.slice(reg.span[0], reg.span[1] + 1);
-  return withSchemaArgumentDeclarations(sources, code, call);
+  return withSchemaArgumentDeclarations(sources, code, call, reg.file);
 }
 
 /**
@@ -91,8 +93,8 @@ function altPlaceholders(r: ConnectorWriteRow): string[] {
 }
 
 describe("every wave 4 row declares a type-to-confirm target", () => {
-  test("there are 76 wave 4 rows, each with a confirm template that parses", () => {
-    expect(WAVE4).toHaveLength(76);
+  test("there are 87 wave 4 rows, each with a confirm template that parses", () => {
+    expect(WAVE4).toHaveLength(87);
     for (const r of WAVE4) {
       expect(r.confirm, r.toolId).toBeDefined();
       expect(parseConfirmTemplate(r.confirm?.template ?? "").ok, r.toolId).toBe(true);

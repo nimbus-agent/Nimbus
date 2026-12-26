@@ -453,11 +453,7 @@ export function dispatchEngineAskStream(
 ): Promise<{ streamId: string }> {
   const rec = asRecord(params);
   const input = rec !== undefined && typeof rec["input"] === "string" ? rec["input"] : "";
-  const sessionIdRaw = rec?.["sessionId"];
-  const sessionId =
-    typeof sessionIdRaw === "string" && sessionIdRaw.trim() !== ""
-      ? sessionIdRaw.trim()
-      : undefined;
+  const sessionId = parseOptionalString(rec, "sessionId");
 
   const handler = ctx.getAgentInvokeHandler();
   if (handler === undefined) {
@@ -487,6 +483,7 @@ export function dispatchEngineAskStream(
       };
       if (innerCtx.sessionId !== undefined) payload.sessionId = innerCtx.sessionId;
       if (innerCtx.devil === true) payload.devil = true;
+      if (innerCtx.signal !== undefined) payload.signal = innerCtx.signal;
       return await handler(payload);
     },
   });

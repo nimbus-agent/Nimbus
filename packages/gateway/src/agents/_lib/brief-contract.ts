@@ -22,6 +22,7 @@ import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sect
 import { postureDisclosures, postureSummaryViolations } from "./posture-disclosures.ts";
 import { depsUpdateHeadLines } from "./render.ts";
 import { securityDisclosures } from "./security-disclosures.ts";
+import { securityIncidentDisclosures } from "./security-incident-disclosures.ts";
 import { supplyChainDisclosures } from "./supply-chain-disclosures.ts";
 
 /**
@@ -147,6 +148,7 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   if (brief.kind === "supply_chain") return supplyChainDisclosures(brief);
   if (brief.kind === "access_review") return accessReviewDisclosures(brief);
   if (brief.kind === "posture") return postureDisclosures(brief);
+  if (brief.kind === "security_incident") return securityIncidentDisclosures(brief);
   // The PR cap, the upstream read status, local-only synthesis and what a score means, from the renderer's builder.
   // The title and repositories line too (`depsUpdateHeadLines`): only `## Verdict` may be reworded, never the scope.
   if (brief.kind === "deps_update") {

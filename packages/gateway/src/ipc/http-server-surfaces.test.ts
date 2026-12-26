@@ -144,8 +144,8 @@ async function itemIds(base: string, query: string): Promise<string[]> {
 // GET /v1/items — filter parsing
 // ---------------------------------------------------------------------------
 
-describe("GET /v1/items — an unparseable filter is ignored, never applied as nonsense", () => {
-  test("since / sinceMs / untilMs: garbage widens to no filter; a real value filters", async () => {
+describe("GET /v1/items — an unparseable filter is refused, never ignored", () => {
+  test("since / sinceMs / untilMs / limit: garbage is a 400 naming it; a real value filters", async () => {
     const base = serve(
       { clipsVault: tokenVault() },
       { seed: (db) => seedItem(db, { id: "gh:1", type: "pr", title: "A" }) },
@@ -153,11 +153,21 @@ describe("GET /v1/items — an unparseable filter is ignored, never applied as n
     // modified_at is 1000 (1970): every real lower bound excludes it, every real upper bound
     // below 1000 excludes it — so each control below proves the parameter is otherwise live.
     expect(await itemIds(base, "?since=7d")).toEqual([]);
-    expect(await itemIds(base, "?since=fortnight-ish")).toEqual(["gh:1"]);
     expect(await itemIds(base, "?sinceMs=5000")).toEqual([]);
-    expect(await itemIds(base, "?sinceMs=not-a-number")).toEqual(["gh:1"]);
     expect(await itemIds(base, "?untilMs=500")).toEqual([]);
-    expect(await itemIds(base, "?untilMs=not-a-number")).toEqual(["gh:1"]);
+    expect(await itemIds(base, "?sinceMs=&untilMs=")).toEqual(["gh:1"]);
+    for (const [field, value] of [
+      ["since", "fortnight-ish"],
+      ["sinceMs", "not-a-number"],
+      ["untilMs", "12abc"],
+      ["limit", "abc"],
+    ] as const) {
+      const res = await fetch(`${base}/v1/items?${field}=${value}`, {
+        headers: { authorization: `Bearer ${TOKEN}` },
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request", field });
+    }
   });
 
   test("type: an empty ?type= is no type filter; a named type filters", async () => {

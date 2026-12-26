@@ -2,20 +2,17 @@
 // Test helpers for the connectors 0.19.0 row tests: the top-level keys of a zod object literal in
 // the INSTALLED `@nimbus-dev/connectors` source, so a row's drift keys are checked against the
 // schema the gateway actually runs, not a copy of it.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import {
   installedConnectorsPackageRoot,
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 
-/** The comment-free text of `connectors/<connector>/src/tools.ts` in the installed package. */
+/** The comment-free source of one connector in the installed package. */
 export function installedToolsSource(connector: string): string {
-  const path = join(installedConnectorsPackageRoot(), "connectors", connector, "src", "tools.ts");
-  return stripComments(readFileSync(path, "utf8"));
+  return stripComments(installedConnectorSource(connector));
 }
 
 /**

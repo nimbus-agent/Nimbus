@@ -49,6 +49,23 @@ describe("merge_conflicts gaps", () => {
     expect(result.checks.merge_conflicts.count).toBe(0);
   });
 
+  test("a service with repositories on two hosts matches each only on its own host", () => {
+    const cfg = baseConfig({
+      repos: [
+        { provider: "github", providerId: "org/repo" },
+        { provider: "gitlab", providerId: "org/other" },
+      ],
+    });
+    const dirty = { state: "open", mergeable_state: "dirty", number: 1 };
+    insertItem(db, "github", "pr", "Ours on GitHub", NOW, { ...dirty, repo: "org/repo" });
+    insertItem(db, "gitlab", "pr", "Ours on GitLab", NOW, { ...dirty, repo: "org/other" });
+    insertItem(db, "gitlab", "pr", "Same name, other host", NOW, { ...dirty, repo: "org/repo" });
+    const { count, findings } = computeDeployPreflight(db, cfg, "main", NOW, 5).checks
+      .merge_conflicts;
+    expect(count).toBe(2);
+    expect(findings.map((f) => f.title).toSorted()).toEqual(["Ours on GitHub", "Ours on GitLab"]);
+  });
+
   test("unknown_mergeable_state gap when open PRs with null mergeable_state exist", () => {
     // Insert an open PR with mergeable_state = NULL (absent from metadata)
     insertItem(db, "github", "pr", "Unknown State PR", NOW - ONE_HOUR, {

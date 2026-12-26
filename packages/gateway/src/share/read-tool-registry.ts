@@ -118,3 +118,21 @@ export function isReadOnlyToolId(
   if (idx <= 0 || idx === toolId.length - 1) return false; // no prefix, or trailing "_"
   return READ_VERBS.has(toolId.slice(idx + 1));
 }
+
+/**
+ * Reads that exist only to show the owner what a write is about to change (I73), and that no share file may ask
+ * for: an Okta user's login, status and last sign-in are a colleague's.
+ */
+const BEFORE_STATE_ONLY_TOOL_IDS: ReadonlySet<string> = new Set(["okta_user_get"]);
+
+/** What `share.replay` may run: a read that is not kept for the owner's own approval prompt. */
+export function isReplayableToolId(toolId: string): boolean {
+  return (
+    isReadOnlyToolId(toolId) &&
+    !matchesBareOrNamespacedToolId(
+      toolId,
+      (id) => BEFORE_STATE_ONLY_TOOL_IDS.has(id),
+      longestId(BEFORE_STATE_ONLY_TOOL_IDS),
+    )
+  );
+}

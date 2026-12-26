@@ -391,4 +391,82 @@ describe("web clipper E2E", () => {
     expect(hit?.modified_at).toBeGreaterThanOrEqual(before - 60_000);
     expect(hit?.modified_at).toBeLessThan(before + 60 * 60_000);
   });
+
+  test("a page's own clips: their tags are told and kept, and Related leaves them out", async () => {
+    const base = `http://127.0.0.1:${handle.port}`;
+    const { code } = pairing.open("e2e-own-clips", ["clip", "resolve"]);
+    const confirmRes = await fetch(`${base}/v1/clips/pair/confirm`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const { token } = (await confirmRes.json()) as { token: string };
+    const authorization = `Bearer ${token}`;
+    const post = async (path: string, body: object): Promise<Record<string, unknown>> => {
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    const resolve = async (url: string): Promise<Record<string, unknown>> => {
+      const res = await fetch(`${base}/v1/items/resolve?url=${encodeURIComponent(url)}`, {
+        headers: { authorization },
+      });
+      return (await res.json()) as Record<string, unknown>;
+    };
+    const page = "https://blog.example/own-clips";
+    const clip = {
+      url: page,
+      title: "Zzetatitleword",
+      mode: "article",
+      body: "Zzetabody prose.",
+      capturedAt: Date.now(),
+    };
+    await post("/v1/clips", { ...clip, tags: ["billing", "postgres"] });
+    await post("/v1/clips", clip);
+    expect(await resolve(page)).toMatchObject({
+      found: true,
+      item: { clip: { mode: "article", tags: ["billing", "postgres"] } },
+    });
+    // A page under the clipped one is not the clipped page.
+    const below = await resolve(`${page}/comments`);
+    expect(below).toMatchObject({ found: true, matchKind: "path_trimmed" });
+    expect(below["item"]).not.toHaveProperty("clip");
+
+    await post("/v1/clips", {
+      ...clip,
+      mode: "selection",
+      body: "Zzeta picked words.",
+      tags: ["x"],
+    });
+    const both = await resolve(page);
+    expect(both).toMatchObject({ found: false, reason: "ambiguous" });
+    const clips = (both["candidates"] as Array<{ clip: { mode: string; tags: string[] } }>).map(
+      (c) => c.clip,
+    );
+    expect(clips).toContainEqual({ mode: "article", tags: ["billing", "postgres"] });
+    expect(clips).toContainEqual({ mode: "selection", tags: ["x"] });
+
+    // Another page of the same site is related; the page's own two clips are not, even at limit 1.
+    await post("/v1/clips", { ...clip, url: "https://blog.example/next", body: "Zzeta next." });
+    const related = async (body: object): Promise<Array<string | null>> => {
+      const out = await post("/v1/clips/related", { title: "Zzetatitleword", limit: 1, ...body });
+      return (out["items"] as Array<{ url: string | null }>).map((i) => i.url);
+    };
+    expect(await related({ pageUrl: `${page}#top`, canonicalUrl: page })).toEqual([
+      "https://blog.example/next",
+    ]);
+    // Without the page's address the whole site is still left out, as before.
+    expect(await related({ canonicalUrl: page })).toEqual([]);
+
+    // An empty list removes the tags.
+    await post("/v1/clips", { ...clip, tags: [] });
+    const cleared = (await resolve(page))["candidates"] as Array<{
+      clip: { mode: string; tags: string[] };
+    }>;
+    expect(cleared.map((c) => c.clip)).toContainEqual({ mode: "article", tags: [] });
+  });
 });

@@ -72,8 +72,7 @@ export const MAX_REQUESTS_PER_WINDOW_BRIEF_SOURCE = 60;
 export const DEPLOY_DISABLED_HINT =
   "set http_api.deployment_token via 'nimbus vault set http_api.deployment_token'";
 
-export const SCIM_DISABLED_HINT =
-  "set identity.scim.bearer via 'nimbus identity scim set-token <value>'";
+export const SCIM_DISABLED_HINT = "set identity.scim.bearer via 'nimbus scim set-token <value>'";
 
 export const DEPLOY_REJECT_ACTION = "deployment.annotation_rejected";
 

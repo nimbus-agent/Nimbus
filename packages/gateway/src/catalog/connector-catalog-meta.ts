@@ -213,6 +213,8 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   semgrep: m("Semgrep", "security", "A static analysis tool that finds bugs and security issues"),
   wiz: m("Wiz", "security", "A cloud security platform that finds risks across cloud accounts"),
   gitguardian: m("GitGuardian", "security", "A service that finds secrets leaked in source code"),
+  okta: m("Okta", "security", "A service that signs people in to their work apps"),
+  firehydrant: m("FireHydrant", "security", "A service for running and reviewing incidents"),
   launchdarkly: m("LaunchDarkly", "feature-flags", "A feature flag and rollout management service"),
   flagsmith: m(
     "Flagsmith",

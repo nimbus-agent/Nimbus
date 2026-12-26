@@ -301,6 +301,14 @@ describe("cost.why and cost.rulesCheck: a refused config and the wall clock", ()
     const ctx = { db, configDir: dir, caller: { kind: "cli" as const } };
     const today = (): string => new Date().toISOString().slice(0, 10);
     const before = today();
+    // The seeded lines end on 2026-11-26, and `cost.why` knows a target only from its 14 days and
+    // the 14 before. A line dated at the wall clock keeps "checkout" known on whatever day this
+    // runs; without it the test began to fail on 2026-12-24, 28 days after the last seeded line.
+    writeFileSync(
+      join(dir, "today.csv"),
+      [HEADER, row(10, before, "Amazon EC2", { product: "checkout" })].join("\n"),
+    );
+    await call("cost.import", { path: join(dir, "today.csv") }, "cli");
     const why = await dispatchCostRpc("cost.why", { target: "checkout" }, ctx);
     const check = await dispatchCostRpc("cost.rulesCheck", {}, ctx);
     const after = today();

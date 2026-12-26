@@ -416,7 +416,26 @@ export type EgressCompleteness = {
    * evidence any egress class was being observed. NEVER report a bare zero in this state.
    */
   readonly indeterminate: boolean;
+  /**
+   * Why, in the one case a client can act on: the caller named a start that no boot marker covers,
+   * and the ledger's first-ever boot marker lies inside the window. This is that marker's time, so
+   * the client can say "the ledger starts here" instead of only "no marker covers the start" (a
+   * new install asked for its last 7 days). Absent in every other case. It explains the verdict;
+   * it never changes it: the window stays indeterminate.
+   */
+  readonly firstBootMarkerAt?: number;
 };
+
+/** See `EgressCompleteness.firstBootMarkerAt`. */
+function firstBootMarkerInsideUncoveredStart(
+  db: Database,
+  opts: { since?: number | undefined; until?: number | undefined },
+): number | undefined {
+  if (opts.since === undefined) return undefined;
+  if (lastMarkerAtOrBefore(db, opts.since) !== undefined) return undefined;
+  const until = opts.until ?? Number.MAX_SAFE_INTEGER;
+  return markersInRange(db, opts.since, until)[0]?.timestamp;
+}
 
 /**
  * The `nimbus prove` window: the rows in [since, until], the completeness (a per-source coverage
@@ -454,11 +473,19 @@ export function proveWindow(
   const rowsTotal = countEgressRows(db, opts);
   const coverage = coverageForWindow(db, opts);
   const indeterminate = COVERAGE_CLASSES.every((c) => coverage[c] === "none");
+  const firstBootMarkerAt = indeterminate
+    ? firstBootMarkerInsideUncoveredStart(db, opts)
+    : undefined;
   return {
     rows,
     rowsTotal,
     rowsTruncated: rows.length < rowsTotal,
-    completeness: { coverage, outboundEgressEvents: outbound, indeterminate },
+    completeness: {
+      coverage,
+      outboundEgressEvents: outbound,
+      indeterminate,
+      ...(firstBootMarkerAt !== undefined && { firstBootMarkerAt }),
+    },
     verify: verifyEgressChain(db),
   };
 }

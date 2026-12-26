@@ -90,6 +90,22 @@ describe("buildServiceIdentityResolver", () => {
       ).toEqual({ kind: "bound", serviceId: "checkout" });
     });
 
+    it("a row's own host decides between two repositories of the same name; Vercel names no host", () => {
+      const repo = "acme/checkout";
+      const resolve = buildServiceIdentityResolver(
+        configs(
+          baseConfig({ serviceId: "on-github", repos: [{ provider: "github", providerId: repo }] }),
+          baseConfig({ serviceId: "on-gitlab", repos: [{ provider: "gitlab", providerId: repo }] }),
+        ),
+      );
+      const bound = (service: string, type: string, extra = {}) =>
+        resolve({ service, type, metadata: { repo, ...extra } });
+      expect(bound("github", "pr")).toEqual({ kind: "bound", serviceId: "on-github" });
+      expect(bound("gitlab", "pr")).toEqual({ kind: "bound", serviceId: "on-gitlab" });
+      expect(bound("bitbucket", "pr")).toEqual({ kind: "unknown" });
+      expect(bound("vercel", "deployment", { target: "production" }).kind).toBe("bound");
+    });
+
     it("never binds a jenkins URN through metadata.jobName (no deployment writer records a job name)", () => {
       const resolve = buildServiceIdentityResolver(
         configs(

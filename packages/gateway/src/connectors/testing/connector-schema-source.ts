@@ -121,7 +121,37 @@ function importedConst(
     : { statement: statementFrom(host.code, host.at), code: host.code, file: host.rel };
 }
 
-/** `const name` declared in `code` itself, else the one it imports by name ({@link importedConst}). */
+/**
+ * The const `name` that `code` takes out of its registrar kit (`const { reg, name } = kit;`): the one
+ * file under the same connector's `src/` that declares it as a schema. None when two files do.
+ */
+function kitConst(
+  sources: readonly PackageSource[],
+  code: string,
+  file: string,
+  name: string,
+): FollowedConst | undefined {
+  const taken = [...code.matchAll(/\bconst\s*\{([^{}]*)\}\s*=\s*kit\s*;/g)].some((m) =>
+    (m[1] ?? "").split(",").some((part) => part.trim() === name),
+  );
+  const src = /^connectors\/[^/]+\/src\//.exec(file)?.[0];
+  if (!taken || src === undefined) return undefined;
+  const hosts = sources
+    .filter((s) => s.rel.startsWith(src) && s.rel !== file)
+    .flatMap((s) => {
+      const host = stripComments(s.text);
+      const statement = constStatement(host, name);
+      return statement === undefined || schemaConstBase(statement) === undefined
+        ? []
+        : [{ statement, code: host, file: s.rel }];
+    });
+  return hosts.length === 1 ? hosts[0] : undefined;
+}
+
+/**
+ * `const name` declared in `code` itself, else the one it imports by name ({@link importedConst}),
+ * else the one its registrar kit carries ({@link kitConst}).
+ */
 function constFollowed(
   sources: readonly PackageSource[],
   code: string,
@@ -130,7 +160,8 @@ function constFollowed(
 ): FollowedConst | undefined {
   const local = constStatement(code, name);
   if (local !== undefined) return { statement: local, code, file };
-  return file === undefined ? undefined : importedConst(sources, code, file, name);
+  if (file === undefined) return undefined;
+  return importedConst(sources, code, file, name) ?? kitConst(sources, code, file, name);
 }
 
 /**

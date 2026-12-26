@@ -94,7 +94,7 @@ describe("the GitLab review pass: merge requests", () => {
 
   test("an old cursor without the pass's fields still decodes, and a new one round-trips", async () => {
     const old = decodeGitlabCursor(cursor());
-    expect(old).toMatchObject({ v: 2, page: 1 });
+    expect(old).toMatchObject({ v: 3, page: 1 });
     expect(old?.reviewsAt).toBeUndefined();
     expect(old?.openMrs).toBeUndefined();
 

@@ -16,6 +16,8 @@
  * `HIDDEN_FROM_HELP` allow-list. Add a command to the registry without adding it here and that
  * test names it.
  */
+import { CLI_REFERENCE_URL } from "../lib/docs-links.ts";
+
 export const HELP_TEXT = `Nimbus CLI — local-first gateway client
 
 Usage:
@@ -90,10 +92,10 @@ METRICS & CI/CD
   nimbus stats <metric> --service <id> [--window 90d] [--bucket 1w]   Bucketed time series
   nimbus deploy preflight --service <id> --target-ref <ref> [--mode warn|block|off]
   nimbus deploy annotate --service <id> --sha <sha> …   Record a deployment for DORA
-  nimbus bench --surface <id> [--runs N]   Performance benchmark surfaces
+  nimbus bench --surface <id> [--runs N]   Performance benchmarks (from a source checkout only; the released binary has no bench runner)
 
 PRIVACY & AUDIT
-  nimbus prove [--since 7d]   What left this machine, from the append-only egress ledger
+  nimbus prove [--since 7d] [--json]   What left this machine, from the append-only egress ledger
   nimbus prove --by-proposer [--since 7d] [--proposer <label>] [--json]   What outside agents proposed, by their own (unverified) label
   nimbus egress verify | prune   Verify the ledger chain; prune behind a HITL gate
   nimbus audit [--limit N]    Recent HITL audit rows
@@ -125,9 +127,12 @@ PRIVACY & AUDIT
   nimbus eval --installed [--threshold <n>] [--json]
                               Evaluate every enabled extension (one approval); compare with the registry's score
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
+  nimbus incident security <id>  Indicators, related sign-ins and exposed services of one incident (local socket only)
   nimbus supply-chain <target>  What changed since the last release, and who vouches for it
   nimbus access unused [<policy or principal>]
                               AWS permissions nobody used for 30 days or more
+  nimbus access draft <policy> [--only <permission>]...
+                              A pull request that takes them out of its Terraform (terminal only)
   nimbus posture [<target>]   Ranked cloud, runtime and IaC risks of an account, cluster or target
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
   nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]
@@ -150,6 +155,10 @@ PRIVACY & AUDIT
                               List or render configured cost reports (Slack, Teams, email drafts); sends nothing
   nimbus cost report schedule <name> [--channel <kind>] [--json]
                               Save one scheduled workflow per report channel (cost-<report>-<kind>)
+  nimbus cost budget create <service> --file <budget.json> [--json]
+                              Make a budget at a cost vendor; you approve it by typing its name at the prompt
+  nimbus cost anomaly answer <id> yes|no|expected [--json]
+                              Tell CloudHealth whether a cost anomaly was expected; it cannot be taken back
   nimbus data export|import|delete   Encrypted bundle export/import; per-service deletion
   nimbus vault set|get|delete|list   Secrets (OS credential store — never config, never logs)
   nimbus vault use sealed-file --key-file <path> | --passphrase   Linux without a keyring: one encrypted file
@@ -236,7 +245,7 @@ Environment (optional):
   NIMBUS_CONFIG_DIR           Config directory (nimbus.toml); does NOT move the data directory
   OPENAI_API_KEY              OpenAI embeddings when nimbus.toml [embedding] provider = "openai"
 
-Full reference: docs/cli-reference.md
+Full reference: ${CLI_REFERENCE_URL}
 `;
 
 export function printHelp(): void {

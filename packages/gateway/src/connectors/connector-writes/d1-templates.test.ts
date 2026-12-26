@@ -7,14 +7,13 @@
 // the CircleCI job, the EC2 instance, the ECS service and the Snowflake object are the
 // connector's own projections).
 import { describe, expect, test } from "bun:test";
-import { dirname } from "node:path";
 
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { isReadOnlyToolId } from "../../share/read-tool-registry.ts";
 import { isConnectorWriteToolId } from "../connector-write-registry.ts";
 import {
-  constStatement,
   declaredInputKeys,
+  followedConstStatement,
   matchingClose,
   withSchemaArgumentDeclarations,
 } from "../testing/connector-schema-source.ts";
@@ -208,7 +207,7 @@ function writeRegistration(toolId: string): { file: string; keys: string[] } {
   const call = code.slice(reg.span[0], reg.span[1] + 1);
   return {
     file: reg.file,
-    keys: declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call)),
+    keys: declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file)),
   };
 }
 
@@ -238,17 +237,20 @@ function readRegistration(toolId: string): { file: string; keys: string[] } {
   if (hit === undefined) throw new Error(toolId);
   // The iCloud read passes `deleteArgs.shape`: the object it spreads is declared beside it.
   const shapeOf = /(\w+)\.shape/.exec(hit.call)?.[1];
-  const shapeDecl = shapeOf === undefined ? "" : (constStatement(hit.code, shapeOf) ?? "");
+  const shapeDecl =
+    shapeOf === undefined
+      ? ""
+      : (followedConstStatement(sources, hit.code, hit.rel, shapeOf) ?? "");
   return {
     file: hit.rel,
     keys: declaredInputKeys(
-      `${withSchemaArgumentDeclarations(sources, hit.code, hit.call)}
+      `${withSchemaArgumentDeclarations(sources, hit.code, hit.call, hit.rel)}
 ${shapeDecl}`,
     ),
   };
 }
 
-const connectorDir = (file: string): string => dirname(dirname(file));
+const connectorDir = (file: string): string => file.split("/").slice(0, 2).join("/");
 
 describe("D1 rows: shape and offerability", () => {
   test("the sets are disjoint and every id is a real Wave 4 row", () => {

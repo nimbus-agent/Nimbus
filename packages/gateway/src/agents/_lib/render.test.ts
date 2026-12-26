@@ -66,11 +66,11 @@ describe("renderExpert", () => {
       gaps: [
         {
           category: "missing_entity_type",
-          detail: "No `incident` graph entities — 0 incidents considered.",
+          detail: "No `incident` items in the index could be used here — 0 considered.",
           remediation:
-            "Run `nimbus connector sync pagerduty`. Incidents indexed before attribution " +
-            "shipped carry no actor emails — `nimbus index rebody --service pagerduty` " +
-            "re-fetches them.",
+            "Run `nimbus connector sync pagerduty`. Incidents indexed by an older version carry " +
+            "no names of the people involved — `nimbus index rebody --service pagerduty` " +
+            "fetches them again.",
         },
       ],
       query: { topicOrFile: "src/billing/retry.ts" },
@@ -80,7 +80,7 @@ describe("renderExpert", () => {
     expect(md).toContain("## Top 0");
     expect(md).toContain("_no people matched_");
     expect(md).toContain("## Gaps");
-    expect(md).toContain("`incident` graph entities");
+    expect(md).toContain("No `incident` items in the index could be used here");
     expect(md).toContain("nimbus index rebody --service pagerduty");
   });
 
@@ -205,9 +205,10 @@ describe("renderImpact", () => {
           category: "missing_entity_type",
           detail: "3 categories blocked: `data_model` / `dashboard` / `pipeline_run`",
           remediation:
-            "Phase 5 Wave D will populate `data_model` via dbt-schema / warehouse connectors. " +
-            "Phase 5 Wave D will populate `dashboard` via Metabase / Superset connectors. " +
-            "Tracked as a graph-populator follow-up on the existing CI/CD connectors.",
+            "Data models come from a warehouse connector: connect Snowflake or Looker with " +
+            "`nimbus connector auth <service>`, then sync. " +
+            "Nimbus does not link CI pipelines to the code they build yet, so none can be listed. " +
+            "Nothing to configure.",
         },
       ],
       query: { fileOrPrUrl: "src/billing/retry.ts" },
@@ -219,8 +220,8 @@ describe("renderImpact", () => {
     expect(md).toContain("_no downstream impact resolved_");
     expect(md).toContain("## Gaps");
     expect(md).toContain("3 categories blocked");
-    expect(md).toContain("Phase 5 Wave D");
-    expect(md).toContain("graph-populator follow-up");
+    expect(md).toContain("connect Snowflake or Looker");
+    expect(md).toContain("Nothing to configure");
   });
 
   test("renderImpact is deterministic across two calls with the same brief", () => {

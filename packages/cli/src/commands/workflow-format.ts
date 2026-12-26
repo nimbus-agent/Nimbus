@@ -1,3 +1,4 @@
+import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { renderTable } from "../lib/table.ts";
 
 /** Steps in a stored `steps_json`, or `undefined` when it does not parse as an array. */
@@ -47,20 +48,37 @@ export function formatWorkflowList(workflows: unknown): string[] {
   );
 }
 
+/** The terminal statuses of a run that did not do its work (`workflow-runner/types.ts`). */
+const UNFINISHED: ReadonlySet<unknown> = new Set(["error", "cancelled", "blocked_on_approval"]);
+
+/** Whether a run result means the command failed, for the exit code. */
+export function runDidNotFinish(out: unknown): boolean {
+  return UNFINISHED.has((out as { status?: unknown } | null | undefined)?.status);
+}
+
 /**
- * One line for a finished (or resumed) run: status, how its steps ended and the run id. Returns
+ * A finished (or resumed) run: one line with its status, how its steps ended and the run id, then
+ * the reason of each step that failed. Returns
  * `undefined` for a payload that is not a run result (for instance a `--discard` acknowledgement),
  * so the caller falls back to the raw JSON rather than inventing a summary.
  */
 export function formatRunSummary(out: unknown): string | undefined {
   const r = out as { runId?: unknown; status?: unknown; stepResults?: unknown } | null | undefined;
   if (typeof r?.status !== "string" || !Array.isArray(r.stepResults)) return undefined;
-  const results = r.stepResults as Array<{ status?: unknown }>;
+  const results = r.stepResults as Array<{
+    label?: unknown;
+    status?: unknown;
+    error?: unknown;
+  }>;
   const ok = results.filter((s) => s.status === "done").length;
   const failed = results.filter((s) => s.status === "error").length;
   const other = results.length - ok - failed;
   const parts = [`${String(ok)} ok`, `${String(failed)} failed`];
   if (other > 0) parts.push(`${String(other)} other`);
   const id = typeof r.runId === "string" ? ` (run ${r.runId})` : "";
-  return `Workflow run ${r.status}: ${String(results.length)} steps, ${parts.join(", ")}${id}`;
+  const count = `${String(results.length)} ${results.length === 1 ? "step" : "steps"}`;
+  const reasons = results
+    .filter((s) => typeof s.error === "string" && s.error !== "")
+    .map((s) => stripControlChars(`  ${String(s.label ?? "step")}: ${String(s.error)}`));
+  return [`Workflow run ${r.status}: ${count}, ${parts.join(", ")}${id}`, ...reasons].join("\n");
 }

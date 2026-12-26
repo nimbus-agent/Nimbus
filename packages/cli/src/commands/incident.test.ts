@@ -237,6 +237,21 @@ describe("incident show", () => {
     expect(text).not.toContain("Assembled on demand");
   });
 
+  test.each([
+    [
+      { status: "ok", critical: 2, high: 1 },
+      "now: 2 critical, 1 high. More: nimbus incident security inc_",
+    ],
+    [{ status: "unavailable" }, "could not be counted this time"],
+    [null, ""],
+  ])("the open findings of the service, %j", async (openRisk, wanted) => {
+    const h = harness({ "incident.get": { record: { ...got.record, openRisk } } });
+    await runIncidentWith(h.ipc, { verb: "show", json: false, id: "inc_x" }, h.sink, T);
+    const text = h.out.join("");
+    if (wanted === "") expect(text).not.toContain("Open findings");
+    else expect(text).toContain(wanted);
+  });
+
   test("an unassembled trigger item is assembled on demand, then shown, and says so", async () => {
     let n = 0;
     const h = harness({

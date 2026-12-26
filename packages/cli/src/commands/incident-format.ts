@@ -11,6 +11,7 @@ import {
   type RemediationArgs,
 } from "./incident-remediate.ts";
 import { RUNBOOK_USAGE_LINE } from "./incident-runbook.ts";
+import { INCIDENT_SECURITY_USAGE } from "./incident-security.ts";
 
 /**
  * Pure helpers for `nimbus incident` (Phase 10 IC3). The CLI cannot import the gateway's types (IPC-only rule),
@@ -23,10 +24,10 @@ export const INCIDENT_USAGE =
   "       nimbus incident show <id> [--json]\n" +
   "       nimbus incident timeline <id> [--version <n>] [--json]\n" +
   "       nimbus incident investigate <id> [--live [--live-budget <seconds>]] [--synthesize] [--json]\n" +
-  `${REMEDIATE_USAGE}
-` +
+  `${REMEDIATE_USAGE}\n` +
   `${DEBT_USAGE_LINE}\n` +
   `${FINDINGS_USAGE_LINE}\n` +
+  `${INCIDENT_SECURITY_USAGE}\n` +
   "       nimbus incident postmortem <id> [--out <file>] [--template <file>] [--synthesize] | --push notion|confluence ...\n" +
   "       nimbus incident update <id> [--audience stakeholders|engineers] [--version <n>] [--out <file>] [--force] [--synthesize] [--json] | --send slack:<c>|teams:<t>/<c> [--from <file>] | --queued\n" +
   `${RUNBOOK_USAGE_LINE}\n` +

@@ -21,6 +21,7 @@ import type { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
 import type { ToolgenModelDoorSource } from "../toolgen/toolgen-model-door.ts";
 import type { ToolgenRegistry } from "../toolgen/toolgen-registry.ts";
 import type { NimbusVault } from "../vault/index.ts";
+import type { AccessDraftSlot } from "./access-draft-slot.ts";
 import type { AgentVendor } from "./assemble.ts";
 import type { DepsReadExecutorSlot } from "./deps-read-executor-slot.ts";
 import type { HostActivity } from "./host-activity.ts";
@@ -166,6 +167,8 @@ export interface PlatformServices {
    * demo-rooted (I41); unbound, `agents.depsUpdate` makes no upstream call.
    */
   depsRead: DepsReadExecutorSlot;
+  /** I72 (f): the executors of `nimbus access draft`, bound by `gateway-main.ts` off a demo root only (I41). */
+  accessDraft: AccessDraftSlot;
   /**
    * IaC drift D2 (OR-DRIFT-1): hands `iac.driftCheck` / `iac.driftLatest` their runner (`gateway-main.ts`, which
    * owns the dispatcher and the egress sink). Never called on a demo-rooted gateway (I41), so both refuse there.

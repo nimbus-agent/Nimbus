@@ -93,11 +93,34 @@ function buildExtensionReadme(name: string, id: string, publisher: string | unde
 
 A minimal Nimbus extension: an MCP server with one \`echo\` tool, installed and run by the Gateway.
 ${extensionNamespaceNote(name, id, publisher)}
-${extensionReadmeSteps(publisher)}`;
+${extensionReadmeSteps(id, publisher)}`;
+}
+
+/** How to run it in the author's own Gateway; a signed one also needs its public key file. */
+function tryItSection(id: string, publisher: string | undefined): string {
+  const install =
+    publisher === undefined
+      ? "nimbus extension install ."
+      : `nimbus extension keygen
+nimbus extension sign .
+nimbus extension install . --publisher-key <public key file>`;
+  const keyNote =
+    publisher === undefined
+      ? ""
+      : "Run `keygen` once: it names the public key file it wrote, which ends in `.pub`.\n";
+  return `## Try it in your own Gateway
+
+\`\`\`
+${install}
+nimbus extension approve ${id}
+\`\`\`
+
+${keyNote}A folder is installed without its \`node_modules/\`.
+`;
 }
 
 /** Install, build and publish: the README tail shared with `--from-openapi`. */
-export function extensionReadmeSteps(publisher: string | undefined): string {
+export function extensionReadmeSteps(id: string, publisher: string | undefined): string {
   return `## Install and test
 
 \`\`\`
@@ -114,6 +137,7 @@ bun run build
 This writes \`dist/index.js\`, one self-contained JavaScript file. The Gateway imports it as it is
 and runs it with no \`node_modules\`, so everything it needs must be inside that bundle.
 
+${tryItSection(id, publisher)}
 ## Publish
 
 \`\`\`

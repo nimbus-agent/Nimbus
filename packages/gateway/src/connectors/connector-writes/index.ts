@@ -5,10 +5,13 @@ import { AWS_COST_ROWS } from "./aws-cost-rows.ts";
 import { AZURE_COST_ROWS } from "./azure-cost-rows.ts";
 import { BITBUCKET_COMMENT_ROWS } from "./bitbucket-comment-rows.ts";
 import { CLOUD_INFRA_ROWS } from "./cloud-infra.ts";
+import { CLOUDHEALTH_COST_ROWS } from "./cloudhealth-cost.ts";
 import { CLOUDZERO_COST_ROWS } from "./cloudzero-cost-rows.ts";
+import { DATADOG_COST_ROWS } from "./datadog-cost.ts";
 import { DEPLOY_MOBILE_ROWS } from "./deploy-mobile.ts";
 import { FILES_ROWS } from "./files.ts";
 import { FLAGS_ROWS } from "./flags.ts";
+import { FLEXERA_COST_ROWS } from "./flexera-cost.ts";
 import { GCP_COST_ROWS } from "./gcp-cost-rows.ts";
 import { GITHUB_PR_REVIEW_ROWS } from "./github-pr-review-rows.ts";
 import { GITOPS_ML_ROWS } from "./gitops-ml.ts";
@@ -21,6 +24,7 @@ import { MAIL_CALENDAR_ROWS } from "./mail-calendar.ts";
 import { MESSAGING_ROWS } from "./messaging.ts";
 import { applyReversibility } from "./reversibility.ts";
 import { SECURITY_ROWS } from "./security.ts";
+import { SECURITY_RESPONSE_ROWS } from "./security-response.ts";
 import { TICKETS_ROWS } from "./tickets.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 import { UNLEASH_SPLIT_ROWS } from "./unleash-split-rows.ts";
@@ -49,8 +53,12 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...VANTAGE_COST_ROWS,
   ...KUBECOST_COST_ROWS,
   ...CLOUDZERO_COST_ROWS,
+  ...DATADOG_COST_ROWS,
+  ...CLOUDHEALTH_COST_ROWS,
+  ...FLEXERA_COST_ROWS,
   ...DEPLOY_MOBILE_ROWS,
   ...WAREHOUSE_BI_ROWS,
   ...GITOPS_ML_ROWS,
   ...SECURITY_ROWS,
+  ...SECURITY_RESPONSE_ROWS,
 ]);

@@ -29,6 +29,23 @@ describe("createConnectorWriteDispatcher", () => {
     expect(innerCalled).toBe(true);
   });
 
+  test("passes on the wait for the connectors, and needs none", async () => {
+    let waited = 0;
+    const deps = {
+      vault: {} as never,
+      sandboxCwd: SANDBOX_CWD,
+      isConnectorAllowed: () => true,
+      credentialFor: () => ({ credential: "personal" as const }),
+      runTeamInvoke: async () => ({}),
+    };
+    const ready = async (): Promise<void> => {
+      waited += 1;
+    };
+    await createConnectorWriteDispatcher({ dispatch: async () => ({}), ready }, deps).ready?.();
+    await createConnectorWriteDispatcher({ dispatch: async () => ({}) }, deps).ready?.();
+    expect(waited).toBe(1);
+  });
+
   test("routes a warehouse-write action to invokeConnectorWrite with extracted args", async () => {
     let seen: unknown;
     const inner: ConnectorDispatcher = { dispatch: async () => ({ inner: true }) };

@@ -57,6 +57,9 @@ describe("runWhy", () => {
     );
     expect(reviewedGap).toBeDefined();
     expect(reviewedGap?.detail).not.toMatch(/not yet emitted by the graph populator/);
+    // The check finds only that no reviewer link exists; it does not know that no review is indexed.
+    expect(reviewedGap?.detail).toContain("either no review is indexed, or");
+    expect(reviewedGap?.detail).not.toContain("has not indexed any review");
     for (const g of brief.gaps) {
       expect(g.detail).not.toMatch(/index backfill/);
       expect(g.remediation ?? "").not.toMatch(/index backfill/);
@@ -162,7 +165,7 @@ describe("runWhy", () => {
     // this is the resolution-aware branch, not the pre-existing zero-edges
     // check (which a bare "edges exist / don't exist" probe would also pass
     // for the zero-edges case, proving nothing about state (b)).
-    expect(reviewedGap?.detail).toContain("none resolve");
+    expect(reviewedGap?.detail).toContain("none with a pull request and a reviewer");
   });
 
   test("pull_request lane: a per-PR reviewed edge that doesn't resolve still yields a gap note even when a DIFFERENT PR's reviewed edge resolves cleanly", async () => {

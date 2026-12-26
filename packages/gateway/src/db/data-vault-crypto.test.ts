@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
-import { decryptVaultManifest, encryptVaultManifest } from "./data-vault-crypto.ts";
+import {
+  decryptVaultManifest,
+  encryptVaultManifest,
+  WrongArchiveKeyError,
+} from "./data-vault-crypto.ts";
 
 const PLAINTEXT = '[{"key":"github.pat","value":"secret_value_xyz"}]';
 const PASSPHRASE = "correct horse battery staple";
@@ -48,6 +52,55 @@ describe("envelope encryption", () => {
       kdfParams: FAST_KDF,
     });
     expect(() => decryptVaultManifest(blob, { passphrase: "wrong" })).toThrow();
+  });
+
+  test("a wrong passphrase or seed is named as such, not as the cipher's own error", () => {
+    const blob = encryptVaultManifest({
+      plaintext: PLAINTEXT,
+      passphrase: PASSPHRASE,
+      seed: SEED,
+      kdfParams: FAST_KDF,
+    });
+    const tryWith = (key: { passphrase?: string; seed?: string }): unknown => {
+      try {
+        decryptVaultManifest(blob, key);
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    };
+    const byPass = tryWith({ passphrase: "wrong" });
+    expect(byPass).toBeInstanceOf(WrongArchiveKeyError);
+    expect((byPass as Error).message).toBe(
+      "Wrong passphrase: it does not open this archive. (An archive that was changed after it was written fails the same way.)",
+    );
+    const bySeed = tryWith({ seed: "not the seed" });
+    expect(bySeed).toBeInstanceOf(WrongArchiveKeyError);
+    expect((bySeed as Error).message).toStartWith("Wrong recovery seed:");
+    // Neither message carries what was typed.
+    expect((byPass as Error).message).not.toContain('wrong"');
+    expect((bySeed as Error).message).not.toContain("not the seed");
+  });
+
+  test("the right passphrase over a changed payload is NOT called a wrong passphrase", () => {
+    const blob = encryptVaultManifest({
+      plaintext: PLAINTEXT,
+      passphrase: PASSPHRASE,
+      seed: SEED,
+      kdfParams: FAST_KDF,
+    });
+    const tampered = {
+      ...blob,
+      ciphertext: blob.ciphertext.replace(/^./, (c) => (c === "a" ? "b" : "a")),
+    };
+    let caught: unknown;
+    try {
+      decryptVaultManifest(tampered, { passphrase: PASSPHRASE });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(WrongArchiveKeyError);
   });
 
   test("tampered ciphertext is rejected by AES-GCM auth tag", () => {
