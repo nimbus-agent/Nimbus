@@ -1809,6 +1809,8 @@ interface SyncResult {
 }
 ```
 
+**A failed main request is a failed run.** A connector whose first request is refused, or answered with something it cannot read, throws `SyncRequestFailedError` (built only in `sync/request-failed.ts`, so the message carries no URL, stderr or body). The scheduler keeps the cursor and `last_sync_at`, records the message, and runs the connector again after its interval, however often it has failed: the scheduler status is `backoff`, never `error`, while the health state goes to `degraded` and then `error`. One notification is shown at the fifth failure in a row.
+
 ---
 
 ## Subsystem 3: The Secure Vault

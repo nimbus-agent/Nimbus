@@ -65,7 +65,7 @@ describeWithFetchRestore("figma-sync", () => {
 
   // ── noop when getValidFigmaAccessToken throws ───────────────────────────────
   // Provide a malformed oauth payload so parsing throws; sync must return noop.
-  test("no-op when figma oauth payload is malformed", async () => {
+  test("a malformed figma oauth payload fails the run", async () => {
     const db = createMemoryIndexDb();
     const sync = createFigmaSyncable({ ensureFigmaMcpRunning: async () => {} });
     const ctx = {
@@ -78,17 +78,13 @@ describeWithFetchRestore("figma-sync", () => {
         "figma",
       ),
     };
-    const r = await sync.sync(ctx, null);
-    // noop: cursor preserved (null in, null out), no upserts
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.itemsDeleted).toBe(0);
-    expect(r.cursor).toBeNull();
+    await expect(sync.sync(ctx, null)).rejects.toThrow("figma sign-in: could not sign in");
     expectServiceItemCount(db, "figma", 0);
   });
 
   // ── projects HTTP error → syncPassCursorHttpEmpty ──────────────────────────
 
-  test("returns http-empty cursor when projects endpoint returns non-ok", async () => {
+  test("fails the run when the projects endpoint returns non-ok", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Unauthorized", { status: 401 }))) as unknown as typeof fetch;
@@ -100,14 +96,13 @@ describeWithFetchRestore("figma-sync", () => {
       ...silentSyncContextExtras(),
       ...boundTestCapabilities(db, FIGMA_VAULT_WITH_CREDENTIALS, "figma"),
     };
-    const r = await sync.sync(ctx, "prev-cursor");
-    // http_error → syncPassCursorHttpEmpty preserves incoming cursor
-    expect(r.cursor).toBe("prev-cursor");
-    expect(r.itemsUpserted).toBe(0);
+    await expect(sync.sync(ctx, "prev-cursor")).rejects.toThrow(
+      "figma projects: HTTP 401, sign in again",
+    );
     expectServiceItemCount(db, "figma", 0);
   });
 
-  test("returns parse-empty cursor when projects endpoint returns invalid JSON", async () => {
+  test("fails the run when the projects endpoint returns invalid JSON", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -121,10 +116,7 @@ describeWithFetchRestore("figma-sync", () => {
       ...silentSyncContextExtras(),
       ...boundTestCapabilities(db, FIGMA_VAULT_WITH_CREDENTIALS, "figma"),
     };
-    const r = await sync.sync(ctx, null);
-    // parse_error → syncPassCursorParseEmpty uses defaultCursor (pass1Cursor)
-    expect(r.cursor).toContain("nimbus-figma1:");
-    expect(r.itemsUpserted).toBe(0);
+    await expect(sync.sync(ctx, null)).rejects.toThrow("figma projects: the answer was not JSON");
     expectServiceItemCount(db, "figma", 0);
   });
 

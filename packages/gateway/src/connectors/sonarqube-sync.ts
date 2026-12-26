@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -273,11 +270,8 @@ export function createSonarqubeSyncable(options: SonarqubeSyncableOptions): Sync
         creds.base,
         buildComponentsPath(creds.organization),
       );
-      if (projectsOutcome.kind === "http_error") {
-        return syncPassCursorHttpEmpty(t0, projectsOutcome.bytes, cursor, pass1Cursor());
-      }
-      if (projectsOutcome.kind === "parse_error") {
-        return syncPassCursorParseEmpty(t0, projectsOutcome.bytes, pass1Cursor());
+      if (projectsOutcome.kind !== "ok") {
+        throw requestFailed("sonarqube projects", projectsOutcome);
       }
 
       const now = Date.now();
