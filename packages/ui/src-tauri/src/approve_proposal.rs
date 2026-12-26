@@ -180,6 +180,8 @@ where
         }
     }
     if state.current_generation().await != Some(snap.generation) {
+        // Every page was accepted: this was not turned down, so the next try has no pause.
+        held.shown = false;
         return Err("ERR_APPROVE_CONNECTION_CHANGED".into());
     }
     held.sent = true;

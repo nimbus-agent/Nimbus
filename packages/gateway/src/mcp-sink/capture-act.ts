@@ -263,7 +263,7 @@ export async function acceptAction(
   if (cap.config.approveIn === "desktop" && caller.kind !== "ui") {
     throw new CaptureError(
       "ERR_CAPTURE_APPROVE_IN_DESKTOP",
-      'agent proposals are approved only in the desktop app ([mcp_sink] approve_in = "desktop"): open its Approvals page. Declining still works here.',
+      'agent proposals are approved only in the desktop app ([mcp_sink] approve_in = "desktop"): open its Approvals page. An action too long for its dialogs can only be declined. Declining still works here.',
     );
   }
   // 3. State + expiry. The row is read ONCE (by the caller) and never re-read after the claim.

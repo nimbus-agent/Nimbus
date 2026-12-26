@@ -8,7 +8,6 @@ import {
 import {
   fallbackMessage,
   getLayeredConfig,
-  layeredConfigText,
   type SectionFallbackSink,
   sectionFallbackSink,
 } from "./layered-config.ts";
@@ -158,9 +157,9 @@ export function loadNimbusMcpSinkFromPath(tomlPath: string): McpSinkConfigLoad {
  */
 export function loadNimbusMcpSinkFromConfigDir(configDir: string): McpSinkConfigLoad {
   const onFallback = sectionFallbackSink(configDir, "mcp_sink");
-  const load = loadNimbusMcpSinkFromText(layeredConfigText(configDir), onFallback);
+  const { text, doc, layers } = getLayeredConfig(configDir).snapshot();
+  const load = loadNimbusMcpSinkFromText(text, onFallback);
   if (!load.ok) return load;
-  const { doc, layers } = getLayeredConfig(configDir).snapshot();
   const section = doc.sections.find((s) => s.header === "mcp_sink" && !s.isArray);
   try {
     const values = layerValues(section?.entries ?? [], "approve_in").map((v) =>

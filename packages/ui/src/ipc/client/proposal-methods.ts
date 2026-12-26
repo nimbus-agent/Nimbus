@@ -9,7 +9,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
   ERR_APPROVE_BUSY: "Another approval is open. Finish that one first.",
   ERR_APPROVE_NOT_WAITING: "This proposal is no longer waiting. Nothing was run.",
   ERR_APPROVE_TOO_LONG:
-    "This action is too long to read in the app's dialogs. Approve it in a terminal, or decline it.",
+    "This action is too long to read in the app's dialogs. Approve it in a terminal, or decline it. With approve_in set to desktop it can only be declined.",
   ERR_APPROVE_CONNECTION_CHANGED:
     "Nimbus reconnected while you were reading. Nothing was sent. Open the proposal again.",
   ERR_APPROVE_BAD_REPLY: "The app could not read this proposal, so it cannot show it for approval.",

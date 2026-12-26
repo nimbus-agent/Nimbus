@@ -146,6 +146,10 @@ async fn a_connection_that_changed_while_the_owner_read_sends_nothing() {
     assert_eq!(out, Err("ERR_APPROVE_CONNECTION_CHANGED".into()));
     assert_eq!(methods(&seen), ["approvals.get"]);
     assert!(new_conn.try_recv().is_err());
+    assert!(
+        turn.take(Instant::now()).is_ok(),
+        "no pause: nothing was cancelled"
+    );
 }
 
 #[tokio::test]
@@ -182,6 +186,9 @@ async fn a_proposal_that_is_settled_expired_or_unreadable_shows_nothing() {
         ("expiresAt", json!(null), "ERR_APPROVE_BAD_REPLY"),
         ("id", json!("cap_other"), "ERR_APPROVE_BAD_REPLY"),
         ("typedConfirm", json!(null), "ERR_APPROVE_BAD_REPLY"),
+        ("wave", json!("4"), "ERR_APPROVE_BAD_REPLY"),
+        ("wave", json!(-1), "ERR_APPROVE_BAD_REPLY"),
+        ("label", json!(7), "ERR_APPROVE_BAD_REPLY"),
         ("inputLines", json!([]), "ERR_APPROVE_BAD_REPLY"),
         ("inputLines", json!(["a", 1]), "ERR_APPROVE_BAD_REPLY"),
         (

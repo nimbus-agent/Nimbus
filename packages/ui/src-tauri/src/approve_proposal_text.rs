@@ -40,9 +40,15 @@ pub(super) fn read_proposal(view: &Value, id: &str, now_ms: u64) -> Result<Propo
             .collect::<Option<Vec<_>>>()?;
         Some(Proposal {
             action_type: text("actionType")?.to_string(),
-            wave: view.get("wave")?.as_u64(),
+            wave: match view.get("wave")? {
+                Value::Null => None,
+                w => Some(w.as_u64()?),
+            },
             typed_confirm: view.get("typedConfirm")?.as_bool()?,
-            label: text("label").map(String::from),
+            label: match view.get("label")? {
+                Value::Null => None,
+                l => Some(l.as_str()?.to_string()),
+            },
             from_kit: text("labelSource")? == "kit",
             expires_at: expires_at?,
             input_lines,

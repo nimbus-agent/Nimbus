@@ -9,7 +9,7 @@ describe("I7 — approving an agent's proposal starts in the shell, never in the
   test("the desktop shell sends approvals.approve from one place, after a native dialog", async () => {
     const dir = "packages/ui/src-tauri/src";
     const senders: string[] = [];
-    for (const f of new Bun.Glob("*.rs").scanSync(join(ROOT, dir))) {
+    for (const f of new Bun.Glob("**/*.rs").scanSync(join(ROOT, dir))) {
       if (
         !f.endsWith("_tests.rs") &&
         stripComments(await read(`${dir}/${f}`)).includes('"approvals.approve"')

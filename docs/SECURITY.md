@@ -273,7 +273,7 @@ An outside agent (an MCP client such as a coding agent) can propose a connector 
 
 The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. An agent that can run commands in your terminal can still approve its own proposals.
 
-To close that terminal route, set `approve_in = "desktop"` under `[mcp_sink]` in `nimbus.toml` and restart the gateway: a proposal is then approved only in the desktop app, which first shows the whole action in dialogs your operating system draws. This stops an agent that runs `nimbus approvals`. It does not stop a program that runs under your account and edits that file or imitates the app.
+To close that terminal route, set `approve_in = "desktop"` under `[mcp_sink]` in `nimbus.toml` and restart the gateway: a proposal is then approved only in the desktop app, which first shows the whole action in dialogs your operating system draws. An action longer than ten of those dialogs can then only be declined. This stops an agent that runs `nimbus approvals`. It does not stop a program that runs under your account and edits that file or imitates the app.
 
 The name shown beside a proposal is the name the agent declares, or the `--agent <name>` value in the server entry that starts `nimbus mcp-server`. The prompt says which of the two it is. Any process that can start that command can pass any name, so Nimbus shows the label as UNVERIFIED and makes no decision from it.
 

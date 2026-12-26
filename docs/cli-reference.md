@@ -2814,7 +2814,7 @@ Config, all under `[mcp_sink]` in `nimbus.toml`, read at Gateway start:
 | `max_pending` | `100` | Pending-proposal queue bound (1..10000). |
 | `action_ttl_hours` | `24` | How long a proposed action waits before it expires (1..168). |
 | `action_max_pending` | `10` | Bound on actions awaiting review (1..100), counted separately from `max_pending` so neither starves the other. |
-| `approve_in` | `"anywhere"` | `"desktop"`: an agent's proposed action is approved only in the desktop app. `nimbus approvals <id>` and `nimbus captures accept <id>` are then refused for actions; reading and declining still work. |
+| `approve_in` | `"anywhere"` | `"desktop"`: an agent's proposed action is approved only in the desktop app. `nimbus approvals <id>` and `nimbus captures accept <id>` are then refused for actions; reading and declining still work. An action too long for the app's ten dialog pages can then only be declined. |
 
 `approve_in` only tightens: `"desktop"` in the base file or in the active profile holds whatever the other says (even where
 `nimbus config explain` names the profile's value as the winner), and a config file that cannot be read counts as `"desktop"`.
