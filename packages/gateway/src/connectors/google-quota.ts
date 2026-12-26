@@ -36,10 +36,11 @@ function errorOf(bodyText: string): Record<string, unknown> {
   }
 }
 
-/** `Retry-After` in seconds, at most an hour; undefined without a usable value. */
+/** `Retry-After`, in seconds or as a date, at most an hour; undefined without a time to come. */
 function retryAfterMs(res: Response): number | undefined {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
-  return Number.isFinite(sec) && sec > 0 ? Math.min(sec * 1000, HOUR_MS) : undefined;
+  const value = res.headers.get("retry-after")?.trim() ?? "";
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return ms > 0 ? Math.min(ms, HOUR_MS) : undefined;
 }
 
 /** How long to wait after a quota answer, or undefined when the failure is not one. */

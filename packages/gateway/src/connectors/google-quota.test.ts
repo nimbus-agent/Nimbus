@@ -32,9 +32,17 @@ describe("googleQuotaWaitMs", () => {
     expect(waitFor(429, "<html>")).toBe(60_000);
     expect(waitFor(429, "", { "retry-after": "7" })).toBe(7_000);
     expect(waitFor(429, "", { "retry-after": "999999" })).toBe(3_600_000);
-    for (const bad of ["0", "-3", "soon"]) {
+    for (const bad of ["0", "-3", "soon", "Wed, 21 Oct 2015 07:28:00 GMT"]) {
       expect(waitFor(429, "", { "retry-after": bad })).toBe(60_000);
     }
+  });
+
+  test("Retry-After may be a date", () => {
+    const inMs = (ms: number): number | undefined =>
+      waitFor(429, "", { "retry-after": new Date(Date.now() + ms).toUTCString() });
+    // The header has whole seconds.
+    expect(inMs(600_000)).toBeWithin(590_000, 600_001);
+    expect(inMs(24 * 3_600_000)).toBe(3_600_000);
   });
 
   test.each([
