@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798271161131,
+  "lastUpdate": 1798273421633,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "89dd597e1e747bfc2fa142af4de4cdcaddee08cd",
-          "message": "feat(cli): nimbus mcp-server answers both MCP protocol eras, the 2026-07-28 revision and the initialize handshake (agent door AD6b) (#2015)\n\nAgent door AD6b: the Nimbus MCP server (`nimbus mcp-server --stdio`) now\nanswers both MCP protocol eras from one process.\n\n## What changes for a user\n\n- An agent whose MCP client has moved to revision `2026-07-28` (no\n`initialize` handshake) can use the Nimbus MCP server.\n- An agent that still opens with `initialize` (`2025-11-25` and the\nthree revisions before it) keeps working.\n- Both are listed the same tools, with the same input schemas as before.\n\nNothing needs to be reconfigured, so this is not a breaking change.\n\n## How\n\n`packages/cli/src/mcp/adapter.ts` builds the server on\n`@nimbus-dev/sdk/mcp-server` (SDK 2.2.0, shipped in nimbus-sdk as AD6a)\ninstead of `@modelcontextprotocol/sdk`. Three things the adapter now\ndoes itself:\n\n- **Schemas.** Each tool's zod shape is converted to draft-07 JSON\nSchema by one helper. A test holds every converted schema equal to a\nrecorded `tools/list` from the upstream SDK 1.32.0, captured on the\ncommit before the swap.\n- **Argument checks.** The new layer sends a schema and enforces\nnothing, so the adapter parses the arguments with the tool's own shape\nbefore the tool runs. A member the shape does not name never reaches a\ntool.\n- **The client label.** It is read from each call's context: per request\nin the modern era, from `initialize` in the legacy one. `--agent` still\noverrides it. The label stays UNVERIFIED and display only.\n\nNo Nimbus tool asks the client for input in the middle of a call.\nApproval stays at the owner's terminal.\n\n## What differs on the wire\n\n- A call to a tool that is not registered is a JSON-RPC `-32602` error,\nnot an `isError` result.\n- The text after `Invalid arguments for tool <name>:` is worded\ndifferently.\n- `tools/list` no longer carries upstream's `execution.taskSupport`.\n- A modern `tools/list` carries `ttlMs: 0`, and an unsupported protocol\nversion is refused with `-32022` and the supported list.\n\n## Other changes\n\n- `@modelcontextprotocol/sdk` moves to the CLI's devDependencies. The\nscaffold templates pin it, and the adapter tests drive the server with\nits client as an implementation that is not ours.\n- The registry action's committed bundle is rebuilt, because it bundles\nthe SDK and the lockfile now resolves 2.2.0.\n- Docs: CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README,\ncli-reference, the changelog and the MCP-sink skill.\n\n## Stated bounds\n\n- No real 2026-07-28 client has been run against it. The modern era is\ntested with scripted requests written from the published specification.\n- Until the connectors move to SDK 2.2.0 (AD6c), the gateway binary\ncarries two SDK copies: 2.1.0 for the connectors and 2.2.0 for the rest.\n\n## Checks run\n\n- `bun run preflight:fast`: passed.\n- `bun test packages/cli/src/mcp packages/cli/src/commands/scaffold*`:\n466 pass. The 196 existing adapter tests pass unchanged apart from the\nunknown-tool assertion; 38 new tests cover both eras and the schema\nrecord.\n- `bun test packages/cli --parallel` locally: one failure, `cli e2e\nsmoke > command module resolves without running CLI entry` (an\n`ink`/`yoga-layout` load-order error). It passes when run alone and does\nnot touch the adapter; my machine runs Bun 1.3.14 and CI runs 1.4.\n\nNo gateway change, migration, invariant, static rule or IPC method.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* The MCP server now supports both the newer stateless protocol and\nclients using the earlier initialization handshake, while offering the\nsame tools across both.\n* Invalid tool arguments are rejected, and unsupported protocol versions\nreceive a clear error.\n* **Documentation**\n* Updated the CLI and project documentation to describe protocol\ncompatibility, tool behavior, and current verification status.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T05:35:20Z",
-          "tree_id": "f5ced557894dc9e63a1143ce95d0da2dca1632af",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/89dd597e1e747bfc2fa142af4de4cdcaddee08cd"
-        },
-        "date": 1794807901978,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 237.5437721499993,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 240.3920035999992,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 242.66994215000742,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6addd814e63197243265782e38c05567d4d1d38a",
+          "message": "docs(profiles): say that all profiles share credentials and data (#2644)\n\n## Why\n\nThe website, the CLI reference and the desktop app said that each\nprofile has its own credentials. The website also promised a separate\nindex, watchers, workflows and audit log. None of that was ever built: a\nprofile changes settings and role packs, and everything else is shared.\nSomeone who trusts the text could sync a work account into a personal\nprofile, or the reverse, without knowing.\n\nThe CLI reference also advised running `nimbus connector remove` before\ndeleting a profile. Because credentials are shared, that removes the\nservice for every profile.\n\n## What changed\n\n- The website's Profiles page and the pages that link to it, the CLI\nreference and the desktop's Settings → Profiles now say what a profile\nchanges and what all profiles share.\n- `nimbus profile create` and `nimbus profile help` say it too.\n- The unused `ProfileManager.vaultKeyPrefix()`, which nothing called\noutside its tests, is removed.\n\nNo behaviour changes apart from those two messages. Truly separate\nprofiles are to be designed next.\n\n## Tests\n\nGateway config 1,542 pass; CLI profile suites 41 pass; both desktop\nProfiles panel suites pass, with a new test for the text; `astro check`\nhas no errors; security invariants and `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Clarified that profiles change settings and role-pack selections,\nwhile sharing credentials, connected services, indexed data, watchers,\nworkflows, and audit logs.\n* Explained that deleting a profile removes its settings only, and that\nswitching profiles does not isolate accounts or data.\n* Updated profile creation, help, and settings descriptions to reflect\nthese limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T08:16:39Z",
+          "tree_id": "a6947b721b6def75c438557d9e75d5b42e570ebc",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6addd814e63197243265782e38c05567d4d1d38a"
+        },
+        "date": 1798273416150,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 203.52045579999793,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.9643563499987,
             "unit": "ms"
           }
         ]
