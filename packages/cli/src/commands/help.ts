@@ -92,10 +92,10 @@ METRICS & CI/CD
   nimbus stats <metric> --service <id> [--window 90d] [--bucket 1w]   Bucketed time series
   nimbus deploy preflight --service <id> --target-ref <ref> [--mode warn|block|off]
   nimbus deploy annotate --service <id> --sha <sha> …   Record a deployment for DORA
-  nimbus bench --surface <id> [--runs N]   Performance benchmark surfaces
+  nimbus bench --surface <id> [--runs N]   Performance benchmarks (from a source checkout only; the released binary has no bench runner)
 
 PRIVACY & AUDIT
-  nimbus prove [--since 7d]   What left this machine, from the append-only egress ledger
+  nimbus prove [--since 7d] [--json]   What left this machine, from the append-only egress ledger
   nimbus prove --by-proposer [--since 7d] [--proposer <label>] [--json]   What outside agents proposed, by their own (unverified) label
   nimbus egress verify | prune   Verify the ledger chain; prune behind a HITL gate
   nimbus audit [--limit N]    Recent HITL audit rows

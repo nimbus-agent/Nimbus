@@ -47,6 +47,7 @@ export type DoraMetricsResult = {
 
 export type CiRunRow = {
   id: string;
+  service: string;
   external_id: string;
   title: string;
   modified_at: number;

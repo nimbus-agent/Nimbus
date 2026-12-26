@@ -116,8 +116,8 @@ export async function runNegotiate(
     // implies missing edges too and naming both would be redundant.
     // `detectMissingIncidentPersonEdges` builds an honest, scoped `GapNote` rather than
     // falling back to `detectMissingRelationToEntityType`'s shared default detail, which
-    // says the edges are "not yet emitted by the graph populator" — false since
-    // `syncIncidentPersonEdges` shipped.
+    // says only that nothing records who resolved an incident. `syncIncidentPersonEdges`
+    // does record it, so the scoped note names the likely cause in the incident data.
     pushConnectorOrEdgeGap(ctx.db, "pagerduty", detectMissingIncidentPersonEdges, gaps);
     // `detectMissingErrorIssuePersonEdges` is scoped for its own reason — an unassigned
     // Sentry issue is the NORM, so the shared default's `nimbus index regraph` remediation

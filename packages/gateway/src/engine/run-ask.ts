@@ -336,13 +336,13 @@ async function answerConversationally(
     }),
   );
   noteConversationalOutcome(partial, result, localContext);
-
+  let saved: { turnSaved?: true } = {};
   if (atMs === undefined) {
-    await persistConversationTurn(p.sessionMemoryStore, sessionId, p.input, result.reply);
+    saved = await persistConversationTurn(p.sessionMemoryStore, sessionId, p.input, result.reply);
     recordEpisodicTurn(p, sessionId, result.reply);
   }
-
   return {
+    ...saved,
     reply: result.reply,
     ...(result.modelMeta === undefined ? {} : { modelMeta: result.modelMeta }),
     // Echoed so a client can tell a gateway that honoured `at` from an older one that ignored it.

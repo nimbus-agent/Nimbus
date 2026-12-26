@@ -48,6 +48,42 @@ describe("data import", () => {
     expect(await targetVault.get("github.pat")).toBe("value_xyz");
   });
 
+  test("a missing file and a file that is no archive are named", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-import-bad-"));
+    const importOf = (bundlePath: string) =>
+      runDataImport({ bundlePath, passphrase: "pw", vault: memVault(), index: newIndex() });
+    await expect(importOf(join(dir, "none.tar.gz"))).rejects.toThrow(/^There is no file at /);
+    const text = join(dir, "notes.txt");
+    writeFileSync(text, "not an archive\n".repeat(100));
+    await expect(importOf(text)).rejects.toThrow(/is not a Nimbus backup/);
+  });
+
+  test("the recovery seed opens the archive however it was typed", async () => {
+    const sourceVault = memVault();
+    await sourceVault.set("github.pat", "value_xyz");
+    const outPath = join(mkdtempSync(join(tmpdir(), "nimbus-import-seed-")), "b.tar.gz");
+    const { recoverySeed } = await runDataExport({
+      output: outPath,
+      includeIndex: false,
+      passphrase: "pw",
+      vault: sourceVault,
+      index: newIndex(),
+      platform: "linux",
+      nimbusVersion: "0.1.0",
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      kdfParams,
+    });
+
+    const targetVault = memVault();
+    await runDataImport({
+      bundlePath: outPath,
+      recoverySeed: `  ${recoverySeed.toUpperCase().replaceAll(" ", " \n ")}\n`,
+      vault: targetVault,
+      index: newIndex(),
+    });
+    expect(await targetVault.get("github.pat")).toBe("value_xyz");
+  });
+
   test("a wrong passphrase is refused in words a person can act on, and restores nothing", async () => {
     const sourceVault = memVault();
     await sourceVault.set("github.pat", "value_xyz");

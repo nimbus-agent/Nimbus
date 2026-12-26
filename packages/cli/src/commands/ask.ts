@@ -3,7 +3,10 @@ import { appendSessionTurn } from "../lib/append-session-turn.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
-import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handlers.ts";
+import {
+  registerConsentFor,
+  registerInteractiveCliIpcHandlers,
+} from "../lib/interactive-ipc-handlers.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { getCliPlatformPaths } from "../paths.ts";
@@ -12,6 +15,7 @@ import { getCliPlatformPaths } from "../paths.ts";
 type AskResult = {
   reply: string;
   asOfMs?: number;
+  turnSaved?: boolean;
   agentChoice?: { requested: string; answeredBy: string; known: boolean };
 };
 
@@ -32,9 +36,11 @@ type AskArgs = {
   at?: string;
   /** A computer-use session id the model may drive (I35, OR-MCU-1). */
   computer?: string;
+  /** One JSON object on stdout instead of a streamed answer. */
+  json?: boolean;
 };
 
-type AskFlags = Omit<AskArgs, "rest" | "devil"> & { devil: boolean };
+type AskFlags = Omit<AskArgs, "rest" | "devil" | "json"> & { devil: boolean; json: boolean };
 
 /**
  * The valued flags that must never silently vanish or leak into the question: dropping `--at` would
@@ -75,8 +81,8 @@ function takeAskFlag(flags: AskFlags, args: string[], i: number): number {
   }
   // A valueless flag: consumed here so it never reaches `rest` and gets joined into the
   // question, which would ask the model to reason about the literal text "--devil".
-  if (a === "--devil") {
-    flags.devil = true;
+  if (a === "--devil" || a === "--json") {
+    flags[a === "--devil" ? "devil" : "json"] = true;
     return 1;
   }
   return 0;
@@ -84,13 +90,13 @@ function takeAskFlag(flags: AskFlags, args: string[], i: number): number {
 
 function parseAskArgs(args: string[]): AskArgs {
   const rest: string[] = [];
-  const flags: AskFlags = { devil: false };
+  const flags: AskFlags = { devil: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const used = takeAskFlag(flags, args, i);
     if (used === 0) rest.push(args[i] as string);
     else i += used - 1;
   }
-  const { sessionId, agent, devil, at, computer } = flags;
+  const { sessionId, agent, devil, at, computer, json } = flags;
   if (computer !== undefined && at !== undefined) {
     throw new Error(
       "--computer cannot be combined with --at: a point-in-time answer drives nothing",
@@ -102,6 +108,7 @@ function parseAskArgs(args: string[]): AskArgs {
     ...(sessionId === undefined ? {} : { sessionId }),
     ...(agent === undefined ? {} : { agent }),
     ...(devil ? { devil: true } : {}),
+    ...(json ? { json: true } : {}),
     ...(at === undefined ? {} : { at }),
   };
 }
@@ -122,13 +129,25 @@ function isNoLlmError(e: unknown): boolean {
   return e instanceof Error && e.message.includes(NO_LLM_SENTINEL);
 }
 
+/** `--json`: a script reads one object on stdout, so a failure is one too, with exit code 1. */
+function printJsonError(message: string): void {
+  process.stdout.write(`${JSON.stringify({ error: message })}\n`);
+  process.exitCode = 1;
+}
+
 /**
  * The real-install "connect something first" pre-check. Prints the onboarding hint and returns
  * `true` when no connector is registered — the caller then stops before `agent.invoke`.
  */
-async function reportIfNoConnectors(client: IPCClient): Promise<boolean> {
+async function reportIfNoConnectors(client: IPCClient, json: boolean): Promise<boolean> {
   const connectors = await client.call<Array<{ serviceId?: string }>>("connector.listStatus", {});
   if (!Array.isArray(connectors) || connectors.length === 0) {
+    if (json) {
+      printJsonError(
+        "No connectors are registered in the local index yet. Start with: nimbus init",
+      );
+      return true;
+    }
     process.stdout.write(
       [
         "No connectors are registered in the local index yet.",
@@ -156,7 +175,8 @@ function buildInvokeParams(query: string, parsed: AskArgs): Record<string, unkno
     input: query,
     // A point-in-time ask is not streamed: an older gateway ignores `at`, and its reply must be withheld
     // (nothing printed, no session turn) once the missing `asOfMs` echo shows it, which streaming cannot do.
-    stream: parsed.at === undefined,
+    // Nor is `--json`: stdout holds one object.
+    stream: parsed.at === undefined && parsed.json !== true,
   };
   if (parsed.sessionId !== undefined) {
     invokeParams["sessionId"] = parsed.sessionId;
@@ -178,10 +198,10 @@ function buildInvokeParams(query: string, parsed: AskArgs): Record<string, unkno
 
 /**
  * The `agent.invoke` catch arm: the gateway's no-LLM answer is printed and sets a non-zero exit
- * code (the caller then stops); every other failure is rethrown unchanged.
+ * code (the caller then stops); every other failure, and any under `--json`, is rethrown unchanged.
  */
-function reportNoLlmGuidanceOrRethrow(e: unknown): void {
-  if (!isNoLlmError(e)) {
+function reportNoLlmGuidanceOrRethrow(e: unknown, json: boolean): void {
+  if (json || !isNoLlmError(e)) {
     throw e;
   }
   // Guidance, not a failure report: print it as-is rather than letting the
@@ -194,12 +214,31 @@ function reportNoLlmGuidanceOrRethrow(e: unknown): void {
   process.exitCode = 1;
 }
 
+/**
+ * With `--json`, stdout holds exactly one object whatever happens: the reply, printed only once nothing
+ * can fail any more, or `{ error }` with exit code 1. The flag is read from the raw arguments because
+ * parsing them can be what fails.
+ */
 export async function runAsk(args: string[]): Promise<void> {
+  if (!args.includes("--json")) {
+    await askTurn(args);
+    return;
+  }
+  try {
+    const result = await askTurn(args);
+    if (result !== undefined) process.stdout.write(`${JSON.stringify(result)}\n`);
+  } catch (e) {
+    printJsonError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** One question. Under `--json` it returns the reply to print; undefined when it already reported. */
+async function askTurn(args: string[]): Promise<AskResult | undefined> {
   const parsed = parseAskArgs(args);
   const query = parsed.rest.join(" ").trim();
   if (query.length === 0) {
     throw new Error(
-      'Usage: nimbus ask [--session <uuid>] [--agent <name>] [--devil] [--at <time>] [--computer <session-id>] "<natural language query>"',
+      'Usage: nimbus ask [--session <uuid>] [--agent <name>] [--devil] [--at <time>] [--computer <session-id>] [--json] "<natural language query>"',
     );
   }
 
@@ -224,9 +263,14 @@ export async function runAsk(args: string[]): Promise<void> {
   // The last streamed character: a stream that ends mid-line (the gateway's "_Note: ..._" footer
   // carries no trailing newline) would leave the shell prompt on the same line.
   let lastStreamedChar: string | undefined;
-  registerInteractiveCliIpcHandlers(client, (t) => {
-    lastStreamedChar = t.at(-1);
-  });
+  const json = parsed.json === true;
+  if (json) {
+    registerConsentFor(client, { kind: "prompt", transcript: "stderr" });
+  } else {
+    registerInteractiveCliIpcHandlers(client, (t) => {
+      lastStreamedChar = t.at(-1);
+    });
+  }
 
   try {
     // In a demo root, `connector auth`/`connector sync` are refused by the gateway (I41 clause 6)
@@ -236,7 +280,7 @@ export async function runAsk(args: string[]): Promise<void> {
     // already decides emptiness by item count and is demo-aware (`engine/run-ask.ts`'s
     // `DEMO_EMPTY_INDEX_GUIDANCE`, wired from `PlatformPaths.demo`, never the env var), so a demo
     // root skips this pre-check entirely and lets `agent.invoke` answer (or refuse) on its own.
-    if (paths.demo !== true && (await reportIfNoConnectors(client))) {
+    if (paths.demo !== true && (await reportIfNoConnectors(client, json))) {
       return;
     }
 
@@ -245,15 +289,16 @@ export async function runAsk(args: string[]): Promise<void> {
     try {
       result = await client.call<AskResult>("agent.invoke", invokeParams);
     } catch (e) {
-      reportNoLlmGuidanceOrRethrow(e);
+      reportNoLlmGuidanceOrRethrow(e, json);
       return;
     }
     // An older gateway ignores `at` and answers from CURRENT data: say so and fail, and neither print the
     // reply nor record it in the session, rather than let it pass for a historical one.
     if (parsed.at !== undefined && typeof result.asOfMs !== "number") {
-      process.stderr.write(
-        "error: this gateway does not support --at; its answer is from CURRENT data, not the time you asked for, so it is not shown\n",
-      );
+      const refusal =
+        "this gateway does not support --at; its answer is from CURRENT data, not the time you asked for, so it is not shown";
+      if (json) printJsonError(refusal);
+      else process.stderr.write(`error: ${refusal}\n`);
       process.exitCode = 1;
       return;
     }
@@ -265,6 +310,7 @@ export async function runAsk(args: string[]): Promise<void> {
       process.stdout.write("\n");
     }
     if (
+      !json &&
       invokeParams["stream"] !== true &&
       typeof result.reply === "string" &&
       result.reply.length > 0
@@ -276,6 +322,7 @@ export async function runAsk(args: string[]): Promise<void> {
     if (parsed.sessionId !== undefined) {
       await appendSessionTurn(client, parsed.sessionId, query, result);
     }
+    return json ? result : undefined;
   } finally {
     await client.disconnect();
   }

@@ -52,6 +52,10 @@ export function setupGitlabSyncTests() {
   beforeEach(async () => {
     fixture = createConnectorSyncFixture();
     fixture.fetchMock.install();
+    // A real event names its project only by id.
+    fixture.fetchMock.respond("GET", /\/api\/v4\/projects\/12$/, {
+      path_with_namespace: "acme/app",
+    });
     await fixture.vault.set("gitlab.pat", "gitlab-stub-pat");
   });
 

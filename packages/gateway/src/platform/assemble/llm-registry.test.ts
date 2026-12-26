@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dispatchLlmRpc } from "../../ipc/llm-rpc.ts";
 import { createMemoryVault } from "../../testing/bun-test-support.ts";
 import { buildLlmRegistryFromToml } from "./llm-registry.ts";
 
@@ -50,6 +51,39 @@ describe("buildLlmRegistryFromToml", () => {
         `ollama/${model}`,
         `llamacpp/${model}`,
       ]);
+    }
+  });
+
+  test("the llama.cpp route is unrequested only while the config never names it", async () => {
+    const cases: [string, boolean][] = [
+      ["", true],
+      [`[llm]\nlocal_model = "llama3.2"\n`, true],
+      [`[llm]\nllamacpp_server_path = "http://127.0.0.1:9090"\n`, false],
+      [`[llm]\nroute_priority = ["llamacpp/llama3.2"]\n`, false],
+      [`[llm.tasks]\nreasoning = "llamacpp/llama3.2"\n`, false],
+      [`[llm.local.mine]\nruntime = "llamacpp"\nmodel = "llama3.2"\n`, false],
+    ];
+    for (const [toml, unrequested] of cases) {
+      const registry = await buildLlmRegistryFromToml(db, configWith(toml), createMemoryVault());
+      expect(registry.llmRouter.routes().some((r) => r.routeId === "llamacpp/llama3.2")).toBe(true);
+      expect([toml, registry.isUnrequested("llamacpp/llama3.2")]).toEqual([toml, unrequested]);
+      expect(registry.isUnrequested("ollama/llama3.2")).toBe(false);
+    }
+  });
+
+  test("a pin set while running makes the llama.cpp route a requested one", async () => {
+    const routeId = "llamacpp/llama3.2";
+    const calls: [string, Record<string, string>][] = [
+      ["llm.use", { task: "reasoning", routeId }],
+      ["llm.setDefault", { taskType: "reasoning", provider: "llamacpp", modelName: "llama3.2" }],
+    ];
+    for (const [method, params] of calls) {
+      const configDir = configWith("");
+      const registry = await buildLlmRegistryFromToml(db, configDir, createMemoryVault());
+      expect(registry.isUnrequested(routeId)).toBe(true);
+      const tomlPath = join(configDir, "nimbus.toml");
+      await dispatchLlmRpc(method, params, { registry, notify: () => {}, tomlPath });
+      expect([method, registry.isUnrequested(routeId)]).toEqual([method, false]);
     }
   });
 

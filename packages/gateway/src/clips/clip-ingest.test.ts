@@ -65,8 +65,8 @@ describe("validateClipInput", () => {
   test("rejects non-object input", () => {
     expect(() => validateClipInput(null)).toThrow(ClipValidationError);
   });
-  test("coerces missing tags to []", () => {
-    expect(validateClipInput(good).tags).toEqual([]);
+  test("missing tags stay missing, so the stored ones are kept", () => {
+    expect("tags" in validateClipInput(good)).toBe(false);
   });
 });
 
@@ -459,14 +459,23 @@ describe("clip source metadata — what it must NOT change", () => {
   });
 
   // Inherited behaviour, DOCUMENTED rather than fixed: `upsertIndexedItem` replaces
-  // metadata wholesale, so a re-clip without `source` clears a stored one — exactly
-  // as `tags` already behave. Left silent, the first person to notice files it as a bug.
-  test("a re-clip without source clears a stored one, as tags already do", () => {
+  // metadata wholesale, so a re-clip without `source` clears a stored one. An empty tag
+  // list clears the tags; leaving them out keeps them.
+  test("a re-clip without source clears a stored one, and an empty tag list clears the tags", () => {
     const a = ingestClip(db, { ...base, source: { author: "Ada" }, tags: ["research"] });
     expect(metaOf(a.id)["source"]).toEqual({ author: "Ada" });
     const b = ingestClip(db, { ...base, tags: [] });
     expect(b.id).toBe(a.id);
     expect("source" in metaOf(b.id)).toBe(false);
     expect(metaOf(b.id)["tags"]).toEqual([]);
+  });
+
+  test("a re-clip that names no tags keeps the stored ones", () => {
+    const { tags: _none, ...untagged } = base;
+    expect(metaOf(ingestClip(db, untagged).id)["tags"]).toEqual([]);
+    ingestClip(db, { ...base, tags: ["billing"] });
+    const again = ingestClip(db, untagged);
+    expect(again.status).toBe("updated");
+    expect(metaOf(again.id)["tags"]).toEqual(["billing"]);
   });
 });

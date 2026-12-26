@@ -2,6 +2,61 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.20.1](https://github.com/nimbus-agent/Nimbus/compare/v12.20.0...v12.20.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** stop the Windows installer from closing other programs ([#2630](https://github.com/nimbus-agent/Nimbus/issues/2630)) ([438f632](https://github.com/nimbus-agent/Nimbus/commit/438f6327501dcafdd1b4ceb35bf1001e87671198))
+
+## [12.20.0](https://github.com/nimbus-agent/Nimbus/compare/v12.19.2...v12.20.0) (2026-12-25)
+
+
+### Features
+
+* **cli:** add nimbus ask --json, and accept --json where the output is already JSON ([#2617](https://github.com/nimbus-agent/Nimbus/issues/2617)) ([70431f0](https://github.com/nimbus-agent/Nimbus/commit/70431f07a420cfd7b748c563745dcdcf568deed5))
+
+
+### Bug Fixes
+
+* **clips:** keep a clip's tags when it is saved again, and leave the page out of its own Related list ([#2618](https://github.com/nimbus-agent/Nimbus/issues/2618)) ([3973888](https://github.com/nimbus-agent/Nimbus/commit/39738884180762e46b27403e75a8315b64e40e3d))
+* let doctor pass when it cannot read disk encryption, and drop noise from llm status and excellence ([#2616](https://github.com/nimbus-agent/Nimbus/issues/2616)) ([ce7b268](https://github.com/nimbus-agent/Nimbus/commit/ce7b26853d62b3af4bb17bb833ec623c194db28c))
+* **workflows:** a failed run says why, and asks only when a write can work ([#2625](https://github.com/nimbus-agent/Nimbus/issues/2625)) ([f0e3d5f](https://github.com/nimbus-agent/Nimbus/commit/f0e3d5f3c362d31d548269bf046677a3fc2df36d))
+
+## [12.19.2](https://github.com/nimbus-agent/Nimbus/compare/v12.19.1...v12.19.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **cli:** say what went wrong, and how to bring the configured local model back ([#2614](https://github.com/nimbus-agent/Nimbus/issues/2614)) ([612a528](https://github.com/nimbus-agent/Nimbus/commit/612a5286e0b57f65bb2087749c82801c042db8c8))
+* **connectors:** move the bundled connectors to 0.37.3 ([#2615](https://github.com/nimbus-agent/Nimbus/issues/2615)) ([29bf8b1](https://github.com/nimbus-agent/Nimbus/commit/29bf8b1a27d97452284a09cc06d1b6e63cd1b9d2))
+* **gateway:** install a folder without node_modules, and ask for the publisher key before the approval ([#2612](https://github.com/nimbus-agent/Nimbus/issues/2612)) ([ad47485](https://github.com/nimbus-agent/Nimbus/commit/ad47485c3ab7fe4275ce81ac155b5f372223ed0f))
+* **gateway:** report a refused write as failed, and ask for each workflow approval once ([#2608](https://github.com/nimbus-agent/Nimbus/issues/2608)) ([18cd5b0](https://github.com/nimbus-agent/Nimbus/commit/18cd5b017c665ce1c961d7107ea0f155003957e0))
+* **gateway:** run approved code and generated tools in a released build ([#2609](https://github.com/nimbus-agent/Nimbus/issues/2609)) ([1100709](https://github.com/nimbus-agent/Nimbus/commit/1100709ab61eb0114f1e3c8bc9064818075559f4))
+* **gateway:** save each session turn once, open the admin console in a browser, and name the SCIM switches ([#2610](https://github.com/nimbus-agent/Nimbus/issues/2610)) ([deaf213](https://github.com/nimbus-agent/Nimbus/commit/deaf213137c5000cee864c602c8ae8af42ce99f9))
+* **ui:** restore takes the 24-word recovery seed, and the HTTP API refuses unreadable query parameters ([#2613](https://github.com/nimbus-agent/Nimbus/issues/2613)) ([689559f](https://github.com/nimbus-agent/Nimbus/commit/689559fd2bff31455f07690e44b87fb5d5bfa095))
+
+## [12.19.1](https://github.com/nimbus-agent/Nimbus/compare/v12.19.0...v12.19.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **agents:** keep inventory out of catchup, and word Gaps notes for the reader ([#2599](https://github.com/nimbus-agent/Nimbus/issues/2599)) ([3a46bdb](https://github.com/nimbus-agent/Nimbus/commit/3a46bdb2387f371706e0ba1b3811c2fe5b1de128))
+* **cli:** a connector nobody set up is no longer listed as connected ([#2586](https://github.com/nimbus-agent/Nimbus/issues/2586)) ([9d5fc47](https://github.com/nimbus-agent/Nimbus/commit/9d5fc47d843f702ae716a39af426f26bd93900ab))
+* **cli:** ask for the data archive passphrase instead of taking it on the command line ([#2601](https://github.com/nimbus-agent/Nimbus/issues/2601)) ([2c031a1](https://github.com/nimbus-agent/Nimbus/commit/2c031a1a617a4143b4637769134655d4fd7125aa))
+* **cli:** help that works without a source checkout, and clearer small texts ([#2600](https://github.com/nimbus-agent/Nimbus/issues/2600)) ([d98402c](https://github.com/nimbus-agent/Nimbus/commit/d98402ca7a2373d68086cb7096c07d52b8d9aae4))
+* **cli:** nimbus team says federation is not enabled instead of a raw IPC error ([#2592](https://github.com/nimbus-agent/Nimbus/issues/2592)) ([9ebba4b](https://github.com/nimbus-agent/Nimbus/commit/9ebba4b75c70c8a42aaa674310ce5ead2ae30bae))
+* **cli:** refuse vault get with no terminal instead of waiting for ever ([#2591](https://github.com/nimbus-agent/Nimbus/issues/2591)) ([336d1b0](https://github.com/nimbus-agent/Nimbus/commit/336d1b0178f3925fe933047261eff48f5eedc662))
+* **cli:** report the whole ledger for nimbus prove with no query and no window, and honour --json ([#2598](https://github.com/nimbus-agent/Nimbus/issues/2598)) ([02c0dee](https://github.com/nimbus-agent/Nimbus/commit/02c0dee02442da8bf80b9dc84f8eb563f598c50b))
+* **cli:** run a workflow file written the way the CLI reference shows ([#2593](https://github.com/nimbus-agent/Nimbus/issues/2593)) ([7dc6f8c](https://github.com/nimbus-agent/Nimbus/commit/7dc6f8ccc9e0b3d267b9dd3538106ac580167877))
+* **connectors:** move the bundled connectors to 0.37.2 ([#2604](https://github.com/nimbus-agent/Nimbus/issues/2604)) ([5d70dea](https://github.com/nimbus-agent/Nimbus/commit/5d70dea554309beb6d1b02f062c73ae907264f11))
+* **gateway:** a saved chat session has a transcript again ([#2587](https://github.com/nimbus-agent/Nimbus/issues/2587)) ([b87a4f6](https://github.com/nimbus-agent/Nimbus/commit/b87a4f691c396e362efb43f16d9ea3616bced642))
+* **gateway:** refuse a clip with an impossible capture time, a script address or oversized tags ([#2589](https://github.com/nimbus-agent/Nimbus/issues/2589)) ([536ee73](https://github.com/nimbus-agent/Nimbus/commit/536ee738e410292bc06f58a9200ead4229ed6afa))
+* **gateway:** say that a workflow prompt step needs a remote model ([#2595](https://github.com/nimbus-agent/Nimbus/issues/2595)) ([3986c73](https://github.com/nimbus-agent/Nimbus/commit/3986c731d0623a18ae6cda423a5db3c36fbc9459))
+* **gateway:** stop warning about a schema_version key that nothing reads ([#2594](https://github.com/nimbus-agent/Nimbus/issues/2594)) ([0f7b657](https://github.com/nimbus-agent/Nimbus/commit/0f7b6573d2bda313100564dc0c239f96c62852f3))
+* **search:** say when no item holds the words, and count only matches under an ask answer ([#2596](https://github.com/nimbus-agent/Nimbus/issues/2596)) ([1aad5b3](https://github.com/nimbus-agent/Nimbus/commit/1aad5b3364494d48bd97399a266b6e9d8b0102c6))
+* **sync:** do not record an unconfigured connector's skipped run as a sync ([#2597](https://github.com/nimbus-agent/Nimbus/issues/2597)) ([97557dc](https://github.com/nimbus-agent/Nimbus/commit/97557dc1245888a3fc3c21a4d7b56fa9e474de7c))
+
 ## [12.19.0](https://github.com/nimbus-agent/Nimbus/compare/v12.18.0...v12.19.0) (2026-12-23)
 
 

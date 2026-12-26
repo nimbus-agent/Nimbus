@@ -8,7 +8,11 @@ import { LlmRegistry } from "../../llm/registry.ts";
 import { FAILOVER_NOTE_PREFIX } from "../../llm/route-failover.ts";
 import type { LlmRouter, LlmRouterConfig } from "../../llm/router.ts";
 import type { LlmGenerateResult, LlmProvider } from "../../llm/types.ts";
-import { agentErrorFromCaughtError, GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
+import {
+  agentErrorFromCaughtError,
+  GatewayAgentUnavailableError,
+  routeFailureError,
+} from "../gateway-agent-error.ts";
 import { runConversationalAgent } from "../run-conversational-agent.ts";
 import { classifyIntentForAskWithLocalFallback } from "./classify.ts";
 import { withClassifierFailoverNote } from "./failover-note.ts";
@@ -211,6 +215,32 @@ describe("the no-route refusal keeps the no-LLM guidance clients key on", () => 
     expect(msg).toContain("ollama pull llama3.1");
     expect(msg).toContain("nimbus vault set anthropic.api_key");
     expect(msg).not.toContain("network connection");
+  });
+
+  test("a configured local model that is down gets its own steps, not the first-time setup", () => {
+    const of = (reason: "provider_unreachable" | "model_absent"): string => {
+      const skipped = [
+        { routeId: "r", providerId: "ollama", modelName: "qwen3:14b", isLocal: true, reason },
+        // The llama.cpp route the gateway registers by itself.
+        {
+          routeId: "l",
+          providerId: "llamacpp",
+          modelName: "qwen3:14b",
+          isLocal: true,
+          reason: "provider_unreachable" as const,
+        },
+      ];
+      const e = new NoLlmProviderError("reasoning", { skipped, airGapBlocked: [] });
+      return routeFailureError(e)?.message ?? "";
+    };
+    expect(of("provider_unreachable")).toContain("ollama serve");
+    expect(of("model_absent")).toContain("ollama pull qwen3:14b");
+    for (const msg of [of("provider_unreachable"), of("model_absent")]) {
+      expect(msg.startsWith("Nimbus needs an LLM for this command.")).toBe(true);
+      expect(msg).not.toContain("llama3.1");
+      expect(msg).not.toContain("vault set");
+      expect(msg).not.toContain("llamacpp server");
+    }
   });
 
   test("a demo root: the demo guidance (never nimbus.toml / nimbus stop) plus the named providers", () => {

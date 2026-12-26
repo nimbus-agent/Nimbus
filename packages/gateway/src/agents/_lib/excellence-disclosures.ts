@@ -128,7 +128,36 @@ export function securityLaneText(reason: string): string {
 }
 
 export function laneFailureText(lane: LaneKey, reason: string): string {
-  return `${LANE_LABEL[lane]} could not be computed: ${reason}`;
+  return failureText([lane], reason);
+}
+
+function failureText(lanes: readonly LaneKey[], reason: string): string {
+  const names = lanes.map((l) => LANE_LABEL[l]);
+  const last = names.at(-1) ?? "";
+  const list = names.length < 2 ? last : `${names.slice(0, -1).join(", ")} and ${last}`;
+  return `${list} could not be computed: ${reason}`;
+}
+
+const LANES = ["change", "dora", "flags", "incidents", "security"] as const;
+
+/** What a section says when the line at the top of the brief already gives its reason. */
+export const NOT_COMPUTED_SEE_TOP = "_Not computed; the reason is at the top._";
+
+/** The lanes that could not be computed, grouped by reason; a withheld security lane is not one. */
+function failedLanes(b: ExcellenceBrief): Map<string, LaneKey[]> {
+  const byReason = new Map<string, LaneKey[]>();
+  for (const lane of LANES) {
+    const l = b[lane];
+    if (l.ok || (lane === "security" && l.reason === EXCELLENCE_SECURITY_REFUSAL)) continue;
+    byReason.set(l.reason, [...(byReason.get(l.reason) ?? []), lane]);
+  }
+  return byReason;
+}
+
+/** A failed lane's own section text: its reason, or a pointer when several lanes share that reason. */
+export function laneSectionText(b: ExcellenceBrief, lane: LaneKey, reason: string): string {
+  if ((failedLanes(b).get(reason)?.length ?? 0) > 1) return NOT_COMPUTED_SEE_TOP;
+  return lane === "security" ? securityLaneText(reason) : laneFailureText(lane, reason);
 }
 
 function section(heading: string, text: string): Disclosure {
@@ -185,17 +214,14 @@ function securityDisclosures(b: ExcellenceBrief): Disclosure[] {
 }
 
 export function excellenceDisclosures(b: ExcellenceBrief): readonly Disclosure[] {
-  const out: Disclosure[] = [];
-  for (const lane of ["change", "dora", "flags", "incidents", "security"] as const) {
-    const l = b[lane];
-    if (!l.ok) {
-      const text =
-        lane === "security" ? securityLaneText(l.reason) : laneFailureText(lane, l.reason);
-      out.push({ scope: { kind: "preamble" }, line: `_${text}_`, anchors: [text] });
-    }
+  const top = [...failedLanes(b)].map(([reason, lanes]) => failureText(lanes, reason));
+  if (!b.security.ok && b.security.reason === EXCELLENCE_SECURITY_REFUSAL) {
+    top.push(SECURITY_WITHHELD_TEXT);
   }
   return [
-    ...out,
+    ...top.map(
+      (text): Disclosure => ({ scope: { kind: "preamble" }, line: `_${text}_`, anchors: [text] }),
+    ),
     ...changeDisclosures(b),
     ...doraDisclosures(b),
     ...flagDisclosures(b),

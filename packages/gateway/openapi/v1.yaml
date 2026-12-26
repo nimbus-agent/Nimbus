@@ -5,6 +5,12 @@ info:
   description: |
     Read-only HTTP surface served by `nimbus serve` on `127.0.0.1`.
     Never exposed to a network outside the loopback interface.
+
+    Not every route the gateway serves is listed. The routes a paired browser
+    client uses (clips, related items, item and service resolution, the egress
+    summary and pairing) are left out on purpose: their shapes are a contract
+    with that client and can change with it, and this document is what other
+    tools generate clients from.
     See https://github.com/nimbus-agent/Nimbus/blob/main/docs/architecture.md
     for the broader IPC story.
   license:
@@ -46,6 +52,8 @@ paths:
         - { in: query, name: sinceMs, required: false, schema: { type: integer } }
         - { in: query, name: untilMs, required: false, schema: { type: integer } }
       responses:
+        "400":
+          description: "`invalid_request`: a query parameter could not be read; `field` names it."
         "401":
           description: Missing or unknown client token.
         "403":
@@ -174,6 +182,8 @@ paths:
       parameters:
         - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
+        "400":
+          description: "`invalid_request`: a query parameter could not be read; `field` names it."
         "401":
           description: Missing or unknown client token.
         "403":

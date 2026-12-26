@@ -84,7 +84,11 @@ test("an unreadable graph fails the lanes by name and invents no split-identity 
   const laneFailure = brief.gaps.find((g) => g.detail.startsWith("negotiate lane `authoredPrs`"));
   expect(laneFailure?.category).toBe("missing_connector");
   expect(laneFailure?.detail).toMatch(/^negotiate lane `authoredPrs` failed: .+/);
-  expect(brief.gaps.some((g) => g.detail.includes("is an indexed person but has no"))).toBe(false);
+  expect(
+    brief.gaps.some((g) =>
+      g.detail.includes("is an indexed person with nothing recorded as authored"),
+    ),
+  ).toBe(false);
 });
 
 test("a split-identity twin with no display name is named by its id", async () => {
@@ -100,9 +104,13 @@ test("a split-identity twin with no display name is named by its id", async () =
     ctxFor(db),
   );
 
-  const gap = brief.gaps.find((g) => g.detail.includes("is an indexed person but has no"));
+  const gap = brief.gaps.find((g) =>
+    g.detail.includes("is an indexed person with nothing recorded as authored"),
+  );
   expect(gap?.category).toBe("missing_user_identity");
-  expect(gap?.detail).toContain("Another indexed record — person:gh-asaf — shares an identity");
+  expect(gap?.detail).toContain(
+    "Another indexed record — person:gh-asaf — shares a name, login or address",
+  );
   expect(gap?.detail).not.toContain("null (person:gh-asaf)");
   expect(gap?.remediation).toBe(
     "Merge them with `nimbus people link person:me person:gh-asaf`, then re-run this brief.",
@@ -125,7 +133,9 @@ test("a lookalike scan that cannot run still fires the structural-zero note, nam
     ctxFor(db),
   );
 
-  const gap = brief.gaps.find((g) => g.detail.includes("is an indexed person but has no"));
+  const gap = brief.gaps.find((g) =>
+    g.detail.includes("is an indexed person with nothing recorded as authored"),
+  );
   expect(gap?.category).toBe("missing_user_identity");
   expect(gap?.detail).not.toContain("Another indexed record");
   expect(gap?.remediation).toContain("Run `nimbus people search <name>`");

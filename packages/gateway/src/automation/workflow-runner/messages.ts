@@ -15,3 +15,10 @@ export const WORKFLOW_NEEDS_MODEL_MESSAGE =
 
 export const WORKFLOW_CHANGED_MESSAGE =
   "ERR_WORKFLOW_CHANGED: the workflow was edited after this run was blocked; run it again instead";
+
+/**
+ * An Obsidian append step while the owner has not enabled Obsidian writes. The sandbox lets the connector
+ * write today's note only after that (I15), so the approval would be asked for a write that must fail.
+ */
+export const OBSIDIAN_WRITES_OFF_MESSAGE =
+  "Obsidian writes are off, so nothing was asked and nothing was written. Turn them on first: nimbus connector writes enable obsidian";

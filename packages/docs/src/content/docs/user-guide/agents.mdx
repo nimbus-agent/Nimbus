@@ -119,9 +119,9 @@ the window of items modified during the requested interval — and a Stage 2
 scorer ranks each window item against those signals before grouping by
 service.
 
-The self-person resolver runs synchronously up front in three tiers:
+The self-person resolver runs synchronously up front in four tiers:
 `[user] me_person_id` from the active profile's `nimbus.toml` →
-`git config user.email` → OS username matched against `person.github_login`.
+`git config user.email` → the account GitHub is connected with → OS username matched against `person.github_login`.
 If none matches, the brief renders a `missing_user_identity` gap note
 pointing at `nimbus config set user.me_person_id <id>`.
 

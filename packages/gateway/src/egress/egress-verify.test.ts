@@ -381,6 +381,25 @@ describe("proveWindow — a bounded window over a ledger with many boot markers"
     expect(out.completeness.indeterminate).toBe(true);
   });
 
+  test("and it says when the ledger's first boot marker was written, so a client can say what to ask instead", () => {
+    // A new install asked for `--since 7d` got only "no readable boot marker ... covers it".
+    seedMarkersAndRows();
+    const out = proveWindow(db, { since: DAY / 2, until: NOW });
+    expect(out.completeness.firstBootMarkerAt).toBe(DAY);
+  });
+
+  test("a covered window, the whole ledger, and a window before every marker carry no such time", () => {
+    seedMarkersAndRows();
+    expect(
+      "firstBootMarkerAt" in proveWindow(db, { since: NOW - 7 * DAY, until: NOW }).completeness,
+    ).toBe(false);
+    expect("firstBootMarkerAt" in proveWindow(db, {}).completeness).toBe(false);
+    // No marker inside it either: there is nothing later to point at.
+    expect("firstBootMarkerAt" in proveWindow(db, { since: 1, until: DAY / 2 }).completeness).toBe(
+      false,
+    );
+  });
+
   test("a marker written by a different binary version before `since` makes the window indeterminate", () => {
     // parseCoverage is deliberately strict (see egress-coverage.test.ts): a marker that does not
     // parse claims nothing, so a window whose covering marker is such a row cannot be proven.
@@ -391,6 +410,8 @@ describe("proveWindow — a bounded window over a ledger with many boot markers"
     );
     const out = proveWindow(db, { since: 10, until: 20 });
     expect(out.completeness.indeterminate).toBe(true);
+    // Another reason entirely: a marker does precede the window, it is just unreadable.
+    expect("firstBootMarkerAt" in out.completeness).toBe(false);
   });
 });
 
