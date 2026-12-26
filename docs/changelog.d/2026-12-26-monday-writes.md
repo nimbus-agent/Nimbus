@@ -7,8 +7,8 @@
   prompt showed. A create or a comment is never resent after a lost reply. A column write monday.com
   does not confirm (a cell rolled up from subitems) is reported as failed. A comment written by the
   model or an agent may not load anything from outside. A write's calls count against the day's call
-  total, and an approved write is never refused for it. The sign-in text no longer says Nimbus only
-  reads monday.com, which replaces that statement in the two earlier monday.com entries.
+  total, and an approved write is never refused for it. The sign-in text now says Nimbus writes only
+  what you approve.
   Stated bounds: not checked against a real account yet. A change made between the second read and
   the write is not seen. A retry inside the connector, and monday.com tools the model or
   `nimbus connector call` run outside these writes, are not counted. A column write is refused when
