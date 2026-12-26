@@ -46,6 +46,11 @@ import { type BlameRow, pruneBlameForFile, upsertBlameLines } from "../security/
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { resolveAccessTokenForService } from "./access-token-registry.ts";
 import {
+  buildCiRunSyncCapabilities,
+  type CiRunSyncCapabilities,
+  refusingCiRunSyncCapabilities,
+} from "./ci-run-capabilities.ts";
+import {
   buildCostSyncCapabilities,
   type CostSyncCapabilities,
   refusingCostSyncCapabilities,
@@ -57,11 +62,8 @@ import {
 } from "./repo-file-capabilities.ts";
 
 /**
- * What a syncable may reach, in place of the raw `vault` and `db` handles it holds today.
- *
- * Each capability is bound to ONE service by the gateway. The service id is never a parameter the
- * caller supplies — a caller-supplied id would make `getSecret` a vault handle with extra steps,
- * which is the thing this exists to prevent.
+ * What a syncable may reach, in place of the raw `vault` and `db` handles. Each capability is bound to
+ * ONE service by the gateway: a caller-supplied id would make `getSecret` a vault handle with extra steps.
  */
 
 /**
@@ -105,7 +107,8 @@ function grantsFor(serviceId: ConnectorServiceId): readonly ConnectorServiceId[]
 }
 
 export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServiceId>
-  extends CostSyncCapabilities,
+  extends CiRunSyncCapabilities,
+    CostSyncCapabilities,
     RepoFileSyncCapabilities {
   /**
    * Resolves `<serviceId>.<keyName>` against the vault. A syncable cannot name another service's
@@ -291,6 +294,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
   // Embedding ids raised while a `writeBatch` is open; `null` outside one.
   let heldEmbeds: string[] | null = null;
   const schedule = deps.scheduleItemEmbedding;
+  const configDir = deps.configDir === undefined ? {} : { configDir: deps.configDir };
   const upsertDeps: SyncCapabilityDeps =
     schedule === undefined
       ? deps
@@ -386,17 +390,10 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       return replaceWorkSnapshotRows(deps.db, serviceId, relation, externalIds, Date.now());
     },
     // The cost capabilities (Phase 7, static D24 `cost-line-confined`), each bound to this service.
-    ...buildCostSyncCapabilities(
-      deps.db,
-      serviceId,
-      deps.configDir === undefined ? {} : { configDir: deps.configDir },
-    ),
-    // The repo-file capabilities (Phase 8 S1b, `repo-file-confined`): GitHub and GitLab only.
-    ...buildRepoFileSyncCapabilities(
-      deps.db,
-      serviceId,
-      deps.configDir === undefined ? {} : { configDir: deps.configDir },
-    ),
+    ...buildCostSyncCapabilities(deps.db, serviceId, configDir),
+    // Repo files (Phase 8 S1b, `repo-file-confined`): GitHub and GitLab only. Stored runs: GitHub Actions only.
+    ...buildRepoFileSyncCapabilities(deps.db, serviceId, configDir),
+    ...buildCiRunSyncCapabilities(deps.db, serviceId, configDir),
     replaceItemSet: (type, keepExternalIds, opts) =>
       replaceItemSetRows(deps.db, serviceId, type, keepExternalIds, opts),
     setChatReadMarkers: (markers, opts) => {
@@ -448,6 +445,7 @@ export function buildLocalOnlySyncCapabilities(
     // The db members above are bound to "github"; a local-only syncable must not inherit its snapshot.
     replaceWorkSnapshot: () => noCredentials("replaceWorkSnapshot"),
     ...refusingCostSyncCapabilities(noCredentials),
+    ...refusingCiRunSyncCapabilities(noCredentials),
     ...refusingRepoFileSyncCapabilities(noCredentials),
     // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
     replaceItemSet: Object.hasOwn(REPLACE_ITEM_SET_TYPES, serviceId)
@@ -489,6 +487,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     pruneBlameForFile: () => refuse("pruneBlameForFile"),
     replaceWorkSnapshot: () => refuse("replaceWorkSnapshot"),
     ...refusingCostSyncCapabilities(refuse),
+    ...refusingCiRunSyncCapabilities(refuse),
     ...refusingRepoFileSyncCapabilities(refuse),
     replaceItemSet: () => refuse("replaceItemSet"),
     setChatReadMarkers: () => refuse("setChatReadMarkers"),

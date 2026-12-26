@@ -12,6 +12,15 @@ The GitHub Actions connector is a deeper read surface on top of the same `GITHUB
 - **Service id:** `github_actions`
 - **Item types:** `ci_run`
 
+Which runs are kept depends on the repository:
+
+- **Repositories you can write to, own, or name yourself** (in `[ci.service.*]`, `[metrics.dora.*]`, `[github] watch_repos` or the Backstage catalog): every run. The newest 30 are read each minute.
+- **Any other project you have pull requests in**: only the runs of your own pull requests, read every ten minutes for the five most recently updated ones that are open or changed in the last day. Runs of other people's work that an earlier version stored are removed once, from the local database only.
+
+Nimbus asks GitHub every hour whether you can write to a repository. While the answer is missing or unclear, every run is read and nothing is removed. A fine-grained token can be narrower than your own rights, so with one Nimbus also needs GitHub to show you as an outside contributor on your own pull requests there.
+
+A stored run that has not ended is asked for again until it ends, less often the older it is.
+
 ## Authenticate
 
 The GitHub Actions connector reuses the same Vault key as the [GitHub connector](/connectors/github/) — `github.pat` — and is injected at spawn as `GITHUB_PAT`. Authenticate once; both connectors work.
