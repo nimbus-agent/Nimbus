@@ -4,6 +4,7 @@
 export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "accessToken",
   "bodyFetchState",
+  "callBudget",
   "countItems",
   "deleteItem",
   "deleteItemById",

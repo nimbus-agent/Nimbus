@@ -361,6 +361,8 @@ describe("listFirstPartyServerTools: wave-2 services on their own slots", () => 
         "jira",
         "kubernetes",
         "linear",
+        // A predicate, but no listing entry until monday has write rows.
+        "monday",
         "notion",
         "obsidian",
         "onedrive",

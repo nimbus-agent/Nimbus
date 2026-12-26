@@ -74,6 +74,17 @@ export function applyLinearConnectorAuth(p: ConnectorAuthParams, token: string |
   );
 }
 
+export function applyMondayConnectorAuth(p: ConnectorAuthParams, token: string | undefined): void {
+  p.personalAccessToken = requirePatFromFlagsOrEnv(
+    token,
+    ["NIMBUS_MONDAY_API_TOKEN"],
+    [
+      "monday.com requires a personal API token: nimbus connector auth monday --token <token>  (or set NIMBUS_MONDAY_API_TOKEN)",
+      "  A personal token can do everything its user can. Nimbus only reads with it.",
+    ].join("\n"),
+  );
+}
+
 export function applyGithubConnectorAuth(
   p: ConnectorAuthParams,
   token: string | undefined,

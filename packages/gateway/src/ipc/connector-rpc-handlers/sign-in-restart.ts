@@ -65,7 +65,10 @@ export async function signInServices(
   return withCompanions([...new Set([id, ...siblings])]);
 }
 
-/** Retires every child that read one of these services' credentials when it was spawned. */
+/**
+ * Retires the children that read one of these services' credentials when they were spawned. Only
+ * the slots named here: any other child keeps its credential until it has been idle.
+ */
 export function retireChildrenFor(
   mesh: LazyConnectorMesh | undefined,
   serviceIds: readonly string[],
@@ -74,6 +77,7 @@ export function retireChildrenFor(
   if (serviceIds.some(isPhase3BundleService)) mesh.restartPhase3Bundle();
   if (serviceIds.includes("github")) mesh.restartGithub();
   if (serviceIds.includes("jira")) mesh.restartJira();
+  if (serviceIds.includes("monday")) mesh.restartMonday();
   if (serviceIds.includes("pagerduty")) mesh.restartPagerduty();
 }
 

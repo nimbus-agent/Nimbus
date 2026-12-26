@@ -144,6 +144,8 @@ export interface FirstPartyListingEntry {
 
 /** The services whose server runs on a mesh slot of its own, outside the per-service table above. */
 const OWN_SLOT_SERVICES: ReadonlySet<string> = new Set([
+  // monday has no write rows yet, so it is not in the listing tables: nothing lists it for a write.
+  "monday",
   "mendeley",
   "workday",
   "zoom",

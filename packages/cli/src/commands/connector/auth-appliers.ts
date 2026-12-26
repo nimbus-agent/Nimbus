@@ -30,6 +30,7 @@ import {
   applyJenkinsConnectorAuth,
   applyJiraConnectorAuth,
   applyLinearConnectorAuth,
+  applyMondayConnectorAuth,
   applyPagerdutyConnectorAuth,
 } from "./auth-appliers-vcs.ts";
 import type { ConnectorAuthParams } from "./auth-env.ts";
@@ -39,6 +40,7 @@ type ConnectorPatAuthParamApplier = (p: ConnectorAuthParams, f: ConnectorFlags) 
 
 const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier> = {
   linear: (p, f) => applyLinearConnectorAuth(p, f.token),
+  monday: (p, f) => applyMondayConnectorAuth(p, f.token),
   github: (p, f) => applyGithubConnectorAuth(p, f.token, f.apiBase),
   circleci: (p, f) => applyCircleciConnectorAuth(p, f.token),
   pagerduty: (p, f) => applyPagerdutyConnectorAuth(p, f.token, f.username),
