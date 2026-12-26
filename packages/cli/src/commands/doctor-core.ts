@@ -1,6 +1,7 @@
 import { platform } from "node:os";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { nimbusCommand } from "../lib/demo-hint.ts";
+import { readFolderNotices } from "../lib/folder-notice.ts";
 import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
 import { honeytokenNoticeLines, readHoneytokenNotice } from "../lib/honeytoken-notice.ts";
 import { readSealedVaultConfig } from "../lib/sealed-vault.ts";
@@ -108,6 +109,16 @@ export interface DoctorCoreDeps {
   readonly diskEncryptionDeps?: DiskEncryptionDeps;
 }
 
+/** A missing folder is a warning that fails the run; one that adds nothing is only a warning. */
+async function doctorPrintFolders(client: IPCClient): Promise<number> {
+  let exit = 0;
+  for (const notice of await readFolderNotices(client)) {
+    console.log(`[warn] ${notice.line}`);
+    if (notice.missing) exit = 1;
+  }
+  return exit;
+}
+
 /**
  * `onSnapshot` runs on the `diag.snapshot` result, which is the one place a running gateway states
  * whether it enforces a connector's declared hosts. It returns its own exit severity.
@@ -148,6 +159,7 @@ async function doctorRunGatewayRpcs(
     .call<{ confidence?: unknown; confidenceUnavailableReason?: unknown }>("index.health", {})
     .catch(() => ({}) as { confidence?: unknown; confidenceUnavailableReason?: unknown });
   exit = Math.max(exit, doctorPrintIndexConfidence(health));
+  exit = Math.max(exit, await doctorPrintFolders(client));
   const push = await client
     .call<{ enabled?: unknown; identity?: unknown; chatops?: unknown }>("oncall.pushedList", {
       limit: 1,

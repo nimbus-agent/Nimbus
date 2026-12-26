@@ -185,7 +185,7 @@ describe("listUserMcpTools waits for the boot-revoke gate", () => {
           write_paths_json: "[]",
         },
       ],
-      filesystemSpawnGate: gate,
+      dataDirRevokeGate: gate,
     });
     const fakeA = makeFakeMcpClient({
       tools: { mcp_a_echo: { execute: async (): Promise<unknown> => "echo" } },

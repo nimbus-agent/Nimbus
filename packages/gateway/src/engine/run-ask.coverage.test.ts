@@ -112,7 +112,7 @@ describe("runAsk — the item count", () => {
       }),
     );
     expect(out.reply).not.toContain("No data indexed yet");
-    expect(out.reply).toContain("I can search your indexed sandbox");
+    expect(out.reply).toContain("Nimbus can find files by name");
     expect(recorder.last()?.route).toBe("plan_dispatch");
   });
 
@@ -239,35 +239,6 @@ describe("runAsk — the classifier's own refusals", () => {
     expect(caught).toBe(thrown);
     const last = recorder.last();
     expect(last?.route === "failed" ? last.error : undefined).toBe("classifier exploded");
-  });
-});
-
-describe("runAsk — plan dispatch", () => {
-  test("a string tool result is summarised verbatim, not JSON-encoded", async () => {
-    const chunks: string[] = [];
-    const idx = realIndex(1);
-    try {
-      const out = await runAsk(
-        baseParams({
-          localIndex: idx,
-          stream: true,
-          sendChunk: (t) => chunks.push(t),
-          classify: () =>
-            Promise.resolve({
-              intent: "file_search",
-              entities: { pattern: "*.md" },
-              requiresHITL: false,
-              confidence: 0.95,
-            }),
-          dispatcher: { dispatch: () => Promise.resolve("a.md\nb.md") },
-        }),
-      );
-      expect(out.reply).toBe("OK: filesystem_search_files\n\na.md\nb.md");
-      expect(out.reply).not.toContain('"a.md');
-    } finally {
-      idx.close();
-    }
-    expect(chunks).toEqual(["Running: filesystem_search_files…\n", "\na.md\nb.md\n"]);
   });
 });
 

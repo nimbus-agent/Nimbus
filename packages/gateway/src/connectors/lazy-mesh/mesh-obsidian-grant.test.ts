@@ -280,22 +280,14 @@ describe("obsidianWriteScope (the enable prompt's preview)", () => {
 });
 
 describe("the dispatcher listing includes Obsidian (review fix 4)", () => {
-  function fakeClient(tools: Record<string, unknown>): MCPClient {
-    return {
-      listTools: () => Promise.resolve(tools),
-      disconnect: () => Promise.resolve(),
-    } as unknown as MCPClient;
-  }
-
-  test("a live Obsidian slot's tools are in the merged map, after the filesystem spawn gate", async () => {
+  test("a live Obsidian slot's tools are in the merged map, after the spawn gate", async () => {
     const gate = Promise.withResolvers<void>();
     const m = new LazyConnectorMesh(makePaths(tempBase()), createMockVault(), {
       now: () => NOW,
-      filesystemSpawnGate: gate.promise,
+      dataDirRevokeGate: gate.promise,
     });
     fixture.mesh = m;
     let obsidianListings = 0;
-    internals(m).filesystem = fakeClient({});
     internals(m).lazySlots.set(LAZY_MESH.obsidian, {
       client: {
         listTools: () => {

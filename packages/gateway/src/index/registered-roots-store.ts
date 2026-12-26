@@ -100,20 +100,29 @@ export function rootPathKey(p: string): string {
 }
 
 /**
- * Merge TOML-configured roots with editor/CLI-registered roots. Dedupe by
- * canonical path (case-folded on win32); **TOML wins** on collision. Any root
- * whose folder no longer exists is skipped (with a stderr warning) so a stale
- * registration never blocks startup.
+ * TOML-configured and editor/CLI-registered roots together, deduped by canonical path
+ * (case-folded on win32); **TOML wins** on collision. A missing folder is kept.
  */
-export function mergeRoots(
+export function configuredRoots(
   tomlRoots: readonly NimbusFilesystemRootToml[],
   registered: readonly NimbusFilesystemRootToml[],
 ): NimbusFilesystemRootToml[] {
   const byKey = new Map<string, NimbusFilesystemRootToml>();
   for (const r of registered) byKey.set(rootPathKey(r.path), r);
   for (const r of tomlRoots) byKey.set(rootPathKey(r.path), r); // TOML overrides
+  return [...byKey.values()];
+}
+
+/**
+ * {@link configuredRoots}, without any root whose folder no longer exists (skipped with a
+ * stderr warning) so a stale registration never blocks startup.
+ */
+export function mergeRoots(
+  tomlRoots: readonly NimbusFilesystemRootToml[],
+  registered: readonly NimbusFilesystemRootToml[],
+): NimbusFilesystemRootToml[] {
   const out: NimbusFilesystemRootToml[] = [];
-  for (const r of byKey.values()) {
+  for (const r of configuredRoots(tomlRoots, registered)) {
     if (!existsSync(r.path)) {
       process.stderr.write(`nimbus: skipping root (folder missing): ${r.path}\n`);
       continue;

@@ -56,14 +56,15 @@ describe("runAsk — happy paths", () => {
     restoreStreams();
   });
 
-  it("prints onboarding hint and returns when connector list is empty", async () => {
-    const calls: Array<{ method: string; params: unknown }> = [];
+  it("asks the gateway with no connector set up: it may still find files by name", async () => {
+    const calls: string[] = [];
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: {
-        call: async (method: string, params: unknown) => {
-          calls.push({ method, params });
+        call: async (method: string) => {
+          calls.push(method);
           if (method === "connector.listStatus") return [];
+          if (method === "agent.invoke") return { reply: "" };
           return undefined;
         },
         connect: async () => {},
@@ -71,34 +72,9 @@ describe("runAsk — happy paths", () => {
         onNotification: () => {},
       },
     });
-    await runAsk(["hello", "world"]);
-    expect(stdoutChunks.join("")).toContain("No connectors are registered");
-    // `init` needs no account, and `nimbus help` calls it the place to start: it comes first.
-    const text = stdoutChunks.join("");
-    expect(text).toContain("Start with `nimbus init` in a git repository");
-    expect(text.indexOf("nimbus init")).toBeLessThan(text.indexOf("nimbus connector auth github"));
-    expect(stdoutChunks.join("")).toContain("nimbus connector auth github");
-    expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "connector.listStatus"]);
-  });
-
-  it("prints onboarding hint when listStatus returns a non-array", async () => {
-    const calls: Array<{ method: string; params: unknown }> = [];
-    setFixture({
-      gatewayState: { socketPath: FAKE_SOCKET_PATH },
-      ipcClient: {
-        call: async (method: string, params: unknown) => {
-          calls.push({ method, params });
-          if (method === "connector.listStatus") return null;
-          return undefined;
-        },
-        connect: async () => {},
-        disconnect: async () => {},
-        onNotification: () => {},
-      },
-    });
-    await runAsk(["hello"]);
-    expect(stdoutChunks.join("")).toContain("No connectors are registered");
-    expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "connector.listStatus"]);
+    await runAsk(["find", "files", "named", "report"]);
+    expect(calls).toEqual(["session.declareKind", "agent.invoke"]);
+    expect(stdoutChunks.join("")).not.toContain("No connectors are registered");
   });
 
   it("happy path: invokes agent.invoke with input + stream=true and no session.append", async () => {
@@ -108,7 +84,6 @@ describe("runAsk — happy paths", () => {
       ipcClient: {
         call: async (method: string, params: unknown) => {
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "" };
           return undefined;
         },
@@ -118,12 +93,8 @@ describe("runAsk — happy paths", () => {
       },
     });
     await runAsk(["summarize", "my", "week"]);
-    expect(calls.map((c) => c.method)).toEqual([
-      "session.declareKind",
-      "connector.listStatus",
-      "agent.invoke",
-    ]);
-    expect(calls[2]?.params).toMatchObject({
+    expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "agent.invoke"]);
+    expect(calls[1]?.params).toMatchObject({
       input: "summarize my week",
       stream: true,
     });
@@ -137,7 +108,6 @@ describe("runAsk — happy paths", () => {
       ipcClient: {
         call: async (method: string, params: unknown) => {
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "answer text" };
           return undefined;
         },
@@ -177,7 +147,6 @@ describe("runAsk — happy paths", () => {
       ipcClient: {
         call: async (method: string, params: unknown) => {
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "here is the counter-case" };
           return undefined;
         },
@@ -201,7 +170,6 @@ describe("runAsk — happy paths", () => {
       ipcClient: {
         call: async (method: string, params: unknown) => {
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "ok" };
           return undefined;
         },
@@ -226,7 +194,6 @@ describe("runAsk — happy paths", () => {
       ipcClient: {
         call: async (method: string, params: unknown) => {
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "   " };
           return undefined;
         },
@@ -249,7 +216,6 @@ describe("runAsk — happy paths", () => {
       ipcClient: {
         call: async (method: string, params: unknown) => {
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: longReply };
           return undefined;
         },
@@ -264,59 +230,6 @@ describe("runAsk — happy paths", () => {
       .find((c) => (c.params as { role: string }).role === "assistant");
     const chunkText = (assistantAppend?.params as { chunkText: string } | undefined)?.chunkText;
     expect(chunkText).toHaveLength(8000);
-  });
-});
-
-describe("runAsk — demo root: skips the connector-registered pre-check", () => {
-  // Mirrors expert.test.ts's `--demo: empty_index gap` pattern: `getCliPlatformPaths()` reads
-  // `NIMBUS_DEMO` for real (it is not mocked), so the env var is the legitimate way to drive it
-  // here — the production rule against reading the env var directly applies to `ask.ts` itself,
-  // which must (and does) branch on `paths.demo`, never on this var.
-  const originalDemo = process.env["NIMBUS_DEMO"];
-  const originalConfigDir = process.env["NIMBUS_CONFIG_DIR"];
-  const originalSocket = process.env["NIMBUS_GATEWAY_SOCKET"];
-
-  beforeEach(() => {
-    stdoutChunks.length = 0;
-    installStreamCapture();
-    delete process.env["NIMBUS_CONFIG_DIR"];
-    delete process.env["NIMBUS_GATEWAY_SOCKET"];
-    process.env["NIMBUS_DEMO"] = "1";
-  });
-  afterEach(() => {
-    clearFixture();
-    restoreStreams();
-    if (originalDemo === undefined) delete process.env["NIMBUS_DEMO"];
-    else process.env["NIMBUS_DEMO"] = originalDemo;
-    if (originalConfigDir === undefined) delete process.env["NIMBUS_CONFIG_DIR"];
-    else process.env["NIMBUS_CONFIG_DIR"] = originalConfigDir;
-    if (originalSocket === undefined) delete process.env["NIMBUS_GATEWAY_SOCKET"];
-    else process.env["NIMBUS_GATEWAY_SOCKET"] = originalSocket;
-  });
-
-  it("calls agent.invoke straight away — even with an empty connector.listStatus — and never prints the real-install hint", async () => {
-    const calls: Array<{ method: string; params: unknown }> = [];
-    setFixture({
-      gatewayState: { socketPath: FAKE_SOCKET_PATH },
-      ipcClient: {
-        call: async (method: string, params: unknown) => {
-          calls.push({ method, params });
-          // An empty array would trigger the real-install hint outside a demo root — see the
-          // non-demo "prints onboarding hint" test above, which pins that it still does.
-          if (method === "connector.listStatus") return [];
-          if (method === "agent.invoke") return { reply: "" };
-          return undefined;
-        },
-        connect: async () => {},
-        disconnect: async () => {},
-        onNotification: () => {},
-      },
-    });
-    await runAsk(["what", "is", "going", "on"]);
-    expect(calls.map((c) => c.method)).toEqual(["session.declareKind", "agent.invoke"]);
-    const out = stdoutChunks.join("");
-    expect(out).not.toContain("No connectors are registered");
-    expect(out).not.toContain("nimbus connector auth github");
   });
 });
 
@@ -343,7 +256,6 @@ describe("runAsk — no LLM configured", () => {
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: {
         call: async (method: string) => {
-          if (method === "connector.listStatus") return [{ serviceId: "filesystem" }];
           if (method === "agent.invoke") throw new Error(message);
           return undefined;
         },
@@ -374,7 +286,6 @@ describe("runAsk — no LLM configured", () => {
 });
 
 describe("runAsk — no LLM configured, demo root (fix round 2)", () => {
-  // Same demo-env-var pattern as the "runAsk — demo root" block above.
   const originalDemo = process.env["NIMBUS_DEMO"];
   const originalConfigDir = process.env["NIMBUS_CONFIG_DIR"];
   const originalSocket = process.env["NIMBUS_GATEWAY_SOCKET"];
@@ -418,8 +329,6 @@ describe("runAsk — no LLM configured, demo root (fix round 2)", () => {
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: {
         call: async (method: string) => {
-          // No `connector.listStatus` call is expected at all in a demo root (fix round 1) —
-          // returning something here would mask that regression rather than catch it.
           if (method === "agent.invoke") {
             throw new Error(gatewayDemoMessage);
           }
@@ -455,7 +364,6 @@ describe("runAsk — declares the connection as the owner's CLI", () => {
         call: async (method: string, params: unknown) => {
           order.push(method);
           calls.push({ method, params });
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "" };
           return undefined;
         },
@@ -479,7 +387,6 @@ describe("runAsk — declares the connection as the owner's CLI", () => {
         call: async (method: string) => {
           calls.push(method);
           if (method === "session.declareKind") throw new Error("Method not found");
-          if (method === "connector.listStatus") return [{ serviceId: "github" }];
           if (method === "agent.invoke") return { reply: "answered" };
           return undefined;
         },
@@ -489,6 +396,6 @@ describe("runAsk — declares the connection as the owner's CLI", () => {
       },
     });
     await runAsk(["hello"]);
-    expect(calls).toEqual(["session.declareKind", "connector.listStatus", "agent.invoke"]);
+    expect(calls).toEqual(["session.declareKind", "agent.invoke"]);
   });
 });

@@ -24,7 +24,9 @@ Or connect a service and run an initial sync:
   nimbus connector list
   nimbus connector sync <service>
 
-Then try your question again, or run nimbus doctor for a health summary.`;
+Then try your question again, or run nimbus doctor for a health summary.
+
+With a [[filesystem.roots]] block in nimbus.toml, nimbus ask can also find files by name.`;
 
 const DEMO_EMPTY_INDEX_GUIDANCE = `No data indexed yet.
 
@@ -95,8 +97,8 @@ export function emptyIndexGuidanceIfNeeded(
 /**
  * What `runAsk` returns. `asOfMs` is set only on a point-in-time turn that was honoured: the echo is how a
  * client tells a gateway that answered as of the instant from an older one that ignored `at`.
- * `turnSaved` is set only when this turn is already in the session's history, so the client must not
- * append it again.
+ * `turnSaved` is set when the client must not append this turn: it is already in the session's history,
+ * or (a file search) it must never be.
  */
 export type RunAskResult = {
   reply: string;

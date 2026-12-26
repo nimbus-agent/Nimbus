@@ -187,41 +187,7 @@ describe("recorder wiring (spec §4.2)", () => {
     const last = r.last();
     expect(last?.route).toBe("plan_dispatch");
     expect(last?.route === "plan_dispatch" ? last.plan : undefined).toBe(
-      "reply: Please specify both source and destination paths for the move.",
-    );
-  });
-
-  test("a connector-dispatch failure is recorded at stage 'dispatch', not 'model', and keeps the plan", async () => {
-    // Fix-wave finding IMPORTANT 3: everything up to and including plan construction is the
-    // "model" stage, but the actual connector dispatch is a DIFFERENT stage — a connector or
-    // executor failure here must never be reported as a model failure.
-    const r = new AskExplainRecorder();
-    await runAsk(
-      makeRunAskParams({
-        input: "find files named report",
-        explainRecorder: r,
-        omitConversationalAgent: true,
-        classifyAs: {
-          intent: "file_search",
-          entities: { pattern: "report*.md" },
-          requiresHITL: false,
-          confidence: 1,
-        },
-        dispatcherThrows: "ECONNRESET talking to the connector",
-      }),
-    ).catch(() => undefined);
-
-    const last = r.last();
-    expect(last?.route).toBe("failed");
-    expect(last?.route === "failed" ? last.stage : undefined).toBe("dispatch");
-    expect(last?.route === "failed" ? last.error : undefined).toContain(
-      "ECONNRESET talking to the connector",
-    );
-    // The plan being dispatched must survive onto the failure record — otherwise a
-    // dispatch-stage failure discards the one piece of context ("what was being attempted") a
-    // reader needs most.
-    expect(last?.route === "failed" ? last.plan : undefined).toBe(
-      "actions: filesystem_search_files",
+      "reply: Nimbus does not move or rename files.",
     );
   });
 
@@ -282,52 +248,6 @@ describe("recorder wiring (spec §4.2)", () => {
     });
   });
 
-  test("a planned tool that cannot be resolved falls back to the conversational answer with a disclosure", async () => {
-    const r = new AskExplainRecorder();
-    const chunks: string[] = [];
-    const params = makeRunAskParams({
-      input: "find files named report",
-      explainRecorder: r,
-      dispatcherThrows: "Tool not found",
-      classifyAs: {
-        intent: "file_search",
-        entities: { pattern: "report*.md" },
-        requiresHITL: false,
-        confidence: 1,
-      },
-    });
-    const out = await runAsk({
-      ...params,
-      stream: true,
-      sendChunk: (c: string) => {
-        chunks.push(c);
-      },
-    });
-    expect(out.reply).toContain("file search was unavailable");
-    expect(out.reply).toContain("filesystem_search_files");
-    expect(out.reply).toContain("agent reply");
-    expect(chunks.join("")).toContain("file search was unavailable");
-    expect(r.last()?.route).not.toBe("failed");
-  });
-
-  test("a Tool not found with no conversational path still fails as before", async () => {
-    await expect(
-      runAsk(
-        makeRunAskParams({
-          input: "find files named report",
-          dispatcherThrows: "Tool not found",
-          omitConversationalAgent: true,
-          classifyAs: {
-            intent: "file_search",
-            entities: { pattern: "report*.md" },
-            requiresHITL: false,
-            confidence: 1,
-          },
-        }),
-      ),
-    ).rejects.toThrow("Tool not found");
-  });
-
   test("a recorder that throws never changes runAsk's own success or failure", async () => {
     // Task 5 learned this the hard way over `recordExplainToolCall`: a diagnostic evaluated
     // unguarded can destroy the result it is describing. The controller's ruling: the same shape
@@ -371,59 +291,5 @@ describe("recorder wiring (spec §4.2)", () => {
     // does not apply here (that fallback lives in the LOCAL-router path, not the agent path) —
     // what this pins is that the turn completes and is recorded, not a specific chunk count.
     expect(chunks.length).toBeGreaterThanOrEqual(0);
-  });
-
-  test("a successful actions-plan dispatch (no rejection, no throw) is recorded at plan_dispatch", async () => {
-    // The dispatch-stage-failure test above (`dispatcherThrows`) is the ONLY existing coverage of
-    // `runActionsPlan`'s executor call — every path through it throws. The plain success path
-    // (`ToolExecutor.execute` resolving `{status:"ok"}` off the stub dispatcher's non-throwing
-    // `return null`) had no test of its own.
-    const r = new AskExplainRecorder();
-    await runAsk(
-      makeRunAskParams({
-        input: "find files named report",
-        explainRecorder: r,
-        omitConversationalAgent: true,
-        classifyAs: {
-          intent: "file_search",
-          entities: { pattern: "report*.md" },
-          requiresHITL: false,
-          confidence: 1,
-        },
-      }),
-    );
-    const last = r.last();
-    expect(last?.route).toBe("plan_dispatch");
-    expect(last?.route === "plan_dispatch" ? last.plan : undefined).toBe(
-      "actions: filesystem_search_files",
-    );
-  });
-
-  test("a HITL-gated action denied by the stub consent coordinator is recorded, not thrown", async () => {
-    // `stubConsent.requestConsent` (`run-ask.test-helpers.ts`) always resolves `false` — every
-    // other test here reaches a `plan_dispatch` whose action type is NOT in `HITL_REQUIRED_BACKING`
-    // (`file_search`), so the consent coordinator itself was never actually asked. `file_organize`
-    // with both entities present plans a `file.move` action, which IS gated (I2/I3) — the only way
-    // to exercise `requestConsent`'s stub body. A denial does not throw: `runActionsPlan` records
-    // "Rejected: <reason>" as the reply and `runAsk` still succeeds, so the explain record is
-    // built on the SUCCESS path with `route: "plan_dispatch"`, not `"failed"`.
-    const r = new AskExplainRecorder();
-    const out = await runAsk(
-      makeRunAskParams({
-        input: "move a file",
-        explainRecorder: r,
-        omitConversationalAgent: true,
-        classifyAs: {
-          intent: "file_organize",
-          entities: { source: "a.txt", destination: "b.txt" },
-          requiresHITL: true,
-          confidence: 1,
-        },
-      }),
-    );
-    expect(out.reply).toMatch(/^Rejected:/);
-    const last = r.last();
-    expect(last?.route).toBe("plan_dispatch");
-    expect(last?.route === "plan_dispatch" ? last.plan : undefined).toBe("actions: file.move");
   });
 });

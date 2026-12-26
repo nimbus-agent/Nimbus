@@ -4,7 +4,15 @@ import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { ApiEndpointWrite } from "../index/api-endpoint-store.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { syncNoopResult } from "../sync/types.ts";
-import { decodeTipCursor, encodeTipCursor } from "./modified-tip-cursor.ts";
+import {
+  type CountMaps,
+  decodeFolderPassCursor,
+  encodeFolderPassCursor,
+  type FolderPassCursor,
+  type NumberMap,
+  rootKey,
+  sumCounts,
+} from "./folder-counts.ts";
 import { DEFAULT_OPENAPI_CONFIG, type OpenapiConfig } from "./openapi-indexer-config.ts";
 import { discoverSpecFiles } from "./openapi-indexer-discovery.ts";
 import { type ParsedEndpoint, parseSpec } from "./openapi-indexer-parsing.ts";
@@ -30,9 +38,12 @@ export type OpenapiIndexerSyncable = Syncable & {
   getLastSyncStats(): OpenapiSyncStats;
 };
 
+function specKey(specPath: string): string {
+  return createHash("sha256").update(specPath).digest("hex").slice(0, 12);
+}
+
 function externalIdFor(specPath: string, ep: ParsedEndpoint): string {
-  const sha12 = createHash("sha256").update(specPath).digest("hex").slice(0, 12);
-  return `${sha12}#${ep.method}:${ep.path}`;
+  return `${specKey(specPath)}#${ep.method}:${ep.path}`;
 }
 
 function buildEndpointWrite(args: {
@@ -127,11 +138,11 @@ function ingestSpecPath(
     stats: OpenapiSyncStats;
     totals: SpecIngestTotals;
   },
-): void {
+): number | undefined {
   const { specPath, root, config, tip, now, stats, totals } = args;
   const read = readSpecIfNewer(specPath, tip);
   if (read === null) {
-    return;
+    return undefined; // unchanged, or unreadable: the last count stands
   }
   const parsed = parseSpec({
     absPath: specPath,
@@ -141,7 +152,7 @@ function ingestSpecPath(
   if (parsed.kind === "skipped") {
     recordSkippedSpec(stats, parsed.reason);
     ctx.logger.warn({ specPath, reason: parsed.reason }, "openapi-indexer: skipped spec");
-    return;
+    return 0;
   }
   const serviceName = inferServiceName({ specPath, infoTitle: parsed.infoTitle, rootPath: root });
   const keep = new Set<string>();
@@ -169,6 +180,54 @@ function ingestSpecPath(
   if (read.mtimeMs > totals.nextTip) {
     totals.nextTip = read.mtimeMs;
   }
+  return writes.length;
+}
+
+type SpecRun = {
+  readonly config: OpenapiConfig;
+  readonly state: FolderPassCursor;
+  readonly now: number;
+  readonly stats: OpenapiSyncStats;
+  readonly totals: SpecIngestTotals;
+  readonly found: CountMaps;
+  readonly files: CountMaps;
+};
+
+/** One root's specs. A root that cannot be walked keeps what was found there before. */
+function ingestRoot(ctx: SyncContext, root: string, run: SpecRun): void {
+  const rk = rootKey(root);
+  const before = run.state.files[rk] ?? {};
+  let entries: readonly string[];
+  try {
+    entries = discoverSpecFiles(root, {
+      maxWalkDepth: run.config.maxWalkDepth,
+      ignoreGlobs: run.config.ignoreGlobs,
+    });
+  } catch {
+    const kept = run.state.found[rk];
+    if (kept !== undefined) run.found[rk] = kept;
+    run.files[rk] = before;
+    return;
+  }
+  const counts: NumberMap = {};
+  // Only an older cursor, which recorded no counts, leaves a spec already read without one.
+  const uncounted = run.state.tip > 0 && run.state.files[rk] === undefined ? 1 : 0;
+  for (const specPath of entries) {
+    const key = specKey(specPath);
+    const { config, now, stats, totals } = run;
+    const endpoints = ingestSpecPath(ctx, {
+      specPath,
+      root,
+      config,
+      tip: run.state.tip,
+      now,
+      stats,
+      totals,
+    });
+    counts[key] = endpoints ?? before[key] ?? uncounted;
+  }
+  run.files[rk] = counts;
+  run.found[rk] = { endpoints: sumCounts(counts) };
 }
 
 export function createOpenapiIndexerSyncable(
@@ -193,7 +252,7 @@ export function createOpenapiIndexerSyncable(
         return syncNoopResult(cursor, t0);
       }
       await ctx.rateLimiter.acquire("filesystem");
-      const state = decodeTipCursor(cursor);
+      const state = decodeFolderPassCursor(cursor);
       const now = Date.now();
       const stats: OpenapiSyncStats = {
         skippedTooLarge: 0,
@@ -202,33 +261,14 @@ export function createOpenapiIndexerSyncable(
       };
       const totals: SpecIngestTotals = { upserted: 0, deleted: 0, nextTip: state.tip };
 
+      const run: SpecRun = { config, state, now, stats, totals, found: {}, files: {} };
       for (const rootCfg of options.roots) {
-        const root = rootCfg.path;
-        let entries: readonly string[];
-        try {
-          entries = discoverSpecFiles(root, {
-            maxWalkDepth: config.maxWalkDepth,
-            ignoreGlobs: config.ignoreGlobs,
-          });
-        } catch {
-          continue;
-        }
-        for (const specPath of entries) {
-          ingestSpecPath(ctx, {
-            specPath,
-            root,
-            config,
-            tip: state.tip,
-            now,
-            stats,
-            totals,
-          });
-        }
+        ingestRoot(ctx, rootCfg.path, run);
       }
 
       lastStats = stats;
       return {
-        cursor: encodeTipCursor({ tip: totals.nextTip }),
+        cursor: encodeFolderPassCursor({ tip: totals.nextTip, found: run.found, files: run.files }),
         itemsUpserted: totals.upserted,
         itemsDeleted: totals.deleted,
         hasMore: false,

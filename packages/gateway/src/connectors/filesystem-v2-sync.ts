@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 
 import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
@@ -21,6 +20,7 @@ import {
 } from "./filesystem-v2-sync/media.ts";
 import { syncFilesystemPackageDeps } from "./filesystem-v2-sync/package-deps.ts";
 import { isGitRepo, SERVICE_ID } from "./filesystem-v2-sync/roots.ts";
+import { type CountMaps, type NumberMap, rootKey, sumCounts } from "./folder-counts.ts";
 
 export {
   type BlameRange,
@@ -35,15 +35,13 @@ export {
   syncFilesystemMediaForRoot,
 } from "./filesystem-v2-sync/media.ts";
 
-function rootKey(root: string): string {
-  return createHash("sha256").update(root).digest("hex").slice(0, 16);
-}
-
 /** Run-wide state: the decoded cursor every root reads, and the next-cursor maps each root fills. */
 interface FilesystemRunState {
   readonly prev: FsCursorV1;
   readonly nextTips: Record<string, string>;
   readonly nextCodeMtimes: Record<string, CodeMtimeMap>;
+  readonly nextCodeCounts: CountMaps;
+  readonly nextFound: CountMaps;
   readonly imports: ImportRun;
   readonly now: number;
 }
@@ -67,6 +65,8 @@ async function syncFilesystemRoot(
   let upserted = 0;
   let bytes = 0;
   let deleted = 0;
+  const found: NumberMap = {};
+  run.nextFound[rk] = found;
 
   if (rootCfg.gitAware) {
     const g = await syncFilesystemGitCommits(
@@ -79,12 +79,14 @@ async function syncFilesystemRoot(
     );
     upserted += g.upserted;
     bytes += g.bytes;
+    found["commits"] = g.found;
   }
 
   if (rootCfg.dependencyGraph) {
     const d = syncFilesystemPackageDeps(ctx, root, rootCfg.exclude, rk, now);
     upserted += d.upserted;
     bytes += d.bytes;
+    found["dependencies"] = d.upserted; // every manifest is read on every run
   }
 
   if (rootCfg.codeIndex) {
@@ -102,11 +104,14 @@ async function syncFilesystemRoot(
       symbolRoot,
       now,
       prev.codeMtimes[rk] ?? {},
+      prev.codeCounts[rk] ?? {},
     );
     upserted += c.upserted;
     bytes += c.bytes;
     deleted += c.deleted;
     run.nextCodeMtimes[rk] = c.mtimes;
+    run.nextCodeCounts[rk] = c.counts;
+    found["symbols"] = sumCounts(c.counts);
     const i = syncFilesystemImportsForRoot(
       ctx,
       run.imports,
@@ -115,14 +120,21 @@ async function syncFilesystemRoot(
     );
     upserted += i.upserted;
     bytes += i.bytes;
+    found["imports"] = sumCounts(run.imports.counts[rk] ?? {});
   }
 
   if (rootCfg.mediaIndex) {
     const m = syncFilesystemMediaForRoot(ctx, root, rootCfg.exclude, MEDIA_MAX_FILES_PER_ROOT, now);
     upserted += m.upserted;
     bytes += m.bytes;
+    found["media"] = m.upserted;
   }
   return { upserted, bytes, deleted };
+}
+
+/** What each pass found under each root (`rootKey`), as the stored cursor says. */
+export function filesystemFoundCounts(cursor: string | null): CountMaps {
+  return decodeCursor(cursor).found;
 }
 
 export type FilesystemV2SyncableOptions = {
@@ -152,8 +164,18 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       let symbolsDeleted = 0;
       const now = Date.now();
       let bytes = 0;
-      const imports = createImportRun(prev.importMtimes, options.importReaders);
-      const run: FilesystemRunState = { prev, nextTips, nextCodeMtimes, imports, now };
+      const imports = createImportRun(prev.importMtimes, options.importReaders, prev.importCounts);
+      const nextCodeCounts: CountMaps = {};
+      const nextFound: CountMaps = {};
+      const run: FilesystemRunState = {
+        prev,
+        nextTips,
+        nextCodeMtimes,
+        nextCodeCounts,
+        nextFound,
+        imports,
+        now,
+      };
 
       for (const rootCfg of options.roots) {
         const r = await syncFilesystemRoot(ctx, rootCfg, run); // NOSONAR S9382: one root at a time - each root's pass spawns git subprocesses (`git log`, a `git blame` per changed file), so concurrent roots would multiply the spawns and interleave the index writes
@@ -167,7 +189,14 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
         ...syncPassCursorSuccess(
           t0,
           bytes,
-          encodeCursor({ tips: nextTips, codeMtimes: nextCodeMtimes, importMtimes: imports.next }),
+          encodeCursor({
+            tips: nextTips,
+            codeMtimes: nextCodeMtimes,
+            importMtimes: imports.next,
+            found: nextFound,
+            codeCounts: nextCodeCounts,
+            importCounts: imports.counts,
+          }),
           upserted,
         ),
         itemsDeleted,

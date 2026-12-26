@@ -168,7 +168,7 @@ describe("runAsk", () => {
     localIndex.close();
   });
 
-  test("handleReplyPlan streams text when stream=true (line 198 true branch)", async () => {
+  test("handleReplyPlan streams text when stream=true (true branch)", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     db.run(
@@ -177,7 +177,7 @@ describe("runAsk", () => {
     const localIndex = new LocalIndex(db);
     const chunks: string[] = [];
 
-    // file_organize with missing entities → planner returns a reply plan
+    // file_organize → the planner returns its fixed reply
     const out = await runAsk({
       input: "organize my files",
       stream: true,
@@ -191,14 +191,14 @@ describe("runAsk", () => {
       sendChunk: (t) => chunks.push(t),
       classify: async () => ({
         intent: "file_organize",
-        entities: {}, // source + destination missing → planner returns a reply
+        entities: {},
         requiresHITL: false,
         confidence: 0.9,
       }),
     });
 
-    expect(out.reply).toContain("Please specify both source and destination");
-    expect(chunks.some((c) => c.includes("Please specify both source and destination"))).toBe(true);
+    expect(out.reply).toContain("does not move or rename files");
+    expect(chunks.some((c) => c.includes("does not move or rename files"))).toBe(true);
     localIndex.close();
   });
 });

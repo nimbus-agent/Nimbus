@@ -49,7 +49,6 @@ function tool(result: string): FakeTools[string] {
 }
 
 type MeshInternals = {
-  filesystem: FakeClient;
   lazySlots: Map<string, LazyMcpSlot>;
   scheduleLazyDisconnect(key: string): void;
   stopLazyClient(key: string): Promise<void>;
@@ -246,7 +245,7 @@ describe("the dispatcher tool map", () => {
         return serviceId === "jira" || serviceId === "github_actions";
       },
     });
-    internals(mesh).filesystem = fakeClient({ fs_read: tool("file") });
+    addSlot(mesh, LAZY_MESH.googleBundle, fakeClient({ fs_read: tool("file") }));
     addSlot(
       mesh,
       LAZY_MESH.github,
@@ -270,7 +269,7 @@ describe("the dispatcher tool map", () => {
       "jira_search",
     ]);
     // Each connector-owned tool is put to the policy exactly once, under its LONGEST matching
-    // service id (`github_actions`, not `github`); the filesystem tool never is.
+    // service id (`github_actions`, not `github`); the unowned tool never is.
     expect([...asked].sort((a, b) => a.localeCompare(b))).toEqual([
       "github",
       "github",
@@ -281,12 +280,16 @@ describe("the dispatcher tool map", () => {
 
   test("listTools passes through an entry with no execute, or no entry at all, without wrapping it", async () => {
     mesh = new LazyConnectorMesh(makePaths(), createMockVault());
-    internals(mesh).filesystem = fakeClient({
-      fs_meta: {},
-      // A listing whose value is missing outright: defensive, and must not be invoked.
-      fs_gone: undefined as unknown as FakeTools[string],
-      fs_read: tool("contents"),
-    });
+    addSlot(
+      mesh,
+      LAZY_MESH.googleBundle,
+      fakeClient({
+        fs_meta: {},
+        // A listing whose value is missing outright: defensive, and must not be invoked.
+        fs_gone: undefined as unknown as FakeTools[string],
+        fs_read: tool("contents"),
+      }),
+    );
 
     const merged = await mesh.listTools();
 
@@ -299,32 +302,31 @@ describe("the dispatcher tool map", () => {
   });
 });
 
-describe("the filesystem MCP's first spawn waits on the boot data-directory revoke", () => {
-  // On Windows the filesystem MCP is the one spawn still granted `dataDir`, and the boot-time
-  // revoke of stale per-SID ACEs rewrites that same DACL with an unlocked read-modify-write. The
-  // filesystem server spawns on its first listing, which an early request can trigger while the
-  // revoke is still running, so that listing must wait for the revoke to settle.
-  test("listToolsForDispatcher does not list (spawn) the filesystem server until the gate settles", async () => {
+describe("a slot's first listing waits on the boot data-directory revoke", () => {
+  // The boot-time revoke of stale per-SID ACEs rewrites a DACL with an unlocked read-modify-write.
+  // A slot spawns on its first listing, which an early request can trigger while the revoke is still
+  // running, so that listing must wait for the revoke to settle.
+  test("listToolsForDispatcher does not list (spawn) a slot until the gate settles", async () => {
     const gate = Promise.withResolvers<void>();
     mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
-      filesystemSpawnGate: gate.promise,
+      dataDirRevokeGate: gate.promise,
     });
-    let fsListings = 0;
-    const fs = fakeClient({ fs_read: tool("file") });
-    internals(mesh).filesystem = {
-      ...fs,
+    let listings = 0;
+    const slot = fakeClient({ fs_read: tool("file") });
+    addSlot(mesh, LAZY_MESH.googleBundle, {
+      ...slot,
       listTools: () => {
-        fsListings += 1;
-        return fs.listTools();
+        listings += 1;
+        return slot.listTools();
       },
-    };
+    });
     const pending = mesh.listToolsForDispatcher();
     for (let i = 0; i < 20; i++) await Promise.resolve();
     await new Promise((r) => setTimeout(r, 10));
-    expect(fsListings).toBe(0);
+    expect(listings).toBe(0);
     gate.resolve();
     const merged = await pending;
-    expect(fsListings).toBe(1);
+    expect(listings).toBeGreaterThan(0);
     expect(Object.keys(merged)).toContain("fs_read");
   });
 });

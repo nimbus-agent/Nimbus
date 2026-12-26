@@ -45,6 +45,11 @@ export type AgentInvokeContext = {
    * from the session's server-held `ClientKind` (`COMPUTER_USE_OFFER_BY_KIND`, `cli` only).
    */
   offerComputerUse?: boolean;
+  /**
+   * Whether this turn may search the owner's folders by file name, decided ONCE at the IPC entry from
+   * the session's server-held `ClientKind` (`FILE_SEARCH_OFFER_BY_KIND`, `cli` only today).
+   */
+  offerFileSearch?: boolean;
   /** The session id `nimbus ask --computer <id>` named. */
   computerSessionId?: string;
   /**
@@ -60,7 +65,10 @@ export type AgentInvokeResult = {
   modelMeta?: LlmGenerateResult;
   /** Echo of the honoured `at` instant; absent when the request had none (and from an older gateway). */
   asOfMs?: number;
-  /** The gateway already stored this turn in the session: a client must not `session.append` it. */
+  /**
+   * A client must not `session.append` this turn: the gateway already stored it, or (a file search)
+   * it must never be stored.
+   */
   turnSaved?: true;
   /**
    * Present only when the request named an `agent`: what it asked for, the agent that answered, and

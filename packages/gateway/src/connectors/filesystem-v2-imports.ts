@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import { compareCodeUnits } from "../security/findings/normalize.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { CODE_EXT, isExcluded } from "./filesystem-v2-code-files.ts";
+import type { CountMaps, NumberMap } from "./folder-counts.ts";
 
 /**
  * The `code_import` pass of filesystem v2 (Phase 12 slice 6, U10–U11): one item per code file
@@ -174,6 +175,9 @@ export interface ImportRun {
   readonly readers: ImportFsReaders;
   readonly prev: Readonly<Record<string, Record<string, number>>>;
   readonly next: Record<string, Record<string, number>>;
+  /** Per root and file, 1 when the file holds an item: the previous run's, and this run's. */
+  readonly prevCounts: Readonly<CountMaps>;
+  readonly counts: CountMaps;
   /** `rootKey` → state, for the roots walked this run only. */
   readonly roots: Map<string, RootImportState>;
 }
@@ -181,8 +185,9 @@ export interface ImportRun {
 export function createImportRun(
   prev: Readonly<Record<string, Record<string, number>>>,
   readers: ImportFsReaders = NODE_IMPORT_FS_READERS,
+  prevCounts: Readonly<CountMaps> = {},
 ): ImportRun {
-  return { readers, prev, next: {}, roots: new Map() };
+  return { readers, prev, next: {}, prevCounts, counts: {}, roots: new Map() };
 }
 
 function attempt<T>(state: RootImportState, read: () => T): T | undefined {
@@ -271,16 +276,20 @@ export function syncFilesystemImportsForRoot(
   walkImportFiles(walk, root.path, 0);
   const prev = run.prev[root.rk] ?? {};
   const mtimes: Record<string, number> = {};
+  const prevCounts = run.prevCounts[root.rk] ?? {};
+  const counts: NumberMap = {};
   let upserted = 0;
   let bytes = 0;
   for (const fp of found) {
     const relNorm = relative(root.path, fp).replaceAll("\\", "/");
     const extId = `${importIdPrefix(root.rk)}${relNorm}`;
+    counts[relNorm] = prevCounts[relNorm] ?? 0; // kept when the file cannot be read
     const mtime = attempt(state, () => run.readers.mtimeMs(fp));
     if (mtime === undefined) continue;
     if (prev[relNorm] === mtime) {
       mtimes[relNorm] = mtime;
       state.keep.push(extId);
+      counts[relNorm] = prevCounts[relNorm] ?? 1; // an older cursor recorded no count
       continue;
     }
     const src = attempt(state, () => run.readers.readText(fp));
@@ -290,6 +299,7 @@ export function syncFilesystemImportsForRoot(
       ? extractPythonImports(src)
       : extractJsImports(src);
     mtimes[relNorm] = mtime;
+    counts[relNorm] = Math.min(modules.length, 1);
     if (modules.length === 0) {
       state.emptied.push(relNorm);
       continue;
@@ -299,6 +309,7 @@ export function syncFilesystemImportsForRoot(
     upserted += 1;
   }
   run.next[root.rk] = mtimes;
+  run.counts[root.rk] = counts;
   return { upserted, bytes };
 }
 
