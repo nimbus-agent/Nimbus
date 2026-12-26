@@ -201,6 +201,13 @@ export interface Syncable {
    * request genuinely left the machine.
    */
   fetchOne?(ctx: SyncContext, url: string): Promise<FetchOneResult>;
+  /**
+   * OPTIONAL, for a connector with a daily call budget: takes the call `fetchOne` is about to make
+   * from the day's budget, or answers false when none is left. Asked before the egress row, so a
+   * fetch that is not made is not recorded as one. Synchronous, so two fetches cannot take the same
+   * last call; a fetch that then ends without a request has still used its call.
+   */
+  reserveFetchOneCall?(ctx: SyncContext): boolean;
 }
 
 export interface SyncResult {

@@ -25,7 +25,7 @@ export function cohortBodyTruncation(
   return row;
 }
 
-/** "Jira epics and Linear projects": what pre-mortem reads. */
+/** What pre-mortem reads, as a list: "Jira epics, ... and ...". */
 function coveredKinds(): string {
   return joinWords(
     EPIC_TRACKERS.map((t) => `${t.label}s`),
@@ -151,6 +151,6 @@ export function unminedEpicsGap(tracker: EpicTracker, n: number): GapNote {
     detail:
       `Up to ${String(n)} closed ${tracker.label}(s) may not have been mined for themes: each was ` +
       "last updated at or before the theme pass's watermark and has no theme evidence, which is " +
-      `also what a ${tracker.epicNoun} that was mined and produced no theme looks like. ${unminedRefreshCaveat(tracker)}`,
+      `also what ${tracker.epicNoun === "epic" ? "an" : "a"} ${tracker.epicNoun} that was mined and produced no theme looks like. ${unminedRefreshCaveat(tracker)}`,
   };
 }

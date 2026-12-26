@@ -20,7 +20,7 @@ describe("the tracker list", () => {
       "monday:issue",
       "github:issue",
     ]);
-    expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "github"]);
+    expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "monday", "github"]);
     expect(STATUS_CATEGORY_TRACKERS.map((t) => t.label)).toEqual(["Jira", "Linear", "monday.com"]);
   });
 
@@ -30,7 +30,7 @@ describe("the tracker list", () => {
   });
 
   test("every place in the source-kinds table is its own", () => {
-    const places = TRACKERS.flatMap((t) => (t.sourceOrder === null ? [] : [t.sourceOrder]));
+    const places = TRACKERS.map((t) => t.sourceOrder);
     expect(new Set(places).size).toBe(places.length);
   });
 

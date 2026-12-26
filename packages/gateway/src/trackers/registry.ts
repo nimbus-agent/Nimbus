@@ -4,7 +4,13 @@
  * `scripts/structure-audit/check-tracker-lists.test.ts` fails on a second list.
  */
 
-import { type EpicTracker, type EpicTrackerId, JIRA_TRACKER, LINEAR_TRACKER } from "./epics.ts";
+import {
+  type EpicTracker,
+  type EpicTrackerId,
+  JIRA_TRACKER,
+  LINEAR_TRACKER,
+  MONDAY_TRACKER,
+} from "./epics.ts";
 
 export type TrackerService = "jira" | "linear" | "monday" | "github";
 
@@ -34,10 +40,9 @@ export type Tracker = {
   readonly rebody: boolean;
   /**
    * The place of the tracker's issues in the source-kinds table. That order is older than this list,
-   * and the frozen V74 migration pins it. `null`: the decisions and glossary passes do not read
-   * this tracker.
+   * and the frozen V74 migration pins it.
    */
-  readonly sourceOrder: number | null;
+  readonly sourceOrder: number;
   /** `null`: pre-mortem has no epic for this tracker. */
   readonly epic: EpicTracker | null;
 };
@@ -71,10 +76,10 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         label: "monday.com",
         open: "status_category",
         dueKind: "date",
-        snapshot: false,
+        snapshot: true,
         rebody: true,
-        sourceOrder: null,
-        epic: null,
+        sourceOrder: 4,
+        epic: MONDAY_TRACKER,
       },
       {
         service: "github",
@@ -116,6 +121,7 @@ export const EPIC_TRACKERS: readonly EpicTracker[] = Object.freeze(
 export const EPIC_TRACKER_BY_ID: Readonly<Record<EpicTrackerId, EpicTracker>> = Object.freeze({
   jira: JIRA_TRACKER,
   linear: LINEAR_TRACKER,
+  monday: MONDAY_TRACKER,
 });
 
 /** The descriptor for an `item.service`, or `undefined` for a service pre-mortem does not cover. */

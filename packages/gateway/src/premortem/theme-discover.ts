@@ -48,7 +48,7 @@ function byModifiedThenId(a: DiscoverRow, b: DiscoverRow): number {
   return a.id < b.id ? -1 : 1;
 }
 
-// lane-census: scope=issue,project service=jira,linear
+// lane-census: scope=issue,project service=jira,linear,monday
 function queryClosedEpics(
   db: Database,
   tracker: EpicTracker,
@@ -78,7 +78,7 @@ function queryClosedEpics(
  * merged by `(modified_at, id)` and cut to `batchSize`: each arm's first `batchSize` rows after the
  * watermark contain the global first `batchSize`, so the merge is obviously correct.
  */
-// lane-census: scope=issue,project service=jira,linear
+// lane-census: scope=issue,project service=jira,linear,monday
 export function discoverClosedEpics(
   db: Database,
   opts: { watermarkMs: number; watermarkId: string; batchSize: number },
@@ -111,7 +111,7 @@ export function discoverClosedEpics(
  * watermark advances past every examined batch), so this is never a claim that an epic was
  * skipped. Returns 0 when the pass has never run: nothing was skipped then.
  */
-// lane-census: scope=issue,project service=jira,linear
+// lane-census: scope=issue,project service=jira,linear,monday
 export function mayBeUnminedEpics(db: Database, tracker: EpicTracker): number {
   const state = db
     .query(`SELECT watermark_ms, watermark_id, last_pass_at FROM premortem_pass_state WHERE id = 1`)

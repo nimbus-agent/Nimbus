@@ -90,7 +90,7 @@ export function affectedServicesForEpics(
 
 /**
  * Groups item ids by their `item.service` tracker (one cheap query). An id that matches no item, or
- * whose service has no descriptor, is dropped: pre-mortem covers Jira and Linear only.
+ * whose service has no descriptor, is dropped: pre-mortem covers only trackers with an epic descriptor.
  */
 export function groupIdsByTracker(
   db: Database,
