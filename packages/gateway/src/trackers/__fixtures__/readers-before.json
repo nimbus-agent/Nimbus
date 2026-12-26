@@ -469,7 +469,7 @@
     ],
     "premortemCatalog": {
       "displayName": "Pre-mortem",
-      "description": "Risk brief for a Jira epic, Linear project or monday.com parent item from comparable past ones; proposes paused watchers.",
+      "description": "Risk brief for a Jira epic, Linear project or monday.com parent item from similar past ones; proposes paused watchers.",
       "category": "operations",
       "roles": ["manager", "engineer"],
       "params": [
