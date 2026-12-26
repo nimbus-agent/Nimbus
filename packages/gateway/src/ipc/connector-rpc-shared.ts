@@ -10,7 +10,6 @@ import { USER_MCP_SERVICE_ID_PATTERN } from "../connectors/user-mcp-store.ts";
 import { EXTENSION_SERVICE_ID_PATTERN } from "../extensions/extension-service-id.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
-import { countItemsForService } from "../sync/scheduler-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 export class ConnectorRpcError extends Error {
@@ -93,20 +92,6 @@ export function resolveConnectorListFilterServiceId(raw: string): string | null 
     return lower;
   }
   return null;
-}
-
-export function sumItemsSiblingServices(
-  db: import("bun:sqlite").Database,
-  serviceId: ConnectorServiceId,
-  family: ReadonlySet<string>,
-): number {
-  let n = 0;
-  for (const s of family) {
-    if (s !== serviceId) {
-      n += countItemsForService(db, s);
-    }
-  }
-  return n;
 }
 
 export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {

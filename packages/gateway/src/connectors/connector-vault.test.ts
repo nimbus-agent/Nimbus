@@ -389,14 +389,12 @@ function insertItemRow(
 }
 
 describe("clearOAuthVaultIfProviderUnused", () => {
-  test("clears Google keys when no Google items remain", async () => {
+  test("clears Google keys when no other Google connector is signed in or has items", async () => {
     const vault = createMemoryVault();
     const db = openMemoryIndexDatabase();
     await vault.set("google.oauth", "shared");
     await vault.set("google_drive.oauth", "drive");
-    await vault.set("google_gmail.oauth", "gmail");
     await vault.set("google_photos.oauth", "photos");
-    await vault.set("google_calendar.oauth", "calendar");
 
     const cleared = await clearOAuthVaultIfProviderUnused(vault, db, "google_drive");
 
@@ -412,7 +410,7 @@ describe("clearOAuthVaultIfProviderUnused", () => {
     expect(await vault.get("google_photos.oauth")).toBeNull();
   });
 
-  test("retains Google keys when other Google services still have items", async () => {
+  test("retains the shared Google key when other Google services still have items", async () => {
     const vault = createMemoryVault();
     const db = openMemoryIndexDatabase();
     await vault.set("google.oauth", "shared");
@@ -421,9 +419,9 @@ describe("clearOAuthVaultIfProviderUnused", () => {
 
     const cleared = await clearOAuthVaultIfProviderUnused(vault, db, "google_drive");
 
-    expect(cleared).toEqual([]);
+    expect(cleared).toEqual(["google_drive.oauth"]);
     expect(await vault.get("google.oauth")).toBe("shared");
-    expect(await vault.get("google_drive.oauth")).toBe("drive");
+    expect(await vault.get("google_drive.oauth")).toBeNull();
   });
 
   test("clears Microsoft keys when no Microsoft items remain", async () => {
@@ -446,7 +444,7 @@ describe("clearOAuthVaultIfProviderUnused", () => {
     expect(await vault.get("teams.oauth")).toBeNull();
   });
 
-  test("retains Microsoft keys when other Microsoft services still have items", async () => {
+  test("retains the shared Microsoft key when other Microsoft services still have items", async () => {
     const vault = createMemoryVault();
     const db = openMemoryIndexDatabase();
     await vault.set("microsoft.oauth", "shared");
@@ -454,7 +452,7 @@ describe("clearOAuthVaultIfProviderUnused", () => {
 
     const cleared = await clearOAuthVaultIfProviderUnused(vault, db, "outlook");
 
-    expect(cleared).toEqual([]);
+    expect(cleared).toEqual(["outlook.oauth"]);
     expect(await vault.get("microsoft.oauth")).toBe("shared");
   });
 

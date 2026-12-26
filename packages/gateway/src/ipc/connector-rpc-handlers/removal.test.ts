@@ -170,7 +170,7 @@ describe("handleConnectorRemove — google_drive last family member (vault empty
 // ---------------------------------------------------------------------------
 
 describe("handleConnectorRemove — outlook last microsoft family member", () => {
-  test("microsoft OAuth key is restored on error if microsoft was last member with OAuth (lines 56/57)", async () => {
+  test("every Microsoft OAuth key is restored when a later delete fails", async () => {
     registerConnector("outlook");
     // Store microsoft shared OAuth so it gets snapshotted
     await scene.fixture.vault.set("microsoft.oauth", "ms_token");
@@ -191,8 +191,8 @@ describe("handleConnectorRemove — outlook last microsoft family member", () =>
       },
       async delete(key: string): Promise<void> {
         deleteCallCount++;
-        // Throw on the first delete to trigger the catch/restore path
-        if (deleteCallCount === 1) {
+        // The connector's own key goes first; the second delete fails and both must come back
+        if (deleteCallCount === 2) {
           throw new Error("vault delete failed");
         }
         vaultStore.delete(key);
@@ -218,11 +218,11 @@ describe("handleConnectorRemove — outlook last microsoft family member", () =>
       1_700_000_000_000,
     );
 
-    // Should throw because flakyVault throws, but microsoft.oauth must be restored
+    // Should throw because flakyVault throws, but every deleted key must be restored
     await expect(handleConnectorRemove(flakyCtx)).rejects.toThrow("vault delete failed");
 
-    // microsoft.oauth should have been restored by the catch block (line 98 branch=0)
     expect(vaultStore.get("microsoft.oauth")).toBe("ms_token");
+    expect(vaultStore.get("outlook.oauth")).toBe("out_token");
   });
 
   test("successful outlook removal clears microsoft OAuth keys (line 56 branch=1 taken)", async () => {
