@@ -1,7 +1,7 @@
 /** Boot-time projection of scanner items indexed before the findings store existed (Phase 12). */
 
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 import { syncSecurityFindingFromItem } from "./finding-store.ts";
 import { PROJECTED_ITEM_TYPES } from "./projections.ts";
 
@@ -60,7 +60,7 @@ export function backfillSecurityFindings(
     for (;;) {
       const rows = select.all(...params, after, batchSize);
       if (rows.length === 0) break;
-      db.transaction(() => {
+      dbTransaction(db, () => {
         for (const r of rows) {
           try {
             const ok = syncSecurityFindingFromItem(
@@ -80,7 +80,7 @@ export function backfillSecurityFindings(
             );
           }
         }
-      })();
+      });
       after = rows.at(-1)?.id ?? after;
       if (rows.length < batchSize) break;
     }

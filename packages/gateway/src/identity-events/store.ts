@@ -4,7 +4,7 @@
  */
 import type { Database } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction, type SyncOnly } from "../db/write.ts";
 import { findHoneytokensIn, redactHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { IDENTITY_EVENT_KEEP_MS, IDENTITY_EVENT_SERVICE_ID, type IdentityEvent } from "./types.ts";
@@ -36,10 +36,10 @@ const flag = (value: boolean | null): number | null => (value === null ? null : 
 
 export function identityEventStore(db: Database, signal: AbortSignal): IdentityEventStore {
   const assertNotErased = watchErasure(IDENTITY_EVENT_SERVICE_ID);
-  const write = <T>(work: () => T): T => {
+  const write = <T>(work: () => SyncOnly<T>): T => {
     signal.throwIfAborted();
     assertNotErased();
-    return db.transaction(work)();
+    return dbTransaction<T>(db, work);
   };
   return {
     save: (events) =>

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { blake3 } from "@noble/hashes/blake3.js";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { GuardKind } from "./extract.ts";
 import {
@@ -170,7 +170,7 @@ function beginOrResume(
 ): { cursor: string; counts: Counts } {
   const saltId = guardSaltId(ctx.salt);
   const algo = String(GUARD_ALGO_VERSION);
-  return db.transaction((): { cursor: string; counts: Counts } => {
+  return dbTransaction(db, (): { cursor: string; counts: Counts } => {
     const cursor = readGuardMeta(db, "rebuild_cursor");
     const cursorOurs =
       readGuardMeta(db, "rebuild_salt_id") === saltId &&
@@ -191,7 +191,7 @@ function beginOrResume(
     setMeta(db, "rebuild_algo_version", algo);
     writeCounts(db, "rebuild_count_", zeroCounts());
     return { cursor: "", counts: zeroCounts() };
-  })();
+  });
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -259,7 +259,7 @@ export async function rebuildGuardFingerprints(
     if (!sameBytes(now.salt, ctx.salt)) return { items, marked, complete: false };
     const sliceStart = performance.now();
     let stop = false;
-    const exhausted = db.transaction((): boolean => {
+    const exhausted = dbTransaction(db, (): boolean => {
       const rows = page.all(cursor, batchSize) as Array<StoredItemRow & { id: string }>;
       const from = cursor;
       for (const r of rows) {
@@ -283,13 +283,13 @@ export async function rebuildGuardFingerprints(
         writeCounts(db, "rebuild_count_", counts);
       }
       return rows.length === 0;
-    })();
+    });
     if (exhausted) break;
     opts.onProgress?.(items, total);
     if (stop || overBudget()) return { items, marked, complete: false };
     await yieldToEventLoop();
   }
-  db.transaction(() => {
+  dbTransaction(db, () => {
     sweepOrphans(db, cursor, null);
     setMeta(db, "built_at", String(Date.now()));
     setMeta(db, "salt_id", guardSaltId(ctx.salt));
@@ -297,7 +297,7 @@ export async function rebuildGuardFingerprints(
     writeCounts(db, "count_", counts);
     const marks = RUN_KEYS.map(() => "?").join(",");
     dbRun(db, `DELETE FROM guard_meta WHERE key IN (${marks})`, RUN_KEYS);
-  })();
+  });
   return { items, marked, complete: true };
 }
 

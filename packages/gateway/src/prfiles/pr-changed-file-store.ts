@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
 
 export type ChangedFileStatus = "added" | "modified" | "removed" | "renamed";
 
@@ -47,10 +47,7 @@ export function recordPrChangedFiles(
     readonly nowMs: number;
   },
 ): void {
-  // `db.transaction(fn)` RETURNS a function; the trailing `()` runs it. Omitting that call is a
-  // silent no-op — nothing is written and nothing throws. House style is to invoke it inline
-  // (`connectors/obsidian-sync.ts:243-256`).
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM pr_changed_file WHERE item_id = ?", [args.itemId]);
     const stmt = db.prepare(
       `INSERT INTO pr_changed_file (item_id, repo_full, path, status, counterpart_path)
@@ -79,7 +76,7 @@ export function recordPrChangedFiles(
          truncated = excluded.truncated`,
       [args.itemId, args.nowMs, args.apiFileCount, args.files.length, args.truncated ? 1 : 0],
     );
-  })();
+  });
 }
 
 /**
