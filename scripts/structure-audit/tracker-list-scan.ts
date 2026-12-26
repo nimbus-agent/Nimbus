@@ -34,9 +34,9 @@ function elementText(element: ts.Node): string | undefined {
   }
   if (ts.isObjectLiteralExpression(element)) {
     for (const p of element.properties) {
-      if (ts.isPropertyAssignment(p) && ENTRY_KEYS.has(p.name.getText())) {
-        return literalText(p.initializer);
-      }
+      if (!ts.isPropertyAssignment(p)) continue;
+      const key = keyText(p.name);
+      if (key !== undefined && ENTRY_KEYS.has(key)) return literalText(p.initializer);
     }
     return undefined;
   }
@@ -54,6 +54,13 @@ const CHAIN_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
 
 function isChain(node: ts.Node): node is ts.BinaryExpression {
   return ts.isBinaryExpression(node) && CHAIN_OPERATORS.has(node.operatorToken.kind);
+}
+
+/** What `node` is an operand of, whatever parentheses are around it. */
+function enclosing(node: ts.Node): ts.Node {
+  let parent = node.parent;
+  while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
+  return parent;
 }
 
 /** The literals compared against anywhere in one `a === "x" || a === "y"` chain. */
@@ -79,7 +86,7 @@ function listedBy(node: ts.Node): readonly (string | undefined)[] {
     return node.clauses.map((c) => (ts.isCaseClause(c) ? literalText(c.expression) : undefined));
   }
   // Only the top of a chain, so one chain is one list.
-  if (isChain(node) && !isChain(node.parent)) return comparedIn(node);
+  if (isChain(node) && !isChain(enclosing(node))) return comparedIn(node);
   if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return quotedIn(node);
   return [];
 }
