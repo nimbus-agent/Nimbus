@@ -263,7 +263,7 @@ describe("a question that names commits", () => {
     expect(commits.map((c) => [c.pass, c.outcome])).toEqual(
       Array.from({ length: 4 }, () => [{ kind: "item-kind", type: "git_commit" }, "shown"]),
     );
-    // The fifth commit was read only to learn that more exist. It is not a candidate.
+    // The fifth commit is only counted, never read, so it is not a candidate.
     expect((out?.explain.pool ?? []).some((c) => c.sourceId === "filesystem:sha0_r1")).toBe(false);
   });
 });

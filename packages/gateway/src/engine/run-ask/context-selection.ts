@@ -153,13 +153,15 @@ export function truncationOf(
 ): ContextTruncation {
   const shown = items.length;
   const { share, given } = kindShares(kind, items);
+  // A listing as long as its limit may have left some out: how many others match is then not known.
+  const cutList = from.listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
   const { others, ...matches } =
     from.listings.length === 0
       ? matchTotal(g, kind, from.primary, from.retrieval)
       : {
           total: Math.max(from.listed + kind.total, shown),
-          atLeast: from.listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
-          others: from.listed,
+          atLeast: cutList,
+          others: cutList ? undefined : from.listed,
         };
   // Said when only items of the kind were left out, or when the totals would say nothing was.
   const onlyKind = others !== undefined && others <= shown - given;
