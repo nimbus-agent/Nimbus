@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
 import { parseFromHeaderForPerson } from "../people/parse-from-header.ts";
 import { getPersonById } from "../people/person-store.ts";
 import { isCustomerItem } from "./customer-mark.ts";
@@ -106,7 +106,7 @@ export function writeItemFingerprints(
 ): FingerprintWrite {
   let marked = false;
   const kinds: Record<GuardKind, number> = { email: 0, phone: 0, name: 0, text: 0 };
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM guard_fp WHERE item_id = ?", [itemId]);
     marked = isCustomerItem(
       {
@@ -141,7 +141,7 @@ export function writeItemFingerprints(
       dbStmtRun(insert, r.hash, r.kind, itemId);
       kinds[r.kind]++;
     }
-  })();
+  });
   return { marked, kinds };
 }
 
