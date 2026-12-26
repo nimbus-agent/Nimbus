@@ -190,7 +190,7 @@ describeWithFetchRestore("prefect-sync", () => {
 
   // ─── Line 112-113 (page=0, http_error): syncPassCursorHttpEmpty ──────────
   // Covers branch: outcome.kind !== "ok" AND page === 0 AND kind === "http_error"
-  test("returns http-empty result when page 0 returns HTTP error", async () => {
+  test("fails the run when page 0 returns an HTTP error", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = deploymentsOnly((() =>
       Promise.resolve(
@@ -204,17 +204,16 @@ describeWithFetchRestore("prefect-sync", () => {
     const sync = createPrefectSyncable({ ensurePrefectMcpRunning: async () => {} });
     // Pass a cursor so we can confirm syncPassCursorHttpEmpty returns it unchanged
     const incomingCursor = "nimbus-prefect1:aGVsbG8=";
-    const r = await sync.sync(syncTestContext(db, vault, "prefect"), incomingCursor);
+    await expect(sync.sync(syncTestContext(db, vault, "prefect"), incomingCursor)).rejects.toThrow(
+      "prefect flows: HTTP 500",
+    );
 
-    expect(r.itemsUpserted).toBe(0);
-    // syncPassCursorHttpEmpty returns incomingCursor ?? defaultCursor
-    expect(r.cursor).toBe(incomingCursor);
     expectServiceItemCount(db, "prefect", 0);
   });
 
   // ─── Line 112-113 (page=0, parse_error): syncPassCursorParseEmpty ────────
   // Covers branch: outcome.kind !== "ok" AND page === 0 AND kind !== "http_error"
-  test("returns parse-empty result when page 0 returns invalid JSON", async () => {
+  test("fails the run when page 0 returns invalid JSON", async () => {
     const db = createMemoryIndexDb();
     // status 200 but body is not JSON → connectorFetch returns parse_error
     globalThis.fetch = deploymentsOnly((() =>
@@ -230,11 +229,10 @@ describeWithFetchRestore("prefect-sync", () => {
       "prefect.api_key": "pnu_test_key",
     });
     const sync = createPrefectSyncable({ ensurePrefectMcpRunning: async () => {} });
-    const r = await sync.sync(syncTestContext(db, vault, "prefect"), null);
+    await expect(sync.sync(syncTestContext(db, vault, "prefect"), null)).rejects.toThrow(
+      "prefect flows: the answer was not JSON",
+    );
 
-    expect(r.itemsUpserted).toBe(0);
-    // syncPassCursorParseEmpty always returns the default cursor
-    expect(r.cursor).toContain("nimbus-prefect1:");
     expectServiceItemCount(db, "prefect", 0);
   });
 
@@ -317,7 +315,7 @@ describeWithFetchRestore("prefect-sync", () => {
   });
 
   // ─── Existing cursor is passed through on http_error (null cursor) ────────
-  test("uses default cursor when incoming cursor is null and http error on page 0", async () => {
+  test("an HTTP error on page 0 with a null cursor fails the run", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = deploymentsOnly((() =>
       Promise.resolve(new Response("Bad Gateway", { status: 502 }))) as unknown as typeof fetch);
@@ -328,9 +326,8 @@ describeWithFetchRestore("prefect-sync", () => {
     });
     const sync = createPrefectSyncable({ ensurePrefectMcpRunning: async () => {} });
     // null cursor → syncPassCursorHttpEmpty returns defaultCursor
-    const r = await sync.sync(syncTestContext(db, vault, "prefect"), null);
-
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-prefect1:");
+    await expect(sync.sync(syncTestContext(db, vault, "prefect"), null)).rejects.toThrow(
+      "prefect flows: HTTP 502",
+    );
   });
 });

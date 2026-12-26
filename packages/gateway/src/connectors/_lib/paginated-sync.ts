@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../../sync/pass-cursor-sync-result.ts";
+import { requestFailed } from "../../sync/request-failed.ts";
 import { type SyncContext, type SyncResult, syncNoopResult } from "../../sync/types.ts";
 import type { FetchOutcome } from "./fetch-outcome.ts";
 
@@ -49,6 +46,8 @@ export function bareArrayPage(
 }
 
 export interface PaginatedSyncSpec<C> {
+  /** What a failed first page is called in the connector's status: a literal, never built from data. */
+  readonly what: string;
   /** Start the connector's MCP process if needed (called before credential load). */
   readonly ensureRunning: () => Promise<void>;
   /** Load credentials, or null when unconfigured (→ noop). */
@@ -73,8 +72,8 @@ export interface PaginatedSyncSpec<C> {
 
 /**
  * Run a single-pass paginated sync: ensure-running → load creds (noop if
- * unconfigured) → walk pages (first-page error degrades to an empty pass-cursor
- * result; later-page error breaks) → upsert mapped items → pass-1 success. The
+ * unconfigured) → walk pages (a failed first page fails
+ * the run; a failed later page ends the walk) → upsert mapped items → pass-1 success. The
  * loop threads `pageCursor` (""→prev `nextPageCursor`) so both page-number and
  * continuation-token connectors are covered. Behaviour-identical to the
  * hand-written single-pass connector `sync()` bodies.
@@ -103,9 +102,7 @@ export async function runSinglePassPaginatedSync<C>(
     totalBytes += outcome.bytes;
     if (outcome.kind !== "ok") {
       if (i === 0) {
-        return outcome.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, spec.pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, spec.pass1Cursor());
+        throw requestFailed(spec.what, outcome);
       }
       break;
     }

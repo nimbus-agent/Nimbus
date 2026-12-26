@@ -68,6 +68,7 @@ export function createMlflowSyncable(options: MlflowSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "mlflow registered models",
         ensureRunning: options.ensureMlflowMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

@@ -56,6 +56,7 @@ export function createDependencytrackSyncable(options: DependencyTrackSyncableOp
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "dependency-track projects",
         ensureRunning: options.ensureDependencytrackMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

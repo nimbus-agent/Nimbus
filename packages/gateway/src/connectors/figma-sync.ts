@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed, requireAccessToken } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { mapFigmaFileToItem } from "./figma-file-mapping.ts";
@@ -111,28 +108,17 @@ export function createFigmaSyncable(options: FigmaSyncableOptions): Syncable {
       if (oauthRaw === null || oauthRaw === "" || teamId === "") {
         return syncNoopResult(cursor, t0);
       }
-      let token: string;
-      try {
-        token = await ctx.accessToken();
-      } catch {
-        return syncNoopResult(cursor, t0);
-      }
-      if (token === "") {
-        return syncNoopResult(cursor, t0);
-      }
+      const token = await requireAccessToken("figma sign-in", () => ctx.accessToken());
 
       const now = Date.now();
       let totalBytes = 0;
 
-      // Level 1: the team's projects. A failure here preserves the incoming
-      // cursor (first-page http error) and degrades gracefully.
+      // Level 1: the team's projects. A failure here fails the run.
       const projectsPath = `/v1/teams/${encodeURIComponent(teamId)}/projects`;
       const projectsOutcome = await figmaGet(ctx, token, projectsPath);
       totalBytes += projectsOutcome.bytes;
       if (projectsOutcome.kind !== "ok") {
-        return projectsOutcome.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("figma projects", projectsOutcome);
       }
 
       const projects = extractProjects(projectsOutcome.parsed).slice(0, MAX_PROJECTS);

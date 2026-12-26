@@ -82,6 +82,7 @@ interface SyncResult {
 - `hasMore: true` causes the scheduler to re-queue immediately.
 - `nextSyncAt` (epoch ms) names the next run's time instead of the interval, and wins over `hasMore`: for a connector that must spread its calls over a day.
 - The message of a thrown `RateLimitError` is shown as the reason in the connector's status, and its retry time as the next sync.
+- **A run whose main request fails throws, it never returns an empty result.** Build the error with a factory from `packages/gateway/src/sync/request-failed.ts` (`httpFailed`, `notJson`, `unexpectedAnswer`, `awsCliFailed`, `gcloudFailed`, `signInFailed`, ...) with a literal `what`: the message is shown to the owner and may be read by a model, so it holds no URL, stderr, account id, address or body. The run is then recorded as failed, keeps its cursor and last sync time, and is tried again after its usual interval. A later page or a secondary pass that fails stays a warning; a sync made only of parts fails when every part failed (`failWhenEveryPartFailed`).
 - Always return a `nextSyncToken` even on first sync — use a timestamp string if the API has no native token.
 
 ## Item ID Format

@@ -290,6 +290,20 @@ export class UnauthenticatedError extends Error {
   }
 }
 
+/**
+ * The service refused or failed this run and nothing usable came back. The scheduler keeps the
+ * cursor and the last sync time, shows the message as the connector's error and tries again at the
+ * connector's own interval, for ever. Build one only through `sync/request-failed.ts`: the message
+ * is shown to the owner and may be read by a model, so it carries no URL, stderr text, account id,
+ * address or response body.
+ */
+export class SyncRequestFailedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SyncRequestFailedError";
+  }
+}
+
 export function syncNoopResult(cursor: string | null, t0: number): SyncResult {
   return {
     cursor,

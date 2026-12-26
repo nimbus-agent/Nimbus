@@ -15,7 +15,12 @@
  *     (warning log, mail cursor preserved) rather than crashing the cycle.
  */
 import { parseICalendar } from "@nimbus-dev/sdk";
-import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  SyncRequestFailedError,
+  type SyncResult,
+} from "../sync/types.ts";
 import {
   type AppleCalConfig,
   type AppleEventFetcher,
@@ -177,16 +182,23 @@ export function createAppleSyncable(options: AppleSyncableOptions): Syncable {
     defaultIntervalMs: 5 * 60 * 1000,
     initialSyncDepthDays: 30,
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
-      // Pass 1: mail
-      const mailResult = await runImapLikeSync(ctx, cursor, {
-        serviceId: SERVICE_ID,
-        ensureRunning: options.ensureAppleMcpRunning,
-        loadConfig: loadMailConfig,
-        fetchMessages: options.fetchMessages,
-        maxMessages: MAX_MESSAGES,
-        pass1Cursor,
-        mapMessage: (msg, syncedAt) => mapImapLikeMessageToItem(SERVICE_ID, msg, { syncedAt }),
-      });
+      // Pass 1: mail. A failed one still lets the calendar pass run, and fails the run after it.
+      let mailResult: SyncResult | null = null;
+      let mailFailure: SyncRequestFailedError | null = null;
+      try {
+        mailResult = await runImapLikeSync(ctx, cursor, {
+          serviceId: SERVICE_ID,
+          ensureRunning: options.ensureAppleMcpRunning,
+          loadConfig: loadMailConfig,
+          fetchMessages: options.fetchMessages,
+          maxMessages: MAX_MESSAGES,
+          pass1Cursor,
+          mapMessage: (msg, syncedAt) => mapImapLikeMessageToItem(SERVICE_ID, msg, { syncedAt }),
+        });
+      } catch (err) {
+        if (!(err instanceof SyncRequestFailedError)) throw err;
+        mailFailure = err;
+      }
 
       // Pass 2: calendar (additive — failures do not invalidate the mail result)
       let calUpserted = 0;
@@ -202,6 +214,7 @@ export function createAppleSyncable(options: AppleSyncableOptions): Syncable {
           "apple sync: calendar pass threw; treating as non-fatal",
         );
       }
+      if (mailResult === null) throw mailFailure;
 
       // Merge: preserve the mail cursor; sum upsert counts.
       return {

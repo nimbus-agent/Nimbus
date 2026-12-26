@@ -126,6 +126,7 @@ function baseSpec(over: Partial<Parameters<typeof runAwsCliPaginatedWalk>[3]> = 
   const spec = {
     ensureRunning: async () => {},
     loadCreds: async () => ({}),
+    what: "aws x list",
     pass1Cursor: () => PASS_1,
     maxItems: 500,
     pageSize: 50,
@@ -155,12 +156,12 @@ describe("runAwsCliPaginatedWalk", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("first-page failure → parse-empty pass cursor, 0 upserts", async () => {
+  test("a first-page failure fails the run", async () => {
     const { run } = makeRun([{ ok: false }]);
     const { spec } = baseSpec();
-    const res = await runAwsCliPaginatedWalk(CTX, null, run, spec);
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1);
+    await expect(runAwsCliPaginatedWalk(CTX, null, run, spec)).rejects.toThrow(
+      "aws x list: the aws command failed",
+    );
   });
 
   test("walks + upserts each entry, single page", async () => {

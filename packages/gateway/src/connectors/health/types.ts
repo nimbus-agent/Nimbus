@@ -43,7 +43,8 @@ export type HealthEvent =
   | { type: "configured" }
   | { type: "rate_limited"; retryAfter: Date; reason?: string }
   | { type: "unauthenticated"; credentialUnreadable?: CredentialUnreadableDetail | undefined }
-  | { type: "transient_error"; error: string; attempt: number }
+  /** `retryAt`: the next run's time, when the caller does not use the exponential backoff. */
+  | { type: "transient_error"; error: string; attempt: number; retryAt?: Date }
   | { type: "persistent_error"; error: string }
   | { type: "paused"; reason?: string }
   | { type: "resumed" }

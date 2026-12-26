@@ -1,8 +1,11 @@
+import { syncPassCursorSuccess } from "../../sync/pass-cursor-sync-result.ts";
+import { notJson } from "../../sync/request-failed.ts";
 import {
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../../sync/pass-cursor-sync-result.ts";
-import { type SyncContext, type SyncResult, syncNoopResult } from "../../sync/types.ts";
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../../sync/types.ts";
 import { type SyncUpsertRow, upsertMapped } from "./paginated-sync.ts";
 
 export type { SyncUpsertRow };
@@ -34,6 +37,15 @@ export interface CliShellOutcome {
   readonly bytes?: number;
 }
 
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Items parsed from a single CLI page response. */
 export interface ParsedCliPage {
   readonly items: readonly unknown[];
@@ -47,6 +59,10 @@ export interface ParsedCliPage {
  * `paginated-sync.ts` but invokes a CLI runner instead of an HTTP `fetchPage`.
  */
 export interface CliShellSyncSpec<C> {
+  /** What an unreadable first page is called in the connector's status: a literal. */
+  readonly what: string;
+  /** The error a failed first call fails the run with, built by `sync/request-failed.ts`. */
+  readonly failure: () => SyncRequestFailedError;
   /** Start the connector's MCP process if needed (called before credential load). */
   readonly ensureRunning: () => Promise<void>;
   /** Load credentials, or null when unconfigured (→ noop). */
@@ -69,8 +85,8 @@ export interface CliShellSyncSpec<C> {
 
 /**
  * Run a single-pass CLI-shell sync: ensure-running → load creds (noop if
- * unconfigured) → walk pages (first-page error degrades to a parse-empty
- * pass-cursor result; later-page error breaks) → upsert mapped items → pass-1
+ * unconfigured) → walk pages (a failed or unreadable
+ * first call fails the run; a later one ends the walk) → upsert mapped items → pass-1
  * success. The loop threads `pageCursor` (""→prev `nextPageCursor`) so both
  * single-result and token-paginated connectors are covered. Behaviour-identical
  * to the hand-written single-pass connector `sync()` bodies it replaces.
@@ -98,9 +114,12 @@ export async function runSinglePassCliShellSync<C>(
     totalBytes += bytes;
     if (!outcome.ok) {
       if (i === 0) {
-        return syncPassCursorParseEmpty(t0, totalBytes, spec.pass1Cursor());
+        throw spec.failure();
       }
       break;
+    }
+    if (i === 0 && !isJson(outcome.text)) {
+      throw notJson(spec.what);
     }
 
     const parsed = spec.parsePage(outcome.text, i);

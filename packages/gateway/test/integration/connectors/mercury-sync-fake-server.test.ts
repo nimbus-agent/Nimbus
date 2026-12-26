@@ -267,24 +267,22 @@ describe("mercury-sync against Bun.serve fake API", () => {
     expect(transactionRequests(h.fake)).toHaveLength(0);
   });
 
-  test("5xx degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("5xx fails the run", async () => {
     h = startHarness({ status: 503 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("mercury.token", "k");
     const syncable = createMercurySyncable({ ensureMercuryMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-mercury1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("mercury accounts: HTTP 503");
   });
 
-  test("parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("mercury.token", "k");
     const syncable = createMercurySyncable({ ensureMercuryMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-mercury1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "mercury accounts: the answer was not JSON",
+    );
   });
 });
 

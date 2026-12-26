@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import pino from "pino";
 import { LocalIndex } from "../../index/local-index.ts";
 import { ProviderRateLimiter } from "../../sync/rate-limiter.ts";
+import { gcloudFailed } from "../../sync/request-failed.ts";
 import { buildSyncCapabilities } from "../../sync/sync-capabilities.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { createMockVault } from "../../vault/mock.ts";
@@ -69,6 +70,8 @@ const errOut = (text = "error", bytes?: number): CliShellOutcome => ({
 
 function baseSpec(over: Partial<CliShellSyncSpec<{ ok: true }>>): CliShellSyncSpec<{ ok: true }> {
   return {
+    what: "demo list",
+    failure: () => gcloudFailed("demo list"),
     ensureRunning: async () => {},
     loadCreds: async () => ({ ok: true }),
     pass1Cursor: () => "nimbus-demo1:abc",
@@ -201,16 +204,15 @@ describe("runSinglePassCliShellSync", () => {
     expect(res.itemsUpserted).toBe(2);
   });
 
-  test("first-page ok:false → parse-empty result with pass1Cursor", async () => {
+  test("a first page that is not ok fails the run", async () => {
     h = makeCtx();
-    const res = await runSinglePassCliShellSync(
-      h.ctx,
-      "keep-me",
-      baseSpec({ runCliPage: async () => errOut("access denied") }),
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("nimbus-demo1:abc"); // syncPassCursorParseEmpty uses pass1Cursor
-    expect(res.bytesTransferred).toBeGreaterThan(0);
+    await expect(
+      runSinglePassCliShellSync(
+        h.ctx,
+        "keep-me",
+        baseSpec({ runCliPage: async () => errOut("access denied") }),
+      ),
+    ).rejects.toThrow(": the gcloud command failed");
   });
 
   test("non-first-page ok:false → break, returns success with items so far", async () => {
@@ -315,4 +317,19 @@ describe("runSinglePassCliShellSync", () => {
     );
     expect(seenCreds).toEqual([{ ok: true }]);
   });
+});
+
+test("a first page that exits 0 with output that is not JSON fails the run", async () => {
+  const h = makeCtx();
+  try {
+    await expect(
+      runSinglePassCliShellSync(
+        h.ctx,
+        "keep-me",
+        baseSpec({ runCliPage: async () => ({ ok: true, text: "WARNING: not json" }) }),
+      ),
+    ).rejects.toThrow("demo list: the answer was not JSON");
+  } finally {
+    h.cleanup();
+  }
 });

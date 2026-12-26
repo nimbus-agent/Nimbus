@@ -27,15 +27,14 @@ describeWithFetchRestore("notion-sync", () => {
   );
 
   // ── covers line 247–249: getValidNotionAccessToken throws → syncNoopResult ──
-  test("no-op when oauth payload is malformed (getValidNotionAccessToken throws)", async () => {
+  test("a malformed oauth payload fails the run as a sign-in failure", async () => {
     const db = createMemoryIndexDb();
     // "notion.oauth" present but payload is unparseable JSON
     const vault = createStubVault({ "notion.oauth": "not-valid-json" });
     const sync = createNotionSyncable({ ensureNotionMcpRunning: async () => {} });
-    const r = await sync.sync(syncTestContext(db, vault, "notion"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.itemsDeleted).toBe(0);
-    expect(r.cursor).toBeNull();
+    await expect(sync.sync(syncTestContext(db, vault, "notion"), null)).rejects.toThrow(
+      "notion sign-in: could not sign in",
+    );
   });
 
   test("indexes pages from Notion search and advances cursor", async () => {

@@ -280,32 +280,29 @@ describe("pipedrive-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-pipedrive1:")).toBe(true);
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("first-page parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("pipedrive.token", TOKEN);
     const syncable = createPipedriveSyncable({ ensurePipedriveMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-pipedrive1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "pipedrive deals: the answer was not JSON",
+    );
   });
 
-  test("first-page 5xx degrades gracefully AND never leaks the token in logs/result", async () => {
+  test("first-page 5xx fails the run AND never leaks the token in logs/error", async () => {
     h = startHarness({ status: 500 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("pipedrive.token", TOKEN);
 
     const syncable = createPipedriveSyncable({ ensurePipedriveMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-pipedrive1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("pipedrive deals: HTTP 500");
+    await expect(syncable.sync(h.ctx, null)).rejects.not.toThrow(TOKEN);
 
     expect(h.logs.some((l) => l.msg === "pipedrive GET failed")).toBe(true);
     for (const log of h.logs) {
       expect(log.raw.includes(TOKEN)).toBe(false);
     }
-    expect(JSON.stringify(result).includes(TOKEN)).toBe(false);
   });
 
   test("the token never appears in any upserted item row or metadata", async () => {

@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
@@ -62,15 +59,17 @@ async function loadCreds(ctx: SyncContext): Promise<DagsterCreds | null> {
 
 /**
  * POST the GraphQL query. Mirrors Wiz's GraphQL handling: an HTTP 200 carrying a
- * top-level `errors` array is NOT success — it is downgraded to a parse_error so
- * the caller degrades gracefully (cursor preserved, no throw).
+ * top-level `errors` array is NOT success: it comes back as `unexpected`.
  */
+type DagsterOutcome = FetchOutcome | { readonly kind: "unexpected"; readonly bytes: number };
+
+/** POSTs the query; see {@link DagsterOutcome}. */
 async function dagsterGraphql(
   ctx: SyncContext,
   creds: DagsterCreds,
   query: string = JOBS_QUERY,
   variables?: Record<string, unknown>,
-): Promise<FetchOutcome> {
+): Promise<DagsterOutcome> {
   const outcome = await connectorFetch(ctx, SERVICE_ID, `${creds.baseUrl}/graphql`, {
     method: "POST",
     headers: {
@@ -86,16 +85,11 @@ async function dagsterGraphql(
   const envelope = outcome.parsed as { data?: unknown; errors?: unknown };
   if (envelope.errors !== undefined) {
     ctx.logger.warn({ serviceId: SERVICE_ID, errors: envelope.errors }, "dagster graphql errors");
-    return { kind: "parse_error", bytes: outcome.bytes };
+    return { kind: "unexpected", bytes: outcome.bytes };
   }
   return { kind: "ok", parsed: envelope.data ?? {}, bytes: outcome.bytes };
 }
 
-/**
- * Flatten `data.repositoriesOrError.nodes[].pipelines[]` into per-job entries,
- * each carrying its repository + location. A `PythonError` typename (or a
- * missing connection) yields an empty list so the caller degrades gracefully.
- */
 /**
  * Flatten one repository node's `pipelines[]` into `out`, returning `true` once
  * the `MAX_JOBS` cap is reached so the caller can stop walking repositories.
@@ -129,6 +123,17 @@ function flattenRepoPipelines(node: unknown, out: DagsterFlatJob[]): boolean {
   return false;
 }
 
+function isPythonError(data: unknown): boolean {
+  const repos = asRecord(asRecord(data)?.["repositoriesOrError"]);
+  return repos?.["__typename"] === "PythonError";
+}
+
+/**
+ * Flatten `data.repositoriesOrError.nodes[].pipelines[]` into per-job entries,
+ * each carrying its repository + location. A `PythonError` typename (or a
+ * missing connection) yields an empty list; `sync` fails the run on a `PythonError`
+ * before it gets here.
+ */
 export function flattenJobs(parsed: unknown): DagsterFlatJob[] {
   const root = asRecord(parsed) ?? {};
   const repos = asRecord(root["repositoriesOrError"]) ?? {};
@@ -163,15 +168,19 @@ export function createDagsterSyncable(options: DagsterSyncableOptions): Syncable
 
       // The repositories query returns the full repo+job catalog in one
       // response — a single forward pass per cycle. A GraphQL-level error
-      // (PythonError typename or a top-level `errors` array → parse_error) or an
-      // HTTP error degrades gracefully with the cursor preserved.
+      // (a top-level `errors` array, or a `PythonError` for the repositories) or an
+      // HTTP error fails the run.
       const outcome = await dagsterGraphql(ctx, creds);
       let totalBytes = outcome.bytes;
-      if (outcome.kind === "http_error") {
-        return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
+      if (outcome.kind === "unexpected") {
+        throw unexpectedAnswer("dagster jobs query");
       }
-      if (outcome.kind === "parse_error") {
-        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+      if (outcome.kind !== "ok") {
+        throw requestFailed("dagster jobs query", outcome);
+      }
+      // A `PythonError` in place of the repositories is the query failing. Its message stays out.
+      if (isPythonError(outcome.parsed)) {
+        throw unexpectedAnswer("dagster jobs query");
       }
 
       const now = Date.now();
@@ -189,7 +198,10 @@ export function createDagsterSyncable(options: DagsterSyncableOptions): Syncable
       try {
         const runs = await syncDagsterRuns(
           ctx,
-          (query, variables) => dagsterGraphql(ctx, creds, query, variables),
+          async (query, variables) => {
+            const res = await dagsterGraphql(ctx, creds, query, variables);
+            return res.kind === "unexpected" ? { kind: "parse_error", bytes: res.bytes } : res;
+          },
           creds.baseUrl,
           now,
         );

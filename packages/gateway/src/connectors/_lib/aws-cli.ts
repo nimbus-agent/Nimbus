@@ -5,10 +5,8 @@ import { join } from "node:path";
 
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import { type SpawnCaptureOptions, spawnCapture } from "../../platform/spawn-capture.ts";
-import {
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../../sync/pass-cursor-sync-result.ts";
+import { awsCliFailed, notJson } from "../../sync/request-failed.ts";
 import { type SyncContext, type SyncResult, syncNoopResult } from "../../sync/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
@@ -111,7 +109,7 @@ export async function awsCredentialsExtra(
  * via `extensionProcessEnv` (invariant I1). Returns `{ ok, text }` — `ok` is the
  * exit-zero flag, `text` the captured stdout. Returns `{ ok: false, text: "" }`
  * when no usable credentials are present (no spawn). Never throws past this
- * boundary — callers degrade gracefully on `!ok`.
+ * boundary — on `!ok` the caller decides whether the run failed.
  */
 export async function awsCliJson(
   ctx: SyncContext,
@@ -208,7 +206,7 @@ export async function awsCliDownload(
 export type RunAwsCli = (
   ctx: SyncContext,
   args: string[],
-) => Promise<{ ok: boolean; text: string }>;
+) => Promise<{ ok: boolean; text: string; stderr?: string }>;
 
 /** Parse CLI stdout as JSON, returning `undefined` on any parse error. */
 export function parseJson(text: string): unknown {
@@ -217,6 +215,15 @@ export function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * {@link parseJson} for the reply to an `aws ... --output json` command that exited 0. The CLI prints
+ * nothing at all when the response is `{}`, so empty output is an empty reply, not unreadable output.
+ * Only the `aws` CLI does this.
+ */
+export function parseAwsReply(text: string): unknown {
+  return text.trim() === "" ? {} : parseJson(text);
 }
 
 /** Read a non-empty string continuation token under `key` (e.g. `nextToken`/`NextToken`), else `null`. */
@@ -245,6 +252,8 @@ export interface BaseWalkState {
  * the walk state's `upserted`/`bytes` as the hand-written connector bodies did).
  */
 export interface AwsPaginatedWalkSpec<S extends BaseWalkState> {
+  /** What a failed or unreadable first page is called in the connector's status: a literal. */
+  readonly what: string;
   readonly ensureRunning: () => Promise<void>;
   /** Resolve credentials (or null → noop). Typically {@link awsCredentialsExtra}. */
   readonly loadCreds: () => Promise<unknown>;
@@ -270,8 +279,8 @@ export interface AwsPaginatedWalkSpec<S extends BaseWalkState> {
 
 /**
  * Run a single-pass, token-paginated AWS-CLI walk: ensure-running → load creds
- * (noop if absent) → page through the list call (first-page failure degrades to
- * a parse-empty pass-cursor; a later-page failure breaks) → for each entry up to
+ * (noop if absent) → page through the list call (a failed or unreadable first
+ * page fails the run; a later-page failure breaks) → for each entry up to
  * `maxItems`, delegate to `processEntry` → pass-1 success. Byte/upsert accounting
  * is owned by `state`, threaded exactly as the hand-written connector `sync()`
  * bodies did. Per-item enrichment (and its own byte accounting + caps) lives in
@@ -302,11 +311,14 @@ export async function runAwsCliPaginatedWalk<S extends BaseWalkState>(
     state.bytes += res.text.length;
     if (!res.ok) {
       if (page === 0) {
-        return syncPassCursorParseEmpty(t0, state.bytes, spec.pass1Cursor());
+        throw awsCliFailed(spec.what, res.stderr);
       }
       break;
     }
-    const parsed = parseJson(res.text);
+    const parsed = parseAwsReply(res.text);
+    if (parsed === undefined && page === 0) {
+      throw notJson(spec.what);
+    }
     for (const entry of extractArray(parsed, spec.arrayKey)) {
       if (state.seen >= spec.maxItems) {
         break;

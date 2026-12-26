@@ -1,4 +1,5 @@
 import { getValidSalesforceAuth } from "../auth/salesforce-access-token.ts";
+import { requireSignIn, signInFailed } from "../sync/request-failed.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
@@ -36,20 +37,14 @@ async function loadCreds(ctx: SyncContext): Promise<SalesforceCreds | null> {
   if (raw === null || raw === "") {
     return null;
   }
-  let accessToken: string;
-  let instanceUrl: string;
-  try {
-    const auth = await getValidSalesforceAuth(
+  const { accessToken, instanceUrl } = await requireSignIn("salesforce sign-in", () =>
+    getValidSalesforceAuth(
       () => ctx.accessToken(),
       () => ctx.getSecret("oauth"),
-    );
-    accessToken = auth.accessToken;
-    instanceUrl = auth.instanceUrl;
-  } catch {
-    return null;
-  }
+    ),
+  );
   if (accessToken === "" || instanceUrl === "") {
-    return null;
+    throw signInFailed("salesforce sign-in");
   }
   return { accessToken, instanceUrl };
 }
@@ -106,6 +101,7 @@ export function createSalesforceSyncable(options: SalesforceSyncableOptions): Sy
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "salesforce opportunities",
         ensureRunning: options.ensureSalesforceMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

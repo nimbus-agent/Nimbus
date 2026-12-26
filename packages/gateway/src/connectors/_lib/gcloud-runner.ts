@@ -8,7 +8,7 @@ import { type GcpAuth, gcloudAuthEnv } from "./gcp-auth.ts";
  * GOOGLE_APPLICATION_CREDENTIALS for client libraries) or the owner's own `gcloud auth login`
  * (no credential variable set at all) — capturing stdout. Returns `{ ok, text }`; a missing
  * `gcloud`, a non-zero exit and a spawn failure all come back as `ok: false`, so a Syncable
- * caller degrades gracefully. The env is scoped through `extensionProcessEnv` (invariant I1).
+ * caller decides whether the run failed. The env is scoped through `extensionProcessEnv` (invariant I1).
  * Each connector keeps its own argv builder + credential loader.
  *
  * There is deliberately NO try/catch here. It had one while this spawned through `Bun.spawn`,

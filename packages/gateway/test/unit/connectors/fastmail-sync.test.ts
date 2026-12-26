@@ -117,30 +117,30 @@ describe("fastmail-sync", () => {
     expect(getArgs["maxBodyValueBytes"]).toBe(2048);
   });
 
-  test("session HTTP error preserves the cursor with zero upserts", async () => {
+  test("a session HTTP error fails the run", async () => {
     await fx.vault.set("fastmail.api_token", "tok");
     fx.fetchMock.respond("GET", SESSION_URL, { error: "nope" }, { status: 401 });
-    const res = await makeSyncable().sync(fx.createSyncContext("fastmail"), PASS_1_CURSOR);
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      makeSyncable().sync(fx.createSyncContext("fastmail"), PASS_1_CURSOR),
+    ).rejects.toThrow("fastmail session: HTTP 401, sign in again");
   });
 
-  test("a session response missing apiUrl/account → parse-empty, no api call", async () => {
+  test("a session response missing apiUrl/account fails the run, no api call", async () => {
     await fx.vault.set("fastmail.api_token", "tok");
     fx.fetchMock.respond("GET", SESSION_URL, { primaryAccounts: {} });
-    const res = await makeSyncable().sync(fx.createSyncContext("fastmail"), null);
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(makeSyncable().sync(fx.createSyncContext("fastmail"), null)).rejects.toThrow(
+      "fastmail session: the answer had an unexpected shape",
+    );
     expect(fx.fetchMock.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
-  test("an Email/query HTTP error after session preserves the cursor", async () => {
+  test("an Email/query HTTP error after the session fails the run", async () => {
     await fx.vault.set("fastmail.api_token", "tok");
     fx.fetchMock.respond("GET", SESSION_URL, sessionBody());
     fx.fetchMock.respond("POST", API_URL, { error: "boom" }, { status: 500 });
-    const res = await makeSyncable().sync(fx.createSyncContext("fastmail"), null);
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(makeSyncable().sync(fx.createSyncContext("fastmail"), null)).rejects.toThrow(
+      "fastmail mail query: HTTP 500",
+    );
   });
 
   test("honors a custom base_url override", async () => {

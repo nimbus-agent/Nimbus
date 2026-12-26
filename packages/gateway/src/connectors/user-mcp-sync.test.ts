@@ -4,6 +4,7 @@ import pino from "pino";
 import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import { unboundSyncCapabilities } from "../sync/sync-capabilities.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { SyncRequestFailedError } from "../sync/types.ts";
 import { createUserMcpSyncable } from "./user-mcp-sync.ts";
 
 interface CapturedWarn {
@@ -79,16 +80,15 @@ describe("createUserMcpSyncable", () => {
     expect(result.itemsDeleted).toBe(0);
   });
 
-  test("ensureRunning Error → warn with err message + serviceId; still returns noop result", async () => {
+  test("ensureRunning Error → warn with err message + serviceId; fails the run", async () => {
     const sync = createUserMcpSyncable("svc-c", async () => {
       throw new Error("spawn failed: ENOENT");
     });
     const { ctx, warns } = makeCapturingContext();
 
-    const result = await sync.sync(ctx, null);
-
-    expect(result.cursor).toBe("user_mcp");
-    expect(result.itemsUpserted).toBe(0);
+    await expect(sync.sync(ctx, null)).rejects.toThrow(
+      new SyncRequestFailedError("user MCP server: the MCP server did not start"),
+    );
 
     expect(warns).toHaveLength(1);
     const captured = warns[0];
@@ -97,16 +97,15 @@ describe("createUserMcpSyncable", () => {
     expect(captured?.msg).toBe("user_mcp: ensureRunning failed");
   });
 
-  test("ensureRunning throws non-Error (string) → warn uses String(e); still returns noop", async () => {
+  test("ensureRunning throws non-Error (string) → warn uses String(e); fails the run", async () => {
     const sync = createUserMcpSyncable("svc-d", async () => {
       // eslint-disable-next-line @typescript-eslint/no-throw-literal -- intentional non-Error path
       throw "boom-string";
     });
     const { ctx, warns } = makeCapturingContext();
 
-    const result = await sync.sync(ctx, "keep-me");
+    await expect(sync.sync(ctx, "keep-me")).rejects.toThrow("the MCP server did not start");
 
-    expect(result.cursor).toBe("keep-me");
     expect(warns).toHaveLength(1);
     expect(warns[0]?.obj["err"]).toBe("boom-string");
     expect(warns[0]?.obj["serviceId"]).toBe("svc-d");
@@ -136,12 +135,11 @@ describe("createUserMcpSyncable", () => {
     });
     const { ctx, warns } = makeCapturingContext();
 
-    const r1 = await sync.sync(ctx, null);
+    await expect(sync.sync(ctx, null)).rejects.toThrow("did not start");
     const r2 = await sync.sync(ctx, null);
 
     expect(attempt).toBe(2);
     expect(warns).toHaveLength(1);
-    expect(r1.cursor).toBe("user_mcp");
     expect(r2.cursor).toBe("user_mcp");
   });
 });

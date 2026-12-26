@@ -54,14 +54,13 @@ describeWithFetchRestore("athena-sync", () => {
 
   // ─── firstPageFailed: list-data-catalogs first page fails ──────────────
   // Covers line 132: return syncPassCursorParseEmpty (firstPageFailed branch)
-  test("returns empty pass when list-data-catalogs first page fails", async () => {
+  test("fails the run when list-data-catalogs first page fails", async () => {
     const db = createMemoryIndexDb();
     const runner = stubRunner(false, "");
     const sync = createAthenaSyncable(opts(runner));
-    const r = await sync.sync(syncTestContext(db, awsVault(), "athena"), null);
-    // syncPassCursorParseEmpty returns cursor = pass1Cursor(), 0 upserted
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-athena1:");
+    await expect(sync.sync(syncTestContext(db, awsVault(), "athena"), null)).rejects.toThrow(
+      "aws athena list-data-catalogs: the aws command failed",
+    );
     expectServiceItemCount(db, "athena", 0);
   });
 
@@ -111,15 +110,15 @@ describeWithFetchRestore("athena-sync", () => {
   // Covers line 43: parseJson catch → returns undefined
   // Covers line 59: extractArray rec===undefined branch → []
   // Covers line 49: nextToken rec===undefined → null
-  test("handles invalid JSON from list-data-catalogs gracefully", async () => {
+  test("fails the run on invalid JSON from list-data-catalogs", async () => {
     const db = createMemoryIndexDb();
     // ok=true but not valid JSON → parseJson returns undefined
     // extractArray(undefined, ...) → [] → no catalogs; nextToken(undefined) → null
     const runner = stubRunner(true, "not valid json {{{}");
     const sync = createAthenaSyncable(opts(runner));
-    const r = await sync.sync(syncTestContext(db, awsVault(), "athena"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-athena1:");
+    await expect(sync.sync(syncTestContext(db, awsVault(), "athena"), null)).rejects.toThrow(
+      "aws athena list-data-catalogs: the answer was not JSON",
+    );
   });
 
   // ─── catalogNameOf: entry is not a record (non-object) → skipped ─────────

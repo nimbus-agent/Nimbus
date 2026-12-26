@@ -211,7 +211,7 @@ describe("metabase-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 5xx on /api/dashboard degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 5xx on /api/dashboard fails the run", async () => {
     h = startHarness({
       collections: [{ id: 7, name: "Finance" }],
       dashboards: [dashboard(1)],
@@ -220,12 +220,10 @@ describe("metabase-sync against Bun.serve fake API", () => {
     await h.vault.set("metabase.url", h.fake.baseUrl);
     await h.vault.set("metabase.api_key", "k");
     const syncable = createMetabaseSyncable({ ensureMetabaseMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-metabase1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("metabase dashboards: HTTP 503");
   });
 
-  test("a 429 on /api/dashboard degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 429 on /api/dashboard fails the run", async () => {
     h = startHarness({
       collections: [{ id: 7, name: "Finance" }],
       dashboards: [dashboard(1)],
@@ -234,9 +232,7 @@ describe("metabase-sync against Bun.serve fake API", () => {
     await h.vault.set("metabase.url", h.fake.baseUrl);
     await h.vault.set("metabase.api_key", "k");
     const syncable = createMetabaseSyncable({ ensureMetabaseMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-metabase1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("metabase dashboards: HTTP 429");
   });
 
   test("a non-ok /api/collection is non-fatal: dashboards still index, collection_name null", async () => {
@@ -347,14 +343,13 @@ describe("metabase-sync against Bun.serve fake API", () => {
       expect(metabaseItems(harness.db).map((i) => i.id)).toEqual(["metabase:7"]);
     });
 
-    test("a failed /api/dashboard skips cards in that sync", async () => {
-      const { harness, result } = await runSync({
-        dashboards: [],
-        dashboardsStatus: 503,
-        cards: [card(7)],
-      });
-      expect(result.itemsUpserted).toBe(0);
-      expect(harness.fake.requests.map((r) => r.path)).not.toContain("/api/card");
+    test("a failed /api/dashboard fails the run and skips cards", async () => {
+      h = startHarness({ dashboards: [], dashboardsStatus: 503, cards: [card(7)] });
+      await h.vault.set("metabase.url", h.fake.baseUrl);
+      await h.vault.set("metabase.api_key", "k");
+      const syncable = createMetabaseSyncable({ ensureMetabaseMcpRunning: async () => {} });
+      await expect(syncable.sync(h.ctx, null)).rejects.toThrow("metabase dashboards: HTTP 503");
+      expect(h.fake.requests.map((r) => r.path)).not.toContain("/api/card");
     });
 
     test("no results endpoint is called and no result data is stored", async () => {

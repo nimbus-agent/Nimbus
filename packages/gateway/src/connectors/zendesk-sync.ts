@@ -84,6 +84,7 @@ export function createZendeskSyncable(options: ZendeskSyncableOptions): Syncable
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "zendesk tickets",
         ensureRunning: options.ensureZendeskMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

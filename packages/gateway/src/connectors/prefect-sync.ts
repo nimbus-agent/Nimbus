@@ -77,6 +77,7 @@ export function createPrefectSyncable(options: PrefectSyncableOptions): Syncable
     // a short/empty page or the page cap.
     async sync(ctx, cursor) {
       const result = await runSinglePassPaginatedSync(ctx, cursor, {
+        what: "prefect flows",
         ensureRunning: options.ensurePrefectMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

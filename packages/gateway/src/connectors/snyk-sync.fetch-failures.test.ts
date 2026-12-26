@@ -20,23 +20,19 @@ import {
 
 describeWithFetchRestore("snyk-sync", () => {
   // ── orgs HTTP error ────────────────────────────────────────────────────────
-  test("returns http_error cursor advance when /v1/orgs returns non-2xx", async () => {
+  test("fails the run when /v1/orgs returns non-2xx", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Unauthorized", { status: 401 }))) as unknown as typeof fetch;
 
     const sync = makeFactory();
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault({ "snyk.token": "tok" }), "snyk"),
-      null,
-    );
-    // http_error → syncPassCursorHttpEmpty → itemsUpserted 0, cursor advances
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-snyk1:");
+    await expect(
+      sync.sync(syncTestContext(db, createStubVault({ "snyk.token": "tok" }), "snyk"), null),
+    ).rejects.toThrow("snyk organizations: HTTP 401, sign in again");
   });
 
   // ── orgs parse error ───────────────────────────────────────────────────────
-  test("returns parse_error cursor advance when /v1/orgs body is not JSON", async () => {
+  test("fails the run when the /v1/orgs body is not JSON", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -47,13 +43,9 @@ describeWithFetchRestore("snyk-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeFactory();
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault({ "snyk.token": "tok" }), "snyk"),
-      null,
-    );
-    // parse_error → syncPassCursorParseEmpty → itemsUpserted 0
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-snyk1:");
+    await expect(
+      sync.sync(syncTestContext(db, createStubVault({ "snyk.token": "tok" }), "snyk"), null),
+    ).rejects.toThrow("snyk organizations: the answer was not JSON");
   });
 
   // ── extractOrgIds: orgs field is not an array → return [] (line 62) ────────

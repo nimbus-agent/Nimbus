@@ -140,25 +140,23 @@ describe("stackoverflow-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-stackoverflow1:")).toBe(true);
   });
 
-  test("first-page 5xx degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("first-page 5xx fails the run", async () => {
     h = startHarness({ status: 503 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("stackoverflow.token", "k");
     await h.vault.set("stackoverflow.team", TEAM);
     const syncable = createStackOverflowSyncable({ ensureStackOverflowMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-stackoverflow1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("stackoverflow questions: HTTP 503");
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("first-page parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("stackoverflow.token", "k");
     await h.vault.set("stackoverflow.team", TEAM);
     const syncable = createStackOverflowSyncable({ ensureStackOverflowMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-stackoverflow1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "stackoverflow questions: the answer was not JSON",
+    );
   });
 });

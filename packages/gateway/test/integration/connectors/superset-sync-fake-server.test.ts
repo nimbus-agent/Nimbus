@@ -184,42 +184,40 @@ describe("superset-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("login failure (5xx) → graceful empty pass: no throw, zero upserts, no dashboard GET", async () => {
+  test("login failure (5xx) → fails the run: no throw, zero upserts, no dashboard GET", async () => {
     h = startHarness({ dashboards: [dashboard(1)], loginStatus: 503 });
     await seedCreds(h);
     const syncable = createSupersetSyncable({ ensureSupersetMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-superset1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("superset login: HTTP 503");
     expect(h.fake.requests.filter((r) => r.path === "/api/v1/security/login")).toHaveLength(1);
     expect(h.fake.requests.filter((r) => r.path === "/api/v1/dashboard/")).toHaveLength(0);
   });
 
-  test("login 401 → graceful empty pass (no dashboard GET)", async () => {
+  test("login 401 → fails the run (no dashboard GET)", async () => {
     h = startHarness({ dashboards: [dashboard(1)], loginStatus: 401 });
     await seedCreds(h);
     const syncable = createSupersetSyncable({ ensureSupersetMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "superset login: HTTP 401, sign in again",
+    );
     expect(h.fake.requests.filter((r) => r.path === "/api/v1/dashboard/")).toHaveLength(0);
   });
 
-  test("login ok but no access_token → graceful empty pass (no dashboard GET)", async () => {
+  test("login ok but no access_token → fails the run (no dashboard GET)", async () => {
     h = startHarness({ dashboards: [dashboard(1)], loginAccessToken: null });
     await seedCreds(h);
     const syncable = createSupersetSyncable({ ensureSupersetMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "superset login: the answer had an unexpected shape",
+    );
     expect(h.fake.requests.filter((r) => r.path === "/api/v1/dashboard/")).toHaveLength(0);
   });
 
-  test("a 5xx on the dashboards page degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 5xx on the dashboards page fails the run", async () => {
     h = startHarness({ dashboards: [dashboard(1)], dashboardsStatus: 503 });
     await seedCreds(h);
     const syncable = createSupersetSyncable({ ensureSupersetMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-superset1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("superset dashboards: HTTP 503");
   });
 
   test("a full page of exactly 100 dashboards triggers a second page (page:1)", async () => {

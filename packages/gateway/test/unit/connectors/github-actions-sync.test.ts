@@ -117,35 +117,37 @@ describe("github-actions-sync — with shared fixture", () => {
       expect(row?.external_id).toBe("acme/repo-b#run-5");
     });
 
-    test("invalid JSON for one repo → bails for that repo (0 upserts)", async () => {
+    test("invalid JSON from the only repo fails the run", async () => {
       seedGithubRepo(fixture.createSyncContext("github_actions"), "acme/repo-a");
       fixture.fetchMock.respondWithText("GET", RUNS_URL_ACME_REPO_A, "<html>not json</html>");
-      const res = await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: the answer was not JSON");
     });
 
-    test("non-record root (array) → bails for that repo", async () => {
+    test("a non-record root from the only repo fails the run", async () => {
       seedGithubRepo(fixture.createSyncContext("github_actions"), "acme/repo-a");
       fixture.fetchMock.respond("GET", RUNS_URL_ACME_REPO_A, [1, 2, 3]);
-      const res = await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: the answer had an unexpected shape");
     });
 
-    test("missing workflow_runs field → bails for that repo", async () => {
+    test("a missing workflow_runs field from the only repo fails the run", async () => {
       seedGithubRepo(fixture.createSyncContext("github_actions"), "acme/repo-a");
       fixture.fetchMock.respond("GET", RUNS_URL_ACME_REPO_A, { otherField: "value" });
-      const res = await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: the answer had an unexpected shape");
     });
   });
 
@@ -166,10 +168,12 @@ describe("github-actions-sync — with shared fixture", () => {
         },
       );
       const penaliseSpy = spyOn(fixture.rateLimiter, "penalise");
-      await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: HTTP 403");
       expect(penaliseSpy).toHaveBeenCalledTimes(1);
       expect(penaliseSpy).toHaveBeenCalledWith("github", 30_000);
     });
@@ -189,10 +193,12 @@ describe("github-actions-sync — with shared fixture", () => {
         },
       );
       const penaliseSpy = spyOn(fixture.rateLimiter, "penalise");
-      await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: HTTP 403");
       expect(penaliseSpy).toHaveBeenCalledTimes(1);
       expect(penaliseSpy).toHaveBeenCalledWith("github", 60_000);
     });
@@ -213,10 +219,12 @@ describe("github-actions-sync — with shared fixture", () => {
         },
       );
       const penaliseSpy = spyOn(fixture.rateLimiter, "penalise");
-      await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: HTTP 403");
       expect(penaliseSpy).toHaveBeenCalledTimes(1);
       expect(penaliseSpy).toHaveBeenCalledWith("github", 60_000);
     });
@@ -247,10 +255,12 @@ describe("github-actions-sync — with shared fixture", () => {
         },
       );
       const penaliseSpy = spyOn(fixture.rateLimiter, "penalise");
-      await createGithubActionsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("github_actions"),
-        null,
-      );
+      await expect(
+        createGithubActionsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("github_actions"),
+          null,
+        ),
+      ).rejects.toThrow("github_actions runs: HTTP 403");
       expect(penaliseSpy).not.toHaveBeenCalled();
     });
   });

@@ -69,8 +69,9 @@ export function createCanvaSyncable(options: CanvaSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "canva designs",
         ensureRunning: options.ensureCanvaMcpRunning,
-        loadCreds: () => oauthAccessToken(ctx),
+        loadCreds: () => oauthAccessToken(ctx, "canva sign-in"),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,

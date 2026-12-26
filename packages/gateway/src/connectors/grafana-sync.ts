@@ -1,9 +1,5 @@
-import {
-  clampSyncTitle,
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { httpFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -52,13 +48,13 @@ export function createGrafanaSyncable(options: GrafanaSyncableOptions): Syncable
           { serviceId: SERVICE_ID, status: res.status },
           "grafana sync: search failed",
         );
-        return syncPassCursorHttpEmpty(t0, text.length, cursor, pass1Cursor());
+        throw httpFailed("grafana dashboards", res.status);
       }
       let parsed: unknown;
       try {
         parsed = JSON.parse(text) as unknown;
       } catch {
-        return syncPassCursorParseEmpty(t0, text.length, pass1Cursor());
+        throw notJson("grafana dashboards");
       }
       const arr = Array.isArray(parsed) ? parsed : [];
       const now = Date.now();

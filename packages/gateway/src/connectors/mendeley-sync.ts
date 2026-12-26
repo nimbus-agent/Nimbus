@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { httpFailed, notJson, requireAccessToken } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { nextPageUrl } from "./link-header.ts";
@@ -20,6 +17,8 @@ type MendeleyCursorV1 = { since: string | null };
 type FetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 interface PageOutcome {
+  /** Set on an `http_error`. */
+  readonly status?: number;
   kind: "ok" | "http_error" | "parse_error";
   docs: unknown[];
   bytes: number;
@@ -67,7 +66,7 @@ async function fetchMendeleyPage(
   const bytes = text.length;
   if (!res.ok) {
     ctx.logger.warn({ serviceId: SERVICE_ID, status: res.status, url }, "connector fetch failed");
-    return { kind: "http_error", docs: [], bytes, nextUrl: null };
+    return { kind: "http_error", status: res.status, docs: [], bytes, nextUrl: null };
   }
   let parsed: unknown;
   try {
@@ -115,29 +114,12 @@ async function loadAccessToken(
   if (raw === null || raw === "") {
     return null;
   }
-  try {
-    return await ctx.accessToken();
-  } catch {
-    return null;
-  }
+  return requireAccessToken("mendeley sign-in", () => ctx.accessToken());
 }
 
 /** Map + upsert one page of documents; returns the number upserted (skips unmappable rows). */
 function upsertDocs(ctx: SyncContext, docs: readonly unknown[]): number {
   return upsertMapped(ctx, docs, (d) => mapMendeleyDocumentToItem(d, { syncedAt: Date.now() }));
-}
-
-/** Empty pass-cursor result for a first-page failure (http vs parse error). */
-function firstPageEmptyResult(
-  outcome: PageOutcome,
-  t0: number,
-  totalBytes: number,
-  cursor: string | null,
-  next: string,
-): SyncResult {
-  return outcome.kind === "http_error"
-    ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, next)
-    : syncPassCursorParseEmpty(t0, totalBytes, next);
 }
 
 export function createMendeleySyncable(
@@ -166,7 +148,9 @@ export function createMendeleySyncable(
         totalBytes += outcome.bytes;
         if (outcome.kind !== "ok") {
           if (page === 0) {
-            return firstPageEmptyResult(outcome, t0, totalBytes, cursor, next);
+            throw outcome.status === undefined
+              ? notJson("mendeley documents")
+              : httpFailed("mendeley documents", outcome.status);
           }
           break;
         }

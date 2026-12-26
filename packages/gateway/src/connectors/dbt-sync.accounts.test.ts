@@ -201,7 +201,7 @@ describeWithFetchRestore("dbt-sync", () => {
 
   // ── resolveAccounts: http_error → syncPassCursorHttpEmpty ─────────────────
   // Covers: "error" in resolved, resolved.error === "http_error" true branch.
-  test("returns http-empty cursor when /accounts/ fetch returns HTTP error", async () => {
+  test("fails the run when the /accounts/ fetch returns an HTTP error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (
@@ -211,27 +211,19 @@ describeWithFetchRestore("dbt-sync", () => {
       return new Response("Internal Server Error", { status: 500 });
     }) as typeof fetch;
 
-    const r = await syncable().sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "dbt.token": "tok",
-          "dbt.account_id": null,
-        }),
-        "dbt",
+    await expect(
+      syncable().sync(
+        syncTestContext(db, createStubVault({ "dbt.token": "tok", "dbt.account_id": null }), "dbt"),
+        null,
       ),
-      null,
-    );
+    ).rejects.toThrow("dbt accounts: HTTP 500");
 
-    // http_error → syncPassCursorHttpEmpty → cursor advances, 0 upserted
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-dbt1:");
     expectServiceItemCount(db, "dbt", 0);
   });
 
   // ── resolveAccounts: parse_error → syncPassCursorParseEmpty ───────────────
   // Covers: "error" in resolved, resolved.error === "http_error" false branch.
-  test("returns parse-empty cursor when /accounts/ response is invalid JSON", async () => {
+  test("fails the run when the /accounts/ response is invalid JSON", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (
@@ -244,21 +236,13 @@ describeWithFetchRestore("dbt-sync", () => {
       });
     }) as typeof fetch;
 
-    const r = await syncable().sync(
-      syncTestContext(
-        db,
-        createStubVault({
-          "dbt.token": "tok",
-          "dbt.account_id": null,
-        }),
-        "dbt",
+    await expect(
+      syncable().sync(
+        syncTestContext(db, createStubVault({ "dbt.token": "tok", "dbt.account_id": null }), "dbt"),
+        null,
       ),
-      null,
-    );
+    ).rejects.toThrow("dbt accounts: the answer was not JSON");
 
-    // parse_error → syncPassCursorParseEmpty → cursor advances, 0 upserted
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-dbt1:");
     expectServiceItemCount(db, "dbt", 0);
   });
 
@@ -338,4 +322,17 @@ describeWithFetchRestore("dbt-sync", () => {
     expect(r.itemsUpserted).toBe(6);
     expectServiceItemCount(db, "dbt", 6);
   });
+});
+
+test("with account_id set, a refused first jobs page fails the run", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("x", { status: 503 })) as unknown as typeof fetch;
+  try {
+    const vault = createStubVault({ "dbt.token": "tok", "dbt.account_id": "42" });
+    await expect(
+      syncable().sync(syncTestContext(createMemoryIndexDb(), vault, "dbt"), null),
+    ).rejects.toThrow("dbt jobs: HTTP 503");
+  } finally {
+    globalThis.fetch = original;
+  }
 });

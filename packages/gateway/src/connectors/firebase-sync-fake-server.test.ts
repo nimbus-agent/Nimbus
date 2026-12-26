@@ -123,17 +123,14 @@ describeWithFetchRestore("firebase-sync (fake server)", () => {
     expect(r.cursor).toBeNull();
   });
 
-  test("returns a pass cursor with zero upserts when the token mint fails", async () => {
+  test("fails the run when the token mint fails", async () => {
     const sync = createFirebaseSyncable({
       ensureFirebaseMcpRunning: async () => {},
       mintToken: async () => null,
     });
-    const result = await sync.sync(
-      syncTestContext(createMemoryIndexDb(), fullVault(), "firebase"),
-      null,
-    );
-    expect(result.itemsUpserted).toBe(0);
-    expect((result.cursor as string).startsWith("nimbus-firebase1:")).toBe(true);
+    await expect(
+      sync.sync(syncTestContext(createMemoryIndexDb(), fullVault(), "firebase"), null),
+    ).rejects.toThrow("firebase sign-in: could not sign in");
   });
 
   test("upserts the app's releases", async () => {
@@ -169,14 +166,14 @@ describeWithFetchRestore("firebase-sync (fake server)", () => {
     expect(JSON.parse(decoded)).toEqual({ pass: 1 });
   });
 
-  test("http error on releases preserves a pass cursor with zero upserts", async () => {
+  test("fails the run when every releases request fails", async () => {
     globalThis.fetch = (async (_input: Parameters<typeof fetch>[0]) =>
       new Response("nope", { status: 500 })) as typeof fetch;
     const db = createMemoryIndexDb();
-    const result = await syncable().sync(syncTestContext(db, fullVault(), "firebase"), null);
-    expect(result.itemsUpserted).toBe(0);
+    await expect(
+      syncable().sync(syncTestContext(db, fullVault(), "firebase"), null),
+    ).rejects.toThrow("firebase releases: HTTP 500");
     expectServiceItemCount(db, "firebase", 0);
-    expect((result.cursor as string).startsWith("nimbus-firebase1:")).toBe(true);
   });
 
   test("skips an app id with no derivable project number", async () => {

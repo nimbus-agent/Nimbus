@@ -87,26 +87,18 @@ describe("newrelic-sync — with shared fixture", () => {
       expect(fixture.fetchMock.firstCall().url).toBe(APPS_URL);
     });
 
-    test("non-200 → no upserts, returns http-empty pass cursor", async () => {
+    test("a non-200 answer fails the run", async () => {
       fixture.fetchMock.respond("GET", APPS_URL, { error: "boom" }, { status: 500 });
-      const res = await createNewrelicSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("newrelic"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
-      expect(res.cursor!.startsWith(CURSOR_PREFIX)).toBe(true);
+      await expect(
+        createNewrelicSyncable(ENSURE_MCP).sync(fixture.createSyncContext("newrelic"), null),
+      ).rejects.toThrow("newrelic applications: HTTP 500");
     });
 
-    test("invalid JSON → returns parse-empty pass cursor", async () => {
+    test("invalid JSON fails the run", async () => {
       fixture.fetchMock.respondWithText("GET", APPS_URL, "<html>not json</html>");
-      const res = await createNewrelicSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("newrelic"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
-      expect(res.cursor!.startsWith(CURSOR_PREFIX)).toBe(true);
+      await expect(
+        createNewrelicSyncable(ENSURE_MCP).sync(fixture.createSyncContext("newrelic"), null),
+      ).rejects.toThrow("newrelic applications: the answer was not JSON");
     });
 
     test("non-record root JSON (bare array) → 0 upserts, success pass cursor", async () => {

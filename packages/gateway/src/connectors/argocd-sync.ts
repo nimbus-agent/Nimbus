@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
@@ -60,9 +57,7 @@ export function createArgocdSyncable(options: ArgocdSyncableOptions): Syncable {
         headers: { Authorization: `Bearer ${creds.token}`, Accept: "application/json" },
       });
       if (outcome.kind !== "ok") {
-        return outcome.kind === "http_error"
-          ? syncPassCursorHttpEmpty(t0, outcome.bytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, outcome.bytes, pass1Cursor());
+        throw requestFailed("argocd applications", outcome);
       }
 
       const now = Date.now();

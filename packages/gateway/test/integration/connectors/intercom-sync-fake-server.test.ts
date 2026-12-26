@@ -274,24 +274,22 @@ describe("intercom-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-intercom1:")).toBe(true);
   });
 
-  test("first-page 5xx degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("first-page 5xx fails the run", async () => {
     h = startHarness({ status: 503 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("intercom.token", "k");
     const syncable = createIntercomSyncable({ ensureIntercomMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-intercom1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("intercom conversations: HTTP 503");
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("first-page parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("intercom.token", "k");
     const syncable = createIntercomSyncable({ ensureIntercomMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-intercom1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "intercom conversations: the answer was not JSON",
+    );
   });
 
   test("first-page JSON that is not an object degrades gracefully (zero upserts, pass-1 cursor)", async () => {

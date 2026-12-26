@@ -1,4 +1,5 @@
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { httpFailed, unreadableAnswer } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { snapshotDue } from "./_lib/work-snapshot-run.ts";
 import { usableActorEmail } from "./actor-email.ts";
@@ -366,10 +367,17 @@ export function createPagerdutySyncable(options: PagerdutySyncableOptions): Sync
           { serviceId: SERVICE_ID, status: res.status, page: pagesFetched },
           "pagerduty sync: list failed",
         );
+        // Only the first page fails the run; a later one keeps what was read.
+        if (pagesFetched === 0) {
+          throw httpFailed("pagerduty incidents", res.status);
+        }
         return partialSyncResult(maxUpdated, totalUpserted, totalBytesTransferred, t0, prev?.ocAt);
       }
       const parsed = parsePagerdutyListResponse(text);
       if (parsed === null) {
+        if (pagesFetched === 0) {
+          throw unreadableAnswer("pagerduty incidents", text);
+        }
         return partialSyncResult(maxUpdated, totalUpserted, totalBytesTransferred, t0, prev?.ocAt);
       }
       const pageEmails = pagerdutyEmailMapFromIncidents(parsed.incidents);

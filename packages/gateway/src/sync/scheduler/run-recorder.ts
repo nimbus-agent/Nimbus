@@ -5,11 +5,18 @@ import { transitionHealth } from "../../connectors/health.ts";
 import { unauthenticatedHealthEvent } from "../configured-probe.ts";
 import { recordSuccessfulRun } from "../connector-sync-state.ts";
 import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
-import { RateLimitError, type SyncResult, UnauthenticatedError } from "../types.ts";
+import {
+  RateLimitError,
+  SyncRequestFailedError,
+  type SyncResult,
+  UnauthenticatedError,
+} from "../types.ts";
 import { lostAuthNotification } from "../unreadable-park.ts";
 import { syncFailureUserMessage } from "./failure-text.ts";
 
 const MAX_BACKOFF_MS = 30 * 60 * 1000;
+/** The failed runs in a row after which the owner is told, once. */
+const NOTIFY_AFTER_FAILURES = 5;
 
 function clampBackoffBaseMs(failures: number): number {
   const base = 5000 * 2 ** Math.max(0, failures - 1);
@@ -107,7 +114,8 @@ export class RunRecorder {
   /**
    * Records a run that threw (the sync, or the pre-sync configured probe or egress append), and
    * returns what its force waiters are rejected with. Rate-limited and unauthenticated runs are
-   * recorded as such; anything else as a sync failure.
+   * recorded as such, a request the service refused as {@link requestFailed}; anything else as a
+   * sync failure.
    */
   thrown(serviceId: string, row: SchedulerStateRow, startedAt: number, err: unknown): unknown {
     // A run that committed pages before the stop names the last committed page's cursor, so the
@@ -139,9 +147,52 @@ export class RunRecorder {
       this.aborted(serviceId, startedAt, err.message);
       return err;
     }
+    if (err instanceof SyncRequestFailedError) {
+      this.requestFailed(serviceId, row, startedAt, err.message);
+      return err;
+    }
     const msg = syncFailureUserMessage(err);
     this.failure(serviceId, row, startedAt, msg);
     return new Error(msg);
+  }
+
+  /**
+   * A run whose main request failed. The connector keeps its own interval and is never stopped:
+   * a service that is down for a while must not switch it off. So the status is `backoff` however
+   * many runs fail (`error` is never dispatched), and the next good run heals it.
+   */
+  private requestFailed(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    msg: string,
+  ): void {
+    const failures = row.consecutive_failures + 1;
+    this.aborted(serviceId, startedAt, msg);
+    const nextSyncAt = Date.now() + row.interval_ms;
+    this.deps.sched.updateState({
+      serviceId,
+      cursor: row.cursor,
+      intervalMs: row.interval_ms,
+      lastSyncAt: row.last_sync_at,
+      nextSyncAt,
+      status: "backoff",
+      errorMsg: msg,
+      consecutiveFailures: failures,
+      paused: row.paused === 1,
+    });
+    transitionHealth(this.deps.db, serviceId, {
+      type: "transient_error",
+      error: msg,
+      attempt: failures,
+      retryAt: new Date(nextSyncAt),
+    });
+    if (failures === NOTIFY_AFTER_FAILURES) {
+      void this.deps.notify?.(
+        "Nimbus sync is failing",
+        `Service "${serviceId}" keeps failing. Nimbus keeps trying.`,
+      );
+    }
   }
 
   private failure(serviceId: string, row: SchedulerStateRow, startedAt: number, msg: string): void {
