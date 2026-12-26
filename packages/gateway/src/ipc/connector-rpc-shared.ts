@@ -5,6 +5,7 @@ import {
 } from "../connectors/connector-catalog.ts";
 import { writeConnectorSecret } from "../connectors/connector-vault.ts";
 import { isGatewaySyncableServiceId } from "../connectors/gateway-syncable-ids.ts";
+import { retiredConnectorReason } from "../connectors/retired-connectors.ts";
 import { USER_MCP_SERVICE_ID_PATTERN } from "../connectors/user-mcp-store.ts";
 import { EXTENSION_SERVICE_ID_PATTERN } from "../extensions/extension-service-id.ts";
 import type { LocalIndex } from "../index/local-index.ts";
@@ -36,6 +37,17 @@ export function requireRegisteredConnector(localIndex: LocalIndex, id: Connector
   if (localIndex.persistedConnectorStatuses(id).length === 0) {
     throw new ConnectorRpcError(-32602, `Unknown connector: ${id}`);
   }
+}
+
+/**
+ * Refuses `sync`, `resume` and enable for a retired connector with the reason. Asked BEFORE the
+ * registration check, so an install with no row hears why, not "Unknown connector".
+ */
+export function refuseRetiredConnector(rec: Record<string, unknown> | undefined): void {
+  const raw = rec !== undefined && typeof rec["serviceId"] === "string" ? rec["serviceId"] : "";
+  const id = normalizeConnectorServiceId(raw.trim());
+  const reason = id === null ? undefined : retiredConnectorReason(id);
+  if (reason !== undefined) throw new ConnectorRpcError(-32602, reason);
 }
 
 export function requireRegisteredSchedulerServiceId(

@@ -127,7 +127,7 @@ describe("connectorAuthOAuthPkce — google_calendar is saved to its own key onl
   });
 
   test("the other Google services still save to the shared key and mirror it to their own", async () => {
-    for (const service of ["google_drive", "gmail", "google_photos", "google_meet"] as const) {
+    for (const service of ["google_drive", "gmail", "google_meet"] as const) {
       const flow = fakeFlow("google.oauth");
       await handleConnectorAuth(ctxFor({ service }, CONFIG, flow.run));
       expect(flow.calls[0]?.vaultKey, service).toBeUndefined();
@@ -138,7 +138,6 @@ describe("connectorAuthOAuthPkce — google_calendar is saved to its own key onl
       "google_drive.oauth",
       "google_gmail.oauth",
       "google_meet.oauth",
-      "google_photos.oauth",
     ]);
   });
 });

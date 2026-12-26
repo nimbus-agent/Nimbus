@@ -103,10 +103,10 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // ledgers ONE row for the whole run (`sync/scheduler.ts`'s `appendSyncEgress`); a targeted
   // fetch-on-miss call (`POST /v1/items/fetch`, `sync/targeted-fetch.ts`'s `appendEgress`) ledgers
   // one row for its one call; a cloud media byte-URL RESOLVE round-trip (the credentialed request
-  // asking Google Photos/OneDrive where an artifact's bytes live,
+  // asking OneDrive where an artifact's bytes live,
   // `multimodal/cloud-url-resolver.ts`'s `appendEgress`) ledgers one row; and a cloud media
-  // byte-fetch attempt (Google Photos/Drive/OneDrive, `multimodal/cloud-bytes.ts`'s `appendEgress`,
-  // one row per attempt including retries) ledgers one row per attempt. So a single Photos or
+  // byte-fetch attempt (Google Drive/OneDrive, `multimodal/cloud-bytes.ts`'s `appendEgress`,
+  // one row per attempt including retries) ledgers one row per attempt. So a single
   // OneDrive artifact contributes TWO rows for its TWO real outbound requests — the label says
   // "byte-URL resolves and byte-fetches" rather than one word for both, because collapsing them
   // would hide that a candidate failing at resolve still made a credentialed request. All four

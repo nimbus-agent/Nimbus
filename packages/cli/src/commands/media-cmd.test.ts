@@ -331,15 +331,24 @@ describe("runMediaCmd", () => {
     // The summary text isn't asserted in this test — only the params reaching the IPC call — so
     // the override just swallows the write rather than accumulating an unused buffer.
     process.stdout.write = (() => true) as typeof process.stdout.write;
+    const origErr = process.stderr.write.bind(process.stderr);
+    let stderrBuf = "";
+    process.stderr.write = ((chunk: string) => {
+      stderrBuf += chunk;
+      return true;
+    }) as typeof process.stderr.write;
     try {
       await runMediaCmd(["understand", "--budget", "1GiB", "--renditions"]);
     } finally {
       process.stdout.write = origWrite;
+      process.stderr.write = origErr;
     }
     expect(ipc.calls[0]).toEqual({
       method: "media.understand",
       params: { budgetBytes: 1024 ** 3, renditions: true },
     });
+    // Still accepted, and says once that it does nothing; stdout stays clean for --json.
+    expect(stderrBuf).toContain("--renditions does nothing now");
   });
 
   test("prints raw JSON instead of the rendered summary when --json is passed", async () => {

@@ -1,3 +1,4 @@
+import { isRetiredConnectorVaultKey } from "../connectors/retired-connectors.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import {
@@ -57,6 +58,8 @@ export function buildVaultRecoveryDiag(
   const reinstallKeys: string[] = [];
   const publishers = new Set<string>();
   for (const key of ledger.keys()) {
+    // Ledgered on a first read: a retired connector's key asks for nothing.
+    if (isRetiredConnectorVaultKey(key)) continue;
     const cls = classifyVaultKey(key);
     if (cls.kind === "owner") ownerKeys.push(key);
     if (cls.kind === "reinstall") {
