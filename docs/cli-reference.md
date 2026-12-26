@@ -4808,13 +4808,13 @@ nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 
 **monday.com** is new and has not been checked against a real account yet. Nimbus reads only: it writes nothing to monday.com. A personal API token can do everything its user can, so sign in with a user whose access you accept. Signing in asks monday once who the token belongs to and stores `monday.api_token`, `monday.user_id` and `monday.base_url` together; signing in as another user or account starts the sync over. The sync indexes boards, items and subitems (long text columns, the latest five comments, status, owner and due date; no other column's content), going back 30 days at first.
 
-monday.com limits API calls per account and per day (200 on the free plan, 1000 on Basic and Standard, 10000 on Pro, 25000 on Enterprise), shared by everyone in the company. Nimbus uses at most a fifth of the limit a day, spreads its syncs over the day, and stops when the whole account has used 90 percent. `nimbus connector status monday` shows the calls used today, the budget, the next sync, and the boards where a column was not found. Archived and deleted items stay in the index.
+monday.com limits API calls per account and per day (200 on the free plan, 1000 on Basic and Standard, 10000 on Pro, 25000 on Enterprise), shared by everyone in the company. Nimbus uses at most a fifth of the limit a day, spreads its syncs over the day, and stops when the whole account has used 90 percent, counting its own calls since it last asked. When monday does not tell the account's limit and use, there is no 90 percent stop: Nimbus takes the limit as 1000, and once monday refuses a call for the day it waits until midnight UTC and takes the limit as 200. `nimbus connector status monday` shows the calls used today, the budget, the next sync, and the boards where a column was not found. Archived and deleted items stay in the index.
 
 **Your monday.com work.** After each sync Nimbus lists your open items (at most 1,000, soonest due first) for the morning briefing, deadline notices, standup and the on-call handoff. An item assigned to your team and not to you is not listed. Once a UTC day it also asks monday.com which items are assigned to you, so an old open item is listed and an archived one leaves the list. That question is skipped when it does not fit what a run may spend; after `sync --full`, and until the next answer, an archived item can show. `POST /v1/items/fetch` opens one item from its `https://<account>.monday.com/boards/<board>/pulses/<item>` address on your own account: one call from the day's budget, `rate_limited` once it is used. A pull request whose title or first 512 characters name that address links to the item, never a bare number; earlier pull requests are linked by `nimbus index regraph`. `nimbus decisions --service` does not find monday.com items.
 
 ```toml
 [monday]
-daily_calls = 500              # instead of a fifth of the account's limit
+daily_calls = 100              # instead of a fifth of the account's limit; may be more than that
 
 [monday.boards."1234567890"]   # a board's id
 status = "status_1"            # column ids, or "none"

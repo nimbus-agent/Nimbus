@@ -10,7 +10,7 @@ import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts
 import { lookUpMondayAccount, type MondayAccount } from "../../connectors/monday-sync.ts";
 import { deleteCallBudget } from "../../index/connector-call-budget-store.ts";
 import { clearWorkSnapshot } from "../../index/work-snapshot-store.ts";
-import { setNextSyncAt } from "../../sync/scheduler-store.ts";
+import { loadSchedulerState, setNextSyncAt } from "../../sync/scheduler-store.ts";
 import { UnauthenticatedError } from "../../sync/types.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import { appendProbeRow, registerAndSucceed } from "./auth-verify.ts";
@@ -42,11 +42,16 @@ async function confirmToken(
   return account;
 }
 
-/** What belongs to the user or account signed in before does not apply to another one. */
-function forgetPreviousAccount(ctx: ConnectorRpcHandlerContext): void {
+/**
+ * What belongs to the user or account signed in before does not apply to another one. The day's
+ * call count is the account's, so another user of the same account goes on with it.
+ */
+function forgetPreviousSignIn(ctx: ConnectorRpcHandlerContext, otherAccount: boolean): void {
   const db = ctx.localIndex.getDatabase();
+  // Never registered: nothing was kept.
+  if (loadSchedulerState(db, "monday") === null) return;
   ctx.localIndex.clearConnectorSyncCursor("monday");
-  deleteCallBudget(db, "monday");
+  if (otherAccount) deleteCallBudget(db, "monday");
   clearWorkSnapshot(db, "monday");
   setNextSyncAt(db, "monday", Date.now());
   if (getConnectorHealth(db, "monday").state === "rate_limited") {
@@ -67,12 +72,12 @@ export async function connectorAuthMonday(
   const baseUrl = await readConnectorSecret(ctx.vault, "monday", "base_url");
   // The token goes first and returns last: in between, the connector is not configured.
   await deleteConnectorSecret(ctx.vault, "monday", "api_token");
+  // Before the new identity is stored: a sign-in cut off here is seen as a change by the next one.
+  const otherAccount = baseUrl !== account.baseUrl;
+  if (otherAccount || userId !== account.userId) forgetPreviousSignIn(ctx, otherAccount);
   await writeConnectorSecret(ctx.vault, "monday", "user_id", account.userId);
   await writeConnectorSecret(ctx.vault, "monday", "base_url", account.baseUrl);
   await writeConnectorSecret(ctx.vault, "monday", "api_token", token);
-  const changed = userId !== account.userId || baseUrl !== account.baseUrl;
   ctx.connectorMesh?.restartMonday();
-  const hit = registerAndSucceed(ctx.localIndex, "monday", "verified");
-  if (changed) forgetPreviousAccount(ctx);
-  return hit;
+  return registerAndSucceed(ctx.localIndex, "monday", "verified");
 }
