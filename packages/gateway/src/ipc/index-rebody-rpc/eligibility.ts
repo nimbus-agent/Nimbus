@@ -5,6 +5,7 @@ import { OUTLOOK_MAIL_META_VERSION } from "../../connectors/outlook-mail-meta.ts
 import { PAGERDUTY_INCIDENT_META_VERSION } from "../../connectors/pagerduty-attribution.ts";
 import { PR_META_VERSION } from "../../connectors/pr-meta.ts";
 import { TICKET_META_VERSION } from "../../connectors/ticket-depth.ts";
+import { TRACKERS } from "../../trackers/registry.ts";
 
 export type RebodyMetaTarget = {
   readonly service: string;
@@ -23,8 +24,11 @@ export type RebodyMetaTarget = {
  * HERE; it does not add a mechanism or touch the RPC dispatch.
  */
 export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
-  { service: "jira", requiredMetaVersion: TICKET_META_VERSION },
-  { service: "linear", requiredMetaVersion: TICKET_META_VERSION },
+  // The trackers whose old rows a resync can reach (`rebody` in `trackers/registry.ts`).
+  ...TRACKERS.filter((t) => t.rebody).map((t) => ({
+    service: t.service,
+    requiredMetaVersion: TICKET_META_VERSION,
+  })),
   // Incidents indexed before Spec B carry no actor emails. The data was never
   // fetched, so unlike Sentry this is not recoverable from stored rows —
   // it needs a re-fetch.
@@ -188,6 +192,7 @@ export const REBODY_IMPROVABLE_SERVICES: ReadonlySet<string> = new Set([
   "gmail",
   "jira",
   "linear",
+  "monday",
   "notion",
   "obsidian",
   "outlook",

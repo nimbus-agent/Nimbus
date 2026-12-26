@@ -3,7 +3,7 @@ import { type LayerKind, mergeLayerDocs, parseLayerDoc } from "../config/layered
 import { dbRun } from "../db/write.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
-import { sourceTypesFor } from "../sources/source-kinds.ts";
+import { JOINED_LATER_TYPES, sourceTypesFor } from "../sources/source-kinds.ts";
 import {
   BUILTIN_SOURCE_MAPPING,
   resolveSourceMapping,
@@ -221,7 +221,12 @@ test("built-in types are not re-scanned on upgrade", async () => {
   });
 
   const rows = glossaryCatchupRows();
-  expect(rows.map((r) => r.service_type)).toEqual([...sourceTypesFor("glossary")].sort());
+  expect(rows.map((r) => r.service_type)).toEqual(
+    // A type that joined later gets its row once items of it are there.
+    sourceTypesFor("glossary")
+      .filter((t) => !JOINED_LATER_TYPES.has(t))
+      .sort(),
+  );
   for (const r of rows) {
     expect(r).toMatchObject({ watermark_ms: 2000, watermark_id: itemIdOf("s2"), done: 1 });
   }

@@ -78,6 +78,7 @@ import { createExtensionCredentialsResolver } from "../connectors/extension-sync
 import { createConnectorDispatcher, meshDispatcherClient } from "../connectors/index.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { createProposableServiceConfigured } from "../connectors/proposable-service-configured.ts";
+import { resumeRemovalsAndRetire } from "../connectors/retire-connectors.ts";
 import { isUserMcpModelAccessEnabled } from "../connectors/user-mcp-model-capability.ts";
 import { getUserMcpConnector } from "../connectors/user-mcp-store.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
@@ -117,7 +118,6 @@ import { createRemediation, type MakeExecutor } from "../incident/remediation.ts
 import { readUnreadChatThreads } from "../index/chat-unread-query.ts";
 import { gitAwareRootPaths, loadRegisteredRoots } from "../index/registered-roots-store.ts";
 import { createLiveInvestigator } from "../investigation/investigation-live.ts";
-import { resumePendingRemovals } from "../ipc/connector-rpc-handlers/index.ts";
 import type { EgressRpcCtx } from "../ipc/egress-rpc.ts";
 import { emitGatewayEvent } from "../ipc/gateway-events.ts";
 import { createIpcServer } from "../ipc/index.ts";
@@ -424,7 +424,7 @@ export async function assemblePlatformServices(
   );
   await ensureGithubCircleCiSchedulerCompanions(localIndex, vault);
 
-  await resumePendingRemovals(vault, localIndex);
+  await resumeRemovalsAndRetire(vault, localIndex);
 
   const auditCfg = loadNimbusAuditFromConfigDir(paths.configDir);
 

@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { isOpenTicket, ticketDueAt } from "../agents/_lib/briefing-queries.ts";
 import type { ToastOutcome } from "../platform/notifications/notifications-runtime.ts";
+import { effectiveDueKind, SNAPSHOT_SERVICES } from "../trackers/registry.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import { type DueService, dueInstant } from "./briefing-due.ts";
 import type { BriefingStore } from "./briefing-store.ts";
 import { deadlineToastText } from "./briefing-toast.ts";
 
 /**
- * The 24-hour deadline notices (Phase 10 MB5). Reads the `assigned` snapshot of Jira, Linear and GitHub
+ * The 24-hour deadline notices (Phase 10 MB5). Reads the `assigned` snapshot of every tracker's
  * issues and warns ONCE per item that is open, due within `lead_hours`, and has had no activity for
  * `quiet_hours`. It reads the index only: no provider request.
  *
@@ -19,7 +20,8 @@ import { deadlineToastText } from "./briefing-toast.ts";
  */
 export const DEADLINE_CANDIDATE_SQL = `SELECT i.id, i.service, i.modified_at, i.metadata
   FROM work_snapshot w JOIN item i ON i.id = w.item_id
- WHERE w.relation = 'assigned' AND w.service IN ('jira','linear','github') AND i.type = 'issue'`;
+ WHERE w.relation = 'assigned' AND w.service IN (${SNAPSHOT_SERVICES.map(() => "?").join(",")})
+   AND i.type = 'issue'`;
 
 const HOUR_MS = 3_600_000;
 /** A moved due date re-notifies only when it moved by at least this much. */
@@ -58,7 +60,7 @@ function dueForNotice(row: CandidateRow, deps: DeadlineScanDeps): number | null 
   if (!isOpenTicket(service, meta)) return null;
   const dueAt = ticketDueAt(meta);
   if (dueAt === null) return null;
-  const due = dueInstant(service, dueAt, tz);
+  const due = dueInstant(effectiveDueKind(service, meta), dueAt, tz);
   return due > nowMs && due <= nowMs + cfg.leadHours * HOUR_MS ? dueAt : null;
 }
 
@@ -77,7 +79,7 @@ function recordNotice(deps: DeadlineScanDeps, itemId: string, dueAtMs: number): 
 }
 
 export async function scanDeadlines(deps: DeadlineScanDeps): Promise<DeadlineScanResult> {
-  const rows = deps.db.query(DEADLINE_CANDIDATE_SQL).all() as CandidateRow[];
+  const rows = deps.db.query(DEADLINE_CANDIDATE_SQL).all(...SNAPSHOT_SERVICES) as CandidateRow[];
   let candidates = 0;
   let noticed = 0;
   for (const row of rows) {

@@ -118,8 +118,12 @@ export async function resolveGrantCandidates(
     }
     return { rows, unresolvedIds };
   }
+  // With no `--service` the selector is scoped to media-bearing items too: an item this list does
+  // not know (a leftover Google Photos one) would otherwise be previewed as "source local".
   const rows = await fetchCandidatesViaQuery(c, {
-    ...(parsed.service === undefined ? {} : { services: [parsed.service] }),
+    ...(parsed.service === undefined
+      ? { services: MEDIA_LOOKUP_SERVICES, types: MEDIA_LOOKUP_TYPES }
+      : { services: [parsed.service] }),
     ...(parsed.sinceDays === undefined ? {} : { sinceMs: Date.now() - parsed.sinceDays * DAY_MS }),
     limit: parsed.limit ?? MAX_GRANT_LIMIT,
   });

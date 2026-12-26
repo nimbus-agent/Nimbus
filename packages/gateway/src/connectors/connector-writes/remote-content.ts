@@ -42,6 +42,7 @@ import { forgeMarkdownRemote } from "./remote-content/forge.ts";
 import {
   DEFAULT_DETECT_OPTIONS,
   type DetectOptions,
+  mondayHtmlRemote,
   outlookHtmlRemote,
   teamsHtmlRemote,
 } from "./remote-content/html.ts";
@@ -62,6 +63,7 @@ export { urlIsExternal } from "./remote-content/shared.ts";
 export type RemoteContentFormat =
   | "outlook-html"
   | "teams-html"
+  | "monday-html"
   | "confluence-storage"
   | "notion-blocks"
   | "notion-properties"
@@ -91,6 +93,8 @@ export function remoteContentIn(
         return outlookHtmlRemote(text, opts);
       case "teams-html":
         return teamsHtmlRemote(text, opts);
+      case "monday-html":
+        return mondayHtmlRemote(text, opts);
       case "confluence-storage":
         return confluenceStorageRemote(text, opts);
       case "notion-blocks":

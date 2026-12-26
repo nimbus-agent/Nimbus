@@ -61,10 +61,10 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
  * appenders: `sync/scheduler.ts`'s per-RUN `appendSyncEgress` (one row before `connector.sync(...)`
  * in `runJob`), `sync/targeted-fetch.ts`'s per-CALL `appendEgress` (one row before `fetchOne`),
  * `multimodal/cloud-url-resolver.ts`'s `resolveCloudByteUrl` (one row before the CREDENTIALED
- * round-trip that asks Google Photos or OneDrive where an artifact's bytes live — `method` is
+ * round-trip that asks OneDrive where an artifact's bytes live — `method` is
  * `media.resolveByteUrl`; the Google Drive arm constructs its URL with no round-trip at all and
  * appends nothing there), `multimodal/cloud-bytes.ts`'s `fetchCloudBytes` (one row per FETCH
- * ATTEMPT, `method` `media.fetchBytes`, before each cloud byte-fetch of a Drive/Photos/OneDrive
+ * ATTEMPT, `method` `media.fetchBytes`, before each cloud byte-fetch of a Drive/OneDrive
  * artifact — a retried request appends again, since a retry really does dispatch a fresh outbound
  * request), and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` (one row,
  * `method='connector.credentialProbe'`, destination = the service id, before the pre-store
@@ -72,7 +72,7 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
  * github/gitlab/bitbucket/jira/jenkins; a service with no probe makes no request and appends
  * nothing), and the supply-chain sync's evidence step (`platform/assemble/supply-chain-boot.ts`,
  * `method='supply_chain.evidence'`, destination `npm_registry` or `pypi`: one row per registry per
- * run, before the first package name goes to it). The cloud-bytes pair is the reason a single Photos/OneDrive candidate produces TWO
+ * run, before the first package name goes to it). The cloud-bytes pair is the reason a single OneDrive candidate produces TWO
  * rows: it makes two real outbound requests, and one row covering both would have meant a
  * candidate that failed at RESOLVE left no row at all for a request that had already gone out.
  * `packages/gateway/src/platform/assemble.ts` (through its `platform/assemble/` helpers) is the
@@ -139,8 +139,7 @@ export function recordSyncEgress(
      * whose sole sanctioned mutation is HITL-gated `egress.prune` — neither is worth it.
      *
      * So this is an EXPECTATION, and it can differ from the transfer in both directions:
-     * a rendition fetch (`prefer_renditions`) transfers a downsized copy while this stays the
-     * ORIGINAL's indexed size, and stale provider metadata can under- or overstate it. Read it as
+     * stale provider metadata can under- or overstate it. Read it as
      * "how big this artifact was believed to be when the request went out" — which is the
      * question a reader auditing a byte-fetch window actually has, and which the row could not
      * answer at all before (it carried only `{"method":"media.fetchBytes"}`, so the ledger

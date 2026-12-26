@@ -80,7 +80,9 @@ describe("runPremortem", () => {
       brief.gaps.some(
         (g) =>
           g.detail.includes("is not a supported tracker reference") &&
-          g.detail.includes("pre-mortem covers Jira epics and Linear projects"),
+          g.detail.includes(
+            "pre-mortem covers Jira epics, Linear projects and monday.com parent items",
+          ),
       ),
     ).toBe(true);
   });
@@ -263,7 +265,10 @@ describe("runPremortem", () => {
     // The third statement is per tracker: a Jira brief and the foreign-tracker brief each say what
     // pre-mortem covers, in their own words.
     const cases: Array<[typeof fullBrief, string]> = [
-      [foreignBrief, "Pre-mortem covers Jira epics and Linear projects only"],
+      [
+        foreignBrief,
+        "Pre-mortem covers Jira epics, Linear projects and monday.com parent items only",
+      ],
       [noChildrenBrief, "Pre-mortem for a Jira epic traces only"],
       [fullBrief, "Pre-mortem for a Jira epic traces only"],
     ];

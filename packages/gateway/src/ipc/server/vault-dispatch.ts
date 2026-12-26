@@ -34,6 +34,7 @@ export async function dispatchVaultGated(
   params: unknown,
   ledger?: UnreadableVaultLedger,
   onSet?: (key: string, value: string) => Promise<void>,
+  onDelete?: (key: string) => Promise<void>,
 ): Promise<VaultDispatchOutcome> {
   if ((method === "vault.set" || method === "vault.delete") && toolExecutor !== undefined) {
     const rec = asRecord(params);
@@ -44,7 +45,7 @@ export async function dispatchVaultGated(
       throw new RpcMethodError(-32000, reason);
     }
   }
-  return dispatchVaultIfPresent(vault, method, params, ledger, onSet);
+  return dispatchVaultIfPresent(vault, method, params, ledger, onSet, onDelete);
 }
 
 /**
@@ -70,6 +71,7 @@ async function dispatchVaultIfPresent(
   params: unknown,
   ledger: UnreadableVaultLedger | undefined,
   onSet: ((key: string, value: string) => Promise<void>) | undefined,
+  onDelete: ((key: string) => Promise<void>) | undefined,
 ): Promise<VaultDispatchOutcome> {
   switch (method) {
     case "vault.set": {
@@ -97,6 +99,7 @@ async function dispatchVaultIfPresent(
       }
       assertWellFormedVaultKey(rec["key"]);
       await vault.delete(rec["key"]);
+      await onDelete?.(rec["key"]);
       return { kind: "hit", value: { ok: true } };
     }
     case "vault.listKeys": {
@@ -124,6 +127,11 @@ async function restartForVaultKey(
   restartSyncs(index, ctx.options.syncScheduler, services);
 }
 
+/** After a `vault.delete`: no child goes on with the value it read before. */
+async function retireForVaultKey(ctx: ServerCtx, key: string): Promise<void> {
+  retireChildrenFor(ctx.options.connectorMesh, await vaultKeyServices(ctx.options.vault, key));
+}
+
 export async function rpcVaultOrMethodNotFound(
   ctx: ServerCtx,
   method: string,
@@ -142,6 +150,7 @@ export async function rpcVaultOrMethodNotFound(
     params,
     ctx.options.vaultLedger,
     index === undefined ? undefined : (key, value) => restartForVaultKey(ctx, index, key, value),
+    (key) => retireForVaultKey(ctx, key),
   );
   if (vaultOutcome.kind === "hit") {
     return vaultOutcome.value;

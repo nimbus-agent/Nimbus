@@ -63,7 +63,6 @@ describe("buildMediaPassDeps — cloud arm wiring (PR 3)", () => {
       scratchDir: "/scratch",
     });
     await expect(deps.cloudBytes.bearerFor("google_drive")).resolves.toBeNull();
-    await expect(deps.cloudBytes.bearerFor("google_photos")).resolves.toBeNull();
     await expect(deps.cloudBytes.bearerFor("onedrive")).resolves.toBeNull();
     await expect(deps.cloudBytes.bearerFor("some_other_service")).resolves.toBeNull();
   });
@@ -142,7 +141,7 @@ describe("buildMediaPassDeps — cloud arm wiring (PR 3)", () => {
 
   test("cloudBytes.bearerFor resolves the onedrive branch through getValidMicrosoftAccessToken, folding its NOT_CONFIGURED throw into null", async () => {
     // A vault that answers every read with null: `resolveGoogleOAuthVaultKey`'s callers already
-    // cover the google_drive/google_photos branch (dispatchers.test.ts, with a REAL cached
+    // cover the google_drive branch (dispatchers.test.ts, with a REAL cached
     // token). Nothing anywhere else calls the onedrive branch, so it — and the catch that folds
     // getValidMicrosoftAccessToken's NOT_CONFIGURED throw into the same null a missing vault
     // produces — are exercised only here.
@@ -195,7 +194,7 @@ describe("buildMediaPassDeps — cloud arm wiring (PR 3)", () => {
     expect(Date.now() - start).toBeGreaterThanOrEqual(0);
   });
 
-  test("defaults fetchBudgetBytes and preferRenditions when not supplied", () => {
+  test("defaults fetchBudgetBytes when not supplied", () => {
     const deps = buildMediaPassDeps({
       db: db(),
       roots: [],
@@ -204,10 +203,9 @@ describe("buildMediaPassDeps — cloud arm wiring (PR 3)", () => {
       scratchDir: "/scratch",
     });
     expect(deps.fetchBudgetBytes).toBe(2 * 1024 * 1024 * 1024);
-    expect(deps.preferRenditions).toBe(false);
   });
 
-  test("honors explicit fetchBudgetBytes and preferRenditions overrides", () => {
+  test("honors an explicit fetchBudgetBytes override", () => {
     const deps = buildMediaPassDeps({
       db: db(),
       roots: [],
@@ -215,24 +213,22 @@ describe("buildMediaPassDeps — cloud arm wiring (PR 3)", () => {
       capabilityDisabled: false,
       scratchDir: "/scratch",
       fetchBudgetBytes: 123,
-      preferRenditions: true,
     });
     expect(deps.fetchBudgetBytes).toBe(123);
-    expect(deps.preferRenditions).toBe(true);
   });
 });
 
 describe("buildMediaPassDeps — cloudBytes.bearerFor, the vault-PRESENT arm", () => {
   // The tests above this one all supply no `vault` at all, so `cloudBearerFor` returns at its
   // very first line and never reaches the per-service branching. These pin the branches that
-  // only run when a vault EXISTS: google_drive/google_photos resolve through the real
+  // only run when a vault EXISTS: google_drive resolves through the real
   // `getValidGoogleAccessToken`, onedrive through `getValidMicrosoftAccessToken` — each folding
   // its provider's not-configured throw to `null` — and an unrecognised service falls through
   // both `if`s to the trailing `return null`, distinct from the early `vault === undefined`
   // return the no-vault tests above exercise.
   test.each([
     ["google_drive", "the Google branch, via getValidGoogleAccessToken"],
-    ["google_photos", "the same Google branch as google_drive"],
+    ["google_photos", "neither branch: the connector was removed"],
     ["onedrive", "the Microsoft branch, via getValidMicrosoftAccessToken"],
     ["some_other_service", "neither branch, falling through to the trailing null"],
   ] as const)("%s resolves through %s", async (service) => {
