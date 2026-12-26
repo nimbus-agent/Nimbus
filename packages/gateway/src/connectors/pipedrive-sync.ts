@@ -93,6 +93,7 @@ export function createPipedriveSyncable(options: PipedriveSyncableOptions): Sync
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "pipedrive deals",
         ensureRunning: options.ensurePipedriveMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

@@ -71,6 +71,7 @@ export function createAirflowSyncable(options: AirflowSyncableOptions): Syncable
     initialSyncDepthDays: 30,
     async sync(ctx, cursor) {
       const result = await runSinglePassPaginatedSync(ctx, cursor, {
+        what: "airflow DAGs",
         ensureRunning: options.ensureAirflowMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

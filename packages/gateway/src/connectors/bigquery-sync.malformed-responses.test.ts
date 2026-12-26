@@ -19,7 +19,7 @@ import {
 // ─── HTTP error on datasets (page 0) → http-empty cursor ──────────────────────
 
 describeWithFetchRestore("bigquery-sync — dataset fetch http error", () => {
-  test("returns http-empty cursor when datasets page 0 returns HTTP error", async () => {
+  test("fails the run when datasets page 0 returns HTTP error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -29,12 +29,9 @@ describeWithFetchRestore("bigquery-sync — dataset fetch http error", () => {
       ensureBigqueryMcpRunning: async () => {},
       mintAccessToken: stubMint,
     });
-    const r = await sync.sync(
-      syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-bq1:");
+    await expect(
+      sync.sync(syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"), null),
+    ).rejects.toThrow("bigquery datasets: HTTP 500");
     expectServiceItemCount(db, "bigquery", 0);
   });
 });
@@ -42,7 +39,7 @@ describeWithFetchRestore("bigquery-sync — dataset fetch http error", () => {
 // ─── Parse error on datasets (page 0) → parse-empty cursor ───────────────────
 
 describeWithFetchRestore("bigquery-sync — dataset fetch parse error", () => {
-  test("returns parse-empty cursor when datasets page 0 returns invalid JSON", async () => {
+  test("fails the run when datasets page 0 returns invalid JSON", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (() =>
@@ -52,12 +49,9 @@ describeWithFetchRestore("bigquery-sync — dataset fetch parse error", () => {
       ensureBigqueryMcpRunning: async () => {},
       mintAccessToken: stubMint,
     });
-    const r = await sync.sync(
-      syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-bq1:");
+    await expect(
+      sync.sync(syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"), null),
+    ).rejects.toThrow("bigquery datasets: the answer was not JSON");
     expectServiceItemCount(db, "bigquery", 0);
   });
 });

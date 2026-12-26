@@ -50,6 +50,7 @@ export function createNetlifySyncable(options: NetlifySyncableOptions): Syncable
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "netlify sites",
         ensureRunning: options.ensureNetlifyMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,
