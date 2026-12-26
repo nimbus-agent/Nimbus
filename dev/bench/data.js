@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798305130225,
+  "lastUpdate": 1798309379934,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "71de957f16a026a568d3c2ee0840e6b08959a6c6",
-          "message": "feat(gateway): a saved workflow step can run only when an earlier query found rows (a when guard) (#2027)\n\nA carried-in S4 item: saved workflows had no way to run a step\nconditionally. A step can now carry a `when` guard.\n\n## What you can do now\n\nA `run` or `write` step of a saved workflow may carry a guard that\ncompares how many values an earlier declared `query` step selected:\n\n```json\n{ \"kind\": \"write\", \"label\": \"archive\", \"tool\": \"gmail_thread_archive\",\n  \"when\": { \"count\": \"stale-threads\", \"gt\": 0 } }\n```\n\n- Operators: `gt`, `gte`, `lt`, `lte`, `eq`, `ne`. A list of up to four\nconditions means all must hold.\n- A step whose guard is false is recorded `not_taken`. It asks nobody,\ndispatches nothing and calls no model. The run still ends `done`.\n- The guard is a closed form. There are no expressions, no model output,\nno strings, no OR, no nesting.\n\n## What it must never do, and how that holds\n\nA guard can only remove runs of a step. It never adds one.\n\n- **Standing rules.** A standing rule may cover a guarded write only\nwhen every condition is false at a count of zero. A failed sync, a\nlapsed credential and an empty index all read as zero, so a write that\nfires on \"nothing found\" could otherwise run unattended on missing data.\nThe one check (`guardRequiresPresence`) is used at rule creation, at\nrule resume and by approval learning. The rule's approval text shows the\ncondition on a `Runs only when:` line.\n- **Content hash.** The hash a rule is bound to covers the parsed steps,\nguards included, so editing a guard ends the rule.\n- **Capped queries.** A query that hit its limit gives only a lower\nbound. On it, only `gt`, `gte` and `ne 0` can hold; everything else\nfails closed.\n- **Resume.** If the blocked step's condition no longer holds when the\nowner resumes, the run stops there with the new status\n`condition_lapsed`, and no later step runs.\n- **Strict parsing.** A row that carries `when` with a missing prompt or\nan unknown key is refused at save and at run. It is never silently\ndropped.\n\nThe executor and `standing-rule-step.ts` are unchanged. Static rule\nD44(g) confines the presence check, and I55's text gains a paragraph.\n\n## Also fixed\n\nThe standing-rule approval text still said a scheduled run \"is not part\nof this rule yet\". That stopped being true when scheduling shipped.\n\n## Stated bounds\n\n- A guard reads the local index, so it is only as fresh as the last\nsync.\n- There is no check that a list of conditions can all hold at once.\n- Steps before a resumed block are not re-evaluated.\n- A scheduled workflow whose guard is mostly false records a `done` run\nper fire.\n- A client outside this repository that switches on the run status\nstring will meet the new value `condition_lapsed`.\n\n## Checks run\n\n- `bun run preflight:fast` after merging `main`: passed.\n- `bun test` across automation, standing, IPC, the invariants test, the\nstanding and schedule acceptance test, the structure audit and the CLI\ncommands: 12,327 pass, 0 fail before the merge; the automation,\nstanding, invariants and acceptance tests re-run after it with 0 fail.\n- Three defences were removed in turn and their tests failed each time:\nthe presence check at rule creation, the resume stop, and the strict\nparse.\n- Not run locally: the full `preflight`, the coverage floor, and a live\ngateway run. CI covers the first two.\n\nThe design had two review rounds before any code was written. No schema\nmigration and no new invariant number. Docs: roadmap (row ticked, with\nbounds), cli-reference, architecture and SECURITY-INVARIANTS. The status\nsentence in CLAUDE.md and GEMINI.md, the changelog entry and the README\nline land with the last pull request of this batch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Workflows can now conditionally run actions and writes based on counts\nreturned by earlier queries, using up to four combined comparisons.\n* Dry runs show whether guarded steps would run. Steps whose conditions\ndo not hold are recorded as not taken.\n* Resumed runs stop when a guarded step’s condition no longer holds, and\nrun history reflects skipped guarded steps.\n* Approval details show guard conditions. Standing approvals are\nunavailable when a condition could allow a write at a zero count.\n* Approval rules clarify when matching writes can run without prompting\nand when further approval is required.\n* **Documentation**\n* Updated workflow, approval, and security documentation to describe\nguard behavior and limits.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T10:56:12Z",
-          "tree_id": "abe41c8cd52afaf86d648c4de2cd146c7038eb40",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/71de957f16a026a568d3c2ee0840e6b08959a6c6"
-        },
-        "date": 1794827176029,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 189.30667265000412,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.13322460000163,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 214.6971669499955,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d6f58dd16d31f6b02c8bcf7a814248029b3d53ff",
+          "message": "fix(connectors): remove the Google Photos connector (#2665)\n\n## Problem\n\nGoogle withdrew the permission to read a photo library, so the Google\nPhotos connector cannot sync. Signing in to it still looked possible,\nand every sync failed.\n\n## Change\n\n- The connector is no longer signed in, synced, spawned, bundled or\nlisted. `auth`, `sync`, `resume` and enabling answer with the reason.\n- Photos already indexed stay and are still searchable. An install that\nhad connected it sees it paused with the reason; one that never did\nloses only the two empty bookkeeping rows.\n- `nimbus connector remove google_photos` deletes its items, captions,\ngrants and saved sign-in, and never the sign-in of another Google\nconnector in use. If a Vault delete fails, the keys are put back.\n- `nimbus media understand` covers local files, Google Drive and\nOneDrive. `--renditions`, `--originals` and `prefer_renditions` are\nstill accepted and do nothing.\n- The id stays in the catalog as retired, so removal, data delete, panic\nand redaction keep working. The connectors package drops the connector\nin a later change.\n- Roadmap: an import of photos the owner picks (Google's Picker API),\nPhase 23 Wave 0.\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Changes**\n* Retired the Google Photos connector. It no longer appears as a\nsupported service, syncs new items, or accepts sign-in, sync, resume, or\nenable requests. Existing indexed items remain until the connector is\nremoved.\n* Cloud media understanding now supports Google Drive and OneDrive; it\nalways fetches original files. Rendition preference options are no\nlonger available, and `--renditions` displays a notice that it has no\neffect.\n* Updated connector counts and service guidance across the\ndocumentation.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T18:12:23Z",
+          "tree_id": "17406076070b60a039514c0b7156cc12e7e93cda",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d6f58dd16d31f6b02c8bcf7a814248029b3d53ff"
+        },
+        "date": 1798309372935,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 296.79198655,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 287.97120745000063,
             "unit": "ms"
           }
         ]
