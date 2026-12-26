@@ -190,12 +190,13 @@ export async function handleConnectorWritesEnable(
   | AgentEnableReply
   | UserMcpAgentEnableReply
 > {
-  if (parseWriteDoor(rec?.["door"]) === "agent") {
-    // A user-registered MCP server has its own enable (AD5a): no waves, no write rows, exact tool names.
-    return isUserMcpServiceParam(rec?.["service"])
-      ? handleUserMcpAgentWritesEnable(rec, deps)
-      : handleAgentWritesEnable(rec, deps);
+  const door = parseWriteDoor(rec?.["door"]);
+  // A user-registered MCP server has its own enable (AD5a): no waves, no write rows, exact tool names.
+  // Its model door (the pinned definitions, I42) must be named: absent is not a door for it.
+  if (rec?.["door"] !== undefined && isUserMcpServiceParam(rec["service"])) {
+    return handleUserMcpAgentWritesEnable(rec, deps, door);
   }
+  if (door === "agent") return handleAgentWritesEnable(rec, deps);
   if (rec?.["approve"] !== undefined) {
     throw new ConnectorRpcError(
       -32602,
@@ -247,7 +248,9 @@ export async function handleConnectorWritesDisable(
   if (door === "agent") return { removed: removeDoorApprovals(deps.db, service, "agent") > 0 };
   let removed = removeModelWriteEnablement(deps.db, service);
   // Disabling a service withdraws the agent door's approvals of it too (narrowing needs no approval).
-  if (removeDoorApprovals(deps.db, service) > 0) removed = true;
+  // Never a user MCP server's pinned definitions (I42): with none left, its next listing would be
+  // taken for the first and a changed tool would be offered again without the owner.
+  if (removeDoorApprovals(deps.db, service, "agent") > 0) removed = true;
   // Disabling `iac` drops the approved directories and clouds too (narrowing needs no approval).
   if (service === IAC_SERVICE && removeIacGrants(deps.db)) removed = true;
   // Disabling `kubernetes` drops the approved contexts and namespaces too.

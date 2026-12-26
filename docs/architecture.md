@@ -3070,7 +3070,7 @@ boot integrity pass (`verify-extensions.ts`, I16) must have run first. Every cal
 HITL prompt, and extension tools are not proposable on the I28 act door.
 
 **Model access (PR 4 of 4, 2026-10-17).** An extension approved with `--model` is offered to the
-engine agent through the user-MCP model path unchanged: `gateway-main.ts`'s `userMcp` source is
+engine agent through the user-MCP model path unchanged: `connectors/user-mcp-model-source.ts` (built in `gateway-main.ts`) pins `mcp_*` tool definitions (I42) and lists through
 `listPolicyGatedModelAccessibleOwnerCodeServerIds` (user MCP `--model` ids, then
 `listModelAccessibleExtensionGrants` — enabled, approved for the version and tree digest now
 installed — minus signature-disabled extensions), evaluated behind one read of the shared

@@ -12,7 +12,7 @@ import {
   type McpToolListingClient,
   meshDispatcherClient,
 } from "./connectors/index.ts";
-import { listPolicyGatedModelAccessibleOwnerCodeServerIds } from "./connectors/user-mcp-model-capability.ts";
+import { createOwnerCodeToolSource } from "./connectors/user-mcp-model-source.ts";
 import { userMcpWriteGrantsReader } from "./connectors/user-mcp-write-reader.ts";
 import { makeEgressSink } from "./egress/egress-ledger.ts";
 import { accessReadOptions, buildAccessDraftHandle } from "./engine/access-draft-executor.ts";
@@ -124,16 +124,14 @@ export async function main(): Promise<void> {
           // local owner's non-demo `cli`/`ui` turn); every call asks a person over its input first.
           // Never on a demo-rooted gateway (I41), whatever the request context holds.
           ...(platform.paths.demo === true ? {} : { toolgen: platform.toolgenModelDoor }),
-          userMcp: {
-            listModelAccessibleIds: () =>
-              listPolicyGatedModelAccessibleOwnerCodeServerIds(
-                platform.localIndex.getDatabase(),
-                platform.enforcedPolicy?.(),
-              ),
-            // `ext_*` lists via the extension slot (spawn re-verifies), else as a user MCP server.
-            listTools: (serviceId) => platform.connectorMesh.listOwnerCodeServerTools(serviceId),
+          // A user MCP tool is offered only while its definition is the pinned one (I42).
+          userMcp: createOwnerCodeToolSource({
+            db: platform.localIndex.getDatabase(),
+            enforcedPolicy: () => platform.enforcedPolicy?.(),
+            listOwnerCodeServerTools: (id) => platform.connectorMesh.listOwnerCodeServerTools(id),
+            listUserMcpServer: (id) => platform.connectorMesh.listUserMcpServer(id),
             warn: (bindings, msg) => userMcpLogger.warn(bindings, msg),
-          },
+          }),
           // The model's connector-write door (Phase 9.7, D1): offered only on a turn whose request
           // context carries the delegation-free connector-write executor (the local owner's
           // non-demo `cli`/`ui` turn). Enablement, policy (fail-closed) and offerability are read

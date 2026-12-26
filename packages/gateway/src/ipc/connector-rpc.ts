@@ -319,7 +319,10 @@ export async function dispatchConnectorRpc(options: {
       return handleConnectorRemove(ctx);
     }
     case "connector.userMcpTools":
-      return { kind: "hit", value: await handleConnectorUserMcpTools(connectorMesh, rec) };
+      return {
+        kind: "hit",
+        value: await handleConnectorUserMcpTools(connectorMesh, rec, localIndex.getDatabase()),
+      };
     case "connector.userMcpCall":
       return {
         kind: "hit",
