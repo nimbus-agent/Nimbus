@@ -104,6 +104,28 @@ describe("cursor and domain walks", () => {
     db.close();
   });
 
+  test("a later page that cannot be reached keeps what was read, and the run succeeds", async () => {
+    const db = createMemoryIndexDb();
+    const data = Array.from({ length: 50 }, (_, i) => ({
+      id: `w${String(i)}`,
+      descriptor: `Worker ${String(i)}`,
+    }));
+    const { run } = runWorkday(db, {
+      routes: {
+        "/workers?limit=50&offset=0": { body: { data } },
+        "/workers": { throws: "ECONNRESET" },
+        "/timeOff": { throws: "ECONNRESET" },
+        "/jobRequisitions": { throws: "ECONNRESET" },
+      },
+    });
+
+    const r = await run;
+
+    expect(r.itemsUpserted).toBe(50);
+    expect(offsets(r.cursor)).toMatchObject({ workerOffset: 50 });
+    db.close();
+  });
+
   test("domains whose walk throws keep their offsets while the working domain advances", async () => {
     const db = createMemoryIndexDb();
     const cursor = encodeNimbusJsonCursor(CURSOR_PREFIX, {
