@@ -177,6 +177,28 @@ describe("monday sync: my open work", () => {
     expect(asked(fake)).toBe(before);
   });
 
+  test("a later page monday finds too complex is asked again for fewer items", async () => {
+    const all = Array.from({ length: 40 }, (_, n) =>
+      item(`5${String(n)}`, OLD - n * 1000, { values: [owners("42")] }),
+    );
+    const fake = new FakeMonday([board("1", all)]);
+    const h = mondayHarness(fake);
+    const limits: number[] = [];
+    const fetch: typeof fake.fetch = async (url, init) => {
+      const { variables } = JSON.parse(String(init?.body)) as { variables: { limit: number } };
+      if ("cursor" in variables) {
+        limits.push(variables.limit);
+        if (variables.limit > 25) {
+          return Response.json({ errors: [{ message: "Query has a max complexity of 5000000" }] });
+        }
+      }
+      return fake.fetch(url, init);
+    };
+    await h.runWith(fetch, null);
+    expect(limits).toEqual([100, 50, 25]);
+    expect(mine(h.db)).toHaveLength(40);
+  });
+
   test("a question the run cannot afford is not started", async () => {
     const fake = new FakeMonday([board("1", [item("10", RECENT, { values: [owners("42")] })])]);
     const h = mondayHarness(fake, { config: { dailyCalls: 3, boards: new Map() } });
