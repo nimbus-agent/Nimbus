@@ -32,14 +32,12 @@ describe("ConnectorTile", () => {
       lastError: "Moving to the signed Readwise extension: approve it in Marketplace",
     };
     render(<ConnectorTile status={c} highlighted={false} />);
-    expect(screen.getByTestId("connector-paused-reason")).toHaveTextContent(
-      /signed Readwise extension/,
-    );
+    expect(screen.getByTestId("connector-reason")).toHaveTextContent(/signed Readwise extension/);
   });
 
   it("shows no reason line for a paused connector with no lastError", () => {
     render(<ConnectorTile status={{ name: "readwise", health: "paused" }} highlighted={false} />);
-    expect(screen.queryByTestId("connector-paused-reason")).toBeNull();
+    expect(screen.queryByTestId("connector-reason")).toBeNull();
   });
 
   it("shows 'not synced yet' when lastSyncAt is missing", () => {
@@ -89,11 +87,21 @@ describe("ConnectorTile", () => {
   });
 });
 
-describe("ConnectorTile: lastError is shown only for a paused connector", () => {
-  it("hides lastError on a connector that is not paused", () => {
+describe("ConnectorTile: lastError is shown only for a paused or rate-limited connector", () => {
+  it("shows why a rate-limited connector waits", () => {
+    const c: ConnectorStatus = {
+      name: "jira",
+      health: "rate_limited",
+      lastError: "today's calls are used up",
+    };
+    render(<ConnectorTile status={c} highlighted={false} />);
+    expect(screen.getByTestId("connector-reason")).toHaveTextContent("today's calls are used up");
+  });
+
+  it("hides lastError on a connector in any other state", () => {
     const c: ConnectorStatus = { name: "github", health: "error", lastError: "HTTP 500 from host" };
     render(<ConnectorTile status={c} highlighted={false} />);
-    expect(screen.queryByTestId("connector-paused-reason")).toBeNull();
+    expect(screen.queryByTestId("connector-reason")).toBeNull();
     expect(screen.queryByText(/HTTP 500/)).toBeNull();
   });
 });

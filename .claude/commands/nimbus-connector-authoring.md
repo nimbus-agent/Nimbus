@@ -75,10 +75,13 @@ interface SyncResult {
   deleted: string[];
   nextSyncToken: string;
   hasMore?: boolean;
+  nextSyncAt?: number;
 }
 ```
 
 - `hasMore: true` causes the scheduler to re-queue immediately.
+- `nextSyncAt` (epoch ms) names the next run's time instead of the interval, and wins over `hasMore`: for a connector that must spread its calls over a day.
+- The message of a thrown `RateLimitError` is shown as the reason in the connector's status, and its retry time as the next sync.
 - Always return a `nextSyncToken` even on first sync — use a timestamp string if the API has no native token.
 
 ## Item ID Format

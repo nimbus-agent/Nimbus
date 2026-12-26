@@ -471,7 +471,9 @@ export class SyncScheduler {
     // (pump takes the queue front-first and continuations are unshifted), so queueing one would
     // make the force request wait out the whole page chain. The force job resumes from the cursor
     // just persisted (or clears it on purpose for `full`), and its own run queues continuations.
-    if (result.hasMore && !this.queue.hasForce(job.serviceId)) {
+    // Nor when the connector named its own next time.
+    const goesOnNow = result.hasMore && result.nextSyncAt === undefined;
+    if (goesOnNow && !this.queue.hasForce(job.serviceId)) {
       this.queue.unshiftContinuation(job.serviceId);
     }
 

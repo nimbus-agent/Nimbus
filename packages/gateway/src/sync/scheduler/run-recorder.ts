@@ -60,7 +60,7 @@ export class RunRecorder {
 
     const now = Date.now();
     const nextInterval = now + row.interval_ms;
-    const nextSyncAt: number | null = result.hasMore ? now : nextInterval;
+    const nextSyncAt = result.nextSyncAt ?? (result.hasMore ? now : nextInterval);
 
     this.deps.sched.updateState({
       serviceId,
@@ -124,7 +124,12 @@ export class RunRecorder {
       transitionHealth(this.deps.db, serviceId, {
         type: "rate_limited",
         retryAfter: err.retryAfter,
+        ...(err.reason === undefined ? {} : { reason: err.reason }),
       });
+      // The status then names the time it goes on. A stopped service has no next sync to name.
+      if (row.status !== "error") {
+        this.deps.sched.writeNextSyncAt(serviceId, err.retryAfter.getTime());
+      }
       this.aborted(serviceId, startedAt, err.message);
       return err;
     }

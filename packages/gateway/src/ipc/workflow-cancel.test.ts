@@ -63,3 +63,11 @@ describe("createWorkflowCancelHandler", () => {
     expect(() => assertStreamIdHasNoNulByte("bad\u0000id", "workflow.run")).toThrow(RpcMethodError);
   });
 });
+
+test("askCount leaves out a workflow run, which is a request of its own", () => {
+  const registry = createStreamRegistry();
+  registry.register("ask-1", new AbortController());
+  registry.register(workflowRegistryKey("client", "wf-1"), new AbortController());
+  expect(registry.askCount()).toBe(1);
+  expect(registry.size()).toBe(2);
+});
