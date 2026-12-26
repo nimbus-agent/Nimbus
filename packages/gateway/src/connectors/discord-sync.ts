@@ -1,11 +1,23 @@
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { decodeNimbusJsonCursorPayload, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { failWhenEveryPartFailed, httpFailed } from "../sync/request-failed.ts";
+import {
+  RateLimitError,
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
+import { type DiscordList, type DiscordUsage, discordList } from "./discord-api.ts";
+import { discordIdAt, discordMessageDate } from "./discord-message-dates.ts";
+import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "discord";
 const CURSOR_PREFIX = "nimbus-dsc1:";
-const DISCORD_API = "https://discord.com/api/v10";
 const MAX_API_CALLS_PER_SYNC = 8;
+const PAGE_SIZE = 50;
+/** How far before now an empty channel's position is set: more than a clock is likely to be off. */
+const EMPTY_CHANNEL_MARGIN_MS = 10 * 60_000;
 
 const TEXT_CHANNEL_TYPES = new Set([0, 5]);
 
@@ -17,10 +29,15 @@ type DiscordSyncCursorV1 = {
   lastMsgByChannel: Record<string, string>;
 };
 
-type DiscordAcc = {
+type DiscordAcc = DiscordUsage & {
   upserted: number;
-  bytesTransferred: number;
-  apiCalls: number;
+  /** Channels read plus everything that failed, and the failures. A read channel list stores nothing, so it is not counted. */
+  attempted: number;
+  readonly failures: SyncRequestFailedError[];
+  /** Servers and channels the bot may not read. */
+  refused: number;
+  /** This run read the server list, so it saw its round from the start. */
+  startedRound: boolean;
 };
 
 type StateRef = { s: DiscordSyncCursorV1 };
@@ -30,19 +47,8 @@ function encodeCursor(c: DiscordSyncCursorV1): string {
 }
 
 function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
-  if (raw === null || raw === "") {
-    return null;
-  }
-  const parsed = decodeNimbusJsonCursorPayload(raw, CURSOR_PREFIX);
-  if (
-    parsed === undefined ||
-    parsed === null ||
-    typeof parsed !== "object" ||
-    Array.isArray(parsed)
-  ) {
-    return null;
-  }
-  const rec = parsed as Record<string, unknown>;
+  const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
+  if (rec === null) return null;
   const guildIds = rec["guildIds"];
   const guildIndex = rec["guildIndex"];
   const channelIds = rec["channelIds"];
@@ -81,42 +87,6 @@ function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
   };
 }
 
-async function discordFetch(
-  token: string,
-  path: string,
-): Promise<{ ok: boolean; status: number; json: unknown; text: string }> {
-  const url = path.startsWith("http") ? path : `${DISCORD_API}${path}`;
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bot ${token}`,
-      "User-Agent": "NimbusGateway (https://github.com/nimbus-dev/nimbus)",
-    },
-  });
-  const text = await res.text();
-  let json: unknown;
-  try {
-    json = JSON.parse(text) as unknown;
-  } catch {
-    json = null;
-  }
-  return { ok: res.ok, status: res.status, json, text };
-}
-
-function discordRetryAfterSeconds(json: unknown): number {
-  if (typeof json !== "object" || json === null || Array.isArray(json)) {
-    return 1;
-  }
-  const raw = (json as Record<string, unknown>)["retry_after"];
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return raw;
-  }
-  if (typeof raw === "string") {
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) ? n : 1;
-  }
-  return 1;
-}
-
 function displayNameFromDiscordAuthor(author: Record<string, unknown>): string {
   const gn = stringField(author, "global_name");
   const un = stringField(author, "username");
@@ -129,10 +99,7 @@ function displayNameFromDiscordAuthor(author: Record<string, unknown>): string {
   return "unknown";
 }
 
-function discordGuildIdsFromJson(json: unknown): string[] {
-  if (!Array.isArray(json)) {
-    return [];
-  }
+function discordGuildIdsFromJson(json: readonly unknown[]): string[] {
   const ids: string[] = [];
   for (const g of json) {
     const gr = asRecord(g);
@@ -144,10 +111,7 @@ function discordGuildIdsFromJson(json: unknown): string[] {
   return ids;
 }
 
-function discordTextChannelIdsFromJson(json: unknown): string[] {
-  if (!Array.isArray(json)) {
-    return [];
-  }
+function discordTextChannelIdsFromJson(json: readonly unknown[]): string[] {
   const chIds: string[] = [];
   for (const ch of json) {
     const cr = asRecord(ch);
@@ -200,7 +164,7 @@ function upsertOneDiscordMessageIfValid(
     body: full,
     url,
     canonicalUrl: url,
-    modifiedAt: now,
+    modifiedAt: discordMessageDate(mr) ?? now,
     authorId,
     metadata: {
       guildId,
@@ -217,7 +181,7 @@ function discordUpsertMessagesFromPage(
   ctx: SyncContext,
   guildId: string,
   channelId: string,
-  messages: unknown[],
+  messages: readonly unknown[],
   now: number,
   acc: DiscordAcc,
 ): void {
@@ -232,6 +196,7 @@ function discordUpsertMessagesFromPage(
   }
 }
 
+/** Starts a round: the servers are read again, and every channel's position is kept. */
 async function discordFetchGuildList(
   ctx: SyncContext,
   token: string,
@@ -239,31 +204,37 @@ async function discordFetchGuildList(
   acc: DiscordAcc,
   finish: (n: DiscordSyncCursorV1, h: boolean) => SyncResult,
 ): Promise<SyncResult | undefined> {
-  await ctx.rateLimiter.acquire("discord");
-  acc.apiCalls += 1;
-  const res = await discordFetch(token, "/users/@me/guilds");
-  acc.bytesTransferred += res.text.length;
-  if (res.status === 429) {
-    const ra = discordRetryAfterSeconds(res.json);
-    const ms = Number.isFinite(ra) && ra > 0 ? Math.ceil(ra * 1000) : 60_000;
-    ctx.rateLimiter.penalise("discord", ms);
-    throw new Error(`Discord guilds 429: ${res.text.slice(0, 200)}`);
-  }
-  if (!res.ok || !Array.isArray(res.json)) {
-    throw new Error(`Discord guilds ${String(res.status)}: ${res.text.slice(0, 200)}`);
-  }
-  const ids = discordGuildIdsFromJson(res.json);
+  acc.startedRound = true;
+  const read = await discordList(ctx, token, "/users/@me/guilds", "discord servers", acc);
+  if (read.kind === "failed") throw read.error;
+  if (read.kind === "refused") throw httpFailed("discord servers", read.status);
+  const ids = discordGuildIdsFromJson(read.list);
   ref.s = {
     guildIds: ids,
     guildIndex: 0,
     channelIds: [],
     channelIndex: 0,
-    lastMsgByChannel: {},
+    lastMsgByChannel: ref.s.lastMsgByChannel,
   };
-  if (ids.length === 0) {
-    return finish(ref.s, false);
+  return ids.length === 0 ? finish(ref.s, false) : undefined;
+}
+
+/** A server or channel that gave no list: counted for the run's warning, or logged as failed. */
+function notePartNotRead(
+  ctx: SyncContext,
+  acc: DiscordAcc,
+  read: Exclude<DiscordList, { kind: "list" }>,
+): void {
+  if (read.kind === "refused") {
+    acc.refused += 1;
+    return;
   }
-  return undefined;
+  acc.attempted += 1;
+  acc.failures.push(read.error);
+  ctx.logger.warn(
+    { serviceId: SERVICE_ID, reason: read.error.message },
+    "discord sync: a server or channel could not be read; it is tried again next round",
+  );
 }
 
 function discordFinishIfGuildsExhausted(
@@ -290,29 +261,35 @@ async function discordFetchChannelList(
   ref: StateRef,
   acc: DiscordAcc,
 ): Promise<void> {
-  await ctx.rateLimiter.acquire("discord");
-  acc.apiCalls += 1;
-  const res = await discordFetch(token, `/guilds/${encodeURIComponent(guildId)}/channels`);
-  acc.bytesTransferred += res.text.length;
-  if (res.status === 429) {
-    ctx.rateLimiter.penalise("discord", 60_000);
-    throw new Error(`Discord channels 429: ${res.text.slice(0, 200)}`);
+  const path = `/guilds/${encodeURIComponent(guildId)}/channels`;
+  const read = await discordList(ctx, token, path, "discord channels", acc);
+  let channelIds: string[] = [];
+  if (read.kind === "list") {
+    channelIds = discordTextChannelIdsFromJson(read.list);
+  } else {
+    notePartNotRead(ctx, acc, read);
   }
-  if (!res.ok || !Array.isArray(res.json)) {
-    throw new Error(`Discord channels ${String(res.status)}: ${res.text.slice(0, 200)}`);
-  }
-  const chIds = discordTextChannelIdsFromJson(res.json);
-  ref.s = { ...ref.s, channelIds: chIds, channelIndex: 0 };
-  if (chIds.length === 0) {
-    ref.s = {
-      ...ref.s,
-      guildIndex: ref.s.guildIndex + 1,
-      channelIds: [],
-      channelIndex: 0,
-    };
-  }
+  ref.s = {
+    ...ref.s,
+    guildIndex: channelIds.length === 0 ? ref.s.guildIndex + 1 : ref.s.guildIndex,
+    channelIds,
+    channelIndex: 0,
+  };
 }
 
+function newestMessageId(messages: readonly unknown[]): string | undefined {
+  for (const m of messages) {
+    const id = stringField(asRecord(m) ?? {}, "id");
+    if (id !== undefined && id !== "") return id;
+  }
+  return undefined;
+}
+
+/**
+ * One page of a channel. Discord answers newest first, and with `after` it gives the messages
+ * directly after that id, so a full page has more behind it and the channel is asked again. A first
+ * read takes the newest page and no older one.
+ */
 async function discordFetchAndApplyMessages(
   ctx: SyncContext,
   token: string,
@@ -323,54 +300,35 @@ async function discordFetchAndApplyMessages(
   now: number,
 ): Promise<void> {
   const after = ref.s.lastMsgByChannel[channelId];
-  let path = `/channels/${encodeURIComponent(channelId)}/messages?limit=50`;
-  if (after !== undefined && after !== "") {
-    path += `&after=${encodeURIComponent(after)}`;
+  const from = after === undefined ? "" : `&after=${encodeURIComponent(after)}`;
+  const path = `/channels/${encodeURIComponent(channelId)}/messages?limit=${String(PAGE_SIZE)}${from}`;
+  const read = await discordList(ctx, token, path, "discord messages", acc);
+  let position = after;
+  let more = false;
+  if (read.kind === "list") {
+    acc.attempted += 1;
+    discordUpsertMessagesFromPage(ctx, guildId, channelId, read.list, now, acc);
+    // An empty channel gets a position too: more than a page may arrive before the next round.
+    position = newestMessageId(read.list) ?? after ?? discordIdAt(now - EMPTY_CHANNEL_MARGIN_MS);
+    more = after !== undefined && position !== after && read.list.length >= PAGE_SIZE;
+  } else {
+    notePartNotRead(ctx, acc, read);
   }
-
-  await ctx.rateLimiter.acquire("discord");
-  acc.apiCalls += 1;
-  const res = await discordFetch(token, path);
-  acc.bytesTransferred += res.text.length;
-  if (res.status === 429) {
-    ctx.rateLimiter.penalise("discord", 60_000);
-    throw new Error(`Discord messages 429: ${res.text.slice(0, 200)}`);
-  }
-  if (!res.ok) {
-    ref.s = { ...ref.s, channelIndex: ref.s.channelIndex + 1 };
-    return;
-  }
-  if (!Array.isArray(res.json)) {
-    ref.s = { ...ref.s, channelIndex: ref.s.channelIndex + 1 };
-    return;
-  }
-  const messages = res.json as unknown[];
-  if (messages.length === 0) {
-    const nextLast: Record<string, string> = { ...ref.s.lastMsgByChannel };
-    delete nextLast[channelId];
-    ref.s = {
-      ...ref.s,
-      lastMsgByChannel: nextLast,
-      channelIndex: ref.s.channelIndex + 1,
-    };
-    return;
-  }
-
-  const newestId =
-    typeof (messages[0] as { id?: string })?.id === "string"
-      ? (messages[0] as { id: string }).id
-      : "";
-  const nextLastMap: Record<string, string> = {
-    ...ref.s.lastMsgByChannel,
-    [channelId]: newestId,
-  };
-
-  discordUpsertMessagesFromPage(ctx, guildId, channelId, messages, now, acc);
-
   ref.s = {
     ...ref.s,
-    lastMsgByChannel: nextLastMap,
+    channelIndex: more ? ref.s.channelIndex : ref.s.channelIndex + 1,
+    lastMsgByChannel:
+      position === undefined
+        ? ref.s.lastMsgByChannel
+        : { ...ref.s.lastMsgByChannel, [channelId]: position },
   };
+}
+
+/** Moves on to the next server once every channel of this one was visited. */
+function leaveFinishedGuild(ref: StateRef): boolean {
+  if (ref.s.channelIds.length === 0 || ref.s.channelIndex < ref.s.channelIds.length) return false;
+  ref.s = { ...ref.s, guildIndex: ref.s.guildIndex + 1, channelIds: [], channelIndex: 0 };
+  return true;
 }
 
 async function discordSyncTick(
@@ -401,15 +359,7 @@ async function discordSyncTick(
     return undefined;
   }
 
-  if (ref.s.channelIndex >= ref.s.channelIds.length) {
-    ref.s = {
-      ...ref.s,
-      guildIndex: ref.s.guildIndex + 1,
-      channelIds: [],
-      channelIndex: 0,
-    };
-    return undefined;
-  }
+  if (leaveFinishedGuild(ref)) return undefined;
 
   const channelId: string = ref.s.channelIds[ref.s.channelIndex] ?? "";
   if (channelId === "") {
@@ -419,6 +369,20 @@ async function discordSyncTick(
 
   await discordFetchAndApplyMessages(ctx, token, guildId, channelId, ref, acc, now);
   return undefined;
+}
+
+/** A run that a rate limit ends has stored what it read, so the next one goes on from there. */
+async function tickKeepingProgress(
+  ...args: Parameters<typeof discordSyncTick>
+): Promise<SyncResult | undefined> {
+  try {
+    return await discordSyncTick(...args);
+  } catch (err) {
+    if (!(err instanceof RateLimitError)) throw err;
+    throw new RateLimitError(err.retryAfter, err.message, {
+      resumeCursor: encodeCursor(args[3].s),
+    });
+  }
 }
 
 export type DiscordSyncableOptions = {
@@ -456,31 +420,43 @@ export function createDiscordSyncable(options: DiscordSyncableOptions): Syncable
         upserted: 0,
         bytesTransferred: 0,
         apiCalls: 0,
+        attempted: 0,
+        failures: [],
+        refused: 0,
+        startedRound: false,
       };
       const now = Date.now();
 
-      const finish = (next: DiscordSyncCursorV1, hasMore: boolean): SyncResult => ({
-        cursor: encodeCursor(next),
-        itemsUpserted: acc.upserted,
-        itemsDeleted: 0,
-        hasMore,
-        durationMs: Math.round(performance.now() - t0),
-        bytesTransferred: acc.bytesTransferred,
-      });
+      const finish = (next: DiscordSyncCursorV1, hasMore: boolean): SyncResult => {
+        if (acc.refused > 0) {
+          ctx.logger.warn(
+            { serviceId: SERVICE_ID, skipped: acc.refused },
+            "discord sync: the bot may not read some servers or channels; they were skipped",
+          );
+        }
+        // A failed run keeps its cursor. One that resumed a round would meet the same failing part
+        // first for ever, so it only logs.
+        if (acc.startedRound) failWhenEveryPartFailed(acc.attempted, acc.failures);
+        return {
+          cursor: encodeCursor(next),
+          itemsUpserted: acc.upserted,
+          itemsDeleted: 0,
+          hasMore,
+          durationMs: Math.round(performance.now() - t0),
+          bytesTransferred: acc.bytesTransferred,
+        };
+      };
 
       while (acc.apiCalls < MAX_API_CALLS_PER_SYNC) {
-        const early = await discordSyncTick(ctx, token, now, ref, acc, finish);
+        const early = await tickKeepingProgress(ctx, token, now, ref, acc, finish);
         if (early !== undefined) {
           return early;
         }
       }
 
-      const moreWork =
-        ref.s.guildIds.length > 0 &&
-        (ref.s.guildIndex < ref.s.guildIds.length ||
-          ref.s.channelIndex < ref.s.channelIds.length ||
-          ref.s.channelIds.length === 0);
-      return finish(ref.s, moreWork);
+      // The last call may have finished the round: no further run is needed to say so.
+      leaveFinishedGuild(ref);
+      return discordFinishIfGuildsExhausted(ref, finish) ?? finish(ref.s, true);
     },
   };
 }

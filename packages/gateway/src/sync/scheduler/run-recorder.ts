@@ -120,8 +120,8 @@ export class RunRecorder {
   thrown(serviceId: string, row: SchedulerStateRow, startedAt: number, err: unknown): unknown {
     // A run that committed pages before the stop names the last committed page's cursor, so the
     // next run resumes there. Only the cursor moves: the arms below are unchanged, so the run is
-    // still recorded as rate-limited / unauthenticated, never as a success. No bundled connector
-    // sets the field, and without it nothing is written here.
+    // still recorded as rate-limited / unauthenticated, never as a success. Without the
+    // field (the Discord sync and extensions set it) nothing is written here.
     if (
       (err instanceof RateLimitError || err instanceof UnauthenticatedError) &&
       err.resumeCursor !== undefined
