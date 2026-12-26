@@ -40,10 +40,9 @@ export type Tracker = {
   readonly rebody: boolean;
   /**
    * The place of the tracker's issues in the source-kinds table. That order is older than this list,
-   * and the frozen V74 migration pins it. `null`: the decisions and glossary passes do not read
-   * this tracker.
+   * and the frozen V74 migration pins it.
    */
-  readonly sourceOrder: number | null;
+  readonly sourceOrder: number;
   /** `null`: pre-mortem has no epic for this tracker. */
   readonly epic: EpicTracker | null;
 };
