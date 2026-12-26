@@ -5,6 +5,7 @@
  */
 import { Database } from "bun:sqlite";
 import { applyWritablePragmas } from "../../src/db/writable-pragmas.ts";
+import { isAcceptableWorkerOrigin } from "../../src/platform/worker-security.ts";
 
 declare const self: Worker;
 
@@ -23,6 +24,7 @@ let db: Database | undefined;
 const reply = (message: LockWorkerReply): void => self.postMessage(message);
 
 self.onmessage = (event: MessageEvent<LockWorkerRequest>): void => {
+  if (!isAcceptableWorkerOrigin(event)) return;
   const request = event.data;
   if (request.op === "open") {
     db = new Database(request.path);
