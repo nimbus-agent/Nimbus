@@ -2,6 +2,7 @@
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
 import { connectorWriteByActionType } from "./connector-write-registry.ts";
 import { type ConnectorWriteContext, invokeConnectorWrite } from "./connector-write-transport.ts";
+import { dispatchMonday, isMondayAction } from "./monday-dispatch.ts";
 import { extractToolInput, forwardBoundWriteCapabilities } from "./registry.ts";
 
 /**
@@ -26,6 +27,7 @@ export function createConnectorWriteDispatcher(
       await inner.ready?.();
     },
     dispatch(action: PlannedAction): Promise<unknown> {
+      if (isMondayAction(action.type)) return dispatchMonday(inner, deps, action);
       const write = connectorWriteByActionType(action.type);
       if (write === undefined) return inner.dispatch(action);
       // The transport routes by TYPE; a named tool must be this row's own, so what runs is

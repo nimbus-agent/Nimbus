@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { withoutTemplateText } from "../audit-bodies.ts";
 import { withoutFileText } from "../audit-files.ts";
 import { isAgentOrigin } from "../outside-origin.ts";
-import type { AgentProposer, PlannedAction, WorkflowProvenance } from "../types.ts";
+import type { AgentProposer, AnswerSource, PlannedAction, WorkflowProvenance } from "../types.ts";
 import { usesPromptText } from "./action-types.ts";
 import { hasPlanText, omitPlanText } from "./consent-display.ts";
 
@@ -107,4 +107,30 @@ export function boundValuesDigest(values: Readonly<Record<string, string>>): str
  * distinct, so two keys never compare equal. */
 function byCodeUnit(a: string, b: string): number {
   return a < b ? -1 : 1;
+}
+
+/** What a type-to-confirm approval came to, for the audit row (never the typed text itself). */
+export type ConfirmOutcome = "matched" | "mismatched" | "unsupported_channel";
+
+/** The audit row's and the egress row's link to a standing-rule fire (I55). */
+export interface StandingRuleAudit {
+  readonly ruleId: string;
+  readonly fireId: string;
+  readonly matchedScopeSha256: string;
+}
+
+/** What a phase of the gate recorded, as the audit row holds it. */
+export interface AuditExtras {
+  /** IC4: the shown prompt of an incident-linked action (the link itself is the action's own). */
+  shownPrompt?: string;
+  /** Where each prompted decision came from (SA1, spec 6.1). */
+  answerSource?: AnswerSource;
+  hitlRejectReason?: string;
+  confirm?: ConfirmOutcome;
+  boundValuesSha256?: string;
+  diffSha256?: string;
+  filesSha256?: string;
+  discard?: "unused_changeset";
+  guardMatches?: number | "unchecked";
+  standingRule?: StandingRuleAudit;
 }

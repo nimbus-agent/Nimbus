@@ -213,3 +213,15 @@ export function teamsHtmlRemote(text: string, opts: DetectOptions): boolean {
     refusedExtra: TEAMS_REFUSED_ELEMENTS,
   });
 }
+
+/**
+ * monday.com comment HTML: the HTML rules with no `cid:` and no rule of its own. Markdown is plain
+ * text to monday, so a `![` is not refused.
+ */
+export function mondayHtmlRemote(text: string, opts: DetectOptions): boolean {
+  return htmlMarkupRemote(text, opts, {
+    allowCid: false,
+    tripwire: "default",
+    refusedExtra: NO_EXTRA_ELEMENTS,
+  });
+}

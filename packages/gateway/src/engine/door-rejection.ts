@@ -19,6 +19,7 @@ import {
 } from "../connectors/connector-writes/k8s-limits.ts";
 import type { ConnectorWriteRow } from "../connectors/connector-writes/types.ts";
 import { WAVE4_BEFORE_REFUSAL } from "./before-state.ts";
+import { PINNED_REFUSALS } from "./executor/pinned-state.ts";
 import {
   CONFIRM_UNSUPPORTED_REASON,
   PREFLIGHT_FAILED_REASON,
@@ -60,6 +61,10 @@ export function classifyDoorRejection(
 ): DoorRejectionCode | undefined {
   if (row === undefined || reason === undefined) return undefined;
   if (reason === row.before?.guard?.reason) return "ERR_ACTION_GUARD_REFUSED";
+  // A pinned write whose column could not be read, or had changed, was not declined by anyone.
+  if (row.before?.pin !== undefined && PINNED_REFUSALS.has(reason)) {
+    return "ERR_ACTION_GUARD_REFUSED";
+  }
   if (row.wave === 4 && reason === WAVE4_BEFORE_REFUSAL) {
     return "ERR_ACTION_BEFORE_STATE_UNREADABLE";
   }

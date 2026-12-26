@@ -72,6 +72,17 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     await expect(exec3.execute({ type: "search.run", payload: {} })).rejects.toThrow();
   });
 
+  /** A pinned write goes out only after two equal reads of the column; the reads are stubbed. */
+  const pinnedReads = (type: string) =>
+    CONNECTOR_WRITE_ROWS.some((r) => r.actionType === type && r.before?.pin !== undefined)
+      ? {
+          beforeState: {
+            rows: CONNECTOR_WRITE_ROWS,
+            read: async () => ({ status: "ok" as const, fields: [], pin: "unchanged" }),
+          },
+        }
+      : {};
+
   test("every connector write prompts the owner and appends exactly one egress row BEFORE dispatch", async () => {
     const { ToolExecutor } = await import("../engine/executor.ts");
     const failures: string[] = [];
@@ -113,6 +124,9 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
         },
         undefined,
         makeEgressSink(db),
+        undefined,
+        undefined,
+        pinnedReads(action.type),
       );
       await exec.execute(action);
       const rows = egressRows(db);
@@ -245,7 +259,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
   });
 
   test("the coverage set is the whole table", () => {
-    expect(CONNECTOR_WRITE_ROWS).toHaveLength(197);
+    expect(CONNECTOR_WRITE_ROWS).toHaveLength(202);
     expect(writesUnderTest()).toHaveLength(CONNECTOR_WRITE_ROWS.length + 4);
   });
 });

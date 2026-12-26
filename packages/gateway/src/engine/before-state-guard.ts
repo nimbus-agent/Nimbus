@@ -129,3 +129,13 @@ export function selectFields(
   const notShown = fields.length - shown.length;
   return notShown > 0 ? { status: "ok", fields: shown, notShown } : { status: "ok", fields: shown };
 }
+
+/** The reader's `pin` over these replies; `null` when it has one and it cannot be told. */
+export function pinOf(reader: BeforeStateReader, replies: Replies): string | undefined | null {
+  if (reader.pin === undefined) return undefined;
+  try {
+    return reader.pin(replies.reply, replies.picked, replies.alsoReply);
+  } catch {
+    return null;
+  }
+}

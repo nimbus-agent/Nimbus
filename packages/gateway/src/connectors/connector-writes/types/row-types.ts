@@ -253,6 +253,8 @@ export type ConnectorWriteBeforeState =
       readonly status: "ok";
       readonly fields: readonly BeforeStateField[];
       readonly notShown?: number;
+      /** A reader's `pin`, for the executor alone: taken off before anything is shown. */
+      readonly pin?: string;
     }
   | { readonly status: "unavailable"; readonly reason: BeforeStateUnavailableReason };
 
@@ -343,6 +345,12 @@ export interface BeforeStateReader extends BeforeStateRead {
     picked: Readonly<Record<string, unknown>>,
     alsoReply: unknown,
   ): readonly BeforeStateField[];
+  /**
+   * What the write must still find after the owner's answer. A reader with one makes its reads
+   * mandatory: the write is refused unless they succeed before the prompt, and again after the
+   * answer with the same result (`engine/executor/pinned-state.ts`).
+   */
+  pin?(reply: unknown, picked: Readonly<Record<string, unknown>>, alsoReply: unknown): string;
 }
 
 /** `diff`: the change a bound write will make, rendered by the gateway (D1c); at most one per row. */
