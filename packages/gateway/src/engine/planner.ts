@@ -3,14 +3,18 @@ import type { ClassifiedIntent, IntentClass } from "./router.ts";
 /** A turn the classifier answered without a model reply and without any action. */
 export type PlanResult = { kind: "reply"; text: string };
 
+/** Shown to every client, so it names the one place that is offered the search. */
+const FILE_SEARCH_HINT =
+  'In a terminal, Nimbus can find files by name in your folders: nimbus ask "find files named *.md".';
+
 const LOW_CONFIDENCE_REPLY: PlanResult = {
   kind: "reply",
-  text: "I am not sure what you meant. Try asking to search for files by name.",
+  text: `I am not sure what you meant. ${FILE_SEARCH_HINT}`,
 };
 
 const UNKNOWN_INTENT_REPLY: PlanResult = {
   kind: "reply",
-  text: "I can search your indexed sandbox for files. Try: “find files named *.md”.",
+  text: `I cannot answer that one. ${FILE_SEARCH_HINT}`,
 };
 
 const NO_MOVE_REPLY: PlanResult = {

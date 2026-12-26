@@ -107,23 +107,24 @@ export function chooseItems(
  * Either way the total is a floor, never an upper bound on what the index holds. It is SAID to be
  * one (`atLeast`) when a search that feeds it came back as long as its limit: the primary probe,
  * or a supplementary pass, each of which stops at its own limit and may have left matches out.
+ *
+ * `others`: how many of them are of no kind the question named; undefined when that is not known.
  */
 function matchTotal(
   g: Gathered,
   kind: KindContext,
   primary: readonly RankedIndexItem[],
   retrieval: SearchRetrieval,
-): { readonly total: number; readonly atLeast: boolean } {
+): { readonly total: number; readonly atLeast: boolean; readonly others: number | undefined } {
   const kindTypes = new Set(kind.typeById.values());
   const isOther = (type: string | undefined) => type === undefined || !kindTypes.has(type);
   const keywordMatches = retrieval.vectorRanked ? retrieval.keywordMatches : undefined;
   if (keywordMatches === undefined) {
     const found = primary.filter((item) => isOther(item.indexedType)).length;
     const gathered = [...g.byId.values()].filter((item) => isOther(item.indexedType)).length;
-    return {
-      total: Math.max(found, gathered) + kind.total,
-      atLeast: primary.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT || g.supplementary.full,
-    };
+    const others = Math.max(found, gathered);
+    const atLeast = primary.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT || g.supplementary.full;
+    return { total: others + kind.total, atLeast, others: atLeast ? undefined : others };
   }
   const supplementary = [...g.supplementary.ids].filter((id) =>
     isOther(g.byId.get(id)?.indexedType),
@@ -134,6 +135,7 @@ function matchTotal(
       keywordMatches >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT ||
       g.supplementary.full ||
       (kind.total > 0 && keywordMatches > 0),
+    others: keywordMatches > 0 || g.supplementary.full ? undefined : supplementary,
   };
 }
 
@@ -149,12 +151,16 @@ export function truncationOf(
   },
   shown: number,
 ): ContextTruncation {
-  const matches =
+  const { others, ...matches } =
     from.listings.length === 0
       ? matchTotal(g, kind, from.primary, from.retrieval)
       : {
           total: Math.max(from.listed + kind.total, shown),
           atLeast: from.listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
+          others: from.listed,
         };
-  return { shown, ...matches, ...(kind.share === undefined ? {} : { kindShare: kind.share }) };
+  // Said when only items of the kind were left out, or when the totals would say nothing was.
+  const onlyKind = others !== undefined && others <= shown - kind.items.length;
+  const said = kind.share !== undefined && (onlyKind || matches.total <= shown);
+  return { shown, ...matches, ...(said ? { kindShare: kind.share } : {}) };
 }

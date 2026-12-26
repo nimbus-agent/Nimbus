@@ -111,7 +111,7 @@ describe("runAsk conversational routing (e2e-style)", () => {
       }),
     });
 
-    expect(r.reply).toContain("indexed sandbox");
+    expect(r.reply).toContain("find files by name");
     expect(r.reply).not.toContain("move");
   });
 

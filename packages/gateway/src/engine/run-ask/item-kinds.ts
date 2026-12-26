@@ -43,6 +43,7 @@ const hasWord = (question: string, words: string): boolean =>
  * `depend` alone is not enough: "what does the deploy depend on?" is not about packages.
  */
 const ITEM_KINDS: readonly ItemKind[] = [
+  // Commits of local repositories: no sync stores a forge's commits as items (`commit`).
   {
     type: "git_commit",
     singular: "commit",
@@ -159,7 +160,8 @@ export function gatherKindContext(
   by: { readonly namePeople: boolean; readonly services?: readonly string[] | undefined },
 ): KindContext {
   const kinds = ITEM_KINDS.filter((kind) => kind.names(question));
-  if (kinds.length === 0) return NO_KIND_CONTEXT;
+  // An empty list of sources matches nothing; `listItems` would read it as no limit.
+  if (kinds.length === 0 || by.services?.length === 0) return NO_KIND_CONTEXT;
   const budgets = kindBudgets(kinds.length, limit);
   const items: Array<Omit<LocalContextItem, "rank">> = [];
   const typeById = new Map<string, string>();

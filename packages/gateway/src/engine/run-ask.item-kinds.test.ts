@@ -15,6 +15,7 @@ import { LocalIndex } from "../index/local-index.ts";
 import { insertPerson } from "../people/person-store.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 import { contextTruncationLine } from "./context-truncation-disclosure.ts";
+import { gatherKindContext, NO_KIND_CONTEXT } from "./run-ask/item-kinds.ts";
 import { buildLocalIndexedContextForTest } from "./run-ask.ts";
 
 ensureFullSqlite();
@@ -250,6 +251,9 @@ describe("a question that names commits", () => {
       new Set(["github"]),
     );
     expect(elsewhere?.truncation.kindShare).toBeUndefined();
+    // No source at all is not "every source".
+    const none = gatherKindContext(seed(), COMMIT_QUESTION, 8, { namePeople: true, services: [] });
+    expect(none).toEqual(NO_KIND_CONTEXT);
   });
 
   test("is recorded in the explain pool as its own pass, and as shown", async () => {
@@ -304,12 +308,8 @@ describe("the budget", () => {
     // shown. Counting the words alone would read "8 given, 12 match" here, and with five matches
     // "8 given, 5 match", which is no note at all though one match was cut.
     const out = await buildLocalIndexedContextForTest(seed(), COMMIT_QUESTION);
-    expect(out?.truncation).toEqual({
-      shown: 8,
-      total: 17,
-      atLeast: false,
-      kindShare: "4 of the 5 indexed commits",
-    });
+    // Matches were cut as well as a commit, so the note gives the totals and not the commits' share.
+    expect(out?.truncation).toEqual({ shown: 8, total: 17, atLeast: false });
   });
 
   test("a commit the words also found is counted once, shown or not", async () => {
@@ -334,6 +334,9 @@ describe("the budget", () => {
   test("the note under the answer appears when only commits were left out", async () => {
     const out = await buildLocalIndexedContextForTest(seed(), "zebra commits quokka");
     expect(out?.truncation).toMatchObject({ shown: 4, total: 5 });
+    expect(
+      contextTruncationLine(out?.truncation ?? { shown: 0, total: 0, atLeast: false }),
+    ).toStartWith("_Note: this answer was given 4 of the 5 indexed commits. Any list above");
     // Under vector ranking the neighbours given can outnumber what matches: the share still says it.
     expect(
       contextTruncationLine({

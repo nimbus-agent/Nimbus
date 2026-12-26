@@ -112,7 +112,7 @@ describe("runAsk — the item count", () => {
       }),
     );
     expect(out.reply).not.toContain("No data indexed yet");
-    expect(out.reply).toContain("I can search your indexed sandbox");
+    expect(out.reply).toContain("Nimbus can find files by name");
     expect(recorder.last()?.route).toBe("plan_dispatch");
   });
 
