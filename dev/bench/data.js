@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798259234923,
+  "lastUpdate": 1798262181094,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "051e92ced30c00a071d3bbe5b57bcd512d842a6e",
-          "message": "chore: release main (#2006)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.60.0</summary>\n\n##\n[10.60.0](https://github.com/nimbus-agent/Nimbus/compare/v10.59.0...v10.60.0)\n(2026-11-14)\n\n\n### Features\n\n* **gateway:** name the door and the proposer of every agent action in\nboth ledgers, and report them with nimbus prove --by-proposer (agent\ndoor AD4) ([#2005](https://github.com/nimbus-agent/Nimbus/issues/2005))\n([49f5de4](https://github.com/nimbus-agent/Nimbus/commit/49f5de44641fe2e170ddc2b69b52121417d19806))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-14T10:07:20+02:00",
-          "tree_id": "140df4d0de7ce7f506c28e7d4cfd20a4767983ea",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/051e92ced30c00a071d3bbe5b57bcd512d842a6e"
-        },
-        "date": 1794644003921,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 183.33511080000315,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 189.71862705000495,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 216.60838255000127,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2953ae8609ca40187867a5a27665da86b9e6cb18",
+          "message": "chore: release main (#2639)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.21.0</summary>\n\n##\n[12.21.0](https://github.com/nimbus-agent/Nimbus/compare/v12.20.1...v12.21.0)\n(2026-12-26)\n\n\n### Features\n\n* **cli:** nimbus init offers to restart a running gateway\n([#2619](https://github.com/nimbus-agent/Nimbus/issues/2619))\n([6883556](https://github.com/nimbus-agent/Nimbus/commit/688355638d57227ca1f92dc44a0377b252056d2a))\n\n\n### Bug Fixes\n\n* a removed source can be connected again without a restart\n([#2638](https://github.com/nimbus-agent/Nimbus/issues/2638))\n([8ac7f6f](https://github.com/nimbus-agent/Nimbus/commit/8ac7f6f572348ec1ef9f5e4a4b056cf0b2c3824c))\n* **ask:** keep to the source a question names, and know what is open\n([#2640](https://github.com/nimbus-agent/Nimbus/issues/2640))\n([0288dd2](https://github.com/nimbus-agent/Nimbus/commit/0288dd230b0ba22a06ad1d9af31df2c6439de71d))\n* **connectors:** index real GitLab activity\n([#2634](https://github.com/nimbus-agent/Nimbus/issues/2634))\n([6a16060](https://github.com/nimbus-agent/Nimbus/commit/6a160600dd7c33d7171fb280e4d5aab9cc5dfaff))\n* **gateway:** stopping an answer stops the model\n([#2636](https://github.com/nimbus-agent/Nimbus/issues/2636))\n([2efefd4](https://github.com/nimbus-agent/Nimbus/commit/2efefd4a47834b9c80d712d980253283ee7d17e6))\n* **gateway:** tell same-name GitHub and GitLab repositories apart\n([#2635](https://github.com/nimbus-agent/Nimbus/issues/2635))\n([fdc2233](https://github.com/nimbus-agent/Nimbus/commit/fdc223305747d9477d5894c4d29c112bf4c30447))\n* refuse a watcher that could never fire, and close windows with Escape\n([#2637](https://github.com/nimbus-agent/Nimbus/issues/2637))\n([3438c37](https://github.com/nimbus-agent/Nimbus/commit/3438c370ba33b8d3b5e8f19fb34727ad8d9b0fdf))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-26T07:06:31+02:00",
+          "tree_id": "0d2358c5ca95038984c2f41b77f3a087bdc3477e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2953ae8609ca40187867a5a27665da86b9e6cb18"
+        },
+        "date": 1798262172283,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 291.11639765000035,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.85989324999827,
             "unit": "ms"
           }
         ]
