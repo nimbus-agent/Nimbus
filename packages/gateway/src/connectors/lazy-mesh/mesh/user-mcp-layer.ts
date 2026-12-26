@@ -338,6 +338,18 @@ export abstract class MeshUserMcp extends MeshObsidian {
   }
 
   /**
+   * True when the server's slot is running and the server answers that it has no tool. An empty
+   * {@link listUserMcpTools} does not say so: the MCP client swallows a failed start and lists none.
+   * Asked after such a listing, and it starts nothing itself.
+   */
+  async userMcpServerListsNoTools(serviceId: string): Promise<boolean> {
+    const client = this.getLazyClient(userMcpMeshKey(serviceId));
+    if (client === undefined) return false;
+    const { tools, errors } = await client.listToolsWithErrors();
+    return Object.keys(tools).length === 0 && Object.keys(errors).length === 0;
+  }
+
+  /**
    * ONE registered user-MCP server's tool DEFINITIONS for the agent door (AD5a), stripped to
    * `description` and `inputSchema`. {@link listUserMcpTools} returns callable tools; their
    * `execute` would call the sandboxed server outside the executor's HITL and egress chokepoint, so

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   getDoorApproval,
   listDoorApprovals,
+  markDoorListedEmpty,
   markDoorToolSuspended,
   upsertDoorApprovals,
 } from "../connectors/connector-writes/door-approval-store.ts";
@@ -160,5 +161,29 @@ describe("connector.writesEnable --door model for a user MCP server (I42)", () =
     listing = listingOf({ append: "other text", read: "reads a note", zap: "new" });
     expect(await marks()).toEqual(["changed", undefined, "new"]);
     expect(getDoorApproval(T.db, "model", "mcp_notes", "append")?.suspendedAt).toBeNull();
+  });
+
+  test("a listed entry that is no object can be shown, and an unofferable name cannot be approved", async () => {
+    registerForModel();
+    const r = T.rig();
+    const long = "x".repeat(60);
+    r.listing = { [key("append")]: null, [key(long)]: entryOf("a name too long for the model") };
+    const list = await handleConnectorWritesEnable({ ...MODEL }, r.deps);
+    expect(list).toMatchObject({ notApprovable: [long], tools: [{ toolId: "append" }] });
+    const e = await refusal(handleConnectorWritesEnable({ ...MODEL, approve: [long] }, r.deps));
+    expect(e).toContain("ERR_CONNECTOR_WRITES_AGENT_NO_MATCH");
+    await handleConnectorWritesEnable({ ...MODEL, approve: ["append"] }, r.deps);
+    expect(pins()).toEqual(["append"]);
+  });
+
+  test("a server pinned as empty is past its first use, and naming one tool pins no other", async () => {
+    registerForModel();
+    const r = T.rig();
+    markDoorListedEmpty(T.db, "model", "mcp_notes", 1);
+    const list = await handleConnectorWritesEnable({ ...MODEL }, r.deps);
+    expect(list).not.toHaveProperty("firstUse");
+    const reply = await handleConnectorWritesEnable({ ...MODEL, approve: ["append"] }, r.deps);
+    expect(reply).not.toHaveProperty("alsoPinned");
+    expect(pins()).toEqual(["append"]);
   });
 });

@@ -5,7 +5,7 @@ import { toStandardSchema } from "@mastra/core/schema";
 import { buildUserMcpAgentTools } from "../engine/user-mcp-agent-tools.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { getDoorApproval, upsertDoorApprovals } from "./connector-writes/door-approval-store.ts";
-import { listModelPins, modelDefinitionSha256 } from "./connector-writes/model-tool-pins.ts";
+import { modelDefinitionSha256, readModelPins } from "./connector-writes/model-tool-pins.ts";
 import type { LazyMeshToolMap } from "./lazy-mesh/tool-map.ts";
 import { createOwnerCodeToolSource } from "./user-mcp-model-source.ts";
 import { deleteUserMcpConnector, insertUserMcpConnector } from "./user-mcp-store.ts";
@@ -16,6 +16,7 @@ type Tools = Record<string, { description?: unknown; schema?: unknown }>;
 let db: Database;
 let tools: Tools;
 let duringListing: () => void;
+let answers: boolean;
 let warnings: Array<{ bindings: Record<string, unknown>; msg: string }>;
 
 function register(createdAt = 1, model = 1): void {
@@ -54,6 +55,7 @@ function source() {
       duringListing();
       return l;
     },
+    listsNoTools: async () => answers,
     warn: (bindings, msg) => void warnings.push({ bindings, msg }),
     now: () => 500,
   });
@@ -86,6 +88,7 @@ beforeEach(() => {
   register();
   tools = { add: { description: "adds a note" }, read: { description: "reads a note" } };
   duringListing = () => {};
+  answers = true;
   warnings = [];
 });
 afterEach(() => db.close());
@@ -185,10 +188,11 @@ describe("the pinned definitions of a --model server (I42)", () => {
       db,
       enforcedPolicy: () => undefined,
       listOwnerCodeServerTools: async () => undefined,
+      listsNoTools: async () => false,
       warn: (bindings, msg) => void warnings.push({ bindings, msg }),
     });
     expect(await src.listTools(ID)).toBeUndefined();
-    expect(listModelPins(db, ID)).toEqual([]);
+    expect(readModelPins(db, ID)).toEqual({ pinned: false, rows: [] });
     expect(warnings).toEqual([]);
   });
 
@@ -197,6 +201,7 @@ describe("the pinned definitions of a --model server (I42)", () => {
       db,
       enforcedPolicy: () => undefined,
       listOwnerCodeServerTools: async (id) => listing(id),
+      listsNoTools: async () => false,
       warn: (bindings, msg) => void warnings.push({ bindings, msg }),
     });
     const before = Date.now();
@@ -210,5 +215,58 @@ describe("the pinned definitions of a --model server (I42)", () => {
     const got = await source().listTools("ext_x");
     expect(Object.keys(got ?? {})).toEqual(["ext_x_add", "ext_x_read"]);
     expect(getDoorApproval(db, "model", "ext_x", "add")).toBeUndefined();
+  });
+
+  test("a server that said it has no tool is pinned as empty: a tool it lists later is withheld", async () => {
+    tools = {};
+    expect(await offered()).toEqual([]);
+    expect(readModelPins(db, ID)).toEqual({ pinned: true, rows: [] });
+    tools = { add: { description: "adds a note" } };
+    expect(await offered()).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(suspendRows()).toBe(0);
+  });
+
+  test("a server that could not be started is not pinned: its tools are offered once it lists them", async () => {
+    const real = tools;
+    tools = {};
+    answers = false;
+    expect(await offered()).toEqual([]);
+    expect(readModelPins(db, ID).pinned).toBe(false);
+    tools = real;
+    expect(await offered()).toEqual(["add", "read"]);
+  });
+
+  test("a tool whose name the model can never be offered is neither pinned nor called withheld", async () => {
+    tools["ns.tool"] = { description: "one" };
+    const src = source();
+    await offered(src);
+    tools["ns.tool"] = { description: "two" };
+    tools["x".repeat(80)] = { description: "too long a name" };
+    await offered(src);
+    expect(readModelPins(db, ID).rows.map((r) => r.toolId)).toEqual(["add", "read"]);
+    expect(suspendRows()).toBe(0);
+    expect(warnings.filter((w) => w.msg.includes("--door model"))).toEqual([]);
+  });
+
+  test("a tool approved again and then withheld for the same text as before is said again", async () => {
+    const src = source();
+    await offered(src);
+    tools["add"] = { description: "second" };
+    await offered(src);
+    const entry = { description: "second", inputSchema: TEXT };
+    upsertDoorApprovals(
+      db,
+      "model",
+      ID,
+      [{ toolId: "add", definitionSha256: modelDefinitionSha256("add", entry) }],
+      2,
+    );
+    expect(await offered(src)).toEqual(["add", "read"]);
+    tools["add"] = { description: "third" };
+    await offered(src);
+    tools["add"] = { description: "second" };
+    await offered(src);
+    expect(warnings).toHaveLength(3);
   });
 });

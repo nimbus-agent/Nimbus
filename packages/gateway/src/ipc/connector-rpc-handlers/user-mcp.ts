@@ -13,7 +13,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import {
   classifyModelTools,
-  listModelPins,
+  readModelPins,
 } from "../../connectors/connector-writes/model-tool-pins.ts";
 import {
   isReservedExtensionToolName,
@@ -48,7 +48,7 @@ function withheldTools(
   const out = new Map<string, "new" | "changed">();
   if (db === undefined || !USER_MCP_SERVICE_ID_PATTERN.test(serviceId)) return out;
   if (getUserMcpConnector(db, serviceId)?.model_access !== 1) return out;
-  for (const v of classifyModelTools(listModelPins(db, serviceId), serviceId, tools)) {
+  for (const v of classifyModelTools(readModelPins(db, serviceId), serviceId, tools)) {
     if (v.state === "new" || v.state === "changed") out.set(v.tool, v.state);
   }
   return out;

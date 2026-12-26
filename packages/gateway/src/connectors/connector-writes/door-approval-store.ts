@@ -45,6 +45,14 @@ interface DoorApprovalDbRow {
   suspended_sha256: string | null;
 }
 
+/**
+ * The tool id of the row that records that a server listed NO tool ({@link markDoorListedEmpty}).
+ * No tool has an empty name, and {@link listDoorApprovals} never returns this row.
+ */
+const LISTED_EMPTY = "";
+/** The column takes 64 characters; no definition hashes to this. */
+const NO_TOOL: DoorApprovalEntry = { toolId: LISTED_EMPTY, definitionSha256: "0".repeat(64) };
+
 const COLUMNS =
   "service, door, tool_id, approved_at, definition_sha256, suspended_at, suspended_sha256";
 
@@ -70,15 +78,34 @@ export function listDoorApprovals(
     service === undefined
       ? db
           .query(
-            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? ORDER BY service, tool_id`,
+            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? AND tool_id <> '' ORDER BY service, tool_id`,
           )
           .all(door)
       : db
           .query(
-            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? AND service = ? ORDER BY service, tool_id`,
+            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? AND service = ? AND tool_id <> '' ORDER BY service, tool_id`,
           )
           .all(door, service);
   return (rows as DoorApprovalDbRow[]).map(fromDb);
+}
+
+/** True once `service` has any row for `door`: an approval, or the record of an empty listing. */
+export function doorHasRows(db: Database, door: WriteDoor, service: string): boolean {
+  return (
+    db
+      .query("SELECT 1 FROM connector_write_door_approval WHERE door = ? AND service = ? LIMIT 1")
+      .get(door, service) !== null
+  );
+}
+
+/** Record that the service listed no tool, so that a tool it lists later is a new one. */
+export function markDoorListedEmpty(
+  db: Database,
+  door: WriteDoor,
+  service: string,
+  now: number,
+): void {
+  upsertDoorApprovals(db, door, service, [NO_TOOL], now);
 }
 
 export function getDoorApproval(

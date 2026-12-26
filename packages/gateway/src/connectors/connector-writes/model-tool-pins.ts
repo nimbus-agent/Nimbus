@@ -4,16 +4,18 @@
 // of the approval table whose door is `model`; they are never an agent's approval, nor the reverse.
 //
 //   - first listing (the server has no pin): every tool is pinned as listed and offered. The owner
-//     has just approved the server for the model.
+//     has just approved the server for the model. A server that answered with no tool is pinned as
+//     empty, so what it lists later is new; one that could not be listed is not pinned at all.
 //   - a changed definition: the pin is suspended, stickily, with one audit row; not offered.
 //   - a tool that is new on a pinned server: not offered, or a rename would avoid the rule above.
+//   - a tool whose name the model can never be offered (`userMcpModelToolName`): not looked at.
 //   - a tool that is no longer listed: nothing happens; it is offered again if it returns unchanged.
 //
 // `nimbus connector writes enable mcp_<id> --door model --approve <tool>` pins a tool again.
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
-import { readListedJsonSchema } from "../../engine/user-mcp-agent-tools.ts";
+import { readListedJsonSchema, userMcpModelToolName } from "../../engine/user-mcp-agent-tools.ts";
 import { canonicalJson } from "../../util/canonical-json.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
 import type { LazyMeshToolMap } from "../lazy-mesh/tool-map.ts";
@@ -21,7 +23,9 @@ import { getUserMcpConnector } from "../user-mcp-store.ts";
 import { recordDoorSuspension } from "./agent-door-definition.ts";
 import {
   type DoorApproval,
+  doorHasRows,
   listDoorApprovals,
+  markDoorListedEmpty,
   upsertDoorApprovals,
 } from "./door-approval-store.ts";
 
@@ -61,26 +65,36 @@ function stateOf(pin: DoorApproval | undefined, sha: string, anyPin: boolean): M
     : "changed";
 }
 
+/** The pins of one server. `pinned` is also true for a server that was pinned while it had no tool. */
+export interface ModelPins {
+  readonly pinned: boolean;
+  readonly rows: readonly DoorApproval[];
+}
+
+export function readModelPins(db: Database, serviceId: string): ModelPins {
+  return {
+    pinned: doorHasRows(db, "model", serviceId),
+    rows: listDoorApprovals(db, "model", serviceId),
+  };
+}
+
 /** How each tool of one listing stands against the pins. Pure: it writes nothing. */
 export function classifyModelTools(
-  pins: readonly DoorApproval[],
+  pins: ModelPins,
   serviceId: string,
   listing: Listing,
 ): ModelToolView[] {
-  const byTool = new Map(pins.map((p) => [p.toolId, p]));
+  const byTool = new Map(pins.rows.map((p) => [p.toolId, p]));
   const prefix = `${serviceId}_`;
   return Object.entries(listing)
-    .filter(([key]) => key.startsWith(prefix) && key.length > prefix.length)
-    .map(([key, entry]) => {
-      const tool = key.slice(prefix.length);
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([key, entry]) => ({ key, entry, tool: key.slice(prefix.length) }))
+    .filter(({ tool }) => userMcpModelToolName(serviceId, tool) !== undefined)
+    .map(({ key, entry, tool }) => {
       const sha256 = modelDefinitionSha256(tool, entry);
       const pin = byTool.get(tool);
-      return { tool, key, sha256, pin, state: stateOf(pin, sha256, pins.length > 0) };
+      return { tool, key, sha256, pin, state: stateOf(pin, sha256, pins.pinned) };
     });
-}
-
-export function listModelPins(db: Database, serviceId: string): readonly DoorApproval[] {
-  return listDoorApprovals(db, "model", serviceId);
 }
 
 export interface ModelToolPinDeps {
@@ -95,21 +109,26 @@ export interface ModelToolPinDeps {
  * listing: one that belongs to a server removed or registered again since is dropped whole
  * (`undefined`), or it would become the new server's first listing. Everything after the listing is
  * one synchronous transaction, so of two turns listing a new server the second is compared with the
- * first one's pins.
+ * first one's pins. `answered`: the server gave this listing, which an empty one alone cannot show
+ * (a server that could not be started lists nothing too).
  */
 export function offerPinnedTools(
   deps: ModelToolPinDeps,
   serviceId: string,
   registeredAt: number,
   listing: LazyMeshToolMap,
+  answered: boolean,
 ): LazyMeshToolMap | undefined {
   const views = deps.db.transaction((): ModelToolView[] | undefined => {
     const server = getUserMcpConnector(deps.db, serviceId);
     if (server?.created_at !== registeredAt || server.model_access !== 1) return undefined;
-    const seen = classifyModelTools(listModelPins(deps.db, serviceId), serviceId, listing);
+    const pins = readModelPins(deps.db, serviceId);
+    const seen = classifyModelTools(pins, serviceId, listing);
     const first = seen.filter((v) => v.state === "unpinned");
     if (first.length > 0) {
       upsertDoorApprovals(deps.db, "model", serviceId, first.map(pinOf), deps.now());
+    } else if (!pins.pinned && answered) {
+      markDoorListedEmpty(deps.db, "model", serviceId, deps.now());
     }
     for (const v of seen) {
       if (v.state === "changed" && v.pin?.suspendedAt === null) {

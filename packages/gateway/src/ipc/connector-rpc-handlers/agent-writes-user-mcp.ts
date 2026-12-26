@@ -30,15 +30,16 @@ import { definitionSha256 } from "../../connectors/connector-writes/definition-h
 import {
   type DoorApproval,
   type DoorApprovalEntry,
+  doorHasRows,
   listDoorApprovals,
   upsertDoorApprovals,
   type WriteDoor,
 } from "../../connectors/connector-writes/door-approval-store.ts";
 import {
   classifyModelTools,
-  listModelPins,
   modelDefinitionSha256,
   pinOf,
+  readModelPins,
 } from "../../connectors/connector-writes/model-tool-pins.ts";
 import { mcpClientToolKey } from "../../connectors/lazy-mesh/tool-map.ts";
 import { isUserMcpModelAccessEnabled } from "../../connectors/user-mcp-model-capability.ts";
@@ -50,6 +51,7 @@ import {
 import {
   offeredInputJsonSchema,
   USER_MCP_DESCRIPTION_MAX,
+  userMcpModelToolName,
 } from "../../engine/user-mcp-agent-tools.ts";
 import { MCP_ACTION_CAPABILITY } from "../../mcp-sink/capture-capability.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
@@ -61,6 +63,7 @@ import {
   requireAgentEnableCaller,
   requireOwnerApproval,
 } from "./agent-writes.ts";
+import { cutAndSay, cutDescription, listedDescription, listedField } from "./listed-tool-text.ts";
 
 /** What the user-MCP enable needs beyond the shared agent-door deps. */
 export interface UserMcpAgentWritesDeps extends AgentWritesDeps {
@@ -185,28 +188,16 @@ function requireModelGrant(door: WriteDoor, registration: { model_access: number
   }
 }
 
-function hashFor(door: WriteDoor, tool: string, entry: unknown): string | undefined {
-  return door === "agent" ? definitionSha256(tool, entry) : modelDefinitionSha256(tool, entry);
-}
-
-function listedDescription(entry: unknown): string {
-  const d =
-    typeof entry === "object" && entry !== null
-      ? (entry as { description?: unknown }).description
-      : undefined;
-  return typeof d === "string" ? d : "";
-}
-
-/** The first `max` code points of `s`, so a cut never splits a surrogate pair. */
-function cutDescription(s: string, max: number): string {
-  return s.length <= max ? s : Array.from(s).slice(0, max).join("");
-}
-
-/** {@link cutDescription} for text whose cut the owner must know about. */
-function cutAndSay(s: string, max: number): string {
-  const cut = cutDescription(s, max);
-  const more = s.length - cut.length;
-  return more === 0 ? s : `${cut} [cut here; ${String(more)} more characters]`;
+/** `undefined` for a tool the door cannot offer: no readable definition, or no name for the model. */
+function hashFor(
+  door: WriteDoor,
+  service: string,
+  tool: string,
+  entry: unknown,
+): string | undefined {
+  if (door === "agent") return definitionSha256(tool, entry);
+  const offerable = userMcpModelToolName(service, tool) !== undefined;
+  return offerable ? modelDefinitionSha256(tool, entry) : undefined;
 }
 
 /** What the prompt shows of a tool's own text. */
@@ -216,7 +207,7 @@ function shownText(
 ): Pick<UserMcpToolLine, "description" | "inputSchema"> {
   const text = listedDescription(entry);
   if (door === "agent") return { description: cutDescription(text, PROMPT_DESCRIPTION_MAX) };
-  const schema = offeredInputJsonSchema((entry as { inputSchema?: unknown }).inputSchema);
+  const schema = offeredInputJsonSchema(listedField(entry, "inputSchema"));
   return {
     description: cutAndSay(text, MODEL_PROMPT_DESCRIPTION_MAX),
     inputSchema: cutAndSay(JSON.stringify(schema), MODEL_PROMPT_SCHEMA_MAX),
@@ -266,7 +257,8 @@ export async function handleUserMcpAgentWritesEnable(
     );
   }
   const existing = new Map(listDoorApprovals(deps.db, door, service).map((a) => [a.toolId, a]));
-  if (names === undefined) return listOnlyReplyOf(door, service, listed, existing);
+  const firstUse = door === "model" && !doorHasRows(deps.db, door, service);
+  if (names === undefined) return listOnlyReplyOf(door, service, listed, existing, firstUse);
   // 6. Each named tool is in the listing and hashes.
   const lines = namedToolLines(door, service, listed, existing, names);
   // A `--model` server with no pin yet: naming some tools must not withhold the others.
@@ -297,7 +289,7 @@ function unpinnedOthers(
   listed: ListedDefinitions,
   names: readonly string[],
 ): DoorApprovalEntry[] {
-  return classifyModelTools(listModelPins(deps.db, service), service, listed)
+  return classifyModelTools(readModelPins(deps.db, service), service, listed)
     .filter((v) => v.state === "unpinned" && !names.includes(v.tool))
     .map(pinOf);
 }
@@ -336,7 +328,7 @@ function toolLineOf(
   tool: string,
 ): UserMcpToolLine | undefined {
   const entry = listed[mcpClientToolKey(service, tool)];
-  const sha = hashFor(door, tool, entry);
+  const sha = hashFor(door, service, tool, entry);
   if (sha === undefined) return undefined;
   return {
     toolId: tool,
@@ -352,6 +344,7 @@ function listOnlyReplyOf(
   service: string,
   listed: ListedDefinitions,
   existing: ReadonlyMap<string, DoorApproval>,
+  firstUse: boolean,
 ): UserMcpAgentEnableReply {
   const tools: NonNullable<UserMcpAgentEnableReply["tools"]> = [];
   const notApprovable: string[] = [];
@@ -373,7 +366,7 @@ function listOnlyReplyOf(
     tools,
     ...(notApprovable.length === 0 ? {} : { notApprovable }),
     ...(omitted === 0 ? {} : { omitted }),
-    ...(door === "model" && existing.size === 0 ? { firstUse: true as const } : {}),
+    ...(firstUse ? { firstUse: true as const } : {}),
   };
 }
 
@@ -453,7 +446,7 @@ function commitApprovals(
       );
     }
     // A turn may have pinned the server while the prompt was open: those pins stand.
-    const alsoPin = listDoorApprovals(deps.db, door, service).length === 0 ? others : [];
+    const alsoPin = doorHasRows(deps.db, door, service) ? [] : others;
     upsertDoorApprovals(deps.db, door, service, [...entries, ...alsoPin], now);
     return alsoPin.length;
   })();
@@ -466,7 +459,7 @@ function fullHash(
   service: string,
   tool: string,
 ): string {
-  const sha = hashFor(door, tool, listed[mcpClientToolKey(service, tool)]);
+  const sha = hashFor(door, service, tool, listed[mcpClientToolKey(service, tool)]);
   if (sha === undefined) {
     refuseAgentWrites("ERR_CONNECTOR_WRITES_AGENT_NO_MATCH", `${tool} can no longer be hashed`);
   }

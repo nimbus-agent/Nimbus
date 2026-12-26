@@ -204,3 +204,25 @@ describe("listUserMcpTools waits for the boot-revoke gate", () => {
     expect(fakeA.listToolsCalls).toBe(1);
   });
 });
+
+test("userMcpServerListsNoTools: true only when a running server answers with an empty list", async () => {
+  fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
+    listUserMcpConnectors: () => [],
+  });
+  const mesh = fixture.mesh;
+  expect(await mesh.userMcpServerListsNoTools("mcp_a")).toBe(false);
+  const answer = async (tools: object, errors: object): Promise<boolean> => {
+    asPrivate(mesh).lazySlots.set(userMcpMeshKey("mcp_a"), {
+      client: {
+        listToolsWithErrors: async () => ({ tools, errors }),
+        disconnect: async () => {},
+      } as unknown as import("@mastra/mcp").MCPClient,
+      idleTimer: undefined,
+      drain: new LazyDrainTracker(),
+    });
+    return await mesh.userMcpServerListsNoTools("mcp_a");
+  };
+  expect(await answer({}, {})).toBe(true);
+  expect(await answer({}, { mcp_a: "could not be started" })).toBe(false);
+  expect(await answer({ mcp_a_echo: {} }, {})).toBe(false);
+});
