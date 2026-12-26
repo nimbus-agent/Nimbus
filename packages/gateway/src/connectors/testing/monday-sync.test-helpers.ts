@@ -294,5 +294,5 @@ export function mondayHarness(fake: FakeMonday, options: { config?: NimbusMonday
         .query("SELECT external_id AS id FROM item WHERE service = 'monday' ORDER BY external_id")
         .all() as { id: string }[]
     ).map((r) => r.id);
-  return { db, secrets, clock, context, run, runWith, syncable, meta, ids };
+  return { db, secrets, clock, context, run, runWith, syncable, syncableWith, meta, ids };
 }

@@ -14,6 +14,9 @@ const USAGE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 /** The run's calls, or the day's, are used up: the pass keeps its place. */
 export class CallsSpent extends Error {}
 
+/** The connector was removed while a request was out: its answer is not written. */
+export class MondayRemoved extends Error {}
+
 export class MondaySession {
   calls = 0;
   bytes = 0;
@@ -24,6 +27,7 @@ export class MondaySession {
     private readonly dailyCalls: number | undefined,
     private readonly fetchImpl: MondayFetch | undefined,
     readonly now: () => number,
+    private readonly removed: () => boolean = () => false,
   ) {}
 
   plan(): DayPlan {
@@ -41,6 +45,7 @@ export class MondaySession {
       fetch: this.fetchImpl,
       now: this.now(),
     });
+    if (this.removed()) throw new MondayRemoved();
     this.bytes += reply.bytes;
     return reply.data;
   }

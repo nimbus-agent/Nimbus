@@ -6,7 +6,7 @@
 import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
 import { MondayCursorExpired, MondayRefused, MondayTooComplex } from "./api.ts";
 import { utcDay } from "./budget.ts";
-import type { BoardInfo } from "./cursor.ts";
+import type { BoardInfo, MondayCursor } from "./cursor.ts";
 import { assigneeIds, type ItemBoard, upsertMondayItem } from "./item-row.ts";
 import { askForLess, columnVariables, itemBoard, type PassRun } from "./pass.ts";
 import { MINE_QUERY, MULTI_LEVEL_MINE_QUERY, NEXT_ITEMS_QUERY } from "./queries.ts";
@@ -104,6 +104,9 @@ function everyBoardDescribed(boards: readonly BoardInfo[], hidden: readonly stri
   return hidden.every((id) => known.has(id));
 }
 
+/** Whether the board list was read to its end. */
+const listed = (state: MondayCursor): boolean => state.boardsAt > 0 && state.listing === null;
+
 /**
  * Asks once a UTC day, between passes. It is not started when this run cannot afford a call for
  * each group of boards; one cut short after that keeps the last answer and waits for tomorrow.
@@ -112,11 +115,17 @@ export async function askAssignedToMe(run: PassRun, userId: string): Promise<voi
   const { state, session } = run;
   const startedAt = session.now();
   const day = utcDay(startedAt);
-  if (state.mine.askedDay === day || state.pass !== null) return;
+  if (state.pass !== null) return;
+  const groups = groupsOf(run);
+  // Every board is known and none has an owner column: nothing is assigned, and nothing to ask.
+  if (groups.length === 0 && listed(state) && everyBoardDescribed(state.boards, state.hidden)) {
+    state.mine = { ...state.mine, answer: { externalIds: [], at: startedAt } };
+    return;
+  }
+  if (state.mine.askedDay === day) return;
   if (Object.keys(state.marks).length === 0 || !everyBoardDescribed(state.boards, state.hidden)) {
     return;
   }
-  const groups = groupsOf(run);
   const atLeast = groups.reduce((n, g) => n + Math.ceil(g.boards.length / state.size.boards), 0);
   if (
     atLeast === 0 ||

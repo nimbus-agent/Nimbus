@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countCall, readCallBudget } from "../index/connector-call-budget-store.ts";
+import { readCallBudget } from "../index/connector-call-budget-store.ts";
 import { mondayFetchOneUrlIsSupported } from "./monday-sync.ts";
 import {
   board,
@@ -51,7 +51,7 @@ describe("monday: opening an item by its address", () => {
     expect(mondayFetchOneUrlIsSupported(URL_10, null)).toBe(false);
   });
 
-  test("writes the row the sync writes, in one counted call", async () => {
+  test("writes the row the sync writes, in one call", async () => {
     const synced = mondayHarness(oneItem());
     await synced.run(null);
 
@@ -61,7 +61,6 @@ describe("monday: opening an item by its address", () => {
     expect(result).toEqual({ status: "indexed", itemId: "monday:10" });
     expect(row(h)).toEqual(row(synced));
     expect(fake.calls).toHaveLength(1);
-    expect(readCallBudget(h.db, "monday", "2026-12-01").calls).toBe(1);
   });
 
   test("another account's address asks nothing", async () => {
@@ -102,11 +101,30 @@ describe("monday: opening an item by its address", () => {
     expect(readCallBudget(h.db, "monday", "2026-12-01").smallAccount).toBe(true);
   });
 
-  test("says it is out of calls once the day's budget is used up", () => {
+  test("the last call of the day is given to one fetch only", () => {
     const h = mondayHarness(oneItem(), { config: { dailyCalls: 1, boards: new Map() } });
     const syncable = h.syncable();
-    expect(syncable.fetchOneOutOfCalls?.(h.context())).toBe(false);
-    countCall(h.db, "monday", "2026-12-01");
-    expect(syncable.fetchOneOutOfCalls?.(h.context())).toBe(true);
+    expect(syncable.reserveFetchOneCall?.(h.context())).toBe(true);
+    expect(syncable.reserveFetchOneCall?.(h.context())).toBe(false);
+    expect(readCallBudget(h.db, "monday", "2026-12-01").calls).toBe(1);
+  });
+
+  test("an answer that comes after the connector was removed is not written", async () => {
+    const fake = oneItem();
+    const h = mondayHarness(fake);
+    let remove = async (): Promise<void> => {};
+    const syncable = h.syncableWith(async (url, init) => {
+      const answer = await fake.fetch(url, init);
+      await remove();
+      return answer;
+    });
+    remove = async () => await syncable.abortForRemoval?.();
+    const missed = { status: "not_found", reason: "no_credential" } as const;
+    expect(await syncable.fetchOne?.(h.context(), URL_10)).toEqual(missed);
+    await syncable.sync(h.context(), null);
+    expect(h.ids()).toEqual([]);
+    // Signed in again, with the same object registered.
+    remove = async () => {};
+    expect(await syncable.fetchOne?.(h.context(), URL_10)).toMatchObject({ status: "indexed" });
   });
 });

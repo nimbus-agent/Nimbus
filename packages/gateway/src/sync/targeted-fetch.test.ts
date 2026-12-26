@@ -347,7 +347,7 @@ describe("targetedFetch: a connector out of calls for the day", () => {
           fetched += 1;
           return { status: "indexed", itemId: "monday:10" };
         },
-        fetchOneOutOfCalls: () => true,
+        reserveFetchOneCall: () => false,
       }),
     });
     const url = "https://acme.monday.com/boards/1/pulses/10";

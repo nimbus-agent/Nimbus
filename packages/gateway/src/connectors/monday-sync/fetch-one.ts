@@ -1,7 +1,7 @@
 /**
  * Opening one item by its address, `https://<account>.monday.com/boards/<board>/pulses/<item>`.
- * Only the signed-in account's host, only https. One call, counted in the day's budget, and the row
- * is written as the sync writes it.
+ * Only the signed-in account's host, only https. One call, taken from the day's budget by
+ * `reserveMondayCall`, and the row is written as the sync writes it.
  */
 
 import { DEFAULT_MONDAY_CONFIG, type NimbusMondayToml } from "../../config/monday-toml.ts";
@@ -38,6 +38,8 @@ export type MondayFetchOneOptions = {
   config?: (() => NimbusMondayToml) | undefined;
   fetch?: MondayFetch | undefined;
   now: () => number;
+  /** Whether the connector was removed since this fetch started. */
+  removed?: (() => boolean) | undefined;
 };
 
 /** The item id of an item's address, on whatever account; `null` for any other address. */
@@ -63,11 +65,13 @@ export async function mondayConfiguredBaseUrl(vault: NimbusVault): Promise<strin
   return await readConnectorSecret(vault, "monday", "base_url");
 }
 
-/** Whether the day's budget leaves no call for a fetch. Asked before the egress row. */
-export function mondayOutOfCalls(ctx: SyncContext, options: MondayFetchOneOptions): boolean {
+/** Takes a fetch's call from the day's budget; false when none is left. */
+export function reserveMondayCall(ctx: SyncContext, options: MondayFetchOneOptions): boolean {
   const config = options.config?.() ?? DEFAULT_MONDAY_CONFIG;
-  const state = ctx.callBudget().read(utcDay(options.now()));
-  return dayPlan(state, config.dailyCalls).remaining <= 0;
+  const day = utcDay(options.now());
+  if (dayPlan(ctx.callBudget().read(day), config.dailyCalls).remaining <= 0) return false;
+  ctx.callBudget().count(day);
+  return true;
 }
 
 function missFor(err: unknown): FetchOneResult {
@@ -99,7 +103,6 @@ export async function fetchMondayItem(
   if (baseUrl !== `https://${requested.host}`) return { status: "unsupported_url" };
 
   const now = options.now();
-  ctx.callBudget().count(utcDay(now));
   let data: Record<string, unknown>;
   try {
     ({ data } = await mondayQuery(
@@ -115,6 +118,8 @@ export async function fetchMondayItem(
     }
     return missFor(err);
   }
+  // Removal has deleted, or is about to delete, everything of monday.com: write nothing after it.
+  if (options.removed?.() === true) return { status: "not_found", reason: "no_credential" };
   const item = extractRecords(data, "items")[0];
   const board = asRecord(item?.["board"]);
   const [info] = boardsOf({ boards: board === undefined ? [] : [board] }).boards;

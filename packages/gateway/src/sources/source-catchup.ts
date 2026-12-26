@@ -64,7 +64,8 @@ function hasItemBehind(db: Database, serviceType: string, cursor: CatchupCursor)
  *
  * - An effective type with no row: a built-in one is already covered by the main cursor, so it
  *   starts `done` there; any other starts not-done from the beginning of time, and so does a
- *   built-in one that joined later (`JOINED_LATER_TYPES`) when rows of it are already behind.
+ *   built-in one that joined later (`JOINED_LATER_TYPES`), once rows of it are behind. Until then
+ *   it gets no row, so a connector signed in to later is caught up too.
  * - A built-in type that is NOT effective and has no row (an owner excluded it before the first
  *   run after V74) is parked not-done at the main cursor: everything up to here was mined while
  *   no mapping existed, and only what is modified while it stays excluded must be caught up.
@@ -87,9 +88,11 @@ export function reconcileCatchupRows(
     const eff = new Set(effective);
     for (const serviceType of new Set([...effective, ...builtin])) {
       if (known.has(serviceType)) continue;
-      const covered =
-        builtin.has(serviceType) &&
-        !(JOINED_LATER_TYPES.has(serviceType) && hasItemBehind(db, serviceType, mainCursor));
+      const joinedLater = JOINED_LATER_TYPES.has(serviceType);
+      const behind = joinedLater && hasItemBehind(db, serviceType, mainCursor);
+      // Decided once its items are there: a first sync brings in items older than the main cursor.
+      if (joinedLater && !behind) continue;
+      const covered = builtin.has(serviceType) && !behind;
       writeRow(db, pass, serviceType, covered ? mainCursor : ZERO, covered && eff.has(serviceType));
     }
     for (const [serviceType, done] of known) {
