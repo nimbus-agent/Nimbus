@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { UnauthenticatedError } from "../sync/types.ts";
+import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
 import { registerGlobalFetchRestore } from "../testing/bun-test-support.ts";
 import { decodeGoogleCalendarCursor } from "./google-calendar-sync.ts";
 import { GoogleHttpError } from "./google-sync-shared.ts";
@@ -241,15 +241,20 @@ describe("Google Calendar failure isolation", () => {
     expect(warnings.join(" ")).not.toContain("forbidden");
   });
 
-  test("a 429 and a 500 rethrow; a 401 is an UnauthenticatedError", async () => {
-    for (const status of [429, 500]) {
+  test("a 500 rethrows; a quota answer is a RateLimitError; a 401 an UnauthenticatedError", async () => {
+    const failing = async (status: number, body: unknown): Promise<unknown> => {
       const { run } = await setup();
       install({
         calendars: listOf({ id: "a@x.com" }),
-        events: { "a@x.com": () => json({}, status) },
+        events: { "a@x.com": () => json(body, status) },
       });
-      await expect(run(null), String(status)).rejects.toMatchObject({ status });
-    }
+      return run(null).catch((e: unknown) => e);
+    };
+    expect(await failing(500, {})).toMatchObject({ status: 500 });
+    expect(await failing(429, {})).toBeInstanceOf(RateLimitError);
+    // Not a calendar the owner may not read, which is skipped: the whole run waits.
+    const quota = { error: { errors: [{ reason: "rateLimitExceeded" }] } };
+    expect(await failing(403, quota)).toBeInstanceOf(RateLimitError);
     const { run } = await setup();
     install({ calendars: listOf({ id: "a@x.com" }), events: { "a@x.com": () => json({}, 401) } });
     await expect(run(null)).rejects.toBeInstanceOf(UnauthenticatedError);
