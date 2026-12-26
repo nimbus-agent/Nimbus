@@ -8,7 +8,10 @@
 import { AWS_COST_REVERSIBILITY } from "./aws-cost-reversibility.ts";
 import { AZURE_COST_REVERSIBILITY } from "./azure-cost-reversibility.ts";
 import { beforeReplyJson, boolAt, stringAt } from "./before-select.ts";
+import { CLOUDHEALTH_COST_REVERSIBILITY } from "./cloudhealth-cost.ts";
 import { CLOUDZERO_COST_REVERSIBILITY } from "./cloudzero-cost-reversibility.ts";
+import { DATADOG_COST_REVERSIBILITY } from "./datadog-cost.ts";
+import { FLEXERA_COST_REVERSIBILITY } from "./flexera-cost.ts";
 import { GCP_COST_REVERSIBILITY } from "./gcp-cost-reversibility.ts";
 import { KUBECOST_COST_REVERSIBILITY } from "./kubecost-cost-reversibility.ts";
 import { SECURITY_REVERSIBILITY } from "./security-reversibility.ts";
@@ -323,6 +326,9 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
   ...VANTAGE_COST_REVERSIBILITY,
   ...KUBECOST_COST_REVERSIBILITY,
   ...CLOUDZERO_COST_REVERSIBILITY,
+  ...DATADOG_COST_REVERSIBILITY,
+  ...CLOUDHEALTH_COST_REVERSIBILITY,
+  ...FLEXERA_COST_REVERSIBILITY,
 });
 
 /** The problems of one REVERSIBLE entry: its row needs a before reader, its inverse a row, its keys a capture. */

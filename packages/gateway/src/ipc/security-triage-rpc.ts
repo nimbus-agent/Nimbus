@@ -13,13 +13,11 @@
 // current state in the prompt, only a person's yes on THIS connection approves (the human-only consent wrapper `gateway-main.ts` binds), and
 // no delegate or standing rule is consulted. Undoing a triage is a second, approved triage call.
 import type { Database } from "bun:sqlite";
-import { stripLineStructureChars } from "../agents/_lib/render.ts";
 import { connectorWriteRowByActionType } from "../connectors/connector-write-registry.ts";
 import { beforeReplyJson, stringAt } from "../connectors/connector-writes/before-select.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
-import type { ToolExecutor } from "../engine/executor.ts";
 import { serviceOf } from "../engine/service-of.ts";
-import type { ActionResult, PlannedAction } from "../engine/types.ts";
+import type { PlannedAction } from "../engine/types.ts";
 import { resolveTriageFinding } from "../security/triage/resolve-finding.ts";
 import {
   HOTSPOT_RESOLUTIONS,
@@ -32,6 +30,13 @@ import {
   triageVerbInput,
 } from "../security/triage/triage-verbs.ts";
 import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
+import {
+  cleanErrorText,
+  type MakeOwnerWriteExecutor,
+  type OwnerWriteRun,
+  reportedError,
+  runOwnerWrite,
+} from "./_lib/owner-write.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 export const SECURITY_TRIAGE_METHOD = "security.triage";
@@ -48,11 +53,7 @@ export class SecurityTriageRpcError extends Error {
 export interface SecurityTriageRpcCtx {
   readonly db: Database;
   /** The owner's triage executor for one call, on the asking connection; throws until bound (I41). */
-  readonly makeExecutor: (opts: {
-    readonly clientId: string;
-    readonly onNonHuman: () => void;
-    readonly onAsk: () => void;
-  }) => Pick<ToolExecutor, "execute">;
+  readonly makeExecutor: MakeOwnerWriteExecutor;
   /** False until `gateway-main.ts` binds the executor, and always on a demo gateway. */
   readonly ready: () => boolean;
   /** `[security.project_repos]`, so a group key matches the brief's. */
@@ -155,21 +156,6 @@ function parseParams(params: unknown): TriageParams {
 
 const NON_HUMAN_REASON =
   "only a person can approve a security triage, and this answer did not come from one; nothing was sent";
-const ERROR_TEXT_MAX = 500;
-
-/** A vendor error the tool reported (`isError: true`), as its text; `undefined` when there is none. */
-function reportedError(result: unknown): string | undefined {
-  if (result === null || typeof result !== "object" || Array.isArray(result)) return undefined;
-  const rec = result as Record<string, unknown>;
-  if (rec["isError"] !== true) return undefined;
-  try {
-    beforeReplyJson(result);
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-  return "the connector reported an error";
-}
-
 /** GitGuardian's `note: "failed: …"`: the status changed but the note was not posted. */
 function partialOf(actionType: string, result: unknown): string | undefined {
   if (serviceOf(actionType) !== "gitguardian") return undefined;
@@ -186,33 +172,19 @@ function partialOf(actionType: string, result: unknown): string | undefined {
 }
 
 function failed(message: string): SecurityTriageRpcError {
-  // Control characters become spaces; bidi, format and line-separator characters are dropped (the brief's rule).
-  const text = stripLineStructureChars(message.replaceAll(/\p{Cc}/gu, " ")).slice(
-    0,
-    ERROR_TEXT_MAX,
+  return new SecurityTriageRpcError(
+    -32000,
+    `ERR_SECURITY_TRIAGE_FAILED: ${cleanErrorText(message)}`,
   );
-  return new SecurityTriageRpcError(-32000, `ERR_SECURITY_TRIAGE_FAILED: ${text}`);
 }
 
 async function runAction(
   ctx: SecurityTriageRpcCtx,
   clientId: string,
   action: PlannedAction,
-): Promise<{ result: ActionResult; nonHuman: boolean; asked: boolean }> {
-  let nonHuman = false;
-  let asked = false;
-  const executor = ctx.makeExecutor({
-    clientId,
-    onNonHuman: () => {
-      nonHuman = true;
-    },
-    onAsk: () => {
-      asked = true;
-    },
-  });
+): Promise<OwnerWriteRun> {
   try {
-    const result = await executor.execute(action);
-    return { result, nonHuman, asked };
+    return await runOwnerWrite(ctx.makeExecutor, clientId, action);
   } catch (err) {
     throw failed(err instanceof Error ? err.message : String(err));
   }

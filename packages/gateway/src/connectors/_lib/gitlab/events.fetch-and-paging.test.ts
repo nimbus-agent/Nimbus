@@ -2,17 +2,20 @@ import { expect, test } from "bun:test";
 import {
   createMemoryIndexDb,
   createStubVault,
-  describeWithFetchRestore,
   syncTestContext,
 } from "../../connector-sync-test-helpers.ts";
 import { syncGitlabEventsPages } from "./events.ts";
-import { makeEventsResponse, makeMrEvent } from "./testing/events.test-helpers.ts";
+import {
+  describeGitlabEvents,
+  makeEventsResponse,
+  makeMrEvent,
+} from "./testing/events.test-helpers.ts";
 
 // ---------------------------------------------------------------------------
 // gitlabFetchEventsPage — error paths
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("gitlabFetchEventsPage — 429 throws and penalises", () => {
+describeGitlabEvents("gitlabFetchEventsPage — 429 throws and penalises", () => {
   test("429 response throws with message containing '429'", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -32,7 +35,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — 429 throws and penalises", (
         "token",
         "https://gitlab.com/api/v4",
         "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
+        { floorAfter: new Date(now - 86400_000).toISOString() },
         1,
         performance.now(),
       ),
@@ -40,7 +43,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — 429 throws and penalises", (
   });
 });
 
-describeWithFetchRestore(
+describeGitlabEvents(
   "gitlabFetchEventsPage — 429 with no retry-after header uses default 60s",
   () => {
     test("429 without retry-after header still throws", async () => {
@@ -60,7 +63,7 @@ describeWithFetchRestore(
           "token",
           "https://gitlab.com/api/v4",
           "https://gitlab.com",
-          new Date(now - 86400_000).toISOString(),
+          { floorAfter: new Date(now - 86400_000).toISOString() },
           1,
           performance.now(),
         ),
@@ -69,39 +72,36 @@ describeWithFetchRestore(
   },
 );
 
-describeWithFetchRestore(
-  "gitlabFetchEventsPage — 429 with non-numeric retry-after uses 60s",
-  () => {
-    test("429 with non-numeric retry-after still throws", async () => {
-      const db = createMemoryIndexDb();
-      const ctx = syncTestContext(db, createStubVault({}), "gitlab");
-      const now = Date.now();
+describeGitlabEvents("gitlabFetchEventsPage — 429 with non-numeric retry-after uses 60s", () => {
+  test("429 with non-numeric retry-after still throws", async () => {
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, createStubVault({}), "gitlab");
+    const now = Date.now();
 
-      // retry-after = "abc" → parseInt returns NaN → isFinite(NaN) false → 60_000
-      globalThis.fetch = (() =>
-        Promise.resolve(
-          new Response("rate limited", {
-            status: 429,
-            headers: { "retry-after": "abc" },
-          }),
-        )) as unknown as typeof fetch;
+    // retry-after = "abc" → parseInt returns NaN → isFinite(NaN) false → 60_000
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response("rate limited", {
+          status: 429,
+          headers: { "retry-after": "abc" },
+        }),
+      )) as unknown as typeof fetch;
 
-      await expect(
-        syncGitlabEventsPages(
-          ctx,
-          "token",
-          "https://gitlab.com/api/v4",
-          "https://gitlab.com",
-          new Date(now - 86400_000).toISOString(),
-          1,
-          performance.now(),
-        ),
-      ).rejects.toThrow("429");
-    });
-  },
-);
+    await expect(
+      syncGitlabEventsPages(
+        ctx,
+        "token",
+        "https://gitlab.com/api/v4",
+        "https://gitlab.com",
+        { floorAfter: new Date(now - 86400_000).toISOString() },
+        1,
+        performance.now(),
+      ),
+    ).rejects.toThrow("429");
+  });
+});
 
-describeWithFetchRestore("gitlabFetchEventsPage — non-ok (500) throws", () => {
+describeGitlabEvents("gitlabFetchEventsPage — non-ok (500) throws", () => {
   test("500 response throws with status in message", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -118,7 +118,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — non-ok (500) throws", () => 
         "token",
         "https://gitlab.com/api/v4",
         "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
+        { floorAfter: new Date(now - 86400_000).toISOString() },
         1,
         performance.now(),
       ),
@@ -126,7 +126,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — non-ok (500) throws", () => 
   });
 });
 
-describeWithFetchRestore("gitlabFetchEventsPage — invalid JSON throws", () => {
+describeGitlabEvents("gitlabFetchEventsPage — invalid JSON throws", () => {
   test("non-JSON body throws 'GitLab events: invalid JSON'", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -141,7 +141,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — invalid JSON throws", () => 
         "token",
         "https://gitlab.com/api/v4",
         "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
+        { floorAfter: new Date(now - 86400_000).toISOString() },
         1,
         performance.now(),
       ),
@@ -149,7 +149,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — invalid JSON throws", () => 
   });
 });
 
-describeWithFetchRestore("gitlabFetchEventsPage — non-array JSON throws", () => {
+describeGitlabEvents("gitlabFetchEventsPage — non-array JSON throws", () => {
   test("JSON object body throws 'GitLab events: expected array'", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -166,7 +166,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — non-array JSON throws", () =
         "token",
         "https://gitlab.com/api/v4",
         "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
+        { floorAfter: new Date(now - 86400_000).toISOString() },
         1,
         performance.now(),
       ),
@@ -178,7 +178,7 @@ describeWithFetchRestore("gitlabFetchEventsPage — non-array JSON throws", () =
 // gitlabShouldContinuePaging — branches
 // ---------------------------------------------------------------------------
 
-describeWithFetchRestore("gitlabShouldContinuePaging — no x-next-page header stops paging", () => {
+describeGitlabEvents("gitlabShouldContinuePaging — no x-next-page header stops paging", () => {
   test("response without x-next-page header → hasMore false, single page", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -192,7 +192,7 @@ describeWithFetchRestore("gitlabShouldContinuePaging — no x-next-page header s
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -202,38 +202,35 @@ describeWithFetchRestore("gitlabShouldContinuePaging — no x-next-page header s
   });
 });
 
-describeWithFetchRestore(
-  "gitlabShouldContinuePaging — empty x-next-page header stops paging",
-  () => {
-    test("response with empty x-next-page header → hasMore false", async () => {
-      const db = createMemoryIndexDb();
-      const ctx = syncTestContext(db, createStubVault({}), "gitlab");
-      const now = Date.now();
+describeGitlabEvents("gitlabShouldContinuePaging — empty x-next-page header stops paging", () => {
+  test("response with empty x-next-page header → hasMore false", async () => {
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, createStubVault({}), "gitlab");
+    const now = Date.now();
 
-      globalThis.fetch = (() =>
-        Promise.resolve(
-          new Response(JSON.stringify([makeMrEvent()]), {
-            status: 200,
-            headers: { "x-next-page": "" },
-          }),
-        )) as unknown as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify([makeMrEvent()]), {
+          status: 200,
+          headers: { "x-next-page": "" },
+        }),
+      )) as unknown as typeof fetch;
 
-      const result = await syncGitlabEventsPages(
-        ctx,
-        "token",
-        "https://gitlab.com/api/v4",
-        "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
-        1,
-        performance.now(),
-      );
+    const result = await syncGitlabEventsPages(
+      ctx,
+      "token",
+      "https://gitlab.com/api/v4",
+      "https://gitlab.com",
+      { floorAfter: new Date(now - 86400_000).toISOString() },
+      1,
+      performance.now(),
+    );
 
-      expect(result.hasMore).toBe(false);
-    });
-  },
-);
+    expect(result.hasMore).toBe(false);
+  });
+});
 
-describeWithFetchRestore(
+describeGitlabEvents(
   "gitlabShouldContinuePaging — x-next-page same as current page stops paging",
   () => {
     test("x-next-page equals current page number → hasMore false", async () => {
@@ -255,7 +252,7 @@ describeWithFetchRestore(
         "token",
         "https://gitlab.com/api/v4",
         "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
+        { floorAfter: new Date(now - 86400_000).toISOString() },
         1,
         performance.now(),
       );
@@ -265,7 +262,7 @@ describeWithFetchRestore(
   },
 );
 
-describeWithFetchRestore("gitlabShouldContinuePaging — empty items array stops paging", () => {
+describeGitlabEvents("gitlabShouldContinuePaging — empty items array stops paging", () => {
   test("empty items array with x-next-page header → hasMore false", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -285,7 +282,7 @@ describeWithFetchRestore("gitlabShouldContinuePaging — empty items array stops
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );
@@ -294,38 +291,35 @@ describeWithFetchRestore("gitlabShouldContinuePaging — empty items array stops
   });
 });
 
-describeWithFetchRestore(
-  "gitlabShouldContinuePaging — non-numeric x-next-page stops paging",
-  () => {
-    test("x-next-page 'abc' → parseInt returns NaN → stops paging", async () => {
-      const db = createMemoryIndexDb();
-      const ctx = syncTestContext(db, createStubVault({}), "gitlab");
-      const now = Date.now();
+describeGitlabEvents("gitlabShouldContinuePaging — non-numeric x-next-page stops paging", () => {
+  test("x-next-page 'abc' → parseInt returns NaN → stops paging", async () => {
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, createStubVault({}), "gitlab");
+    const now = Date.now();
 
-      globalThis.fetch = (() =>
-        Promise.resolve(
-          new Response(JSON.stringify([makeMrEvent()]), {
-            status: 200,
-            headers: { "x-next-page": "abc" },
-          }),
-        )) as unknown as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify([makeMrEvent()]), {
+          status: 200,
+          headers: { "x-next-page": "abc" },
+        }),
+      )) as unknown as typeof fetch;
 
-      const result = await syncGitlabEventsPages(
-        ctx,
-        "token",
-        "https://gitlab.com/api/v4",
-        "https://gitlab.com",
-        new Date(now - 86400_000).toISOString(),
-        1,
-        performance.now(),
-      );
+    const result = await syncGitlabEventsPages(
+      ctx,
+      "token",
+      "https://gitlab.com/api/v4",
+      "https://gitlab.com",
+      { floorAfter: new Date(now - 86400_000).toISOString() },
+      1,
+      performance.now(),
+    );
 
-      expect(result.hasMore).toBe(false);
-    });
-  },
-);
+    expect(result.hasMore).toBe(false);
+  });
+});
 
-describeWithFetchRestore("gitlabShouldContinuePaging — x-next-page zero stops paging", () => {
+describeGitlabEvents("gitlabShouldContinuePaging — x-next-page zero stops paging", () => {
   test("x-next-page = '0' (np <= 0) → stops paging", async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "gitlab");
@@ -344,7 +338,7 @@ describeWithFetchRestore("gitlabShouldContinuePaging — x-next-page zero stops 
       "token",
       "https://gitlab.com/api/v4",
       "https://gitlab.com",
-      new Date(now - 86400_000).toISOString(),
+      { floorAfter: new Date(now - 86400_000).toISOString() },
       1,
       performance.now(),
     );

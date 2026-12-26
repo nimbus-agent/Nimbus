@@ -87,14 +87,14 @@ describe("runExpert — subBlame (filesystem git_commit lane)", () => {
     db.close();
   });
 
-  test("no indexed commits reports missing_entity_type naming gitAware", async () => {
+  test("no indexed commits reports missing_entity_type naming git_aware", async () => {
     const db = makePopulatedDb();
     const brief = await runExpert(
       { topicOrFile: "retry" },
       { db, notify: () => {}, sessionId: "s-blame-none" },
     );
     const gap = brief.gaps.find(
-      (g) => g.category === "missing_entity_type" && g.remediation?.includes("gitAware") === true,
+      (g) => g.category === "missing_entity_type" && g.remediation?.includes("git_aware") === true,
     );
     expect(gap).toBeDefined();
     db.close();

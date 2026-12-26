@@ -219,12 +219,16 @@ function Get-NimbusMsiProducts {
   return $products
 }
 
+# MSIRESTARTMANAGERCONTROL=Disable: a silent removal otherwise lets Restart Manager close every
+# program that holds one of the MSI's files open, not only Nimbus (which StopNimbus already ended).
+# On GitHub's Windows runners that was the runner's own agent, seen reading the files for more than
+# a second after the gateway exits, and the machine dropped offline.
 function Invoke-MsiUninstall {
   param([string]$ProductCode, [string]$MsiLogPath)
   Write-NimbusLog "msiexec /x $ProductCode (log: $MsiLogPath)"
   $previous = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
-  & msiexec.exe /x $ProductCode /qn /norestart /l*v $MsiLogPath | Out-Null
+  & msiexec.exe /x $ProductCode /qn /norestart MSIRESTARTMANAGERCONTROL=Disable /l*v $MsiLogPath | Out-Null
   $code = $LASTEXITCODE
   $ErrorActionPreference = $previous
   Write-NimbusLog "msiexec exited $code"

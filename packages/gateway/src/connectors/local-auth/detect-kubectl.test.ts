@@ -87,8 +87,12 @@ describe("detectKubectl", () => {
     expect(s.calls).toHaveLength(0);
   });
 
-  test("no contexts → not_logged_in", async () => {
+  test("no contexts → not_logged_in, and the reason names the file that was read", async () => {
     const s = scripted({ [CONTEXTS]: { ok: true, stdout: "" } });
-    expect((await detectKubectl(host(s.run), false)).status).toBe("not_logged_in");
+    const f = await detectKubectl(host(s.run), false);
+    expect(f.status).toBe("not_logged_in");
+    // The CLI shows only the reason for a finding with no context, so the path must be in it.
+    expect(f.reason).toBe(`the kubeconfig at ${f.kubeconfig} defines no contexts`);
+    expect(f.kubeconfig).not.toBe("");
   });
 });

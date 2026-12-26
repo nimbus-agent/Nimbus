@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-registry
 //
 // Every first-party connector entrypoint, as a lazy dynamic import. The imports are static enough
-// for the bundler to retain all 101 in the compiled gateway binary, and lazy enough that
+// for the bundler to retain all 105 in the compiled gateway binary, and lazy enough that
 // only the requested connector is ever evaluated.
 
 export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -19,6 +19,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   canva: () => import("@nimbus-dev/connectors/canva"),
   circleci: () => import("@nimbus-dev/connectors/circleci"),
   "cloud-logging": () => import("@nimbus-dev/connectors/cloud-logging"),
+  cloudhealth: () => import("@nimbus-dev/connectors/cloudhealth"),
   cloudwatch: () => import("@nimbus-dev/connectors/cloudwatch"),
   cloudzero: () => import("@nimbus-dev/connectors/cloudzero"),
   codemagic: () => import("@nimbus-dev/connectors/codemagic"),
@@ -34,7 +35,9 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   fastmail: () => import("@nimbus-dev/connectors/fastmail"),
   figma: () => import("@nimbus-dev/connectors/figma"),
   firebase: () => import("@nimbus-dev/connectors/firebase"),
+  firehydrant: () => import("@nimbus-dev/connectors/firehydrant"),
   flagsmith: () => import("@nimbus-dev/connectors/flagsmith"),
+  flexera: () => import("@nimbus-dev/connectors/flexera"),
   flux: () => import("@nimbus-dev/connectors/flux"),
   gcp: () => import("@nimbus-dev/connectors/gcp"),
   gitguardian: () => import("@nimbus-dev/connectors/gitguardian"),
@@ -72,6 +75,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   newrelic: () => import("@nimbus-dev/connectors/newrelic"),
   notion: () => import("@nimbus-dev/connectors/notion"),
   obsidian: () => import("@nimbus-dev/connectors/obsidian"),
+  okta: () => import("@nimbus-dev/connectors/okta"),
   onedrive: () => import("@nimbus-dev/connectors/onedrive"),
   opencost: () => import("@nimbus-dev/connectors/opencost"),
   outlook: () => import("@nimbus-dev/connectors/outlook"),

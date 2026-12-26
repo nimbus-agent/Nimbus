@@ -226,6 +226,41 @@ describe("changelog queries against the real migrated schema", () => {
     expect(rows.map((r) => r.title)).toEqual(["In scope"]);
   });
 
+  test("a repository of the same name on another host is another service's work", () => {
+    const db = createMemoryIndexDb();
+    insertItem(db, {
+      id: "github:12",
+      service: "github",
+      type: "pr",
+      title: "On GitHub",
+      modifiedAt: NOW,
+      meta: mergedGithubMeta(NOW - DAY, "org/web"),
+    });
+    insertItem(db, {
+      id: "gitlab:12",
+      service: "gitlab",
+      type: "pr",
+      title: "On GitLab",
+      modifiedAt: NOW,
+      meta: gitlabMrMetadata(
+        {
+          pathWithNamespace: "org/web",
+          iid: 12,
+          actionName: "accepted",
+          eventCreatedAt: new Date(NOW - DAY).toISOString(),
+        },
+        null,
+      ),
+    });
+    const titles = (provider: "github" | "gitlab"): string[] =>
+      selectMergedPrs(
+        db,
+        scopedWindow(serviceConfig({ repos: [{ provider, providerId: "org/web" }] })),
+      ).map((r) => r.title);
+    expect(titles("github")).toEqual(["On GitHub"]);
+    expect(titles("gitlab")).toEqual(["On GitLab"]);
+  });
+
   test("selectDeployments' CI-run leg scopes to the configured repo URN", () => {
     const db = createMemoryIndexDb();
     const cfg = serviceConfig();

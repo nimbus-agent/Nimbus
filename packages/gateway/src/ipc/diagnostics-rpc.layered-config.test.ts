@@ -131,7 +131,7 @@ describe("layered config over IPC", () => {
     return (r as { value: Validation }).value;
   }
 
-  test("config.validate: an overlay-only profile file inherits schema_version (no warning)", () =>
+  test("config.validate: a base file with schema_version and an overlay-only profile file (no warning)", () =>
     withProfileDir(
       { "nimbus.toml": "schema_version = 1\n", "nimbus.work.toml": "[llm]\nprefer_local = true\n" },
       "work",
@@ -142,23 +142,31 @@ describe("layered config over IPC", () => {
       },
     ));
 
-  test("config.validate warns once, naming nimbus.toml, when the effective root lacks schema_version", () =>
+  // `schema_version` in nimbus.toml is read by nothing, and the files `nimbus init` and
+  // `nimbus config set` write do not carry it. The warning that asked for it ("missing key uses
+  // legacy defaults", which do not exist) made `nimbus doctor` exit 1 on every new install.
+  test("config.validate does not warn about a config without schema_version", () =>
     withProfileDir(
       { "nimbus.toml": "[llm]\nprefer_local = true\n", "nimbus.work.toml": "[decisions]\n" },
       "work",
       async (dir) => {
         const v = await validate(dir);
         expect(v.ok).toBe(true);
-        expect(v.warnings).toHaveLength(1);
-        expect(v.warnings[0]).toContain("nimbus.toml");
-        expect(v.warnings[0]).not.toContain("nimbus.work.toml");
+        expect(v.warnings).toEqual([]);
       },
     ));
 
-  test("config.validate: schema_version under a section header is not a root key", () =>
-    withProfileDir({ "nimbus.toml": "[llm]\nschema_version = 1\n" }, "default", async (dir) => {
-      expect((await validate(dir)).warnings).toHaveLength(1);
-    }));
+  test("config.validate: the file `nimbus init` writes for a local model has no warning", () =>
+    withProfileDir(
+      {
+        "nimbus.toml":
+          '[llm]\nprefer_local = true\nlocal_model = "qwen3:14b"\n\n[[filesystem.roots]]\npath = "C:/repo"\n',
+      },
+      "default",
+      async (dir) => {
+        expect(await validate(dir)).toEqual({ ok: true, errors: [], warnings: [] });
+      },
+    ));
 
   test("config.validate reports an unreadable layer as an ERROR naming the file", () =>
     withProfileDir({ "nimbus.toml": "schema_version = 1\n" }, "work", async (dir) => {

@@ -38,7 +38,7 @@ const SERVICE_ID = "gitlab";
  * path, so a permissive pattern here is a request-forgery surface, not a convenience.
  */
 export const GITLAB_MR_URL_RE =
-  /^https?:\/\/[^/]+\/([\w./-]{1,200})\/-\/merge_requests\/(\d{1,10})$/;
+  /^https?:\/\/[^/]+\/([\w./-]{1,2000})\/-\/merge_requests\/(\d{1,10})$/;
 
 /**
  * A capture that is entirely dots (`.`, `..`, `...`) is a path-traversal segment, not a
@@ -138,19 +138,12 @@ async function fetchOneMergeRequest(ctx: SyncContext, url: string): Promise<Fetc
   const modifiedIso =
     stringField(mr, "updated_at") ?? stringField(mr, "created_at") ?? new Date().toISOString();
   const actionName = stringField(mr, "state") ?? "unknown";
-  // The CALLER's URL — never anything read off the response — is what becomes the canonical
-  // URL/`resolve_key`. `upsertGitlabEventItem` otherwise `encodeURIComponent`s the whole
-  // namespaced path into `canonicalUrl` (correctly, for the periodic-sync codepath which never
-  // sets `webUrl`), which makes `resolve_key` byte-different from the plain caller URL and
-  // therefore UNRESOLVABLE — that's the bug `webUrl` exists to fix. But the response's own
-  // `web_url` is a REMOTE-SUPPLIED string: it can be empty (`stringField` returns `""`
-  // verbatim, which is non-nullish and would win a `??`), it can legitimately differ from the
-  // caller's URL after a GitLab redirect (a renamed project's old path 200s with the project's
-  // CURRENT `web_url`), and a compromised/misconfigured GitLab could mint a row at an arbitrary
-  // `resolve_key` — becoming the answer for an unrelated URL, or colliding with a legitimate one
-  // to make `resolve` report `ambiguous`. The caller's `url` has none of those problems: it is
-  // already anchored-regex-validated (so never empty, never `javascript:`-schemed) and IS the
-  // browser URL being resolved.
+  // The CALLER's URL, never anything read off the response, becomes the canonical URL and `resolve_key`. The
+  // response's own `web_url` is a REMOTE-SUPPLIED string: it can be empty (`stringField` returns `""`
+  // verbatim), it can legitimately differ from the caller's URL after a GitLab redirect (a renamed project's
+  // old path 200s with the project's CURRENT `web_url`), and a compromised/misconfigured GitLab could mint a
+  // row at an arbitrary `resolve_key`, becoming the answer for an unrelated URL. The caller's `url` is already
+  // anchored-regex-validated and IS the browser URL being resolved.
   const webUrl = url;
   upsertFromMergeRequestEvent({
     ctx,
@@ -196,7 +189,7 @@ export function mrDiffsUrl(
 /**
  * The repo-file pass (Phase 8 S1b): CODEOWNERS and catalog-info.yaml of the GitLab repos declared
  * services bind. Best effort like the MR changed-file pass below: a rate limit penalises the limiter
- * and propagates; a 401/403 is an `error` row (no GitLab path maps a status to a credential failure);
+ * and propagates; a 401/403 is an `error` row (the events feed, read first, reports a refused token);
  * anything else warns. Then the rows of repos no declared service binds any more are dropped.
  */
 async function runGitlabRepoFilePassBestEffort(
@@ -227,11 +220,8 @@ async function runGitlabRepoFilePassBestEffort(
 }
 
 /**
- * GitLab MRs key as `<pathWithNamespace>!<iid>`. It does NOT carry GitHub's
- * `UnauthenticatedError` rethrow, and deliberately: no GitLab codepath raises that error at all —
- * this connector maps no status to a credential failure. Surfacing a GitLab 401 is a separate
- * change: it would make this best-effort side pass the connector's ONLY health signal for a
- * revoked PAT, which is a connector-health decision, not a changed-file one.
+ * GitLab MRs key as `<pathWithNamespace>!<iid>`. It does NOT carry GitHub's `UnauthenticatedError` rethrow:
+ * the events feed runs first in every sync and already ends it with that error on a 401 (`api-response.ts`).
  */
 async function runGitlabPrFilePassBestEffort(
   ctx: SyncContext,
@@ -300,16 +290,21 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
 
       const prev = decodeGitlabCursor(cursor);
       const nowMs = Date.now();
-      const initialAfter =
-        prev === null
-          ? new Date(nowMs - initialSyncDepthDays * 86_400_000).toISOString()
-          : prev.after;
-      const page = prev === null ? 1 : prev.page;
-      const floorAfter = prev === null ? initialAfter : prev.after;
-      const pipelinesIn = prev === null ? {} : prev.pipelines;
       const floorMs = nowMs - initialSyncDepthDays * 86_400_000;
+      const seenThrough = prev?.after ?? undefined;
+      const page = prev?.page ?? 1;
+      const floorAfter = seenThrough ?? new Date(floorMs).toISOString();
+      const pipelinesIn = prev?.pipelines ?? {};
 
-      const ev = await syncGitlabEventsPages(ctx, pat, apiBase, webOrigin, floorAfter, page, t0);
+      const ev = await syncGitlabEventsPages(
+        ctx,
+        pat,
+        apiBase,
+        webOrigin,
+        { floorAfter, read: { through: seenThrough, seen: prev?.seen }, newest: prev?.newest },
+        page,
+        t0,
+      );
       const pipe = await syncGitlabPipelinesForIndexedProjects(
         ctx,
         pat,
@@ -334,14 +329,16 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
       const durationMs = Math.round(performance.now() - t0);
       return {
         cursor: encodeGitlabCursor({
-          v: 2,
+          v: 3,
           after: ev.cursorAfter,
           page: ev.cursorPage,
+          ...(ev.cursorNewest === undefined ? {} : { newest: ev.cursorNewest }),
+          seen: ev.seen,
           pipelines: pipe.pipelines,
           ...(reviews.reviewsAt === null ? {} : { reviewsAt: reviews.reviewsAt }),
           ...(reviews.openMrs === undefined ? {} : { openMrs: reviews.openMrs }),
         }),
-        itemsUpserted: ev.itemsUpserted + pipe.upserted,
+        itemsUpserted: ev.itemsUpserted + pipe.upserted + reviews.upserted,
         itemsDeleted: 0,
         hasMore: ev.hasMore,
         durationMs,

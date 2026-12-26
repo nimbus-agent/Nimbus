@@ -18,6 +18,7 @@ import {
   type ReplaceItemSetOptions,
   replaceItemSetRows,
 } from "../index/item-set-store.ts";
+import { type ItemSource, selectItemSource } from "../index/item-source.ts";
 import {
   type BodyRow,
   countIndexedItems,
@@ -70,9 +71,7 @@ import {
  * Logging and Vertex AI all use one `gcp.*` service account, and GitHub Actions uses the same
  * `github.pat` as the GitHub connector. `isConnectorConfigured`'s DERIVED_CONFIGURED_CHECKS already encodes the same relationships for I29's egress gating.
  *
- * Scoping `getSecret` to the calling service alone would have broken all four. Granting them a
- * blanket vault handle would have un-done the narrowing. This is the third option: a named,
- * checked grant, so a NEW cross-service read is a deliberate edit here rather than an accident.
+ * A named, checked grant, so a NEW cross-service read is a deliberate edit here, not an accident.
  */
 export const SHARED_CREDENTIAL_GRANTS = {
   bigquery: ["gcp"],
@@ -117,9 +116,8 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
   getSecret(keyName: ConnectorSecretKeyOf<S>): Promise<string | null>;
   /**
    * Reads a SHARED credential family — `gcp.*` for the three GCP connectors, `github.*` for GitHub
-   * Actions. Throws when the bound service has no grant for that family, so an ungranted
-   * cross-service read fails loudly at the call rather than silently returning null and looking
-   * like an unconfigured connector.
+   * Actions. Throws when the bound service has no grant for that family: null would look like an
+   * unconfigured connector.
    */
   getSharedSecret<F extends ConnectorServiceId>(
     family: F,
@@ -165,12 +163,13 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
   itemExists(itemId: string): boolean;
   /** Raw `metadata` JSON for one item. Parsing stays with the caller, as it is today. */
   itemMetadata(itemId: string): string | null;
+  /** When the source last changed one stored item, and the address it is found by; null when not indexed. */
+  itemSource(itemId: string): ItemSource | null;
   /** Body-fetch state for one item, for connectors that decide whether to re-fetch a body. */
   bodyFetchState(itemId: string): ItemBodyFetchState | null;
   /**
-   * Distinct non-empty values of one `metadata` key across a service's items — GitHub's `$.repo`
-   * for CircleCI and GitHub Actions, GitLab's `$.project` for its pipelines. One member rather than
-   * one per connector, because the two queries were byte-identical apart from the key.
+   * Distinct non-empty values of one `metadata` key across a service's items: GitHub's `$.repo` for
+   * CircleCI and GitHub Actions, GitLab's `$.project` for its pipelines.
    */
   listIndexedMetadataValues(service: string, metadataKey: string): string[];
   /**
@@ -354,6 +353,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     countItems: (service, type) => countIndexedItems(deps.db, service, type),
     itemExists: (itemId) => indexedItemExists(deps.db, itemId),
     itemMetadata: (itemId) => selectItemMetadataJson(deps.db, itemId),
+    itemSource: (itemId) => selectItemSource(deps.db, itemId),
     bodyFetchState: (itemId) => selectItemBodyFetchState(deps.db, itemId),
     listIndexedMetadataValues: (service, key) => {
       if (service === "github") {
@@ -476,6 +476,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     countItems: () => refuse("countItems"),
     itemExists: () => refuse("itemExists"),
     itemMetadata: () => refuse("itemMetadata"),
+    itemSource: () => refuse("itemSource"),
     bodyFetchState: () => refuse("bodyFetchState"),
     listIndexedMetadataValues: () => refuse("listIndexedMetadataValues"),
     listIndexedMetadataValuesForOrigin: () => refuse("listIndexedMetadataValuesForOrigin"),

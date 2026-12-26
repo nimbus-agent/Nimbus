@@ -126,7 +126,10 @@ describe("the role step's prompts", () => {
     });
     expect(await role.confirmConnect("Linear")).toBe(expected);
     expect(asked).toEqual([
-      { message: "Connect Linear now? (opens your browser)", initialValue: true },
+      {
+        message: "Connect Linear now? (opens your browser; needs your own OAuth client ID)",
+        initialValue: false,
+      },
     ]);
   });
 });

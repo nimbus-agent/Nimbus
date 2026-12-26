@@ -7,7 +7,7 @@ import { serviceOf } from "../../engine/service-of.ts";
 import {
   CONFIRM_MAX_LENGTH,
   type ConfirmSegment,
-  isConfirmChar,
+  isConfirmValueChar,
   parseConfirmTemplate,
 } from "./confirm-template.ts";
 import { k8sConfirmTarget } from "./k8s-manifest.ts";
@@ -154,7 +154,7 @@ function fieldText(
 /**
  * The text the owner types to approve a Wave 4 write: `<service>/<rendered template>`. Each value
  * must already be its own normalised form (no leading, trailing or doubled space, no other whitespace: else a refusal); the whole text must be printable ASCII letters, digits,
- * space and `_ - . /  : # @ ! =` and 1 to {@link CONFIRM_MAX_LENGTH} characters. Anything else (an
+ * space and `_ - . /  : # @ ! = + '` and 1 to {@link CONFIRM_MAX_LENGTH} characters. Anything else (an
  * unset, empty, boolean, object or null value, a non-ASCII target, a long target) is a refusal,
  * never a truncation or an escape: an unspeakable target is not confirmed.
  */
@@ -180,7 +180,7 @@ export function renderConfirmText(row: ConnectorWriteRow, input: unknown): Confi
     text += value;
   }
   for (const ch of text) {
-    if (!isConfirmChar(ch.codePointAt(0) ?? 0)) {
+    if (!isConfirmValueChar(ch.codePointAt(0) ?? 0)) {
       return refuse("the target has characters that cannot be typed");
     }
   }

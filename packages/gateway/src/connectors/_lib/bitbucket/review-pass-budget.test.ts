@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_NIMBUS_WORKDAY_TOML } from "../../../config/nimbus-toml-workday.ts";
 import { registerConnectorMeshSyncables } from "../../../platform/assemble-sync-registrations.ts";
@@ -387,6 +388,7 @@ describe("the snapshot interval", () => {
     ) as unknown as LazyConnectorMesh;
     let asked = 0;
     registerConnectorMeshSyncables({ register: (s) => void out.push(s) }, mesh, {
+      db: new Database(":memory:"),
       pagerdutyMaxPagesPerSync: 1,
       workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
       briefingSnapshotIntervalMinutes: () => {

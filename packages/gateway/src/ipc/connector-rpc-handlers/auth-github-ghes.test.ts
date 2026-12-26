@@ -7,6 +7,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ProbeVerdict } from "../../connectors/credential-probe.ts";
+import { type BotPrRun, decodeCursor, encodeCursor } from "../../connectors/github-sync-cursor.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/mesh.ts";
 import { adoptLocalAuth } from "../../connectors/local-auth/adopt-local-auth.ts";
 import type { LocalAuthHostDeps } from "../../connectors/local-auth/local-auth-host.ts";
@@ -261,6 +262,28 @@ describe("cursor invalidation lives in connector.auth github", () => {
     await handleConnectorAuth(ctxFor({}));
     expect(cursorOf("github")).toBe("nimbus-ghub1:abc");
     expect(cursorOf("github_actions")).toBe("nimbus-gha1:abc");
+  });
+
+  test("another token forgets the account it was signed in with, never the watched repositories", async () => {
+    await vault.set("github.pat", "ghp_old");
+    seedCursors();
+    const run: BotPrRun = ["acme/shop", 5, 5];
+    const none = { reviewsAt: null, openPrs: null, snapAt: null };
+    const old = encodeCursor({ ...none, etag: "e", login: "old-account", botPrs: [run] });
+    setSchedulerCursor(db, "github", old);
+    await handleConnectorAuth(ctxFor({}));
+    expect(decodeCursor(cursorOf("github"))).toEqual({
+      ...none,
+      etag: null,
+      login: null,
+      botPrs: [run],
+    });
+    expect(cursorOf("github_actions")).toBe("nimbus-gha1:abc");
+
+    // The same token again changes nothing.
+    setSchedulerCursor(db, "github", old);
+    await handleConnectorAuth(ctxFor({}));
+    expect(cursorOf("github")).toBe(old);
   });
 
   test("the first-ever auth against a GHES registers github and its companions and does not throw", async () => {

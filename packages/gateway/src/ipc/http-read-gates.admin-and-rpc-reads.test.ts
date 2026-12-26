@@ -24,12 +24,12 @@ const STATUS_READERS: StatusReaders = {
 const { dirs, serve } = setupHttpReadGatesTests();
 
 describe("admin surface", () => {
-  test("a refused admin bearer is plain text on /metrics and /admin, JSON on /v1/admin/status", async () => {
+  test("a refused admin bearer is plain text on /metrics, JSON on /v1/admin/status", async () => {
     const base = serve({
       statusReaders: STATUS_READERS,
       resolveAdminToken: () => Promise.resolve(ADMIN_TOKEN),
     });
-    for (const path of ["/metrics", "/admin"]) {
+    for (const path of ["/metrics"]) {
       for (const headers of [{}, { authorization: `Bearer ${BOGUS_TOKEN}` }]) {
         const res = await fetch(`${base}${path}`, { headers });
         expect({
@@ -57,7 +57,6 @@ describe("admin surface", () => {
     const cases: readonly [string, string, number][] = [
       [tokenOnly, "/metrics", 404],
       [tokenOnly, "/v1/admin/status", 404],
-      [tokenOnly, "/admin", 401],
       [readersOnly, "/metrics", 404],
       [readersOnly, "/v1/admin/status", 404],
       [readersOnly, "/admin", 404],
@@ -69,6 +68,14 @@ describe("admin surface", () => {
       // An unmounted admin route falls through to the bare 404 an unmatched path answers.
       if (status === 404) expect(body).toBe("Not Found");
     }
+  });
+
+  test("the console page is served with no bearer once the token resolver is mounted", async () => {
+    const base = serve({ resolveAdminToken: () => Promise.resolve(ADMIN_TOKEN) });
+    const res = await fetch(`${base}/admin`);
+    // 503 on a checkout that never built the console; never a 401, which no browser could answer.
+    expect([200, 503]).toContain(res.status);
+    await res.text();
   });
 
   test("an unmatched path is the bare 404", async () => {
@@ -89,7 +96,8 @@ describe("admin surface", () => {
       const headers = { authorization: `Bearer ${ADMIN_TOKEN}` };
 
       process.env["NIMBUS_ADMIN_CONSOLE_DIST"] = dist;
-      const index = await fetch(`${base}/admin`, { headers });
+      // No bearer: a browser opening the page has no way to send one.
+      const index = await fetch(`${base}/admin`);
       expect(index.status).toBe(200);
       expect(index.headers.get("content-type")).toBe("text/html; charset=utf-8");
       expect(await index.text()).toContain("<title>read gates</title>");
@@ -110,21 +118,12 @@ describe("admin surface", () => {
     }
   });
 
-  test("the console refuses a traversal path with a plain-text 400, and only after the bearer check", async () => {
+  test("the console refuses a traversal path with a plain-text 400", async () => {
     // `..%2f` is not a dot segment to the WHATWG URL parser, so the path reaches `safeAssetPath`
     // as sent. Had anything normalised it to `/secret`, the answer would be the bare 404 of an
     // unmatched path rather than the 400 below. Decided before any asset lookup: no console needed.
     const base = serve({ resolveAdminToken: () => Promise.resolve(ADMIN_TOKEN) });
-    const path = "/admin/..%2fsecret";
-    // Without a bearer the path is never examined: the caller learns nothing about what it names.
-    const anonymous = await fetch(`${base}${path}`);
-    expect({ status: anonymous.status, body: await anonymous.text() }).toEqual({
-      status: 401,
-      body: "unauthorized\n",
-    });
-    const res = await fetch(`${base}${path}`, {
-      headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
-    });
+    const res = await fetch(`${base}/admin/..%2fsecret`);
     expect({
       status: res.status,
       type: res.headers.get("content-type"),

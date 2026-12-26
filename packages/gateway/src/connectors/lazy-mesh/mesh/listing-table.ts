@@ -6,10 +6,14 @@ import {
   phase3AddAzureMcp,
   phase3AddBigeyeMcp,
   phase3AddBitriseMcp,
+  phase3AddCloudhealthMcp,
   phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
+  phase3AddDatadogMcp,
   phase3AddFirebaseMcp,
+  phase3AddFirehydrantMcp,
   phase3AddFlagsmithMcp,
+  phase3AddFlexeraMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
   phase3AddGitguardianMcp,
@@ -20,6 +24,7 @@ import {
   phase3AddMlflowMcp,
   phase3AddMonteCarloMcp,
   phase3AddNetlifyMcp,
+  phase3AddOktaMcp,
   phase3AddOpencostMcp,
   phase3AddPowerBiMcp,
   phase3AddSemgrepMcp,
@@ -57,6 +62,10 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   opencost: phase3AddOpencostMcp,
   kubecost: phase3AddKubecostMcp,
   cloudzero: phase3AddCloudzeroMcp,
+  // Connectors 0.36.0: the budget writes of all three, and the anomaly and recommendation answers.
+  datadog: phase3AddDatadogMcp,
+  cloudhealth: phase3AddCloudhealthMcp,
+  flexera: phase3AddFlexeraMcp,
   argocd: phase3AddArgocdMcp,
   flux: phase3AddFluxMcp,
   launchdarkly: phase3AddLaunchdarklyMcp,
@@ -83,6 +92,8 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   semgrep: phase3AddSemgrepMcp,
   sonarqube: phase3AddSonarqubeMcp,
   gitguardian: phase3AddGitguardianMcp,
+  okta: phase3AddOktaMcp,
+  firehydrant: phase3AddFirehydrantMcp,
 };
 
 /**

@@ -13,19 +13,24 @@ afterAll(() => {
 describe("runQuery — help & validation", () => {
   beforeEach(() => {
     out.reset();
+    process.exitCode = 0;
   });
   afterEach(() => {
     clearFixture();
+    process.exitCode = 0;
   });
 
-  it("prints usage when called with no args", async () => {
+  it("with no args it is a usage error: the help on stderr, nothing on stdout, exit 1", async () => {
     await runQuery([]);
-    expect(out.stdout).toContain("nimbus query");
-    expect(out.stdout).toContain("--service");
-    expect(out.stdout).toContain("--sql");
+    expect(out.stderr).toContain("nimbus query");
+    expect(out.stderr).toContain("--service");
+    expect(out.stderr).toContain("--sql");
+    // A script reads stdout as the result; the help must not be one.
+    expect(out.stdout).toBe("");
+    expect(process.exitCode).toBe(1);
   });
 
-  it("prints usage for 'help' / '--help' / '-h'", async () => {
+  it("prints usage for 'help' / '--help' / '-h' on stdout, exit 0", async () => {
     await runQuery(["help"]);
     expect(out.stdout).toContain("nimbus query");
     out.reset();
@@ -34,6 +39,7 @@ describe("runQuery — help & validation", () => {
     out.reset();
     await runQuery(["-h"]);
     expect(out.stdout).toContain("nimbus query");
+    expect(process.exitCode).toBe(0);
   });
 
   it("throws when neither --service nor --sql is provided", async () => {

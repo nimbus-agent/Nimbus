@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { createIpcClient } from "../../ipc/client";
-import { suggestionsFrom } from "../../onboarding/connect-suggestions";
+import { isConnectedHealth, suggestionsFrom } from "../../onboarding/connect-suggestions";
 import {
   asDecisionStatus,
   type ConnectorProgress,
@@ -27,10 +27,9 @@ function progressOf(
   for (const raw of Array.isArray(statuses) ? statuses : []) {
     if (!isRecord(raw)) continue;
     const id = raw["serviceId"];
-    const health = raw["healthState"];
     // Before the catalog answers there are no names: show every connected connector then.
     if (typeof id !== "string" || (names.size > 0 && !names.has(id))) continue;
-    if (typeof health !== "string" || health === "unauthenticated") continue;
+    if (!isConnectedHealth(raw["healthState"])) continue;
     const itemCount = raw["itemCount"];
     const lastSyncAt = raw["lastSyncAt"];
     out.push({

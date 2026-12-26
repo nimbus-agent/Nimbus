@@ -13,14 +13,27 @@ import {
   parseProveByProposerArgs,
   runProveByProposer,
 } from "./prove-by-proposer.ts";
+import { shownRowStatus, uncoveredReason, utcSeconds } from "./prove-wording.ts";
 
 type VerifyResult = { ok: boolean; verifiedRows: number; brokenAt?: number; reason?: string };
-type EgressRow = { timestamp: number; destination: string; method: string; resultStatus: string };
+type EgressRow = {
+  timestamp: number;
+  destination: string;
+  method: string;
+  resultStatus: string;
+  /** Absent from a gateway too old to send it. */
+  sourceType?: string;
+};
 
 export interface ProveCompleteness {
   readonly coverage: Readonly<Record<string, string>>;
   readonly outboundEgressEvents: number;
   readonly indeterminate: boolean;
+  /**
+   * Set only when the window was asked from an explicit start that no boot marker covers and the
+   * ledger's first boot marker lies inside it: that marker's time (epoch ms).
+   */
+  readonly firstBootMarkerAt?: number;
 }
 
 export type ProveResult = {
@@ -151,9 +164,9 @@ export function formatProveResult(input: {
   readonly label: string;
 }): string {
   if (!input.chainOk || input.completeness.indeterminate) {
-    const why = !input.chainOk
-      ? "the egress chain is unverifiable"
-      : "no readable boot marker at or before the start of this window covers it, so nothing recorded what was being observed";
+    const why = input.chainOk
+      ? uncoveredReason(input.completeness)
+      : "the egress chain is unverifiable";
     return `indeterminate — cannot prove zero egress: ${why}`;
   }
   const observed = Object.entries(input.completeness.coverage)
@@ -195,15 +208,17 @@ export function formatProveResult(input: {
  * call, so `requestTimeoutMs` is also the user's think time: pass a budget sized for a human,
  * not for an RPC.
  *
- * (Two stacked doc comments used to sit here, one of them referring to a `withIpc` helper this
- * file does not have.)
+ * `jsonOnStdout`: the command prints the gateway's reply as JSON, so stdout carries that alone
+ * and a scripted consent decision (`NIMBUS_SCRIPT_CONSENT_SOURCE`) is named on stderr instead.
  */
 async function withConsentIpc<T>(
   fn: (c: IPCClient) => Promise<T>,
   requestTimeoutMs?: number,
+  jsonOnStdout = false,
 ): Promise<T> {
   return withGatewayIpc(fn, undefined, {
     ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }),
+    ...(jsonOnStdout ? { consent: { kind: "prompt", transcript: "stderr" } } : {}),
   });
 }
 
@@ -278,7 +293,10 @@ function parseSince(args: string[], now: number): number | undefined {
 export async function runEgressVerify(client: IPCClient): Promise<void> {
   const out = await client.call<VerifyResult>("egress.verify", {});
   if (out.ok) {
-    console.log(`[ok]   egress chain integrity — ${String(out.verifiedRows)} rows verified`);
+    // Not the outbound count `nimbus egress` prints: every row of the chain is hashed and checked.
+    console.log(
+      `[ok]   egress chain integrity — ${String(out.verifiedRows)} ledger rows verified (every row: markers and blocked rows as well as outbound events)`,
+    );
     process.exitCode = 0;
   } else {
     console.log(
@@ -298,8 +316,7 @@ function printReceipt(out: ProveResult): void {
 /** The window's row listing, its truncation note and the signed receipt (when one was asked for). */
 function printWindowRows(out: ProveResult): void {
   for (const r of out.rows) {
-    const ts = new Date(r.timestamp).toISOString().replace("T", " ").slice(0, 19);
-    console.log(`  ${ts}  ${r.method.padEnd(28)} ${r.resultStatus}`);
+    console.log(`  ${utcSeconds(r.timestamp)}  ${r.method.padEnd(28)} ${shownRowStatus(r)}`);
   }
   if (out.rowsTruncated === true) {
     // The COUNT above is exact for the whole window; only this listing is a page. Saying so keeps
@@ -366,22 +383,26 @@ export async function runProve(args: string[]): Promise<void> {
     return;
   }
   const sign = args.includes("--receipt") || args.includes("--sign");
+  const json = args.includes("--json");
   // `--since` takes a value: it is a window (the same grammar as `nimbus egress --since`), never the
   // query, so the value is skipped when looking for the first positional argument.
   const { sinceMs: sinceFlag, operandIdx } = scanSince(args, Date.now());
   const query = args.find((a, i) => !a.startsWith("--") && i !== operandIdx);
   // `agent.invoke` below is `stream: false`, so unlike `nimbus ask` there are no tokens
   // already on stdout to salvage: a timeout here loses the whole answer AND the proof.
-  await withConsentIpc(async (client) => {
-    // With no query there is nothing to bracket, so a `--since` window starts where it says.
+  const connect: typeof withConsentIpc = (fn, ms) => withConsentIpc(fn, ms, json);
+  await connect(async (client) => {
+    // With no query there is nothing to bracket: a `--since` window starts where it says, and
+    // with no `--since` either the answer is the whole ledger, exactly what `nimbus egress`
+    // reports. (It used to be the window [now, now], which is 0 whatever the ledger holds.)
     const hasQuery = query !== undefined && query !== "";
-    const since = !hasQuery && sinceFlag !== undefined ? sinceFlag : Date.now();
+    const since = hasQuery ? Date.now() : sinceFlag;
     if (hasQuery) {
       // The blocking ask path (mirrors `nimbus ask`): agent.invoke runs the query so the ledger head
       // advances if (and only if) the agent dispatches a real outbound action.
       await client.call("agent.invoke", { input: query, stream: false });
     }
-    const until = Date.now();
+    const until = hasQuery || since !== undefined ? Date.now() : undefined;
     // `egress.proveWindow({ since, until })` — NOT `egress.head` before/after — so the headline
     // uses the SAME counting rule as the report below: authorized, non-marker rows only. A raw
     // `head.count` diff would also count blocked rows, boot/degraded markers, and any concurrent
@@ -398,9 +419,18 @@ export async function runProve(args: string[]): Promise<void> {
     // ONE call: the same window answers the headline AND the row listing below. (A second,
     // unwindowed call used to re-query the whole ledger, print a second headline and list the
     // oldest 1000 rows of all time.)
-    const params: Record<string, unknown> = { since, until };
+    const params: Record<string, unknown> = {};
+    if (since !== undefined) params["since"] = since;
+    if (until !== undefined) params["until"] = until;
     if (sign) params["sign"] = true;
     const window = await client.call<ProveResult>("egress.proveWindow", params);
+    if (json) {
+      // The gateway's reply as it is, as `nimbus egress --json` prints it. The exit code is the
+      // text form's: an unprovable window never exits 0, whichever way it is printed.
+      console.log(JSON.stringify(window, null, 2));
+      if (window.verify.ok === false || window.completeness.indeterminate) process.exitCode = 1;
+      return;
+    }
     const delta = window.completeness.outboundEgressEvents;
     console.log(
       formatProveResult({

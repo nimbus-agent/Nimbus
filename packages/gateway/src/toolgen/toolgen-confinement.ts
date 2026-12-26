@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionManifest } from "../extensions/manifest.ts";
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { inlineCodeEnv } from "../platform/runtime-layout.ts";
 import { policyFromManifest } from "../platform/sandbox/sandbox-policy.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import { ERR_TOOLGEN_SANDBOX_DEGRADED, ToolgenError } from "./toolgen-types.ts";
@@ -147,16 +148,13 @@ export function defaultSpawnProbe(
   timeoutMs: number = PROBE_TIMEOUT_MS,
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = runner.spawn(
-      process.execPath,
-      ["-e", INLINE_FS_DENIED_PROBE, `${PROBE_TARGET_PREFIX}${target}`],
-      {
-        policy,
-        env: extensionProcessEnv({}),
-        cwd,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const args = ["-e", INLINE_FS_DENIED_PROBE, `${PROBE_TARGET_PREFIX}${target}`];
+    const child = runner.spawn(process.execPath, args, {
+      policy,
+      env: extensionProcessEnv(inlineCodeEnv(process.execPath, args)),
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
 
     let settled = false;
     const finish = (fn: () => void): void => {

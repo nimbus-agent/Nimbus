@@ -42,6 +42,7 @@ import {
   isOwnerCodeServerToolKey,
   ownerCodeServerToolKeyForActionType,
 } from "./owner-code-server.ts";
+import { runToolCall } from "./run-tool-call.ts";
 
 const registryLog = scrubbedPino({
   name: "connector-registry",
@@ -284,6 +285,9 @@ export function createConnectorDispatcher(
     ...(iacHost === undefined
       ? {}
       : { boundWriteCapabilities: buildBoundWriteCapabilities(iacHost) }),
+    async ready(): Promise<void> {
+      await tools();
+    },
     async dispatch(action: PlannedAction): Promise<unknown> {
       const fromPayload = action.payload?.["mcpToolId"];
       const toolId =
@@ -319,17 +323,7 @@ export function createConnectorDispatcher(
       assertAccessReadIsListed(action.type, resolvedKey, input, options?.accessReadFiles);
       const toolTimeoutMs = toolTimeoutFor(resolvedKey);
 
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const result = await Promise.race([
-        execute(input, {}),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(`Tool ${toolId} exceeded ${toolTimeoutMs}ms timeout`));
-          }, toolTimeoutMs);
-        }),
-      ]).finally(() => {
-        if (timer !== undefined) clearTimeout(timer);
-      });
+      const result = await runToolCall(toolId, execute, input, toolTimeoutMs);
 
       const serialized = JSON.stringify(result);
       if (serialized !== undefined && serialized.length > maxResultBytes) {

@@ -20,6 +20,7 @@ import {
 } from "./capture-tools.ts";
 import type { IpcCallable, McpIpcClientCtor } from "./client-surface.ts";
 import { createDeps } from "./connection.ts";
+import { connectorStatusRows } from "./connector-status-rows.ts";
 import {
   type AdapterDeps,
   errorResult,
@@ -31,11 +32,10 @@ import {
 } from "./tool-runtime.ts";
 
 export type { ClosableClient, IpcCallable, NotifyingClient } from "./client-surface.ts";
-// `export … from`, not import-then-export, for every pure pass-through: a name with no use in
-// this module is not bound locally just to re-export it (Sonar S7763). The declarations live in
-// `errors.ts` / `connection.ts` / `tool-runtime.ts` to keep `agent-tools.ts` free of a runtime
-// import back into this module; importers (and tests) keep reaching them through `adapter.ts`.
-// `createDeps` stays import-bound because this module calls it.
+// `export … from`, not import-then-export, for every pure pass-through (Sonar S7763). The
+// declarations live in `errors.ts` / `connection.ts` / `tool-runtime.ts` to keep `agent-tools.ts`
+// free of a runtime import back into this module; importers (and tests) keep reaching them through
+// `adapter.ts`. `createDeps` stays import-bound because this module calls it.
 export type { ConnectionEnv } from "./connection.ts";
 export { GATEWAY_DOWN_MESSAGE, GatewayUnavailableError, isDisconnectError } from "./errors.ts";
 export type { AdapterDeps, ToolResult, ToolSpec } from "./tool-runtime.ts";
@@ -311,7 +311,7 @@ export const INDEX_TOOL_SPECS: ToolSpec[] = [
     name: "getConnectorStatus",
     description: "List Nimbus connector health and sync state for every configured connector.",
     schema: {},
-    run: (deps) => runTool(deps, async (c) => jsonResult(await c.call("connector.listStatus"))),
+    run: (deps) => runTool(deps, async (c) => jsonResult(await connectorStatusRows(c))),
   },
   {
     name: "getRecentIncidents",

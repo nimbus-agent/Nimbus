@@ -16,9 +16,12 @@ export function registerAgentChunkStdout(client: IPCClient, onText?: (text: stri
   });
 }
 
-type ConfirmFn = (opts: { message: string }) => Promise<boolean | symbol>;
+/** `output` is where the prompt is drawn; absent means stdout. */
+type PromptOptions = { message: string; output?: NodeJS.WriteStream };
 
-type TextFn = (opts: { message: string }) => Promise<string | symbol>;
+type ConfirmFn = (opts: PromptOptions) => Promise<boolean | symbol>;
+
+type TextFn = (opts: PromptOptions) => Promise<string | symbol>;
 
 /**
  * Printed when a request that needs a typed confirmation reaches a handler that cannot collect
@@ -86,8 +89,10 @@ export function registerConsentPromptHandler(
   confirmFn: ConfirmFn = confirm,
   textFn: TextFn = text,
   tty: TtyState = processTty(),
+  transcript?: "stderr",
 ): void {
   const realPrompts = confirmFn === confirm && textFn === text;
+  const drawOn = transcript === "stderr" ? { output: process.stderr } : {};
   onConsentRequest(client, async (p, respond) => {
     if (realPrompts && !hasOwnerTerminal(tty)) {
       process.stderr.write(NO_TERMINAL_DECLINED_LINE);
@@ -97,15 +102,16 @@ export function registerConsentPromptHandler(
     const message = typeof p.prompt === "string" ? p.prompt : "Approve action?";
     const confirmText = confirmTextOf(p);
     if (confirmText !== undefined) {
-      process.stdout.write(`${message}\n`);
+      (drawOn.output ?? process.stdout).write(`${message}\n`);
       const answer = await textFn({
+        ...drawOn,
         message: `Type exactly ${confirmText} to approve (compared exactly as typed: no trimming, case matters; leave empty to decline):`,
       });
       const typed = isCancel(answer) || typeof answer !== "string" ? "" : answer;
       await respond({ approved: typed !== "", typed, answerSource: "human" });
       return;
     }
-    const ok = await confirmFn({ message });
+    const ok = await confirmFn({ message, ...drawOn });
     const approved = !isCancel(ok) && ok === true;
     await respond({ approved, answerSource: "human" });
   });
@@ -140,7 +146,15 @@ interface ScriptDecision {
   readonly note?: string;
 }
 
-export function registerScriptConsentHandler(client: IPCClient, source: string): void {
+/**
+ * `transcript` says where the line naming each scripted decision goes. It is stdout unless the
+ * command keeps stdout for a machine-read reply (`--json`), where one extra line breaks the parse.
+ */
+export function registerScriptConsentHandler(
+  client: IPCClient,
+  source: string,
+  transcript: "stdout" | "stderr" = "stdout",
+): void {
   let decisions: ReadonlyArray<ScriptDecision>;
   try {
     const text = readFileSync(source, "utf8");
@@ -201,7 +215,7 @@ export function registerScriptConsentHandler(client: IPCClient, source: string):
     const promptText = typeof p.prompt === "string" ? p.prompt : "(no prompt)";
     const decisionWord = decision.approved ? "approve" : "reject";
     const noteSuffix = decision.note === undefined ? "" : ` — ${decision.note}`;
-    process.stdout.write(
+    (transcript === "stderr" ? process.stderr : process.stdout).write(
       `[consent.request] ${promptText}\n[scripted: ${decisionWord}]${noteSuffix}\n`,
     );
     await respond({ approved: decision.approved, answerSource: "script" });
@@ -240,7 +254,8 @@ export function selectConsentHandler(client: IPCClient, opts: SelectConsentHandl
  *
  *  - `prompt` — ask the operator on this terminal. The default, and what an interactive
  *    `nimbus vault set` wants. Honours `NIMBUS_SCRIPT_CONSENT_SOURCE` so a scripted run does
- *    not need every command to thread a flag through.
+ *    not need every command to thread a flag through. `transcript: "stderr"` is for a command
+ *    whose stdout is a machine-read reply: the prompt and the scripted decision line go to stderr there.
  *  - `human` — ask the operator on this terminal and ONLY there: `NIMBUS_SCRIPT_CONSENT_SOURCE`
  *    is ignored, so the answer is always `answerSource: "human"` (or a decline). For an approval
  *    that must be given by a person, such as `nimbus approvals <id>` (agent door AD2).
@@ -250,7 +265,7 @@ export function selectConsentHandler(client: IPCClient, opts: SelectConsentHandl
  *  - `flags` — resolve from the command's own `--yes` / `--script-consent-source` flags.
  */
 export type ConsentChoice =
-  | { readonly kind: "prompt" }
+  | { readonly kind: "prompt"; readonly transcript?: "stderr" }
   | { readonly kind: "human" }
   | { readonly kind: "auto"; readonly sourceLabel?: string }
   | { readonly kind: "flags"; readonly yes: boolean; readonly scriptConsentSource?: string };
@@ -289,9 +304,15 @@ export function registerConsentFor(
     case "prompt": {
       const scriptSource = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
       if (scriptSource !== undefined && scriptSource.length > 0) {
-        registerScriptConsentHandler(client, scriptSource);
+        registerScriptConsentHandler(client, scriptSource, choice.transcript);
       } else {
-        registerConsentPromptHandler(client);
+        registerConsentPromptHandler(
+          client,
+          prompts.confirm,
+          prompts.text,
+          undefined,
+          choice.transcript,
+        );
       }
       return;
     }

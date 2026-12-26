@@ -143,6 +143,21 @@ describe("connectorSuggestions", () => {
     ]);
   });
 
+  test("a connector that was never set up is not connected", () => {
+    // What a fresh install reports for every connector (bug B3: all six read "connected").
+    const rows = connectorSuggestions(CATALOG, [
+      { serviceId: "slack", healthState: "not_configured" },
+      { serviceId: "jira", healthState: "not_configured" },
+      { serviceId: "notion", healthState: "healthy" },
+    ]);
+    expect(rows.map((r) => [r.id, r.connected])).toEqual([
+      ["slack", false],
+      ["jira", false],
+      ["notion", true],
+      ["google_drive", false],
+    ]);
+  });
+
   test("an installed extension is found by its service id", () => {
     const rows = connectorSuggestions(
       {

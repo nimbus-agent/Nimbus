@@ -7,7 +7,7 @@ import { beforeReaderProblems } from "./before-reader.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 
 describe("BeforeStateReader (spec § 5.4): the production census", () => {
-  test("the rows with readers are exactly the 124 (seven B1 comments, the Bitbucket PR comment, nine B2 issue writes, the ten 0.19.0 issue, label and review writes, the 0.20.0 Google Calendar update, five B3 page writes, the B4a Drive create, the B4b Obsidian append, the eight C1 file, PR and incident writes, the four C2 branch, PR and MR rows with a reader, the five C3 flag and alert rows, the three 0.22.0 Unleash and Split flag rows, the 28 D1 Wave 4 rows and the 0.20.0 Google Calendar delete, the seven D3b deploy and mobile rows, the two D3c Kubernetes rows, the SA2 Gmail archive, and the four 0.25.0 security triage rows, and the seven 0.28.0 AWS cost rows with a reader, and the five 0.29.0 Azure cost rows with a reader, and the six 0.30.0 GCP cost rows with a reader, and the 0.31.0 Vantage budget update and delete, and the 0.32.0 Kubecost budget update and delete, and the 0.33.0 CloudZero budget update and delete and two status writes), and every reader passes", () => {
+  test("the rows with readers are exactly the 136 (seven B1 comments, the Bitbucket PR comment, nine B2 issue writes, the ten 0.19.0 issue, label and review writes, the 0.20.0 Google Calendar update, five B3 page writes, the B4a Drive create, the B4b Obsidian append, the eight C1 file, PR and incident writes, the four C2 branch, PR and MR rows with a reader, the five C3 flag and alert rows, the three 0.22.0 Unleash and Split flag rows, the 28 D1 Wave 4 rows and the 0.20.0 Google Calendar delete, the seven D3b deploy and mobile rows, the two D3c Kubernetes rows, the SA2 Gmail archive, and the four 0.25.0 security triage rows, and the seven 0.28.0 AWS cost rows with a reader, and the five 0.29.0 Azure cost rows with a reader, and the six 0.30.0 GCP cost rows with a reader, and the 0.31.0 Vantage budget update and delete, and the 0.32.0 Kubecost budget update and delete, and the 0.33.0 CloudZero budget update and delete and two status writes), and every reader passes", () => {
     const withReader = CONNECTOR_WRITE_ROWS.filter((r) => r.before !== undefined)
       .map((r) => r.toolId)
       .sort((a, b) => a.localeCompare(b));
@@ -115,6 +115,16 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
         "cloudzero_budget_update",
         "cloudzero_insight_update",
         "cloudzero_recommendation_update",
+        // Connectors 0.36.0: the Datadog, CloudHealth and Flexera budget updates and deletes, the anomaly
+        // feedback and the recommendation status.
+        "datadog_budget_delete",
+        "datadog_budget_update",
+        "cloudhealth_budget_delete",
+        "cloudhealth_budget_update",
+        "flexera_budget_delete",
+        "flexera_budget_update",
+        "cloudhealth_cost_anomaly_feedback_update",
+        "flexera_recommendation_update",
         "bitbucket_pr_merge",
         "circleci_job_cancel",
         "circleci_pipeline_trigger",
@@ -149,9 +159,14 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
         "sonarqube_issue_transition",
         "sonarqube_hotspot_review",
         "gitguardian_incident_set_status",
+        // Connectors 0.36.0: the Okta suspension and its lifting, the FireHydrant resolve and close.
+        "okta_user_suspend",
+        "okta_user_unsuspend",
+        "firehydrant_incident_resolve",
+        "firehydrant_incident_close",
       ].sort((a, b) => a.localeCompare(b)),
     );
-    expect(withReader).toHaveLength(124);
+    expect(withReader).toHaveLength(136);
     for (const r of CONNECTOR_WRITE_ROWS) expect(beforeReaderProblems(r)).toEqual([]);
   });
 

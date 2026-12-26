@@ -11,7 +11,7 @@ import {
 } from "../extensions/auto-update-rpc.ts";
 import type { AvailableUpdate } from "../extensions/auto-update-types.ts";
 import { EXTENSION_MANIFEST_FILENAME } from "../extensions/manifest.ts";
-import { readPublisherKey } from "../extensions/publisher-keys.ts";
+import { readPublisherKey, writePublisherKey } from "../extensions/publisher-keys.ts";
 import {
   encodeBase64,
   generateEd25519Keypair,
@@ -54,7 +54,7 @@ describe("extension.install through the RPC", () => {
     return vault;
   }
   const BLANK_KEY_REFUSAL =
-    'extension is signed by publisher "test-pub" and no key for it is cached in the Vault; re-run with `--publisher-key <path>` naming that publisher\'s public key file';
+    'extension is signed by publisher "test-pub" and no key for it is cached in the Vault; re-run with `--publisher-key <path>` naming that publisher\'s public key file (for an extension you signed yourself, the `.pub` file `nimbus extension keygen` wrote beside your key)';
 
   function unsignedSource(root: string, id: string, version: string): string {
     const src = join(root, "src");
@@ -231,8 +231,10 @@ describe("extension.install through the RPC", () => {
     const src = await signedSource(root, keypair);
     const extensionsDir = join(root, "extensions");
     const seen: Array<{ type: string; payload: Record<string, unknown>; copied: boolean }> = [];
-    // The signed source fails I16 later (no key is cached), which is fine: this test is about
-    // what the owner was asked, and that the question came before anything reached the disk.
+    // Answered No: this test is about what the owner was asked, and that the question came before
+    // anything reached the disk.
+    const vault = new MockVault();
+    await writePublisherKey(vault, "test-pub", keypair.pubkey);
     await rejectionOf(
       dispatchAutomationRpc({
         method: "extension.install",
@@ -241,12 +243,12 @@ describe("extension.install through the RPC", () => {
             ...action,
             copied: existsSync(join(extensionsDir, "test.ext.signed")),
           });
-          return true;
+          return false;
         },
         params: { sourcePath: src },
         db: indexDb(),
         extensionsDir,
-        vault: new MockVault(),
+        vault,
       }),
     );
     expect(seen).toHaveLength(1);

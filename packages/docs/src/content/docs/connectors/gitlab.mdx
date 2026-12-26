@@ -11,6 +11,8 @@ The GitLab connector indexes merge requests, issues, and CI pipeline runs into t
 
 - **Service id:** `gitlab`
 - **Item types:** `pr`, `issue`, `ci_run`
+- **Where they come from:** your own GitLab activity (the last 30 days on the first sync), your own open merge requests, and the pipelines of every project already in the index. Work you never touched is not indexed.
+- **State:** a merge request of yours is read once more when it leaves the open list, so a merge by somebody else is seen. An issue that somebody else closes keeps its stored state until your next activity on it.
 
 ## Authenticate
 

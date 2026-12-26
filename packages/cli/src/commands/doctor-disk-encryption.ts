@@ -186,7 +186,11 @@ export function probeDiskEncryption(
   };
 }
 
-/** The printed line and its doctor severity: `[ok]` 0, `[warn]` 1. */
+/**
+ * The printed line and its doctor severity. Only "not encrypted" is a 1: "could not tell" keeps its
+ * `[warn]` line, but on Windows without admin rights it is the normal answer, and a 1 there would
+ * fail every healthy install (owner ruling 2026-12-25).
+ */
 export function formatDiskEncryptionLine(v: DiskEncryptionVerdict): {
   readonly line: string;
   readonly exit: number;
@@ -202,7 +206,7 @@ export function formatDiskEncryptionLine(v: DiskEncryptionVerdict): {
   }
   return {
     line: `[warn] Disk encryption: could not tell for ${v.volume} (${v.reason}) — ${v.check}.`,
-    exit: 1,
+    exit: 0,
   };
 }
 

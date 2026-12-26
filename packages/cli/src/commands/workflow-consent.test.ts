@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
@@ -68,5 +71,36 @@ describe("runWorkflowCli run — consent at a terminal", () => {
 
     releaseRun();
     await done;
+  });
+
+  // One request must raise ONE prompt: a second handler drew a second menu over the first and
+  // answered a request the Gateway had already settled.
+  it.each([
+    ["run", ["run", "deploy"]],
+    ["resume", ["resume", "run-1"]],
+    ["import", ["import"]],
+  ])("registers exactly one approval handler for '%s'", async (sub, argv) => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-wf-consent-"));
+    try {
+      const file = join(dir, "bundle.json");
+      writeFileSync(file, "{}");
+      const registered: string[] = [];
+      const ipc = createDeclaringMockIpcClient([{ ok: true }], new Map());
+      setFixture({
+        gatewayState: { socketPath: FAKE_SOCKET_PATH },
+        ipcClient: {
+          call: ipc.client.call,
+          connect: () => {},
+          disconnect: () => {},
+          onNotification: (method: string) => {
+            registered.push(method);
+          },
+        },
+      });
+      await runWorkflowCli(sub === "import" ? [...argv, file] : argv);
+      expect(registered.filter((m) => m === "consent.request")).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

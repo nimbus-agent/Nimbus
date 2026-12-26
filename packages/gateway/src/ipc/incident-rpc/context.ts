@@ -26,6 +26,8 @@ export interface IncidentRpcCtx {
   readonly dependsOn: () => ReadonlyMap<string, readonly string[]>;
   /** The declared service configs (IC9a: a service's `sentry_projects`), read fresh per call; absent = unreadable. */
   readonly serviceConfigs?: () => ReadonlyMap<string, ServiceConfig>;
+  /** `[security.project_repos]`, read fresh per call, for the open findings `incident.get` counts. */
+  readonly projectRepos?: () => Readonly<Record<string, string>>;
   /** A clock for tests; the gateway uses `Date.now`. */
   readonly now?: () => number;
   /** IC5a: the remediation service (proposals, remediate, undo, the advisory switch). Absent: those methods refuse. */

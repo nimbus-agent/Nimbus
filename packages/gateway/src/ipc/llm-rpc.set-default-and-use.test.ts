@@ -54,7 +54,10 @@ describe("llm.setDefault", () => {
         makeFakeProviderForRouter("ollama", ["llama3.2:latest"]),
         "llama3.2:latest",
       );
-      const registry = { llmRouter: router } as unknown as LlmRegistry;
+      const registry = {
+        llmRouter: router,
+        markRequested: () => undefined,
+      } as unknown as LlmRegistry;
       const ctx: LlmRpcContext = { registry, notify: () => {}, tomlPath };
 
       const r = await dispatchLlmRpc(
@@ -90,7 +93,10 @@ describe("llm.setDefault", () => {
         enforceAirGap: false,
       });
       router.registerRoute(makeFakeProviderForRouter("ollama", ["big"]), "big");
-      const registry = { llmRouter: router } as unknown as LlmRegistry;
+      const registry = {
+        llmRouter: router,
+        markRequested: () => undefined,
+      } as unknown as LlmRegistry;
       const ctx: LlmRpcContext = { registry, notify: () => {}, tomlPath };
 
       await expect(
@@ -120,7 +126,10 @@ describe("llm.setDefault", () => {
       makeFakeProviderForRouter("ollama", ["llama3.2:latest"]),
       "llama3.2:latest",
     );
-    const registry = { llmRouter: router } as unknown as LlmRegistry;
+    const registry = {
+      llmRouter: router,
+      markRequested: () => undefined,
+    } as unknown as LlmRegistry;
     await expect(
       dispatchLlmRpc(
         "llm.setDefault",
@@ -140,7 +149,10 @@ describe("llm.setDefault", () => {
       minReasoningParams: 0,
       enforceAirGap: false,
     });
-    const registry = { llmRouter: router } as unknown as LlmRegistry;
+    const registry = {
+      llmRouter: router,
+      markRequested: () => undefined,
+    } as unknown as LlmRegistry;
     const err = await dispatchLlmRpc(
       "llm.setDefault",
       { taskType: "classification", provider: "foo/bar", modelName: "m" },
@@ -206,7 +218,10 @@ describe("llm.use", () => {
         makeFakeProviderForRouter("ollama", ["llama3.2:latest"]),
         "llama3.2:latest",
       );
-      const registry = { llmRouter: router } as unknown as LlmRegistry;
+      const registry = {
+        llmRouter: router,
+        markRequested: () => undefined,
+      } as unknown as LlmRegistry;
       const ctx: LlmRpcContext = { registry, notify: () => {}, tomlPath };
 
       const result = await dispatchLlmRpc(
@@ -241,7 +256,10 @@ describe("llm.use", () => {
         enforceAirGap: false,
       });
       router.registerRoute(makeFakeProviderForRouter("ollama", ["big"]), "big");
-      const registry = { llmRouter: router } as unknown as LlmRegistry;
+      const registry = {
+        llmRouter: router,
+        markRequested: () => undefined,
+      } as unknown as LlmRegistry;
       const ctx: LlmRpcContext = { registry, notify: () => {}, tomlPath };
 
       await expect(
@@ -263,7 +281,10 @@ describe("llm.use", () => {
         enforceAirGap: false,
       });
       router.registerRoute(makeFakeProviderForRouter("ollama", ["x"]), "x");
-      const registry = { llmRouter: router } as unknown as LlmRegistry;
+      const registry = {
+        llmRouter: router,
+        markRequested: () => undefined,
+      } as unknown as LlmRegistry;
       const ctx: LlmRpcContext = { registry, notify: () => {}, tomlPath };
 
       await expect(
@@ -284,7 +305,10 @@ describe("llm.use", () => {
       enforceAirGap: false,
     });
     router.registerRoute(makeFakeProviderForRouter("ollama", ["x"]), "x");
-    const registry = { llmRouter: router } as unknown as LlmRegistry;
+    const registry = {
+      llmRouter: router,
+      markRequested: () => undefined,
+    } as unknown as LlmRegistry;
     const ctx: LlmRpcContext = { registry, notify: () => {} }; // no tomlPath
 
     await expect(
@@ -313,7 +337,10 @@ describe("llm.use through the server dispatcher", () => {
         "llama3.2:latest",
       );
       const ctx = {
-        options: { llmRegistry: { llmRouter: router }, configDir: dir },
+        options: {
+          llmRegistry: { llmRouter: router, markRequested: () => undefined },
+          configDir: dir,
+        },
         broadcastNotification: () => {},
       } as unknown as ServerCtx;
 

@@ -36,6 +36,7 @@ const STANDUP_SOURCE_LABEL: Readonly<Record<StandupBrief["identity"]["source"], 
   Object.freeze({
     override: "pinned by `[user] me_person_id`",
     git: "matched from `git config user.email`",
+    github: "the account GitHub is connected with",
     os: "guessed from your OS username",
     unresolved: "unresolved",
   });

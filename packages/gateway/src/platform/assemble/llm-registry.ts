@@ -392,10 +392,17 @@ function registerLocalRoutes(
         "llama.cpp route as REMOTE: it is excluded when [llm] enforce_air_gap is set",
     );
   }
-  llmRegistry.addRoute(
-    new LlamaCppProvider(llamacppBaseUrl === "" ? undefined : llamacppBaseUrl, llamacppModel),
-    llamacppModel,
-  );
+  if (llamacppBaseUrl !== "") {
+    llmRegistry.addRoute(new LlamaCppProvider(llamacppBaseUrl, llamacppModel), llamacppModel);
+    return;
+  }
+  const provider = new LlamaCppProvider(undefined, llamacppModel);
+  const routeId = makeRouteId("llamacpp", llamacppModel);
+  const named =
+    llmToml.routePriority.includes(routeId) ||
+    [...(llmToml.taskPins?.values() ?? [])].includes(routeId);
+  if (named) llmRegistry.addRoute(provider, llamacppModel);
+  else llmRegistry.addUnrequestedRoute(provider, llamacppModel);
 }
 
 /**

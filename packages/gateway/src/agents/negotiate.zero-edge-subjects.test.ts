@@ -114,7 +114,7 @@ test("the zero-edge disclosure names the duplicate record and the command that r
     ctxFor(db),
   );
 
-  const note = brief.gaps.find((g) => g.detail.includes("no `authored`"));
+  const note = brief.gaps.find((g) => g.detail.includes("nothing recorded as authored"));
   expect(note).toBeDefined();
   expect(note?.remediation ?? "").toContain("nimbus people link");
   expect(note?.detail ?? "").toContain(githubHalf);
@@ -138,7 +138,7 @@ test("the zero-edge disclosure fires on the SELF path too, which is where it was
   );
 
   expect(brief.subject.personId).toBe(emailHalf);
-  expect(brief.gaps.some((g) => g.detail.includes("no `authored`"))).toBe(true);
+  expect(brief.gaps.some((g) => g.detail.includes("nothing recorded as authored"))).toBe(true);
   db.close();
 });
 
@@ -153,7 +153,7 @@ test("a subject that DOES hold edges gets no zero-edge disclosure", async () => 
     ctxFor(db),
   );
 
-  expect(brief.gaps.some((g) => g.detail.includes("no `authored`"))).toBe(false);
+  expect(brief.gaps.some((g) => g.detail.includes("nothing recorded as authored"))).toBe(false);
   db.close();
 });
 
@@ -174,7 +174,7 @@ test("a zero-edge subject with no lookalike record says so rather than inventing
     ctxFor(db),
   );
 
-  const note = brief.gaps.find((g) => g.detail.includes("no `authored`"));
+  const note = brief.gaps.find((g) => g.detail.includes("nothing recorded as authored"));
   expect(note).toBeDefined();
   expect(note?.detail ?? "").not.toContain("person:unrelated");
   db.close();
@@ -194,6 +194,6 @@ test("an explicit --person at a zero-edge record is disclosed too", async () => 
     ctxFor(db),
   );
 
-  expect(brief.gaps.some((g) => g.detail.includes("no `authored`"))).toBe(true);
+  expect(brief.gaps.some((g) => g.detail.includes("nothing recorded as authored"))).toBe(true);
   db.close();
 });

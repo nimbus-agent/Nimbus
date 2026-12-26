@@ -1,3 +1,4 @@
+import { isNamespaceNotFound } from "../lib/feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { type GatewayStateFile, readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
@@ -58,6 +59,34 @@ export async function dispatchTeamCommand(
   }
 }
 
+/**
+ * The namespaces `nimbus team` calls that a gateway registers only with federation on. A gateway
+ * without it answers them "Method not found", which read as a broken command (`nimbus team` on a
+ * fresh install printed `Method not found: federation.discover`).
+ */
+const FEDERATION_NAMESPACES = ["federation", "teamvault", "scheduling"] as const;
+
+/**
+ * Methods outside those namespaces that the gateway also serves only with federation on, named
+ * one by one: `team.auditMerged` (`nimbus team audit`) is a federation handler
+ * (`packages/gateway/src/ipc/federation-rpc.ts`), while `team.purge` and `team.revokePeer` are
+ * served without federation, so the whole `team` namespace must not be listed above.
+ */
+const FEDERATION_ONLY_METHODS: readonly string[] = ["team.auditMerged"];
+
+const NOT_FOUND_PREFIX = "Method not found: ";
+
+/** What to tell the person when `e` is such an answer; `undefined` for every other error. */
+export function teamNotEnabledLine(e: unknown): string | undefined {
+  if (!(e instanceof Error)) return undefined;
+  const method = e.message.slice(NOT_FOUND_PREFIX.length);
+  const needsFederation =
+    FEDERATION_NAMESPACES.some((n) => isNamespaceNotFound(e, n)) ||
+    (isNamespaceNotFound(e, "team") && FEDERATION_ONLY_METHODS.includes(method));
+  if (!needsFederation) return undefined;
+  return `This gateway does not serve ${method}: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).`;
+}
+
 /** I/O seams for {@link runTeam}, injectable so the orchestration (parse-error exit, gateway-down
  *  exit, connect → dispatch → disconnect) is unit-testable; {@link runTeam} wires the real ones. */
 export interface RunTeamIo {
@@ -88,7 +117,14 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
   }
   const client = io.makeClient(state.socketPath);
   await client.connect();
-  await dispatchTeamCommand(client, cmd, runConsentListener);
+  try {
+    await dispatchTeamCommand(client, cmd, runConsentListener);
+  } catch (e) {
+    const line = teamNotEnabledLine(e);
+    if (line === undefined) throw e;
+    process.stderr.write(`${line}\n`);
+    return io.exit(1);
+  }
 }
 
 const REAL_TEAM_IO: RunTeamIo = {

@@ -19,7 +19,7 @@ Three properties hold for every built-in agent:
 - **Local-first.** Every sub-agent reads from the local SQLite index. No live
   API call is made unless a connector explicitly resolves a missing reference.
 
-Twenty-three ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
+Twenty-four ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
 
 | Agent | Answers | Needs |
 |---|---|---|
@@ -119,9 +119,9 @@ the window of items modified during the requested interval — and a Stage 2
 scorer ranks each window item against those signals before grouping by
 service.
 
-The self-person resolver runs synchronously up front in three tiers:
+The self-person resolver runs synchronously up front in four tiers:
 `[user] me_person_id` from the active profile's `nimbus.toml` →
-`git config user.email` → OS username matched against `person.github_login`.
+`git config user.email` → the account GitHub is connected with → OS username matched against `person.github_login`.
 If none matches, the brief renders a `missing_user_identity` gap note
 pointing at `nimbus config set user.me_person_id <id>`.
 
@@ -343,6 +343,27 @@ shown for a new release. Like `nimbus security`, it is served on the local
 socket only, to the session that asked; no model ever sees it.
 
 **Notification:** `supplyChain.briefReady { sessionId, brief, findings }`.
+
+## `nimbus incident security <id>`
+
+Answers *what do we know around this security incident?* — for a FireHydrant or
+PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a
+GitGuardian incident or an Okta event:
+
+```bash
+nimbus incident security PXXXXX
+nimbus incident security '#42' --since 7d
+```
+
+The brief lists the addresses, links and hashes seen in it, the Okta sign-in
+events that share an address or an account with it, the services it touches and
+who owns them, what is open and exposed on them, their recent risky
+deployments, your matching runbooks, and commands you may want to run. Nimbus
+runs none of them, and asks no outside service. Something listed was seen; that
+is not a verdict on it. Like `nimbus security`, it is served on the local socket
+only, to the session that asked. No model is given it, not even a local one.
+
+**Notification:** `securityIncident.briefReady { sessionId, brief, findings }`.
 
 ## `nimbus access unused [<policy or principal>]`
 
