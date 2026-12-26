@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798286894630,
+  "lastUpdate": 1798290228195,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fd0444dc79ab0ac259a4ac21d0c9473403ae5236",
-          "message": "chore: release main (#2025)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.65.0</summary>\n\n##\n[10.65.0](https://github.com/nimbus-agent/Nimbus/compare/v10.64.0...v10.65.0)\n(2026-11-16)\n\n\n### Features\n\n* **gateway:** add nimbus oncall handoff, a read-only shift brief from\nthe local index\n([#2018](https://github.com/nimbus-agent/Nimbus/issues/2018))\n([d2d81a7](https://github.com/nimbus-agent/Nimbus/commit/d2d81a71c7dd4e41fb262de621c332991df2ff8b))\n* **gateway:** nimbus pre-mortem proposes a paused deploy-failure\nwatcher beside the incident one\n([#2020](https://github.com/nimbus-agent/Nimbus/issues/2020))\n([f1f43d6](https://github.com/nimbus-agent/Nimbus/commit/f1f43d6b420149f64b8575141d92188bd6b908b2))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-16T10:05:22+02:00",
-          "tree_id": "62afee965153dc49c52333ceeb31b3abac8f07fa",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fd0444dc79ab0ac259a4ac21d0c9473403ae5236"
-        },
-        "date": 1794816787335,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.59920439999968,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.47479750000258,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 231.2277376999973,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cdb1496291e3bba6ba445f2a8be86838ef9923ef",
+          "message": "fix(connectors): show a sync whose request failed as failed (part 2) (#2660)\n\n## Problem\n\nThe second half of #2658, which holds the mechanism and explains it. 26\nconnectors still ended a refused or unreadable first request as an empty\nsuccessful run, so they stayed `healthy` with 0 items.\n\n## Change\n\n- CircleCI, Dagster, Databricks, Datadog, Elasticsearch, Figma,\nFirebase, Flagsmith, GitGuardian, LaunchDarkly, Mendeley, Mercury,\nMetabase, New Relic, Notion, PagerDuty, Ramp, Semgrep, Sentry, Slack,\nSnyk, SonarQube, Split, Superset, Unleash and Workday fail the run when\ntheir first request fails.\n- `syncPassCursorHttpEmpty` and `syncPassCursorParseEmpty` are removed,\nso the common way to hide a failure is gone.\n- Firebase, CircleCI and Workday, which are made only of parts, fail\nwhen every part failed.\n- The docs, the connector authoring guide and the changelog entry for\nboth halves.\n\n## Stated bounds\n\nA failure on a later page, or in a second pass after the main one, still\nends as a success with what was read. A request that gets no answer at\nall is retried as before.\n\n## Who must act\n\nNobody. A connector that was failing quietly now shows `degraded` or\n`error` with a reason.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connector syncs now report failed initial requests, invalid responses,\nand sign-in failures instead of appearing to succeed with no data.\n* Failed runs retain their cursor and last sync time, then retry on the\nusual schedule. Health status reflects repeated failures, with a\nnotification after five consecutive failures.\n* Failures on later pages or secondary passes can still preserve data\nalready collected; multi-part syncs fail only when every attempted part\nfails.\n  * Error messages avoid exposing sensitive request or account details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T12:58:10Z",
+          "tree_id": "e9aea553ac248dedbb2d99fad678884467fa9c25",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cdb1496291e3bba6ba445f2a8be86838ef9923ef"
+        },
+        "date": 1798290222606,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 164.14669299999952,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 162.10028599999677,
             "unit": "ms"
           }
         ]
