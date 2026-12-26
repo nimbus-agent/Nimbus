@@ -120,7 +120,8 @@ Two behaviours worth knowing:
 - **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. In a terminal `nimbus init` asks `Restart the gateway now?` (yes preselected), restarts it and carries on with indexing. When an approval is waiting or a task is running it says so first, and no is preselected; connector syncs and briefs are not counted, because they only read and run again. It does not ask, and exits `3` with what to do instead, when:
   - there is no terminal, or `CI=true` is set: run `nimbus stop && nimbus start`, then `nimbus init`;
   - the Nimbus desktop app is connected, because the app starts the Gateway again by itself: quit the app from its tray menu and open it again;
-  - this command could not start the Gateway again (its vault key comes from systemd, or the `[vault]` table cannot be read).
+  - this command could not start the Gateway again (its vault key comes from systemd, or the `[vault]` table cannot be read);
+  - the running Gateway does not answer: it is left as it is, and no second one is started. Try again, or run `nimbus stop && nimbus start`.
 
   Answering no also exits `3`, and the next `nimbus init` asks again.
 - **The config edit is the durable half of the work** and survives every failure above — a second `nimbus init` after fixing the Gateway will not duplicate it. What does *not* survive is the pretence that the command succeeded: a run that indexed nothing exits non-zero and never prints a next step it cannot back up.

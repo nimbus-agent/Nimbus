@@ -43,8 +43,8 @@ function effects(over: Partial<InitEffects> = {}): InitEffects {
     runStop: async () => {
       throw new Error("unexpected runStop");
     },
-    isStoppable: async () => {
-      throw new Error("unexpected isStoppable");
+    identify: async () => {
+      throw new Error("unexpected identify");
     },
     connectorDetectDeps: () => {
       throw new Error("unexpected connectorDetectDeps");

@@ -7,7 +7,7 @@ describe("RunningRequests", () => {
     let now = 0;
     const running = new RunningRequests(() => now);
     const gate = Promise.withResolvers<string>();
-    const work = running.track("a", "workflow.run", () => gate.promise);
+    const work = running.track("a", "index.reembed", () => gate.promise);
 
     now = LONG_REQUEST_MS;
     expect(running.longRunning("b")).toBe(0);
@@ -17,6 +17,16 @@ describe("RunningRequests", () => {
 
     gate.resolve("done");
     expect(await work).toBe("done");
+    expect(running.longRunning("b")).toBe(0);
+  });
+
+  test("counts a workflow run from its start", async () => {
+    const running = new RunningRequests(() => 0);
+    const gate = Promise.withResolvers<void>();
+    const work = running.track("a", "workflow.run", () => gate.promise);
+    expect(running.longRunning("b")).toBe(1);
+    gate.resolve();
+    await work;
     expect(running.longRunning("b")).toBe(0);
   });
 

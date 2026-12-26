@@ -50,7 +50,9 @@ export type RestartBlock =
   | { kind: "cannot-start"; reason: string }
   | { kind: "stop-failed" }
   /** It restarted, and still has not loaded the folder. */
-  | { kind: "still-not-loaded" };
+  | { kind: "still-not-loaded" }
+  /** Its process is there, but it does not answer. */
+  | { kind: "not-answering" };
 
 /** The gateway's answer to `gateway.restartCheck`. */
 export type RestartCheck = {
@@ -67,10 +69,11 @@ export type InitDeps = {
   configDir: string;
   gatewayRunning: () => Promise<boolean>;
   /**
-   * What a restart would mean now; null when the gateway could not say (an older one), and
-   * `"unreachable"` when nothing answers: the state file is all that is left of it.
+   * What a restart would mean now; null when the gateway could not say (an older one),
+   * `"silent"` when its process is there but does not answer, and `"unreachable"` when the state
+   * file is all that is left of it.
    */
-  restartCheck: (repoRoot: string) => Promise<RestartCheck | "unreachable" | null>;
+  restartCheck: (repoRoot: string) => Promise<RestartCheck | "silent" | "unreachable" | null>;
   /** Why this command could not start the gateway again after stopping it, or null. */
   restartRefusal: () => string | null;
   /** The new gateway will ask for the vault passphrase. */

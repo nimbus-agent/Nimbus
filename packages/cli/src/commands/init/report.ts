@@ -97,6 +97,12 @@ function reportRestartBlocked(deps: InitDeps, because: RestartBlock): void {
         "its own [[filesystem.roots]], which replace the ones in nimbus.toml: add it there.",
       );
       break;
+    case "not-answering":
+      deps.log("The gateway is running but does not answer, so init left it as it is.");
+      deps.log("Try nimbus init again in a moment. If this message comes back:");
+      deps.log("  nimbus stop");
+      deps.log("  nimbus start");
+      break;
   }
   deps.error(
     because.kind === "still-not-loaded"

@@ -6,6 +6,11 @@ import { applyInitPlan, initPlan } from "./plan.ts";
 import { offerRestart } from "./restart-step.ts";
 import type { DemoSymbolLike, InitDeps, InitOptions, InitOutcome } from "./types.ts";
 
+const NOT_ANSWERING: InitOutcome = {
+  kind: "restart-required",
+  because: { kind: "not-answering" },
+};
+
 /**
  * Bring up a gateway that has this folder loaded, or return why there is none.
  *
@@ -19,6 +24,8 @@ async function ensureSyncableGateway(
   addedRoot: boolean,
 ): Promise<InitOutcome | "ready"> {
   const check = (await deps.gatewayRunning()) ? await deps.restartCheck(repoRoot) : "unreachable";
+  // Starting now would drop the state file of a live gateway and run a second one beside it.
+  if (check === "silent") return NOT_ANSWERING;
   if (check !== "unreachable") {
     // A gateway that cannot say is trusted with a folder that was configured before this run.
     if (check === null ? !addedRoot : check.rootLoaded) return "ready";
@@ -28,11 +35,19 @@ async function ensureSyncableGateway(
   deps.log("");
   deps.log("Starting the gateway...");
   if (!(await deps.startGateway())) return { kind: "gateway-unavailable" };
-  // A profile with folders of its own replaces the ones in nimbus.toml, where init writes.
-  const after = await deps.restartCheck(repoRoot);
-  return after !== null && after !== "unreachable" && !after.rootLoaded
-    ? { kind: "restart-required", because: { kind: "still-not-loaded" } }
-    : "ready";
+  return await loadedAfterStart(deps, repoRoot);
+}
+
+/** One lost answer is asked for again; without an answer the folder is not called loaded. */
+async function loadedAfterStart(deps: InitDeps, repoRoot: string): Promise<InitOutcome | "ready"> {
+  let check = await deps.restartCheck(repoRoot);
+  if (check === "silent" || check === "unreachable") check = await deps.restartCheck(repoRoot);
+  if (check === "silent" || check === "unreachable") return NOT_ANSWERING;
+  // An older gateway cannot say, but it has just read the file. A profile with folders of its own
+  // replaces the ones in nimbus.toml, where init writes.
+  return check === null || check.rootLoaded
+    ? "ready"
+    : { kind: "restart-required", because: { kind: "still-not-loaded" } };
 }
 
 /**

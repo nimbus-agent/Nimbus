@@ -11,18 +11,25 @@ const NOT_COUNTED: ReadonlySet<string> = new Set([
   "fleet.runNow",
 ]);
 
+/** Work from its first moment, unlike a read: its steps may already have changed something. */
+const COUNTED_AT_ONCE: ReadonlySet<string> = new Set(["workflow.run"]);
+
 /** A brief only reads, and can be asked for again. */
 const isBrief = (method: string): boolean => method.startsWith("agents.");
 
 export class RunningRequests {
-  private readonly running = new Set<{ readonly clientId: string; readonly startedAt: number }>();
+  private readonly running = new Set<{
+    readonly clientId: string;
+    readonly countedAfter: number;
+  }>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
   /** Counts `run` as in progress until it settles, however it settles. */
   async track<T>(clientId: string, method: string, run: () => Promise<T>): Promise<T> {
     if (NOT_COUNTED.has(method) || isBrief(method)) return await run();
-    const entry = { clientId, startedAt: this.now() };
+    const wait = COUNTED_AT_ONCE.has(method) ? Number.NEGATIVE_INFINITY : LONG_REQUEST_MS;
+    const entry = { clientId, countedAfter: this.now() + wait };
     this.running.add(entry);
     try {
       return await run();
@@ -31,12 +38,12 @@ export class RunningRequests {
     }
   }
 
-  /** How many requests of OTHER connections have run for longer than {@link LONG_REQUEST_MS}. */
+  /** How many requests of OTHER connections are work: a workflow run, or older than {@link LONG_REQUEST_MS}. */
   longRunning(exceptClientId: string): number {
-    const before = this.now() - LONG_REQUEST_MS;
+    const now = this.now();
     let n = 0;
     for (const r of this.running) {
-      if (r.clientId !== exceptClientId && r.startedAt < before) n += 1;
+      if (r.clientId !== exceptClientId && now > r.countedAfter) n += 1;
     }
     return n;
   }

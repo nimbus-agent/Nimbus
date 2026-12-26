@@ -50,7 +50,7 @@ function deps(over: Partial<InitEffects> = {}) {
   return defaultInitDeps(paths(), {
     runStart: unexpected,
     runStop: unexpected,
-    isStoppable: unexpected,
+    identify: unexpected,
     connectorDetectDeps: () => {
       throw new Error("unexpected effect");
     },
@@ -85,7 +85,7 @@ describe("restartCheck", () => {
     expect(calls).toEqual([{ method: "gateway.restartCheck", params: { root: dir } }]);
   });
 
-  test("a gateway that does not know the method cannot say; any other failure is no answer", async () => {
+  test("a gateway that does not know the method cannot say; any other failure from a live one is silence", async () => {
     gateway({
       call: async () => {
         throw Object.assign(new Error("Method not found"), { code: -32601 });
@@ -101,13 +101,22 @@ describe("restartCheck", () => {
           throw e;
         },
       });
-      expect(await deps().restartCheck(dir)).toBe("unreachable");
+      expect(await deps({ identify: async () => "gateway" }).restartCheck(dir)).toBe("silent");
     }
     gateway({
       connect: async () => {
         throw new Error("ECONNREFUSED");
       },
     });
+    for (const [kind, expected] of [
+      ["gateway", "silent"],
+      ["unknown", "silent"],
+      ["dead", "unreachable"],
+      ["foreign", "unreachable"],
+    ] as const) {
+      expect(await deps({ identify: async () => kind }).restartCheck(dir)).toBe(expected);
+    }
+    clearFixture();
     expect(await deps().restartCheck(dir)).toBe("unreachable");
   });
 
@@ -141,9 +150,9 @@ describe("stopGateway", () => {
     gateway({});
     const seen: number[] = [];
     const d = deps({
-      isStoppable: async (pid) => {
+      identify: async (pid) => {
         seen.push(pid);
-        return true;
+        return "gateway";
       },
       runStop: async () => {
         clearFixture();
@@ -156,7 +165,7 @@ describe("stopGateway", () => {
   test("a gateway still there after the stop was not stopped", async () => {
     gateway({});
     const d = deps({
-      isStoppable: async () => true,
+      identify: async () => "gateway",
       runStop: async () => {
         process.exitCode = 1;
       },
@@ -167,7 +176,7 @@ describe("stopGateway", () => {
 
   test("a pid that is not recognised as a gateway is left alone, with its state file", async () => {
     gateway({});
-    expect(await deps({ isStoppable: async () => false }).stopGateway()).toBe(false);
+    expect(await deps({ identify: async () => "foreign" }).stopGateway()).toBe(false);
   });
 });
 

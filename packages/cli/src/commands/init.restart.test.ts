@@ -150,11 +150,46 @@ describe("nimbus init with a running gateway", () => {
 
   test("a state file nothing answers for is not a running gateway: one is started", async () => {
     await withCiUnset(async () => {
-      const r = running({ restartCheck: async () => "unreachable" });
+      const r = running();
+      const loaded = r.deps.restartCheck;
+      r.deps.restartCheck = async (root) =>
+        r.steps.includes("start") ? await loaded(root) : "unreachable";
       await runInit([], r.deps);
       expect(r.asked).toEqual([]);
       expect(r.steps).toEqual(["start", "sync"]);
       expect(process.exitCode).toBe(INIT_EXIT.ok);
+    });
+  });
+
+  test("a live gateway that does not answer is neither stopped nor joined by a second one", async () => {
+    await withCiUnset(async () => {
+      const r = running({ restartCheck: async () => "silent" });
+      await runInit([], r.deps);
+      expect(r.asked).toEqual([]);
+      expect(r.steps).toEqual([]);
+      expect(r.text()).toContain("does not answer");
+      expect(process.exitCode).toBe(INIT_EXIT.notIndexed);
+    });
+  });
+
+  test("after the start, one lost answer is asked for again; two are not success", async () => {
+    await withCiUnset(async () => {
+      for (const [lost, steps] of [
+        [1, ["stop", "start", "sync"]],
+        [2, ["stop", "start"]],
+      ] as const) {
+        const r = running();
+        const answer = r.deps.restartCheck;
+        let left: number = lost;
+        r.deps.restartCheck = async (root) => {
+          if (!r.steps.includes("start") || left === 0) return await answer(root);
+          left -= 1;
+          return "silent";
+        };
+        await runInit([], r.deps);
+        expect(r.steps).toEqual([...steps]);
+        expect(process.exitCode).toBe(lost === 1 ? INIT_EXIT.ok : INIT_EXIT.notIndexed);
+      }
     });
   });
 
