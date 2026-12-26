@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798312539621,
+  "lastUpdate": 1798317403642,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "284a64318329c1944e624f8ce9c5a0b39855d850",
-          "message": "chore: release main (#2028)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.67.0</summary>\n\n##\n[10.67.0](https://github.com/nimbus-agent/Nimbus/compare/v10.66.0...v10.67.0)\n(2026-11-16)\n\n\n### Features\n\n* **cli:** add nimbus statuspage draft, a static status page written\nfrom the local index for the owner to publish\n([#2022](https://github.com/nimbus-agent/Nimbus/issues/2022))\n([3f6d731](https://github.com/nimbus-agent/Nimbus/commit/3f6d7314751521c576574bc6434d5a08f9087f52))\n* **gateway:** a saved workflow step can run only when an earlier query\nfound rows (a when guard)\n([#2027](https://github.com/nimbus-agent/Nimbus/issues/2027))\n([71de957](https://github.com/nimbus-agent/Nimbus/commit/71de957f16a026a568d3c2ee0840e6b08959a6c6))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-16T13:10:23+02:00",
-          "tree_id": "e84e3bacf14302b1e8036380f6e9b19ccc126214",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/284a64318329c1944e624f8ce9c5a0b39855d850"
-        },
-        "date": 1794828006728,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 160.9973076000033,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 163.09070230000435,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 198.27536215000254,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "61ab5078b954669c3cf726d0b0545e72c366dfd8",
+          "message": "feat(connectors): connect monday.com, reading only (#2647)\n\nNimbus signs in to monday.com and indexes boards, items and subitems.\nReading only; schema V125; the bundled connectors move to 0.39.0.\n\nStacked on #2643 (shared tracker layer) and #2645 (a connector names its\nnext sync): merge those first.\n\n- **Sign-in:** `nimbus connector auth monday --token <token>`, or a\ntoken field in the desktop's onboarding. monday is asked once who the\ntoken belongs to; the token, the user id and the account address are\nstored together or not at all. Another user or account starts the sync\nover.\n- **Calls:** monday's daily limit is one number for the whole company.\nNimbus uses at most a fifth of it (`[monday] daily_calls` changes that),\nspreads its syncs over the day, and stops when the account has used 90%.\nThe count is in a table of its own, so `sync --full` does not start a\nnew budget.\n- **Items:** status, owner and due date come from the columns each board\nuses for them, with `[monday.boards.\"<id>\"]` to name others. `nimbus\nconnector status monday` lists the boards where one was not found. Only\nthose columns, long text and the latest five comments are stored.\n- **No writes:** the connector's five write tools have no write rows\nyet. They are dropped from every tool list, refused at dispatch, and\ncounted as writes by the federated gate.\n- \"Monday\" in a question stays the day; only \"monday.com\" names the\nsource.\n\nStated bounds: not checked against a real account yet, and the docs say\nso. No \"my work\" list, no opening an item by its address, no monday part\nin pre-mortem, decisions or glossary: those come next. Archived and\ndeleted items stay in the index. An account with more than about 4,000\nboards does not sync.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added monday.com as a read-only connector. Connect with a personal API\ntoken to sync and search boards, items, and subitems.\n* Added API-call budget tracking and connector status details, with\noptional board-column mappings.\n  * Linked monday.com people to existing person records.\n* **Documentation**\n  * Updated connector coverage and schema version information.\n* **Safety**\n  * monday.com write tools are unavailable.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T20:31:00Z",
+          "tree_id": "bf145d66d67ea0c2d32f31b9945790ea3f76486c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/61ab5078b954669c3cf726d0b0545e72c366dfd8"
+        },
+        "date": 1798317398840,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.5508511,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 174.56737740000318,
             "unit": "ms"
           }
         ]
