@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798325270550,
+  "lastUpdate": 1798327069289,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e00b979c320aa40e501a6df060b41d51478d3cf9",
-          "message": "fix(gateway): the audit append returns its row id, so a standing approval records its own audit row (#2036)\n\n`createStandingOwnerAsk` found the audit id of the owner's standing-rule\napproval with `SELECT MAX(id) FROM audit_log` right after appending.\nThat is not exploitable today (`bun:sqlite` is synchronous and both\ncalls run in one turn), but any wrapped or queued sink, or a second\nwriter, would make it record an unrelated row id. This fixes it at the\nsource:\n\n- `appendAuditEntry` returns the inserted `lastInsertRowid`.\n- `AuditSink.recordAudit` may return that id (`number | void`), and\n`LocalIndex.recordAudit` does.\n- `createStandingOwnerAsk` uses the id the sink returns; a sink that\nreturns none leaves the approval declined (fail closed, as before when\nno id was found). No `MAX(id)` fallback.\n- The now-unused `db` dep of `createStandingOwnerAsk` is removed from\nits type and its three callers.\n\n**Tests.** A sink that appends an unrelated audit row before returning:\nred on the old code (recorded id 2, expected 1), green now. A sink\nreturning nothing declines. `typecheck`, `typecheck:tests` (0 new) and\nthe ipc/audit/db/engine/standing suites plus\n`security-invariants.test.ts` pass.\n\nNo schema, IPC or allowlist change; nothing user-visible. This is the\nstandalone prerequisite (task 0(a)) of the signed-workflow-import slice.\nDocs: `docs/architecture.md` (the standing-rule paragraph). The status\nparagraph, CHANGELOG top and README are batched into this batch's final\ndocs PR (owner-approved exception).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T18:23:45Z",
-          "tree_id": "51747ae6168efb966f0e93215d8babc6ef0270a8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e00b979c320aa40e501a6df060b41d51478d3cf9"
-        },
-        "date": 1794853877232,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.7475554500026,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.61831634999652,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.73169950000155,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1d1230c0158d723c15de4b021eef5bf5ffd953d4",
+          "message": "chore: release main (#2651)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.23.0</summary>\n\n##\n[12.23.0](https://github.com/nimbus-agent/Nimbus/compare/v12.22.0...v12.23.0)\n(2026-12-26)\n\n\n### Features\n\n* **connectors:** a rate-limited connector says why it waits and when it\ngoes on ([#2645](https://github.com/nimbus-agent/Nimbus/issues/2645))\n([2e6b69b](https://github.com/nimbus-agent/Nimbus/commit/2e6b69b30a8e73f0025c2d4d416a41badee91129))\n* **connectors:** connect monday.com, reading only\n([#2647](https://github.com/nimbus-agent/Nimbus/issues/2647))\n([61ab507](https://github.com/nimbus-agent/Nimbus/commit/61ab5078b954669c3cf726d0b0545e72c366dfd8))\n* **connectors:** monday.com in the briefing, pre-mortem, decisions and\npull request links\n([#2650](https://github.com/nimbus-agent/Nimbus/issues/2650))\n([5c51f18](https://github.com/nimbus-agent/Nimbus/commit/5c51f18601ae575a818868f906edfe4ed7552c6f))\n* **connectors:** monday.com writes, each approved by you\n([#2652](https://github.com/nimbus-agent/Nimbus/issues/2652))\n([d39e20d](https://github.com/nimbus-agent/Nimbus/commit/d39e20db90e4de70aff171f5cefbd2f4690d8c17))\n\n\n### Bug Fixes\n\n* **ask:** give a question about commits or dependencies the newest of\nthem, with a date\n([#2603](https://github.com/nimbus-agent/Nimbus/issues/2603))\n([12c6af7](https://github.com/nimbus-agent/Nimbus/commit/12c6af7ea8a14d0d0c8eb96c7ebbb282a28e6061))\n* **connectors:** a SonarQube link opens the issue\n([#2662](https://github.com/nimbus-agent/Nimbus/issues/2662))\n([9d2b1d3](https://github.com/nimbus-agent/Nimbus/commit/9d2b1d35354c8951ba35eb12c2d66592e9d7ea45))\n* **connectors:** remove the Google Photos connector\n([#2665](https://github.com/nimbus-agent/Nimbus/issues/2665))\n([d6f58dd](https://github.com/nimbus-agent/Nimbus/commit/d6f58dd16d31f6b02c8bcf7a814248029b3d53ff))\n* **connectors:** show a sync whose request failed as failed (part 2)\n([#2660](https://github.com/nimbus-agent/Nimbus/issues/2660))\n([cdb1496](https://github.com/nimbus-agent/Nimbus/commit/cdb1496291e3bba6ba445f2a8be86838ef9923ef))\n* **connectors:** the Azure sync signs in as the saved app, without the\naz command ([#2661](https://github.com/nimbus-agent/Nimbus/issues/2661))\n([baa90d8](https://github.com/nimbus-agent/Nimbus/commit/baa90d80593f2d0d5ddb1614cd10cc10f2f955c5))\n* **connectors:** wait when Google says too fast, instead of failing\n([#2659](https://github.com/nimbus-agent/Nimbus/issues/2659))\n([1dcab8c](https://github.com/nimbus-agent/Nimbus/commit/1dcab8c064f343e98391063fb987f53269e94271))\n* **sync:** a new sign-in starts a stopped connector again\n([#2663](https://github.com/nimbus-agent/Nimbus/issues/2663))\n([c495f36](https://github.com/nimbus-agent/Nimbus/commit/c495f368b56d984080fbea9cee670c79aa5820d4))\n* **sync:** an overdue sync runs within five minutes of a start\n([#2657](https://github.com/nimbus-agent/Nimbus/issues/2657))\n([29698eb](https://github.com/nimbus-agent/Nimbus/commit/29698eb8400346ef9f35fe87ad64051bcc36a65f))\n* **sync:** show a sync whose request failed as failed (part 1)\n([#2658](https://github.com/nimbus-agent/Nimbus/issues/2658))\n([1e02e62](https://github.com/nimbus-agent/Nimbus/commit/1e02e62ef73b0a5fb89155fcb0b3f9fc46d8aa33))\n* **sync:** take the write lock first, so a sync waits instead of\nfailing ([#2667](https://github.com/nimbus-agent/Nimbus/issues/2667))\n([adc576d](https://github.com/nimbus-agent/Nimbus/commit/adc576d3ce12b1484b71e9f61d80c618f70c208c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-27T01:09:51+02:00",
+          "tree_id": "9b5ab3b29e32eea22d14ae1bcc8feccb229bb978",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1d1230c0158d723c15de4b021eef5bf5ffd953d4"
+        },
+        "date": 1798327063081,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 222.77847525000251,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 225.19567874999447,
             "unit": "ms"
           }
         ]
