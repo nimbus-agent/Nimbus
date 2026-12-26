@@ -1,6 +1,6 @@
 import { parseDurationToMs } from "../../lib/parse-duration.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
-import { getCliPlatformPaths } from "../../paths.ts";
+import { getCliBasePaths } from "../../paths.ts";
 import { parseFlags } from "./flags.ts";
 import {
   fmtNextSync,
@@ -52,9 +52,9 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
   if (rows.length === 0) {
     // In the demo root this is ALWAYS empty — the seeder writes items directly and registers no
     // connector — and `connector auth` is refused there (I41 clause 6), so the real-install hint
-    // would name a refused command. Derived from `CliPlatformPaths.demo`, never the env var.
+    // would name a refused command. Derived from `CliBasePaths.demo`, never the env var.
     console.log(
-      getCliPlatformPaths().demo === true
+      getCliBasePaths().demo === true
         ? "The demo has no connectors — its data is seeded by `nimbus demo`, not synced from a service."
         : "No connectors registered yet. Use: nimbus connector auth <service>",
     );

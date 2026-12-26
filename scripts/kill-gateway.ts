@@ -2,11 +2,11 @@
 import { unlink } from "node:fs/promises";
 
 import { gatewayStatePath, readGatewayState } from "../packages/cli/src/lib/gateway-process.ts";
-import { getCliPlatformPaths } from "../packages/cli/src/paths.ts";
+import { getCliBasePaths } from "../packages/cli/src/paths.ts";
 import { terminateCompiledGatewayBinary } from "../packages/gateway/terminate-gateway-binary.ts";
 
 async function main(): Promise<void> {
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stdout.write("No gateway state file (gateway.json).\n");

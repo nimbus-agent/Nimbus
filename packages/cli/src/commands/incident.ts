@@ -4,7 +4,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { type DebtReplyLike, formatDebt } from "./incident-debt-format.ts";
 import { type FindingsReplyLike, formatFindings } from "./incident-findings-format.ts";
 import {
@@ -344,7 +344,7 @@ export async function runIncidentCommand(args: string[]): Promise<void> {
         Date.now(),
         { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true },
       ),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     gatewayOptions,
   );
   if (code !== 0) throw new CliExit(code);

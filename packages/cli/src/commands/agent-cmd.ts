@@ -19,14 +19,14 @@ import {
 import { CliExit } from "../lib/cli-exit.ts";
 import { readLine } from "../lib/read-line.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
 import { type AgentCmdDeps, runAgentWith } from "./agent.ts";
 
 const GATEWAY_TIMEOUT_MS = 2_000;
 
 /** The process-level inputs, replaceable so a test never reads the real terminal or gateway. */
 export interface AgentIo {
-  paths(): CliPlatformPaths;
+  paths(): CliBasePaths;
   readStdin(): Promise<string>;
   stdout(text: string): void;
   stderr(text: string): void;
@@ -35,7 +35,7 @@ export interface AgentIo {
 }
 
 export const REAL_AGENT_IO: AgentIo = {
-  paths: getCliPlatformPaths,
+  paths: getCliBasePaths,
   readStdin: Bun.stdin.text.bind(Bun.stdin),
   stdout: (s) => process.stdout.write(s),
   stderr: (s) => process.stderr.write(s),

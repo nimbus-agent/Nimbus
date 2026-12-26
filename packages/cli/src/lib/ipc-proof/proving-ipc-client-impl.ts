@@ -18,7 +18,7 @@ import { join } from "node:path";
 // module (and the `proving-ipc-client.ts` facade) process-wide, and a subclass captures its base
 // when it is defined.
 import { IPCClient, type IPCClientOptions, isJsonRpcError } from "@nimbus-dev/client";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../../paths.ts";
+import { type CliBasePaths, getCliBasePaths } from "../../paths.ts";
 import {
   computeProof,
   newNonce,
@@ -60,9 +60,9 @@ export class GatewayProofError extends Error {
 
 export function defaultProofKeyPath(
   socketPath: string,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
 ): string {
-  return join(paths.dataDir, proofKeyFileName(socketPath, process.platform));
+  return join(paths.runtimeDir, proofKeyFileName(socketPath, process.platform));
 }
 
 export type ProvingIpcClientOptions = IPCClientOptions & {

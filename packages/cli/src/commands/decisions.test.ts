@@ -369,7 +369,7 @@ describe("runDecisionsCommand — rebuild without --yes", () => {
     // No deps argument: the production `runAgentBriefCli` is wired in, and the refusal must win
     // before it is ever reached. A tripwire makes a regression fail SAFELY: with NIMBUS_DEMO set
     // to a value path resolution refuses, the production path throws a DemoModeError at its very
-    // first step (`getCliPlatformPaths`), before reading any gateway.json — so a broken guard can
+    // first step (`requireProfilePaths`), before reading any gateway.json — so a broken guard can
     // never reach a developer's running gateway and start a real `decisions.rebuild`.
     const savedDemo = process.env["NIMBUS_DEMO"];
     process.env["NIMBUS_DEMO"] = "tripwire";

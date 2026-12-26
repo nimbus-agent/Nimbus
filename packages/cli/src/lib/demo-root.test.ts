@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import type { CliPlatformPaths } from "../paths.ts";
+import type { CliPlatformFolders } from "../paths.ts";
 import {
   DEMO_TEMP_DIRNAME,
   DemoModeError,
@@ -88,7 +88,9 @@ describe("demoSocketPathFor (cli mirror)", () => {
 
 describe("deriveDemoPaths (cli mirror)", () => {
   test("relocates under <realDataDir>/demo and marks demo", () => {
-    const real: CliPlatformPaths = {
+    const real: CliPlatformFolders = {
+      runtimeDir: join("R", "data"),
+      baseConfigDir: join("R", "config"),
       configDir: join("R", "config"),
       dataDir: join("R", "data"),
       logDir: join("R", "data", "logs"),
@@ -100,6 +102,8 @@ describe("deriveDemoPaths (cli mirror)", () => {
     const root = demoRootFor(real.dataDir);
     const hash = createHash("sha256").update(root, "utf8").digest("hex").slice(0, 12);
     expect(deriveDemoPaths(real)).toEqual({
+      runtimeDir: join(root, "data"),
+      baseConfigDir: join(root, "config"),
       configDir: join(root, "config"),
       dataDir: join(root, "data"),
       logDir: join(root, "data", "logs"),

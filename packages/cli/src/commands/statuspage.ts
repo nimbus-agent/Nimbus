@@ -4,7 +4,7 @@ import path from "node:path";
 import { CliExit } from "../lib/cli-exit.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { renderStatuspageHtml, type StatuspagePageModel } from "./statuspage-render.ts";
 
 export const STATUSPAGE_USAGE =
@@ -181,7 +181,7 @@ export async function runStatuspageCommand(argv: string[]): Promise<void> {
         { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
         { cwd: process.cwd(), writeFile: writeLocalFile },
       ),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
   );
   if (code !== 0) throw new CliExit(code);
 }

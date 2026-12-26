@@ -5,7 +5,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
 
 export const SCHEDULE_USAGE = "usage: nimbus schedule list [--json]";
@@ -108,7 +108,7 @@ export async function runScheduleCmd(argv: string[]): Promise<void> {
         out: (s) => process.stdout.write(s),
         err: (s) => process.stderr.write(s),
       }),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
   );
   if (code !== 0) throw new CliExit(code);
 }

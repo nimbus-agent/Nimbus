@@ -6,7 +6,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import {
   acceptLine,
   type CaptureSummaryView,
@@ -395,7 +395,7 @@ export async function runCapturesCmd(argv: string[]): Promise<void> {
     process.stderr.write(`${CAPTURES_USAGE}\n`);
     throw new CliExit(2);
   }
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   // One connection, one captures.get: the TTY guard lives inside runCapturesWith. An action
   // accept blocks on the executor's HITL prompt (withGatewayIpc's default interactive consent
   // handler), so the call gets the long budget rather than the 30s default.

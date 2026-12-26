@@ -5,7 +5,7 @@ import { readRegularFileBounded } from "../lib/read-regular-file-bounded.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { isConsentShortcut } from "./security-triage.ts";
 
 /**
@@ -167,7 +167,7 @@ function liveDeps(): OwnerWriteDeps {
   return {
     sink: { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
     tty: { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true },
-    connect: (run, options) => withGatewayIpc(run, getCliPlatformPaths(), options),
+    connect: (run, options) => withGatewayIpc(run, getCliBasePaths(), options),
   };
 }
 

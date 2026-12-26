@@ -11,7 +11,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { OWNER_REFUSED_EXIT, requireOwnerTerminal } from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import {
   acceptLine,
   ago,
@@ -334,7 +334,7 @@ export async function runApprovalsCmd(argv: string[]): Promise<void> {
         { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
         { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true },
       ),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     // The approval blocks on the executor's prompt, which only a person answers: the long budget,
     // and a consent choice that ignores NIMBUS_SCRIPT_CONSENT_SOURCE.
     { consent: { kind: "human" }, requestTimeoutMs: BATCH_RPC_TIMEOUT_MS },

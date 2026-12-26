@@ -6,7 +6,7 @@
 import { CliExit } from "../lib/cli-exit.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export const SERVICES_USAGE =
   "Usage: nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|backstage|catalog-info|CODEOWNERS] [--limit N] [--json]\n" +
@@ -199,7 +199,7 @@ export async function runServicesCommand(argv: string[]): Promise<void> {
         out: (s) => process.stdout.write(s),
         err: (s) => process.stderr.write(s),
       }),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
   );
   if (code !== 0) throw new CliExit(code);
 }

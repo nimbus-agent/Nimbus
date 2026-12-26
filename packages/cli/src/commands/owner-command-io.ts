@@ -2,10 +2,10 @@
 
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export function ownerCommandIo() {
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   return {
     isTty: process.stdin.isTTY === true && process.stdout.isTTY === true,
     out: (s: string): void => {

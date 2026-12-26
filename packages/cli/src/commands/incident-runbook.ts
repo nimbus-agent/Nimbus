@@ -4,7 +4,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
 import { TTY_REFUSAL } from "./incident-remediate.ts";
 
@@ -277,7 +277,7 @@ export async function runRunbookCommand(args: string[]): Promise<void> {
         { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
         { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true },
       ),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     // A step blocks on the executor's prompt, which only a person answers (as `nimbus incident remediate`).
     a.step === undefined
       ? undefined

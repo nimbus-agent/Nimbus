@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import type { CliPlatformPaths } from "../paths.ts";
+import type { CliPlatformFolders } from "../paths.ts";
 
 /**
  * MIRROR of `packages/gateway/src/platform/demo-root.ts` (invariant I41). The CLI may not import
@@ -65,11 +65,14 @@ export function demoSocketPathFor(realSocketPath: string, demoRoot: string): str
   return join(dirname(realSocketPath), `${DEMO_UNIX_SOCKET_PREFIX}-${h}.sock`);
 }
 
-export function deriveDemoPaths(real: CliPlatformPaths): CliPlatformPaths {
+export function deriveDemoPaths(real: CliPlatformFolders): CliPlatformFolders {
   const root = demoRootFor(real.dataDir);
   const dataDir = join(root, "data");
+  const configDir = join(root, "config");
   return {
-    configDir: join(root, "config"),
+    runtimeDir: dataDir,
+    baseConfigDir: configDir,
+    configDir,
     dataDir,
     logDir: join(dataDir, "logs"),
     socketPath: demoSocketPathFor(real.socketPath, root),

@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { PROFILE_NAME_RE, tryReadProfileMarker } from "../lib/active-profile.ts";
 import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 const PROFILE_MARKER = ".nimbus-profile";
 const PROFILE_PREFIX = "nimbus.";
@@ -190,23 +190,23 @@ export async function runProfile(args: string[]): Promise<void> {
     return;
   }
 
-  const paths = getCliPlatformPaths();
-  const baseToml = join(paths.configDir, "nimbus.toml");
+  const { baseConfigDir } = getCliBasePaths();
+  const baseToml = join(baseConfigDir, "nimbus.toml");
 
   if (sub === "create") {
-    runProfileCreate(paths.configDir, baseToml, tail);
+    runProfileCreate(baseConfigDir, baseToml, tail);
     return;
   }
   if (sub === "list") {
-    runProfileList(paths.configDir);
+    runProfileList(baseConfigDir);
     return;
   }
   if (sub === "switch") {
-    await runProfileSwitchCommand(paths.configDir, tail);
+    await runProfileSwitchCommand(baseConfigDir, tail);
     return;
   }
   if (sub === "delete") {
-    runProfileDelete(paths.configDir, tail);
+    runProfileDelete(baseConfigDir, tail);
     return;
   }
 

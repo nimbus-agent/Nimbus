@@ -12,7 +12,7 @@ import {
   setTomlValueInFile,
 } from "../lib/nimbus-toml-config.ts";
 import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 
 function printConfigHelp(): void {
   console.log(`nimbus config — local TOML + Gateway validation
@@ -311,7 +311,6 @@ export async function runConfig(
     return;
   }
 
-  const paths = getCliPlatformPaths();
   const withIpc = deps.withIpc ?? withGatewayIpc;
   const effective = args.includes("--effective");
   const json = args.includes("--json");
@@ -341,7 +340,7 @@ export async function runConfig(
     return;
   }
 
-  const tomlPath = cliWriteTargetPath(paths.configDir, deps.env);
+  const tomlPath = cliWriteTargetPath(requireProfilePaths(deps.env));
 
   if (sub === "list") {
     runConfigList(tomlPath, { json });
