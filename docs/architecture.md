@@ -1810,7 +1810,7 @@ interface SyncResult {
 }
 ```
 
-**A failed main request is a failed run.** A connector whose first request is refused, or answered with something it cannot read, throws `SyncRequestFailedError` (built only in `sync/request-failed.ts`, so the message carries no URL, stderr or body). The scheduler keeps the cursor and `last_sync_at`, records the message, and runs the connector again after its interval, however often it has failed: the scheduler status is `backoff`, never `error`, while the health state goes to `degraded` and then `error`. One notification is shown at the fifth failure in a row.
+**A failed main request is a failed run.** A connector whose first request is refused, or answered with something it cannot read, throws `SyncRequestFailedError` (built only in `sync/request-failed.ts`, so the message carries no URL, stderr or body). The scheduler keeps the cursor and `last_sync_at`, records the message, and runs the connector again after its interval, however often it has failed: the scheduler status is `backoff`, never `error`, while the health state goes to `degraded` and then `error`. One notification is shown at the fifth failure in a row. Discord reads its servers in rounds that can take several runs: a round is judged at its end, has failed when it read no channel and met a failure, and then stores the start of the next round (`roundFailed`), so the next run does not ask only the last channels again.
 
 ---
 

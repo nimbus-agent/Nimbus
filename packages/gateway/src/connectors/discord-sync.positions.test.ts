@@ -13,7 +13,7 @@ import {
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
 import { createDiscordSyncable } from "./discord-sync.ts";
-import { decodeNimbusJsonCursorPayload } from "./nimbus-json-cursor.ts";
+import { decodeNimbusJsonCursorPayload, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { ENABLED_VAULT } from "./testing/discord-sync.test-helpers.ts";
 
 const EPOCH = 1_420_070_400_000;
@@ -370,5 +370,47 @@ describe("a request that failed", () => {
     const second = await run(first.cursor);
     expect(second.hasMore).toBe(false);
     expect(warnings).toHaveLength(1);
+  });
+
+  const seven = (): Record<string, Message[]> =>
+    Object.fromEntries("abcdefg".split("").map((c) => [c, many(1)]));
+
+  test("failing channels that use up a run do not hide the healthy one behind them", async () => {
+    discord.servers["g"] = seven();
+    for (const c of "abcdef") discord.fault(`channel:${c}`, status(500));
+    const first = await run(null);
+    expect(first.hasMore).toBe(true);
+    const second = await run(first.cursor);
+    expect([second.itemsUpserted, second.hasMore]).toEqual([1, false]);
+  });
+
+  test("a round over two runs in which every channel failed has failed, and starts again", async () => {
+    discord.servers["g"] = seven();
+    for (const c of "abcdefg") discord.fault(`channel:${c}`, status(500));
+    const first = await run(null);
+    const err = await run(first.cursor).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SyncRequestFailedError);
+    expect((err as Error).message).toBe("discord messages: HTTP 500");
+    const next = (err as SyncRequestFailedError).resumeCursor ?? null;
+    discord.requests = [];
+    expect((await round(next)).upserted).toBe(7);
+    expect(discord.requests[0]).toBe("guilds");
+  });
+
+  test("a rate limit between the two runs does not lose the round's failure", async () => {
+    discord.servers["g"] = { a: many(1), b: many(1) };
+    discord.fault("channel:a", status(500));
+    const limited: Fault = () => json({ retry_after: 30 }, 429);
+    discord.fault("channel:b", limited, status(500));
+    const stop = await run(null).catch((e: unknown) => e);
+    expect(stop).toBeInstanceOf(RateLimitError);
+    expect(await failure((stop as RateLimitError).resumeCursor)).toBe("discord messages: HTTP 500");
+  });
+
+  test("a round an older version began is finished without a verdict", async () => {
+    const old = { guildIds: ["g"], guildIndex: 0, channelIds: ["a"], channelIndex: 0 };
+    discord.fault("channel:a", status(500));
+    const cursor = encodeNimbusJsonCursor("nimbus-dsc1:", { ...old, lastMsgByChannel: {} });
+    expect((await run(cursor)).hasMore).toBe(false);
   });
 });

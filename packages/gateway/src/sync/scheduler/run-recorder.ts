@@ -159,7 +159,7 @@ export class RunRecorder {
       return err;
     }
     if (err instanceof SyncRequestFailedError) {
-      this.requestFailed(serviceId, row, startedAt, err.message);
+      this.requestFailed(serviceId, row, startedAt, err);
       return err;
     }
     const msg = syncFailureUserMessage(err);
@@ -186,14 +186,15 @@ export class RunRecorder {
     serviceId: string,
     row: SchedulerStateRow,
     startedAt: number,
-    msg: string,
+    err: SyncRequestFailedError,
   ): void {
+    const msg = err.message;
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
     const nextSyncAt = Date.now() + row.interval_ms;
     this.deps.sched.updateState({
       serviceId,
-      cursor: row.cursor,
+      cursor: err.resumeCursor ?? row.cursor,
       intervalMs: row.interval_ms,
       lastSyncAt: row.last_sync_at,
       nextSyncAt,
