@@ -52,6 +52,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
           credentialsRestored={run.credentialsRestored}
           oauthEntriesFlagged={run.oauthEntriesFlagged}
           indexRestart={run.indexRestart}
+          onReload={() => globalThis.location.reload()}
         />
       )}
 

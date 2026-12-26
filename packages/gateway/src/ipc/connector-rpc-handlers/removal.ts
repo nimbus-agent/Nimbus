@@ -158,15 +158,13 @@ export async function handleConnectorRemove(
     snapshotMicrosoftOAuthIfLastFamilyMember(vault, db, normalizedForFamily),
   ]);
 
-  // A run in flight that writes at its end (Trivy) is stopped first, so it cannot write back the
-  // items deleted below.
+  // Unregistered first, so the scheduler records nothing for a run that is stopped here. Then a run
+  // in flight that writes at its end (Trivy) is stopped, so it cannot write back the items deleted
+  // below.
   const services = withCompanions(id);
-  await Promise.all(
-    services.map(async (s) => {
-      await syncScheduler?.syncableFor(s)?.abortForRemoval?.();
-    }),
-  );
+  const syncables = services.map((s) => syncScheduler?.syncableFor(s));
   for (const service of services) syncScheduler?.unregister(service);
+  await Promise.all(syncables.map(async (s) => await s?.abortForRemoval?.()));
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
   // connector's approvals are the owner's, not the registration's, and stay.
