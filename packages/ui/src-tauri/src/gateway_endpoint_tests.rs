@@ -108,35 +108,38 @@ fn a_full_windows_pipe_path_is_kept_as_is() {
 // ── data dir ────────────────────────────────────────────────────────────────────────────────
 
 #[test]
-fn data_dir_on_windows_is_under_localappdata() {
+fn runtime_dir_on_windows_is_under_localappdata() {
     let env = env_of(&[("LOCALAPPDATA", r"C:\Users\u\AppData\Local")]);
     assert_eq!(
-        data_dir(Os::Windows, &env, None),
+        runtime_dir(Os::Windows, &env, None),
         Some(PathBuf::from(r"C:\Users\u\AppData\Local\Nimbus\data"))
     );
 }
 
 #[test]
-fn data_dir_on_windows_without_localappdata_is_none() {
-    assert_eq!(data_dir(Os::Windows, &env_of(&[]), Some("/home/u")), None);
+fn runtime_dir_on_windows_without_localappdata_is_none() {
     assert_eq!(
-        data_dir(Os::Windows, &env_of(&[("LOCALAPPDATA", "")]), None),
+        runtime_dir(Os::Windows, &env_of(&[]), Some("/home/u")),
+        None
+    );
+    assert_eq!(
+        runtime_dir(Os::Windows, &env_of(&[("LOCALAPPDATA", "")]), None),
         None
     );
 }
 
 #[test]
-fn data_dir_on_macos_is_application_support() {
+fn runtime_dir_on_macos_is_application_support() {
     assert_eq!(
-        data_dir(Os::Mac, &env_of(&[]), Some("/Users/u")),
+        runtime_dir(Os::Mac, &env_of(&[]), Some("/Users/u")),
         Some(PathBuf::from("/Users/u/Library/Application Support/Nimbus"))
     );
 }
 
 #[test]
-fn data_dir_on_linux_honours_xdg_data_home_then_home() {
+fn runtime_dir_on_linux_honours_xdg_data_home_then_home() {
     assert_eq!(
-        data_dir(
+        runtime_dir(
             Os::Linux,
             &env_of(&[("XDG_DATA_HOME", "/x/data/")]),
             Some("/home/u")
@@ -144,7 +147,7 @@ fn data_dir_on_linux_honours_xdg_data_home_then_home() {
         Some(PathBuf::from("/x/data/nimbus"))
     );
     assert_eq!(
-        data_dir(
+        runtime_dir(
             Os::Linux,
             &env_of(&[("XDG_DATA_HOME", "")]),
             Some("/home/u")
@@ -154,10 +157,10 @@ fn data_dir_on_linux_honours_xdg_data_home_then_home() {
 }
 
 #[test]
-fn data_dir_on_posix_without_a_home_is_none() {
-    assert_eq!(data_dir(Os::Linux, &env_of(&[]), None), None);
-    assert_eq!(data_dir(Os::Linux, &env_of(&[]), Some("")), None);
-    assert_eq!(data_dir(Os::Mac, &env_of(&[]), Some("")), None);
+fn runtime_dir_on_posix_without_a_home_is_none() {
+    assert_eq!(runtime_dir(Os::Linux, &env_of(&[]), None), None);
+    assert_eq!(runtime_dir(Os::Linux, &env_of(&[]), Some("")), None);
+    assert_eq!(runtime_dir(Os::Mac, &env_of(&[]), Some("")), None);
 }
 
 // ── default socket path ──────────────────────────────────────────────────────────────────────
@@ -231,7 +234,7 @@ fn the_recorded_socket_wins_over_the_default() {
     let home = dir.to_string_lossy().to_string();
     let env = env_of(&[("XDG_DATA_HOME", &home), ("TMPDIR", "/elsewhere")]);
     // XDG_DATA_HOME/nimbus is the data dir: put the file there.
-    let data = data_dir(Os::Linux, &env, None).expect("data dir");
+    let data = runtime_dir(Os::Linux, &env, None).expect("data dir");
     std::fs::create_dir_all(&data).expect("mkdir");
     std::fs::rename(dir.join("gateway.json"), data.join("gateway.json")).expect("move");
     let ep = resolve_endpoint(Os::Linux, &env, None, 1000);
@@ -253,7 +256,38 @@ fn an_unusable_state_file_falls_back_to_the_default() {
     ] {
         let dir = temp_data_dir("bad");
         std::fs::write(dir.join("gateway.json"), body).expect("write");
-        assert_eq!(state_file_socket(&dir), None, "body {body}");
+        assert_eq!(state_file(&dir).socket_path, None, "body {body}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn the_profile_and_data_folder_are_read_when_the_gateway_recorded_them() {
+    let dir = temp_data_dir("profile");
+    let body = r#"{"socketPath":"/s.sock","profile":"work","dataDir":"/d/work","later":1}"#;
+    std::fs::write(dir.join("gateway.json"), body).expect("write");
+    assert_eq!(
+        state_file(&dir),
+        StateFile {
+            socket_path: Some("/s.sock".to_string()),
+            profile: Some("work".to_string()),
+            data_dir: Some(PathBuf::from("/d/work")),
+        }
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_state_file_without_them_or_with_other_types_still_gives_the_socket() {
+    for body in [
+        r#"{"socketPath":"/s.sock"}"#,
+        r#"{"socketPath":"/s.sock","profile":"","dataDir":7}"#,
+    ] {
+        let dir = temp_data_dir("older");
+        std::fs::write(dir.join("gateway.json"), body).expect("write");
+        let state = state_file(&dir);
+        assert_eq!(state.socket_path.as_deref(), Some("/s.sock"), "body {body}");
+        assert_eq!((state.profile, state.data_dir), (None, None), "body {body}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

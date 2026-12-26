@@ -18,7 +18,7 @@ use crate::desktop_update::{
     install_guard, offerable, parse_state, progress_percent, record_for, state_after_failure,
     state_before_install, state_path, update_channel, LastError, UpdateChannel, UpdateState,
 };
-use crate::gateway_endpoint::{current_os, data_dir, Os};
+use crate::gateway_endpoint::{current_os, runtime_dir, Os};
 use crate::supervisor_run::UpdateStopError;
 
 pub const PROGRESS_EVENT: &str = "desktop-update://progress";
@@ -119,7 +119,7 @@ fn mac_location(app: &AppHandle) -> Option<Location> {
 pub(crate) fn state_file(app: &AppHandle) -> Option<PathBuf> {
     let home = app.path().home_dir().ok();
     let env = |k: &str| std::env::var(k).ok();
-    let dir = data_dir(current_os(), &env, home.as_deref().and_then(|h| h.to_str()))?;
+    let dir = runtime_dir(current_os(), &env, home.as_deref().and_then(|h| h.to_str()))?;
     Some(state_path(&dir))
 }
 
