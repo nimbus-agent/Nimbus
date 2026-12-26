@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798296897976,
+  "lastUpdate": 1798300452729,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d930c376caf3002cfef53d7a7a0ade75fa0cac8c",
-          "message": "feat(gateway): add nimbus cost anomalies, a local detector over the indexed daily cost series (#2021)\n\nPhase 10, the first slice of cost anomaly detection: detection and a way\nto read it. No alert yet.\n\n## What you can do now\n\n```\nnimbus cost anomalies [--service <id>] [--days <1-30>] [--json]\n```\n\nIt reads the daily cost series the Vantage sync indexed and lists the\ndays whose spend jumped over their recent baseline.\n\n## The rule\n\n- Each series' newest complete UTC day is compared with the mean of the\n7 days before it.\n- A day is anomalous when it is at least `[finops] anomaly_ratio` times\nthat mean (default 1.5) **and** over it by at least `[finops]\nanomaly_min_amount` (default 10, in the series' currency). The floor\nkeeps a tiny series from flagging.\n- The last three days of a series are provisional. They are never judged\nand never averaged.\n- A missing day is not a zero. The mean is over the days that exist.\n- Fewer than 5 baseline days reads as \"not enough history\", never as\nnormal.\n- A zero or negative baseline has no ratio, so only the floor decides.\n- A series reported in two currencies is skipped and counted.\n\n## How it tells you what it could not answer\n\n| Status | Meaning | Exit code |\n| --- | --- | --- |\n| `anomalies` | at least one flagged day | 0 |\n| `ok` | series were checked and none is anomalous | 0 |\n| `insufficient_history` | nothing could be judged | 1 |\n| `no_data` | no cost rows, or every day still provisional | 1 |\n\n## What it does not do\n\n- No notification, schedule, ChatOps post or model. Alerting is a later\nslice, and the roadmap row stays open for it.\n- No provider call: it reads the local index only. Cost rows still reach\nno embedder and no model.\n- Not callable from the desktop app yet (CLI only), and the `cost`\nnamespace is refused over the LAN.\n\n## Stated bounds\n\n- Vantage amounts and reply shapes are checked against documentation\nonly, not a live account.\n- A new series needs about a week of rows before it can be judged.\n- Behaviour on a production-size index was not timed.\n\n## Checks run\n\n- `bun test` over the finops, config, IPC, LAN and CLI files touched:\n215 pass, 0 fail. The invariants test and the IPC server tests: 1,305\npass, 0 fail.\n- `bun run preflight:fast`: every gate passes except\n`audit:connector-version-skew`, which fails on `main` too until #2019\n(the connectors 0.15.0 pin) lands. This branch will be updated onto it.\n- Not run locally: the coverage floor. CI runs it.\n\nNo schema migration, invariant, HITL type or egress class; static rule\nD48 covers the new files. Docs: roadmap (progress note), architecture\nand cli-reference. The status sentence in CLAUDE.md and GEMINI.md, the\nchangelog entry and the README line land with the last pull request of\nthis batch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T10:30:22Z",
-          "tree_id": "8ceb32b00451f6ce10a4f94d9ded1eb5b843fc33",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d930c376caf3002cfef53d7a7a0ade75fa0cac8c"
-        },
-        "date": 1794826159006,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 252.64185560000587,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 253.3131147999964,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 293.1417687000012,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9d2b1d35354c8951ba35eb12c2d66592e9d7ea45",
+          "message": "fix(connectors): a SonarQube link opens the issue (#2662)\n\n## Problem\n\nEvery SonarQube issue's link had `id=<organization>`. SonarCloud expects\nthe project's key there and answers \"Component key not found\", so the\nlink opened no issue. Found on a real account: all 94 items had it. On a\nself-hosted server the link had no `id` at all.\n\n## Change\n\nThe link names the project, as the security hotspot links already do.\nThe old test expected the wrong link; it now expects the project on both\nkinds of server.\n\nStored open issues get the right link at the next sync.\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* SonarQube issue links now identify the project instead of the\norganization. Open issues receive the corrected link at their next sync.\n  * Links omit the project identifier when an issue has no project.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T17:43:23+02:00",
+          "tree_id": "3eb29169f05b3959e9aab57ae7d05308de95b52f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9d2b1d35354c8951ba35eb12c2d66592e9d7ea45"
+        },
+        "date": 1798300445422,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 284.7625661000038,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 286.1259376500013,
             "unit": "ms"
           }
         ]
