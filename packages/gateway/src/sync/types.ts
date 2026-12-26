@@ -251,11 +251,12 @@ export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: 
 }
 
 /**
- * Optional on `RateLimitError` / `UnauthenticatedError`. A syncable that commits work page by page
+ * Optional on `RateLimitError` / `UnauthenticatedError`, and on `SyncRequestFailedError` for a round
+ * that takes several runs (`roundFailed`). A syncable that commits work page by page
  * within one run (the extension syncable) sets `resumeCursor` to the cursor of the LAST page whose
  * rows it committed before the stop; the scheduler persists it before its usual rate-limited /
- * unauthenticated arm, so the next run resumes there instead of re-walking the same pages. Absent —
- * as for every bundled connector — the stored cursor is untouched, exactly as before.
+ * unauthenticated arm, so the next run resumes there instead of re-walking the same pages. Absent,
+ * the stored cursor is untouched.
  */
 export interface SyncStopOptions {
   readonly resumeCursor?: string;
@@ -299,14 +300,16 @@ export class UnauthenticatedError extends Error {
 
 /**
  * The service refused or failed this run and nothing usable came back. The scheduler keeps the
- * cursor and the last sync time, shows the message as the connector's error and tries again at the
+ * cursor (or stores `resumeCursor`, when a round over several runs names one) and the last sync time, shows the message as the connector's error and tries again at the
  * connector's own interval, for ever. Build one only through `sync/request-failed.ts`: the message
  * is shown to the owner and may be read by a model, so it carries no URL, stderr text, account id,
  * address or response body.
  */
 export class SyncRequestFailedError extends Error {
-  constructor(message: string) {
+  readonly resumeCursor: string | undefined;
+  constructor(message: string, options?: SyncStopOptions) {
     super(message);
+    this.resumeCursor = options?.resumeCursor;
     this.name = "SyncRequestFailedError";
   }
 }

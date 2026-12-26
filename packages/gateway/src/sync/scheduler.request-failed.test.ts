@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getConnectorHealth } from "../connectors/health.ts";
 import { openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
-import { httpFailed } from "./request-failed.ts";
+import { httpFailed, roundFailed } from "./request-failed.ts";
 import { SyncScheduler } from "./scheduler.ts";
 import { loadSchedulerState } from "./scheduler-store.ts";
 import { sleep, testContext } from "./testing/scheduler.test-helpers.ts";
@@ -34,6 +34,29 @@ function flaky(intervalMs = INTERVAL_MS): Syncable & { failing: boolean; runs: n
 }
 
 describe("a run whose main request failed", () => {
+  test("a failed round over several runs stores where the next one starts, still as a failure", async () => {
+    const db = openMemoryIndexDatabase();
+    const sched = new SyncScheduler(testContext(db), {}, { random: () => 0 });
+    const c = flaky();
+    sched.register({
+      ...c,
+      sync: () =>
+        c.failing
+          ? Promise.reject(roundFailed("svc parts: HTTP 500", "c-next"))
+          : c.sync(null as never, null),
+    });
+    await sched.forceSync("svc");
+    const before = loadSchedulerState(db, "svc");
+    c.failing = true;
+    await expect(sched.forceSync("svc")).rejects.toThrow("svc parts: HTTP 500");
+    await sched.stop();
+    const row = loadSchedulerState(db, "svc");
+    expect(row?.cursor).toBe("c-next");
+    expect(row?.status).toBe("backoff");
+    expect(row?.error_msg).toBe("svc parts: HTTP 500");
+    expect(row?.last_sync_at).toBe(before?.last_sync_at ?? null);
+  });
+
   test("is recorded as failed, keeps cursor and last sync, and waits one interval every time", async () => {
     const db = openMemoryIndexDatabase();
     const notices: string[] = [];

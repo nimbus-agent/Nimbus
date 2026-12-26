@@ -134,11 +134,8 @@ describe("chat connectors — full body storage keeps title short (task 9)", () 
         syncTestContext(db, vault, sync.serviceId as ConnectorServiceId),
         null,
       );
-      // Discord's single sync() tick can re-poll the same channel more than once
-      // (see discord-sync.test.ts's own "full flow" test, which asserts
-      // `toBeGreaterThanOrEqual`, not an exact count) — every re-poll re-upserts
-      // the same externalId, so the row count below stays 1 regardless.
-      expect(res.itemsUpserted).toBeGreaterThanOrEqual(1);
+      // A first read asks for the channel once.
+      expect(res.itemsUpserted).toBe(1);
 
       const row = db
         .query(
