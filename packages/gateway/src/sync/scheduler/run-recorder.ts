@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { transitionHealth } from "../../connectors/health.ts";
+import { isDatabaseLocked } from "../../db/write.ts";
 import { unauthenticatedHealthEvent } from "../configured-probe.ts";
 import { recordSuccessfulRun } from "../connector-sync-state.ts";
 import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
@@ -116,8 +117,18 @@ export class RunRecorder {
    * returns what its force waiters are rejected with. Rate-limited and unauthenticated runs are
    * recorded as such, a request the service refused as {@link requestFailed}; anything else as a
    * sync failure.
+   *
+   * A run that is `superseded` used a credential a sign-in has since replaced: only its telemetry is
+   * written, so that the row, the health and the owner's notices stay as the sign-in left them.
    */
-  thrown(serviceId: string, row: SchedulerStateRow, startedAt: number, err: unknown): unknown {
+  thrown(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    err: unknown,
+    superseded: boolean,
+  ): unknown {
+    if (superseded) return this.telemetryOnly(serviceId, startedAt, err);
     // A run that committed pages before the stop names the last committed page's cursor, so the
     // next run resumes there. Only the cursor moves: the arms below are unchanged, so the run is
     // still recorded as rate-limited / unauthenticated, never as a success. Without the
@@ -152,8 +163,18 @@ export class RunRecorder {
       return err;
     }
     const msg = syncFailureUserMessage(err);
-    this.failure(serviceId, row, startedAt, msg);
+    this.failure(serviceId, row, startedAt, msg, isDatabaseLocked(err));
     return new Error(msg);
+  }
+
+  private telemetryOnly(serviceId: string, startedAt: number, err: unknown): unknown {
+    const named =
+      err instanceof RateLimitError ||
+      err instanceof UnauthenticatedError ||
+      err instanceof SyncRequestFailedError;
+    const msg = named ? err.message : syncFailureUserMessage(err);
+    this.aborted(serviceId, startedAt, msg);
+    return named ? err : new Error(msg);
   }
 
   /**
@@ -195,10 +216,20 @@ export class RunRecorder {
     }
   }
 
-  private failure(serviceId: string, row: SchedulerStateRow, startedAt: number, msg: string): void {
+  /**
+   * After five failures in a row the service is stopped, unless the index was only locked by another
+   * writer: that says nothing about the service, so it keeps a next sync, further apart each time.
+   */
+  private failure(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    msg: string,
+    locked: boolean,
+  ): void {
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
-    if (failures >= 5) {
+    if (failures >= 5 && !locked) {
       this.deps.sched.updateState({
         serviceId,
         cursor: row.cursor,

@@ -372,9 +372,6 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
         seq.push(`register:${id}@${String(intervalMs)}`);
         stamps.push(now);
       },
-      markConnectorReauthenticated: (id: string): void => {
-        seq.push(`reauth:${id}`);
-      },
       getDatabase: () => db,
       clearConnectorSyncCursor: (id: string): void => {
         seq.push(`clear:${id}`);
@@ -691,11 +688,9 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
         const before = Date.now();
         const hit = await handleConnectorAuth(recordingCtx(service, fields, seq, verdict, stamps));
         const after = Date.now();
-        const reauth = verdict?.kind === "valid" ? [`reauth:${service}`] : [];
         expect(seq).toEqual([
           `egress:${service}`,
           `probe:${service}`,
-          ...reauth,
           ...plan,
           registered(service),
         ]);
