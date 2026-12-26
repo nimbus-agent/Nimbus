@@ -1,4 +1,5 @@
 import type { AtClause } from "../index/item-history-at.ts";
+import type { ServiceFilter } from "../index/service-filter.ts";
 
 export type HybridIndexedItem = {
   id: string;
@@ -19,7 +20,7 @@ export type HybridIndexedItem = {
 export type HybridSearchOptions = {
   query: string;
   limit: number;
-  service?: string;
+  service?: ServiceFilter;
   itemType?: string;
   /**
    * Inclusive lower bound on `item.modified_at`. Any defined value bounds, 0 and negatives included:

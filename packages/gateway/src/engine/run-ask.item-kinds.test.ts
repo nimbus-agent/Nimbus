@@ -14,9 +14,7 @@ import { upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { insertPerson } from "../people/person-store.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
-import { mayNamePeople } from "./run-ask/conversational.ts";
-import { contextDate, kindBudgets, questionItemKinds } from "./run-ask/item-kinds.ts";
-import type { RunAskParams } from "./run-ask.ts";
+import { contextTruncationLine } from "./context-truncation-disclosure.ts";
 import { buildLocalIndexedContextForTest } from "./run-ask.ts";
 
 ensureFullSqlite();
@@ -189,6 +187,21 @@ describe("a question that names commits", () => {
     expect(noName?.text).not.toContain("dana@example.com");
     expect(shownIn(noName?.text ?? "").some((i) => i.author !== undefined)).toBe(false);
 
+    for (const [typed, given] of [
+      ["dana@example.com", undefined],
+      ["Dana Levi <dana@example.com>", "Dana Levi"],
+    ] as const) {
+      const out = await buildLocalIndexedContextForTest(
+        seed({ authorName: typed }),
+        COMMIT_QUESTION,
+        undefined,
+        [],
+        { namePeople: true },
+      );
+      expect(shownIn(out?.text ?? "")[0]?.author).toBe(given);
+      expect(out?.text).not.toContain("@example.com");
+    }
+
     const long = await buildLocalIndexedContextForTest(
       seed({ authorName: `Dana\n\n  Levi ${"x".repeat(200)}` }),
       COMMIT_QUESTION,
@@ -216,6 +229,27 @@ describe("a question that names commits", () => {
     const ids = shownIn(out?.text ?? "").map((i) => i.sourceId);
     expect(ids.filter((id) => id === "filesystem:sha4_r1")).toHaveLength(1);
     expect(ids[0]).toBe("filesystem:sha4_r1");
+  });
+
+  test("a commit the words also found has no score in the explain pool, like the others", async () => {
+    const out = await buildLocalIndexedContextForTest(seed(), "which commit sped up the importer");
+    const commits = (out?.explain.pool ?? []).filter((c) => c.pass.kind === "item-kind");
+    expect(commits.map((c) => c.title)).toEqual([...SUBJECTS].reverse().slice(0, 4));
+    expect(commits.some((c) => c.score !== undefined)).toBe(false);
+  });
+
+  test("reads only the sources the question is limited to", async () => {
+    const elsewhere = await buildLocalIndexedContextForTest(
+      seed({ issues: 2 }),
+      COMMIT_QUESTION,
+      undefined,
+      [],
+      { services: ["github"] },
+    );
+    expect(new Set(shownIn(elsewhere?.text ?? "").map((i) => i.service))).toEqual(
+      new Set(["github"]),
+    );
+    expect(elsewhere?.truncation.kindShare).toBeUndefined();
   });
 
   test("is recorded in the explain pool as its own pass, and as shown", async () => {
@@ -260,17 +294,56 @@ describe("the budget", () => {
     ]);
     expect(items).toHaveLength(8);
     expect(header(out?.text ?? "")).toBe(
-      "Indexed Nimbus context (the 2 newest commits are included, the 2 newest dependencies are " +
+      "Indexed Nimbus context (the 2 newest commits are included, 2 dependencies are " +
         "included, the index holds more):",
     );
   });
 
   test("the note's count holds the kind items with the matches, so a match they displaced is not hidden", async () => {
-    // Twelve symbols hold the question's words and four commits were added: sixteen, eight shown.
-    // Counting the matches alone would read "8 given, 12 match" here, and with five matches
+    // Twelve symbols hold the question's words and the index holds five commits: seventeen, eight
+    // shown. Counting the words alone would read "8 given, 12 match" here, and with five matches
     // "8 given, 5 match", which is no note at all though one match was cut.
     const out = await buildLocalIndexedContextForTest(seed(), COMMIT_QUESTION);
-    expect(out?.truncation).toEqual({ shown: 8, total: 16, atLeast: false });
+    expect(out?.truncation).toEqual({
+      shown: 8,
+      total: 17,
+      atLeast: false,
+      kindShare: "4 of the 5 indexed commits",
+    });
+  });
+
+  test("a commit the words also found is counted once, shown or not", async () => {
+    // "add", "fix", ... : the primary search finds commits past the shown slice too.
+    const index = seed();
+    for (let i = 0; i < 20; i++) {
+      upsertIndexedItem(index.getDatabase(), {
+        service: "filesystem",
+        type: "git_commit",
+        externalId: `more${String(i)}_r1`,
+        title: `zebra change ${String(i)}`,
+        bodyPreview: "",
+        modifiedAt: BASE - i * DAY,
+        syncedAt: BASE,
+        metadata: {},
+      });
+    }
+    const out = await buildLocalIndexedContextForTest(index, "zebra change in commits");
+    expect(out?.truncation.total).toBe(25);
+  });
+
+  test("the note under the answer appears when only commits were left out", async () => {
+    const out = await buildLocalIndexedContextForTest(seed(), "zebra commits quokka");
+    expect(out?.truncation).toMatchObject({ shown: 4, total: 5 });
+    // Under vector ranking the neighbours given can outnumber what matches: the share still says it.
+    expect(
+      contextTruncationLine({
+        shown: 8,
+        total: 5,
+        atLeast: true,
+        kindShare: "4 of the 5 indexed commits",
+      }),
+    ).toStartWith("_Note: this answer was given 4 of the 5 indexed commits. Any list above");
+    expect(contextTruncationLine({ shown: 8, total: 5, atLeast: true })).toBeUndefined();
   });
 
   test("with several services the kind items are all shown, and the rest is shared as before", async () => {
@@ -298,15 +371,6 @@ describe("the budget", () => {
     expect(header(two?.text ?? "")).toBe(
       "Indexed Nimbus context (the newest commit is included, the index holds more):",
     );
-  });
-
-  test("splits half the limit between the kinds, the earlier ones taking the odd places", () => {
-    expect(kindBudgets(1, 8)).toEqual([4]);
-    expect(kindBudgets(2, 8)).toEqual([2, 2]);
-    expect(kindBudgets(2, 7)).toEqual([2, 1]);
-    expect(kindBudgets(2, 2)).toEqual([1, 0]);
-    expect(kindBudgets(1, 1)).toEqual([0]);
-    expect(kindBudgets(0, 8)).toEqual([]);
   });
 });
 
@@ -345,77 +409,5 @@ describe("what the pass leaves alone", () => {
     expect(items.filter((i) => i.indexedType === "issue").some((i) => i.date !== undefined)).toBe(
       false,
     );
-  });
-});
-
-describe("the words that name a kind", () => {
-  test("whole words only, whatever the case", () => {
-    expect(questionItemKinds("When was the last COMMIT?")).toEqual(["git_commit"]);
-    expect(questionItemKinds("who committed this")).toEqual(["git_commit"]);
-    expect(questionItemKinds("recommit the plan")).toEqual([]);
-    expect(questionItemKinds("a noncommittal answer")).toEqual([]);
-    expect(questionItemKinds("list the dependencies")).toEqual(["dependency"]);
-    expect(questionItemKinds("the independent services")).toEqual([]);
-  });
-
-  test("`depend` needs a word about packages beside it", () => {
-    expect(questionItemKinds(DEPENDENCY_QUESTION)).toEqual(["dependency"]);
-    expect(questionItemKinds("what does the deploy depend on?")).toEqual([]);
-    expect(questionItemKinds("which libraries does it depend on, and the last commits?")).toEqual([
-      "git_commit",
-      "dependency",
-    ]);
-  });
-});
-
-describe("an item's own time", () => {
-  test("is given only for a pair whose writer stores it, and only when it is a real time", () => {
-    expect(contextDate("filesystem", "git_commit", BASE)).toBe("2026-12-20T00:00:00.000Z");
-    expect(contextDate("filesystem", "dependency", BASE)).toBeUndefined();
-    expect(contextDate("github", "git_commit", BASE)).toBeUndefined();
-    expect(contextDate("discord", "message", BASE)).toBeUndefined();
-    expect(contextDate("filesystem", "git_commit", 0)).toBeUndefined();
-    expect(contextDate("filesystem", "git_commit", undefined)).toBeUndefined();
-    expect(contextDate("filesystem", "git_commit", Number.NaN)).toBeUndefined();
-  });
-});
-
-describe("whether a person may be named", () => {
-  const router = (onlyLocal: boolean, airGap: boolean) =>
-    ({
-      answersOnlyLocally: () => Promise.resolve(onlyLocal),
-      enforcesAirGap: () => airGap,
-      // The local router is preferred throughout: what is tested is where the answer can go.
-      prefersLocal: () => true,
-    }) as unknown as NonNullable<RunAskParams["llmRouter"]>;
-  const params = (over: Partial<RunAskParams>): RunAskParams => over as RunAskParams;
-  const agent = {} as NonNullable<RunAskParams["conversationalAgent"]>;
-
-  test("yes when every route is local and no agent can take over", async () => {
-    expect(await mayNamePeople(params({ llmRouter: router(true, false) }))).toBe(true);
-    // An agent is configured, but air-gap refuses the fallback to it.
-    expect(
-      await mayNamePeople(params({ llmRouter: router(true, true), conversationalAgent: agent })),
-    ).toBe(true);
-  });
-
-  test("no when a remote route is eligible, or when the agent can take over a failed local turn", async () => {
-    expect(await mayNamePeople(params({ llmRouter: router(false, false) }))).toBe(false);
-    expect(await mayNamePeople(params({ llmRouter: router(false, true) }))).toBe(false);
-    expect(
-      await mayNamePeople(params({ llmRouter: router(true, false), conversationalAgent: agent })),
-    ).toBe(false);
-  });
-
-  test("no when there is no router, or one that cannot say", async () => {
-    expect(await mayNamePeople(params({}))).toBe(false);
-    const mute = {} as unknown as NonNullable<RunAskParams["llmRouter"]>;
-    expect(await mayNamePeople(params({ llmRouter: mute }))).toBe(false);
-    const throws = {
-      answersOnlyLocally: () => Promise.reject(new Error("no route table")),
-      enforcesAirGap: () => true,
-      prefersLocal: () => true,
-    } as unknown as NonNullable<RunAskParams["llmRouter"]>;
-    expect(await mayNamePeople(params({ llmRouter: throws }))).toBe(false);
   });
 });

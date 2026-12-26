@@ -12,6 +12,7 @@ import type {
   LocalCandidate,
   LocalContextPayload,
   ModelRoute,
+  NamedSources,
   PrimaryRetrieval,
   SourceSummaryEntry,
   Truncation,
@@ -56,6 +57,14 @@ function parsePass(v: unknown, where: string): ContributingPass {
   if (kind === "quoted") return { kind, query: str(v["query"], `${where}.query`) };
   if (kind === "repo-slug") return { kind, slug: str(v["slug"], `${where}.slug`) };
   if (kind === "item-kind") return { kind, type: str(v["type"], `${where}.type`) };
+  if (kind === "listed") {
+    const { slug, state } = v;
+    return {
+      kind,
+      ...(slug === undefined ? {} : { slug: str(slug, `${where}.slug`) }),
+      ...(state === undefined ? {} : { state: str(state, `${where}.state`) }),
+    };
+  }
   if (kind === "fallback-term") return { kind, term: str(v["term"], `${where}.term`) };
   bad(`${where}.kind`);
 }
@@ -238,11 +247,23 @@ function parseStage(
   return s;
 }
 
+function parseSources(v: unknown, where: string): NamedSources {
+  if (!isRecordObj(v)) bad(where);
+  const names = (key: "services" | "missing"): string[] =>
+    arr(v[key], `${where}.${key}`).map((n, i) => str(n, `${where}.${key}[${i}]`));
+  return {
+    services: names("services"),
+    strict: bool(v["strict"], `${where}.strict`),
+    missing: names("missing"),
+  };
+}
+
 function parseBase(v: Record<string, unknown>): ExplainRecordBase {
   const source = str(v["source"], "source");
   if (source !== "chatops" && source !== "local") bad("source");
   const modelRouteRaw = v["modelRoute"];
   const fallbackRaw = v["fallbackFromLocalRouter"];
+  const sourcesRaw = v["sources"];
   return {
     askedAt: num(v["askedAt"], "askedAt"),
     durationMs: num(v["durationMs"], "durationMs"),
@@ -253,6 +274,7 @@ function parseBase(v: Record<string, unknown>): ExplainRecordBase {
     ...(modelRouteRaw === undefined
       ? {}
       : { modelRoute: parseModelRouteValue(modelRouteRaw, "modelRoute") }),
+    ...(sourcesRaw === undefined ? {} : { sources: parseSources(sourcesRaw, "sources") }),
     ...(fallbackRaw === undefined
       ? {}
       : { fallbackFromLocalRouter: parseFallbackValue(fallbackRaw, "fallbackFromLocalRouter") }),

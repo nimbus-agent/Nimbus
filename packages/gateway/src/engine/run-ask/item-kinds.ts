@@ -11,6 +11,7 @@
  */
 
 import type { LocalIndex } from "../../index/local-index.ts";
+import { serviceCondition } from "../../index/service-filter.ts";
 import {
   cleanContextText,
   clipContextText,
@@ -28,6 +29,8 @@ type ItemKind = {
   /** What the header calls one of them, and several. */
   readonly singular: string;
   readonly plural: string;
+  /** Whether `modified_at` orders them by their own time. Only then may they be called the newest. */
+  readonly ownTime: boolean;
   readonly names: (question: string) => boolean;
 };
 
@@ -44,12 +47,14 @@ const ITEM_KINDS: readonly ItemKind[] = [
     type: "git_commit",
     singular: "commit",
     plural: "commits",
+    ownTime: true,
     names: (q) => hasWord(q, "commit|commits|committed"),
   },
   {
     type: "dependency",
     singular: "dependency",
     plural: "dependencies",
+    ownTime: false,
     names: (q) =>
       hasWord(q, "dependency|dependencies") ||
       (hasWord(q, "depend|depends") && hasWord(q, "package|packages|npm|library|libraries")),
@@ -81,9 +86,15 @@ export function contextDate(
   return new Date(modifiedAt).toISOString();
 }
 
-/** The name of the item's author as it goes into the context, or nothing. Never an email. */
+/**
+ * The name of the item's author as it goes into the context, or nothing. Never an email: a git
+ * author name is whatever its writer typed, an address included, so a word holding an `@` is dropped.
+ */
 export function contextAuthor(localIndex: LocalIndex, sourceId: string): string | undefined {
-  const name = cleanContextText(localIndex.itemAuthorName(sourceId) ?? "");
+  const name = cleanContextText(localIndex.itemAuthorName(sourceId) ?? "")
+    .split(" ")
+    .filter((word) => !word.includes("@"))
+    .join(" ");
   return name === "" ? undefined : clipContextText(name, AUTHOR_MAX_CHARS);
 }
 
@@ -100,28 +111,52 @@ export function kindBudgets(kindCount: number, limit: number): number[] {
 }
 
 export type KindContext = {
-  /** The items to show, newest first within each kind, in the order of the kinds. */
+  /** The items to show, by stored time within each kind (newest first), in the order of the kinds. */
   readonly items: ReadonlyArray<Omit<LocalContextItem, "rank">>;
   /** The index type each shown item was read as, by `sourceId`. */
   readonly typeById: ReadonlyMap<string, string>;
   /** Said in the context's header: one clause per kind that holds more than is shown. */
   readonly note: string;
+  /** How many items of the shown kinds the index holds. */
+  readonly total: number;
+  /** "4 of the 25 indexed commits", for the kinds that hold more than is shown. */
+  readonly share?: string;
 };
 
 /** What a turn that runs no kind pass has. */
-export const NO_KIND_CONTEXT: KindContext = { items: [], typeById: new Map(), note: "" };
+export const NO_KIND_CONTEXT: KindContext = {
+  items: [],
+  typeById: new Map(),
+  note: "",
+  total: 0,
+};
+
+function countOfType(
+  localIndex: LocalIndex,
+  type: string,
+  services: readonly string[] | undefined,
+): number {
+  const within = serviceCondition(services, "service");
+  const row = localIndex
+    .getDatabase()
+    .query(
+      `SELECT COUNT(*) AS n FROM item WHERE type = ?${within === undefined ? "" : ` AND ${within.sql}`}`,
+    )
+    .get(type, ...(within?.params ?? [])) as { n: number };
+  return row.n;
+}
 
 /**
  * The newest items of each kind `question` names, within the budget.
  *
  * `namePeople`: whether an author's name may be added. The caller says yes only when the answer
- * cannot leave the machine.
+ * cannot leave the machine. `services`: the only sources read, when the question names them.
  */
 export function gatherKindContext(
   localIndex: LocalIndex,
   question: string,
   limit: number,
-  namePeople: boolean,
+  by: { readonly namePeople: boolean; readonly services?: readonly string[] | undefined },
 ): KindContext {
   const kinds = ITEM_KINDS.filter((kind) => kind.names(question));
   if (kinds.length === 0) return NO_KIND_CONTEXT;
@@ -129,18 +164,24 @@ export function gatherKindContext(
   const items: Array<Omit<LocalContextItem, "rank">> = [];
   const typeById = new Map<string, string>();
   const clauses: string[] = [];
+  const shares: string[] = [];
+  let total = 0;
   kinds.forEach((kind, i) => {
     const budget = budgets[i] ?? 0;
     if (budget === 0) return;
-    // One more than is shown, only to learn whether more exist. It never enters the context.
-    const rows = localIndex.listItems({ types: [kind.type], limit: budget + 1 });
-    const shown = rows.slice(0, budget);
+    const shown = localIndex.listItems({
+      types: [kind.type],
+      limit: budget,
+      ...(by.services === undefined ? {} : { services: by.services }),
+    });
+    const held = countOfType(localIndex, kind.type, by.services);
+    total += held;
     for (const row of shown) {
       if (typeById.has(row.indexPrimaryKey)) continue;
       const preview = cleanContextText(localIndex.getBodyPreview(row.indexPrimaryKey) ?? "");
       const url = cleanContextText(row.url ?? "");
       const date = contextDate(row.service, kind.type, row.modifiedAt);
-      const author = namePeople ? contextAuthor(localIndex, row.indexPrimaryKey) : undefined;
+      const author = by.namePeople ? contextAuthor(localIndex, row.indexPrimaryKey) : undefined;
       typeById.set(row.indexPrimaryKey, kind.type);
       items.push({
         sourceId: row.indexPrimaryKey,
@@ -155,17 +196,20 @@ export function gatherKindContext(
         ...(author === undefined ? {} : { author }),
       });
     }
-    if (rows.length > budget && shown.length > 0) {
-      clauses.push(
-        shown.length === 1
-          ? `the newest ${kind.singular} is included`
-          : `the ${String(shown.length)} newest ${kind.plural} are included`,
-      );
+    if (held > shown.length && shown.length > 0) {
+      const n = String(shown.length);
+      const newest =
+        shown.length === 1 ? `the newest ${kind.singular}` : `the ${n} newest ${kind.plural}`;
+      const some = shown.length === 1 ? `one ${kind.singular}` : `${n} ${kind.plural}`;
+      clauses.push(`${kind.ownTime ? newest : some} ${shown.length === 1 ? "is" : "are"} included`);
+      shares.push(`${n} of the ${String(held)} indexed ${kind.plural}`);
     }
   });
   return {
     items,
     typeById,
     note: clauses.length === 0 ? "" : ` (${clauses.join(", ")}, the index holds more)`,
+    total,
+    ...(shares.length === 0 ? {} : { share: shares.join(" and ") }),
   };
 }

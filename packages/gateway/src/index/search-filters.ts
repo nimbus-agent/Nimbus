@@ -1,7 +1,8 @@
 import type { AtClause } from "./item-history-at.ts";
+import { type ServiceFilter, serviceCondition } from "./service-filter.ts";
 
 export type IndexSearchQuery = {
-  service?: string;
+  service?: ServiceFilter;
   itemType?: string;
   name?: string;
   limit?: number;
@@ -30,9 +31,10 @@ export function searchFiltersAndParams(
   const filters: string[] = [];
   const params: Array<string | number> = [];
 
-  if (query.service !== undefined && query.service !== "") {
-    filters.push("i.service = ?");
-    params.push(query.service);
+  const inServices = serviceCondition(query.service);
+  if (inServices !== undefined) {
+    filters.push(inServices.sql);
+    params.push(...inServices.params);
   }
   if (query.itemType !== undefined && query.itemType !== "") {
     filters.push("i.type = ?");

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { AtClause } from "../index/item-history-at.ts";
+import type { ServiceFilter } from "../index/service-filter.ts";
 import { type VectorChunkHit, vectorSearchChunks } from "./vec-store.ts";
 
 export type DualSearchOptions = {
@@ -8,7 +9,7 @@ export type DualSearchOptions = {
   model384?: string;
   model1536?: string;
   limit: number;
-  service?: string;
+  service?: ServiceFilter;
   itemType?: string;
   since?: number;
   until?: number;
