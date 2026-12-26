@@ -4,16 +4,27 @@ import type { Database } from "bun:sqlite";
 import {
   distinctCiServiceColumns,
   type ParsedDoraRepoUrn,
+  providerServiceColumns,
   type ServiceConfig,
 } from "../dora-config.ts";
 import type { AnnotatedDeployRow, CiRunRow } from "./types.ts";
 
+/**
+ * Whether an indexed row belongs to a configured repository. The row's own `service` must be one the URN's
+ * provider writes: `acme/shop` on GitHub and `acme/shop` on GitLab are two repositories.
+ */
 export function repoLikeMatchesUrn(
-  metadata: Record<string, unknown> | null,
-  externalId: string,
+  item: {
+    readonly service: string;
+    readonly externalId: string;
+    readonly metadata: Record<string, unknown> | null;
+  },
   urn: ParsedDoraRepoUrn,
 ): boolean {
+  const { metadata, externalId } = item;
   if (metadata === null) return false;
+  const { ciServices, prServices } = providerServiceColumns(urn.provider);
+  if (!ciServices.includes(item.service) && !prServices.includes(item.service)) return false;
   switch (urn.provider) {
     case "github":
     case "bitbucket":
@@ -42,7 +53,7 @@ export function selectDeploys(
   const placeholders = ciServices.map(() => "?").join(",");
   const rows = db
     .query(
-      `SELECT id, external_id, title, modified_at, metadata
+      `SELECT id, service, external_id, title, modified_at, metadata
        FROM item
        WHERE service IN (${placeholders})
          AND type = 'ci_run'
@@ -55,7 +66,8 @@ export function selectDeploys(
     if (!cfg.deployWorkflowPattern.test(row.title)) continue;
     const meta = row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null;
     if (meta?.["conclusion"] !== "success") continue;
-    if (!cfg.repos.some((u) => repoLikeMatchesUrn(meta, row.external_id, u))) continue;
+    const item = { service: row.service, externalId: row.external_id, metadata: meta };
+    if (!cfg.repos.some((u) => repoLikeMatchesUrn(item, u))) continue;
     out.push(row);
   }
   return out;

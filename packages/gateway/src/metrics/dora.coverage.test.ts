@@ -13,7 +13,7 @@ import { upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { leadTimeForChanges, mttr, repoLikeMatchesUrn } from "./dora.ts";
 import type { ParsedDoraRepoUrn, ServiceConfig } from "./dora-config.ts";
-import { NO_INCIDENT_BINDINGS } from "./dora-config.ts";
+import { NO_INCIDENT_BINDINGS, providerServiceColumns } from "./dora-config.ts";
 
 const NOW = 1_760_000_000_000;
 const HOUR = 3_600_000;
@@ -121,11 +121,17 @@ describe("repoLikeMatchesUrn", () => {
   test.each(cases)(
     "$urn.provider matches on its own key only, and never on null metadata",
     ({ urn, meta, ext, misses }: UrnCase) => {
-      expect(repoLikeMatchesUrn(meta, ext, urn)).toBe(true);
-      expect(repoLikeMatchesUrn(null, ext, urn)).toBe(false);
-      expect(misses.map((m) => repoLikeMatchesUrn(m.meta, m.ext, urn))).toEqual(
-        misses.map(() => false),
-      );
+      const [service = ""] = providerServiceColumns(urn.provider).ciServices;
+      const match = (m: Record<string, unknown> | null, externalId: string, from = service) =>
+        repoLikeMatchesUrn({ service: from, externalId, metadata: m }, urn);
+      expect(match(meta, ext)).toBe(true);
+      expect(match(null, ext)).toBe(false);
+      expect(misses.map((m) => match(m.meta, m.ext))).toEqual(misses.map(() => false));
+      // The same repository name on a host the URN does not name is another repository.
+      const others = (["github", "gitlab", "bitbucket", "jenkins", "circleci"] as const)
+        .filter((p) => p !== urn.provider)
+        .flatMap((p) => providerServiceColumns(p).ciServices);
+      expect(others.filter((s) => match(meta, ext, s))).toEqual([]);
     },
   );
 });
