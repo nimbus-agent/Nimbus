@@ -12,6 +12,7 @@ import {
 } from "../connectors/connector-secrets-manifest.ts";
 import { readConnectorSecret } from "../connectors/connector-vault.ts";
 import { githubHostFromVault } from "../connectors/github-host.ts";
+import { isMicrosoftSignedIn } from "../connectors/oauth-service-sign-in.ts";
 import {
   credentialsConfigured,
   type ResolvedRunCredentials,
@@ -20,18 +21,6 @@ import { ENTRY_RE } from "../teamvault/team-vault-keys.ts";
 import { createTeamVaultView } from "../teamvault/team-vault-view.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { SyncContext } from "./types.ts";
-
-/**
- * `onedrive`/`outlook` both read this single fixed key (`getValidMicrosoftAccessToken` →
- * `microsoftOAuthAccessFromConfig()`) — it is not in `connector-secrets-manifest.ts` at all (no
- * per-service Microsoft resolver analogous to Google's `resolveGoogleOAuthVaultKey` exists), so
- * this reads it directly rather than through `readConnectorSecret` (which builds `service.key`
- * keys, not this shared cross-service one).
- */
-async function hasMicrosoftOAuthVaultKey(vault: NimbusVault): Promise<boolean> {
-  const value = await vault.get("microsoft.oauth");
-  return value !== null && value.trim() !== "";
-}
 
 const nonBlank = (v: string | null | undefined): boolean => v != null && v.trim() !== "";
 
@@ -123,7 +112,7 @@ async function hasAnyNonBlankKey(vault: NimbusVault, keys: readonly string[]): P
  */
 async function isTeamsConfigured(vault: NimbusVault): Promise<boolean> {
   return (
-    (await hasMicrosoftOAuthVaultKey(vault)) ||
+    (await isMicrosoftSignedIn(vault, "teams")) ||
     hasAnyNonBlankKey(vault, CONNECTOR_VAULT_SECRET_KEYS.teams)
   );
 }
@@ -174,8 +163,8 @@ function googleOAuthConfigured(
  *    `resolveGoogleOAuthVaultKey` — the same per-service-then-shared `google.oauth` lookup
  *    `getValidGoogleAccessToken` uses (Calendar's is per-service ONLY, `GOOGLE_OWN_KEY_ONLY_SERVICES`).
  *  - `onedrive`/`outlook`: both read the single fixed `microsoft.oauth` vault key
- *    (`getValidMicrosoftAccessToken` → `microsoftOAuthAccessFromConfig()`) — there is no
- *    per-service Microsoft resolver analogous to Google's, so this checks that literal key.
+ *    (`getValidMicrosoftAccessToken` → `microsoftOAuthAccessFromConfig()`); which of the Microsoft
+ *    connectors the owner connected is in their own keys (`isMicrosoftSignedIn`).
  *  - `github_actions`: `github.pat` — the same key `readConnectorSecret(vault, "github", "pat")`
  *    reads before any GitHub API call.
  *  - `bigquery`/`cloud_logging`/`vertex_ai`: `hasUsableGcpCredentials`, the same
@@ -208,8 +197,8 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   google_photos: () => Promise.resolve(false),
   google_meet: googleOAuthConfigured("google_meet"),
   google_calendar: googleOAuthConfigured("google_calendar"),
-  onedrive: hasMicrosoftOAuthVaultKey,
-  outlook: hasMicrosoftOAuthVaultKey,
+  onedrive: (vault) => isMicrosoftSignedIn(vault, "onedrive"),
+  outlook: (vault) => isMicrosoftSignedIn(vault, "outlook"),
   teams: isTeamsConfigured,
   github_actions: isGithubPatConfigured,
   github_billing: isGithubPatConfigured,

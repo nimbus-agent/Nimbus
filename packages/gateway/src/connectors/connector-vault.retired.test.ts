@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { dbRun } from "../db/write.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
-import { clearOAuthVaultIfProviderUnused } from "./connector-vault.ts";
+import { clearOAuthVaultIfProviderUnused } from "./oauth-sign-out.ts";
 
 function insertItemRow(
   db: ReturnType<typeof openMemoryIndexDatabase>,

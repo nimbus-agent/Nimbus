@@ -1,11 +1,17 @@
-- **2026-12-26: removing one Google or Microsoft connector keeps the others signed in (gateway; no schema, invariant or IPC change).**
+- **2026-12-26: removing one Google or Microsoft connector signs out that one only, and it stays signed out (gateway; no schema, invariant or IPC change).**
   What changed: `connector remove` deleted every key of the provider when none of its connectors had
-  indexed anything yet, so removing Google Calendar signed Gmail out. It now deletes the removed
-  connector's own key, also when the others have items (it used to stay in the Vault then), and the
-  shared key only when no other connector of the provider is signed in or has items. A failure
-  partway puts back every key of the provider, Microsoft's too. When the removed Microsoft connector
-  signed in last, the shared key held its token; a kept connector's own sign-in now takes its place.
-  Stated bounds: while another connector is in use the shared key stays, so a removed connector
-  finds it and may try to sync again after the next gateway start, as before. A Microsoft key that records no
-  scopes is not counted as a sign-in.
-  Who must act: nobody. A connector that was signed out this way needs one new sign-in.
+  indexed anything yet, so removing Google Calendar signed Gmail out. In the other case it left the
+  sign-in in the Vault, so a removed connector could sync again after a gateway restart. Now the
+  provider's other connectors stay signed in and the removed one does not come back until a new
+  `connector auth`. Google: a kept connector that used the shared `google.oauth` gets its own copy,
+  then the shared key goes. Microsoft: all connectors use `microsoft.oauth`, so each one's own key now
+  says whether it is connected, and the gateway no longer copies the shared key to missing own keys
+  at each start. Copies are written before the first delete, a failure puts every key of the provider
+  back, and a token refresh that is under way does not write a deleted key again. The last removal
+  leaves no key of the provider.
+  Stated bounds: a sign-in with custom `--scopes` that covers several Google connectors still serves
+  them all through the shared key, a removed one included. An installation with only
+  `microsoft.oauth` and no own keys treats all three Microsoft connectors as connected until the
+  first sign-in or removal; after a sign-in to one, the others need their own.
+  Who must act: only an owner of such a Microsoft installation, and one whose connector was signed
+  out by the old removal: one `nimbus connector auth` for each connector that is not connected.

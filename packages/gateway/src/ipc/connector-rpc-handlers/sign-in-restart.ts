@@ -4,7 +4,10 @@
  * waiting for it run again.
  */
 
-import { resolveGoogleOAuthVaultKey } from "../../auth/google-access-token.ts";
+import {
+  type GoogleConnectorOAuthServiceId,
+  resolveGoogleOAuthVaultKey,
+} from "../../auth/google-access-token.ts";
 import {
   CONNECTOR_SERVICE_IDS,
   type ConnectorServiceId,
@@ -15,6 +18,7 @@ import {
 import { sharedOAuthKey } from "../../connectors/connector-vault.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
 import { isPhase3BundleService } from "../../connectors/lazy-mesh/mesh.ts";
+import { isMicrosoftSignedIn } from "../../connectors/oauth-service-sign-in.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -32,19 +36,26 @@ function withCompanions(ids: readonly string[]): string[] {
   return [...new Set([...ids, ...companions])];
 }
 
+/** Per shared key: whether the connector signs in through it. */
+const SHARED_KEY_READERS: Readonly<
+  Record<string, (vault: NimbusVault, service: ConnectorServiceId) => Promise<boolean>>
+> = {
+  [GOOGLE_SHARED_KEY]: async (vault, s) =>
+    (await resolveGoogleOAuthVaultKey(vault, s as GoogleConnectorOAuthServiceId)) ===
+    GOOGLE_SHARED_KEY,
+  [sharedOAuthKey("microsoft")]: isMicrosoftSignedIn,
+};
+
 /**
  * The services that sync with `key`. Under the shared Google key only those whose token lookup ends
- * there: never one with a key of its own, never Calendar.
+ * there: never one with a key of its own, never Calendar. Under Microsoft's only the connected ones.
  */
 export async function vaultKeyServices(vault: NimbusVault, key: string): Promise<string[]> {
   const services = withCompanions(connectorsForVaultKeys([key]));
-  if (key !== GOOGLE_SHARED_KEY) return services;
-  const resolved = await Promise.all(
-    services.map((s) =>
-      resolveGoogleOAuthVaultKey(vault, s as Parameters<typeof resolveGoogleOAuthVaultKey>[1]),
-    ),
-  );
-  return services.filter((_, i) => resolved[i] === GOOGLE_SHARED_KEY);
+  const reads = SHARED_KEY_READERS[key];
+  if (reads === undefined) return services;
+  const uses = await Promise.all(services.map((s) => reads(vault, s as ConnectorServiceId)));
+  return services.filter((_, i) => uses[i] === true);
 }
 
 /** The shared key a sign-in to `id` writes, or `undefined` when it writes none. */

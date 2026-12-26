@@ -17,7 +17,7 @@ function indexesOf(src: string, needle: string): number[] {
 
 /**
  * Why the boot order in `assemble.ts` source is wrong, or `[]`. Comments are stripped first. The
- * boot vault, the OAuth migration and the sweep must each appear exactly once; the migration
+ * boot vault, the Microsoft key repair and the sweep must each appear exactly once; the repair
  * follows `createBootVault(` and precedes the sweep (a per-service token it restores must not be
  * parked `unauthenticated`), and the sweep precedes the LLM registry read and EVERY
  * `ensureAnchorKeypair(` call (there are two today, so that needle is checked against its first
@@ -32,14 +32,14 @@ function bootOrderViolations(source: string): string[] {
     return at[0] ?? -1;
   };
   const boot = once("createBootVault(");
-  const migrate = once("migrateToPerServiceOAuthKeys(");
+  const migrate = once("restoreUnreadableMicrosoftKeys(");
   const sweep = once("sweepUnreadableVaultKeysOrWarn(");
   const llm = once("buildLlmRegistryFromToml(");
   const anchors = indexesOf(src, "ensureAnchorKeypair(");
   if (anchors.length === 0) problems.push("ensureAnchorKeypair( does not appear");
   if (problems.length > 0) return problems;
-  if (!(boot < migrate)) problems.push("the OAuth migration runs before createBootVault");
-  if (!(migrate < sweep)) problems.push("the sweep runs before the OAuth migration");
+  if (!(boot < migrate)) problems.push("the Microsoft key repair runs before createBootVault");
+  if (!(migrate < sweep)) problems.push("the sweep runs before the Microsoft key repair");
   if (!(sweep < llm)) problems.push("the sweep runs after buildLlmRegistryFromToml");
   if (!(sweep < Math.min(...anchors))) problems.push("the sweep runs after ensureAnchorKeypair");
   return problems;
@@ -54,7 +54,7 @@ describe("assemble.ts boot order", () => {
   test("the order check can fail", () => {
     const [boot, migrate, sweep, llm, anchor] = [
       "const v = createBootVault(p);",
-      "await migrateToPerServiceOAuthKeys(v);",
+      "await restoreUnreadableMicrosoftKeys(v);",
       "sweepUnreadableVaultKeysOrWarn(d);",
       "buildLlmRegistryFromToml(db);",
       "ensureAnchorKeypair(v);",
@@ -67,18 +67,18 @@ describe("assemble.ts boot order", () => {
     ]);
     // The sweep follows the migration, so a migration after createBootVault orders it too.
     expect(bootOrderViolations([migrate, sweep, boot, llm, anchor].join("\n"))).toEqual([
-      "the OAuth migration runs before createBootVault",
+      "the Microsoft key repair runs before createBootVault",
     ]);
     // The migration after the sweep (where it ran before this fix) fails.
     expect(bootOrderViolations([boot, sweep, migrate, llm, anchor].join("\n"))).toEqual([
-      "the sweep runs before the OAuth migration",
+      "the sweep runs before the Microsoft key repair",
     ]);
     // A call only in a comment does not count.
     expect(bootOrderViolations([boot, migrate, `// ${sweep}`, llm, anchor].join("\n"))).toEqual([
       "sweepUnreadableVaultKeysOrWarn( appears 0 times, not once",
     ]);
     expect(bootOrderViolations([boot, sweep, llm, anchor].join("\n"))).toEqual([
-      "migrateToPerServiceOAuthKeys( appears 0 times, not once",
+      "restoreUnreadableMicrosoftKeys( appears 0 times, not once",
     ]);
     expect(bootOrderViolations([boot, migrate, sweep, sweep, llm, anchor].join("\n"))).toEqual([
       "sweepUnreadableVaultKeysOrWarn( appears 2 times, not once",

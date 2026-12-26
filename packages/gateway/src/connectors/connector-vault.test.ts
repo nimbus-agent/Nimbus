@@ -8,15 +8,15 @@ import { VaultItemUnreadableError } from "../vault/vault-errors.ts";
 import {
   ALL_GOOGLE_OAUTH_VAULT_KEYS,
   type ConnectorSecretKeyOf,
-  clearOAuthVaultIfProviderUnused,
   deleteConnectorSecret,
-  migrateToPerServiceOAuthKeys,
   perServiceOAuthVaultKey,
   readConnectorSecret,
   sharedOAuthKey,
   writeConnectorSecret,
   writePerServiceOAuthKey,
 } from "./connector-vault.ts";
+import { restoreUnreadableMicrosoftKeys } from "./oauth-service-sign-in.ts";
+import { clearOAuthVaultIfProviderUnused } from "./oauth-sign-out.ts";
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
@@ -300,37 +300,20 @@ describe("writePerServiceOAuthKey", () => {
   });
 });
 
-describe("migrateToPerServiceOAuthKeys", () => {
-  test("copies microsoft.oauth into empty per-service Microsoft keys", async () => {
+describe("restoreUnreadableMicrosoftKeys", () => {
+  test("an absent own key stays absent: that connector was removed or never connected", async () => {
     const vault = createMemoryVault();
-    await vault.set("microsoft.oauth", "ms-shared-token");
-    await migrateToPerServiceOAuthKeys(vault);
-    expect(await vault.get("onedrive.oauth")).toBe("ms-shared-token");
-    expect(await vault.get("outlook.oauth")).toBe("ms-shared-token");
-    expect(await vault.get("teams.oauth")).toBe("ms-shared-token");
-  });
-
-  test("does not overwrite existing per-service Microsoft keys", async () => {
-    const vault = createMemoryVault();
+    vault.probeReadable = async (k) => ((await vault.get(k)) === null ? "absent" : "readable");
     await vault.set("microsoft.oauth", "shared");
     await vault.set("outlook.oauth", "outlook-specific");
-    await migrateToPerServiceOAuthKeys(vault);
+    await restoreUnreadableMicrosoftKeys(vault);
+    expect((await vault.listKeys()).toSorted()).toEqual(["microsoft.oauth", "outlook.oauth"]);
     expect(await vault.get("outlook.oauth")).toBe("outlook-specific");
-    expect(await vault.get("onedrive.oauth")).toBe("shared");
-    expect(await vault.get("teams.oauth")).toBe("shared");
-  });
-
-  test("overwrites an empty-string per-service Microsoft key", async () => {
-    const vault = createMemoryVault();
-    await vault.set("microsoft.oauth", "shared");
-    await vault.set("teams.oauth", "");
-    await migrateToPerServiceOAuthKeys(vault);
-    expect(await vault.get("teams.oauth")).toBe("shared");
   });
 
   test("is a no-op when microsoft.oauth is absent", async () => {
     const vault = createMemoryVault();
-    await migrateToPerServiceOAuthKeys(vault);
+    await restoreUnreadableMicrosoftKeys(vault);
     expect(await vault.get("onedrive.oauth")).toBeNull();
     expect(await vault.get("outlook.oauth")).toBeNull();
     expect(await vault.get("teams.oauth")).toBeNull();
@@ -339,14 +322,14 @@ describe("migrateToPerServiceOAuthKeys", () => {
   test("is a no-op when microsoft.oauth is empty string", async () => {
     const vault = createMemoryVault();
     await vault.set("microsoft.oauth", "");
-    await migrateToPerServiceOAuthKeys(vault);
+    await restoreUnreadableMicrosoftKeys(vault);
     expect(await vault.get("onedrive.oauth")).toBeNull();
   });
 
   test("never touches Google keys (Google migration is intentionally omitted)", async () => {
     const vault = createMemoryVault();
     await vault.set("google.oauth", "google-shared");
-    await migrateToPerServiceOAuthKeys(vault);
+    await restoreUnreadableMicrosoftKeys(vault);
     expect(await vault.get("google_drive.oauth")).toBeNull();
     expect(await vault.get("google_gmail.oauth")).toBeNull();
     expect(await vault.get("google_photos.oauth")).toBeNull();
@@ -363,12 +346,16 @@ describe("migrateToPerServiceOAuthKeys", () => {
         await memory.set(k, v);
       },
       delete: (k) => memory.delete(k),
+      probeReadable: async (k) => {
+        if (foreign.has(k)) return "unreadable";
+        return (await memory.get(k)) === null ? "absent" : "readable";
+      },
       listKeys: (p) => memory.listKeys(p),
     };
     const ledger = createUnreadableLedger();
     const vault = createRecoveringVault(inner, ledger);
     await vault.set("microsoft.oauth", "shared");
-    await migrateToPerServiceOAuthKeys(vault);
+    await restoreUnreadableMicrosoftKeys(vault);
     expect(await vault.get("outlook.oauth")).toBe("shared");
     expect(ledger.has("outlook.oauth")).toBe(false);
     expect(ledger.keys()).toEqual([]);
@@ -408,20 +395,6 @@ describe("clearOAuthVaultIfProviderUnused", () => {
     expect(await vault.get("google_drive.oauth")).toBeNull();
     expect(await vault.get("google_gmail.oauth")).toBeNull();
     expect(await vault.get("google_photos.oauth")).toBeNull();
-  });
-
-  test("retains the shared Google key when other Google services still have items", async () => {
-    const vault = createMemoryVault();
-    const db = openMemoryIndexDatabase();
-    await vault.set("google.oauth", "shared");
-    await vault.set("google_drive.oauth", "drive");
-    insertItemRow(db, "gmail", "msg-1");
-
-    const cleared = await clearOAuthVaultIfProviderUnused(vault, db, "google_drive");
-
-    expect(cleared).toEqual(["google_drive.oauth"]);
-    expect(await vault.get("google.oauth")).toBe("shared");
-    expect(await vault.get("google_drive.oauth")).toBeNull();
   });
 
   test("clears Microsoft keys when no Microsoft items remain", async () => {

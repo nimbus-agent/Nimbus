@@ -70,13 +70,13 @@ import { resolvePersona } from "../config/persona.ts";
 import { ProfileManager } from "../config/profiles.ts";
 import { loadDependsOnMap, loadServiceBindings } from "../config/service-configs.ts";
 import { loadNimbusSessionFromConfigDir } from "../config/session-toml.ts";
-import { migrateToPerServiceOAuthKeys } from "../connectors/connector-vault.ts";
 import { createConnectorWriteDispatcher } from "../connectors/connector-write-dispatch.ts";
 import { createAgentDoor } from "../connectors/connector-writes/agent-door-runtime.ts";
 import { previewCredentialResolver } from "../connectors/connector-writes/preview-credential.ts";
 import { createExtensionCredentialsResolver } from "../connectors/extension-sync/extension-identity.ts";
 import { createConnectorDispatcher, meshDispatcherClient } from "../connectors/index.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
+import { restoreUnreadableMicrosoftKeys } from "../connectors/oauth-service-sign-in.ts";
 import { createProposableServiceConfigured } from "../connectors/proposable-service-configured.ts";
 import { resumeRemovalsAndRetire } from "../connectors/retire-connectors.ts";
 import { isUserMcpModelAccessEnabled } from "../connectors/user-mcp-model-capability.ts";
@@ -332,8 +332,8 @@ export async function assemblePlatformServices(
   const outboundChecks = await bootOutboundChecks(db, vault, paths, sidecarStops, syncLogger);
   // I29: record what THIS binary observes before any egress. Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
-  // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
-  await migrateToPerServiceOAuthKeys(vault);
+  // Microsoft keys first (a restored one is never parked), then macOS Vault recovery, before LLM registry/policy reads.
+  await restoreUnreadableMicrosoftKeys(vault);
   await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
   // ones whose extension is gone, or they accumulate across every install/uninstall cycle. Deleting

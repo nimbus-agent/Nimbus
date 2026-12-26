@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "../connectors/google-oauth-scopes.ts";
 import { createMemoryVault } from "../testing/bun-test-support.ts";
 import {
   anyGoogleOAuthVaultPresent,
-  GOOGLE_OWN_KEY_ONLY_SERVICES,
   getValidGoogleAccessToken,
   resolveGoogleOAuthVaultKey,
 } from "./google-access-token.ts";

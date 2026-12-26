@@ -15,6 +15,7 @@ import {
 } from "../../../auth/oauth-vault-tokens.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { transitionHealth } from "../../health.ts";
+import { isMicrosoftSignedIn } from "../../oauth-service-sign-in.ts";
 import { manifestForFirstParty } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
@@ -175,7 +176,8 @@ export async function ensureGoogleDriveMcp(
 
 /**
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts OneDrive + Outlook + Teams MCP subprocesses when `microsoft.oauth` is present (shared token).
+ * Starts the MCP subprocesses of the connected ones of OneDrive, Outlook and Teams when
+ * `microsoft.oauth` is present (shared token).
  * `getMicrosoftToken` is injectable so a test supplies a fake without `mock.module` (which leaks
  * across files under `--no-isolate`); production uses the real resolver.
  */
@@ -185,36 +187,21 @@ export async function ensureMicrosoftBundleMcp(
 ): Promise<void> {
   const slotKey = LAZY_MESH.microsoftBundle;
   if (reuseLiveClient(ctx, slotKey)) return;
+  const ids = ["onedrive", "outlook", "teams"] as const;
+  // They share one token, so a removed connector is left out by its missing own key.
+  const signedIn = await Promise.all(ids.map((id) => isMicrosoftSignedIn(ctx.vault, id)));
+  if (!signedIn.includes(true)) return;
   const token = await getMicrosoftToken(ctx.vault);
   const outlookScopes = await readMicrosoftOAuthScopesForOutlookEnv(ctx.vault);
   const outlookEnv = extensionProcessEnv({
     MICROSOFT_OAUTH_ACCESS_TOKEN: token,
     ...(outlookScopes === undefined ? {} : { MICROSOFT_OAUTH_SCOPES: outlookScopes }),
   });
-  occupySlot(ctx, slotKey, "ms", {
-    onedrive: wrap(
-      {
-        ...connectorSpawn("onedrive"),
-        env: extensionProcessEnv({ MICROSOFT_OAUTH_ACCESS_TOKEN: token }),
-      },
-      "onedrive",
-      ctx,
-    ),
-    outlook: wrap(
-      {
-        ...connectorSpawn("outlook"),
-        env: outlookEnv,
-      },
-      "outlook",
-      ctx,
-    ),
-    teams: wrap(
-      {
-        ...connectorSpawn("teams"),
-        env: extensionProcessEnv({ MICROSOFT_OAUTH_ACCESS_TOKEN: token }),
-      },
-      "teams",
-      ctx,
-    ),
-  });
+  const servers: Record<string, ServerSpec> = {};
+  for (const id of ids.filter((_, i) => signedIn[i])) {
+    const env =
+      id === "outlook" ? outlookEnv : extensionProcessEnv({ MICROSOFT_OAUTH_ACCESS_TOKEN: token });
+    servers[id] = wrap({ ...connectorSpawn(id), env }, id, ctx);
+  }
+  occupySlot(ctx, slotKey, "ms", servers);
 }

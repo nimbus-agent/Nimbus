@@ -1,180 +1,210 @@
-/** Removing one Google or Microsoft connector must not sign the owner out of the others (B84). */
+/** Removing one Google or Microsoft connector: which keys go, and what the kept ones are left with (B84). */
 import { describe, expect, test } from "bun:test";
+import { resolveGoogleOAuthVaultKey } from "../auth/google-access-token.ts";
 import { dbRun } from "../db/write.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
-import {
-  clearOAuthVaultIfProviderUnused,
-  migrateToPerServiceOAuthKeys,
-} from "./connector-vault.ts";
-
-function insertItemRow(db: ReturnType<typeof openMemoryIndexDatabase>, service: string): void {
-  dbRun(
-    db,
-    `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
-       VALUES (?, ?, 'file', 'x', 'test', 0, 0)`,
-    [`${service}:x`, service],
-  );
-}
-
-async function vaultWith(entries: Record<string, string>): Promise<NimbusVault> {
-  const vault = createMemoryVault();
-  for (const [key, value] of Object.entries(entries)) await vault.set(key, value);
-  return vault;
-}
+import { isMicrosoftSignedIn } from "./oauth-service-sign-in.ts";
+import { clearOAuthVaultIfProviderUnused } from "./oauth-sign-out.ts";
 
 const payload = (...scopes: string[]): string => JSON.stringify({ accessToken: "a", scopes });
+const g = (scope: string): string => `https://www.googleapis.com/auth/${scope}`;
+const DRIVE = payload(g("drive.readonly"));
+const GMAIL = payload(g("gmail.readonly"), g("gmail.modify"));
 const FILES = payload("Files.Read.All", "offline_access", "openid", "profile");
 const MAIL = payload("Mail.Read", "Mail.Send", "User.Read", "openid");
 
+/** Removes `service` from a Vault with `keys` while `withItems` have indexed something. */
+async function remove(
+  service: string,
+  keys: Record<string, string>,
+  withItems: readonly string[] = [],
+  over: Partial<NimbusVault> = {},
+) {
+  const inner = createMemoryVault();
+  for (const [key, value] of Object.entries(keys)) await inner.set(key, value);
+  const db = openMemoryIndexDatabase();
+  for (const s of withItems) {
+    dbRun(
+      db,
+      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
+         VALUES (?, ?, 'file', 'x', 'test', 0, 0)`,
+      [`${s}:x`, s],
+    );
+  }
+  const cleared = await clearOAuthVaultIfProviderUnused({ ...inner, ...over }, db, service);
+  const left: Record<string, string | null> = {};
+  for (const key of (await inner.listKeys()).toSorted()) left[key] = await inner.get(key);
+  return { vault: inner, cleared, left };
+}
+
 describe("removing one Google connector", () => {
   test("keeps the others' sign-ins when nothing has been indexed yet", async () => {
-    const vault = await vaultWith({
-      "google.oauth": "shared",
+    const { cleared, left } = await remove("google_calendar", {
       "google_gmail.oauth": "gmail",
       "google_calendar.oauth": "calendar",
     });
-    const cleared = await clearOAuthVaultIfProviderUnused(
-      vault,
-      openMemoryIndexDatabase(),
-      "google_calendar",
-    );
     expect(cleared).toEqual(["google_calendar.oauth"]);
-    expect(await vault.get("google_gmail.oauth")).toBe("gmail");
-    expect(await vault.get("google.oauth")).toBe("shared");
-    expect(await vault.get("google_calendar.oauth")).toBeNull();
+    expect(left).toEqual({ "google_gmail.oauth": "gmail" });
   });
 
-  test("deletes its own key also while another one has items", async () => {
-    const db = openMemoryIndexDatabase();
-    const vault = await vaultWith({ "google.oauth": "shared", "google_drive.oauth": "drive" });
-    insertItemRow(db, "gmail");
-    expect(await clearOAuthVaultIfProviderUnused(vault, db, "google_drive")).toEqual([
-      "google_drive.oauth",
-    ]);
-    expect(await vault.get("google.oauth")).toBe("shared");
+  test("the shared key goes too, so it cannot sign the removed one in again", async () => {
+    const { vault, cleared, left } = await remove(
+      "google_drive",
+      { "google.oauth": DRIVE, "google_drive.oauth": DRIVE, "google_gmail.oauth": GMAIL },
+      ["gmail"],
+    );
+    expect(cleared).toEqual(["google_drive.oauth", "google.oauth"]);
+    expect(left).toEqual({ "google_gmail.oauth": GMAIL });
+    expect(await resolveGoogleOAuthVaultKey(vault, "google_drive")).toBeNull();
   });
 
-  test("the last one takes the shared key with it", async () => {
-    const vault = await vaultWith({ "google.oauth": "shared", "google_gmail.oauth": "gmail" });
-    await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "gmail");
-    expect(await vault.listKeys()).toEqual([]);
+  test("one that used the shared key gets its own copy first", async () => {
+    const both = payload(g("drive.readonly"), g("gmail.readonly"));
+    for (const [shared, items] of [
+      [both, []],
+      ["records no scopes", ["gmail"]],
+    ] as const) {
+      const { vault, left } = await remove("google_drive", { "google.oauth": shared }, items);
+      expect(left).toEqual({ "google_gmail.oauth": shared });
+      expect(await resolveGoogleOAuthVaultKey(vault, "google_drive")).toBeNull();
+    }
+  });
+
+  test("Calendar never gets a copy, and a token of the removed one is not copied", async () => {
+    const { left } = await remove(
+      "google_drive",
+      { "google.oauth": DRIVE, "google_gmail.oauth": GMAIL },
+      ["google_calendar", "google_meet"],
+    );
+    expect(left).toEqual({ "google_gmail.oauth": GMAIL });
+  });
+
+  test("full scopes without a dot name their service", async () => {
+    const full = payload(g("drive"), "https://mail.google.com/");
+    const { left } = await remove("google_meet", { "google.oauth": full });
+    expect(left).toEqual({ "google_drive.oauth": full, "google_gmail.oauth": full });
+  });
+
+  test("the last one leaves nothing", async () => {
+    const { left } = await remove("gmail", { "google.oauth": GMAIL, "google_gmail.oauth": GMAIL });
+    expect(left).toEqual({});
   });
 
   test("a key this build cannot read still counts as a sign-in", async () => {
-    for (const cannotTell of [
+    for (const over of [
       {
         probeReadable: async (k: string) => (k === "google_gmail.oauth" ? "unreadable" : "absent"),
       },
       { holdsNothing: async (k: string) => k !== "google_gmail.oauth" },
     ] as Partial<NimbusVault>[]) {
-      const inner = await vaultWith({ "google.oauth": "shared", "google_drive.oauth": "drive" });
-      const vault: NimbusVault = { ...inner, ...cannotTell };
-      expect(
-        await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "google_drive"),
-      ).toEqual(["google_drive.oauth"]);
-      expect(await inner.get("google.oauth")).toBe("shared");
+      const { cleared } = await remove("google_drive", { "google_drive.oauth": DRIVE }, [], over);
+      expect(cleared).toEqual(["google_drive.oauth"]);
     }
   });
 });
 
 describe("removing one Microsoft connector", () => {
-  test("keeps the sign-in of another one that has indexed nothing yet", async () => {
-    const vault = await vaultWith({
+  test("keeps another one that has indexed nothing yet, and the token both read", async () => {
+    const { vault, cleared, left } = await remove("onedrive", {
       "microsoft.oauth": MAIL,
       "onedrive.oauth": FILES,
       "outlook.oauth": MAIL,
     });
-    expect(
-      await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "onedrive"),
-    ).toEqual(["onedrive.oauth"]);
-    expect(await vault.get("microsoft.oauth")).toBe(MAIL);
-    expect(await vault.get("outlook.oauth")).toBe(MAIL);
+    expect(cleared).toEqual(["onedrive.oauth"]);
+    expect(left).toEqual({ "microsoft.oauth": MAIL, "outlook.oauth": MAIL });
+    expect(await isMicrosoftSignedIn(vault, "outlook")).toBe(true);
+    expect(await isMicrosoftSignedIn(vault, "onedrive")).toBe(false);
   });
 
-  test("its token leaves the shared key when it signed in last, and the other one's takes over", async () => {
-    const vault = await vaultWith({
+  test("a kept one's own sign-in replaces the removed one's token, and its old copies go", async () => {
+    const { left } = await remove("outlook", {
       "microsoft.oauth": MAIL,
       "onedrive.oauth": FILES,
       "outlook.oauth": MAIL,
+      "teams.oauth": MAIL,
     });
-    await migrateToPerServiceOAuthKeys(vault);
-    const db = openMemoryIndexDatabase();
-    expect(await clearOAuthVaultIfProviderUnused(vault, db, "outlook")).toEqual([
-      "outlook.oauth",
-      "teams.oauth",
-    ]);
-    for (const key of await vault.listKeys()) expect(await vault.get(key)).toBe(FILES);
-    // The next start copies the shared key again; the last removal still clears everything.
-    await migrateToPerServiceOAuthKeys(vault);
-    await clearOAuthVaultIfProviderUnused(vault, db, "onedrive");
-    expect(await vault.listKeys()).toEqual([]);
+    expect(left).toEqual({ "microsoft.oauth": FILES, "onedrive.oauth": FILES });
   });
 
-  test("an older startup copy of its token goes also when the other one signed in last", async () => {
-    const vault = await vaultWith({ "microsoft.oauth": MAIL, "outlook.oauth": MAIL });
-    await migrateToPerServiceOAuthKeys(vault);
-    await vault.set("microsoft.oauth", FILES);
-    await vault.set("onedrive.oauth", FILES);
-    expect(
-      await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "outlook"),
-    ).toEqual(["outlook.oauth", "teams.oauth"]);
-    expect((await vault.listKeys()).toSorted()).toEqual(["microsoft.oauth", "onedrive.oauth"]);
+  test("an old copy goes also when the kept one signed in last", async () => {
+    const { left } = await remove("outlook", {
+      "microsoft.oauth": FILES,
+      "onedrive.oauth": FILES,
+      "outlook.oauth": MAIL,
+      "teams.oauth": MAIL,
+    });
+    expect(left).toEqual({ "microsoft.oauth": FILES, "onedrive.oauth": FILES });
   });
 
-  test("the shared key stays when the other one has items but no sign-in of its own to put there", async () => {
-    const db = openMemoryIndexDatabase();
-    insertItemRow(db, "teams");
-    const vault = await vaultWith({ "microsoft.oauth": MAIL, "outlook.oauth": MAIL });
-    await clearOAuthVaultIfProviderUnused(vault, db, "outlook");
-    expect(await vault.get("microsoft.oauth")).toBe(MAIL);
+  test("a token for both stays, and the removed one is signed out all the same", async () => {
+    const both = payload("https://graph.microsoft.com/mail.read", "Files.Read.All");
+    const first = { "microsoft.oauth": both, "onedrive.oauth": FILES, "outlook.oauth": MAIL };
+    const { vault, left } = await remove("outlook", first);
+    expect(left).toEqual({ "microsoft.oauth": both, "onedrive.oauth": FILES });
+    expect(await isMicrosoftSignedIn(vault, "outlook")).toBe(false);
+    expect((await remove("onedrive", left as Record<string, string>)).left).toEqual({});
   });
 
-  test("a shared sign-in that covers the other one stays as it is", async () => {
+  test("a shared key from before own keys: the kept ones get their own, the removed one none", async () => {
     const both = payload("Mail.Read", "Files.Read.All");
-    const vault = await vaultWith({ "microsoft.oauth": both, "onedrive.oauth": FILES });
-    await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "outlook");
-    expect(await vault.get("microsoft.oauth")).toBe(both);
+    const { vault, left } = await remove("outlook", { "microsoft.oauth": both });
+    expect(left).toEqual({ "microsoft.oauth": both, "onedrive.oauth": both });
+    expect(await isMicrosoftSignedIn(vault, "outlook")).toBe(false);
+    const unscoped = await remove("outlook", { "microsoft.oauth": "shared" }, ["teams"]);
+    expect(unscoped.left).toEqual({ "microsoft.oauth": "shared", "teams.oauth": "shared" });
   });
 
-  test("a key of another build is no proof of a sign-in: it may be a startup copy", async () => {
-    const inner = await vaultWith({ "onedrive.oauth": FILES });
-    const vault: NimbusVault = { ...inner, probeReadable: async () => "unreadable" };
-    expect(
-      await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "onedrive"),
-    ).toContain("microsoft.oauth");
-  });
-
-  test("scopes written as full addresses, in any case, count too", async () => {
-    const vault = await vaultWith({
-      "microsoft.oauth": "shared",
-      "teams.oauth": payload("https://graph.microsoft.com/chat.read"),
+  test("copies of earlier versions are not sign-ins: the only connected one clears everything", async () => {
+    const { left } = await remove("onedrive", {
+      "microsoft.oauth": FILES,
+      "onedrive.oauth": FILES,
+      "outlook.oauth": FILES,
+      "teams.oauth": FILES,
     });
-    await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "onedrive");
-    expect(await vault.get("microsoft.oauth")).toBe("shared");
+    expect(left).toEqual({});
   });
 
-  test("the copies made at startup are not sign-ins: the only one signed in clears everything", async () => {
-    const vault = await vaultWith({ "microsoft.oauth": FILES, "onedrive.oauth": FILES });
-    await migrateToPerServiceOAuthKeys(vault);
-    expect(await vault.get("teams.oauth")).toBe(FILES);
-    await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "onedrive");
-    expect(await vault.listKeys()).toEqual([]);
-  });
-
-  test("a payload that names no scopes is no proof of a sign-in", async () => {
+  test("an own key without scopes counts only with items", async () => {
     for (const other of ["not json", "null", "{}", '{"scopes":"Mail.Read"}', '{"scopes":[1]}']) {
-      const vault = await vaultWith({ "microsoft.oauth": "shared", "outlook.oauth": other });
-      await clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "onedrive");
-      expect(await vault.listKeys()).toEqual([]);
+      const keys = { "microsoft.oauth": "shared", "outlook.oauth": other };
+      expect((await remove("onedrive", keys)).left).toEqual({});
+      expect((await remove("onedrive", keys, ["outlook"])).left).toEqual(keys);
     }
   });
 
-  test("deletes its own key also while another one has items", async () => {
-    const db = openMemoryIndexDatabase();
-    insertItemRow(db, "teams");
-    const vault = await vaultWith({ "microsoft.oauth": "shared", "outlook.oauth": MAIL });
-    expect(await clearOAuthVaultIfProviderUnused(vault, db, "outlook")).toEqual(["outlook.oauth"]);
-    expect(await vault.get("microsoft.oauth")).toBe("shared");
+  test("a copy of a kept one's sign-in under a third connector goes too", async () => {
+    const { left } = await remove("outlook", {
+      "microsoft.oauth": MAIL,
+      "onedrive.oauth": FILES,
+      "outlook.oauth": MAIL,
+      "teams.oauth": FILES,
+    });
+    expect(left).toEqual({ "microsoft.oauth": FILES, "onedrive.oauth": FILES });
+  });
+
+  test("a shared token that covers one keeps it, also when its own key holds an old copy", async () => {
+    const both = payload("Mail.Read", "Files.Read.All");
+    const { left } = await remove("outlook", {
+      "microsoft.oauth": both,
+      "onedrive.oauth": MAIL,
+      "outlook.oauth": both,
+    });
+    expect(left).toEqual({ "microsoft.oauth": both, "onedrive.oauth": both });
+  });
+
+  test("the only kept one records no scopes: its sign-in still replaces the removed one's", async () => {
+    const { left } = await remove(
+      "outlook",
+      { "microsoft.oauth": MAIL, "outlook.oauth": MAIL, "onedrive.oauth": "old" },
+      ["onedrive"],
+    );
+    expect(left).toEqual({ "microsoft.oauth": "old", "onedrive.oauth": "old" });
+  });
+
+  test("a key of another build is no proof of a sign-in: it may be such a copy", async () => {
+    const over = { probeReadable: async () => "unreadable" as const };
+    const { cleared } = await remove("onedrive", { "onedrive.oauth": FILES }, [], over);
+    expect(cleared).toContain("microsoft.oauth");
   });
 });

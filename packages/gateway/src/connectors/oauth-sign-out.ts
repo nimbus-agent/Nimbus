@@ -1,0 +1,175 @@
+/** What `connector remove` does with the sign-ins the Google and the Microsoft connectors share. */
+import type { Database } from "bun:sqlite";
+import { countItemsForService } from "../sync/scheduler-store.ts";
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import {
+  type ConnectorServiceId,
+  GOOGLE_CONNECTOR_SERVICES,
+  MICROSOFT_CONNECTOR_SERVICES,
+} from "./connector-catalog.ts";
+import {
+  perServiceOAuthVaultKey,
+  type SharedOAuthProvider,
+  sharedOAuthKey,
+} from "./connector-vault.ts";
+import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "./google-oauth-scopes.ts";
+import { payloadCovers, readOwnOAuthKey } from "./oauth-service-sign-in.ts";
+import { isRetiredConnector } from "./retired-connectors.ts";
+
+/**
+ * Held under the removed connector's own key while the others that used a shared Microsoft key from
+ * before own keys get theirs: a removal that was interrupted there must still copy to the rest.
+ */
+const COPYING = JSON.stringify({ scopes: [] });
+
+const OWN_KEY_ONLY: ReadonlySet<string> = GOOGLE_OWN_KEY_ONLY_SERVICES;
+
+interface Family {
+  readonly provider: SharedOAuthProvider;
+  readonly services: readonly ConnectorServiceId[];
+}
+
+function familyOf(serviceId: string): Family | undefined {
+  if (GOOGLE_CONNECTOR_SERVICES.has(serviceId)) {
+    return { provider: "google", services: [...GOOGLE_CONNECTOR_SERVICES] as ConnectorServiceId[] };
+  }
+  if (MICROSOFT_CONNECTOR_SERVICES.has(serviceId)) {
+    return {
+      provider: "microsoft",
+      services: [...MICROSOFT_CONNECTOR_SERVICES] as ConnectorServiceId[],
+    };
+  }
+  return undefined;
+}
+
+const ownKeysOf = (services: readonly ConnectorServiceId[]): string[] =>
+  services.map(perServiceOAuthVaultKey).filter((key) => key !== undefined);
+
+/** Every key a removal of `serviceId` may change: its provider's shared key and all own keys. */
+export function oauthFamilyKeys(serviceId: string): readonly string[] {
+  const family = familyOf(serviceId);
+  return family === undefined
+    ? []
+    : [sharedOAuthKey(family.provider), ...ownKeysOf(family.services)];
+}
+
+export async function deleteKeys(vault: NimbusVault, keys: readonly string[]): Promise<void> {
+  for (const key of keys) {
+    await vault.delete(key); // NOSONAR S9382: fail-fast - on the first failure handleConnectorRemove restores every OAuth key of the provider, and a still-in-flight sibling delete would race that restore (as would macOS's unlocked `.keyindex.json` read-modify-write)
+  }
+}
+
+interface Sibling {
+  readonly service: ConnectorServiceId;
+  readonly key: string;
+  readonly payload: string;
+  readonly held: boolean;
+  readonly hasItems: boolean;
+}
+
+async function readSibling(
+  vault: NimbusVault,
+  db: Database,
+  service: ConnectorServiceId,
+): Promise<Sibling> {
+  const own = await readOwnOAuthKey(vault, service);
+  const hasItems = countItemsForService(db, service) > 0;
+  return { service, key: perServiceOAuthVaultKey(service) ?? "", ...own, hasItems };
+}
+
+/**
+ * Signed in through a key of its own. A Google own key is written by that connector's sign-in only.
+ * A Microsoft one can be a copy of another's sign-in, which earlier versions made at every start, so
+ * its scopes decide, or items when they do not name the connector.
+ */
+function hasOwnSignIn(provider: SharedOAuthProvider, s: Sibling): boolean {
+  if (provider === "google") return s.held;
+  return payloadCovers(s.service, s.payload) === true || (s.held && s.hasItems);
+}
+
+/**
+ * Signed in only through the shared key, whose token covers it. `beforeOwnKeys`: no Microsoft
+ * connector had an own key; when one has, a connector without one was removed.
+ */
+function usesShared(
+  provider: SharedOAuthProvider,
+  s: Sibling,
+  shared: string,
+  beforeOwnKeys: boolean,
+): boolean {
+  if (shared === "" || OWN_KEY_ONLY.has(s.service) || hasOwnSignIn(provider, s)) return false;
+  if ((payloadCovers(s.service, shared) ?? s.hasItems) === false) return false;
+  return provider === "google" || beforeOwnKeys || s.held || s.hasItems;
+}
+
+/**
+ * Microsoft's running code reads only the shared key. When its token covers no kept connector (the
+ * removed one signed in last), a kept one's own sign-in takes its place: one whose scopes cover it,
+ * else one that records none.
+ */
+async function keepMicrosoftToken(
+  vault: NimbusVault,
+  shared: string,
+  kept: readonly Sibling[],
+): Promise<void> {
+  if (kept.some((s) => payloadCovers(s.service, shared) !== false)) return;
+  const heir =
+    kept.find((s) => payloadCovers(s.service, s.payload) === true) ??
+    kept.find((s) => s.payload !== "" && payloadCovers(s.service, s.payload) === undefined);
+  if (heir !== undefined) await vault.set(sharedOAuthKey("microsoft"), heir.payload);
+}
+
+/**
+ * Removing a Google or Microsoft connector signs it out, also after a restart, and leaves the
+ * provider's other connectors signed in. With none of those left, every key of the provider goes.
+ * Otherwise a Google connector that used the shared key gets its own copy and the shared key goes;
+ * Microsoft's stays, because the kept ones read it, and the missing own key says the removed one is
+ * signed out (`isMicrosoftSignedIn`). Every write comes before the first delete, so an interrupted
+ * removal, which the next start finishes, never leaves a kept connector without its sign-in.
+ * Returns the deleted keys.
+ */
+export async function clearOAuthVaultIfProviderUnused(
+  vault: NimbusVault,
+  db: Database,
+  removedServiceId: string,
+): Promise<string[]> {
+  const removed = removedServiceId as ConnectorServiceId;
+  const family = familyOf(removed);
+  const own = perServiceOAuthVaultKey(removed);
+  if (family === undefined || own === undefined) return [];
+  const { provider } = family;
+  const sharedKey = sharedOAuthKey(provider);
+  const shared = (await vault.get(sharedKey)) ?? "";
+  const removedOwn = await readOwnOAuthKey(vault, removed);
+  const siblings = await Promise.all(
+    family.services
+      .filter((s) => s !== removed && !isRetiredConnector(s))
+      .map((s) => readSibling(vault, db, s)),
+  );
+  const beforeOwnKeys =
+    removedOwn.payload === COPYING || (!removedOwn.held && !siblings.some((s) => s.held));
+  const viaShared = siblings.filter((s) => usesShared(provider, s, shared, beforeOwnKeys));
+  const kept = siblings.filter((s) => viaShared.includes(s) || hasOwnSignIn(provider, s));
+
+  const deletes = [own];
+  if (isRetiredConnector(removed)) {
+    // It is never signed in again, so the shared key cannot bring it back.
+    if (kept.length === 0) deletes.push(sharedKey);
+  } else if (kept.length === 0) {
+    deletes.push(sharedKey, ...ownKeysOf(family.services).filter((key) => key !== own));
+  } else {
+    if (provider === "microsoft" && beforeOwnKeys) await vault.set(own, COPYING);
+    for (const s of viaShared) {
+      await vault.set(s.key, shared); // sequential: the macOS vault rewrites one key index per set
+    }
+    if (provider === "microsoft") {
+      await keepMicrosoftToken(vault, shared, kept);
+      // Copies that earlier versions made of another connector's sign-in.
+      deletes.push(...siblings.filter((s) => s.held && !kept.includes(s)).map((s) => s.key));
+    } else if (shared !== "") {
+      deletes.push(sharedKey);
+    }
+  }
+  await deleteKeys(vault, deletes);
+  return deletes;
+}

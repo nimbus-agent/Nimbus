@@ -46,6 +46,8 @@ export interface RefreshArgs {
   clientSecret?: string;
   fetchFn?: RegistryFetch;
   persistVaultKey?: string;
+  /** The stored payload being refreshed: the result is saved only while the key still holds it. */
+  replaces?: string;
 }
 
 export async function refreshViaRegistry(a: RefreshArgs): Promise<PKCEResult> {
@@ -66,7 +68,10 @@ export async function refreshViaRegistry(a: RefreshArgs): Promise<PKCEResult> {
     a.persistVaultKey !== undefined && a.persistVaultKey.trim() !== ""
       ? a.persistVaultKey.trim()
       : a.descriptor.vaultKey;
-  await persistTokens(a.vault, key, result);
+  // A sign-out or a new sign-in during the request changed the key: saving now would undo it.
+  if (a.replaces === undefined || (await a.vault.get(key)) === a.replaces) {
+    await persistTokens(a.vault, key, result);
+  }
   return result;
 }
 
@@ -113,6 +118,7 @@ export async function getValidVaultAccessToken(a: GetValidArgs): Promise<string>
     const next = await refreshViaRegistry({
       descriptor: a.descriptor,
       refreshToken: parsed.refreshToken,
+      replaces: raw,
       clientId: a.clientId,
       vault: a.vault,
       ...(a.clientSecret !== undefined && { clientSecret: a.clientSecret }),

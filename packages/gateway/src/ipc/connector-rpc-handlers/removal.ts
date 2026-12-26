@@ -4,12 +4,13 @@ import {
   clearConnectorVaultSecretKeys,
   clearSnowflakeUsageVaultKeys,
 } from "../../connectors/connector-secrets-manifest.ts";
-import {
-  clearOAuthVaultIfProviderUnused,
-  oauthFamilyKeys,
-} from "../../connectors/connector-vault.ts";
 import { removeDoorApprovals } from "../../connectors/connector-writes/door-approval-store.ts";
 import { extensionIdBackingServiceId } from "../../connectors/extension-sync/extension-identity.ts";
+import {
+  clearOAuthVaultIfProviderUnused,
+  deleteKeys,
+  oauthFamilyKeys,
+} from "../../connectors/oauth-sign-out.ts";
 import {
   clearRemoveIntent,
   getPendingRemoveIntents,
@@ -29,17 +30,27 @@ import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 
 /**
  * The provider's OAuth keys before a Google or Microsoft removal, put back when a later step fails.
- * Always taken: which of them the removal deletes is decided after the items are gone.
+ * Always taken: which of them the removal deletes is decided after the items are gone. `null`: the
+ * Vault holds none, so a copy the removal wrote there is deleted again. A key it holds but cannot
+ * read is left out.
  */
 async function snapshotOAuthKeys(
   vault: NimbusVault,
   serviceId: string,
-): Promise<readonly (readonly [string, string])[]> {
+): Promise<readonly (readonly [string, string | null])[]> {
   // Independent per-key lookups over a short fixed key list, so they run concurrently.
   const entries = await Promise.all(
-    oauthFamilyKeys(serviceId).map(async (k) => [k, (await vault.get(k)) ?? ""] as const),
+    oauthFamilyKeys(serviceId).map(async (k) => {
+      const value = await vault.get(k);
+      const unreadable =
+        value === null &&
+        (vault.probeReadable === undefined
+          ? (await vault.holdsNothing?.(k)) === false
+          : (await vault.probeReadable(k)) !== "absent");
+      return unreadable ? undefined : ([k, value === "" ? null : value] as const);
+    }),
   );
-  return entries.filter(([, value]) => value !== "");
+  return entries.filter((entry) => entry !== undefined);
 }
 
 /**
@@ -63,11 +74,19 @@ function pruneRetiredMedia(db: Database, serviceId: string): void {
 
 async function restoreOAuthKeys(
   vault: NimbusVault,
-  snapshot: readonly (readonly [string, string])[],
+  snapshot: readonly (readonly [string, string | null])[],
 ): Promise<void> {
-  for (const [k, v] of snapshot) {
+  // Sign-ins back first, then the copies away.
+  const sets = snapshot.filter((entry): entry is readonly [string, string] => entry[1] !== null);
+  for (const [k, v] of sets) {
     await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
   }
+  const present = new Set(await vault.listKeys());
+  const copies = snapshot.filter(([k, v]) => v === null && present.has(k));
+  await deleteKeys(
+    vault,
+    copies.map(([k]) => k),
+  );
 }
 
 /**

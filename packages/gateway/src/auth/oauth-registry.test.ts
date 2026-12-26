@@ -305,6 +305,31 @@ describe("getValidVaultAccessToken single-flight", () => {
     expect(refreshCalls).toBe(1);
   });
 
+  test("a refresh does not undo a sign-out or a new sign-in made during its request", async () => {
+    for (const after of [null, JSON.stringify({ accessToken: "new", refreshToken: "n" })]) {
+      const vault = createMemoryVault();
+      await vault.set(
+        "microsoft.oauth",
+        JSON.stringify({ accessToken: "old", refreshToken: "r", expiresAt: 0 }),
+      );
+      const token = await getValidVaultAccessToken({
+        descriptor: OAUTH_PROVIDERS.microsoft,
+        vault,
+        clientId: "cid",
+        fetchFn: async () => {
+          if (after === null) await vault.delete("microsoft.oauth");
+          else await vault.set("microsoft.oauth", after);
+          return new Response(JSON.stringify({ access_token: "fresh", expires_in: 3600 }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        },
+      });
+      expect(token).toBe("fresh");
+      expect(await vault.get("microsoft.oauth")).toBe(after);
+    }
+  });
+
   test("returns cached token without refresh when not near expiry", async () => {
     const vault = createMemoryVault();
     await vault.set(

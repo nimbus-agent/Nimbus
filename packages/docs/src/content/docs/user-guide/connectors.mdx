@@ -196,7 +196,7 @@ See [Connect your first service](/user-guide/connect-your-first-service/) for th
 
 Run `nimbus connector remove <service>` (or, in the desktop app, **Settings → Connectors → Remove**). The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
 
-1. Removes the connector's Vault credentials (OAuth tokens or API keys). The sign-in that Google or Microsoft connectors share stays while another one of them is in use.
+1. Removes the connector's Vault credentials (OAuth tokens or API keys). Your other Google or Microsoft connectors stay signed in, and the removed one stays signed out after a restart.
 2. Deletes all indexed items that came from that service.
 3. Removes the connector's sync state and scheduler entry.
 
