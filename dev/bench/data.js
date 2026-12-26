@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798294366834,
+  "lastUpdate": 1798296897976,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "87c3039058acb0bc4231f2ae4cd30d86a486d8d6",
-          "message": "feat(gateway): add an advisory deploy-risk block to deploy preflight, each factor with its evidence (#2023)\n\nPhase 17, Wave 1: the deploy-risk advisor. `nimbus deploy preflight` now\nends with an advisory risk block, and each factor shows its evidence.\n\n## What you get\n\n`nimbus deploy preflight`, the `deploy.preflight` method and `GET\n/v1/preflight/deploy` gain an optional `risk` member:\n\n- `level`: `low`, `elevated`, `high` or `unknown`.\n- `why`: one line.\n- Four factors, each `{ id, level, evidence, known }`:\n\n| Factor | What it reads |\n| --- | --- |\n| `system_state` | open incidents and alerts on the service or a direct\n`depends_on` service; a failed latest deployment |\n| `change_velocity` | deployments in the last 24 hours and 7 days\nagainst the service's own 28-day baseline |\n| `oncall_coverage` | whether the indexed shifts show someone on call\nfor the service now |\n| `time_of_week` | a quiet window: Friday after 15:00 and weekends by\ndefault |\n\nThe overall level is the highest level among the factors the index could\nanswer.\n\n## It is advisory\n\nThe verdict and the exit code do not change unless you set\n`[preflight.risk] fail_at` to `elevated` or `high`. With it set, a known\nlevel at or above it turns `ok` into `warn`.\n\n## Missing data is never good news\n\nA factor whose data is missing, stale or unbound is `unknown`. It is\nnever `low`, never \"clear\" and never \"nobody on call\". If no factor is\nknown, the overall level is `unknown`.\n\n## How\n\n- `preflight/deploy-risk.ts`: one exported scoring table\n(`RISK_SCORING`, a comment per row), the four factors and the\ncombination rule. No model, no network, local index only.\n- Config `[preflight.risk]`: `quiet_days`, `quiet_hours`, `tz`,\n`fail_at`.\n- The OpenAPI document gains the optional `risk` schema. The\n`preflight-query` GitHub Action is untouched: it ignores `risk`, and an\nescalated verdict reaches it as `warn`.\n\n## Stated bounds\n\n- Sentry issues and data-quality tests are not read: unresolved Sentry\nissues are always numerous and would turn the score into noise.\n- Only direct dependencies are followed.\n- The baseline needs 3 deployments in the 28 days before the last week.\n- Quiet windows cannot cross midnight.\n- The thresholds are fixed constants, not tuned on real outage data.\n- Reply shapes are not checked against live accounts. Daylight-saving\nbehaviour is tested for one zone.\n\n## Checks run\n\n- `bun run preflight:fast` after merging `main`: passed.\n- `bun test` on the preflight, config, IPC, HTTP route and CLI files:\n774 pass, 0 fail; a wider run over the HTTP server and config\ndirectories: 1,143 pass.\n- Not run locally: the coverage floor. CI runs it.\n\nNo schema migration, invariant, HITL type, egress class, IPC method or\nallowlist change. Docs: roadmap (row ticked, with bounds), cli-reference\nand the CI/CD data-layer skill. The status sentence in CLAUDE.md and\nGEMINI.md, the changelog entry and the README line land with the last\npull request of this batch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T10:26:55Z",
-          "tree_id": "90fb0984299540ccae47b34a4355b9a70c5e828c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/87c3039058acb0bc4231f2ae4cd30d86a486d8d6"
-        },
-        "date": 1794825478623,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 251.17057450000084,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 252.502778700001,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 280.4302049500035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c495f368b56d984080fbea9cee670c79aa5820d4",
+          "message": "fix(sync): a new sign-in starts a stopped connector again (#2663)\n\n## Problem\n\nA connector stops after five failed runs in a row. Signing in again\nstored the new credential but left the connector stopped, so nothing\nsynced until the owner found `connector sync` or `resume`. Found on a\nreal Azure account.\n\n## Change\n\n- After `connector.auth`, `connector.adoptLocalAuth` or an approved\n`vault.set` of a connector's key, each connector that uses the\ncredential and was stopped, backing off, parked as unauthenticated or\nskipped as not configured is due again now. That includes the ones that\nsync with another service's credential (Athena with AWS, for example)\nand the Google and Microsoft siblings on a shared key.\n- A paused connector stays paused, and a rate limit still in force is\nwaited out. `error` and `degraded` health stay until a good run.\n- A run still going with the old credential cannot undo this: if it\nfails, only its telemetry is written.\n- `vault.set` also retires the connector processes that `connector.auth`\nalready retired.\n- The reply names the connectors, and the CLI prints `Syncing again:\n...`.\n\n## Tests\n\nWith the old code, the tests for a restart after five failures, a run\nthat fails after the sign-in, and a key that is briefly missing during a\nGitHub sign-in all fail.\n\n## Not in this change\n\nGitLab, Slack, Google and some others run in processes that neither path\nretires; they already kept an old token until idle. Recorded separately.\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Signing in now restarts eligible connectors waiting for credentials,\nincluding those stopped after repeated failures. Updating a credential\nin the vault also restarts affected connectors, including connectors\nthat share it.\n  * The CLI reports which connectors restarted after sign-in.\n\n* **Bug Fixes**\n* Runs already in progress with replaced credentials no longer undo a\nsign-in restart if they fail. Paused connectors remain paused, and\nactive rate limits are respected.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T16:44:11+02:00",
+          "tree_id": "bff109a47140c6b57413ce9e4f410f5875366737",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c495f368b56d984080fbea9cee670c79aa5820d4"
+        },
+        "date": 1798296890871,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 296.7565881999966,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 293.1417687000012,
             "unit": "ms"
           }
         ]
