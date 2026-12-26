@@ -126,13 +126,20 @@ export function extractPrMetadataForIndex(
 const PR_STAT_KEYS = ["additions", "deletions", "changed_files", "commits"] as const;
 
 /** Keys a payload can lack (contract keys; the bot-PR pass's keys), carried from the stored row like the stats. */
-const PR_CARRIED_CONTRACT_KEYS = ["opened_at_ms", "branch", "draft", ...BOT_PR_KEYS] as const;
+const PR_CARRIED_CONTRACT_KEYS = [
+  "opened_at_ms",
+  "branch",
+  "draft",
+  "event_seen_ms",
+  "detail_due",
+  ...BOT_PR_KEYS,
+] as const;
 
 /**
  * I-2: `extractPrMetadataForIndex` only sets the four size-stat keys, and `opened_at_ms` (which
  * needs `created_at`), when the incoming payload carries them — true only of the single-PR /
- * pull-detail response, never of the events feed's
- * `PullRequestEvent`/`PullRequestReviewEvent` payloads. `upsertIndexedItem` writes metadata with
+ * pull-detail response, never of an events-feed payload that carries the record (Enterprise Server; a
+ * trimmed one never comes here, see `row-patch.ts`) or of a search hit. `upsertIndexedItem` writes metadata with
  * `metadata = excluded.metadata`, which REPLACES the row's metadata wholesale, so any later
  * events-path upsert for a PR that `enrichPrDetail` already filled in would otherwise silently
  * erase its stats — and `selectPrEnrichCandidates` would then re-queue that PR forever, since
@@ -150,24 +157,17 @@ const PR_CARRIED_CONTRACT_KEYS = ["opened_at_ms", "branch", "draft", ...BOT_PR_K
  * because no re-queue loop results: `shouldRefreshMergeableState` currently has no production
  * caller, so nothing re-derives or re-fetches `mergeable_state` off the back of a cleared value.
  * Not an oversight; revisit together if `shouldRefreshMergeableState` ever gets wired up.
- *
- * Open question (unverified): `extractPrMetadataForIndex`'s own docstring and
- * `selectPrEnrichCandidates`'s docstring both assert the GitHub events feed omits `title` on
- * `PullRequestEvent` payloads. If that holds, an events-path `upsertPr` call for an
- * already-enriched PR falls back to the id-only `PR #<num>` title (see `upsertPr`), which is a
- * plain field on the `item` row, not something this function merges forward. `title LIKE
- * 'PR #%'` would then re-match, and `selectPrEnrichCandidates`'s exact-fallback arm re-queues
- * the row regardless of stats — so this stats merge-forward would close only one of the
- * selector's two arms, not both. This could not be confirmed from GitHub's published docs and
- * needs verification against the live API before anyone treats it as fixed either way.
  */
 function carryForwardPrKeys(
   itemMetadata: SyncContext["itemMetadata"],
   meta: Record<string, unknown>,
   externalId: string,
 ): Record<string, unknown> {
+  // Only the single-record answer has the sizes, and it settles a due read; a feed payload or search hit does not.
+  // lane-census: scope=pr service=github
+  const settled = meta["additions"] !== undefined;
   const missing = [...PR_STAT_KEYS, ...PR_CARRIED_CONTRACT_KEYS].filter(
-    (k) => meta[k] === undefined,
+    (k) => meta[k] === undefined && !(settled && k === "detail_due"),
   );
   if (missing.length === 0) {
     return meta;

@@ -25,9 +25,25 @@ function skipsBotPrs(file: string, reader: string): LaneExemption {
 }
 
 export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
-  skipsBotPrs(
-    "connectors/github-sync.ts",
-    "selectPrEnrichCandidates (U9: the bot-PR pass owns their detail fetch)",
+  {
+    ...skipsBotPrs("connectors/github-sync/stored-rows.ts", "selectOpenRecheckCandidates"),
+    reason: `selectOpenRecheckCandidates asks about a bot PR once a day, never hourly. ${WRITER}`,
+  },
+  // The two marks of github-sync/row-patch.ts: set there on a stored row, so on most rows both are absent.
+  ...(
+    [
+      ["stored-rows.ts", "detail_due", 2, "the two selections of rows to read"],
+      ["stored-rows.ts", "not_found_at_ms", 2, "the open-row recheck's one-day wait"],
+      ["row-patch.ts", "detail_due", 1, "alreadyKnown (an event of the same second)"],
+    ] as const
+  ).map(
+    ([file, key, reads, reader]): LaneExemption => ({
+      file: `packages/gateway/src/connectors/github-sync/${file}`,
+      key,
+      category: "census-blind",
+      reads,
+      reason: `${reader} reads ${key}, which applyTrimmedPrEvent / noteRecordNotShown in github-sync/row-patch.ts build and pass to writeBack as \`change.metadata\`: the census writer scan does not follow that parameter. Absence is the ordinary state.`,
+    }),
   ),
   skipsBotPrs("metrics/dora/lead-time.ts", "leadTimeForChanges (DORA lead time)"),
   skipsBotPrs("metrics/stats.ts", "the merges series (PRs merged per bucket)"),

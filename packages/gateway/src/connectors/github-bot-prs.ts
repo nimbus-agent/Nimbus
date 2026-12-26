@@ -26,7 +26,6 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../sync/types.ts";
 import { githubPrExternalId } from "./_lib/github/ids.ts";
-import { SNAPSHOT_FETCH_TIMEOUT_MS } from "./_lib/work-snapshot-run.ts";
 import type { ValidGithubBase } from "./github-api-base.ts";
 import { type BotName, parseBotPr } from "./github-bot-pr-parse.ts";
 import {
@@ -37,15 +36,11 @@ import {
   rotatedByHour,
 } from "./github-bot-prs-schedule.ts";
 import { repoFullFromRepositoryUrl } from "./github-issue-meta.ts";
-import {
-  buildGithubEventHeaders,
-  pullDetailUrl,
-  throwGithubRateLimitErrorIfApplicable,
-  throwIfGithub403IsRateLimit,
-} from "./github-rest-support.ts";
+import { type GithubRecordAnswer, readGithubRecord } from "./github-record-read.ts";
+import { pullDetailUrl } from "./github-rest-support.ts";
+import { isOlderThanStored } from "./github-stored-age.ts";
 import type { BotPrRun } from "./github-sync-cursor.ts";
 import { canonicalEpochMs } from "./pr-meta.ts";
-import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export { BOT_PR_RUN_INTERVAL_MS } from "./github-bot-prs-schedule.ts";
@@ -231,56 +226,10 @@ async function acquire(run: Run, kind: "searches" | "details"): Promise<boolean>
   return true;
 }
 
-type JsonResult = { readonly rec: Record<string, unknown> | undefined; readonly status: number };
-
-/**
- * GET on the configured host; a 401, a rate limit and a timeout throw. `rec` is undefined for a non-ok
- * or bad body. A 403 is a rate limit only as `throwIfGithub403IsRateLimit` says; otherwise a non-ok.
- */
-async function getJsonRecord(run: Run, url: string, label: string): Promise<JsonResult> {
-  const { res, text } = await fetchText(run, url);
-  if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
-  if (res.status === 403) {
-    throwIfGithub403IsRateLimit(run.ctx, res, text, label);
-    return { rec: undefined, status: res.status };
-  }
-  throwGithubRateLimitErrorIfApplicable(run.ctx, res, label);
-  if (!res.ok) return { rec: undefined, status: res.status };
-  try {
-    return { rec: asRecord(JSON.parse(text) as unknown), status: res.status };
-  } catch {
-    return { rec: undefined, status: res.status };
-  }
-}
-
-/**
- * The request and its body read under one deadline, with the snapshot searches' ref'd timer
- * (`AbortSignal.timeout`'s timer does not keep the loop alive) and their race, so a fetch that
- * ignores the signal is bounded too. The timeout throws: the repo's failure.
- */
-async function fetchText(run: Run, url: string): Promise<{ res: Response; text: string }> {
-  const controller = new AbortController();
-  const ms = run.input.requestTimeoutMs ?? SNAPSHOT_FETCH_TIMEOUT_MS;
-  const timer = setTimeout(() => controller.abort(), ms);
-  const timedOut = new Promise<never>((_, reject) => {
-    controller.signal.addEventListener(
-      "abort",
-      () => reject(new Error("bot-PR request timed out")),
-      {
-        once: true,
-      },
-    );
-  });
-  const request = async (): Promise<{ res: Response; text: string }> => {
-    const headers = buildGithubEventHeaders(run.input.pat, null);
-    const res = await fetchSameOriginOnly(url, { headers, signal: controller.signal });
-    return { res, text: await res.text() };
-  };
-  try {
-    return await Promise.race([request(), timedOut]);
-  } finally {
-    clearTimeout(timer);
-  }
+/** One read on the configured host (`readGithubRecord`); a timeout is the repo's failure. */
+function getJsonRecord(run: Run, url: string, label: string): Promise<GithubRecordAnswer> {
+  const timeoutMs = run.input.requestTimeoutMs;
+  return readGithubRecord(run.ctx, { url, pat: run.input.pat, label, timeoutMs });
 }
 
 async function searchAllPages(
@@ -385,6 +334,8 @@ function writeHit(
   const num = numberField(hit, "number");
   if (repoFull === undefined || num === undefined) return undefined;
   if (repoFull.toLowerCase() !== repo.toLowerCase()) return undefined;
+  // The search index can lag behind a merge the feed already told of: an older hit says nothing.
+  if (isOlderThanStored(run.ctx, githubPrExternalId(repoFull, num), hit)) return undefined;
   const stored = storedMetadata(run.ctx, repoFull, num);
   // A search hit has no head ref: the stored `branch` (from an earlier detail or event) stands in.
   const extra = botPrExtra(bot, hit, stringField(stored, "branch"));

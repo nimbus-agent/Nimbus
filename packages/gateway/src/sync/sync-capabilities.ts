@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 
 import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
 import { type ConnectorSecretKeyOf, readConnectorSecret } from "../connectors/connector-vault.ts";
-import { type FallbackPrCandidate, selectPrEnrichCandidates } from "../connectors/github-sync.ts";
 import { createServiceScopedVaultView } from "../connectors/service-scoped-vault-view.ts";
 import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { type ApiEndpointWrite, writeApiEndpointsForSpec } from "../index/api-endpoint-store.ts";
@@ -50,6 +49,11 @@ import {
   type CostSyncCapabilities,
   refusingCostSyncCapabilities,
 } from "./cost-sync-capabilities.ts";
+import {
+  buildGithubRowCapabilities,
+  type GithubRowCapabilities,
+  refusingGithubRowCapabilities,
+} from "./github-row-capabilities.ts";
 import {
   buildRepoFileSyncCapabilities,
   type RepoFileSyncCapabilities,
@@ -106,6 +110,7 @@ function grantsFor(serviceId: ConnectorServiceId): readonly ConnectorServiceId[]
 
 export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServiceId>
   extends CostSyncCapabilities,
+    GithubRowCapabilities,
     RepoFileSyncCapabilities {
   /**
    * Resolves `<serviceId>.<keyName>` against the vault. A syncable cannot name another service's
@@ -140,7 +145,6 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
   /** SYNCHRONOUS, and returns the id: callers set it as `authorId` on the item they build. */
   resolvePerson(hints: PersonSyncHints): string | null;
 
-  // --- index reads and writes that previously went through the raw `db` handle ---
   /** Removes one indexed item. Used by the three drive/mail connectors and Teams. */
   deleteItem(service: string, externalId: string): void;
   /** How many indexed items a service has of one type. Replaces a raw COUNT(*) in iac-sync. */
@@ -182,11 +186,6 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
     metadataKey: string,
     webOrigin: string,
   ): string[];
-  /**
-   * PR rows still missing enrichment. GitHub-only, and the narrowest member here. `webOrigin` is
-   * REQUIRED: only rows whose `url` is on the current instance's web origin are returned.
-   */
-  prEnrichCandidates(limit: number, webOrigin: string): FallbackPrCandidate[];
   /**
    * Writes one Obsidian vault's notes and prunes the departed ones in ONE transaction. Batched
    * deliberately: a per-note capability would issue N autocommitted writes and a partial sync would
@@ -365,7 +364,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     },
     listIndexedMetadataValuesForOrigin: (service, key, webOrigin) =>
       listDistinctMetadataValuesForOrigin(deps.db, service, key, webOrigin),
-    prEnrichCandidates: (limit, webOrigin) => selectPrEnrichCandidates(deps.db, limit, webOrigin),
+    ...buildGithubRowCapabilities(deps.db, serviceId),
     writeObsidianVault: (input) => writeObsidianVault(deps, input),
     writeApiEndpointsForSpec: (input) => writeApiEndpointsForSpec(deps, input),
     prFileCandidates: (service, limit, scope) =>
@@ -449,6 +448,7 @@ export function buildLocalOnlySyncCapabilities(
     replaceWorkSnapshot: () => noCredentials("replaceWorkSnapshot"),
     ...refusingCostSyncCapabilities(noCredentials),
     ...refusingRepoFileSyncCapabilities(noCredentials),
+    ...refusingGithubRowCapabilities(noCredentials),
     // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
     replaceItemSet: Object.hasOwn(REPLACE_ITEM_SET_TYPES, serviceId)
       ? (type, keep, opts) => replaceItemSetRows(deps.db, serviceId, type, keep, opts)
@@ -480,7 +480,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     bodyFetchState: () => refuse("bodyFetchState"),
     listIndexedMetadataValues: () => refuse("listIndexedMetadataValues"),
     listIndexedMetadataValuesForOrigin: () => refuse("listIndexedMetadataValuesForOrigin"),
-    prEnrichCandidates: () => refuse("prEnrichCandidates"),
+    ...refusingGithubRowCapabilities(refuse),
     writeObsidianVault: () => refuse("writeObsidianVault"),
     writeApiEndpointsForSpec: () => refuse("writeApiEndpointsForSpec"),
     prFileCandidates: () => refuse("prFileCandidates"),

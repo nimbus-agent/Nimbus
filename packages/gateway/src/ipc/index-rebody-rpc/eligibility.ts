@@ -131,7 +131,8 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
  *   bitbucket   bitbucket-sync.ts:137        body: plainTextFromHtml(desc)
  *   confluence  confluence-sync.ts:150       body: text (declared-full branch of the bodyInput ternary)
  *   discord     discord-sync.ts:203          body: full
- *   github      github-sync.ts:207,247       body: body ?? "" (pr AND issue — both checked)
+ *   github      github-sync/pr-row.ts,       body: body ?? "" (pr AND issue — both checked)
+ *               github-sync/issue-row.ts
  *   gmail       _lib/gmail/api.ts:168        body (declared-full branch of the bodyInput ternary)
  *   jira        jira-sync.ts:268             body: d.bodyPrev
  *   linear      linear-sync.ts:175           body: desc ?? ""

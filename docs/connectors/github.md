@@ -9,7 +9,20 @@ Migrated from inline comments in `packages/gateway/src/connectors/github-*.ts` a
 **Source:** `packages/gateway/src/connectors/github-sync/pr-row.ts` (`shouldRefreshMergeableState`) — added 2026-05-28
 **Original comment (excerpt):** `NOTE: The github sync is currently events-driven (/users/{login}/events), not a list-pass over /repos/{owner}/{repo}/pulls. PullRequestEvent payloads populate mergeable_state whenever a PR is touched, but stale open PRs that haven't had activity in the events feed do not refresh. Driving this policy from a periodic refresh pass is deferred; the preflight calculator handles missing state via its unknown_mergeable_state gap branch.`
 
-The GitHub sync handler fetches `PullRequestEvent` entries from the `/users/{login}/events` feed rather than paginating over all open PRs in each repo. This means `mergeable_state` is refreshed only when a PR receives activity in the events feed; long-lived PRs with no recent activity remain stale. `shouldRefreshMergeableState` applies a 24-hour thrash guard and a 7-day activity window to decide whether to issue a detail-endpoint call for a given PR. The preflight calculator gracefully handles missing `mergeable_state` values via an `unknown_mergeable_state` gap in the verdict — it does not assume a stale null means the PR is conflict-free.
+The GitHub sync handler reads the `/users/{login}/events` feed rather than paginating over all pull requests of each repo. The feed no longer carries `mergeable_state` (see the next entry): the value comes from the single pull request record, which is read after an event and when an open pull request is checked again. `shouldRefreshMergeableState` (a 24-hour thrash guard and a 7-day activity window) has no caller today. The preflight calculator handles a missing `mergeable_state` with an `unknown_mergeable_state` gap in the verdict; it does not assume a missing value means the pull request is conflict-free.
+
+### Pull request events carry a number and links only
+
+**Source:** `packages/gateway/src/connectors/github-sync/row-patch.ts`, `open-recheck.ts`, `stored-rows.ts` — added 2026-12-26
+
+github.com sends pull requests in `PullRequestEvent` and `PullRequestReviewEvent` without a title, state, link, author or dates. The sync therefore:
+
+- never writes such a payload as a record. It keeps every stored fact and takes only what the event says for certain: merged, closed, reopened, draft or ready for review. Then it reads the pull request's own record once, normally in the same sync;
+- takes no older record over a newer one. The feed is served whole on every change, and GitHub's search can lag behind a merge by minutes;
+- repairs pull requests that an earlier version stored as `PR #<n>` without a link, ten a minute. The token is only ever sent to the configured instance. A row without a link is repaired only when the other GitHub rows show that its repository is on that instance; in an index that has held two instances, some rows can stay as they are;
+- checks open pull requests and issues again, because the feed holds only your own activity: every hour when they changed in the last week, otherwise every day, at most five a sync and only when the rate limiter has room. A failed request changes nothing.
+
+When GitHub answers that a pull request or issue is not there, or does not show it to your token, twice at least a day apart, its state becomes `unknown`: it leaves the lists of open work and is not counted as merged or closed. The row is kept, and it recovers when GitHub mentions it again.
 
 ### Pull-request reviews
 
