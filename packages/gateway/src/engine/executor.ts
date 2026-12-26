@@ -55,8 +55,8 @@ import {
 } from "./executor/audit-shape.ts";
 import { type ConfirmPlan, NO_CONFIRM, withGuardMailConfirm } from "./executor/confirm-plan.ts";
 import { consentDisplayPayload, formatConsentPrompt } from "./executor/consent-display.ts";
-import type { ExecuteOptions } from "./executor/execute-options.ts";
 import {
+  type ExecuteOptions,
   type ExecutorDelegationDep,
   type ExecutorPolicyDep,
   NO_POLICY_OVERLAY,
@@ -121,9 +121,8 @@ export {
 } from "./executor/action-types.ts";
 export type { ConfirmOutcome, StandingRuleAudit } from "./executor/audit-shape.ts";
 export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
-export type { ExecuteOptions } from "./executor/execute-options.ts";
 export * from "./executor/refusal-reasons.ts";
-export type { ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
+export type { ExecuteOptions, ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
 export { consentDisplayPayload, formatConsentPrompt, gateResultOf, NO_POLICY_OVERLAY };
 
 const HITL_REQUIRED_BACKING = new Set<string>([
