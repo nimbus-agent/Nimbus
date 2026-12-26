@@ -1,5 +1,6 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requireAccessToken } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import {
   fetchNotionPageText,
@@ -290,12 +291,7 @@ export function createNotionSyncable(options: NotionSyncableOptions): Syncable {
         return syncNoopResult(cursor, t0);
       }
 
-      let accessToken: string;
-      try {
-        accessToken = await ctx.accessToken();
-      } catch {
-        return syncNoopResult(cursor, t0);
-      }
+      const accessToken = await requireAccessToken("notion sign-in", () => ctx.accessToken());
 
       const prev = decodeCursor(cursor);
       const watermark = prev?.watermark ?? null;
