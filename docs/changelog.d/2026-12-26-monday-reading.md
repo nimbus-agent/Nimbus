@@ -1,0 +1,13 @@
+- **2026-12-26: monday.com, reading only (schema V125; `@nimbus-dev/connectors` 0.39.0).**
+  What changed: `nimbus connector auth monday --token <token>` (or a token field in the desktop's
+  onboarding) signs in, and the gateway indexes boards, items, subitems and multi-level boards as
+  `issue` items with the shared status, due date and parent keys, long text columns, the latest five
+  comments and the people in the owner column. It spends at most a fifth of the account's daily API
+  calls (`[monday] daily_calls` changes that), kept in the new `connector_call_budget` table, and
+  `nimbus connector status monday` shows the calls used today and the boards where no status, owner or
+  due column was found (`[monday.boards."<id>"]` names one). `person` gains `monday_user_id`.
+  Stated bounds: monday.com is new and has not been checked against a real account yet. Nimbus reads
+  only: the connector's five write tools have no write rows, so nothing offers or runs them. No "my
+  work" list, no opening an item by its address, and the decisions and glossary passes do not read
+  monday.com items. Archived and deleted items stay in the index.
+  Who must act: nobody.

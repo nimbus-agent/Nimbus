@@ -5157,6 +5157,21 @@ A `streamId` used with `workflow.cancel` is scoped to the run registry key `clie
 
 ---
 
+## monday.com (reading)
+
+`@nimbus-dev/connectors` 0.39.0 serves the monday.com MCP tools; the gateway's own sync
+(`packages/gateway/src/connectors/monday-sync.ts`) indexes boards, items and subitems over
+`api.monday.com` (`API-Version: 2026-10`). New, not checked against a real account, and read only:
+the connector's write tools have no rows, and `connectors/connector-writes/unrowed.ts` keeps them out
+of every tool map, refused at dispatch and counted as writes by the federated gate (I26).
+
+monday's call limit is per account and per day, so the count is in `connector_call_budget` (schema
+**V125**, with `person.monday_user_id`), reached through the `callBudget` sync capability, and not in
+the sync cursor, which `sync --full` and `index rebody` clear. The sync names its next run
+(`SyncResult.nextSyncAt`) from what is left of the day. No IPC method is new: `connector.auth`
+takes the token, and `connector.status` adds `callsToday`, `dailyCallBudget`, `accountDailyLimit` and
+`boardsWithoutColumns`.
+
 ## Local Database Schema
 
 The full table-by-table SQL — the unified V3 `item`, `item_fts`, `vec_items_384` / `vec_items_1536`, `audit_log`, `sync_state`, `connector_health_history`, `api_endpoint`, `obsidian_notes`, the latency/slow-query logs, `llm_models`, `sub_task_results`, `tool_call_log`, `extension_dependency`, `git_blame_line`, `extensions`, the Phase 6 federation / org-policy / share tables, the V44 `egress_ledger`, the V45 `glossary_term` / `glossary_pass_state` tables, the V46 rebuild of `glossary_term` (widened `definition_source` CHECK), and the V57 `cu_session` / `cu_action` computer-use tables — lives in **[`schema-reference.md`](./schema-reference.md)**. It was extracted from this document so the architecture narrative stays focused on shape rather than every column; it grows with every migration.
