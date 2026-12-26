@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798267879142,
+  "lastUpdate": 1798268837065,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "14503601aac8c352157051c4e12440eaabfa3608",
-          "message": "chore: release main (#2012)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.62.0</summary>\n\n##\n[10.62.0](https://github.com/nimbus-agent/Nimbus/compare/v10.61.0...v10.62.0)\n(2026-11-15)\n\n\n### Features\n\n* **gateway:** an agent's server entry can label its proposals, and the\ngateway records where a label came from (agent door AD7a)\n([#2011](https://github.com/nimbus-agent/Nimbus/issues/2011))\n([8fa3114](https://github.com/nimbus-agent/Nimbus/commit/8fa3114397e036980d2082e59823f5cfb347a431))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-15T19:51:17Z",
-          "tree_id": "7fbfde3e77944441a9d7c9039f04cc40205a4fe5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/14503601aac8c352157051c4e12440eaabfa3608"
-        },
-        "date": 1794772740834,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 206.837940799999,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 208.2609381000033,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 164.8771119500012,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12c6af7ea8a14d0d0c8eb96c7ebbb282a28e6061",
+          "message": "fix(ask): give a question about commits or dependencies the newest of them, with a date (#2603)\n\nBuilds on #2640 (the sources a question is limited to), which is merged\nin.\n\n## The finding (B8, manual test of v12.18.0 on a local model)\n\n\"Who wrote the code in this repository and when was the last commit?\"\nand \"Which npm packages does this repository depend on?\" were both\nanswered \"the provided context does not include\" that. The index held 25\ncommits with author and date, and three dependencies.\n\n## Root cause (reproduced with a script before any change)\n\n1. The indexed context of a conversational turn is found by the\nquestion's words. A commit's title is its subject line and a\ndependency's is `name@version`; neither holds \"wrote\", \"last\",\n\"packages\" or \"depend\". The context was eight unrelated code symbols.\n2. A context item carried no time and no author, so even a commit that\ndid reach the model could not answer \"when\" or \"who\".\n\n## The change\n\n- **A question that names a kind of item gets items of that kind, the\nnewest first where their own time is known**\n(`packages/gateway/src/engine/run-ask/item-kinds.ts`). Commits:\n`commit`, `commits`, `committed`. Dependencies: `dependency`,\n`dependencies`, or `depend`/`depends` beside `package`, `packages`,\n`npm`, `library`, `libraries`. Whole words only.\n- **Budget.** At most half the context limit, shared between the kinds\nnamed (none at a limit of 1). The kind items are placed first and kept\noutside the per-service round-robin, which would otherwise cut them\nwhenever several services have keyword hits. The header says \"the 4\nnewest commits are included, the index holds more\" only when that is\ntrue of what is shown (a commit the words brought in besides is counted\ntoo); dependencies are not called the newest, because their stored time\nis the sync's.\n- **Inside the question's own limit.** \"Using only GitHub, …\" reads no\nlocal commit.\n- **The note under the answer** counts every item of the named kind in\nthe index once, and says \"this answer was given 4 of the 25 indexed\ncommits\" when those are all that was left out. When other matches were\ncut too, or their number is not known, it gives the totals, unless the\ntotals would say that nothing was left out: then it gives the share of\nthe kind.\n- **The keyword passes are untouched.** The kind pass runs after them\nand after the fallback decision, which still looks at the keyword\nresults alone.\n- **`date`** on a context item, only for a (service, type) pair whose\nwriter is known to store the thing's own time. Today that is one pair,\n`filesystem` / `git_commit`. It is a list of what is known, not of\nexceptions: at least fifteen sync writers store the time of the sync,\nand that shown as an item's date would be a false fact.\n- **`author`** (a display name; any word holding an `@` is dropped,\nsince a git author name is free text), **only on the owner's own\nterminal or desktop turn and only when the answer cannot leave the\nmachine**: `isLocalOwnerTurn` and `answeringLocally`, the two checks\nepisodic recall uses (I61). A ChatOps, HTTP or MCP reply leaves the\nmachine whatever model wrote it. The context is built for the local\nrouter, but the router can route or fail over to a remote model, and a\nfailed local turn goes to the remote agent unless air-gap is enforced. A\nrouter that cannot say counts as not local.\n- **`nimbus explain last`** shows these items as their own group (new\npass kind `item-kind` in the `ask.explainLast` record; the CLI parser is\nstrict, so it is taught the kind in the same change).\n- **An air-gapped gateway with `prefer_local = false`** now gets the\nindexed context: the local model answered there with nothing from the\nindex (`shouldBuildLocalContext` asks `shouldUseLocalRouter`).\n- A point-in-time (`--at`) turn gets no kind items, no `date` and no\n`author`.\n\n## Choices\n\n1. **No person's name in the context when the answer may go to a remote\nmodel, even one the owner configured.** With a remote model, \"who wrote\nthis?\" is still answered without a name.\n2. Commits and dependencies are the first two kinds, with half the\ncontext as their share.\n\n## Stated bounds\n\n- Two kinds, English words; `commit` as a verb (\"commit to a plan\") also\nmatches.\n- Commits are those of local repositories: no sync stores a forge's\ncommits as items (type `commit` has no writer).\n- A repository with many dependencies is answered from a few of them,\nwith the header saying more exist.\n- With several indexed roots, commits and dependencies of different\nrepositories mix, and no item names its repository.\n- `date` only for commits. No `author` on items read as a list of one\nrepository or state.\n- Under semantic ranking the words and the kind can share items nobody\ncan count, so the total is said as a floor.\n\n## Tests\n\n- `packages/gateway/src/engine/run-ask.item-kinds.test.ts` (over a real\nindex) and `run-ask/item-kinds.test.ts` (the words, the budget, who may\nbe named).\n- CLI round-trip cases through the real parser in\n`explain-format-wire.test.ts`.\n- `packages/gateway/src/{engine,security-invariants}` and\n`scripts/structure-audit`: 5,367 pass, 0 fail. `bun run preflight:fast`\npasses.\n\nWhat a build selected and counted now lives in\n`engine/run-ask/context-selection.ts`, split from `local-context.ts`.\n\n## The five core docs\n\n- `docs/architecture.md`: a new paragraph on how the indexed context is\nbuilt, with the kind pass, `date` and `author`.\n- `docs/cli-reference.md`: `nimbus ask` (commits and dependencies) and\n`nimbus explain last` (the new group).\n- `CLAUDE.md` / `GEMINI.md`: no change; no command, invariant, schema or\nstatus line moves.\n- `docs/roadmap.md`: no change; a bug fix inside a shipped capability.\n- `docs/README.md`: no change; no document added or removed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs\n\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus ask` can now include relevant commits and dependencies when a\nquestion names them, subject to context limits and source restrictions.\n* Commit dates may appear in answers. Author names are shown only when\nthe answer stays local; point-in-time answers omit dates and author\nnames.\n* `nimbus explain last` now identifies context retrieved by item kind\nand clarifies how those items contribute to the local-answer count.\n* **Documentation**\n* Updated the CLI reference, architecture guide, and changelog with\ndetails about item retrieval, context limits, and display behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T09:01:12+02:00",
+          "tree_id": "1af7df4dfec11eded6f34e4d010dd469352957aa",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/12c6af7ea8a14d0d0c8eb96c7ebbb282a28e6061"
+        },
+        "date": 1798268831572,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.7149773000023,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 200.83431930000407,
             "unit": "ms"
           }
         ]
