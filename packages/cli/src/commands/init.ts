@@ -51,7 +51,7 @@ const HELP_LINES: readonly string[] = [
   "  1  usage error (an invalid --role)",
   "  2  the Gateway never became ready — nothing was indexed",
   "  3  the Gateway is reachable, but this repository was not indexed",
-  "     (the sync failed, or a running Gateway must restart to see the new root)",
+  "     (the sync failed, or a running Gateway was not restarted to see the new root)",
 ];
 
 /**

@@ -45,17 +45,15 @@ export type DoraMetricsResult = {
   };
 };
 
-export type CiRunRow = {
-  id: string;
-  service: string;
-  external_id: string;
-  title: string;
-  modified_at: number;
-  metadata: string | null;
-};
-
-export type AnnotatedDeployRow = {
-  id: string;
-  modified_at: number;
-  metadata: string | null;
+/** One finished production deploy, from an annotation or from a CI run nobody annotated. */
+export type Deploy = {
+  readonly id: string;
+  /** What an incident is attributed by: one that opens halfway through a rollout belongs to it. */
+  readonly startedAt: number;
+  /** When it finished, as far as known. */
+  readonly at: number;
+  /** Lower case; an annotation's may be short. */
+  readonly sha: string | null;
+  readonly outcome: "success" | "failure";
+  readonly source: "annotation" | "ci";
 };

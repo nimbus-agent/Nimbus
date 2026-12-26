@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createRpcFixture, type RpcFixture } from "../../../test/helpers/rpc-harness.ts";
+import { transitionHealth } from "../../connectors/health.ts";
 import type { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
 import {
@@ -107,6 +108,21 @@ describe("handleConnectorSync", () => {
     await handleConnectorSync(buildCtx({ serviceId: "github" }, scheduler));
     expect(cleared).toBe(false);
     expect(calls.full).toEqual([false, false]);
+  });
+
+  test("during a rate limit it says for how long instead of waiting; after it, it runs", async () => {
+    const { stub: scheduler, calls } = makeStubScheduler();
+    const db = fixture.localIndex.getDatabase();
+    const sync = () => handleConnectorSync(buildCtx({ serviceId: "github" }, scheduler));
+    transitionHealth(db, "github", {
+      type: "rate_limited",
+      retryAfter: new Date(Date.now() + 119_000),
+    });
+    await expect(sync()).rejects.toThrow("github is rate limited for about 2 more minutes.");
+    expect(calls.forced).toEqual([]);
+    transitionHealth(db, "github", { type: "rate_limited", retryAfter: new Date(Date.now() - 1) });
+    await sync();
+    expect(calls.forced).toEqual(["github"]);
   });
 });
 

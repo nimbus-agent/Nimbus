@@ -2,6 +2,23 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.21.0](https://github.com/nimbus-agent/Nimbus/compare/v12.20.1...v12.21.0) (2026-12-26)
+
+
+### Features
+
+* **cli:** nimbus init offers to restart a running gateway ([#2619](https://github.com/nimbus-agent/Nimbus/issues/2619)) ([6883556](https://github.com/nimbus-agent/Nimbus/commit/688355638d57227ca1f92dc44a0377b252056d2a))
+
+
+### Bug Fixes
+
+* a removed source can be connected again without a restart ([#2638](https://github.com/nimbus-agent/Nimbus/issues/2638)) ([8ac7f6f](https://github.com/nimbus-agent/Nimbus/commit/8ac7f6f572348ec1ef9f5e4a4b056cf0b2c3824c))
+* **ask:** keep to the source a question names, and know what is open ([#2640](https://github.com/nimbus-agent/Nimbus/issues/2640)) ([0288dd2](https://github.com/nimbus-agent/Nimbus/commit/0288dd230b0ba22a06ad1d9af31df2c6439de71d))
+* **connectors:** index real GitLab activity ([#2634](https://github.com/nimbus-agent/Nimbus/issues/2634)) ([6a16060](https://github.com/nimbus-agent/Nimbus/commit/6a160600dd7c33d7171fb280e4d5aab9cc5dfaff))
+* **gateway:** stopping an answer stops the model ([#2636](https://github.com/nimbus-agent/Nimbus/issues/2636)) ([2efefd4](https://github.com/nimbus-agent/Nimbus/commit/2efefd4a47834b9c80d712d980253283ee7d17e6))
+* **gateway:** tell same-name GitHub and GitLab repositories apart ([#2635](https://github.com/nimbus-agent/Nimbus/issues/2635)) ([fdc2233](https://github.com/nimbus-agent/Nimbus/commit/fdc223305747d9477d5894c4d29c112bf4c30447))
+* refuse a watcher that could never fire, and close windows with Escape ([#2637](https://github.com/nimbus-agent/Nimbus/issues/2637)) ([3438c37](https://github.com/nimbus-agent/Nimbus/commit/3438c370ba33b8d3b5e8f19fb34727ad8d9b0fdf))
+
 ## [12.20.1](https://github.com/nimbus-agent/Nimbus/compare/v12.20.0...v12.20.1) (2026-12-25)
 
 

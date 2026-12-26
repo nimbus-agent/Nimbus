@@ -1,8 +1,8 @@
 name: "Nimbus post-deploy annotation"
 description: >
   Records a deployment in the local Nimbus index by POSTing to the Gateway's
-  write surface at /v1/deployments. The annotation becomes the authoritative
-  source for the deploy-frequency DORA metric and links the run to the
+  write surface at /v1/deployments. The DORA deploy metrics count the annotation
+  in place of its own CI run, and it links the run to the
   service/environment/SHA tuple. Self-hosted runner only — the Gateway is
   bound to localhost.
 author: "Nimbus"
@@ -70,7 +70,7 @@ outputs:
   is-new:
     description: "'true' if this annotation created a new row, 'false' if it updated an existing one."
   dora-eligible:
-    description: "'true' if the deploy is counted in the DORA deploy-frequency calculation."
+    description: "'true' if the deploy is counted in the DORA metrics (a failure counts toward the change failure rate)."
 
 runs:
   using: "node20"

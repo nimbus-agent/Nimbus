@@ -8,10 +8,15 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../../index/local-index.ts";
+import { SyncScheduler } from "../../sync/scheduler.ts";
+import { loadSchedulerState } from "../../sync/scheduler-store.ts";
+import { okSyncable, testContext } from "../../sync/testing/scheduler.test-helpers.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { authenticateConnector } from "./auth-bundle-restart.ts";
+import { reinstateConnectorSync } from "./companions.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
+import { handleConnectorRemove } from "./removal.ts";
 
 let db: Database;
 let localIndex: LocalIndex;
@@ -90,5 +95,57 @@ describe("connector.auth retires the phase 3 bundle for its own services", () =>
     const { ctx, restarts } = ctxFor({ service: "aws", awsProfile: "default" });
     await authenticateConnector(ctx);
     expect(restarts()).toBe(1);
+  });
+});
+
+describe("a source that was removed and is connected again", () => {
+  test("syncs without a restart, its companion syncs too; one nobody removed is not touched", async () => {
+    const sched = new SyncScheduler({ ...testContext(db), vault });
+    const ran: string[] = [];
+    for (const id of ["jenkins", "jenkins_billing", "circleci"]) {
+      sched.register({
+        ...okSyncable(id),
+        sync: async () => {
+          ran.push(id);
+          return { cursor: null, itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
+        },
+      });
+    }
+    const base = { ...ctxFor({ service: "circleci", token: "t" }).ctx, syncScheduler: sched };
+    await handleConnectorRemove({ ...base, rec: { serviceId: "circleci" } });
+    await handleConnectorRemove({ ...base, rec: { serviceId: "jenkins" } });
+    expect(sched.syncableFor("circleci")).toBeUndefined();
+
+    await authenticateConnector(base);
+    expect(sched.syncableFor("jenkins")).toBeUndefined();
+    reinstateConnectorSync(sched, "jenkins");
+    expect(sched.syncableFor("jenkins")?.serviceId).toBe("jenkins");
+    expect(sched.syncableFor("jenkins_billing")?.serviceId).toBe("jenkins_billing");
+    sched.start();
+    await sched.forceSync("circleci");
+    await sched.stop();
+    expect(ran).toContain("circleci");
+  });
+
+  test("a run from before the removal records nothing, also when the source is back before it ends", async () => {
+    const sched = new SyncScheduler({ ...testContext(db), vault });
+    await vault.set("circleci.api_token", "t");
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    sched.register({
+      ...okSyncable("circleci"),
+      sync: async () => {
+        started.resolve();
+        await finish.promise;
+        return { cursor: "old", itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
+      },
+    });
+    sched.start();
+    await started.promise;
+    sched.unregister("circleci");
+    sched.reinstate("circleci");
+    finish.resolve();
+    await sched.stop();
+    expect(loadSchedulerState(db, "circleci")?.cursor ?? null).toBeNull();
   });
 });

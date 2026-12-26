@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExportWizard } from "../../../../src/components/settings/data/ExportWizard";
@@ -124,11 +124,17 @@ describe("ExportWizard — destination + overwrite", () => {
   it("shows overwrite sub-step when exists() returns true", async () => {
     saveMock.mockResolvedValue("/mock-output/existing.tar.gz");
     existsMock.mockResolvedValue(true);
-    render(<ExportWizard onClose={() => {}} />);
+    const onClose = vi.fn();
+    render(<ExportWizard onClose={onClose} />);
     await advanceToDestination();
     await vi.waitFor(() => {
       expect(screen.getByText(/already exists/i)).toBeInTheDocument();
     });
+    // Escape is the step's Cancel: back to the destination, with the wizard still open.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByText(/already exists/i)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dataExportMock).not.toHaveBeenCalled();
   });
 });
 
@@ -199,7 +205,11 @@ describe("ExportWizard — seed branching", () => {
     existsMock.mockResolvedValue(false);
   });
 
-  async function stepToSeed(generated: boolean, skippedUnreadable: readonly string[] = []) {
+  async function stepToSeed(
+    generated: boolean,
+    skippedUnreadable: readonly string[] = [],
+    onClose: () => void = () => {},
+  ) {
     dataExportMock.mockResolvedValue({
       outputPath: "/mock-output/nimbus.tar.gz",
       recoverySeed:
@@ -208,7 +218,7 @@ describe("ExportWizard — seed branching", () => {
       itemsExported: 7,
       skippedUnreadable,
     });
-    render(<ExportWizard onClose={() => {}} />);
+    render(<ExportWizard onClose={onClose} />);
     await advanceToDestination();
   }
 
@@ -222,6 +232,17 @@ describe("ExportWizard — seed branching", () => {
     expect(done).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox"));
     expect(done).not.toBeDisabled();
+  });
+
+  it("Escape closes the first-time step only once the seed is acknowledged", async () => {
+    const onClose = vi.fn();
+    await stepToSeed(true, [], onClose);
+    const box = await screen.findByRole("checkbox");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(box);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("re-export: shows reminder card without mnemonic", async () => {

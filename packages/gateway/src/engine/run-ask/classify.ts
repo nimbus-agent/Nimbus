@@ -1,3 +1,4 @@
+import { throwIfAskStopped } from "../../llm/ask-stopped.ts";
 import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import type { LlmRouter } from "../../llm/router.ts";
 import { GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
@@ -8,6 +9,7 @@ import { runAskLog } from "./log.ts";
 export type ClassifyParams = {
   readonly input: string;
   readonly llmRouter?: LlmRouter | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly classify?: ((input: string) => Promise<ClassifiedIntent>) | undefined;
 };
 
@@ -67,7 +69,9 @@ export async function classifyIntentForAskWithLocalFallback(
       router === undefined
         ? undefined
         : async (opts) => {
-            const res = await router.generate(opts);
+            const res = await router.generate(
+              p.signal === undefined ? opts : { ...opts, signal: p.signal },
+            );
             classifierDestination = res.provider;
             classifierRoute = {
               provider: res.provider,
@@ -90,6 +94,7 @@ export async function classifyIntentForAskWithLocalFallback(
       ...(classifierRoute === undefined ? {} : { classifierRoute }),
     };
   } catch (e) {
+    throwIfAskStopped(p.signal);
     if (
       p.llmRouter === undefined ||
       !p.llmRouter.prefersLocal() ||

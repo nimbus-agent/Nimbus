@@ -42,6 +42,45 @@ describe("ask.explainLast wire round-trip (fix-wave CRITICAL 2)", () => {
     expect(out).toMatch(/index was empty/i);
   });
 
+  test("a question limited to sources: the limit and the listed items are shown", () => {
+    const item = { service: "gitlab", indexedType: "pr", title: "Basket", outcome: "shown" };
+    const res = parseExplainLastResult({
+      record: {
+        ...baseRaw,
+        sources: { services: ["gitlab", "bitbucket"], strict: true, missing: ["bitbucket"] },
+        route: "local_context",
+        searchTerms: "",
+        truncation: { shown: 3, total: 3, atLeast: false },
+        discardedTail: [],
+        pool: [
+          { ...item, sourceId: "a", pass: { kind: "listed", slug: "acme/shop", state: "open" } },
+          { ...item, sourceId: "b", pass: { kind: "listed", state: "open" } },
+          { ...item, sourceId: "c", pass: { kind: "listed", slug: "acme/shop" } },
+        ],
+      },
+    });
+    if (res.record === null) throw new Error("expected a record");
+    const out = formatExplain(res.record);
+    expect(out).toContain(
+      "Asked of:    gitlab, bitbucket — only these (nothing indexed from bitbucket)",
+    );
+    expect(out).toContain("Pass: list of open issues and pull requests in acme/shop —");
+    expect(out).toContain("Pass: list of open issues and pull requests —");
+    expect(out).toContain("Pass: list of issues and pull requests in acme/shop —");
+  });
+
+  test("sources searched first, and a malformed limit", () => {
+    const record = { ...baseRaw, route: "empty_index" };
+    const first = { services: ["jira"], strict: false, missing: [] };
+    const res = parseExplainLastResult({ record: { ...record, sources: first } });
+    if (res.record === null) throw new Error("expected a record");
+    expect(formatExplain(res.record)).toContain("Asked of:    jira — these first\n");
+    expect(() =>
+      parseExplainLastResult({ record: { ...record, sources: { ...first, strict: "yes" } } }),
+    ).toThrow();
+    expect(() => parseExplainLastResult({ record: { ...record, sources: "jira" } })).toThrow();
+  });
+
   test("local_context round-trips, including a mixed-formula pool and a score-less repo-slug row", () => {
     const raw = {
       ...baseRaw,

@@ -56,7 +56,8 @@ What it does:
 1. Checks whether the current directory is a git repository. Outside one, `init` writes nothing,
    starts the Gateway (unless `--no-sync`), and goes straight to the role step below.
 2. **Appends** a `[[filesystem.roots]]` block for it to `nimbus.toml` with `git_aware = true` and `code_index = true`. Appending — never rewriting — is deliberate: it cannot reorder keys, strip comments, or reformat anything you wrote. An existing file is copied to `nimbus.toml.bak` first.
-3. Starts the Gateway if it is not already running, then syncs the `filesystem` connector.
+3. Starts the Gateway if it is not already running, then syncs the `filesystem` connector. If one is
+   running and has not loaded this folder, asks `Restart the gateway now?` first (see below).
 4. On a successful index, offers to reuse any local `gh`/`aws`/`kubectl`/`gcloud` login it finds — the same
    walk as [`nimbus connector detect`](#nimbus-connector-detect): interactively in a terminal, or a
    one-line count of what it found on a non-TTY shell (nothing is adopted there). Skip it with
@@ -110,13 +111,19 @@ Exit codes:
 | `0` | The repository was indexed (a concrete `nimbus why` target may or may not have been found — if the index had nothing to suggest yet, `init` says so and prints the generic next step), or there is no git repository here and there was nothing to index. |
 | `1` | A usage error: `--role` with no value, a malformed value, or a value no pack and no fixed role matches. |
 | `2` | The Gateway never became ready, so **nothing was indexed**. The failure names what happened, inlines the tail of the gateway log, and tells you what to run next. |
-| `3` | The Gateway is reachable but this repository was still not indexed — the `filesystem` sync failed, or a Gateway that is already running has to be restarted before it can see the new root. |
+| `3` | The Gateway is reachable but this repository was still not indexed — the `filesystem` sync failed, or a Gateway that is already running was not restarted, so it cannot see the new root. |
 
 A failed guided tour cannot turn a successful `init`'s exit `0` into anything else — the tour offer runs entirely after the exit code for indexing has already been decided.
 
 Two behaviours worth knowing:
 
-- **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. `nimbus init` says so and asks you to `nimbus stop && nimbus start` rather than syncing nothing or restarting your daemon for you (exit `3`).
+- **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. In a terminal `nimbus init` asks `Restart the gateway now?` (yes preselected), restarts it and carries on with indexing. When an approval is waiting or a task is running it says so first, and no is preselected; connector syncs and briefs are not counted, because they only read and run again. It does not ask, and exits `3` with what to do instead, when:
+  - there is no terminal, or `CI=true` is set: run `nimbus stop && nimbus start`, then `nimbus init`;
+  - the Nimbus desktop app is connected, because the app starts the Gateway again by itself: quit the app from its tray menu and open it again;
+  - this command could not start the Gateway again (its vault key comes from systemd, or the `[vault]` table cannot be read);
+  - the running Gateway does not answer: it is left as it is, and no second one is started. Try again, or run `nimbus stop && nimbus start`.
+
+  Answering no also exits `3`, and the next `nimbus init` asks again.
 - **The config edit is the durable half of the work** and survives every failure above — a second `nimbus init` after fixing the Gateway will not duplicate it. What does *not* survive is the pretence that the command succeeded: a run that indexed nothing exits non-zero and never prints a next step it cannot back up.
 
 `NIMBUS_CONFIG_DIR` overrides the config directory this command writes to (the Gateway honours the same variable). It moves the config directory only — never the data directory.
@@ -425,6 +432,8 @@ nimbus ask "Summarise everything that happened across my projects this week"
 ```
 
 A streamed answer always ends with a newline, so the shell prompt never lands on the same line as the answer's last line (the CLI adds one when the stream stops mid-line, for instance after the `_Note: this answer was given N indexed items..._` footer). When the question is read as a file search and the filesystem connector cannot start, `nimbus ask` answers from your indexed data instead of failing, and says so in a one-line note (`file search was unavailable`).
+
+**Naming a source.** With a local model, "only GitLab" (or "GitLab only") uses nothing else, also when GitLab has no match. "On GitLab" searches GitLab first, and every source only when GitLab gives nothing. A line under the answer says so. "What is open in acme/shop?" and "what was merged on GitHub?" read the matching issues and pull requests as a list, newest first. Words in quotes are what to look for, never a source or a state, and a question that leaves a state out ("which are not closed?") gets no such list and no count. A source counts by its product name, in English questions; a remote model chooses its own searches.
 
 **The two notes under a local answer.** `_Note: this answer was given N indexed items, but M match._` appears only when more items match than the model was given. With semantic ranking, M counts the items that hold words of the question (every word, or when those are few, any of them); the nearest items by meaning that hold none of its words fill the context but are not counted, so a relevant item written in other words is not counted either. M is a floor ("at least M") when a search that feeds it came back as long as its limit, also a search for a quoted phrase. `_Counted from the index: …_` appears under a counting question ("how many …"). It counts one kind of item when the question names one Nimbus knows (pull requests, issues, commits from a forge or a local repository, deployments, incidents, reviews). A question about the index itself ("how many items are indexed") gets the size of the whole index as its answer. For any other noun ("how many files") it gives the size of the whole index and says that this is not a count of what was asked.
 
@@ -2342,7 +2351,9 @@ nimbus metrics dora --service payment-service --since 30d --json
 | `--since <duration>` | Window — `<n>d` or `<n>h`, e.g. `30d`, `24h` (default: `30d`) |
 | `--json` | Machine-readable JSON output |
 
-`deployment_frequency`, `lead_time` and `change_failure_rate` report `ci_not_evaluable` in place of `no_deployment_data` when every CI provider bound to the service is unevaluable (CircleCI, Bitbucket). `deployment_frequency` also carries it BESIDE a real value when only some bound providers are unevaluable, since their deploys are invisible and the count undercounts by an unknown amount. A zero deploy count with only SOME bound providers unevaluable reports `no_deployment_data`, not `ci_not_evaluable`. The gap changes no number. `lead_time` also reports `incomplete_merge_data` when a merged pull request has no recorded merge time (Bitbucket never records one), so that PR is dropped from the sample rather than silently ignored, and `pr_labels_unavailable` when `excludePrLabels` is set but a measured pull request (one that contributed a lead time) carries no labels array, so the filter could not be applied to it — in practice only GitHub rows stored before labels were indexed. GitLab and Bitbucket PRs never reach a lead time today: they record no merge commit (`approximate_lead_time`) and, for Bitbucket, no merge time (`incomplete_merge_data`). When several apply, `approximate_lead_time` outranks `incomplete_merge_data`, which outranks `pr_labels_unavailable`.
+`deployment_frequency`, `lead_time` and `change_failure_rate` read one list of deployments: the ones recorded with `nimbus deploy annotate` in the service's `deploy_environments` (`success` or `failure`), plus the successful CI runs that match its deploy pattern and that no annotation describes. An annotation describes at most one run: the one with its run id (GitHub Actions, GitLab), else its address, else the nearest run of its commit at most 24 hours away. Jenkins runs carry no commit, so beside an annotation in the window the unmatched ones are left out. A failed annotated deployment counts toward the change failure rate and is not a deploy for the other two. `mixed_source` says that both kinds are in the count. Without a PagerDuty mapping, the change failure rate has a value only when the window has an annotated deployment, and keeps `no_pagerduty_mapping`, since failures that only an incident shows are missing.
+
+Without an annotated deployment in the window, `deployment_frequency`, `lead_time` and `change_failure_rate` report `ci_not_evaluable` in place of `no_deployment_data` when every CI provider bound to the service is unevaluable (CircleCI, Bitbucket). `deployment_frequency` also carries it BESIDE a real value when only some bound providers are unevaluable, since their deploys are invisible and the count undercounts by an unknown amount. A zero deploy count with only SOME bound providers unevaluable reports `no_deployment_data`, not `ci_not_evaluable`. The gap changes no number. `lead_time` also reports `incomplete_merge_data` when a merged pull request has no recorded merge time (Bitbucket never records one), so that PR is dropped from the sample rather than silently ignored, and `pr_labels_unavailable` when `excludePrLabels` is set but a measured pull request (one that contributed a lead time) carries no labels array, so the filter could not be applied to it — in practice only GitHub rows stored before labels were indexed. GitLab and Bitbucket PRs never reach a lead time today: they record no merge commit (`approximate_lead_time`) and, for Bitbucket, no merge time (`incomplete_merge_data`). When several apply, `approximate_lead_time` outranks `incomplete_merge_data`, which outranks `mixed_source`, which outranks `pr_labels_unavailable`. A pull request is matched to the first deployment of its merge commit; a short deployed sha matches only when one merge commit in the window fits it. A failed CI run nobody annotated is not a failed deployment.
 
 Read-only; no HITL.
 
@@ -2362,9 +2373,9 @@ nimbus stats pr-merges --service payment-service --window 90d --bucket 1w --json
 
 | Metric id | What it counts | Notes |
 |---|---|---|
-| `deployment-frequency` | deploys per bucket | wraps `nimbus metrics dora`'s calculator, unchanged — windows on `item.modified_at`, which for `ci_run`/`deployment` rows is effectively event time |
+| `deployment-frequency` | deploys per bucket | wraps `nimbus metrics dora`'s calculator, unchanged — a CI run is placed by `item.modified_at` (its start), an annotated deployment by its finish time, else its start |
 | `lead-time` | median lead time for changes | wraps the DORA calculator, unchanged — windows on `item.modified_at`, **last touch** for the `pr` rows it reads |
-| `change-failure-rate` | share of deploys that caused an incident | wraps the DORA calculator, unchanged — windows on `item.modified_at`, **last touch** for the `incident` rows it reads |
+| `change-failure-rate` | share of deploys that failed or caused an incident | wraps the DORA calculator, unchanged — incidents are read by when they opened |
 | `mttr` | median incident-resolution time | wraps the DORA calculator, unchanged — same `modified_at` windowing, plus DORA's `synced_at` fallback for an incident with no `opened_at_ms`; sparse buckets are common — see below |
 | `pr-merges` | PRs merged, by `metadata.merged_at` | GitHub and GitLab counted; Bitbucket records no merge time — see below |
 | `incidents-opened` | incidents opened, by `metadata.opened_at_ms` | excludes incidents with no `opened_at_ms`, reported via an `incidents_missing_opened_at` gap |
@@ -2476,7 +2487,7 @@ Read-only; no HITL.
 
 ### `nimbus deploy annotate`
 
-Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI. A successful annotation in one of the service's `deploy_environments` counts toward deployment frequency; lead time and change failure rate read indexed CI runs only, so a service with annotations and no CI runs gets `no_deployment_data` for both.
+Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI. A `success` in one of the service's `deploy_environments` counts toward deployment frequency, lead time and change failure rate; a `failure` counts toward the change failure rate. A CI run of the same deployment is not counted again (see [`nimbus metrics dora`](#nimbus-metrics-dora)). Annotations with the same provider and run id overwrite each other: when one run deploys two environments or two services, or a retry keeps its run id, give each a `--job-id`.
 
 ```bash
 nimbus deploy annotate \
@@ -8265,7 +8276,7 @@ The exported payload includes `row_hash` and `prev_hash` for each row, so the ch
 
 ## Data Sovereignty
 
-Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
+Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. **Your settings are not in a bundle**: `nimbus.toml` and the `nimbus.<profile>.toml` files stay behind, and both commands say so with the folder to copy them from or to. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
 
 ### `nimbus data export`
 

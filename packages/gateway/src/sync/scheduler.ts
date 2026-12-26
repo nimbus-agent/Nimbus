@@ -79,6 +79,8 @@ export class SyncScheduler {
     | ((row: { destination: string; sourceType: "sync"; method: string }) => void)
     | undefined;
   private readonly syncDisabled: boolean;
+  /** Connectors `unregister` took out, for `reinstate`. */
+  private readonly withdrawn = new Map<string, Syncable>();
 
   constructor(
     syncContext: SyncRuntimeContext,
@@ -152,12 +154,15 @@ export class SyncScheduler {
     const updateInterval = intervalOverrideMs !== undefined;
     this.sched.upsertRegistration(connector.serviceId, interval, now, updateInterval);
     this.connectors.set(connector.serviceId, connector);
+    this.withdrawn.delete(connector.serviceId);
     if (this.started) {
       this.tick();
     }
   }
 
   unregister(serviceId: string): void {
+    const connector = this.connectors.get(serviceId);
+    if (connector !== undefined) this.withdrawn.set(serviceId, connector);
     this.connectors.delete(serviceId);
     const removed = this.queue.removeService(serviceId);
     // Reject at once rather than when the in-flight run returns: the queued jobs will never run,
@@ -168,8 +173,15 @@ export class SyncScheduler {
     }
     const runningJob = this.running.get(serviceId);
     if (runningJob !== undefined) {
+      runningJob.withdrawn = true;
       settleJob(runningJob, removedErr);
     }
+  }
+
+  /** Puts a connector `unregister` took out back on the schedule; nothing when it was not taken out. */
+  reinstate(serviceId: string): void {
+    const connector = this.withdrawn.get(serviceId);
+    if (connector !== undefined) this.register(connector);
   }
 
   setInterval(serviceId: string, intervalMs: number): void {
@@ -474,7 +486,7 @@ export class SyncScheduler {
    * told a connector they just removed "lost authentication". Any force waiter is settled.
    */
   private wasWithdrawnMidRun(job: Job, connector: Syncable): boolean {
-    if (this.connectors.get(job.serviceId) === connector) return false;
+    if (job.withdrawn !== true && this.connectors.get(job.serviceId) === connector) return false;
     settleJob(job, new Error("Connector removed"));
     return true;
   }

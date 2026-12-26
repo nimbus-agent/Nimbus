@@ -4487,6 +4487,9 @@ const streamReq: JSONRPCRequest = {
 //   emits index.rebodyProgress / index.rebodyDone / index.rebodyError (ipc/index-rebody-rpc.ts)
 // filesystem.ensureRoot — register a local git repo as a blame/index root; CLI-only,
 //   FORBIDDEN_OVER_LAN (I5); persists to registered-roots.json, effective next start (ipc/filesystem-rpc.ts)
+// gateway.restartCheck — read-only: what `nimbus init` asks before it offers to restart this gateway. Params { root };
+//   returns { rootLoaded, pendingApprovals, runningTasks, desktopApp }. cli/ui connections only; NOT
+//   renderer-exposed (I7) and FORBIDDEN_OVER_LAN (I5) (ipc/restart-check-rpc.ts)
 // index.demoSymbol  — read-only: one indexed symbol under a repo root, so `nimbus init` can print a
 //   real file:line instead of a placeholder. Returns DemoSymbol | null (null = nothing indexed yet).
 //   CLI-only: NOT renderer-exposed (I7 — no renderer consumer) and FORBIDDEN_OVER_LAN (I5 — a peer

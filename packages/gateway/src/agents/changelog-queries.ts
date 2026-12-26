@@ -228,8 +228,7 @@ export function selectDeployments(db: Database, w: Window, pattern: RegExp): Cha
  * that might hold a string where a number belongs — does not apply. It is a REAL event time, so
  * these entries report `source: "event"`.
  *
- * Note this is better than `dora.ts` does for the same rows: `selectAnnotatedDeploys` windows on
- * `i.modified_at` and leaves `finished_at_ms` unread.
+ * Unlike `metrics/dora/deploys.ts`, this list does not match an annotation to its CI run, so both can show.
  *
  * Scoping is `d.nimbus_service_id`, the business service id — NOT `i.service`, which here is the
  * CI connector (`github_actions`, `vercel`) and would match nothing.
