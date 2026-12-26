@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798273421633,
+  "lastUpdate": 1798276402055,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ebabde70f17f13f2292958f03d1ee8958ddb61dc",
-          "message": "chore: release main (#2016)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.64.0</summary>\n\n##\n[10.64.0](https://github.com/nimbus-agent/Nimbus/compare/v10.63.0...v10.64.0)\n(2026-11-16)\n\n\n### Features\n\n* **cli:** nimbus mcp-server answers both MCP protocol eras, the\n2026-07-28 revision and the initialize handshake (agent door AD6b)\n([#2015](https://github.com/nimbus-agent/Nimbus/issues/2015))\n([89dd597](https://github.com/nimbus-agent/Nimbus/commit/89dd597e1e747bfc2fa142af4de4cdcaddee08cd))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-16T08:59:42+02:00",
-          "tree_id": "c4990d594e37951376218ea136fd8f9d9a856b84",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ebabde70f17f13f2292958f03d1ee8958ddb61dc"
-        },
-        "date": 1794812813201,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 168.43137479999896,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 170.28494959999952,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 201.9643563499987,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29698eb8400346ef9f35fe87ad64051bcc36a65f",
+          "message": "fix(sync): an overdue sync runs within five minutes of a start (#2657)\n\n## Problem\n\nWhen the gateway starts, `SyncScheduler.start()` moved every overdue\nsync to `now + its interval`. A sync that runs once a day therefore\nnever ran on a computer that is restarted every day, and nothing said\nso. It was seen on a real install: every cost source was last synced ten\ndays earlier.\n\n## Change\n\nAn overdue sync now waits its own interval or five minutes, whichever is\nshorter. At most three syncs run at once, as before. A sync that is not\ndue keeps its time, and a second start inside the five minutes does not\npush it back again.\n\nA daily billed read (AWS Cost Explorer) still runs about once a day:\neach completed run puts the next one a day ahead.\n\n## Tests\n\n`scheduler.overdue-at-start.test.ts`; its first test fails on the old\ncode.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Overdue syncs now wait for the shorter of their regular interval or\nfive minutes before running after startup, rather than potentially\nrunning immediately. Syncs that are not yet due keep their scheduled\ntime.\n  * Sync concurrency remains capped at three.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T11:02:24+02:00",
+          "tree_id": "566eba5a429a7aa529c104169dde80ba9a45c6eb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/29698eb8400346ef9f35fe87ad64051bcc36a65f"
+        },
+        "date": 1798276394942,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 295.6641477500034,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.95872675000174,
             "unit": "ms"
           }
         ]
