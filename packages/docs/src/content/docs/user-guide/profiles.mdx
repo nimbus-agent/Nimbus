@@ -1,19 +1,21 @@
 ---
 title: Profiles
-description: Named configuration sets — separate work and personal Nimbus instances on one machine.
+description: Named sets of settings you can switch between. Accounts and indexed data are shared by all of them.
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Most people have at least two computing contexts: a work identity (work email,
-work GitHub account, corporate Slack) and a personal one. Profiles let a
-single Nimbus installation hold both without mixing credentials, indexed data,
-or audit history between them.
+A profile is a named set of settings. Use profiles to switch between, for
+example, two local models, two sets of file folders, or two role packs, without
+editing `nimbus.toml` each time.
 
-Each profile gets its own Vault namespace, its own SQLite index, and its own
-connector configuration. Switching profiles is a Gateway restart — the process
-re-loads the correct configuration, re-binds the Vault, and opens the correct
-index database.
+<Aside type="caution" title="A profile does not separate your data">
+All profiles use the same credentials, the same index and the same audit log.
+Switching to a `work` profile does not hide your personal accounts or items,
+and connecting or removing a service in one profile does it for all of them. To
+keep two contexts apart today, use a separate user account on your computer for
+each. On Windows, run Nimbus in only one of them at a time.
+</Aside>
 
 ---
 
@@ -40,10 +42,9 @@ nimbus profile delete personal --yes
 ```
 
 <Aside type="caution">
-`nimbus profile switch` writes a marker file but **does not restart the
-Gateway**. The switch takes effect the next time you run `nimbus stop &&
-nimbus start`. Until then, the running Gateway continues to use the previously
-active profile.
+The switch takes effect when the Gateway next starts. The desktop app restarts
+its own Gateway for you; a Gateway you started with `nimbus start` keeps the
+previous profile until you run `nimbus stop && nimbus start`.
 </Aside>
 
 Profile names must match `[a-zA-Z0-9_-]{1,32}` and cannot be the reserved
@@ -51,47 +52,18 @@ name `default`.
 
 ---
 
-## What profiles separate
+## What a profile changes
 
-| Slot | Per profile | Shared across profiles |
+| | Per profile | Shared by all profiles |
 |---|---|---|
-| Vault credentials | Yes (Vault key prefix per profile) | — |
-| SQLite index database | Yes (separate file) | — |
-| Connector configuration | Yes (separate `nimbus.<name>.toml`) | — |
-| Watchers | Yes | — |
-| Workflows | Yes | — |
-| Audit log | Yes | — |
-| Local LLM model files | — | Yes (downloaded once) |
-| Tauri window position / size | — | Yes |
-| Global hotkey binding | — | Yes |
-
-Watchers and workflows are stored inside the profile's SQLite index, so they
-are automatically separated. If you set up a GitHub watcher in your `work`
-profile, it will not appear when you switch to `personal`.
-
----
-
-## Vault key prefixing
-
-Per `packages/gateway/src/config/profiles.ts`, the active profile name is
-prepended to every Vault key as a path prefix:
-
-```
-profile/work/github/oauth_access_token
-profile/personal/github/oauth_access_token
-```
-
-When no named profile is active (the default), keys have no prefix:
-
-```
-github/oauth_access_token
-```
-
-This means the OS keystore (DPAPI on Windows, Keychain on macOS, libsecret on
-Linux) holds entries for each profile in separate namespaced slots. Switching
-profiles re-binds the Vault to the new prefix; the previous profile's secrets
-are not accessible until you switch back. Credentials are never copied between
-namespaces.
+| Settings (`nimbus.<name>.toml` over `nimbus.toml`) | Yes | — |
+| Installed role packs | Yes | — |
+| Credentials in the Vault | — | Yes |
+| Connected services and their sync state | — | Yes |
+| Index (all indexed items) | — | Yes |
+| Watchers and workflows | — | Yes |
+| Audit log | — | Yes |
+| Downloaded local models | — | Yes |
 
 ---
 
@@ -138,30 +110,18 @@ popup) pick up the new state simultaneously.
 
 ## What happens on switch
 
-When you switch profiles and restart the Gateway:
-
-1. The running Gateway flushes any in-memory LLM context.
-2. The Vault is re-bound to the new key prefix.
-3. The SQLite index connection is closed and reopened against the new profile's
-   database file (the file is created if it does not exist, and migrations run
-   automatically).
-4. Connector configuration is reloaded from the new profile's TOML.
-5. The sync scheduler starts fresh against the new profile's `sync_state` table.
-6. A `profile.switched` IPC notification is emitted.
-
-Because the switch involves restarting the Gateway, any in-flight agent
-sessions or streaming responses are terminated cleanly before the restart.
+When the Gateway restarts with another profile, it reads that profile's settings
+and role packs. It opens the same index and the same Vault as before, so your
+connected services keep syncing. The restart ends any answer that is still being
+written.
 
 ---
 
 ## Limits
 
-There is no hard limit on the number of profiles. Each profile carries its own
-SQLite database and a separate set of Vault entries. In practice, two to four
-profiles covers the typical use case (work, personal, staging, client) without
-any noticeable overhead. Running dozens of profiles is possible but means
-managing many separate databases; a single well-configured profile with broad
-connector coverage is usually simpler.
+There is no hard limit on the number of profiles: each is one small settings
+file. `nimbus profile delete` removes that file only. It does not touch
+credentials or indexed data, because the other profiles use them too.
 
 ---
 
@@ -171,12 +131,12 @@ connector coverage is usually simpler.
   <LinkCard
     title="Connect your first service"
     href="/user-guide/connect-your-first-service/"
-    description="Add connectors to the active profile."
+    description="Connect GitHub, Google, Slack and more."
   />
   <LinkCard
     title="Watchers"
     href="/user-guide/watchers/"
-    description="Set up per-profile alerts when indexed data changes."
+    description="Set up alerts when indexed data changes."
   />
   <LinkCard
     title="HITL & safety"

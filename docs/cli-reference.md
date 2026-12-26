@@ -5587,7 +5587,7 @@ Both halves are required and they are independent: a key with no `enabled = true
 
 ## Profiles
 
-Named configuration profiles let you maintain separate settings (e.g. `work` vs `personal`). Each profile has its own Vault key prefix — credentials from one profile are not accessible to another.
+Named configuration profiles let you maintain separate settings (e.g. `work` vs `personal`). A profile changes settings and role packs only: **all profiles share the same credentials, index, watchers, workflows and audit log**, so a profile does not keep work and personal data apart. For that, use a separate user account on the computer (on Windows, with Nimbus running in one of them at a time).
 
 ### `nimbus profile create <name>`
 
@@ -5623,7 +5623,7 @@ nimbus profile switch personal
 
 ### `nimbus profile delete <name> --yes`
 
-Delete a profile and its associated configuration. Does not delete Vault entries (use `nimbus connector remove` first). Requires the `--yes` flag for confirmation (same pattern as other destructive operations).
+Delete a profile's settings file. Credentials and indexed data stay, because every profile uses them; `nimbus connector remove` would remove them for all profiles. Requires the `--yes` flag for confirmation (same pattern as other destructive operations).
 
 ```bash
 nimbus profile delete personal --yes
@@ -8129,14 +8129,14 @@ On macOS, a key that a different Nimbus build saved and this build cannot read f
 
 ### `nimbus vault list [prefix]`
 
-List Vault key names (never values). Keys are scoped per connector and per profile. An optional `prefix` filters the listing.
+List Vault key names (never values). Keys are scoped per connector; all profiles share them. An optional `prefix` filters the listing.
 
 ```bash
 nimbus vault list
 nimbus vault list github          # Only keys starting with "github"
 ```
 
-The single positional argument is the prefix filter — there is no `--profile` flag (passing one would be read as the prefix and match nothing). Profile scoping comes from `NIMBUS_PROFILE` or `nimbus profile switch`.
+The single positional argument is the prefix filter — there is no `--profile` flag (passing one would be read as the prefix and match nothing), and the active profile does not change the list.
 
 ---
 

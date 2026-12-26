@@ -300,7 +300,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/telemetry/collector.ts` | Opt-in telemetry — aggregate counters only, no content |
-| `packages/gateway/src/config/profiles.ts` | Named config profiles (`work`, `personal`); Vault key prefixing |
+| `packages/gateway/src/config/profiles.ts` | Named config profiles (`work`, `personal`): settings and role packs only, credentials and index are shared |
 | `packages/gateway/src/perf/` | B2 bench harness — `BenchHarness`, `PerfFixture`, `HistoryLine`, `bench-cli.ts` |
 
 ## CLI

@@ -37,6 +37,7 @@ function listProfileFiles(configDir: string): string[] {
 
 function printProfileHelp(): void {
   console.log(`nimbus profile — named TOML profiles (uses NIMBUS_PROFILE + nimbus.<name>.toml)
+A profile changes settings and role packs only: all profiles share the same credentials and indexed data.
 
 Usage:
   nimbus profile create <name>   Copy nimbus.toml to nimbus.<name>.toml (or seed minimal file)
@@ -84,6 +85,9 @@ export function runProfileCreate(configDir: string, baseToml: string, tail: stri
     });
   }
   console.log(`Created ${dest}`);
+  console.log(
+    "It changes settings and role packs only: all profiles share the same credentials and indexed data.",
+  );
 }
 
 export function runProfileList(configDir: string): void {
