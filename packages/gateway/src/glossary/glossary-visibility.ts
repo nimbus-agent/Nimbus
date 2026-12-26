@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { LOCAL_ONLY_PROSE_TYPES, PROSE_HEAVY_TYPES } from "../embedding/routing.ts";
 import { knownSourceTypes } from "../sources/source-catchup.ts";
 import { builtinSourceEntries } from "../sources/source-kinds.ts";
@@ -96,7 +96,7 @@ export function syncTermProjection(
   nowMs: number,
   stats?: TermStats,
 ): ProjectionOutcome {
-  return db.transaction((): ProjectionOutcome => {
+  return dbTransaction(db, (): ProjectionOutcome => {
     const term = getTerm(db, termKey);
     if (term === null || term.definitionSource === "agent" || term.definition === null) {
       return "skipped";
@@ -120,7 +120,7 @@ export function syncTermProjection(
     }
     projectTerm(db, term, nowMs, itemType);
     return itemType === "glossary_term" ? "projected" : "projected_local";
-  })();
+  });
 }
 
 /** The `(effective, known)` each database was last swept against, in this process. */
@@ -173,7 +173,7 @@ export function sweepProjections(
   if (sweptFingerprint.get(db) === fingerprint) return { projected: 0, unprojected: 0 };
   let projected = 0;
   let unprojected = 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const rows = antiJoinSuffices(db, sets)
       ? db.query(UNPROJECTED_TARGETS_SQL).all(glossaryItemId(""))
       : db.query(ALL_TARGETS_SQL).all();
@@ -182,7 +182,7 @@ export function sweepProjections(
       if (outcome === "projected" || outcome === "projected_local") projected += 1;
       else if (outcome === "unprojected") unprojected += 1;
     }
-  })();
+  });
   // Recorded only once the transaction committed, so a failed sweep is retried next pass.
   sweptFingerprint.set(db, fingerprint);
   return { projected, unprojected };

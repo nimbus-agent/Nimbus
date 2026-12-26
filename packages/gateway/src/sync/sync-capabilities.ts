@@ -4,6 +4,7 @@ import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
 import { type ConnectorSecretKeyOf, readConnectorSecret } from "../connectors/connector-vault.ts";
 import { type FallbackPrCandidate, selectPrEnrichCandidates } from "../connectors/github-sync.ts";
 import { createServiceScopedVaultView } from "../connectors/service-scoped-vault-view.ts";
+import { dbTransaction, type SyncOnly } from "../db/write.ts";
 import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { type ApiEndpointWrite, writeApiEndpointsForSpec } from "../index/api-endpoint-store.ts";
 import {
@@ -223,7 +224,7 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
    * never looks for a row that is not yet visible to it; a batch that throws rolls back and drops
    * them. Nesting is allowed and joins the outer batch.
    */
-  writeBatch<T>(fn: () => T): T;
+  writeBatch<T>(fn: () => SyncOnly<T>): T;
   /**
    * Replaces THIS service's snapshot of one relation of "my open work" (V91, Phase 10 MB1). Scoped to
    * the bound service: the service is never a parameter, an external id resolves only among this
@@ -316,16 +317,15 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     upsertItem: (row) => {
       upsertIndexedItemForSync(upsertDeps, row);
     },
-    writeBatch: <T>(fn: () => T): T => {
+    writeBatch: <T>(fn: () => SyncOnly<T>): T => {
       if (heldEmbeds !== null) return fn();
       // Inside a transaction someone ELSE opened, our "commit" would only release a savepoint:
-      // the rows stay invisible to the embedding worker until that outer commit, and could still
-      // roll back. We cannot see that commit, so do not batch or hold anything here — the outer
-      // transaction already groups the writes, and embeddings are scheduled as they always were.
+      // the embedding worker cannot see the rows until that outer commit, which we cannot see either.
+      // So do not batch or hold anything: the outer transaction already groups the writes.
       if (deps.db.inTransaction) return fn();
       heldEmbeds = [];
       try {
-        const result = deps.db.transaction(fn)();
+        const result = dbTransaction<T>(deps.db, fn);
         const committed = heldEmbeds;
         heldEmbeds = null;
         for (const itemId of committed) schedule?.(itemId);

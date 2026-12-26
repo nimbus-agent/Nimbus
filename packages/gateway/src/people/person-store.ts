@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import type { PersonRecord } from "./person-types.ts";
 
 export function normalizeEmail(raw: string): string {
@@ -236,7 +236,7 @@ export function updatePersonHandles(
     linked?: boolean;
   },
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (patch.displayName !== undefined) {
       dbRun(db, "UPDATE person SET display_name = ? WHERE id = ?", [patch.displayName, id]);
     }
@@ -276,7 +276,7 @@ export function updatePersonHandles(
     if (patch.linked !== undefined) {
       dbRun(db, "UPDATE person SET linked = ? WHERE id = ?", [patch.linked ? 1 : 0, id]);
     }
-  })();
+  });
 }
 
 export type PersonListQueryParams = {
