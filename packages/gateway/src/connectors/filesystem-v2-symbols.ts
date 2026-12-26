@@ -150,7 +150,8 @@ function upsertCodeSymbolsForFile(
   const { src, root, relNorm, rk, mtime, now } = file;
   const ids: string[] = [];
   const blameRanges: SymbolLineRange[] = [];
-  const lines = src.split(/\r?\n/);
+  // Only the scanner's symbols are cut by line number.
+  const lines = symbols.some((s) => s.line !== undefined) ? src.split(/\r?\n/) : [];
   for (const sym of symbols) {
     const extId = `${symbolIdPrefix(rk)}${relNorm}:${sym.name}:${sym.kind}`;
     const { text: excerpt, startLine } = excerptOf(src, lines, sym);

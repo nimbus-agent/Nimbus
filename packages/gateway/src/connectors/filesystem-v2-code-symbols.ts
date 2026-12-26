@@ -22,7 +22,9 @@ const EXCERPT_MAX_LEAD_CHARS = 190;
 export function wholeLinesWithin(source: string, maxChars: number): string {
   if (source.length <= maxChars) return source;
   const end = source.lastIndexOf("\n", maxChars);
-  return source.slice(0, end >= 0 ? end : maxChars);
+  if (end < 0) return source.slice(0, maxChars);
+  // Of a Windows line ending both characters go: a last line with "\r" left on it matches nothing.
+  return source.slice(0, source[end - 1] === "\r" ? end - 1 : end);
 }
 
 const SCANNERS: Readonly<Record<string, (source: string) => CodeSymbol[]>> = {

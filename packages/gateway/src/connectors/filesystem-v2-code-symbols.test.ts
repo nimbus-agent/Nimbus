@@ -5,6 +5,7 @@ import {
   SYMBOLS_MAX_PER_FILE,
   scanCodeSymbols,
   symbolExcerpt,
+  wholeLinesWithin,
 } from "./filesystem-v2-code-symbols.ts";
 
 const src = (...lines: string[]): string => `${lines.join("\n")}\n`;
@@ -260,6 +261,16 @@ describe("what is scanned", () => {
   test("at most 200 names of a file", () => {
     const source = Array.from({ length: 250 }, (_, i) => `def f${String(i)}(): ...`).join("\n");
     expect(scan("a.py", source)).toHaveLength(SYMBOLS_MAX_PER_FILE);
+  });
+
+  test("a file cut at the read limit ends in a whole line, with either line ending", () => {
+    for (const eol of ["\n", "\r\n"]) {
+      const kept = `const (${eol}\tA = iota${eol}\tB`;
+      const source = `${kept}${eol}\tCUT_IN_TWO${eol})${eol}`;
+      expect(wholeLinesWithin(source, kept.length + eol.length + 4)).toBe(kept);
+    }
+    expect(wholeLinesWithin("one long line", 3)).toBe("one");
+    expect(wholeLinesWithin("fits\r\n", 6)).toBe("fits\r\n");
   });
 
   test("a hostile 256,000-character line is read in linear time", () => {
