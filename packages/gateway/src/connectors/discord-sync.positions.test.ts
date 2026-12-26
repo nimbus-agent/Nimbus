@@ -5,7 +5,6 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { type Provider, ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import { RateLimitError, SyncRequestFailedError, type SyncResult } from "../sync/types.ts";
 import {
   createMemoryIndexDb,
@@ -15,79 +14,17 @@ import {
 import { createDiscordSyncable } from "./discord-sync.ts";
 import { decodeNimbusJsonCursorPayload } from "./nimbus-json-cursor.ts";
 import { ENABLED_VAULT } from "./testing/discord-sync.test-helpers.ts";
-
-const EPOCH = 1_420_070_400_000;
-const T0 = Date.UTC(2025, 7, 30, 10, 28, 52);
-
-type Message = Record<string, unknown> & { id: string };
-type Fault = () => Response;
-
-function idAt(ms: number, seq = 0): string {
-  return String((BigInt(ms - EPOCH) << 22n) + BigInt(seq));
-}
-
-function message(ms: number, extra: Record<string, unknown> = {}): Message {
-  return {
-    id: idAt(ms),
-    content: "text",
-    author: { id: "u1", username: "someone" },
-    timestamp: new Date(ms).toISOString(),
-    edited_timestamp: null,
-    ...extra,
-  };
-}
-
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), { status });
-
-class FakeDiscord {
-  /** Server id to its channels; a channel's messages, oldest first. */
-  readonly servers: Record<string, Record<string, Message[]>> = {};
-  readonly faults = new Map<string, Fault[]>();
-  requests: string[] = [];
-
-  /** The next answers to `path` (`guilds`, `guild:<id>`, `channel:<id>`), before the real ones. */
-  fault(path: string, ...answers: Fault[]): void {
-    this.faults.set(path, answers);
-  }
-
-  private channel(id: string): Message[] {
-    for (const s of Object.values(this.servers)) if (s[id] !== undefined) return s[id];
-    return [];
-  }
-
-  readonly fetch = async (input: unknown): Promise<Response> => {
-    const u = new URL(String(input));
-    const guild = /\/guilds\/([^/]+)\/channels$/.exec(u.pathname)?.[1];
-    const channel = /\/channels\/([^/]+)\/messages$/.exec(u.pathname)?.[1];
-    let key = "guilds";
-    if (guild !== undefined) key = `guild:${guild}`;
-    else if (channel !== undefined) key = `channel:${channel}`;
-    const after = u.searchParams.get("after");
-    this.requests.push(after === null ? key : `${key}>`);
-    const fault = this.faults.get(key)?.shift();
-    if (fault !== undefined) return fault();
-    if (guild !== undefined) {
-      return json(Object.keys(this.servers[guild] ?? {}).map((id) => ({ id, type: 0 })));
-    }
-    if (channel === undefined) return json(Object.keys(this.servers).map((id) => ({ id })));
-    const all = this.channel(channel);
-    const limit = Number(u.searchParams.get("limit"));
-    const page =
-      after === null
-        ? all.slice(-limit)
-        : all.filter((m) => BigInt(m.id) > BigInt(after)).slice(0, limit);
-    return json(page.toReversed());
-  };
-}
-
-class RecordingLimiter extends ProviderRateLimiter {
-  readonly penalties: Array<[Provider, number]> = [];
-  override penalise(provider: Provider, retryAfterMs: number): void {
-    this.penalties.push([provider, retryAfterMs]);
-    super.penalise(provider, Math.min(retryAfterMs, 5));
-  }
-}
+import {
+  FakeDiscord,
+  type Fault,
+  idAt,
+  json,
+  type Message,
+  many,
+  message,
+  RecordingLimiter,
+  T0,
+} from "./testing/fake-discord.ts";
 
 let db: Database;
 let discord: FakeDiscord;
@@ -143,8 +80,6 @@ const positions = (cursor: string | null): Record<string, string> =>
       lastMsgByChannel: Record<string, string>;
     }
   ).lastMsgByChannel;
-const many = (n: number, from = T0): Message[] =>
-  Array.from({ length: n }, (_, i) => message(from + i * 60_000));
 
 describe("a message's date", () => {
   test.each([

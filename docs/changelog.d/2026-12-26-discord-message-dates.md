@@ -6,6 +6,6 @@
   syncs are all read. A short rate limit is waited for; a longer one is shown as a rate limit, not as
   Discord's raw answer. A server or channel the bot may not read is counted in the log, and other
   failures say so.
-  Stated bounds: the first sync still reads only the newest 50 messages of each channel; threads are
-  not read (the documentation said they were); an edit made after a message was read is not followed.
+  Stated bounds: threads are not read (the documentation said they were); an edit made after a
+  message was read is not followed.
   Who must act: nobody.

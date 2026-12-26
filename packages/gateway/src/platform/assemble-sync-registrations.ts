@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { DiscordHistoryDays } from "../config/nimbus-toml-discord.ts";
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
 import { createAirflowSyncable } from "../connectors/airflow-sync.ts";
 import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
@@ -85,6 +86,8 @@ export type ConnectorMeshSyncableOptions = {
   db: Database;
   pagerdutyMaxPagesPerSync: number;
   workdayConfig: NimbusWorkdayToml;
+  /** `[connectors.discord] history_days`. */
+  discordHistoryDays: DiscordHistoryDays;
   /** `[briefing] snapshot_interval_minutes`, read per sync (Phase 10 MB1); absent means 15. */
   briefingSnapshotIntervalMinutes?: () => number;
   /** `[finops] max_series`, read per sync (Phase 10 FO2); absent means 500. */
@@ -205,6 +208,7 @@ export function registerConnectorMeshSyncables(
   syncScheduler.register(
     createDiscordSyncable({
       ensureDiscordMcpRunning: () => connectorMesh.ensureDiscordRunning(),
+      historyDays: options.discordHistoryDays,
     }),
   );
   syncScheduler.register(

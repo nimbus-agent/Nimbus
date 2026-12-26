@@ -5527,7 +5527,12 @@ endpoint = "https://telemetry.nimbus-agent.dev/v1/collect"
 
 [automation]
 # graph_conditions = true
+
+[connectors.discord]
+# history_days = 90             # 1 to 3650, or "all"; how far back Discord messages are read
 ```
+
+`[connectors.discord] history_days` is read when the gateway starts. Raising it reads the older messages that were skipped; lowering it deletes nothing. The newest 50 messages of each channel are always read. Any other value means 90, and `nimbus config explain connectors.discord.history_days` says so.
 
 #### `[embedding] pause_on_battery` — what it does to a laptop
 
