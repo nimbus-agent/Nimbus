@@ -4,6 +4,7 @@ import type { CohortResult } from "../../premortem/cohort.ts";
 import type { Risk } from "../../premortem/risks.ts";
 import type { PremortemTheme } from "../../premortem/theme-store.ts";
 import type { WatcherProposal } from "../../premortem/watcher-proposals.ts";
+import type { EpicTrackerId } from "../../trackers/epics.ts";
 
 /** Request params. `--service` (repeatable) overrides derivation entirely — see premortem.ts. */
 export type PremortemInput = {
@@ -23,8 +24,8 @@ export type PremortemEpicView = {
   /** The human reference: a Jira key, or a Linear project's slug id (else its name); never a Linear UUID. */
   readonly key: string;
   readonly title: string;
-  /** Present only for a Linear project; absent means a Jira epic. */
-  readonly tracker?: "linear";
+  /** The tracker of any epic that is not Jira's; absent means a Jira epic. */
+  readonly tracker?: Exclude<EpicTrackerId, "jira">;
 };
 
 export type PremortemBrief = {

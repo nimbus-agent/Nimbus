@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { type CohortResult, childCountsFor, selectCohort } from "../premortem/cohort.ts";
 import { affectedServicesForEpic } from "../premortem/epic-services.ts";
-import type { EpicTracker } from "../premortem/epic-tracker.ts";
 import { computeRisks, type Risk } from "../premortem/risks.ts";
-import { mayBeUnminedLinearProjects } from "../premortem/theme-discover.ts";
+import { mayBeUnminedEpics } from "../premortem/theme-discover.ts";
 import { type PremortemTheme, themesForServices } from "../premortem/theme-store.ts";
 import type { ResolveConfigServiceId, WatcherProposal } from "../premortem/watcher-proposals.ts";
+import type { EpicTracker } from "../trackers/epics.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { GapNote } from "./_lib/findings.ts";
 import type { PremortemBrief, PremortemEpicView, PremortemInput } from "./_lib/premortem-types.ts";
@@ -14,8 +14,8 @@ import {
   cohortBodyTruncation,
   noAffectedServicesGap,
   pushUnconditionalGaps,
-  UNMINED_REFRESH_CAVEAT,
-  unminedProjectsGap,
+  unminedEpicsGap,
+  unminedRefreshCaveat,
 } from "./premortem/coverage-gaps.ts";
 import { requireIndexedEpic, routeEpicRef } from "./premortem/epic-lookup.ts";
 import {
@@ -94,12 +94,12 @@ function analyseCohort(
   });
 
   const themes = themesForServices(db, services);
-  // An UPPER BOUND, never a claim: the theme pass has one global watermark, so a closed Linear project
-  // last updated before it is not reached by `--refresh`, and the pass leaves no trace of a project it
+  // An UPPER BOUND, never a claim: the theme pass has one global watermark, so a closed epic last
+  // updated before it is not reached by `--refresh`, and the pass leaves no trace of an epic it
   // examined that yielded no theme.
-  const unmined = args.tracker.id === "linear" ? mayBeUnminedLinearProjects(db) : 0;
+  const unmined = args.tracker.reportUnmined ? mayBeUnminedEpics(db, args.tracker) : 0;
   if (unmined > 0) {
-    gaps.push(unminedProjectsGap(unmined));
+    gaps.push(unminedEpicsGap(args.tracker, unmined));
   }
   if (themes.length === 0) {
     gaps.push({
@@ -110,7 +110,7 @@ function analyseCohort(
         "`[premortem].use_llm = false`; no local LLM was reachable; or every " +
         "previously-extracted theme was later demoted once its source items left the " +
         "index. The risk figures above are structural findings only, unaffected by this." +
-        (unmined > 0 ? ` ${UNMINED_REFRESH_CAVEAT}` : ""),
+        (unmined > 0 ? ` ${unminedRefreshCaveat(args.tracker)}` : ""),
       remediation: `Run \`nimbus pre-mortem ${args.epicRef} --refresh\`, or configure a local model and re-run.`,
     });
   }
@@ -168,7 +168,7 @@ function buildPremortemBrief(input: PremortemInput, ctx: PremortemContext): Prem
     itemId: resolved.itemId,
     key: resolved.key,
     title: resolved.title,
-    ...(tracker.id === "linear" ? { tracker: "linear" as const } : {}),
+    ...(tracker.id === "jira" ? {} : { tracker: tracker.id }),
   };
 
   const childCount = childCountsFor(ctx.db, [epic.itemId]).get(epic.itemId) ?? 0;

@@ -16,6 +16,15 @@ import { BOT_PR_LANE_EXEMPTIONS } from "./exemptions-bot-pr.ts";
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
 export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
+  // ── trackers/registry.ts (the shared tracker list) ──────────────────────────────────────
+  {
+    file: "packages/gateway/src/trackers/registry.ts",
+    key: "due_kind",
+    category: "by-design",
+    reads: 1,
+    reason:
+      "effectiveDueKind reads a row's own due_kind, for a tracker with both dated and timed due values (monday.com, not built yet). No writer sets it today, and a row without it takes its tracker's rule, which is what every Jira, Linear and GitHub row does. workItemMetadata (trackers/work-item.ts) is what will write it.",
+  },
   // ── flags/stale-flags.ts (Phase 8 S2b, Statsig) ──────────────────────────────────────────
   {
     file: "packages/gateway/src/flags/stale-flags.ts",

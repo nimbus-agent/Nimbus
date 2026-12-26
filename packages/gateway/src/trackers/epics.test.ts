@@ -1,19 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  EPIC_TRACKERS,
-  type EpicAlias,
-  JIRA_TRACKER,
-  LINEAR_TRACKER,
-  trackerForService,
-} from "./epic-tracker.ts";
+import { type EpicAlias, JIRA_TRACKER, LINEAR_TRACKER } from "./epics.ts";
+import { EPIC_TRACKERS, epicTrackerFor } from "./registry.ts";
 
 describe("epic tracker descriptors", () => {
-  test("trackerForService maps the two covered services and nothing else", () => {
-    expect(trackerForService("jira")).toBe(JIRA_TRACKER);
-    expect(trackerForService("linear")).toBe(LINEAR_TRACKER);
-    expect(trackerForService("asana")).toBeUndefined();
-    expect(trackerForService("")).toBeUndefined();
+  test("epicTrackerFor maps the two covered services and nothing else", () => {
+    expect(epicTrackerFor("jira")).toBe(JIRA_TRACKER);
+    expect(epicTrackerFor("linear")).toBe(LINEAR_TRACKER);
+    expect(epicTrackerFor("asana")).toBeUndefined();
+    expect(epicTrackerFor("")).toBeUndefined();
     expect(EPIC_TRACKERS).toEqual([JIRA_TRACKER, LINEAR_TRACKER]);
   });
 

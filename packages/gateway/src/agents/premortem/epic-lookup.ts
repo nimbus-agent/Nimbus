@@ -1,8 +1,14 @@
 /** Turning an epic reference into one indexed Jira epic or Linear project. */
 
 import type { Database } from "bun:sqlite";
-import { type EpicTracker, JIRA_TRACKER, LINEAR_TRACKER } from "../../premortem/epic-tracker.ts";
 import { resolveLinearProject } from "../../premortem/linear-project-ref.ts";
+import {
+  type EpicTracker,
+  type EpicTrackerId,
+  JIRA_TRACKER,
+  LINEAR_TRACKER,
+} from "../../trackers/epics.ts";
+import { epicTrackerFor } from "../../trackers/registry.ts";
 import type { PremortemContext } from "./context-types.ts";
 
 /**
@@ -12,8 +18,7 @@ import type { PremortemContext } from "./context-types.ts";
  * branch in `buildPremortemBrief` recognizes from the prefix alone and never touches the database for.
  */
 type EpicRefRoute =
-  | { readonly kind: "jira"; readonly key: string }
-  | { readonly kind: "linear"; readonly key: string }
+  | { readonly kind: EpicTrackerId; readonly key: string }
   | { readonly kind: "foreign"; readonly prefix: string };
 
 const LINEAR_URL_RE = /^https?:\/\/(?:[a-z0-9-]+\.)?linear\.app(?:[/?#]|$)/i;
@@ -26,9 +31,8 @@ export function routeEpicRef(ref: string): EpicRefRoute {
   if (idx === -1) return { kind: "jira", key: ref };
   const prefix = ref.slice(0, idx);
   const key = ref.slice(idx + 1);
-  const lowered = prefix.toLowerCase();
-  if (lowered === "jira") return { kind: "jira", key };
-  if (lowered === "linear") return { kind: "linear", key };
+  const tracker = epicTrackerFor(prefix.toLowerCase());
+  if (tracker !== undefined) return { kind: tracker.id, key };
   return { kind: "foreign", prefix };
 }
 
@@ -111,7 +115,7 @@ type ResolvedEpic = {
 export function requireIndexedEpic(
   db: PremortemContext["db"],
   epicRef: string,
-  route: { readonly kind: "jira" | "linear"; readonly key: string },
+  route: { readonly kind: EpicTrackerId; readonly key: string },
 ): ResolvedEpic {
   if (route.kind === "linear") {
     const project = resolveLinearProject(db, epicRef, route.key);

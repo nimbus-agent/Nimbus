@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
+import type { EpicTracker } from "../trackers/epics.ts";
 import { affectedServicesForEpics, groupIdsByTracker } from "./epic-services.ts";
-import type { EpicTracker } from "./epic-tracker.ts";
 
 export type CohortCandidate = {
   itemId: string;
