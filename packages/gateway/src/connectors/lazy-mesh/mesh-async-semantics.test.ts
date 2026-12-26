@@ -114,7 +114,6 @@ function tool(result: string): FakeTools[string] {
 
 /** The private members these tests drive directly — the same cast `mesh.test.ts` uses. */
 type MeshInternals = {
-  filesystem: FakeClient;
   lazySlots: Map<string, LazyMcpSlot>;
   ensureUserMcpConnectorsRunning(): Promise<void>;
   collectUserMcpToolMap(): Promise<LazyMeshToolMap>;
@@ -141,8 +140,6 @@ function addSlot(
 describe("lazy mesh slot walks run concurrently, and still answer in slot order", () => {
   test("disconnect(): a slot draining in-flight calls does not hold back the others", async () => {
     mesh = new LazyConnectorMesh(makePaths(), createMockVault());
-    const fs = fakeClient();
-    internals(mesh).filesystem = fs;
     const busyDrain = heldDrain();
     const busy = fakeClient();
     const idle = fakeClient();
@@ -154,12 +151,10 @@ describe("lazy mesh slot walks run concurrently, and still answer in slot order"
     // Same turn as the call: the idle slot is already gone while jira still waits on its call.
     expect(idle.disconnectCalls).toBe(1);
     expect(busy.disconnectCalls).toBe(0);
-    expect(fs.disconnectCalls).toBe(0); // the filesystem client still goes last
 
     busyDrain.drop();
     await done;
     expect(busy.disconnectCalls).toBe(1);
-    expect(fs.disconnectCalls).toBe(1);
     expect(internals(mesh).lazySlots.size).toBe(0);
   });
 

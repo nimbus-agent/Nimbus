@@ -10,13 +10,12 @@ let calls: Array<{ method: string; params: unknown }> = [];
 let exitCode: typeof process.exitCode;
 let saveFails = false;
 
-function gateway(answer: () => unknown, connectors: unknown[] = [{ serviceId: "github" }]): void {
+function gateway(answer: () => unknown): void {
   setFixture({
     gatewayState: { socketPath: FAKE_SOCKET_PATH },
     ipcClient: {
       call: async (method: string, params: unknown) => {
         calls.push({ method, params });
-        if (method === "connector.listStatus") return connectors;
         if (method === "session.append" && saveFails) throw new Error("disk full");
         return method === "agent.invoke" ? answer() : undefined;
       },
@@ -59,13 +58,6 @@ it("prints a failure as JSON with exit code 1", async () => {
   });
   await runAsk(["hello", "--json"]);
   expect(JSON.parse(stdout()).error).toStartWith("Nimbus needs an LLM");
-  expect(process.exitCode).toBe(1);
-});
-
-it("says as JSON that no connector is registered, with exit code 1", async () => {
-  gateway(() => undefined, []);
-  await runAsk(["hello", "--json"]);
-  expect(JSON.parse(stdout()).error).toStartWith("No connectors are registered");
   expect(process.exitCode).toBe(1);
 });
 

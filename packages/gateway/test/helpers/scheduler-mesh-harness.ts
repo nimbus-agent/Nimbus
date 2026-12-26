@@ -119,7 +119,7 @@ export async function buildSchedulerHarness(o: HarnessOptions = {}): Promise<Sch
     notifications,
     syncLogger: logger,
     isConnectorAllowed: o.isConnectorAllowed ?? (() => true),
-    ...(o.withSpawnGate === true ? { filesystemSpawnGate: Promise.resolve() } : {}),
+    ...(o.withSpawnGate === true ? { dataDirRevokeGate: Promise.resolve() } : {}),
     ...(o.withUserMcpCanConfine === true ? { sandboxRunner: confiningSandboxRunner() } : {}),
     extensionRuntimeEnabled: o.extensionRuntimeEnabled ?? false,
     extensionSpawnGate: Promise.resolve(),

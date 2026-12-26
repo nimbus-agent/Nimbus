@@ -1,4 +1,3 @@
-import type { IPCClient } from "../ipc-client/index.ts";
 import { appendSessionTurn } from "../lib/append-session-turn.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
@@ -135,40 +134,6 @@ function printJsonError(message: string): void {
   process.exitCode = 1;
 }
 
-/**
- * The real-install "connect something first" pre-check. Prints the onboarding hint and returns
- * `true` when no connector is registered — the caller then stops before `agent.invoke`.
- */
-async function reportIfNoConnectors(client: IPCClient, json: boolean): Promise<boolean> {
-  const connectors = await client.call<Array<{ serviceId?: string }>>("connector.listStatus", {});
-  if (!Array.isArray(connectors) || connectors.length === 0) {
-    if (json) {
-      printJsonError(
-        "No connectors are registered in the local index yet. Start with: nimbus init",
-      );
-      return true;
-    }
-    process.stdout.write(
-      [
-        "No connectors are registered in the local index yet.",
-        "",
-        "Start with `nimbus init` in a git repository: it indexes that repository and needs no account.",
-        "",
-        "Or authenticate a connector, then sync:",
-        "  nimbus connector auth github",
-        "  nimbus connector auth google_drive",
-        "  nimbus connector list",
-        "  nimbus connector sync <service>",
-        "",
-        "Until a connector is registered, searches and agent answers have no cloud data to draw on.",
-        "",
-      ].join("\n"),
-    );
-    return true;
-  }
-  return false;
-}
-
 /** The `agent.invoke` params: each optional flag is forwarded only when the user passed it. */
 function buildInvokeParams(query: string, parsed: AskArgs): Record<string, unknown> {
   const invokeParams: Record<string, unknown> = {
@@ -273,17 +238,6 @@ async function askTurn(args: string[]): Promise<AskResult | undefined> {
   }
 
   try {
-    // In a demo root, `connector auth`/`connector sync` are refused by the gateway (I41 clause 6)
-    // and the org is seeded by `nimbus demo`, not by connecting a service — so this real-install
-    // hint would name commands the demo gateway refuses, and would fire even on a SEEDED demo
-    // index (the seeder writes items directly and never registers a `connector` row). The gateway
-    // already decides emptiness by item count and is demo-aware (`engine/run-ask.ts`'s
-    // `DEMO_EMPTY_INDEX_GUIDANCE`, wired from `PlatformPaths.demo`, never the env var), so a demo
-    // root skips this pre-check entirely and lets `agent.invoke` answer (or refuse) on its own.
-    if (paths.demo !== true && (await reportIfNoConnectors(client, json))) {
-      return;
-    }
-
     const invokeParams = buildInvokeParams(query, parsed);
     let result: AskResult;
     try {

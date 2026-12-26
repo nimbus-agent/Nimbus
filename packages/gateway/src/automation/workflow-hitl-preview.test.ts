@@ -8,6 +8,11 @@ describe("previewHitlActionsForStepText", () => {
     expect(previewHitlActionsForStepText("   ")).toEqual([]);
   });
 
+  test("moving or renaming a file previews no action; Nimbus does neither", () => {
+    expect(previewHitlActionsForStepText("Move the file to /Archive")).toEqual([]);
+    expect(previewHitlActionsForStepText("rename that file")).toEqual([]);
+  });
+
   test("terraform apply and destroy", () => {
     expect(previewHitlActionsForStepText("Run terraform apply in prod")).toEqual([
       "iac.terraform.apply",

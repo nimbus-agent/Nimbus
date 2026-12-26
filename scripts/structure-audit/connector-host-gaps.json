@@ -1,7 +1,5 @@
 {
-  "manifestsWithoutConnector": {
-    "filesystem": "Not a @nimbus-dev/connectors connector. mesh.ts spawns @modelcontextprotocol/server-filesystem through bunx with no network entry."
-  },
+  "manifestsWithoutConnector": {},
   "connectorsWithoutManifest": {
     "readwise": {
       "reason": "Ships as the signed extension com.nimbus.readwise (connector-catalog.ts), so its list is its own nimbus.extension.json, enforced through the run grant.",

@@ -126,7 +126,7 @@ export async function createSchedulerWithMesh(
     isConnectorAllowed,
     glossaryLlm,
     decisionLlm,
-    filesystemSpawnGate,
+    dataDirRevokeGate,
     extensionRuntimeEnabled,
     extensionSpawnGate,
     continuityTable,
@@ -395,7 +395,7 @@ export async function createSchedulerWithMesh(
     iacCostContext: (resources) =>
       iacCostContext(db, resources, Date.now(), loadNimbusCostFromConfigDir(paths.configDir)),
     isConnectorAllowed,
-    ...(filesystemSpawnGate === undefined ? {} : { filesystemSpawnGate }),
+    ...(dataDirRevokeGate === undefined ? {} : { dataDirRevokeGate }),
     ...(extensionSlots === undefined ? {} : { extensionSlots, extensionSpawnGate }),
     ...userMcpCanConfineFrom(opts.sandboxRunner),
     // Phase 8 S5c: the sandboxed Infracost runner and the per-approval `[iac] cost_estimator`.

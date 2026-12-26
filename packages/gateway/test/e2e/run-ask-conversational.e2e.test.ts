@@ -112,7 +112,7 @@ describe("runAsk conversational routing (e2e-style)", () => {
     });
 
     expect(r.reply).toContain("indexed sandbox");
-    expect(r.reply).toContain("move");
+    expect(r.reply).not.toContain("move");
   });
 
   test("low-confidence unknown routes to agent when one is available", async () => {
@@ -162,7 +162,7 @@ describe("runAsk conversational routing (e2e-style)", () => {
     expect(r.reply).toContain("not sure");
   });
 
-  test("file_search still uses executor path when pattern present", async () => {
+  test("a file_search that was not offered takes the same way as unknown, never a dispatch", async () => {
     mock.module(routerModuleAbs, () => ({
       classifyIntent: async () => ({
         intent: "file_search" as const,
@@ -174,7 +174,7 @@ describe("runAsk conversational routing (e2e-style)", () => {
 
     const { runAsk } = await import(runAskModuleAbs);
 
-    const generate = mock(async () => ({ text: "should-not-run" }));
+    const generate = mock(async () => ({ text: "from-mock-agent" }));
     const dispatch = mock(async () => ({ hits: [] }));
     const agent = { generate } as unknown as Agent;
 
@@ -186,8 +186,7 @@ describe("runAsk conversational routing (e2e-style)", () => {
       dispatcher: { dispatch },
     });
 
-    expect(dispatch).toHaveBeenCalled();
-    expect(generate).not.toHaveBeenCalled();
-    expect(r.reply).toContain("filesystem_search_files");
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(r.reply).toBe("from-mock-agent");
   });
 });

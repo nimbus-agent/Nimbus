@@ -350,14 +350,11 @@ export async function assemblePlatformServices(
       sweepPaths: resolveRuntimeById("bun").requiredReadPaths(),
     });
     // Spec § A: before per-policy working directories, every connector ran with `dataDir` as its
-    // cwd and the helper left an inheritable ACE there per SID. Nothing re-grants it now (except
-    // the filesystem MCP, deliberately), so revoke once and record a marker. The revoke rewrites the
-    // dataDir DACL, and so does the filesystem MCP’s spawn-time grant (an unlocked read-modify-
-    // write), and that MCP spawns lazily on its first listing — which a request arriving in the
-    // seconds the revoke takes CAN trigger. So the mesh awaits this promise (never rejects) at the
-    // top of `collectBuiltInToolMaps`, which holds EVERY dispatcher tool listing (all connector
-    // dispatches, user-MCP list/call, share replay, tribal capture, ChatOps writes), not only the
-    // filesystem MCP (`listUserMcpTools` awaits it too, for the per-server user-MCP dispatch path).
+    // cwd and the helper left an inheritable ACE there per SID. Nothing re-grants it now, so revoke
+    // once and record a marker. The revoke rewrites the dataDir DACL, so the mesh awaits this
+    // promise (never rejects) at the top of `collectBuiltInToolMaps`, which holds EVERY dispatcher
+    // tool listing (all connector dispatches, user-MCP list/call, share replay, tribal capture,
+    // ChatOps writes); `listUserMcpTools` awaits it too, for the per-server user-MCP dispatch path.
     // Each helper call has its own 15 s deadline (`BOOT_REVOKE_CALL_TIMEOUT_MS`): a hung helper is
     // killed, the pass stops, no marker is written and the next boot retries. The calls are
     // sequential, so the hold is the time the earlier calls took plus ONE deadline, rather than
@@ -697,7 +694,7 @@ export async function assemblePlatformServices(
     isConnectorAllowed,
     glossaryLlm: createGlossaryLlm(llmRegistry.llmRouter),
     decisionLlm: createDecisionLlm(llmRegistry.llmRouter),
-    ...(dataDirRevoke === undefined ? {} : { filesystemSpawnGate: dataDirRevoke }),
+    ...(dataDirRevoke === undefined ? {} : { dataDirRevokeGate: dataDirRevoke }),
     // I15: confines a user MCP write directory (AD5b) and the Infracost child (Phase 8 S5c).
     sandboxRunner,
     extensionRuntimeEnabled,

@@ -242,35 +242,6 @@ describe("runAsk — the classifier's own refusals", () => {
   });
 });
 
-describe("runAsk — plan dispatch", () => {
-  test("a string tool result is summarised verbatim, not JSON-encoded", async () => {
-    const chunks: string[] = [];
-    const idx = realIndex(1);
-    try {
-      const out = await runAsk(
-        baseParams({
-          localIndex: idx,
-          stream: true,
-          sendChunk: (t) => chunks.push(t),
-          classify: () =>
-            Promise.resolve({
-              intent: "file_search",
-              entities: { pattern: "*.md" },
-              requiresHITL: false,
-              confidence: 0.95,
-            }),
-          dispatcher: { dispatch: () => Promise.resolve("a.md\nb.md") },
-        }),
-      );
-      expect(out.reply).toBe("OK: filesystem_search_files\n\na.md\nb.md");
-      expect(out.reply).not.toContain('"a.md');
-    } finally {
-      idx.close();
-    }
-    expect(chunks).toEqual(["Running: filesystem_search_files…\n", "\na.md\nb.md\n"]);
-  });
-});
-
 describe("runAsk — the local_context explain route", () => {
   test("a fallback term that rescued retrieval is recorded on the route", async () => {
     // "smoke test issue" AND-joins to nothing (no item contains `issue`), so the per-term retry

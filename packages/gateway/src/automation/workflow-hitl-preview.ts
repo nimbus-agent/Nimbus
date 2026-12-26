@@ -11,7 +11,6 @@ const STEP_HITL_RULES: ReadonlyArray<{ pattern: RegExp; actions: readonly string
     actions: ["email.send"],
   },
   { pattern: /\bdelete\b.*\bfile|\bremove\b.*\bfile/i, actions: ["file.delete"] },
-  { pattern: /\bmove\b.*\bfile|\brename\b.*\bfile/i, actions: ["file.move", "file.rename"] },
   { pattern: /\b(create|write)\b.*\bfile\b/i, actions: ["file.create"] },
   {
     pattern: /\bslack\b.*\b(post|send|message)\b|\bpost\b.*\bslack\b/i,

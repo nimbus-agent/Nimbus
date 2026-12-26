@@ -50,8 +50,8 @@ export interface SchedulerWithMeshOpts {
    * degraded boots keep the snippet path. Gated below on `[decisions].use_llm`.
    */
   decisionLlm?: DecisionLlm;
-  /** Settles when the boot-time Windows data-directory revoke is done; gates the filesystem MCP’s first spawn. */
-  filesystemSpawnGate?: Promise<void>;
+  /** Settles when the boot-time Windows data-directory revoke is done; gates the connector starts. */
+  dataDirRevokeGate?: Promise<void>;
   /**
    * The gateway's sandbox runner. It answers a user MCP write-directory policy (I15, AD5b; absent, a
    * user MCP server with a write directory is never spawned) and confines Phase 8 S5c's Infracost

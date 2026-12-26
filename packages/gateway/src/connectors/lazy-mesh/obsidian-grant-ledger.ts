@@ -8,8 +8,8 @@
 // succeeded. It is used only where ACEs persist (the revoker is active on win32).
 //
 // Where it lives: `<configDir>/sandbox-grants/`, which no sandboxed child is granted. Not under
-// `dataDir`: the filesystem MCP holds a write grant on `dataDir`, so a child could rewrite a ledger
-// kept there and hide a grant from the next revoke.
+// `dataDir`: a child that had a write grant there could rewrite a ledger kept there and hide a grant
+// from the next revoke.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 

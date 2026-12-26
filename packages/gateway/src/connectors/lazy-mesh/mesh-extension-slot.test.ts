@@ -24,7 +24,6 @@ import { LazyConnectorMesh } from "./mesh.ts";
 import {
   codeOf,
   EXTENSION_ID,
-  type FakeTools,
   harness,
   SERVICE_ID,
   setupMeshExtensionSlotTests,
@@ -225,11 +224,6 @@ describe("mesh:ext: slot", () => {
       createExtensionClient: h.createExtensionClient,
     });
     await fixture.mesh.listExtensionTools(SERVICE_ID);
-    // The filesystem client would spawn a real server: replace it with an empty fake.
-    (fixture.mesh as unknown as { filesystem: unknown }).filesystem = {
-      listTools: (): Promise<FakeTools> => Promise.resolve({}),
-      disconnect: (): Promise<void> => Promise.resolve(),
-    };
     const callsBefore = h.clients[0]?.listToolsCalls ?? -1;
     const merged = await fixture.mesh.listToolsForDispatcher();
     expect(h.clients[0]?.listToolsCalls).toBe(callsBefore);

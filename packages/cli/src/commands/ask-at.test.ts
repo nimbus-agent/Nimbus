@@ -25,7 +25,6 @@ function fixture(invokeResult: unknown): Call[] {
     ipcClient: {
       call: async (method: string, params: unknown) => {
         calls.push({ method, params });
-        if (method === "connector.listStatus") return [{ serviceId: "github" }];
         if (method === "agent.invoke") return invokeResult;
         return undefined;
       },
