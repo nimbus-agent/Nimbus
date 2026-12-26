@@ -5166,7 +5166,7 @@ A `streamId` used with `workflow.cancel` is scoped to the run registry key `clie
 
 `@nimbus-dev/connectors` 0.39.0 serves the monday.com MCP tools; the gateway's own sync
 (`packages/gateway/src/connectors/monday-sync.ts`) indexes boards, items and subitems over
-`api.monday.com` (`API-Version: 2026-10`). New, and not checked against a real account.
+`api.monday.com` (`API-Version: 2026-10`). Reading was checked against one small real account (one board, three items, 2026-12-26); writing was not.
 
 **Writes.** The five write tools have Wave 2 rows (`connector-writes/monday-rows.ts`) with the doors
 and consent of Jira's. A row reads before its prompt (`monday-readers.ts`): the item, or the board
