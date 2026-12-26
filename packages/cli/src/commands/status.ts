@@ -7,7 +7,7 @@ import {
   readHoneytokenNotice,
 } from "../lib/honeytoken-notice.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 type ConnectorHealthRow = {
   connectorId?: unknown;
@@ -347,7 +347,7 @@ export async function runStatusImpl(
 
 export async function runStatus(args: string[]): Promise<void> {
   const json = args.includes("--json");
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     if (json) {

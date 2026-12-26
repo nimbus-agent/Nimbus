@@ -178,11 +178,11 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
     expect(src).toMatch(/createNotificationsRuntime\(\{\s*allowed: bootPolicy\.osNotifications,/);
   });
 
-  test("clause 3 wiring: linux.ts resolves paths before probing the real OS keyring, and skips the probe entirely in demo mode (decided before the config is read)", async () => {
+  test("clause 3 wiring: linux.ts is handed the resolved paths before probing the real OS keyring, and skips the probe entirely in demo mode (decided before the config is read)", async () => {
     const src = await read("packages/gateway/src/platform/linux.ts");
     expect(src.match(/assertLinuxSecretToolAvailable\(\)/g)?.length).toBe(1);
     expect(src).toMatch(
-      /const paths = createLinuxPaths\(\);\s*if \(paths\.demo !== true && readVaultBackend\(paths\.configDir\)\.kind === "system"\) \{\s*assertLinuxSecretToolAvailable\(\);\s*\}/,
+      /create\(paths: PlatformPaths\): Promise<PlatformServices> \{[\s\S]*?if \(paths\.demo !== true && readVaultBackend\(paths\.configDir\)\.kind === "system"\) \{\s*assertLinuxSecretToolAvailable\(\);\s*\}/,
     );
   });
 

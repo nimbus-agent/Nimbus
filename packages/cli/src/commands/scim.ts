@@ -2,7 +2,7 @@ import { rethrowAsNotConfigured } from "../lib/feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export type ScimCommand =
   | { kind: "status" }
@@ -78,7 +78,7 @@ export async function runScim(argv: string[], deps: ScimRunDeps = {}): Promise<v
     process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
     process.exit(1);
   }
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const readState =
     deps.readState ??
     (async (): Promise<{ socketPath: string } | undefined> => {

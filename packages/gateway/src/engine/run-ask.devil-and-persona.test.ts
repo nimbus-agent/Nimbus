@@ -149,6 +149,9 @@ describe("persona (A2) is resolved from disk by runAsk itself", () => {
     return {
       dir,
       paths: {
+        runtimeDir: join(dir, "data"),
+        baseConfigDir: dir,
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: dir,
         dataDir: join(dir, "data"),
         logDir: join(dir, "logs"),

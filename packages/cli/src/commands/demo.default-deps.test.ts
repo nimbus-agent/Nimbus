@@ -28,6 +28,9 @@ function tempDemoPaths(): CliPlatformPaths {
   tempRoots.push(root);
   const dataDir = join(root, "data");
   return {
+    runtimeDir: dataDir,
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir,
     logDir: join(dataDir, "logs"),

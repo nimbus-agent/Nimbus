@@ -1,5 +1,10 @@
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import {
+  type CliBasePaths,
+  type CliPlatformPaths,
+  getCliBasePaths,
+  requireProfilePaths,
+} from "../paths.ts";
 import type { InstallShape } from "../update/install-shape.ts";
 import { RELEASE_BASE } from "../update/release-download.ts";
 import { restartRefusal } from "../update/restart-refusal.ts";
@@ -26,14 +31,17 @@ export interface ScriptUpdateWiring {
 
 /** Where the production wiring reaches; a test points it at a temp dir and fakes. */
 export interface ProductionReach {
-  readonly paths: () => CliPlatformPaths;
-  readonly readState: (paths: CliPlatformPaths) => Promise<{ readonly pid: number } | undefined>;
+  readonly paths: () => CliBasePaths;
+  /** The profile's folders, for the check that the gateway could be started again. */
+  readonly profilePaths: () => CliPlatformPaths;
+  readonly readState: (paths: CliBasePaths) => Promise<{ readonly pid: number } | undefined>;
   readonly stopCli: (args: string[]) => Promise<void>;
   readonly out: { write(text: string): unknown };
 }
 
 const DEFAULT_PRODUCTION_REACH: ProductionReach = {
-  paths: getCliPlatformPaths,
+  paths: getCliBasePaths,
+  profilePaths: requireProfilePaths,
   readState: readGatewayState,
   stopCli: runStop,
   out: process.stdout,
@@ -50,7 +58,7 @@ export function productionWiring(
       await reach.stopCli([]);
     },
     isAlive: isProcessAlive,
-    restartRefusal: () => restartRefusal(reach.paths()),
+    restartRefusal: () => restartRefusal(reach.profilePaths()),
     update: runScriptUpdate,
     write: (text) => {
       reach.out.write(text);

@@ -164,6 +164,9 @@ describe("runScriptUpdateCommand wiring", () => {
 describe("the production wiring, pointed at a temp dir", () => {
   function paths(dataDir: string) {
     return {
+      runtimeDir: dataDir,
+      baseConfigDir: dataDir,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: dataDir,
       dataDir,
       logDir: dataDir,
@@ -183,8 +186,9 @@ describe("the production wiring, pointed at a temp dir", () => {
       // leaks into this file when the Linux coverage run shares one process (--no-isolate).
       const w = productionWiring({
         paths: () => paths(dir),
+        profilePaths: () => paths(dir),
         readState: async (p) => {
-          const f = join(p.dataDir, "gateway.json");
+          const f = join(p.runtimeDir, "gateway.json");
           return existsSync(f)
             ? (JSON.parse(readFileSync(f, "utf8")) as { pid: number })
             : undefined;

@@ -268,7 +268,7 @@ describe("runAsk — happy paths", () => {
 });
 
 describe("runAsk — demo root: skips the connector-registered pre-check", () => {
-  // Mirrors expert.test.ts's `--demo: empty_index gap` pattern: `getCliPlatformPaths()` reads
+  // Mirrors expert.test.ts's `--demo: empty_index gap` pattern: `requireProfilePaths()` reads
   // `NIMBUS_DEMO` for real (it is not mocked), so the env var is the legitimate way to drive it
   // here — the production rule against reading the env var directly applies to `ask.ts` itself,
   // which must (and does) branch on `paths.demo`, never on this var.

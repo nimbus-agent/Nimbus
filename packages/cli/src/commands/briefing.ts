@@ -2,7 +2,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import {
   BRIEFING_USAGE,
   type BriefingArgs,
@@ -124,7 +124,7 @@ export async function runBriefingCommand(args: string[]): Promise<void> {
         out: (s) => process.stdout.write(s),
         err: (s) => process.stderr.write(s),
       }),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
   );
   if (code !== 0) throw new CliExit(code);
 }

@@ -263,7 +263,7 @@ export const REAL_EVAL_LOADERS: EvalRunLoaders = {
     return (p) => runner.canConfine(p);
   },
   sandboxDir: async () =>
-    (await import("../../platform/paths.ts")).createPlatformPathsForCurrentOs().sandboxDir,
+    (await import("../../platform/paths.ts")).createPlatformFoldersForCurrentOs().sandboxDir,
   runtimeReadPaths: async () =>
     (await import("../../exec/exec-runtimes.ts")).resolveRuntimeById("bun").requiredReadPaths(),
   listingClient: async () => {

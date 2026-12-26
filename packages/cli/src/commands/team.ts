@@ -2,7 +2,7 @@ import { isNamespaceNotFound } from "../lib/feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { type GatewayStateFile, readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { parseTeamArgs } from "./team/args.ts";
 import { runConsentListener } from "./team/consent.ts";
 import { runTeamFederationRpc } from "./team/federation-rpc.ts";
@@ -112,7 +112,7 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
 
   const state = await io.readGatewayState();
   if (state === undefined) {
-    process.stderr.write(`${gatewayNotRunningMessage(getCliPlatformPaths().demo === true)}\n`);
+    process.stderr.write(`${gatewayNotRunningMessage(getCliBasePaths().demo === true)}\n`);
     return io.exit(1);
   }
   const client = io.makeClient(state.socketPath);
@@ -128,7 +128,7 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
 }
 
 const REAL_TEAM_IO: RunTeamIo = {
-  readGatewayState: () => readGatewayState(getCliPlatformPaths()),
+  readGatewayState: () => readGatewayState(getCliBasePaths()),
   makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   exit: (code) => process.exit(code),
 };

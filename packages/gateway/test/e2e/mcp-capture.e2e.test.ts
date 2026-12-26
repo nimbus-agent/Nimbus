@@ -50,6 +50,9 @@ function cliEnv(): Record<string, string> {
 }
 
 const gw = {
+  runtimeDir: join(root, "gw-data"),
+  baseConfigDir: join(root, "gw-config"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(root, "gw-config"),
   dataDir: join(root, "gw-data"),
   logDir: join(root, "gw-log"),

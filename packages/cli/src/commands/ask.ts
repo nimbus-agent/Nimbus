@@ -9,7 +9,7 @@ import {
 } from "../lib/interactive-ipc-handlers.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 /** The `agent.invoke` reply this command reads. `agentChoice` is absent from an older gateway. */
 type AskResult = {
@@ -242,7 +242,7 @@ async function askTurn(args: string[]): Promise<AskResult | undefined> {
     );
   }
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));

@@ -109,7 +109,7 @@ describe("runConnector list", () => {
   });
 
   describe("demo root", () => {
-    // `getCliPlatformPaths()` reads `NIMBUS_DEMO` for real (it is not mocked), so the env var is
+    // `requireProfilePaths()` reads `NIMBUS_DEMO` for real (it is not mocked), so the env var is
     // the legitimate way to drive it here — `connector.ts` itself branches on `paths.demo`.
     // Nothing is read or written at those paths: the gateway state and IPC client are mocked.
     const saved = {

@@ -66,7 +66,7 @@ describe("nimbus start with a newer index", () => {
         cmd: [
           process.execPath,
           "-e",
-          `import(${JSON.stringify(pathsModule)}).then((m) => console.log(m.getCliPlatformPaths().dataDir));`,
+          `import(${JSON.stringify(pathsModule)}).then((m) => console.log(m.requireProfilePaths().dataDir));`,
         ],
         stdout: "pipe",
         stderr: "pipe",

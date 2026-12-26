@@ -307,6 +307,9 @@ describe("runDoctor — IPC edges", () => {
     const configDir = join(root, "config");
     mkdirSync(configDir, { recursive: true });
     return {
+      runtimeDir: join(root, "data"),
+      baseConfigDir: configDir,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir,
       dataDir: join(root, "data"),
       logDir: join(root, "data", "logs"),
@@ -321,7 +324,7 @@ describe("runDoctor — IPC edges", () => {
 
   function deps(paths: CliPlatformPaths, over: Partial<DoctorCoreDeps> = {}): DoctorCoreDeps {
     return {
-      getCliPlatformPaths: () => paths,
+      requireProfilePaths: () => paths,
       readGatewayState: async () => undefined,
       isProcessAlive: () => true,
       gatewayStatePath: (p) => join(p.dataDir, "gateway.json"),

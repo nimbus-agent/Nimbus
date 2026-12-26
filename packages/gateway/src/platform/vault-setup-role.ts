@@ -14,7 +14,7 @@ import {
 import { ensurePlatformDirectories } from "./dirs.ts";
 import { PlatformInitError } from "./errors.ts";
 import { linuxKeyringState } from "./index.ts";
-import { createLinuxPaths } from "./paths.ts";
+import { createLinuxFolders } from "./paths.ts";
 
 const CONNECT_TIMEOUT_MS = 2000;
 
@@ -60,7 +60,7 @@ export async function runVaultSetupRole(
   const passphraseFd = takePassphraseFd();
   try {
     const [op, ...rest] = args;
-    const paths = createLinuxPaths();
+    const paths = createLinuxFolders();
     if (process.platform === "linux" && paths.demo !== true) await ensurePlatformDirectories(paths);
     await runOperation(op, rest, {
       paths,

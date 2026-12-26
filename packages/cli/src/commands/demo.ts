@@ -7,7 +7,7 @@ import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { defaultTourRunners, runTour, type TourRunners, type TourStep } from "../lib/run-tour.ts";
 import { type StopResult, stopAndWaitForExit } from "../lib/stop-and-wait.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import { type CliPlatformPaths, requireProfilePaths } from "../paths.ts";
 import type { ProveResult } from "./prove.ts";
 import { runStart } from "./start.ts";
 
@@ -60,7 +60,7 @@ export async function startDemoGateway(
 }
 
 export const defaultDemoDeps: DemoDeps = {
-  paths: getCliPlatformPaths,
+  paths: requireProfilePaths,
   stop: (p) => stopAndWaitForExit(p),
   // NOT rmSync's own maxRetries: Bun ignores it, and the stopped demo gateway can still hold a
   // handle under the root for a moment on Windows (EBUSY in ~1 ms without a real retry loop).

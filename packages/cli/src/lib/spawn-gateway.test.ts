@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import type { CliPlatformPaths } from "../paths.ts";
+import { readCliProfile } from "./active-profile.ts";
 import type { GatewayLaunchPlan } from "./resolve-gateway-launch.ts";
 import { type SpawnGatewayDeps, spawnGateway, stripInspectorEnv } from "./spawn-gateway.ts";
 
@@ -62,6 +63,12 @@ describe("stripInspectorEnv", () => {
 
 function makePaths(root: string): CliPlatformPaths {
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    // Read when asked, so a marker a test writes afterwards is what `requireProfilePaths` would see.
+    get profile() {
+      return readCliProfile(join(root, "config"));
+    },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "data", "logs"),

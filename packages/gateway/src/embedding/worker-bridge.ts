@@ -39,7 +39,7 @@ function resolveEmbeddingInitTimeoutMs(): number {
 
 export function tryCreateEmbeddingWorkerBridge(
   dbPath: string,
-  dataDir: string,
+  runtimeDir: string,
   toml: Pick<
     NimbusEmbeddingToml,
     "chunkTokens" | "chunkOverlapTokens" | "backfillBatchSize" | "pauseOnBattery"
@@ -58,7 +58,13 @@ export function tryCreateEmbeddingWorkerBridge(
     logger.warn({ err }, "could not spawn embedding worker");
     return null;
   }
-  const bridge = new EmbeddingWorkerBridge(worker, dbPath, join(dataDir, "models"), toml, logger);
+  const bridge = new EmbeddingWorkerBridge(
+    worker,
+    dbPath,
+    join(runtimeDir, "models"),
+    toml,
+    logger,
+  );
   bridge
     .waitUntilReady(resolveEmbeddingInitTimeoutMs())
     .then(() => {

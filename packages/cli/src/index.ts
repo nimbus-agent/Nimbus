@@ -114,7 +114,7 @@ import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
 import { demoBannerLine, readDemoSeedMarker } from "./lib/demo-banner.ts";
 import { applyDemoFlag } from "./lib/demo-flag.ts";
 import { unknownCommandText } from "./lib/unknown-command.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "./paths.ts";
+import { type CliBasePaths, cliOwnPaths, getCliBasePaths } from "./paths.ts";
 import { NIMBUS_VERSION } from "./version.ts";
 
 const rawArgv = applyDemoFlag(process.argv.slice(2), process.env);
@@ -286,9 +286,9 @@ async function dispatchCommand(command: string, args: string[]): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  let paths: CliPlatformPaths;
+  let paths: CliBasePaths;
   try {
-    paths = getCliPlatformPaths();
+    paths = getCliBasePaths();
   } catch (e) {
     // A path-resolution refusal (an ambiguous NIMBUS_DEMO value, or NIMBUS_DEMO combined with a
     // real-root override) must reach the user as a message rather than an unhandled rejection —
@@ -297,13 +297,14 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  const own = cliOwnPaths(paths);
   // Spec § 5: every `--demo` command says, on stderr, that it is looking at synthetic data.
   // `nimbus demo` itself prints its own framing instead.
   if (paths.demo === true && rawArgv[0] !== "demo") {
-    process.stderr.write(`${demoBannerLine(readDemoSeedMarker(paths.dataDir), Date.now())}\n`);
+    process.stderr.write(`${demoBannerLine(readDemoSeedMarker(own.dataDir), Date.now())}\n`);
   }
   if (!shouldSuppressBanner) intro("Nimbus");
-  const { logger } = await createCliFileLogger(paths);
+  const { logger } = await createCliFileLogger(own);
   logger.info({ event: "cli.invoke", argv: process.argv }, "invoke");
 
   try {

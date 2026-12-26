@@ -80,6 +80,9 @@ export function makeHarness(opts: { migrateTo: number; setApiKey: boolean }): Ha
     void vault.set("openai.api_key", "fixture-present");
   }
   const paths: PlatformPaths = {
+    runtimeDir: dir,
+    baseConfigDir: dir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: dir,
     dataDir: dir,
     logDir: dir,

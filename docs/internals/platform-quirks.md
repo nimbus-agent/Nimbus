@@ -9,7 +9,7 @@ Platform-specific behavior that warrants narrative beyond the code itself, migra
 **Source:** `scripts/cast-driver/harness.ts:25` — added 2026-05-28
 **Original comment (excerpt):** `Platform-specific dataDir derivation (mirrors packages/cli/src/paths.ts): Windows: join(LOCALAPPDATA, "Nimbus", "data"); macOS: join(HOME, "Library", "Application Support", "Nimbus") NOTE: on macOS dataDir == configDir == root (no "data" subdir); Linux: join(XDG_DATA_HOME, "nimbus")`
 
-The cast-driver harness overrides `LOCALAPPDATA` (Windows), `HOME` (macOS), and `XDG_DATA_HOME` (Linux) so the CLI's `getCliPlatformPaths()` resolves `dataDir` to the harness-controlled temp directory. The derivation logic mirrors `packages/cli/src/paths.ts` exactly: Windows appends `Nimbus/data` to `LOCALAPPDATA`; macOS uses `Library/Application Support/Nimbus` directly under `HOME` with no trailing `data` segment (macOS `dataDir` equals `configDir`); Linux uses `XDG_DATA_HOME/nimbus`. Any change to `paths.ts` must be reflected here to keep the cast-driver harness aligned with the production path logic.
+The cast-driver harness overrides `LOCALAPPDATA` (Windows), `HOME` (macOS), and `XDG_DATA_HOME` (Linux) so the CLI's `requireProfilePaths()` resolves `dataDir` to the harness-controlled temp directory. The derivation logic mirrors `packages/cli/src/paths.ts` exactly: Windows appends `Nimbus/data` to `LOCALAPPDATA`; macOS uses `Library/Application Support/Nimbus` directly under `HOME` with no trailing `data` segment (macOS `dataDir` equals `configDir`); Linux uses `XDG_DATA_HOME/nimbus`. Any change to `paths.ts` must be reflected here to keep the cast-driver harness aligned with the production path logic.
 
 ---
 

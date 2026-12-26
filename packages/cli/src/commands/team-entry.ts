@@ -5,7 +5,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { type RunTeamIo, runTeam, runTeamWithIo, type TeamClient } from "./team.ts";
 import { runTeamRevokePeer } from "./team-revoke-peer.ts";
 import { registerScheduleListener, runTeamSchedule } from "./team-schedule.ts";
@@ -47,7 +47,7 @@ export async function routeTeam(argv: string[], deps: TeamEntryDeps): Promise<vo
 
 /** The I/O `nimbus team listen` runs on: the owner's CLI connection that also answers scheduling prompts. */
 export function listenIo(
-  readState: RunTeamIo["readGatewayState"] = () => readGatewayState(getCliPlatformPaths()),
+  readState: RunTeamIo["readGatewayState"] = () => readGatewayState(getCliBasePaths()),
   makeInner: (socketPath: string) => ListenInner = (p) => new ProvingIpcClient(p),
   exit: RunTeamIo["exit"] = process.exit,
 ): RunTeamIo {

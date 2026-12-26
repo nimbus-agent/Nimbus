@@ -60,7 +60,7 @@ export async function tryCreateRoutingEmbeddingRuntime(
   let localEmbedder: Embedder;
   let openaiEmbedder: Embedder;
   try {
-    localEmbedder = await createEmbedder({ cacheDir: join(paths.dataDir, "models") });
+    localEmbedder = await createEmbedder({ cacheDir: join(paths.runtimeDir, "models") });
     openaiEmbedder = wrapLedgeredEmbedder(
       db,
       await createOpenAIEmbedder({

@@ -1786,7 +1786,7 @@ The fix does NOT widen `SynthesisAttempt`, which was the obvious route and the w
 
 **Scheduled workflows (Phase 10 SA4).** `gateway-main.ts` builds the workflow scheduler only when `platform.paths.demo !== true`, so a demo gateway never fires a schedule, runs no unattended write and sends no "waiting for you" notification; a source pin in `i41-demo-root.test.ts` holds it.
 
-**How a component knows it is in a demo process.** `PlatformPaths.demo` (`true` or absent) is set ONLY by the three `create*Paths` resolvers. The vault factory and the boot policy branch on that field, never on the environment variable, so an injected `PlatformPaths` cannot be half-demo.
+**How a component knows it is in a demo process.** `PlatformPaths.demo` (`true` or absent) is set ONLY by the demo-root derivation that the three `create*Folders` resolvers apply. The vault factory and the boot policy branch on that field, never on the environment variable, so an injected `PlatformPaths` cannot be half-demo.
 
 **Mirrored resolution.** The CLI may not import gateway source, so `packages/cli/src/lib/demo-root.ts` mirrors `packages/gateway/src/platform/demo-root.ts`; `scripts/parity/demo-root.parity.test.ts` fails when they diverge. The CLI applies `--demo` before it resolves any path, since it opens its log file ahead of dispatch.
 

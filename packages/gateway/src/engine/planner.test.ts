@@ -4,6 +4,9 @@ import { planFromIntent } from "./planner.ts";
 import type { ClassifiedIntent } from "./router.ts";
 
 const paths = {
+  runtimeDir: "/d",
+  baseConfigDir: "/c",
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: "/c",
   dataDir: "/d",
   logDir: "/l",

@@ -10,7 +10,7 @@ import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 
 // Imported AFTER cli-mocks: gateway state and the IPC client are the in-process fakes.
 const { readGatewayState } = await import("../lib/gateway-process.ts");
-const { getCliPlatformPaths } = await import("../paths.ts");
+const { getCliBasePaths } = await import("../paths.ts");
 const { runScim } = await import("./scim.ts");
 
 /**
@@ -24,7 +24,7 @@ describe("runScim with its DEFAULT seams", () => {
     // Prove the defaults resolve to the fakes before any test could dial: the real state read would
     // see the developer's own gateway and fail this equality instead.
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    const seen: unknown = await readGatewayState(getCliPlatformPaths());
+    const seen: unknown = await readGatewayState(getCliBasePaths());
     expect(seen).toEqual({ socketPath: FAKE_SOCKET_PATH });
     clearFixture();
     streams.stdoutChunks.length = 0;

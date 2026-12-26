@@ -5,7 +5,7 @@ import { processEnvGet } from "./env-access.ts";
 import type { PlatformPaths } from "./paths.ts";
 
 export function gatewayStateFilePath(paths: PlatformPaths): string {
-  return join(paths.dataDir, "gateway.json");
+  return join(paths.runtimeDir, "gateway.json");
 }
 
 export type WriteGatewayStateOptions = {
@@ -17,9 +17,17 @@ export type WriteGatewayStateOptions = {
 export function writeGatewayStateFile(paths: PlatformPaths, opts: WriteGatewayStateOptions): void {
   const envLog = processEnvGet("NIMBUS_GATEWAY_LOG_PATH");
   const logPath = opts.logPath ?? (envLog !== undefined && envLog !== "" ? envLog : undefined);
-  const state: { pid: number; socketPath: string; logPath?: string } = {
+  const state: {
+    pid: number;
+    socketPath: string;
+    profile: string;
+    dataDir: string;
+    logPath?: string;
+  } = {
     pid: opts.pid,
     socketPath: opts.socketPath,
+    profile: paths.profile.name,
+    dataDir: paths.dataDir,
   };
   if (logPath !== undefined) {
     state.logPath = logPath;

@@ -109,6 +109,9 @@ async function startTestGateway(tag: string): Promise<{
 }> {
   const tmp = mkdtempSync(join(tmpdir(), `nimbus-oncallpush-${tag}-`));
   const paths = {
+    runtimeDir: join(tmp, "data"),
+    baseConfigDir: join(tmp, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(tmp, "config"),
     dataDir: join(tmp, "data"),
     logDir: join(tmp, "logs"),

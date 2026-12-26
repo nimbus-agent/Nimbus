@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as gatewayProcess from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { ownerCommandIo } from "./owner-command-io.ts";
 
 /** Runs `fn` with stdin and stdout reporting the given TTY answers, then puts both back. */
@@ -55,7 +55,7 @@ describe("ownerCommandIo", () => {
     const read = spyOn(gatewayProcess, "readGatewayState").mockResolvedValue(state);
     try {
       expect(await ownerCommandIo().readState()).toEqual(state);
-      expect(read.mock.calls).toEqual([[getCliPlatformPaths()]]);
+      expect(read.mock.calls).toEqual([[getCliBasePaths()]]);
     } finally {
       read.mockRestore();
     }

@@ -95,7 +95,7 @@ const SEALED_FIX_KEYRING_LINE =
   "[ok] --fix-keyring: not applicable — this install keeps its credentials in a sealed file, not a keyring.";
 
 export interface DoctorCoreDeps {
-  readonly getCliPlatformPaths: () => CliPlatformPaths;
+  readonly requireProfilePaths: () => CliPlatformPaths;
   readonly readGatewayState: (paths: CliPlatformPaths) => Promise<DoctorGatewayState | undefined>;
   readonly isProcessAlive: (pid: number) => boolean;
   readonly gatewayStatePath: (paths: CliPlatformPaths) => string;
@@ -218,7 +218,7 @@ async function doctorGatewaySection(
 export async function runDoctor(args: string[], deps: DoctorCoreDeps): Promise<void> {
   // Resolved FIRST, before any branch: `--fix-keyring` must know whether this is the demo root,
   // and that is decided by the resolved paths' `demo` field — never the env var.
-  const paths = deps.getCliPlatformPaths();
+  const paths = deps.requireProfilePaths();
 
   // Strictly opt-in: a plain `nimbus doctor` never touches `fixKeyringDeps` and
   // stays read-only. Only an explicit `--fix-keyring` runs the fixer, and it

@@ -6,7 +6,7 @@ import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { readLine } from "../lib/read-line.ts";
 import { needsPassphrase, PASSPHRASE_NEEDS_TERMINAL } from "../lib/vault-unlock.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 import { awaitGatewayState } from "./init.ts";
 import { ownerCommandIo } from "./owner-command-io.ts";
 import { projectPlan, projectRun, renderPlan, renderRun } from "./panic-render.ts";
@@ -217,7 +217,7 @@ export async function runPanicWithIo(argv: readonly string[], io: PanicIo): Prom
 
 /** `runStart` reports through `process.exitCode`; read its verdict, then wait for the state file. */
 async function startGatewayForPanic(json: boolean): Promise<boolean> {
-  const paths = getCliPlatformPaths();
+  const paths = requireProfilePaths();
   if (json && needsPassphrase(paths)) {
     // The prompt writes to stdout, which has to stay one JSON document.
     console.error(PASSPHRASE_NEEDS_TERMINAL);

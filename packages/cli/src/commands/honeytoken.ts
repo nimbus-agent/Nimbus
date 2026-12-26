@@ -10,7 +10,7 @@ import {
 } from "../lib/owner-terminal.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { type WithGatewayIpcOptions, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { printable } from "./guard-staged.ts";
 
 /**
@@ -261,7 +261,7 @@ export async function runHoneytoken(argv: string[], deps: HoneytokenDeps = {}): 
   const withIpc =
     deps.withIpc ??
     (<T>(fn: (c: IPCClient) => Promise<T>, opts: WithGatewayIpcOptions) =>
-      withGatewayIpc(fn, getCliPlatformPaths(), opts));
+      withGatewayIpc(fn, getCliBasePaths(), opts));
   // `ack` waits for a person, and only a person's own answer counts.
   const opts: WithGatewayIpcOptions =
     args.sub === "ack"

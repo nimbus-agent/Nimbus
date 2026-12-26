@@ -52,7 +52,7 @@ describe("gateway lifecycle diagnostics against the real process", () => {
     // This is the shape of the reported failure: no error, no signal, no shutdown path. Before
     // this module it produced a log that simply stopped mid-line.
     const run = await runFixture(`
-      armGatewayLifecycleDiagnostics("test-version", () => [], () => ({}));
+      armGatewayLifecycleDiagnostics("unused-log-dir", "test-version", () => [], () => ({}));
       setTimeout(() => {}, 10);
     `);
     expect(run.code).toBe(0);
@@ -67,7 +67,7 @@ describe("gateway lifecycle diagnostics against the real process", () => {
 
   test("an explicit process.exit is recorded and is NOT mislabelled as a drain", async () => {
     const run = await runFixture(`
-      armGatewayLifecycleDiagnostics("test-version", () => [], () => ({}));
+      armGatewayLifecycleDiagnostics("unused-log-dir", "test-version", () => [], () => ({}));
       process.exit(7);
     `);
     expect(run.code).toBe(7);
@@ -78,7 +78,7 @@ describe("gateway lifecycle diagnostics against the real process", () => {
 
   test("an uncaught exception lands in the log with its stack, and still exits 1", async () => {
     const run = await runFixture(`
-      armGatewayLifecycleDiagnostics("test-version", () => [], () => ({}));
+      armGatewayLifecycleDiagnostics("unused-log-dir", "test-version", () => [], () => ({}));
       setTimeout(() => { throw new Error("BOOM-e2e"); }, 5);
       setInterval(() => {}, 60000);
     `);
@@ -90,7 +90,7 @@ describe("gateway lifecycle diagnostics against the real process", () => {
 
   test("an unhandled rejection lands in the log, and still exits 1", async () => {
     const run = await runFixture(`
-      armGatewayLifecycleDiagnostics("test-version", () => [], () => ({}));
+      armGatewayLifecycleDiagnostics("unused-log-dir", "test-version", () => [], () => ({}));
       setTimeout(() => { void Promise.reject(new Error("REJECT-e2e")); }, 5);
       setInterval(() => {}, 60000);
     `);
@@ -104,7 +104,7 @@ describe("gateway lifecycle diagnostics against the real process", () => {
     // A ref'd heartbeat would hang here forever instead of draining.
     const run = await runFixture(
       `
-      armGatewayLifecycleDiagnostics("test-version", () => [], () => ({}));
+      armGatewayLifecycleDiagnostics("unused-log-dir", "test-version", () => [], () => ({}));
       setTimeout(() => {}, 10);
     `,
       { NIMBUS_HEARTBEAT_MS: "50" },
@@ -116,7 +116,7 @@ describe("gateway lifecycle diagnostics against the real process", () => {
   test("a heartbeat is written while the process is alive, carrying rss", async () => {
     const run = await runFixture(
       `
-      armGatewayLifecycleDiagnostics("test-version", () => [], () => ({}));
+      armGatewayLifecycleDiagnostics("unused-log-dir", "test-version", () => [], () => ({}));
       setTimeout(() => {}, 350);
     `,
       { NIMBUS_HEARTBEAT_MS: "60" },

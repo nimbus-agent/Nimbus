@@ -4,6 +4,9 @@ import { bootPolicyFor } from "./demo-boot.ts";
 import type { PlatformPaths } from "./paths.ts";
 
 const base: PlatformPaths = {
+  runtimeDir: "d",
+  baseConfigDir: "c",
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: "c",
   dataDir: "d",
   logDir: "l",

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { processEnvDelete, processEnvSet } from "./env-access.ts";
 import {
@@ -309,19 +309,20 @@ describe("resolveLifecycleLogPath", () => {
   test("prefers NIMBUS_GATEWAY_LOG_PATH — the exact file the CLI wrote the spawn banner to", () => {
     const p = join(tmpdir(), "explicit-gateway.log");
     processEnvSet(KEY, p);
-    expect(resolveLifecycleLogPath()).toBe(p);
+    expect(resolveLifecycleLogPath(join(tmpdir(), "unused-logs"))).toBe(p);
   });
 
   test("falls back to the platform daily log when the env var is empty", () => {
     processEnvSet(KEY, "");
-    const resolved = resolveLifecycleLogPath();
-    expect(resolved).not.toBe("");
+    const logDir = join(tmpdir(), "profile-logs");
+    const resolved = resolveLifecycleLogPath(logDir);
+    expect(dirname(resolved)).toBe(logDir);
     expect(resolved).toContain("gateway-");
   });
 
   test("falls back to the platform daily log when the env var is unset", () => {
     processEnvDelete(KEY);
-    expect(resolveLifecycleLogPath()).toContain("gateway-");
+    expect(resolveLifecycleLogPath("logs")).toContain("gateway-");
   });
 });
 
@@ -426,6 +427,7 @@ describe("armGatewayLifecycleDiagnostics — the production wiring", () => {
       }) as unknown as typeof clearInterval;
 
       const armed = armGatewayLifecycleDiagnostics(
+        dir,
         "7.7.7-arm",
         () => ["github"],
         () => ({ embeddings: "ready" }),

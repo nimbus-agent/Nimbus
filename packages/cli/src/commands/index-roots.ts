@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 
 /**
  * `nimbus index add | list | remove` — the roots `nimbus index add` registers.
@@ -71,7 +71,7 @@ export function removeRegisteredRoot(configDir: string, target: string): string[
 }
 
 export function runIndexRoots(sub: "list" | "remove", args: string[], configDir?: string): void {
-  const dir = configDir ?? getCliPlatformPaths().configDir;
+  const dir = configDir ?? requireProfilePaths().configDir;
   if (sub === "list") {
     const roots = readRegisteredRoots(dir);
     if (args.includes("--json")) {

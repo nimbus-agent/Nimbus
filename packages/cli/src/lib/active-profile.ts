@@ -76,11 +76,50 @@ export function resolveCliActiveProfile(
   return resolveCliActiveProfileWithSource(configDir, env).name;
 }
 
-/** Where `nimbus config set|edit` writes: the active profile's file (even if missing), else nimbus.toml. */
-export function cliWriteTargetPath(
+/** The profile as `CliPlatformPaths` carries it. */
+export type CliProfile = {
+  readonly name: string;
+  /** True for a profile with its own root; none exists yet. */
+  readonly separate: boolean;
+  readonly source: CliResolvedProfile["source"];
+  /** A separate profile's id, which scopes its credential store. */
+  readonly scope?: string;
+  /** Why the chosen profile cannot be used. `name` is then empty, never "default". */
+  readonly problem?: string;
+};
+
+/** `resolveCliActiveProfileWithSource` that keeps a refusal for the command that uses the name. */
+export function readCliProfile(
   configDir: string,
-  env?: (k: string) => string | undefined,
-): string {
-  const name = resolveCliActiveProfile(configDir, env);
+  env: (k: string) => string | undefined = (k) => process.env[k],
+): CliProfile {
+  try {
+    return { ...resolveCliActiveProfileWithSource(configDir, env), separate: false };
+  } catch (e) {
+    const fromEnv = env("NIMBUS_PROFILE")?.trim();
+    const source =
+      fromEnv === undefined || fromEnv === "" || fromEnv === "default" ? "marker" : "env";
+    return {
+      name: "",
+      separate: false,
+      source,
+      problem: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
+/** The profile, refused when it cannot be used. */
+export function usableCliProfile(profile: CliProfile): CliProfile {
+  if (profile.problem !== undefined) throw new Error(profile.problem);
+  return profile;
+}
+
+/** Where `nimbus config set|edit` writes: the active profile's file (even if missing), else nimbus.toml. */
+export function cliWriteTargetPath(paths: {
+  readonly configDir: string;
+  readonly profile: CliProfile;
+}): string {
+  const { configDir } = paths;
+  const { name } = usableCliProfile(paths.profile);
   return join(configDir, name === "default" ? "nimbus.toml" : `nimbus.${name}.toml`);
 }

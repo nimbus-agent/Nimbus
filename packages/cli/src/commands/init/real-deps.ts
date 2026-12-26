@@ -7,7 +7,7 @@ import { INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { gatewayRestartRefusal } from "../../lib/sealed-vault.ts";
 import { needsPassphrase } from "../../lib/vault-unlock.ts";
 import { withGatewayIpc } from "../../lib/with-gateway-ipc.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../../paths.ts";
+import { type CliPlatformPaths, requireProfilePaths } from "../../paths.ts";
 import {
   type ConnectorDetectDeps,
   defaultConnectorDetectDeps,
@@ -146,7 +146,7 @@ const REAL_INIT_EFFECTS: InitEffects = {
  * the same reason; production callers pass neither.
  */
 export function defaultInitDeps(
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliPlatformPaths = requireProfilePaths(),
   effects: InitEffects = REAL_INIT_EFFECTS,
 ): InitDeps {
   return {

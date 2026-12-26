@@ -6,7 +6,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
 
 /**
@@ -316,7 +316,7 @@ export async function runPostmortemCommand(args: string[]): Promise<void> {
     process.stderr.write(`${POSTMORTEM_USAGE}\n`);
     throw new CliExit(1);
   }
-  const paths = getCliPlatformPaths();
+  const paths = requireProfilePaths();
   const code = await withGatewayIpc(
     (c) =>
       runPostmortemWith(

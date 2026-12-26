@@ -15,6 +15,9 @@ afterAll(() => {
 
 const { createPlatformServices, PlatformInitError } = await import("./index.ts");
 
+// The unsupported-platform branch throws before it reads any of these.
+const UNUSED_PATHS = {} as Parameters<typeof createPlatformServices>[0];
+
 describe("createPlatformServices — error branches (index.ts)", () => {
   test("PlatformInitError is exported from index.ts", () => {
     expect(PlatformInitError).toBeDefined();
@@ -26,7 +29,7 @@ describe("createPlatformServices — error branches (index.ts)", () => {
   });
 
   test("default branch throws PlatformInitError for unsupported platform", async () => {
-    await expect(createPlatformServices()).rejects.toBeInstanceOf(PlatformInitError);
+    await expect(createPlatformServices(UNUSED_PATHS)).rejects.toBeInstanceOf(PlatformInitError);
   });
 
   test("PlatformInitError carries the right name and message", () => {

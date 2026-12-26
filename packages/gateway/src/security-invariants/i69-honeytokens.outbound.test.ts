@@ -20,10 +20,7 @@ import {
 import { LocalIndex } from "../index/local-index.ts";
 import { setupLanServerV2Tests } from "../ipc/testing/lan-server.v2.test-helpers.ts";
 import { connectV2, readV2Reply, sendV2Request } from "../ipc/testing/lan-v2.test-helpers.ts";
-import {
-  emergencyGatewayLogForPlatform,
-  platformDailyLogPath,
-} from "../platform/gateway-log-file.ts";
+import { emergencyGatewayLog, platformDailyLogPath } from "../platform/gateway-log-file.ts";
 import { buildShareFile } from "../share/share-format.ts";
 import { forwardShare } from "../share/share-forward.ts";
 import { createShare } from "../share/share-gate.ts";
@@ -177,22 +174,14 @@ describe("a LAN peer", () => {
 describe("the last line of a gateway that died", () => {
   test("does not hold a decoy", () => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-i69-fatal-"));
-    // The Windows arm, on every OS: its folders come from two variables. The writer is the same for all.
-    const saved = ["LOCALAPPDATA", "APPDATA"].map((k) => [k, process.env[k]] as const);
     try {
-      for (const [k] of saved) process.env[k] = root;
-      const path = platformDailyLogPath("win32") ?? "";
-      expect(path.startsWith(root)).toBe(true);
-      emergencyGatewayLogForPlatform(new Error(`bad key ${decoy.awsSecret}`), "win32");
+      const path = platformDailyLogPath(root);
+      emergencyGatewayLog(new Error(`bad key ${decoy.awsSecret}`), root);
       const text = readFileSync(path, "utf8");
       expect(text).toContain("bad key [REDACTED]");
       expect(text).not.toContain(decoy.awsSecret);
       expect(decoy.sightings()).toMatchObject([{ place: "log" }]);
     } finally {
-      for (const [k, v] of saved) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      }
       rmSync(root, { recursive: true, force: true });
     }
   });

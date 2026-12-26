@@ -270,6 +270,9 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
         const n = (p: string) => join(base, "nimbus", p);
         const m = new LazyConnectorMesh(
           {
+            runtimeDir: n("data"),
+            baseConfigDir: n("config"),
+            profile: { name: "default", separate: false, source: "default" as const },
             configDir: n("config"),
             dataDir: n("data"),
             logDir: n("log"),

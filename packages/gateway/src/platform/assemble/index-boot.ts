@@ -90,10 +90,13 @@ export function runSecurityFindingsBackfill(
 }
 
 export function openGatewaySqlite(
-  dataDir: string,
+  where: string | Pick<PlatformPaths, "dataDir" | "runtimeDir">,
   sidecarStops: Array<() => void>,
   logger?: Pick<Logger, "info" | "error">,
 ): { db: Database; dbPath: string } {
+  // One folder for both unless the caller's paths say otherwise.
+  const { dataDir, runtimeDir } =
+    typeof where === "string" ? { dataDir: where, runtimeDir: where } : where;
   const dbPath = join(dataDir, "nimbus.db");
   // A backup import stages its index for this moment: nothing holds nimbus.db yet.
   const restore = applyPendingIndexRestore(dataDir);
@@ -137,6 +140,7 @@ export function openGatewaySqlite(
       // version's schema change. Throws (and so migrates nothing) when it cannot be recorded.
       beforeFirstStep: ({ fromVersion, backupPath }) => {
         recordDesktopMigration({
+          runtimeDir,
           dataDir,
           gatewayVersion: GATEWAY_VERSION,
           fromVersion,

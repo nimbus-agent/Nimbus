@@ -35,7 +35,7 @@ function freshCtx(): {
   const ctx: IndexReembedRpcContext = {
     db,
     vault: new MockVault(),
-    paths: { dataDir: tmp },
+    paths: { dataDir: tmp, runtimeDir: tmp },
     logger: pino({ level: "silent" }),
     notify: (method, params) => {
       events.push({ method, params });

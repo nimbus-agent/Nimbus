@@ -114,7 +114,7 @@ describe("runIndexHealth — output", () => {
   });
 
   test("in the demo root the empty-index hint points at `nimbus demo` (from paths.demo)", async () => {
-    // `getCliPlatformPaths()` reads `NIMBUS_DEMO` for real; the command branches on the resolved
+    // `requireProfilePaths()` reads `NIMBUS_DEMO` for real; the command branches on the resolved
     // `paths.demo`. Nothing is read or written at those paths — the IPC client is a mock.
     const saved = {
       demo: process.env["NIMBUS_DEMO"],

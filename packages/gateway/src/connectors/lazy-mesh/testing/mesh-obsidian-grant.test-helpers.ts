@@ -16,6 +16,9 @@ export const note = (vault: string): string => join(vault, "2026-11-05.md");
 
 export function makePaths(base: string): PlatformPaths {
   return {
+    runtimeDir: join(base, "nimbus", "data"),
+    baseConfigDir: join(base, "nimbus", "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(base, "nimbus", "config"),
     dataDir: join(base, "nimbus", "data"),
     logDir: join(base, "nimbus", "log"),

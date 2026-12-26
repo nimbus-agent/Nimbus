@@ -3,7 +3,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { runStatusCall } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { parseCostCarbonArgs, runCostCarbonWith } from "./cost-carbon.ts";
 import { parseCostCarbonImportArgs, runCostCarbonImportWith } from "./cost-carbon-import.ts";
 import { parseCostImportArgs, runCostImportWith } from "./cost-import-cli.ts";
@@ -322,6 +322,6 @@ export async function runCostCommand(args: string[]): Promise<void> {
     process.stderr.write(`${COST_USAGE}\n`);
     throw new CliExit(1);
   }
-  const code = await withGatewayIpc(run, getCliPlatformPaths());
+  const code = await withGatewayIpc(run, getCliBasePaths());
   if (code !== 0) throw new CliExit(code);
 }

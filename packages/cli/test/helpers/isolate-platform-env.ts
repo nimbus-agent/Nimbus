@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 /**
- * The environment `getCliPlatformPaths()` resolves the per-user directories from, plus the three
+ * The environment `requireProfilePaths()` resolves the per-user directories from, plus the three
  * `NIMBUS_*` variables that redirect or refuse them.
  */
 const KEYS = [
@@ -17,7 +17,7 @@ const KEYS = [
 ] as const;
 
 /**
- * Point every per-user directory `getCliPlatformPaths()` reads at `root` (which need not exist)
+ * Point every per-user directory `requireProfilePaths()` reads at `root` (which need not exist)
  * and clear the `NIMBUS_*` overrides; returns the function that restores the previous values.
  *
  * For a test that calls a command with its PRODUCTION deps on a path that should never reach the

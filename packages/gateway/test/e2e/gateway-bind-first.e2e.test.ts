@@ -149,6 +149,9 @@ type Booted = {
 async function bootGateway(tag: string, proxyPort: number): Promise<Booted> {
   const tmp = mkdtempSync(join(tmpdir(), `nimbus-bindfirst-${tag}-`));
   const paths = {
+    runtimeDir: join(tmp, "data"),
+    baseConfigDir: join(tmp, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(tmp, "config"),
     dataDir: join(tmp, "data"),
     logDir: join(tmp, "logs"),

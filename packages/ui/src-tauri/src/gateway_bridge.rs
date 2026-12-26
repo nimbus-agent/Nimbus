@@ -266,6 +266,11 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
         let home = std::env::var("HOME").ok();
         let env = |k: &str| std::env::var(k).ok();
         let endpoint = resolve_endpoint(current_os(), &env, home.as_deref(), current_euid());
+        log::debug!(
+            "gateway profile {:?}, data folder {:?}",
+            endpoint.profile,
+            endpoint.data_dir
+        );
         // S5: refused when the socket sits in a fallback folder that is not private.
         let connect_result = dial(&endpoint.socket_path).await;
 

@@ -13,7 +13,7 @@ import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { type RunTool, runTool } from "../lib/run-git.ts";
 import { streamJob } from "../lib/stream-job.ts";
 import { type WithGatewayIpcOptions, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { installGuardHook, uninstallGuardHook } from "./guard-hook.ts";
 import {
   runAllow,
@@ -376,7 +376,7 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
   const withIpc =
     deps.withIpc ??
     (<T>(fn: (c: GuardClient) => Promise<T>, opts: WithGatewayIpcOptions) =>
-      withGatewayIpc(fn, getCliPlatformPaths(), opts));
+      withGatewayIpc(fn, getCliBasePaths(), opts));
   try {
     if ("repo" in parsed) {
       const code = await runRepoSub(
@@ -385,7 +385,7 @@ export async function runGuard(argv: string[], deps: GuardDeps = {}): Promise<vo
           run: deps.runGit ?? runTool,
           withIpc,
           io,
-          startCommand: gatewayStartCommand(getCliPlatformPaths().demo === true),
+          startCommand: gatewayStartCommand(getCliBasePaths().demo === true),
         },
         deps.cwd ?? process.cwd(),
       );

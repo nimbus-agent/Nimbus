@@ -111,7 +111,7 @@ async function tryCreateOpenAIEmbeddingRuntime(
         dimensions: 1536,
       }),
     );
-    return lazyFactory(db, paths.dataDir, logger, slice, embedder, undefined, {
+    return lazyFactory(db, paths.runtimeDir, logger, slice, embedder, undefined, {
       backfillGate,
     });
   } catch (err) {
@@ -229,11 +229,11 @@ export async function createEmbeddingRuntime(
   }
 
   const dbPath = join(paths.dataDir, "nimbus.db");
-  const worker = workerFactory(dbPath, paths.dataDir, slice, logger);
+  const worker = workerFactory(dbPath, paths.runtimeDir, slice, logger);
   if (worker !== null) {
     return worker;
   }
-  return lazyFactory(db, paths.dataDir, logger, slice, undefined, undefined, {
+  return lazyFactory(db, paths.runtimeDir, logger, slice, undefined, undefined, {
     backfillGate,
   });
 }

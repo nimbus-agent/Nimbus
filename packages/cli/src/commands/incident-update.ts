@@ -4,7 +4,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
 import { type PostmortemFs, realPostmortemFs, safeText } from "./incident-postmortem.ts";
 
@@ -357,7 +357,7 @@ export async function runUpdateCommand(args: string[]): Promise<void> {
         },
         realUpdateFs,
       ),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     // A send blocks on the executor's prompt, which only a person answers (as `nimbus incident remediate`).
     // A send waits on the owner's answer, and a synthesis waits on a model.
     updateGatewayOptions(a),
