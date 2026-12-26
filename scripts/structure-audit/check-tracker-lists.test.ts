@@ -21,6 +21,7 @@ const EXEMPT_FOLDERS = ["trackers/", "connectors/"].map((f) => GATEWAY + f);
 const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: string }>> = {
   "catalog/catalog-list.ts": { lists: 1, why: "the connector catalogue" },
   "catalog/connector-catalog-meta.ts": { lists: 1, why: "the connector catalogue" },
+  "engine/question-sources.ts": { lists: 1, why: "connector names that are no English words" },
   "index/item-set-store.ts": {
     lists: 1,
     why: "which item sets a sync may sweep: Jira's on-call shifts, Linear's projects",
