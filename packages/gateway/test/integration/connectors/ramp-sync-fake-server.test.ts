@@ -216,44 +216,43 @@ describe("ramp-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("token exchange failure (5xx) → graceful empty pass: no data GET", async () => {
+  test("token exchange failure (5xx) → fails the run: no data GET", async () => {
     h = startHarness({ transactions: [txn("txn_1")], tokenStatus: 503 });
     await seedCreds(h);
     const syncable = createRampSyncable({ ensureRampMcpRunning: async () => {} });
-    const result = await withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null));
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-ramp1:")).toBe(true);
+    await expect(
+      withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null)),
+    ).rejects.toThrow("ramp token exchange: HTTP 503");
     expect(h.fake.requests.filter((r) => r.path === "/developer/v1/token")).toHaveLength(1);
     expect(h.fake.requests.filter((r) => r.path === "/developer/v1/transactions")).toHaveLength(0);
   });
 
-  test("token exchange ok but no access_token → graceful empty pass (no data GET)", async () => {
+  test("token exchange ok but no access_token → fails the run (no data GET)", async () => {
     h = startHarness({ transactions: [txn("txn_1")], tokenAccessToken: null });
     await seedCreds(h);
     const syncable = createRampSyncable({ ensureRampMcpRunning: async () => {} });
-    const result = await withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null));
-    expect(result.itemsUpserted).toBe(0);
+    await expect(
+      withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null)),
+    ).rejects.toThrow("ramp token exchange: the answer had an unexpected shape");
     expect(h.fake.requests.filter((r) => r.path === "/developer/v1/transactions")).toHaveLength(0);
   });
 
-  test("a 429 on the first data page degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 429 on the first data page fails the run", async () => {
     h = startHarness({ transactions: [txn("txn_1")], transactionsStatus: 429 });
     await seedCreds(h);
     const syncable = createRampSyncable({ ensureRampMcpRunning: async () => {} });
-    const result = await withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null));
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
-    expect(result.cursor?.startsWith("nimbus-ramp1:")).toBe(true);
+    await expect(
+      withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null)),
+    ).rejects.toThrow("ramp transactions: HTTP 429");
   });
 
-  test("a persistent 401 on data → re-exchange once, still fails → graceful empty pass", async () => {
+  test("a persistent 401 on data → re-exchange once, still fails → fails the run", async () => {
     h = startHarness({ transactions: [txn("txn_1")], transactionsStatus: 401 });
     await seedCreds(h);
     const syncable = createRampSyncable({ ensureRampMcpRunning: async () => {} });
-    const result = await withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null));
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-ramp1:")).toBe(true);
-    // Initial exchange + exactly one re-exchange on the 401.
+    await expect(
+      withRampHostRewrite(h.fake.baseHost, () => syncable.sync(h!.ctx, null)),
+    ).rejects.toThrow("ramp transactions: HTTP 401, sign in again");
     expect(h.fake.tokenExchanges).toBe(2);
   });
 

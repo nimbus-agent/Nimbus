@@ -277,46 +277,40 @@ describe("zotero-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-zotero1:")).toBe(true);
   });
 
-  test("first-page 429 (rate-limited) degrades gracefully (no throw, zero upserts, cursor preserved)", async () => {
+  test("first-page 429 (rate-limited) fails the run", async () => {
     h = startHarness({ status: 429 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await setCreds(h);
     const syncable = createZoteroSyncable({ ensureZoteroMcpRunning: async () => {} });
     const incoming = "nimbus-zotero1:existing";
-    const result = await syncable.sync(h.ctx, incoming);
-    expect(result.itemsUpserted).toBe(0);
-    // http_error on page 0 preserves the incoming cursor
-    expect(result.cursor).toBe(incoming);
+    await expect(syncable.sync(h.ctx, incoming)).rejects.toThrow("zotero items: HTTP 429");
   });
 
-  test("first-page 401 (auth failure) degrades gracefully (no throw, zero upserts)", async () => {
+  test("first-page 401 (auth failure) fails the run", async () => {
     h = startHarness({ status: 401 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await setCreds(h);
     const syncable = createZoteroSyncable({ ensureZoteroMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    // http_error on page 0 with null incoming cursor → falls back to the pass-1 cursor
-    expect(result.cursor?.startsWith("nimbus-zotero1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "zotero items: HTTP 401, sign in again",
+    );
   });
 
-  test("first-page 5xx degrades gracefully", async () => {
+  test("first-page 5xx fails the run", async () => {
     h = startHarness({ status: 503 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await setCreds(h);
     const syncable = createZoteroSyncable({ ensureZoteroMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-zotero1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("zotero items: HTTP 503");
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("first-page parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await setCreds(h);
     const syncable = createZoteroSyncable({ ensureZoteroMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-zotero1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "zotero items: the answer was not JSON",
+    );
   });
 });

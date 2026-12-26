@@ -323,3 +323,16 @@ describeWithFetchRestore("dbt-sync", () => {
     expectServiceItemCount(db, "dbt", 6);
   });
 });
+
+test("with account_id set, a refused first jobs page fails the run", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("x", { status: 503 })) as unknown as typeof fetch;
+  try {
+    const vault = createStubVault({ "dbt.token": "tok", "dbt.account_id": "42" });
+    await expect(
+      syncable().sync(syncTestContext(createMemoryIndexDb(), vault, "dbt"), null),
+    ).rejects.toThrow("dbt jobs: HTTP 503");
+  } finally {
+    globalThis.fetch = original;
+  }
+});

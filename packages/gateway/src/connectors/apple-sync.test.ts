@@ -31,6 +31,7 @@ import type { ImapFetchOutcome } from "./imap-sync.ts";
 import {
   credsVault,
   emptyVault,
+  fakeEventFetcher,
   fakeFetcher,
   makeMessage,
   noopEventFetcher,
@@ -272,4 +273,41 @@ describe("createAppleSyncable (mail path)", () => {
     expect(calls[0]).toBe("ensure");
     expect(calls[1]).toBe("fetch");
   });
+});
+
+describe("a failed mail pass", () => {
+  test("still indexes the calendar, then fails the run", async () => {
+    const db = createMemoryIndexDb();
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "UID:ev-1",
+      "SUMMARY:Planning",
+      "DTSTART:20261226T100000Z",
+      "DTEND:20261226T110000Z",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const syncable = createAppleSyncable({
+      ensureAppleMcpRunning: async () => {},
+      fetchMessages: errorFetcher(),
+      fetchEvents: fakeEventFetcher([{ calendar: "home", ics }]),
+    });
+    await expect(syncable.sync(syncTestContext(db, credsVault(), "apple"), null)).rejects.toThrow(
+      "apple mail: the mail server could not be read",
+    );
+    expectServiceItemCount(db, "apple", 1);
+  });
+});
+
+test("an error that is not a failed request is not held back for the calendar pass", async () => {
+  const db = createMemoryIndexDb();
+  const syncable = createAppleSyncable({
+    ensureAppleMcpRunning: () => Promise.reject(new Error("no runtime")),
+    fetchMessages: errorFetcher(),
+    fetchEvents: noopEventFetcher(),
+  });
+  await expect(syncable.sync(syncTestContext(db, credsVault(), "apple"), null)).rejects.toThrow(
+    "no runtime",
+  );
 });

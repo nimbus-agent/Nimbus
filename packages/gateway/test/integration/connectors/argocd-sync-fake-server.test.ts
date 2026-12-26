@@ -189,24 +189,20 @@ describe("argocd-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 5xx on /applications degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 5xx on /applications fails the run", async () => {
     h = startHarness({ applications: [app("x")], applicationsStatus: 503 });
     await h.vault.set("argocd.url", h.fake.baseUrl);
     await h.vault.set("argocd.token", "tok");
     const syncable = createArgocdSyncable({ ensureArgocdMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-argocd1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("argocd applications: HTTP 503");
   });
 
-  test("a 429 on /applications degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 429 on /applications fails the run", async () => {
     h = startHarness({ applications: [app("x")], applicationsStatus: 429 });
     await h.vault.set("argocd.url", h.fake.baseUrl);
     await h.vault.set("argocd.token", "tok");
     const syncable = createArgocdSyncable({ ensureArgocdMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-argocd1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("argocd applications: HTTP 429");
   });
 
   test("an application missing status/spec sub-objects still maps (nulls, no throw)", async () => {

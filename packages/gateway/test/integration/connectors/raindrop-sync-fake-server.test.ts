@@ -278,24 +278,22 @@ describe("raindrop-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-raindrop1:")).toBe(true);
   });
 
-  test("first-page 5xx degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a first-page 5xx on the bookmarks fails the run", async () => {
     h = startHarness({ status: 503 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("raindrop.token", "k");
     const syncable = createRaindropSyncable({ ensureRaindropMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-raindrop1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("raindrop bookmarks: HTTP 503");
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("a first-page parse error on the bookmarks fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("raindrop.token", "k");
     const syncable = createRaindropSyncable({ ensureRaindropMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-raindrop1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "raindrop bookmarks: the answer was not JSON",
+    );
   });
 
   test("a valid-JSON but non-object raindrops body degrades to zero bookmarks", async () => {
@@ -443,5 +441,25 @@ describe("raindrop-sync against Bun.serve fake API", () => {
       )
       .get();
     expect(collections?.n).toBe(0);
+  });
+
+  test("a failed collections walk is logged and the run keeps the bookmarks", async () => {
+    h = startHarness({ pages: [[bookmark(1)]] });
+    const original = globalThis.fetch;
+    globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
+      return url.includes(ROOT_COLLECTIONS_PATH)
+        ? Promise.resolve(new Response("error", { status: 500 }))
+        : original(url.replace("https://api.raindrop.io", h?.fake.baseUrl ?? ""), init);
+    };
+    restoreFetch = () => {
+      globalThis.fetch = original;
+    };
+    await h.vault.set("raindrop.token", "k");
+
+    const syncable = createRaindropSyncable({ ensureRaindropMcpRunning: async () => {} });
+    const result = await syncable.sync(h.ctx, null);
+
+    expect(result.itemsUpserted).toBe(1);
   });
 });

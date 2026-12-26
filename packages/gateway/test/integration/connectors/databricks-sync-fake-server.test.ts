@@ -182,7 +182,7 @@ describe("databricks-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 5xx on /jobs/list (first page) degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 5xx on /jobs/list (first page) fails the run", async () => {
     h = startHarness({
       runs: [run(1)],
       jobsPages: { "": { jobs: [job(1)] } },
@@ -191,9 +191,7 @@ describe("databricks-sync against Bun.serve fake API", () => {
     await h.vault.set("databricks.host", h.fake.baseUrl);
     await h.vault.set("databricks.token", "t");
     const syncable = createDatabricksSyncable({ ensureDatabricksMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-databricks1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("databricks jobs: HTTP 503");
   });
 
   test("a non-ok /jobs/runs/list is non-fatal: jobs still index, latest_run_* null", async () => {

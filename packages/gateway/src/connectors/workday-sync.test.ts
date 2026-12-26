@@ -400,3 +400,14 @@ describe("createWorkdaySyncable", () => {
     expectServiceItemCount(db, "workday", 1);
   });
 });
+
+test("with no stored sign-in the run is a no-op, not a failure", async () => {
+  const db = createMemoryIndexDb();
+  const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "workday");
+  const result = await createWorkdaySyncable({ ensureWorkdayMcpRunning: async () => {} }).sync(
+    ctx,
+    "kept",
+  );
+  expect(result.cursor).toBe("kept");
+  expect(result.itemsUpserted).toBe(0);
+});

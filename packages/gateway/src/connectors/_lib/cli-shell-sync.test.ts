@@ -318,3 +318,18 @@ describe("runSinglePassCliShellSync", () => {
     expect(seenCreds).toEqual([{ ok: true }]);
   });
 });
+
+test("a first page that exits 0 with output that is not JSON fails the run", async () => {
+  const h = makeCtx();
+  try {
+    await expect(
+      runSinglePassCliShellSync(
+        h.ctx,
+        "keep-me",
+        baseSpec({ runCliPage: async () => ({ ok: true, text: "WARNING: not json" }) }),
+      ),
+    ).rejects.toThrow("demo list: the answer was not JSON");
+  } finally {
+    h.cleanup();
+  }
+});

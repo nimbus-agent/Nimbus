@@ -219,22 +219,20 @@ describe("zendesk-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-zendesk1:")).toBe(true);
   });
 
-  test("first-page 5xx degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("first-page 5xx fails the run", async () => {
     h = startHarness({ status: 503 });
     await seedCreds(h);
     const syncable = createZendeskSyncable({ ensureZendeskMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-zendesk1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("zendesk tickets: HTTP 503");
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("first-page parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     await seedCreds(h);
     const syncable = createZendeskSyncable({ ensureZendeskMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-zendesk1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "zendesk tickets: the answer was not JSON",
+    );
   });
 
   test("a ticket missing its id is skipped, well-formed siblings still upsert", async () => {
