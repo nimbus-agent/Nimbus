@@ -101,7 +101,7 @@ gate and no test can see. The Gateway is launched detached and console-less (`sp
 passes `windowsHide: true`), so on Windows every console-subsystem child it spawns is handed a
 brand-new console **and a visible window**: measured 8 visible windows for 8 children, 0 with
 `windowsHide: true`. The user-visible symptom is console windows flashing on an idle machine —
-one per `git blame`, and `filesystem-v2-sync` spawns up to 120 per root on every 10-minute tick.
+one per `git blame`, and `filesystem-v2-sync` spawns up to 300 in one sync.
 So every spawn under `packages/gateway/src` must pass `windowsHide`, route through
 `platform/spawn-capture.ts`, or carry `// windows-console-ok: <reason>`. `packages/cli` is out of
 scope: it is a console app whose children inherit the user's terminal. **Do not try to verify this

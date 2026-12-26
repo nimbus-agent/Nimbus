@@ -12,7 +12,8 @@ type DemoSymbolRow = {
 // lane-census: scope=code_symbol service=filesystem
 const DEMO_SYMBOL_SQL = `SELECT json_extract(e.metadata, '$.file') AS file,
               json_extract(e.metadata, '$.name') AS name,
-              CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) AS start_line
+              CAST(COALESCE(json_extract(i.metadata, '$.line'),
+                            json_extract(i.metadata, '$.excerptStartLine')) AS INTEGER) AS start_line
          FROM graph_entity e
          JOIN item i ON i.id = e.external_id
         WHERE e.type = 'symbol'
@@ -25,7 +26,8 @@ const DEMO_SYMBOL_SQL = `SELECT json_extract(e.metadata, '$.file') AS file,
 // lane-census: scope=code_symbol service=filesystem
 const DEMO_SYMBOL_UNDER_SQL = `SELECT json_extract(e.metadata, '$.file') AS file,
               json_extract(e.metadata, '$.name') AS name,
-              CAST(json_extract(i.metadata, '$.excerptStartLine') AS INTEGER) AS start_line
+              CAST(COALESCE(json_extract(i.metadata, '$.line'),
+                            json_extract(i.metadata, '$.excerptStartLine')) AS INTEGER) AS start_line
          FROM graph_entity e
          JOIN item i ON i.id = e.external_id
         WHERE e.type = 'symbol'

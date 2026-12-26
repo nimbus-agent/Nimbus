@@ -120,11 +120,11 @@ describe("deps-score: the table", () => {
     expect(factorValue({ ...blank, imports: linked(2) }, "imports")).toBeCloseTo(0.4);
     // A partial read's positive count is a lower bound and still scored.
     expect(factorValue({ ...blank, imports: linked(2, true) }, "imports")).toBeCloseTo(0.4);
-    // Controller ruling I4: zero importing files is ALWAYS unknown (200 files per folder are read, no cap signal).
+    // Controller ruling I4: zero importing files is ALWAYS unknown (the read stops at code_max_files, no cap signal).
     const zero = depsRiskFactors({ ...blank, imports: linked(0) }).find((x) => x.id === "imports");
     expect(zero).toEqual({ id: "imports", value: null, evidence: DEPS_IMPORTS_ZERO_EVIDENCE });
     expect(DEPS_IMPORTS_ZERO_EVIDENCE).toBe(
-      "no indexed file imports it; at most 200 files per folder are read",
+      "no indexed file imports it; only the first files of a folder are read, up to code_max_files",
     );
     expect(factorValue({ ...blank, imports: linked(0, true) }, "imports")).toBeNull();
     expect(

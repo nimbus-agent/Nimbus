@@ -4,7 +4,7 @@
 // could not be compared is never shown as fixed, unfixed or clean.
 
 import {
-  DEPS_IMPORT_FILES_PER_ROOT_INDEXED,
+  DEPS_IMPORT_FILES_BOUND,
   type DepsBumpAssessment,
   type DepsCiSummary,
   type DepsFindingRef,
@@ -71,7 +71,7 @@ function zeroImports(s: Extract<DepsImportsSection, { status: "searched" }>): st
   const none =
     s.scope === "linked" && !s.linkedRootsHaveImportData
       ? "the linked checkout has no import data indexed."
-      : `no indexed file imports it (at most ${String(DEPS_IMPORT_FILES_PER_ROOT_INDEXED)} files per folder are read).`;
+      : `no indexed file imports it (${DEPS_IMPORT_FILES_BOUND}).`;
   return `${none}${declaredIn(s)}`;
 }
 

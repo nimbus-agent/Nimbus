@@ -230,13 +230,13 @@ describe("code_import items", () => {
     db.close();
   });
 
-  test("at most 200 files per root are indexed", async () => {
+  test("at most maxFiles files per root are indexed", async () => {
     const dir = tempDir();
     for (let i = 0; i < 210; i += 1) {
       writeFileSync(join(dir, `f${String(i)}.ts`), `import x from "dep-${String(i)}";\n`);
     }
     const db = createMemoryIndexDb();
-    await createFilesystemV2Syncable({ roots: [root(dir)] }).sync(
+    await createFilesystemV2Syncable({ roots: [{ ...root(dir), codeMaxFiles: 200 }] }).sync(
       syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"),
       null,
     );
