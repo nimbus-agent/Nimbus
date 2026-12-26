@@ -13,7 +13,7 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import {
   deleteGraphRelation,
   deterministicGraphEntityId,
@@ -241,7 +241,7 @@ export function projectDeclaredServices(
   configs: readonly ServiceConfig[],
   nowMs: number,
 ): ProjectionSummary {
-  return db.transaction((): ProjectionSummary => {
+  return dbTransaction(db, (): ProjectionSummary => {
     let written = 0;
     let unchanged = 0;
     const desired = new Set<string>();
@@ -255,5 +255,5 @@ export function projectDeclaredServices(
     const removed = removeUndeclared(db, keep, nowMs);
     syncLinks(db, desired, nowMs);
     return { written, unchanged, removed, linked: desired.size };
-  })();
+  });
 }

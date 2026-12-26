@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { appendAuditEntry } from "../db/audit-chain.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import type { HoneytokenKind, HoneytokenPart } from "./decoy.ts";
 import type { RegisteredValue } from "./match.ts";
 import type { HoneytokenSighting } from "./report.ts";
@@ -40,7 +40,7 @@ export function insertHoneytoken(
   },
   values: readonly { part: HoneytokenPart; hash: string }[],
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(
       db,
       "INSERT INTO honeytoken (id, kind, file, planted_at, salt_check) VALUES (?, ?, ?, ?, ?)",
@@ -53,23 +53,23 @@ export function insertHoneytoken(
         v.part,
       ]);
     }
-  })();
+  });
 }
 
 /** Undo of a plant whose file write failed: the decoy exists nowhere. */
 export function deleteHoneytoken(db: Database, id: string): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM honeytoken_value WHERE honeytoken_id = ?", [id]);
     dbRun(db, "DELETE FROM honeytoken WHERE id = ?", [id]);
-  })();
+  });
 }
 
 /** Forgets a decoy's values. Its row stays, so an old alert still says what was seen. */
 export function retireHoneytoken(db: Database, id: string, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM honeytoken_value WHERE honeytoken_id = ?", [id]);
     dbRun(db, "UPDATE honeytoken SET removed_at = ? WHERE id = ?", [now, id]);
-  })();
+  });
 }
 
 export function activeValues(db: Database): RegisteredValue[] {
@@ -144,7 +144,7 @@ export function acknowledgeAlert(
 
 /** One audit row and one alert change per sighting, all or none. */
 export function recordSightings(db: Database, sightings: readonly HoneytokenSighting[]): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const s of sightings) {
       appendAuditEntry(db, {
         actionType: "honeytoken.hit",
@@ -165,5 +165,5 @@ export function recordSightings(db: Database, sightings: readonly HoneytokenSigh
         [s.honeytokenId, s.place, s.detail, s.at, s.at],
       );
     }
-  })();
+  });
 }

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { dbTransaction } from "../db/write.ts";
 import { unprojectTerm } from "./glossary-project.ts";
 import {
   applyStats,
@@ -78,11 +79,11 @@ export function reconcilePass(
       // picked for consolidation and spend an LLM call on sources that no
       // longer exist. Ordering alone cannot fix this: without a transaction one
       // of the two crash windows is always exposed.
-      db.transaction(() => {
+      dbTransaction(db, () => {
         unprojectTerm(db, term.termKey);
         demoteTerm(db, term.termKey, opts.nowMs);
         applyStats(db, term.termKey, stats, 0, opts.nowMs);
-      })();
+      });
       demoted.push(term.termKey);
       continue;
     }
