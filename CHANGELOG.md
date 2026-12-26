@@ -2,6 +2,19 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.23.0](https://github.com/nimbus-agent/Nimbus/compare/v12.22.0...v12.23.0) (2026-12-26)
+
+
+### Features
+
+* **connectors:** a rate-limited connector says why it waits and when it goes on ([#2645](https://github.com/nimbus-agent/Nimbus/issues/2645)) ([2e6b69b](https://github.com/nimbus-agent/Nimbus/commit/2e6b69b30a8e73f0025c2d4d416a41badee91129))
+
+
+### Bug Fixes
+
+* **ask:** give a question about commits or dependencies the newest of them, with a date ([#2603](https://github.com/nimbus-agent/Nimbus/issues/2603)) ([12c6af7](https://github.com/nimbus-agent/Nimbus/commit/12c6af7ea8a14d0d0c8eb96c7ebbb282a28e6061))
+* **sync:** an overdue sync runs within five minutes of a start ([#2657](https://github.com/nimbus-agent/Nimbus/issues/2657)) ([29698eb](https://github.com/nimbus-agent/Nimbus/commit/29698eb8400346ef9f35fe87ad64051bcc36a65f))
+
 ## [12.22.0](https://github.com/nimbus-agent/Nimbus/compare/v12.21.0...v12.22.0) (2026-12-26)
 
 
