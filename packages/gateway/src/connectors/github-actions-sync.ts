@@ -38,7 +38,7 @@ export type GithubActionsSyncableOptions = {
 
 /** What the syncable remembers between runs; all of it may be lost at any time. */
 interface Memory {
-  /** Tells a changed token from the last one, without keeping it. */
+  /** Tells a changed token from that of the last run that ended well, without keeping it. */
   token: string;
   /** The account it belongs to. */
   account: string;
@@ -48,9 +48,9 @@ interface Memory {
   unfinished: UnfinishedMemory;
 }
 
-function newMemory(token: string, account: string): Memory {
+function newMemory(account: string): Memory {
   return {
-    token,
+    token: "",
     account,
     ownReadAt: new Map(),
     keepLists: new Map(),
@@ -117,7 +117,7 @@ function isRepoName(full: string): boolean {
 }
 
 export function createGithubActionsSyncable(options: GithubActionsSyncableOptions): Syncable {
-  let memory = newMemory("", "");
+  let memory = newMemory("");
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 60 * 1000,
@@ -159,7 +159,7 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       const repos = [...new Set([...indexed, ...undecided])];
       await refreshRoutes(run, cursor, repos, named);
       const account = `${base.webOrigin} ${cursor.account?.login ?? ""}`;
-      if (memory.token !== token || memory.account !== account) memory = newMemory(token, account);
+      if (memory.token !== token || memory.account !== account) memory = newMemory(account);
 
       let upserted = 0;
       let attempted = 0;
@@ -185,6 +185,8 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         ? NOTHING_LATER
         : await laterPasses(run, cursor, memory, { repos, stored, named });
       if (run.otherAccount) forget(cursor);
+      // Only now: the cursor of a run that failed is not kept, and the next one must ask again.
+      memory.token = token;
 
       return {
         cursor: encodeCursor(cursor),

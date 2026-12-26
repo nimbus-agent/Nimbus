@@ -209,6 +209,18 @@ describe("the answer over time", () => {
     expect(b.stored()).toContain(20);
   });
 
+  test("a new token is asked about again when its first run failed", async () => {
+    await b.sync();
+    b.github.login = "other";
+    await b.fixture.vault.set("github.pat", "another-stub-pat");
+    b.github.overrides = [{ match: "/repos/", status: 500 }];
+    await expect(b.sync(T0 + MINUTE)).rejects.toThrow();
+    b.github.overrides = [];
+    b.github.permissions[FOREIGN] = { push: true };
+    await b.sync(T0 + 2 * MINUTE);
+    expect(b.stored()).toEqual(READ_ALL);
+  });
+
   test("another account's token starts over", async () => {
     await b.sync();
     b.github.login = "other";
