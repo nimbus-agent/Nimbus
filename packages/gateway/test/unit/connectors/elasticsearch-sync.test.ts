@@ -167,24 +167,21 @@ describe("elasticsearch-sync — _cat/indices → _mapping walk", () => {
     expect(meta.fields).toEqual([]);
   });
 
-  test("HTTP error on the _cat/indices listing → http-empty pass (preserves cursor)", async () => {
+  test("an HTTP error on the _cat/indices listing fails the run", async () => {
     fx.fetchMock.respond("GET", CAT_URL, { error: "unauthorized" }, { status: 401 });
-    const res = await createElasticsearchSyncable(makeOptions()).sync(
-      fx.createSyncContext("elasticsearch"),
-      "prev",
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe("prev");
+    await expect(
+      createElasticsearchSyncable(makeOptions()).sync(
+        fx.createSyncContext("elasticsearch"),
+        "prev",
+      ),
+    ).rejects.toThrow("elasticsearch indices: HTTP 401, sign in again");
   });
 
-  test("parse error on the _cat/indices listing → parse-empty pass (pass-1 default)", async () => {
+  test("a parse error on the _cat/indices listing fails the run", async () => {
     fx.fetchMock.respondWithText("GET", CAT_URL, "not-json");
-    const res = await createElasticsearchSyncable(makeOptions()).sync(
-      fx.createSyncContext("elasticsearch"),
-      null,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      createElasticsearchSyncable(makeOptions()).sync(fx.createSyncContext("elasticsearch"), null),
+    ).rejects.toThrow("elasticsearch indices: the answer was not JSON");
   });
 
   test("empty index list → success with zero upserts", async () => {
