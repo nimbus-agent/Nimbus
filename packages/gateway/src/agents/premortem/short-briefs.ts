@@ -6,6 +6,7 @@ import {
   proposeWatchers,
   type WatcherProposal,
 } from "../../premortem/watcher-proposals.ts";
+import { EPIC_TRACKERS } from "../../trackers/registry.ts";
 import type { GapNote } from "../_lib/findings.ts";
 import type { PremortemBrief } from "../_lib/premortem-types.ts";
 import type { PremortemContext } from "./context-types.ts";
@@ -103,9 +104,7 @@ export function foreignTrackerBrief(
     {
       category: "missing_relation_emit",
       detail: foreignTrackerDetail(epicRef),
-      remediation:
-        "Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. " +
-        "`linear:<slug id>`.",
+      remediation: `Pass ${EPIC_TRACKERS.map((t) => t.refHint).join(", or ")}.`,
     },
   ];
   pushUnconditionalGaps(gaps, null);
