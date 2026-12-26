@@ -68,7 +68,7 @@ export function themeId(service: string, rawLabel: string): string {
 }
 
 /**
- * Ceiling, not a cap applied at the end: no connector indexes ticket comments,
+ * Ceiling, not a cap applied at the end: no tracker has all of its comments indexed,
  * so this pass is structurally blind to a blocker argued out entirely in a
  * comment thread. Mirrors `decisions`' 0.86 for the same class of reason.
  */

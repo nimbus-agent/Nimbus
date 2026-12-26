@@ -34,17 +34,21 @@ const PLAIN_NAMES: ReadonlySet<string> = new Set([
   "onedrive",
   "google drive",
   "google calendar",
+  "monday.com",
 ]);
+
+/** Service ids that are no name for the source: "Monday" is a day. Only "monday.com" names it. */
+const IDS_THAT_ARE_NOT_NAMES: ReadonlySet<string> = new Set(["monday"]);
 
 type Source = { readonly service: string; readonly label: string };
 
 const SOURCE_BY_NAME: ReadonlyMap<string, Source> = new Map(
   Object.entries(CONNECTOR_CATALOG_META).flatMap(([service, { displayName: label }]) => {
     const source = { service, label };
-    return [
-      [service.replaceAll("_", " "), source],
-      [label.toLowerCase(), source],
-    ] as [string, Source][];
+    const byLabel: [string, Source] = [label.toLowerCase(), source];
+    return IDS_THAT_ARE_NOT_NAMES.has(service)
+      ? [byLabel]
+      : [[service.replaceAll("_", " "), source] as [string, Source], byLabel];
   }),
 );
 

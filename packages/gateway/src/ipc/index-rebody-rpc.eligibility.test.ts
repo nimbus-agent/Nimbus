@@ -34,7 +34,7 @@ describe("REBODY_IMPROVABLE_SERVICES", () => {
     //   bitbucket-sync.ts:137, confluence-sync.ts:150, discord-sync.ts:203,
     //   github-sync.ts:207+247 (pr AND issue), _lib/gmail/api.ts:168, jira-sync.ts:268,
     //   linear-sync.ts:175, notion-sync.ts:245, obsidian-sync.ts:78, outlook-sync.ts:74,
-    //   slack-sync.ts:282, snyk-issue-mapping.ts:117, _lib/teams/api.ts:88.
+    //   slack-sync.ts:282, snyk-issue-mapping.ts:117, _lib/teams/api.ts:88, monday-sync/item-row.ts.
     for (const service of [
       "bitbucket",
       "confluence",
@@ -43,6 +43,7 @@ describe("REBODY_IMPROVABLE_SERVICES", () => {
       "gmail",
       "jira",
       "linear",
+      "monday",
       "notion",
       "obsidian",
       "outlook",

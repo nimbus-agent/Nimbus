@@ -1,8 +1,15 @@
-/** Turning an epic reference into one indexed Jira epic or Linear project. */
+/** Turning an epic reference into one indexed Jira epic, Linear project or monday.com parent item. */
 
 import type { Database } from "bun:sqlite";
-import { type EpicTracker, JIRA_TRACKER, LINEAR_TRACKER } from "../../premortem/epic-tracker.ts";
 import { resolveLinearProject } from "../../premortem/linear-project-ref.ts";
+import {
+  type EpicTracker,
+  type EpicTrackerId,
+  JIRA_TRACKER,
+  LINEAR_TRACKER,
+  MONDAY_TRACKER,
+} from "../../trackers/epics.ts";
+import { epicTrackerFor } from "../../trackers/registry.ts";
 import type { PremortemContext } from "./context-types.ts";
 
 /**
@@ -12,8 +19,7 @@ import type { PremortemContext } from "./context-types.ts";
  * branch in `buildPremortemBrief` recognizes from the prefix alone and never touches the database for.
  */
 type EpicRefRoute =
-  | { readonly kind: "jira"; readonly key: string }
-  | { readonly kind: "linear"; readonly key: string }
+  | { readonly kind: EpicTrackerId; readonly key: string }
   | { readonly kind: "foreign"; readonly prefix: string };
 
 const LINEAR_URL_RE = /^https?:\/\/(?:[a-z0-9-]+\.)?linear\.app(?:[/?#]|$)/i;
@@ -26,9 +32,8 @@ export function routeEpicRef(ref: string): EpicRefRoute {
   if (idx === -1) return { kind: "jira", key: ref };
   const prefix = ref.slice(0, idx);
   const key = ref.slice(idx + 1);
-  const lowered = prefix.toLowerCase();
-  if (lowered === "jira") return { kind: "jira", key };
-  if (lowered === "linear") return { kind: "linear", key };
+  const tracker = epicTrackerFor(prefix.toLowerCase());
+  if (tracker !== undefined) return { kind: tracker.id, key };
   return { kind: "foreign", prefix };
 }
 
@@ -94,11 +99,50 @@ function requireIndexedJiraEpic(
   return rawRow;
 }
 
+/** A monday.com item by its id, refused when no indexed item names it as its parent. */
+function requireIndexedMondayParent(
+  db: PremortemContext["db"],
+  epicRef: string,
+  key: string,
+): ResolvedEpic {
+  // lane-census: scope=issue service=monday
+  const row = db
+    .query(
+      `SELECT id, title,
+              CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.created_at_ms') END AS created_at_ms,
+              ${MONDAY_TRACKER.isEpicSql("item")} AS has_subitems
+         FROM item
+        WHERE service = 'monday' AND external_id = ?`,
+    )
+    .get(key) as {
+    id: string;
+    title: string;
+    created_at_ms: number | null;
+    has_subitems: number | null;
+  } | null;
+  if (row === null) {
+    throw new Error(`pre-mortem: '${epicRef}' was not found in the local monday.com index`);
+  }
+  if (row.has_subitems !== 1) {
+    throw new Error(
+      `pre-mortem: '${epicRef}' is indexed, but no indexed subitem names it as its parent. ` +
+        "Pre-mortem reads a monday.com item that has subitems.",
+    );
+  }
+  return {
+    tracker: MONDAY_TRACKER,
+    itemId: row.id,
+    key: `monday:${key}`,
+    title: row.title,
+    createdAtMs: row.created_at_ms,
+  };
+}
+
 /** The epic a brief is about, whichever tracker it came from. */
 type ResolvedEpic = {
   readonly tracker: EpicTracker;
   readonly itemId: string;
-  /** The human reference (a Jira key, or a Linear slug id / name); never a Linear UUID. */
+  /** The human reference (a Jira key, a Linear slug id / name, `monday:<id>`); never a Linear UUID. */
   readonly key: string;
   readonly title: string;
   readonly createdAtMs: number | null;
@@ -111,7 +155,7 @@ type ResolvedEpic = {
 export function requireIndexedEpic(
   db: PremortemContext["db"],
   epicRef: string,
-  route: { readonly kind: "jira" | "linear"; readonly key: string },
+  route: { readonly kind: EpicTrackerId; readonly key: string },
 ): ResolvedEpic {
   if (route.kind === "linear") {
     const project = resolveLinearProject(db, epicRef, route.key);
@@ -122,6 +166,9 @@ export function requireIndexedEpic(
       title: project.title,
       createdAtMs: project.createdAtMs,
     };
+  }
+  if (route.kind === "monday") {
+    return requireIndexedMondayParent(db, epicRef, route.key);
   }
   const row = requireIndexedJiraEpic(db, epicRef, route.key);
   return {

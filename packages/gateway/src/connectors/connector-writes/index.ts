@@ -22,6 +22,7 @@ import { KNOWLEDGE_ROWS } from "./knowledge.ts";
 import { KUBECOST_COST_ROWS } from "./kubecost-cost-rows.ts";
 import { MAIL_CALENDAR_ROWS } from "./mail-calendar.ts";
 import { MESSAGING_ROWS } from "./messaging.ts";
+import { MONDAY_ROWS } from "./monday-rows.ts";
 import { applyReversibility } from "./reversibility.ts";
 import { SECURITY_ROWS } from "./security.ts";
 import { SECURITY_RESPONSE_ROWS } from "./security-response.ts";
@@ -36,6 +37,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...MESSAGING_ROWS,
   ...TICKETS_ROWS,
   ...ISSUE_EDIT_ROWS,
+  ...MONDAY_ROWS,
   ...KNOWLEDGE_ROWS,
   ...MAIL_CALENDAR_ROWS,
   ...GOOGLE_CALENDAR_ROWS,

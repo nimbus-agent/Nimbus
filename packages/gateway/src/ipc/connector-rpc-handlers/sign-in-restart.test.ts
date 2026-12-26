@@ -83,6 +83,12 @@ describe("connector.auth restarts what waited for the credential", () => {
     expect(statusOf(db, "google_calendar")).toBe("error");
   });
 
+  test("a Google sign-in never restarts the removed google_photos connector", async () => {
+    stopped(db, "gmail", "google_photos");
+    expect(await signIn({ service: "gmail" })).toEqual(["gmail"]);
+    expect(statusOf(db, "google_photos")).toBe("error");
+  });
+
   test("Calendar restarts only itself", async () => {
     stopped(db, "gmail", "google_drive", "google_calendar");
     expect(await signIn({ service: "google_calendar" })).toEqual(["google_calendar"]);

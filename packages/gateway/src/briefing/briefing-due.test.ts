@@ -6,18 +6,18 @@ describe("dueInstant", () => {
   test("a Jira date-only due date ends at the END of that date in the briefing zone", () => {
     const stored = Date.parse("2026-11-12"); // 00:00 UTC
     // 2026-11-13 00:00 PST = 08:00 UTC
-    expect(dueInstant("jira", stored, "America/Los_Angeles")).toBe(Date.UTC(2026, 10, 13, 8));
-    expect(dueInstant("jira", stored, "Asia/Tokyo")).toBe(Date.UTC(2026, 10, 12, 15));
-    expect(dueInstant("linear", stored, "UTC")).toBe(Date.UTC(2026, 10, 13));
+    expect(dueInstant("date", stored, "America/Los_Angeles")).toBe(Date.UTC(2026, 10, 13, 8));
+    expect(dueInstant("date", stored, "Asia/Tokyo")).toBe(Date.UTC(2026, 10, 12, 15));
+    expect(dueInstant("date", stored, "UTC")).toBe(Date.UTC(2026, 10, 13));
   });
 
   test("a GitHub milestone due_on is used as stored", () => {
     const t = Date.UTC(2026, 10, 12, 9, 30);
-    expect(dueInstant("github", t, "America/Los_Angeles")).toBe(t);
+    expect(dueInstant("instant", t, "America/Los_Angeles")).toBe(t);
   });
 
   test("an unknown zone falls back to the next UTC midnight", () => {
-    expect(dueInstant("jira", Date.parse("2026-11-12"), "Mars/Base")).toBe(Date.UTC(2026, 10, 13));
+    expect(dueInstant("date", Date.parse("2026-11-12"), "Mars/Base")).toBe(Date.UTC(2026, 10, 13));
   });
 });
 

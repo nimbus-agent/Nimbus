@@ -2,7 +2,7 @@ export const GOOGLE_OAUTH_CLIENT_ID_HELP = `Set NIMBUS_OAUTH_GOOGLE_CLIENT_ID to
 
 How to obtain:
 1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Application type: Desktop.
-2. Enable the APIs you need (Drive, Gmail, Photos, …) and complete the OAuth consent screen.
+2. Enable the APIs you need (Drive, Gmail, …) and complete the OAuth consent screen.
 3. Copy the Client ID (typically ends with .apps.googleusercontent.com).
 
 Before starting the gateway (PowerShell example):

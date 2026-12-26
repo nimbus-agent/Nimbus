@@ -39,6 +39,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "jenkins_billing",
   "linear",
   "jira",
+  "monday",
   "notion",
   "confluence",
   "discord",
@@ -211,6 +212,8 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   jenkins_billing: 24 * 60 * MIN1,
   linear: MIN1,
   jira: MIN1,
+  // The sync names its own next time from the day's call budget; this is the floor.
+  monday: MIN10,
   discord: MIN5,
   jenkins: MIN120,
   circleci: SEC90,
@@ -369,7 +372,6 @@ export function oauthProfileForService(serviceId: ConnectorServiceId): Connector
   switch (serviceId) {
     case "google_drive":
     case "gmail":
-    case "google_photos":
     case "google_meet":
     case "google_calendar":
       // The Google consents' scopes, and why each is requested: `google-oauth-scopes.ts`.
