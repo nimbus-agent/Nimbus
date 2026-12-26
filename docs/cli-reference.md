@@ -4734,6 +4734,8 @@ The data comes from `vantage.api_token` (set with `nimbus vault set vantage.api_
 
 Authenticate a service and store credentials in the OS keystore. Never stores credentials to disk or logs.
 
+A successful sign-in also starts again the connectors that were waiting for that credential: one that stopped after repeated failures, is backing off, lost its sign-in or was never set up (a paused one stays paused, and a rate limit still in force is waited out). The command names them in a `Syncing now: <services>` line. `nimbus vault set` of a connector's key does the same once you approve the write, without the line.
+
 The canonical per-connector credential keys live in `CONNECTOR_VAULT_SECRET_KEYS` (`packages/gateway/src/connectors/connector-secrets-manifest.ts`); the list below is grouped by domain.
 
 **Gmail and `gmail.modify` (Phase 10 SA2, 2026-11-11).** `nimbus connector auth gmail` now also requests `https://www.googleapis.com/auth/gmail.modify`, which the Gmail thread-archive write (`gmail_thread_archive`, connectors 0.12.0) needs. An existing Gmail connection keeps working unchanged: a token refresh asks for no new scope, and the connector does not list the archive tool while the scope is missing (the gateway passes the stored scopes to the Gmail connector; the only other Google connector given scopes is Google Calendar, and it gets its own credential's, see below). Run `nimbus connector auth gmail` again only if you want the archive; `nimbus connector writes status` and the `enable` prompt say the row needs it until you do.
