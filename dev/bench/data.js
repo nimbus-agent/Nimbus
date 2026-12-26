@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798327069289,
+  "lastUpdate": 1798329540830,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "37ad233467c164c2ba3fd560965b32970139a400",
-          "message": "feat(gateway): assemble incident records from the local index, with nimbus incident list and show (#2030)\n\nThird slice of the incident engine (Phase 10). The gateway now assembles\nan incident record from the local index, and the pushed on-call brief is\nbuilt from those records.\n\n## What you can do now\n\n- `nimbus incident list` and `nimbus incident show <id>` print the\nrecord assembled for a PagerDuty incident, a Jira Service Management\nalert, a Sentry issue or a Monte Carlo or Bigeye test.\n- A record holds the changes before the incident, the chat around it,\nearlier and concurrent incidents of the service, data lineage, who is on\ncall and the item's history. Each entry carries the rule that put it\nthere.\n- Assembly reads the local index only. It calls no model and no network.\n- An unchanged factual core makes no new version of a record.\n\n## What it must never do, and how that holds\n\n| Property | Where it is enforced |\n| --- | --- |\n| A record from a source other than PagerDuty is pushed only when its\nseverity is in `[oncall.push]`, its service is bound, and the owner is\non call for that exact PagerDuty service on fresh shift data | Inside\n`selectRecordPushCandidates` |\n| `[incident] enabled = false` never drops a page | The push assembles\nits own candidates on demand |\n| Erasing a connector or pruning a record deletes the pushed briefs\nbuilt from it | Same transaction as the record delete |\n| `incident.list`, `incident.get` and `incident.assemble` answer only\nthe owner's CLI or desktop connection | The RPC module; the namespace is\nrefused over the LAN and is not on the Tauri allowlist |\n| The engine never reaches a network, a connector, a model, ChatOps,\negress or federation | Static rule D46(a) |\n| Only the store writes the record tables | Static rule D46(d) |\n\nInvariant I57 gains sub-clause (a), with its wiring, its section in\n`docs/SECURITY-INVARIANTS.md` and its enforcement tests in this pull\nrequest.\n\n## Schema\n\nV100 adds `incident_record` and `incident_record_version`. The step is\nre-runnable.\n\n## Checks run\n\n- `bun run preflight:fast` after merging `main`: passed.\n- Incident, on-call push and IPC tests: 4,835 pass, 0 fail. CLI tests:\n6,403 pass, 0 fail. Both were run before the merge of `main`; the merged\ninvariants, structure-audit and help tests were re-run after it (1,413\npass).\n- Defences removed in turn, each making tests fail: the owner-kind check\non `incident.get`, the erasure of pushed briefs, the severity filter\nahead of the per-sync cap, and each of the four parts of the push\nselection (source filter, severity, bound service, on-call proof).\n\n## Not verified\n\n- Reply shapes against live PagerDuty, Jira Service Management, Sentry,\nMonte Carlo or Bigeye accounts.\n- The full `preflight` and the coverage floor locally. CI is the check\nfor both.\n- The whole-repo test suites after the last fixes. On Windows they show\nfailures in toolgen sandbox tests, installer script tests and a Slack\nread-marker test; the Slack one fails the same way without this change,\nand the others were not compared with `main`.\n- The scheduler hook itself: the wiring test drives the engine's trigger\ndirectly.\n\n## Deviations from the approved plan\n\n- The owner-open-incidents selection runs once per status, because a\nsingle `IN (...)` forced a temporary B-tree.\n- The data lane reads a pull request's merge time for GitHub and GitLab\nonly, because Bitbucket never writes it.\n- The chat window ends at assembly time.\n- \"Truncated\" gaps use the existing `missing_entity_type` category,\nbecause the gap category is a closed SDK union.\n\nThe plan had three review rounds before any code was written. Docs: the\nstatus text in `CLAUDE.md` and `GEMINI.md`, changelog, README, roadmap\nrows, cli-reference, architecture, schema reference and\nSECURITY-INVARIANTS.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus incident list` and `nimbus incident show` to browse and\ninspect incident records assembled from locally indexed data.\n* Incident records include related service, change, chat, history, and\non-call details, with freshness and data-gap information where\navailable.\n* On-call briefs can include eligible non-PagerDuty incident records\nwhen configured.\n* Data-deletion previews now report incident records and pushed briefs\nslated for removal.\n* **Documentation**\n* Updated CLI, configuration, schema, and architecture references with\nincident-record and on-call push details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T18:32:16Z",
-          "tree_id": "fcdcee3d4ee472324597f1ece1c85a406e5c1a89",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/37ad233467c164c2ba3fd560965b32970139a400"
-        },
-        "date": 1794854428101,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.9824457999992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 176.9750643999996,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 225.19567874999447,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93823ee4fbda68291c19bea74649beaca77614aa",
+          "message": "fix(connectors): date Discord messages by when they were sent, and read them once (#2666)\n\n## Problem\n\nEvery Discord message was stored with the time of its sync as its date.\nA channel with nothing new also lost its saved position, so its newest\n50 messages were read and dated again on every round. Seen with a real\naccount: 50 messages sent between August 2025 and December 2026 were all\ndated a few minutes ago, on every sync.\n\n## Change\n\n- A message's date is when it was edited, else sent, else the time in\nits Discord id. Messages already stored are corrected when the gateway\nstarts.\n- Each channel's position is kept, also when the server list is read\nagain. More than 50 new messages between two syncs are all read.\n- A rate limit of up to 5 seconds is waited for once. A longer one is\nreported as a rate limit instead of Discord's raw answer, and the next\nrun goes on from there.\n- A server or channel the bot may not read is skipped and counted in the\nlog. Other failures are logged, and fail the run when the server list or\neverything in a new round fails.\n- The bot token goes only to Discord's own address: a redirect elsewhere\nis refused.\n\n## Bounds\n\nThe first read still takes only the newest 50 messages of a channel; a\nsetting for that follows. Threads are not read (the docs page said they\nwere). An edit made after a message was read is not followed.\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Discord sync now reads messages added since the previous sync, tracks\nprogress by channel, and can resume after rate limits.\n- Message dates are populated from Discord data and corrected for\npreviously stored messages when possible.\n- Sync now reports inaccessible servers and channels and handles request\nfailures more clearly.\n\n- **Documentation**\n- Clarified which Discord messages and channel types are read, how edits\nand deletions are handled, and what access the bot needs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T01:48:06+02:00",
+          "tree_id": "cc764080e6a6f7678c81e5de3533c172919ad205",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/93823ee4fbda68291c19bea74649beaca77614aa"
+        },
+        "date": 1798329533912,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 297.2592767000053,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 295.4622545500064,
             "unit": "ms"
           }
         ]
