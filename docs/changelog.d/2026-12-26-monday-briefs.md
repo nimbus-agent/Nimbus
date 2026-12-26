@@ -10,7 +10,8 @@
   that already has some. `nimbus index rebody` now counts monday.com among the services it can
   complete.
   Jira changes too: a Jira pre-mortem brief now says how many closed epics may not have been mined for
-  themes, as a Linear brief already did. Briefs that list the trackers Nimbus reads now name monday.com.
+  themes, as a Linear brief already did.
+  Jira and Linear briefs now say that their own ticket comments are not indexed, since monday.com's are. Briefs that list the trackers Nimbus reads now name monday.com.
   Stated bounds: not checked against a real account yet, and Nimbus still only reads monday.com. An
   item assigned to your team and not to you is not in your work. The daily question is skipped when it
   does not fit what a run may spend, so a very large account never gets it and its list comes from the
