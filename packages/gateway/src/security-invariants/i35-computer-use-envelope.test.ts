@@ -244,7 +244,9 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     expect(bind).toContain("if (isDemo(p)) throw new ComputerUseTurnError(");
     expect(bind).toContain("COMPUTER_USE_TURN_REFUSALS.notOpen");
     expect(bind).toContain("COMPUTER_USE_TURN_REFUSALS.noAgent");
-    expect(runAsk).toContain(
+    const guards = stripComments(await read("packages/gateway/src/engine/run-ask/turn-guards.ts"));
+    expect(runAsk).toContain("const forcedReason = forcedConversationalReason(p);");
+    expect(guards).toContain(
       'if (p.computerSessionId !== undefined) return "a computer-use turn bypasses the classifier";',
     );
     const withdraw = runAsk.slice(runAsk.indexOf("function withdrawOfferedExecutors("));

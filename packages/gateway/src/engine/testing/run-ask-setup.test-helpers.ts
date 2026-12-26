@@ -91,8 +91,8 @@ export function spySessionMemoryStore(): {
 } {
   const appended: SessionChunk[] = [];
   const store = {
-    append: async (chunk: SessionChunk) => {
-      appended.push(chunk);
+    appendAll: async (chunks: readonly SessionChunk[]) => {
+      appended.push(...chunks);
     },
   } as unknown as SessionMemoryStore;
   return { store, appended };

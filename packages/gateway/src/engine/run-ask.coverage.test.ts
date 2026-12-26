@@ -444,7 +444,7 @@ describe("runAsk — session history", () => {
           { role: "assistant", text: "earlier answer", sessionId, createdAt: 2 },
         ]);
       },
-      append: () => Promise.resolve(),
+      appendAll: () => Promise.resolve(),
     } as unknown as SessionMemoryStore;
     const idx = realIndex(1);
     try {
