@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798248214841,
+  "lastUpdate": 1798251852661,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "afc65de31e590008380819db968fa834e7e41144",
-          "message": "feat(gateway): add describe_actions, the read tool that tells an outside agent which writes it may propose (#2003)\n\nAgent door AD3a-2b (Phase 28): `describe_actions`, the tool that tells\nan outside agent which connector writes it may propose now and what\ninput each one takes. It follows AD3a-2a (#2001). It adds a read surface\nonly: what is accepted, refused, approved or dispatched does not change.\n\n## What is added\n\n1. **`capture.describe`**, a gateway method for `mcp`-kind connections\nonly. Other client kinds are refused, the `capture` namespace is\nLAN-forbidden, and the method is not on the desktop renderer allowlist,\nwith a Rust negative test.\n2. **Two modes.**\n- With no arguments it returns a summary: the types the door accepts\nnow, each with its state, wave, typed-confirmation flag and bound flag.\nThe summary lists no connector.\n- With up to ten named types across at most three services, it returns a\ndescription and a JSON input schema for each approved type.\n3. **Same checks as a proposal.** An approved type is returned with a\nschema only after it passed, in that call, the definition check a\nproposal goes through, including the re-read of the approval after the\nlisting and the Wave 4 reader and prepare check.\n4. **The model door's text and schema.** The description is the one the\nmodel is given. The schema is rebuilt from an allowlist, and the fields\nthe gateway injects on a bound write, such as the expected branch head\nor the plan hash, are removed.\n5. **`describe_actions`**, the MCP tool. `propose_action` now points to\nit and no longer appends the type list to its own description.\n\n## What a reply contains\n\n- **Approved:** wave, typed-confirmation and bound flags, and in detail\nmode the description and schema. By owner ruling OR-AD-16, an agent\napproved for a Terraform or Kubernetes write sees the approved directory\npaths and the context and namespace names, as the model does.\n- **Legacy:** the type and the fixed deprecation line. No schema and no\nconnector listing, per OR-AD-18.\n- **Suspended, unavailable, not proposable:** one fixed reason each, no\nschema.\n- **User MCP tools:** not described until AD5, per OR-AD-17.\n\nA reply never carries a definition hash or a prefix of one, an approval\ndate, the owner-side reason, a listing key, a credential, a server\naddress, or anything about another connection.\n\n## Stated bounds\n\n- Describe does not say why a type cannot be proposed; a refused\nproposal does. Describe returned the denial class at first, which made\nit a cheap, unaudited way to probe the owner's configuration, so it now\nreturns one fixed text.\n- Describing an approved type can start that connector to list its\ntools. A describe that is first to see a changed definition records the\nsuspension and its one audit row. The tool keeps the read-only hint,\nwhich here means that it proposes and dispatches nothing.\n- The describe rate window is one window for all agent connections, like\nthe submit window, so one agent's well-formed calls can use up the hour\nfor the others. A refused describe is counted but not audited. A\nmalformed call consumes nothing.\n- The reply is capped at 256 KiB, below the 1 MiB line limit, and cut in\nrequest order.\n- Property names and enum values in a schema pass as the connector wrote\nthem. For a bound row only the tool-level description is the gateway's\nown text. Bound-field removal covers the top level of the schema, as on\nthe model door.\n- The summary makes one credential-presence check per service.\n- A check that throws for one type returns that type as unavailable with\na fixed text; no internal error text reaches the agent.\n\n## Not changed\n\nNo migration, no new invariant, no new static rule. The gate order, I58,\nD32 and D49 are as AD3a-2a left them. The roadmap row for write parity\nstays open, because the legacy window still accepts the 47 earlier types\nuntil AD3b.\n\n## Verification\n\nRun locally on Windows, one at a time:\n\n- `bun run typecheck`, `typecheck:tests` with 0 new errors, `bun run\npreflight:fast`: passed.\n- Gateway `ipc`, `mcp-sink`, `connector-writes`, `engine`, the whole\n`security-invariants.test.ts`, `test/integration/mcp-sink` and CLI `mcp`\nin one run: 11251 pass, 0 fail.\n- CLI `commands`, `scripts/structure-audit`, `audit:invariants`,\n`audit:status-drift`, `audit:doc-refs`: clean. `cargo test allowlist_`:\n40 pass.\n- Not run locally: the whole-repo suites and the Linux coverage floor.\nDescribe was not exercised against a live connector.\n\nAn adversarial read-only review found no blocking issue; its four\nfindings are fixed in the last commit. Red-proofs were recorded for the\nrole check, the limiter and its order after validation, each request\nbound, the reply cap, the bound-field removal, the shared definition\ncheck, the no-listing rule for legacy types, the per-type failure\nhandling, the single not-proposable text, and the LAN and renderer\nnegatives.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a read-only MCP tool for discovering which action types are\navailable and viewing descriptions and input schemas for approved types.\n* Added per-type status information, including whether an action is\napproved, legacy, unavailable, or suspended.\n* Descriptions are available only to authorized MCP clients and are\nsubject to request and response limits.\n* **Documentation**\n* Updated the MCP, CLI, security, architecture, and roadmap\ndocumentation to explain the new discovery capability and its limits.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-14T05:49:26Z",
-          "tree_id": "a6a98ce382a9ce14cfe6dbb99a29d191ad4b9eb5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/afc65de31e590008380819db968fa834e7e41144"
-        },
-        "date": 1794635848255,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 205.87118740000332,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 207.5258507000035,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 223.17871140000025,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ac7f6f572348ec1ef9f5e4a4b056cf0b2c3824c",
+          "message": "fix: a removed source can be connected again without a restart (#2638)\n\nFour findings of the last manual test round, all about removing,\nreconnecting and moving.\n\n- **Remove, then connect again.** The source answered \"Unknown service\"\nuntil the gateway restarted. A sign-in now puts it, and the syncs that\nuse its credentials, back on the schedule. A run that was under way when\nthe source was removed still records nothing, also when the source is\nback before it ends.\n- **Names left behind.** A removal also deletes the repositories,\nchannels and people in the relationship graph that only that source led\nto. Anything still linked, such as a repository a local folder is bound\nto, stays.\n- **Rate limit.** `nimbus connector sync` says for how long the source\nis limited and stops, instead of waiting without a word.\n- **Backups.** `nimbus data export`, `nimbus data import` and the\ndesktop app's backup windows say that the settings files are not in a\nbackup, and which files to copy.\n\nThe list of companion syncs was written out three times in the removal\ncode, and the resumed removal knew only some of them. It is one table\nnow.\n\n**Bounds**: a source set up with `nimbus vault set` still needs a\nrestart after a removal. Names left by earlier removals stay until that\nsource is removed again.\n\n**Checked**: IPC, sync, index, graph, access, supply-chain, platform and\nsecurity-invariant suites, the CLI and desktop backup tests,\n`preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Reconnecting a removed source schedules it to sync again.\n* Removing a source now also removes graph data used only by that\nsource, while preserving shared data.\n* **Bug Fixes**\n  * Syncs interrupted by source removal won’t save their results.\n* **Documentation**\n* Export and import now explain that settings aren’t included in backups\nand where to copy them from.\n* Sync requests during a rate limit show an approximate wait time.\nSources configured through a vault still require a restart after\nreconnecting.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T02:16:00Z",
+          "tree_id": "e99d78eb2b80fae545aa3c0faa3aec6a8a32aa01",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8ac7f6f572348ec1ef9f5e4a4b056cf0b2c3824c"
+        },
+        "date": 1798251845725,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 214.45290529999767,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 213.7970892999987,
             "unit": "ms"
           }
         ]
