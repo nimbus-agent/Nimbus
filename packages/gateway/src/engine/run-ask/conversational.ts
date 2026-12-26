@@ -10,6 +10,7 @@ import {
   type runConversationalAgent,
   shouldUseLocalRouter,
 } from "../run-conversational-agent.ts";
+import { answeringLocally, isLocalOwnerTurn } from "./episodic.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
 import { buildScopedContext, type LocalIndexedContext } from "./local-context.ts";
 import { sourceScopeFor, sourceScopeLine } from "./source-scope.ts";
@@ -95,7 +96,9 @@ export async function retrieveForTurn(
   if (!shouldBuildLocalContext(p)) {
     return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
   }
-  const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched);
+  const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched, {
+    namePeople: atMs === undefined && (await mayNamePeople(p)),
+  });
   return {
     localContext: built.context,
     countLine,
@@ -130,6 +133,25 @@ export function noteConversationalOutcome(
     };
   }
   partial.route = conversationalExplainRoute(result.toolless, localContext);
+}
+
+/**
+ * Whether an item's author may be named in the indexed context: only on the local owner's own turn,
+ * and only when the answer cannot leave the machine. The context is built for the local router, but
+ * the router may route or fail over to a remote model, and when it throws the same prompt goes to
+ * the agent (a cloud vendor) unless air-gap is enforced. A ChatOps, HTTP or MCP turn posts its reply
+ * elsewhere whatever model wrote it. Episodic recall asks the same two questions (I61). A router
+ * that cannot say counts as not known to be local: no name.
+ */
+export async function mayNamePeople(
+  p: Pick<RunAskParams, "llmRouter" | "conversationalAgent" | "offerConnectorWriteTools" | "paths">,
+): Promise<boolean> {
+  if (!isLocalOwnerTurn(p)) return false;
+  try {
+    return await answeringLocally(p);
+  } catch {
+    return false;
+  }
 }
 
 /** Indexed context is built for every turn the local router answers, which has no tools to look with. */

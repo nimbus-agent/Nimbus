@@ -7,17 +7,13 @@ import {
   type SearchRetrieval,
 } from "../../index/search-retrieval.ts";
 import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-explain-types.ts";
-import { type AskedState, askedState, isInState, withoutStateWords } from "../asked-state.ts";
-import { capPerService, stripInternalRankField } from "../context-fairness.ts";
+import { askedState, isInState, withoutStateWords } from "../asked-state.ts";
+import { stripInternalRankField } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
 import { namedListTypes } from "../index-count-question.ts";
 import { fallbackSearchTerms, questionSearchTerms } from "../question-search-terms.ts";
 import { wrapToolOutput } from "../tool-output-envelope.ts";
-import {
-  buildCandidatePool,
-  type DiscardedTailEntry,
-  summarizeDiscardedTail,
-} from "./candidate-pool.ts";
+import { type DiscardedTailEntry, summarizeDiscardedTail } from "./candidate-pool.ts";
 import {
   cleanContextText,
   clipContextText,
@@ -25,7 +21,21 @@ import {
   LOCAL_CONTEXT_PREVIEW_MAX_CHARS,
   type LocalContextItem,
 } from "./context-item.ts";
-import { itemsOfRepository, type Listing, listByState, repositorySlugs } from "./listed-items.ts";
+import {
+  chooseItems,
+  type Gathered,
+  type ItemFacts,
+  LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
+  truncationOf,
+} from "./context-selection.ts";
+import {
+  contextAuthor,
+  contextDate,
+  gatherKindContext,
+  kindShares,
+  NO_KIND_CONTEXT,
+} from "./item-kinds.ts";
+import { itemsOfRepository, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
 import type { ScopeOutcome, SourceScope } from "./source-scope.ts";
 
@@ -54,19 +64,6 @@ export function resolveLocalContextItemLimit(): number {
   if (!Number.isSafeInteger(n) || n <= 0) return DEFAULT_LOCAL_CONTEXT_ITEM_LIMIT;
   return n;
 }
-/**
- * How far the primary ranked search looks before the context is sliced to
- * {@link resolveLocalContextItemLimit}.
- *
- * The context budget defaults to 8; this exists only so the answer can SAY how much it left out.
- * Before it, the search itself asked for 8, so nothing downstream could tell "8 matches" from
- * "800 matches, of which you are seeing 8" — and `ask` served the second as the first.
- *
- * A ceiling rather than a full count because the ranked search fuses FTS with vector hits and
- * has no cheap `COUNT(*)`. When the probe comes back full the total is reported as a FLOOR
- * ("at least 100"), never as an exact number the query cannot support.
- */
-const LOCAL_CONTEXT_TOTAL_PROBE_LIMIT = 100;
 const LOCAL_CONTEXT_QUOTED_QUERY_LIMIT = 4;
 
 function extractQuotedSearchQueries(input: string): string[] {
@@ -89,12 +86,22 @@ function extractQuotedSearchQueries(input: string): string[] {
 function formatContextItem(
   localIndex: LocalIndex,
   item: RankedIndexItem,
+  facts: ItemFacts,
 ): Omit<LocalContextItem, "rank"> {
   const title = cleanContextText(item.name);
   const preview = cleanContextText(
     item.semanticSnippet ?? localIndex.getBodyPreview(item.indexPrimaryKey) ?? "",
   );
   const url = cleanContextText(item.canonicalUrl ?? item.url ?? "");
+  // The row read on a point-in-time turn is the current one: its time and author are not known
+  // to be what they were then.
+  const date = facts.pointInTime
+    ? undefined
+    : contextDate(item.service, item.indexedType, item.modifiedAt);
+  const author =
+    facts.pointInTime || !facts.namePeople
+      ? undefined
+      : contextAuthor(localIndex, item.indexPrimaryKey);
   return {
     sourceId: item.indexPrimaryKey,
     service: item.service,
@@ -104,6 +111,8 @@ function formatContextItem(
       ? {}
       : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
     ...(url === "" ? {} : { url }),
+    ...(date === undefined ? {} : { date }),
+    ...(author === undefined ? {} : { author }),
     ...(item.asOf === undefined ? itemState(item.indexedType, item.rawMeta) : { asOf: item.asOf }),
   };
 }
@@ -119,23 +128,6 @@ export interface LocalIndexedContext {
     readonly discardedTail: DiscardedTailEntry[];
   };
 }
-
-/** What the build has gathered so far, by id, with the pass that first found each item. */
-type Gathered = {
-  /** Set when the question asks for a list in one state: no item known to be in another is added then. */
-  readonly state: AskedState | undefined;
-  readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
-  readonly passById: Map<string, ContributingPass>;
-  /** The scores survive ONLY here: `formatContextItem` drops them, and `byId` never gets them back (spec §2.4). */
-  readonly rankedById: Map<string, RankedIndexItem>;
-  /**
-   * What the supplementary passes (quoted, repository, fallback) returned: every id, also one the
-   * primary pass had gathered first, and whether any pass came back as long as its limit.
-   * `passById` says who found an item FIRST. That is provenance, and counting it left out a quoted
-   * match the primary search happened to return too.
-   */
-  readonly supplementary: { readonly ids: Set<string>; full: boolean };
-};
 
 /** What every search of one build carries: the instant, and the sources it is limited to. */
 type SearchScope = { readonly atMs?: number; readonly service?: readonly string[] };
@@ -167,7 +159,7 @@ function addRankedResults(
 ): void {
   for (const item of items) {
     if (!isOutsideState(g, item) && !g.byId.has(item.indexPrimaryKey)) {
-      g.byId.set(item.indexPrimaryKey, formatContextItem(localIndex, item));
+      g.byId.set(item.indexPrimaryKey, formatContextItem(localIndex, item, g.facts));
       g.passById.set(item.indexPrimaryKey, pass);
       g.rankedById.set(item.indexPrimaryKey, item);
     }
@@ -221,39 +213,16 @@ function runFallbackTerms(
   return undefined;
 }
 
-/**
- * How many items MATCH, for the truncation note ("given 8 indexed items, but N match").
- *
- * Keyword ranking: every primary result holds the words, so the probe's length is the count, and
- * `byId` can exceed it (the quoted-query and repo-slug passes add items the primary missed).
- *
- * Vector ranking: the primary result is as long as the probe asked for whatever the question was,
- * because a nearest neighbour exists for every query. Counting those made the note read "but 36
- * match" (the whole index) under every answer. What matches is what the keyword arm found, or what
- * the supplementary passes found, all of which are keyword reads. A relevant item that shares no
- * word with the question is not counted: nothing here can tell it from an unrelated neighbour.
- *
- * Either way the total is a floor, never an upper bound on what the index holds. It is SAID to be
- * one (`atLeast`) when a search that feeds it came back as long as its limit: the primary probe,
- * or a supplementary pass, each of which stops at its own limit and may have left matches out.
- */
-function matchTotal(
-  g: Gathered,
-  primaryLength: number,
-  retrieval: SearchRetrieval,
-): { readonly total: number; readonly atLeast: boolean } {
-  const keywordMatches = retrieval.vectorRanked ? retrieval.keywordMatches : undefined;
-  if (keywordMatches === undefined) {
-    return {
-      total: Math.max(primaryLength, g.byId.size),
-      atLeast: primaryLength >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT || g.supplementary.full,
-    };
-  }
-  return {
-    total: Math.max(keywordMatches, g.supplementary.ids.size),
-    atLeast: keywordMatches >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT || g.supplementary.full,
-  };
-}
+export type ContextOptions = {
+  /**
+   * Whether an item's author may be named. The caller says yes only when the answer cannot leave the
+   * machine; this context also reaches a remote model (a remote route, or the agent taking over from
+   * a failed local one), and a colleague's name is not sent there.
+   */
+  readonly namePeople?: boolean;
+  /** The only sources read. */
+  readonly services?: readonly string[];
+};
 
 /**
  * The context inside the question's limit. A preferred limit that gives nothing is dropped and all sources are searched;
@@ -265,14 +234,18 @@ export async function buildScopedContext(
   scope: SourceScope | undefined,
   atMs?: number,
   searched?: PointInTimeFacts[],
+  people: Pick<ContextOptions, "namePeople"> = {},
 ): Promise<{ readonly context: LocalIndexedContext | undefined; readonly outcome?: ScopeOutcome }> {
   if (scope === undefined) {
-    return { context: await buildLocalIndexedContext(localIndex, input, atMs, searched) };
+    return { context: await buildLocalIndexedContext(localIndex, input, atMs, searched, people) };
   }
   if (scope.missing.length < scope.services.length) {
     const facts: PointInTimeFacts[] = [];
     const { rest, services } = scope;
-    const context = await buildLocalIndexedContext(localIndex, rest, atMs, facts, services);
+    const context = await buildLocalIndexedContext(localIndex, rest, atMs, facts, {
+      ...people,
+      services,
+    });
     searched?.push(...facts);
     if (context !== undefined || scope.strict) {
       return { context, outcome: context === undefined ? "nothing" : "items" };
@@ -280,33 +253,8 @@ export async function buildScopedContext(
   } else if (scope.strict) {
     return { context: undefined, outcome: "nothing" };
   }
-  const context = await buildLocalIndexedContext(localIndex, scope.rest, atMs, searched);
+  const context = await buildLocalIndexedContext(localIndex, scope.rest, atMs, searched, people);
   return { context, outcome: "all-sources" };
-}
-
-/** Shares the places, and says of every candidate whether it got one. */
-function chooseItems(
-  g: Gathered,
-  listed: readonly Omit<LocalContextItem, "rank">[],
-  primary: readonly RankedIndexItem[],
-  limit: number,
-): { readonly shown: LocalContextItem[]; readonly pool: LocalCandidate[] } {
-  // A list asked for takes the places first: sharing them would cut the very items the question is about.
-  const first = capPerService([...listed], limit);
-  const others = [...g.byId.values()].slice(listed.length);
-  // Round-robin across services before slicing (F12b): `github_actions` held 11,979 items to
-  // `github`'s 214 on the audited index, so the eight highest-ranked were all CI runs and a
-  // question about a repo never saw a PR.
-  const shown = [...first, ...capPerService(others, limit - first.length)].map((item, idx) => ({
-    ...item,
-    rank: idx + 1,
-  }));
-  const { byId, passById, rankedById } = g;
-  const shownIds = new Set(shown.map((i) => i.sourceId));
-  return {
-    shown,
-    pool: buildCandidatePool({ byId, passById, rankedById, primary, shownIds, limit }),
-  };
 }
 
 /** What the word searches of one build share. */
@@ -361,13 +309,6 @@ function addRepositories(s: Search, slugs: readonly string[]): void {
   }
 }
 
-function listTotal(listings: readonly Listing[], total: number) {
-  return {
-    total,
-    atLeast: listings.some((l) => l.items.length >= LOCAL_CONTEXT_TOTAL_PROBE_LIMIT),
-  };
-}
-
 function retrievalNotes(
   searchTerms: string | undefined,
   retrieval: SearchRankedResult["retrieval"],
@@ -398,14 +339,14 @@ async function runPrimarySearch(
 /**
  * `searched` (point-in-time turns): receives the facts of EVERY keyword search the build ran (primary, quoted,
  * fallback), pushed as each ran, so they survive a build that returns no context and a context whose items came
- * from a supplementary search. `services`: the only sources read.
+ * from a supplementary search.
  */
 export async function buildLocalIndexedContext(
   localIndex: LocalIndex,
   input: string,
   atMs?: number,
   searched?: PointInTimeFacts[],
-  services?: readonly string[],
+  { namePeople = false, services }: ContextOptions = {},
 ): Promise<LocalIndexedContext | undefined> {
   const query = input.trim();
   if (query === "") {
@@ -430,6 +371,7 @@ export async function buildLocalIndexedContext(
       return undefined;
     }
     const g: Gathered = {
+      facts: { pointInTime: !current, namePeople },
       state: asked ? state : undefined,
       byId: new Map(),
       passById: new Map(),
@@ -462,25 +404,31 @@ export async function buildLocalIndexedContext(
     // "(GitHub Actions)". It reported its source honestly; the retrieval layer had asserted a
     // relevance it did not have. No prompt change fixes that, and no context is better than
     // confident, specific, false claims about someone's production infrastructure.
-    if (g.byId.size === 0) {
+    //
+    // The kind pass is not that fallback: it runs only when the question itself names a kind of
+    // item, and adds only items of that kind. It reads the CURRENT rows, as the listings do.
+    const kind = current
+      ? gatherKindContext(localIndex, query, limit, { namePeople, services })
+      : NO_KIND_CONTEXT;
+    if (g.byId.size === 0 && kind.items.length === 0) {
       return undefined;
     }
-    const { shown, pool } = chooseItems(g, listed, primary, limit);
+    const { shown, pool } = chooseItems(g, kind, listed, primary, limit);
     return {
       // `rank` is stripped before serialising (F12c). It is internal relevance ordering, the
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
       // ranked 1st" for GitHub, and for CloudWatch an invented "priority within the RequiemNexus
       // infrastructure". Deleting the field works for every model; a prompt rule would not.
-      text: `Indexed Nimbus context:\n${wrapToolOutput(
+      text: `Indexed Nimbus context${kindShares(kind, shown).note}:\n${wrapToolOutput(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(shown),
       )}`,
-      truncation: {
-        shown: shown.length,
-        ...(hasList
-          ? listTotal(listings, Math.max(listed.length, shown.length))
-          : matchTotal(g, primary.length, retrieval)),
-      },
+      truncation: truncationOf(
+        g,
+        kind,
+        { listings, listed: listed.length, primary, retrieval },
+        shown,
+      ),
       explain: {
         searchTerms: searchTerms ?? "",
         primaryRetrieval: {

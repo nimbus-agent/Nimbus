@@ -14,6 +14,8 @@ export type CandidateOutcome =
 export type ContributingPass =
   | { readonly kind: "primary-hybrid" }
   | { readonly kind: "quoted"; readonly query: string }
+  /** The question named a kind of item (`run-ask/item-kinds.ts`); `type` is its index type. */
+  | { readonly kind: "item-kind"; readonly type: string }
   /** Issues and pull requests read as a list: of one repository, in one state, or both. */
   | { readonly kind: "listed"; readonly slug?: string; readonly state?: string }
   | { readonly kind: "fallback-term"; readonly term: string };
