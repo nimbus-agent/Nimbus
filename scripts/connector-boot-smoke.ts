@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { BUNDLED_CONNECTORS } from "../packages/gateway/src/connectors/bundled-connector-registry.ts";
+import { isCredentialRefusal } from "./lib/connector-boot-refusal.ts";
 
 /**
  * Boot every bundled connector out of a compiled gateway binary and demand it does something
@@ -34,16 +35,6 @@ const INITIALIZE = `${JSON.stringify({
 type Outcome =
   | { id: string; ok: true; how: "answered" | "refused" }
   | { id: string; ok: false; why: string };
-
-/**
- * The ONLY stderr shape that counts as a legitimate refusal: `requireProcessEnv` throwing
- * `Error: <VAR> is not set` because no credential was supplied.
- *
- * Accepting "non-zero exit with any stderr" instead would be a hole straight through this gate — a
- * connector that crashes during import or startup also exits non-zero and writes to stderr, so the
- * smoke would report success while compiled-binary connector boot is broken.
- */
-const CREDENTIAL_REFUSAL_RE = /\b[A-Z][A-Z0-9_]* is not set\b/;
 
 function firstLine(text: string): string {
   return (text.split("\n").find((l) => l.trim() !== "") ?? "").trim().slice(0, 160);
@@ -89,7 +80,8 @@ async function boot(id: string): Promise<Outcome> {
   const stderr = await new Response(proc.stderr).text();
   const code = await proc.exited;
   if (timedOut) return { id, ok: false, why: `hung for ${String(TIMEOUT_MS)}ms without answering` };
-  if (code !== 0 && CREDENTIAL_REFUSAL_RE.test(stderr)) {
+  // The one stderr shape that is a legitimate refusal; see `isCredentialRefusal` for why no other is.
+  if (code !== 0 && isCredentialRefusal(stderr)) {
     return { id, ok: true, how: "refused" };
   }
   const detail =

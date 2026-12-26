@@ -65,6 +65,24 @@ export function isProductionRuntime(
 }
 
 /**
+ * The extra environment a child needs so that `<this executable> -e <code>` runs the code.
+ *
+ * In a dev tree the executable is `bun` and nothing is needed. In a compiled binary it is the
+ * gateway, which ignores `-e` and tries to start a second gateway; `BUN_BE_BUN=1` makes Bun act as
+ * its plain CLI instead. Returned only for that exact shape, and only for the FINAL child: set on a
+ * `__nimbus-sandbox` wrapper it would turn the wrapper itself into `bun`, with no sandbox around it.
+ */
+export function inlineCodeEnv(
+  command: string,
+  args: readonly string[],
+  layout: RuntimeLayout = DEFAULT_RUNTIME_LAYOUT,
+): Record<string, string> {
+  return isCompiledBinary(layout) && command === layout.execPath && args[0] === "-e"
+    ? { BUN_BE_BUN: "1" }
+    : {};
+}
+
+/**
  * Build the `command` + `args` that re-execute THIS program in one of its non-gateway roles.
  *
  * The child sees the same `process.argv.slice(2)` in both runtime shapes: compiled, bun injects its

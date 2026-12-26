@@ -30,6 +30,26 @@ import { verifyManifestSignature } from "../verify-signature.ts";
 import { extensionInstallDirectory, sha256HexOfBytes } from "./_shared.ts";
 import type { CreatedPackage, NodeInstallOptions, SingleInstallResult } from "./types.ts";
 
+/** The audit row for a signed install refused because its key or signature did not hold. */
+export function recordSignatureFailure(
+  db: Database,
+  extensionId: string,
+  publisherId: string,
+  err: unknown,
+): void {
+  appendAuditEntry(db, {
+    actionType: "extension.signature_failed",
+    hitlStatus: "not_required",
+    actionJson: JSON.stringify({
+      id: extensionId,
+      publisher_id: publisherId,
+      error: err instanceof Error ? err.name : "Unknown",
+      message: err instanceof Error ? err.message : String(err),
+    }),
+    timestamp: Date.now(),
+  });
+}
+
 async function verifyAndRecordSignature(
   options: {
     db: Database;
@@ -81,17 +101,7 @@ async function verifyAndRecordSignature(
       timestamp: Date.now(),
     });
   } catch (err) {
-    appendAuditEntry(options.db, {
-      actionType: "extension.signature_failed",
-      hitlStatus: "not_required",
-      actionJson: JSON.stringify({
-        id: options.manifest.id,
-        publisher_id: publisherId,
-        error: err instanceof Error ? err.name : "Unknown",
-        message: err instanceof Error ? err.message : String(err),
-      }),
-      timestamp: Date.now(),
-    });
+    recordSignatureFailure(options.db, options.manifest.id, publisherId, err);
     throw err;
   }
   return verifiedFingerprint;
@@ -171,7 +181,16 @@ async function completeExtensionInstallAfterCopy(options: {
   };
 }
 
-function scanForSymlinks(root: string): void {
+/**
+ * Top-level folders of a source folder that are never installed: an extension runs from its own
+ * bundle, with no `node_modules` (the published package never has one either). Copied, they are
+ * thousands of files to hash at install and again at every start, on the gateway's own thread, and
+ * the links in `node_modules/.bin` refuse the install on Linux and macOS.
+ */
+const NOT_INSTALLED: ReadonlySet<string> = new Set(["node_modules", ".git"]);
+const NOTHING: ReadonlySet<string> = new Set();
+
+function scanForSymlinks(root: string, skip: ReadonlySet<string>): void {
   // The root too, not only what is under it: a source the owner approved that is swapped for a link
   // before the copy would otherwise be followed (`cpSync` dereferences). `extension.install` passes
   // the source's real path, so its root is never a link when the owner is asked.
@@ -189,6 +208,7 @@ function scanForSymlinks(root: string): void {
       continue;
     }
     for (const ent of entries) {
+      if (dir === root && skip.has(ent.name)) continue;
       const full = join(dir, ent.name);
       const st = lstatSync(full);
       if (st.isSymbolicLink()) {
@@ -245,13 +265,19 @@ export async function installRootNode(
     );
   }
 
-  scanForSymlinks(sourceResolved);
+  // A signed or packed archive is taken whole; only the owner's own working folder is trimmed.
+  const skip = options.sourceIsWorkingFolder === true ? NOT_INSTALLED : NOTHING;
+  scanForSymlinks(sourceResolved, skip);
   mkdirSync(options.extensionsDir, { recursive: true });
 
   const record: CreatedPackage = { dir: dest, id: null };
   created.push(record);
   try {
-    cpSync(sourceResolved, dest, { recursive: true, dereference: true });
+    cpSync(sourceResolved, dest, {
+      recursive: true,
+      dereference: true,
+      filter: (from) => !skip.has(relative(sourceResolved, from)),
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(`extension copy failed: ${msg}`);

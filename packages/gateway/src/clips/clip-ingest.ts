@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { bodyCapForItemType, clampBody } from "../index/body-caps.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
+import { storedClipTags } from "./clip-tags.ts";
 
 const CLIP_SERVICE = "nimbus";
 const CLIP_TYPE = "web_clip";
@@ -39,7 +40,8 @@ export interface ClipInput {
   readonly title: string;
   readonly mode: "article" | "selection";
   readonly body: string;
-  readonly tags: readonly string[];
+  /** Absent keeps the tags the stored clip has; an empty list removes them. */
+  readonly tags?: readonly string[];
   readonly capturedAt: number;
   readonly source?: ClipSource;
 }
@@ -85,6 +87,8 @@ const SOURCE_LANG_MAX = 20;
 const SOURCE_LEAD_IMAGE_MAX = 2048;
 /** The largest absolute epoch-ms value `Date` can represent. */
 const DATE_RANGE_MAX_MS = 8.64e15;
+/** 2100-01-01. No page is captured before 1970 or after this; a later value is a broken clock or unit. */
+const CAPTURED_AT_MAX_MS = 4_102_444_800_000;
 
 /**
  * Prose DEGRADES under a cap: a byline cut to 200 characters is still a byline
@@ -173,33 +177,72 @@ function validateClipSource(raw: unknown): ClipSource | undefined {
   return Object.keys(source).length === 0 ? undefined : source;
 }
 
+/** The most tags one clip carries, and the longest one (the browser extension's own tag limit). */
+const CLIP_TAGS_MAX = 50;
+const CLIP_TAG_MAX_CHARS = 64;
+
+/**
+ * A clip's address is stored as the item's URL, which clients show as a link. A web page or a page
+ * opened from disk (the extension files that under its `file:` address) is one; a `javascript:`,
+ * `data:` or `blob:` address, or text no URL parser takes, is not.
+ */
+const CLIP_URL_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:", "file:"]);
+
+function assertClipUrl(value: string, field: string): void {
+  let protocol: string;
+  try {
+    protocol = new URL(value).protocol;
+  } catch {
+    throw new ClipValidationError(`${field} must be a URL`, field);
+  }
+  if (!CLIP_URL_PROTOCOLS.has(protocol)) {
+    throw new ClipValidationError(`${field} must be an http, https or file address`, field);
+  }
+}
+
+function clipTags(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || !raw.every((t): t is string => typeof t === "string")) {
+    throw new ClipValidationError("tags must be a string array", "tags");
+  }
+  if (raw.length > CLIP_TAGS_MAX) {
+    throw new ClipValidationError(`tags holds at most ${String(CLIP_TAGS_MAX)} entries`, "tags");
+  }
+  if (raw.some((t) => t.length > CLIP_TAG_MAX_CHARS)) {
+    throw new ClipValidationError(
+      `a tag is at most ${String(CLIP_TAG_MAX_CHARS)} characters`,
+      "tags",
+    );
+  }
+  return raw;
+}
+
 export function validateClipInput(parsed: unknown): ClipInput {
   if (parsed === null || typeof parsed !== "object") {
     throw new ClipValidationError("body must be a JSON object");
   }
   const o = parsed as Record<string, unknown>;
   const url = asString(o, "url");
+  assertClipUrl(url, "url");
   const title = asString(o, "title");
   const body = asString(o, "body");
   const mode = o["mode"];
   if (mode !== "article" && mode !== "selection") {
     throw new ClipValidationError('mode must be "article" or "selection"', "mode");
   }
-  const capturedAt = o["capturedAt"];
-  if (typeof capturedAt !== "number" || !Number.isFinite(capturedAt)) {
-    throw new ClipValidationError("capturedAt (epoch ms) is required", "capturedAt");
+  // Tighter than `publishedAt`: this one feeds `modified_at`, which orders results, and every client
+  // that prints the time, so a value no capture can have is refused, not dropped.
+  const capturedAt = epochMs(o["capturedAt"]);
+  if (capturedAt === undefined || capturedAt < 0 || capturedAt >= CAPTURED_AT_MAX_MS) {
+    throw new ClipValidationError(
+      "capturedAt (epoch ms, an integer from 1970 up to 2100) is required",
+      "capturedAt",
+    );
   }
-  const rawTags = o["tags"];
-  let tags: string[];
-  if (rawTags === undefined) {
-    tags = [];
-  } else if (Array.isArray(rawTags) && rawTags.every((t) => typeof t === "string")) {
-    tags = rawTags;
-  } else {
-    throw new ClipValidationError("tags must be a string array", "tags");
-  }
+  const tags = clipTags(o["tags"]);
   const canonicalUrl =
     typeof o["canonicalUrl"] === "string" ? (o["canonicalUrl"] as string) : undefined;
+  if (canonicalUrl) assertClipUrl(canonicalUrl, "canonicalUrl");
   const source = validateClipSource(o["source"]);
   return {
     url,
@@ -207,7 +250,7 @@ export function validateClipInput(parsed: unknown): ClipInput {
     body,
     mode,
     capturedAt,
-    tags,
+    ...(tags === undefined ? {} : { tags }),
     ...(canonicalUrl ? { canonicalUrl } : {}),
     ...(source === undefined ? {} : { source }),
   };
@@ -275,7 +318,9 @@ export function ingestClip(
   const externalId = externalIdFor(input, canonical);
   const id = itemPrimaryKey("nimbus", externalId);
   // `get` returns null (never undefined) when no row matches — one read suffices.
-  const existed = db.query("SELECT 1 FROM item WHERE id = ?").get(id) !== null;
+  const existing = db.query("SELECT metadata FROM item WHERE id = ?").get(id) as {
+    metadata: string | null;
+  } | null;
   const extent = bodyExtent(input.body);
   const pdf = internal?.pdf;
   // A PDF whose extraction stopped early is truncated even when the text fits the cap;
@@ -293,7 +338,7 @@ export function ingestClip(
     modifiedAt: input.capturedAt,
     syncedAt: input.capturedAt,
     metadata: {
-      tags: input.tags,
+      tags: input.tags ?? storedClipTags(existing?.metadata),
       mode: input.mode,
       wordCount: extent.storedWords,
       ...(extent.sourceWords === undefined ? {} : { sourceWordCount: extent.sourceWords }),
@@ -305,13 +350,13 @@ export function ingestClip(
       //
       // Note that a re-clip WITHOUT `source` clears a previously-stored one:
       // `upsertIndexedItem` replaces metadata wholesale (`metadata = excluded.metadata`),
-      // so every metadata key is last-write-wins. `tags` already behave exactly this
-      // way. This is inherited behaviour, documented rather than changed here.
+      // so every metadata key is last-write-wins, except `tags`: a clip that names
+      // none keeps the stored ones. This is inherited behaviour, documented rather than changed here.
       ...(input.source === undefined ? {} : { source: input.source }),
       // Last-write-wins like every key above: a later page clip of the same URL drops these.
       ...(pdf === undefined ? {} : { format: "pdf", pages: pdf.pages }),
     },
   });
   scheduleEmbedding?.(id);
-  return { id, status: existed ? "updated" : "created" };
+  return { id, status: existing !== null ? "updated" : "created" };
 }

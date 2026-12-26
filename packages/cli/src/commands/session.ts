@@ -2,10 +2,11 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { takeJsonFlag } from "../lib/json-flag.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 const USAGE =
-  "Usage: nimbus session list | clear [sessionId] | recall <sessionId> <query> | title <sessionId> [title…] | pin <sessionId> | unpin <sessionId>";
+  "Usage: nimbus session list | clear [sessionId] | recall <sessionId> <query> | title <sessionId> [title…] | pin <sessionId> | unpin <sessionId> [--json]";
 
 function requireSessionId(args: string[], usage: string): string {
   const sessionId = args[1]?.trim() ?? "";
@@ -13,7 +14,8 @@ function requireSessionId(args: string[], usage: string): string {
   return sessionId;
 }
 
-export async function runSession(args: string[]): Promise<void> {
+export async function runSession(argv: string[]): Promise<void> {
+  const { args } = takeJsonFlag(argv);
   const sub = args[0]?.trim() ?? "";
   const paths = getCliPlatformPaths();
   const state = await readGatewayState(paths);

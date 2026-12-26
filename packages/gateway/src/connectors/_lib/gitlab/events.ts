@@ -8,7 +8,18 @@ import {
   normalizeGitlabMrState,
 } from "../../pr-meta.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
-import { storedPrFields } from "./stored-pr.ts";
+import { throwForGitlabStatus } from "./api-response.ts";
+import {
+  type GitlabEventsRead,
+  gitlabAfterDay,
+  laterIso,
+  projectIdsOf,
+  type SeenGitlabEvents,
+  unseenEvents,
+  withSeenEvents,
+} from "./event-window.ts";
+import { type GitlabProjectPaths, loadGitlabProjectPaths } from "./project-path.ts";
+import { readStoredMetadata, storedPrFields } from "./stored-pr.ts";
 
 const SERVICE_ID = "gitlab";
 const MAX_PAGES_PER_SYNC = 8;
@@ -39,19 +50,15 @@ export type GitlabEventUpsertFields = {
   authorName: string | undefined;
   /**
    * The exact, unencoded browser URL a caller is fetching-one-by, when there is one. When
-   * present, used VERBATIM for both `url` and `canonicalUrl` — it is already the exact URL that
-   * `GET /v1/items/resolve` canonicalizes an incoming URL to, whereas the constructed fallback
-   * below `encodeURIComponent`s the whole namespaced path (correctly, to defend the
-   * `/projects/:id` request path against injection — see `gitlab-sync.ts`'s `ALL_DOTS_RE`
-   * docstring), which makes it byte-different from the plain URL and therefore UNRESOLVABLE.
+   * present, used VERBATIM for both `url` and `canonicalUrl`. Absent, both are the browser URL built
+   * from the configured web origin and the project path.
    *
    * MUST be sourced from the CALLER's own URL, never from anything the API response says (e.g.
    * GitLab's `web_url` field) — a remote-supplied string can be empty, can legitimately differ
    * from the caller's URL after a redirect (a renamed project's old path still 200s, but with the
    * project's CURRENT `web_url`), or could be used by a compromised/misconfigured GitLab to mint
    * a row at an arbitrary `resolve_key`. The periodic events sync has no caller URL to speak of
-   * (it discovers items, it doesn't fetch one by URL), so `webUrl` stays undefined there and
-   * behavior is unchanged.
+   * (it discovers items, it doesn't fetch one by URL), so `webUrl` stays undefined there.
    */
   webUrl?: string;
   /**
@@ -167,17 +174,23 @@ export function gitlabMrMetadata(
   );
 }
 
-function readStoredMetadata(ctx: SyncContext, itemId: string): Record<string, unknown> | null {
-  const json = ctx.itemMetadata(itemId);
-  if (json === null) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(json) as unknown;
-    return asRecord(parsed) ?? null;
-  } catch {
-    return null;
-  }
+/**
+ * An issue row's metadata. `state` is `open` or `closed`, as on a GitHub issue: what the event moved the issue
+ * to, else (a title edit) the stored state. Unknown stays absent.
+ */
+function gitlabIssueMetadata(
+  f: { readonly pathWithNamespace: string; readonly iid: number; readonly actionName: string },
+  stored: Record<string, unknown> | null,
+): Record<string, unknown> {
+  const state = gitlabEventTransition(f.actionName) ?? stored?.["state"];
+  return {
+    iid: f.iid,
+    number: f.iid,
+    project: f.pathWithNamespace,
+    repo: f.pathWithNamespace,
+    action: f.actionName,
+    ...(state === "open" || state === "closed" ? { state } : {}),
+  };
 }
 
 /**
@@ -210,12 +223,17 @@ function itemAuthor(
   };
 }
 
-function upsertGitlabEventItem(f: GitlabEventUpsertFields, shape: GitlabItemShape): void {
+/**
+ * Writes the row, and says whether it did. An event older than what the row holds (read again after an upgrade, or
+ * a late one) writes nothing: a newer event, or the merge request itself, already said more.
+ */
+function upsertGitlabEventItem(f: GitlabEventUpsertFields, shape: GitlabItemShape): boolean {
   const { ctx, pathWithNamespace, iid, title, actionName, createdAt, now, webOrigin, webUrl } = f;
   const externalId = shape.externalId(pathWithNamespace, iid);
-  const encPath = encodeURIComponent(pathWithNamespace);
   const urlPath = `${shape.urlSegment}/${String(iid)}`;
+  const itemId = itemPrimaryKey(SERVICE_ID, externalId);
   const modified = createdAt === undefined ? Number.NaN : Date.parse(createdAt);
+  if (f.mr === undefined && modified < (ctx.itemSource(itemId)?.modifiedAt ?? 0)) return false;
   const knownAuthor = knownMrAuthor(f, shape);
   const meta: Record<string, unknown> =
     shape.type === "pr"
@@ -228,15 +246,12 @@ function upsertGitlabEventItem(f: GitlabEventUpsertFields, shape: GitlabItemShap
             ...(f.mr === undefined ? {} : { mr: f.mr }),
             ...(knownAuthor === undefined ? {} : { author: knownAuthor }),
           },
-          readStoredMetadata(ctx, itemPrimaryKey(SERVICE_ID, externalId)),
+          readStoredMetadata(ctx, itemId),
         )
-      : {
-          iid,
-          number: iid,
-          project: pathWithNamespace,
-          repo: pathWithNamespace,
-          action: actionName,
-        };
+      : gitlabIssueMetadata(
+          { pathWithNamespace, iid, actionName },
+          readStoredMetadata(ctx, itemId),
+        );
   const { login: authorLogin, name: authorDisplay } = itemAuthor(shape, meta, f);
   const authorId =
     authorLogin !== undefined && authorLogin !== ""
@@ -245,22 +260,23 @@ function upsertGitlabEventItem(f: GitlabEventUpsertFields, shape: GitlabItemShap
           displayName: authorDisplay ?? authorLogin,
         })
       : null;
-  const rawUrl = `${webOrigin}/${pathWithNamespace}/-/${urlPath}`;
-  const canonicalFallback = `${webOrigin}/${encPath}/-/${urlPath}`;
+  // Never percent-encoded: `resolve_key` is derived from it, and must equal the address a browser shows.
+  const browserUrl = webUrl ?? `${webOrigin}/${pathWithNamespace}/-/${urlPath}`;
   ctx.upsertItem({
     service: SERVICE_ID,
     type: shape.type,
     externalId,
     title: title.length > 512 ? title.slice(0, 512) : title,
     bodyPreview: "",
-    url: webUrl ?? rawUrl,
-    canonicalUrl: webUrl ?? canonicalFallback,
+    url: browserUrl,
+    canonicalUrl: browserUrl,
     modifiedAt: Number.isFinite(modified) ? modified : now,
     authorId,
     metadata: meta,
     pinned: false,
     syncedAt: now,
   });
+  return true;
 }
 
 /**
@@ -268,16 +284,16 @@ function upsertGitlabEventItem(f: GitlabEventUpsertFields, shape: GitlabItemShap
  * same write path the periodic events sync uses — same title clamp, same author resolution, same
  * external-id derivation (`gitlabMrExternalId`).
  */
-export function upsertFromMergeRequestEvent(f: GitlabEventUpsertFields): void {
-  upsertGitlabEventItem(f, {
+export function upsertFromMergeRequestEvent(f: GitlabEventUpsertFields): boolean {
+  return upsertGitlabEventItem(f, {
     type: "pr",
     externalId: gitlabMrExternalId,
     urlSegment: "merge_requests",
   });
 }
 
-function upsertFromIssueEvent(f: GitlabEventUpsertFields): void {
-  upsertGitlabEventItem(f, {
+function upsertFromIssueEvent(f: GitlabEventUpsertFields): boolean {
+  return upsertGitlabEventItem(f, {
     type: "issue",
     externalId: gitlabIssueExternalId,
     urlSegment: "issues",
@@ -289,6 +305,7 @@ function processEvent(
   ev: Record<string, unknown>,
   now: number,
   webOrigin: string,
+  projectPaths: GitlabProjectPaths,
 ): boolean {
   const targetType = stringField(ev, "target_type");
   const targetIid = numberField(ev, "target_iid");
@@ -298,13 +315,11 @@ function processEvent(
   // `modifiedAt` (in `upsertGitlabEventItem`) may fall back to `now`.
   const createdAt = stringField(ev, "created_at");
   const authorUsername = stringField(ev, "author_username");
-  const authorName = stringField(ev, "author_name");
-  const project = asRecord(ev["project"]);
-  const pathWithNamespace =
-    project === undefined ? undefined : stringField(project, "path_with_namespace");
-  if (pathWithNamespace !== undefined && pathWithNamespace !== "" && targetIid !== undefined) {
+  const authorName = stringField(asRecord(ev["author"]) ?? {}, "name");
+  const pathWithNamespace = projectPaths.get(numberField(ev, "project_id") ?? Number.NaN) ?? null;
+  if (pathWithNamespace !== null && targetIid !== undefined) {
     if (targetType === "MergeRequest") {
-      upsertFromMergeRequestEvent({
+      return upsertFromMergeRequestEvent({
         ctx,
         pathWithNamespace,
         iid: targetIid,
@@ -316,10 +331,9 @@ function processEvent(
         authorUsername,
         authorName,
       });
-      return true;
     }
     if (targetType === "Issue") {
-      upsertFromIssueEvent({
+      return upsertFromIssueEvent({
         ctx,
         pathWithNamespace,
         iid: targetIid,
@@ -331,7 +345,6 @@ function processEvent(
         authorUsername,
         authorName,
       });
-      return true;
     }
   }
   return false;
@@ -352,7 +365,7 @@ async function gitlabFetchEventsPage(
 ): Promise<GitlabFetchedEventsPage> {
   await ctx.rateLimiter.acquire("gitlab");
   const u = new URL(`${apiBase}/events`);
-  u.searchParams.set("after", floorAfter);
+  u.searchParams.set("after", gitlabAfterDay(floorAfter));
   u.searchParams.set("sort", "asc");
   u.searchParams.set("per_page", "100");
   u.searchParams.set("page", String(page));
@@ -360,16 +373,7 @@ async function gitlabFetchEventsPage(
     headers: { "PRIVATE-TOKEN": pat },
   });
   const text = await res.text();
-  if (res.status === 429) {
-    const ra = res.headers.get("retry-after");
-    const sec = ra === null ? 60 : Number.parseInt(ra, 10);
-    const ms = Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000;
-    ctx.rateLimiter.penalise("gitlab", ms);
-    throw new Error(`GitLab events 429: ${text.slice(0, 200)}`);
-  }
-  if (!res.ok) {
-    throw new Error(`GitLab events ${String(res.status)}: ${text.slice(0, 200)}`);
-  }
+  throwForGitlabStatus(ctx, "GitLab events", res, text);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
@@ -384,42 +388,28 @@ async function gitlabFetchEventsPage(
 
 function gitlabApplyEventsPage(
   ctx: SyncContext,
-  items: unknown[],
+  events: readonly Record<string, unknown>[],
   webOrigin: string,
   newestIso: string,
+  projectPaths: GitlabProjectPaths,
 ): { upsertedDelta: number; newestIso: string } {
   const now = Date.now();
   let nextNewest = newestIso;
   let upsertedDelta = 0;
-  for (const item of items) {
-    const ev = asRecord(item);
-    if (ev === undefined) {
-      continue;
-    }
-    const ca = stringField(ev, "created_at");
-    if (ca !== undefined && ca > nextNewest) {
-      nextNewest = ca;
-    }
-    if (processEvent(ctx, ev, now, webOrigin)) {
+  for (const ev of events) {
+    nextNewest = laterIso(nextNewest, stringField(ev, "created_at"));
+    if (processEvent(ctx, ev, now, webOrigin, projectPaths)) {
       upsertedDelta += 1;
     }
   }
   return { upsertedDelta, newestIso: nextNewest };
 }
 
-function gitlabShouldContinuePaging(
-  res: Response,
-  page: number,
-  itemCount: number,
-): { nextPage: number } | null {
+function gitlabShouldContinuePaging(res: Response, page: number): { nextPage: number } | null {
   const nextPageRaw = res.headers.get("x-next-page");
-  const hasNext =
-    nextPageRaw !== null && nextPageRaw !== "" && itemCount > 0 && nextPageRaw !== String(page);
-  if (!hasNext) {
-    return null;
-  }
-  const np = Number.parseInt(nextPageRaw, 10);
-  if (!Number.isFinite(np) || np <= 0) {
+  // An empty page is not the last one: GitLab filters events by visibility after it cuts the pages.
+  const np = Number.parseInt(nextPageRaw ?? "", 10);
+  if (!Number.isFinite(np) || np <= page) {
     return null;
   }
   return { nextPage: np };
@@ -431,6 +421,9 @@ export type GitlabEventsPagesResult = {
   hasMore: boolean;
   cursorAfter: string;
   cursorPage: number;
+  /** Only with `hasMore`: the newest event read so far, for the run that finishes the walk. */
+  cursorNewest?: string;
+  seen: SeenGitlabEvents;
   durationMs: number;
 };
 
@@ -439,23 +432,37 @@ export async function syncGitlabEventsPages(
   pat: string,
   apiBase: string,
   webOrigin: string,
-  floorAfter: string,
+  {
+    floorAfter,
+    read = {},
+    newest = floorAfter,
+  }: {
+    readonly floorAfter: string;
+    readonly read?: GitlabEventsRead;
+    readonly newest?: string | undefined;
+  },
   startPage: number,
   t0: number,
 ): Promise<GitlabEventsPagesResult> {
   let page = startPage;
   let upserted = 0;
   let bytesTransferred = 0;
-  let newestIso = floorAfter;
+  let newestIso = newest;
+  let seen = read.seen ?? new Map<number, number>();
+  const projectPaths: GitlabProjectPaths = new Map();
 
   for (let pagesThisRun = 0; pagesThisRun < MAX_PAGES_PER_SYNC; pagesThisRun += 1) {
     const fetched = await gitlabFetchEventsPage(ctx, pat, apiBase, floorAfter, page);
     bytesTransferred += fetched.textLength;
-    const applied = gitlabApplyEventsPage(ctx, fetched.items, webOrigin, newestIso);
+    const events = unseenEvents(fetched.items, read);
+    const ids = projectIdsOf(events);
+    bytesTransferred += await loadGitlabProjectPaths(ctx, pat, apiBase, ids, projectPaths);
+    const applied = gitlabApplyEventsPage(ctx, events, webOrigin, newestIso, projectPaths);
     upserted += applied.upsertedDelta;
     newestIso = applied.newestIso;
+    seen = withSeenEvents(seen, events, newestIso);
 
-    const cont = gitlabShouldContinuePaging(fetched.res, page, fetched.items.length);
+    const cont = gitlabShouldContinuePaging(fetched.res, page);
     if (cont === null) {
       break;
     }
@@ -464,6 +471,8 @@ export async function syncGitlabEventsPages(
       return {
         cursorAfter: floorAfter,
         cursorPage: page,
+        cursorNewest: newestIso,
+        seen,
         itemsUpserted: upserted,
         bytesTransferred,
         hasMore: true,
@@ -475,6 +484,7 @@ export async function syncGitlabEventsPages(
   return {
     cursorAfter: newestIso,
     cursorPage: 1,
+    seen,
     itemsUpserted: upserted,
     bytesTransferred,
     hasMore: false,

@@ -189,9 +189,9 @@ function subDownstreamCode(db: Database, start: ResolvedStart | null): SubAgentR
     return {
       gap: {
         category: "missing_relation_emit",
-        detail: "No reverse `depends_on` edges to the start entity.",
+        detail: "Nothing in the index is recorded as depending on this.",
         remediation:
-          "graph-populator currently emits `depends_on` only at workspace→package granularity; symbol-level `depends_on` is a populator follow-up.",
+          "Nimbus records which package of a workspace depends on which, not which function or file uses another, so what depends on a function or a file is not known. Package dependencies are recorded only for a folder listed under `[[filesystem.roots]]` in nimbus.toml with `dependency_graph` left on: if this is a package whose folder is not listed there, or is listed with `dependency_graph = false`, change that and run `nimbus connector sync filesystem`.",
       },
     };
   }

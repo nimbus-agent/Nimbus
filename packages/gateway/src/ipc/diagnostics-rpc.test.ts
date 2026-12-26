@@ -250,7 +250,7 @@ describe("config.validate", () => {
     }
   });
 
-  test("returns ok:true with warning when nimbus.toml lacks schema_version", async () => {
+  test("returns ok:true with no warnings when nimbus.toml lacks schema_version", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nimbus-diag-cfg2-"));
     try {
       writeFileSync(join(dir, "nimbus.toml"), `[llm]\nremote_model = "gpt-4o"\n`);
@@ -258,7 +258,7 @@ describe("config.validate", () => {
       expect(r.kind).toBe("hit");
       const v = (r as { kind: "hit"; value: { ok: boolean; warnings: string[] } }).value;
       expect(v.ok).toBe(true);
-      expect(v.warnings.length).toBeGreaterThan(0);
+      expect(v.warnings).toEqual([]);
     } finally {
       rmTmp(dir);
     }

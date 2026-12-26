@@ -98,9 +98,9 @@ describe("scheduler success writes sync_state.last_sync_at", () => {
     sched.register(syncable("jenkins"));
     await sched.forceSync("jenkins");
     await sched.stop();
-    // The scheduler still stamps its own time for the no-op ...
-    expect(schedRow(db, "jenkins").last_sync_at).not.toBeNull();
-    // ... but the row says configured = 0, has no sync time, and is not connected.
+    // Nothing was synced, so the scheduler stamps no sync time either ...
+    expect(schedRow(db, "jenkins").last_sync_at).toBeNull();
+    // ... and the row says configured = 0, has no sync time, and is not connected.
     expect(syncRow(db, "jenkins")).toMatchObject({ configured: 0, last_sync_at: null });
     expect(isConnectorConnected(db, "jenkins")).toBe(false);
     expect(connectedSyncTime(db, "jenkins")).toEqual({ connected: false, lastSyncMs: null });
@@ -190,6 +190,29 @@ describe("sticky error reconcile", () => {
       next_sync_at: now + 60_000,
     });
     expect(isConnectorConnected(db, "snowflake")).toBe(false);
+    db.close();
+  });
+
+  test("a reclassified row keeps no sync time, in either table", async () => {
+    // The error path keeps the time of an earlier success, and an older version stamped a time for
+    // each skipped run. `connector list` showed it as the last sync of a connector with no
+    // credential until the scheduler's next look cleared it.
+    const db = openMemoryIndexDatabase();
+    stickyError(db, "snowflake");
+    db.run("UPDATE scheduler_state SET last_sync_at = 1234 WHERE service_id = 'snowflake'");
+    db.run("UPDATE sync_state SET last_sync_at = 1234 WHERE connector_id = 'snowflake'");
+    await reconcileStickyConnectorErrors(db, ["snowflake"], async () => false);
+    expect(schedRow(db, "snowflake").last_sync_at).toBeNull();
+    expect(syncRow(db, "snowflake")?.last_sync_at).toBeNull();
+    db.close();
+  });
+
+  test("a configured error row keeps its sync time", async () => {
+    const db = openMemoryIndexDatabase();
+    stickyError(db, "gmail");
+    db.run("UPDATE scheduler_state SET last_sync_at = 1234 WHERE service_id = 'gmail'");
+    await reconcileStickyConnectorErrors(db, ["gmail"], async () => true);
+    expect(schedRow(db, "gmail").last_sync_at).toBe(1234);
     db.close();
   });
 

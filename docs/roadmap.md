@@ -53,6 +53,7 @@ Phases are thematic, not calendar-bound. A phase begins when its dependencies ar
 - [Shipped](#shipped) — Phases 1, 2, 3, 3.5, 4, 5, 6, Spine slots [S1](#spine-s1), [S2](#spine-s2), [S3](#spine-s3) and [S4](#spine-s4), and the [pre-S3 close-out](#pre-s3-close-out)
 - [Active](#active) — **Phase 7, the Cost Pack**, is open (every cost slice shipped, the last of them, the AWS Cost Explorer fallback, the Azure cost sources and the Jenkins machine-cost split, on 2026-12-02; the owner's launch of the agent-door copy and GCP's FOCUS export (still in preview) are open)
 - [Planned](#planned) — Phases 7 through 31 in build order (including 9.5 Marketplace Registry, 9.7 Connector Write-Enablement, 10 The Autonomous Agent, 17 The On-Call Copilot and 28 The Agent Door, which are complete; and 11 Compliance Receipts, 15 Vertical Personas, 18 Mobile Companion, 22 Ambient Surfaces, 23 Personal & Household Federation, and the Sovereign-Proof arc, Phases 24, 25, 26, 27, 29, 30 and 31), plus near-term & cross-phase initiatives (M1–M12 north-stars + S — Standards track + the [Reach](#reach-the-owners-track) track)
+- [Work trackers beyond Jira and Linear](#work-trackers-beyond-jira-and-linear) — monday.com on a shared tracker layer, then Azure DevOps, GitHub Projects, ServiceNow, Asana and ClickUp (recorded 2026-12-25)
 - [Rejected Directions](#rejected-directions) — considered and deliberately not taken, each with the condition that would reopen it
 - [How to Update This Document](#how-to-update-this-document)
 
@@ -1160,7 +1161,7 @@ All six shipped in **Slice 7**: the read-only connectors + the V40 cross-warehou
 
 #### Admin & Observability
 
-- [x] **Admin console** — web UI served locally by the Gateway: user list, namespace health, connector status across the team, audit log viewer, policy editor *(Slice 4: dependency-free static console — `packages/admin-console`, served bearer-gated at `GET /admin/*`; backed by `admin.status` (a `GatewayStatus` snapshot from the new `status/` subsystem) + `policy.show` + `team.auditMerged`)*
+- [x] **Admin console** — web UI served locally by the Gateway: user list, namespace health, connector status across the team, audit log viewer, policy editor *(Slice 4: dependency-free static console — `packages/admin-console`, served at `GET /admin/*`, its data bearer-gated; backed by `admin.status` (a `GatewayStatus` snapshot from the new `status/` subsystem) + `policy.show` + `team.auditMerged`)*
 - [x] **Team audit log** — federation events appended to each member's local audit log; owner can request a merged view *(Slice 4: `team.auditMerged` IPC + the `federation.auditExport` audit-log shipper)*
 - [x] **GDPR/compliance at org level** — `nimbus team purge --user <id>` removes a user's contributions from all shared namespaces; writes a signed deletion record *(Slice 4: `team.purge` orchestration over the V37 `gdpr_purge_job` + `gdpr_purge_request` ledger; HITL-gated `federation.purge` serve emits signed deletion records, with sync-cycle retry)*
 
@@ -3626,6 +3627,20 @@ Defeating the cold start — Nimbus's wow is proportional to how much it has ind
 - [x] **"Prove it's local" demonstration** — shipped as the locality panel closing both `nimbus wow` and `nimbus demo`: which listeners are open right now (loopback / NOT-loopback per network listener — the local IPC socket carries none), the on-disk index, and `egress.proveWindow` over the tour window, rendered only through `formatProveResult` — never a bare `0`. **What did NOT ship** (spec § 7): an always-visible desktop "Local only" indicator or a desktop tour, a first-run inspect/delete surface beyond the existing commands, and a signed receipt inside the panel itself (`nimbus prove --sign` is named at the panel's foot instead, not run for you). **Stated bound:** the panel lists the gateway PROCESS's own listeners — a socket a gateway-spawned child process opens on its own (e.g. Chromium's DevTools port during a live `nimbus computer` browser session) is not in it.
 - [x] **`nimbus wow` guided tour** — deterministic per-kind selectors over the real index, no LLM, up to six built-in agents (2026-09-21, #1565). Wired in 2026-09-22 (this PR): `nimbus init` chains into it on a TTY after a successful index, and `nimbus demo` shares its runner and its closing panel. **What did NOT ship:** LLM-chosen step selection, tour steps for `preflight`/`premortem`/`negotiate`, tour history or completion telemetry, and `~/code`-wide multi-repo discovery.
 - [ ] **Screenshot-worthy output** + re-weight **signed installers / one-liner install** (Phase 9) for the adoption reason, not just enterprise.
+
+---
+
+### Work trackers beyond Jira and Linear
+
+Beside the spine, like [Reach](#reach-the-owners-track): it takes no phase number and moves no phase. Recorded 2026-12-25 (owner ruling). Jira and Linear are the only dedicated work trackers Nimbus connects to today, and several features (the morning briefing, standup, pre-mortem, on-call and incident lanes) look for them by name. The shared layer comes first, so a later tracker needs its own fetching, login and field mapping, not a change in each feature. The order below is the build order. Nothing here is started; each row begins with a reviewed design.
+
+- [ ] **1. A shared tracker layer, with monday.com on top** [NEW] — one common shape for a work item (status, owner, due date, parent, comments) that the features above read, with Jira and Linear moved onto it unchanged for the user. monday.com is the first new tracker and the test of the shape, because each board defines its own columns. **Done when** monday.com has what Jira has: sync, search, the briefs, linked people, the approved writes (create, edit, assign, comment, change status), and setup in the CLI and the desktop app. *Open for the design:* a sync interval that fits monday.com's daily call limit per plan, sign-in with limited access against a personal token that always has full access, choosing the status, owner and date columns, and whether Jira's on-call alert writes have an equivalent.
+- [ ] **2. Azure DevOps** [NEW] — Boards on the shared layer, plus Repos (pull requests) and Pipelines (builds) beside the GitHub and GitLab data.
+- [ ] **3. GitHub Projects** [NEW] — boards, status and iterations, added to the existing GitHub connector.
+- [ ] **4. ServiceNow** [NEW] — incidents and change requests, for the incident and on-call features.
+- [ ] **5. Asana and ClickUp** [NEW] — each on the shared layer.
+
+YouTrack, Shortcut, Trello and Plane are not planned here; they suit community extensions, or a user's request.
 
 ---
 

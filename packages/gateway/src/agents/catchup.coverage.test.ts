@@ -287,3 +287,35 @@ describe("emitCatchupBrief", () => {
     expect(ready["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 });
+
+describe("runCatchup --service", () => {
+  const seedOne = (db: Database, modifiedAt: number): void =>
+    seedItem(db, {
+      id: "github:1",
+      service: "github",
+      type: "pr",
+      externalId: "1",
+      title: "One",
+      modifiedAt,
+    });
+  const gapFor = async (db: Database, service: string) => {
+    const brief = await runCatchup({ service }, ctxFor(db));
+    expect(brief.sections.every((s) => s.serviceId === service)).toBe(true);
+    return brief.gaps.find((g) => g.detail.includes("is not a source with indexed items"));
+  };
+
+  test("a name that is no indexed source is a gap naming the sources, not a quiet week", async () => {
+    const db = freshDb();
+    seedOne(db, Date.now());
+    const gap = await gapFor(db, "payment-service");
+    expect(gap?.detail).toContain("`payment-service`");
+    expect(gap?.remediation).toBe("Use one of: github.");
+  });
+
+  test("an indexed source with nothing new has no such gap; an empty index says to connect one", async () => {
+    const db = freshDb();
+    seedOne(db, 1);
+    expect(await gapFor(db, "github")).toBeUndefined();
+    expect((await gapFor(freshDb(), "github"))?.remediation).toContain("nimbus connector auth");
+  });
+});

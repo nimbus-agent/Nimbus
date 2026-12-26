@@ -157,7 +157,7 @@ export class PublisherKeyRequired extends Error {
   override readonly name = "PublisherKeyRequired";
   constructor(publisherId: string) {
     super(
-      `extension is signed by publisher "${publisherId}" and no key for it is cached in the Vault; re-run with \`--publisher-key <path>\` naming that publisher's public key file`,
+      `extension is signed by publisher "${publisherId}" and no key for it is cached in the Vault; re-run with \`--publisher-key <path>\` naming that publisher's public key file (for an extension you signed yourself, the \`.pub\` file \`nimbus extension keygen\` wrote beside your key)`,
     );
   }
 }

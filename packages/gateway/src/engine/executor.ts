@@ -1417,8 +1417,7 @@ export class ToolExecutor {
   /**
    * The before-state reads behind {@link captureBeforePhase} and {@link readBeforeOnly}, as a value that never
    * throws a refusal: the typed preview and, when this executor has a runner and the preview exists, the
-   * runner's outcome (a guard's refusal included). Each read goes through THIS executor's gate and dispatcher
-   * (audited, I29-ledgered); the write itself is never gated or dispatched here.
+   * runner's outcome (a guard's refusal included). Each read is gated and dispatched by THIS executor; the write never.
    */
   private async readBeforeStateOf(
     action: PlannedAction,
@@ -1448,6 +1447,7 @@ export class ToolExecutor {
             ...subStepIncident(action, scope, true),
           }),
         dispatch: (a) => this.connectors.dispatch(a),
+        ready: () => this.connectors.ready?.(),
       },
       opts?.beforeReaderUnlisted === true ? { readerUnlisted: true } : {},
     );

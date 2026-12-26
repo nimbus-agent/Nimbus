@@ -1,5 +1,5 @@
 import { AllRoutesFailedError, NoLlmProviderError } from "../llm/provider-error.ts";
-import { describeNoRoute, describeSkippedRoutes } from "../llm/route-failover.ts";
+import { describeNoRoute, describeSkippedRoutes, localRouteFixes } from "../llm/route-failover.ts";
 
 export type AgentUnavailableReason =
   | "no_api_key"
@@ -32,6 +32,8 @@ export type AgentUnavailableInit = {
   reason: AgentUnavailableReason;
   provider?: AgentProviderName;
   detail?: string;
+  /** What puts a configured local model back, for `no_route`: shown instead of the first-time setup. */
+  fixes?: readonly string[];
   /**
    * The turn ran on a demo-rooted gateway (`PlatformPaths.demo === true`, I41). Only `no_api_key`
    * reads it, selecting {@link DEMO_NO_LLM_CONFIGURED_MESSAGE}: the real-install guidance names
@@ -175,9 +177,13 @@ function buildAgentErrorMessage(init: AgentUnavailableInit): string {
       // Still the no-LLM case every client keys on (NO_LLM_SENTINEL first), now naming what was
       // down. On a demo root the demo guidance leads (never "edit nimbus.toml" / "nimbus stop").
       const named = `${init.detail ?? "no LLM route is available"}. Run: nimbus llm status (shows each route).`;
-      return init.demo === true
-        ? `${DEMO_NO_LLM_CONFIGURED_MESSAGE}\n\n${named}`
-        : `${NO_LLM_SENTINEL} ${named}\n\n${NO_LLM_SETUP}`;
+      if (init.demo === true) return `${DEMO_NO_LLM_CONFIGURED_MESSAGE}\n\n${named}`;
+      const fixes = init.fixes ?? [];
+      const steps =
+        fixes.length === 0
+          ? NO_LLM_SETUP
+          : [...fixes.map((f) => `  ${f}`), "", "Then ask again."].join("\n");
+      return `${NO_LLM_SENTINEL} ${named}\n\n${steps}`;
     }
     case "air_gap":
       return "Air-gap mode is on ([llm] enforce_air_gap = true), so the remote intent classifier was not called. Configure a local model ([llm] local_model with Ollama or llama.cpp) to answer without leaving the machine, or unset enforce_air_gap.";
@@ -267,7 +273,11 @@ export function routeFailureError(e: unknown): GatewayAgentUnavailableError | un
   const d = e instanceof NoLlmProviderError ? e.detail : undefined;
   const held = d === undefined ? 0 : d.airGapBlocked.length + (d.belowFloor?.length ?? 0);
   if (d !== undefined && d.skipped.length + held > 0) {
-    return new GatewayAgentUnavailableError({ reason: "no_route", detail: describeNoRoute(d) });
+    return new GatewayAgentUnavailableError({
+      reason: "no_route",
+      detail: describeNoRoute(d),
+      fixes: localRouteFixes(d.skipped),
+    });
   }
   return undefined;
 }

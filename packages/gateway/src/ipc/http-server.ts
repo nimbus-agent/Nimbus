@@ -9,7 +9,7 @@ import { registerListener } from "../locality/listener-registry.ts";
 import { rejectNonLoopbackHost } from "../locality/loopback-host-guard.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 import { HttpWriteRateLimiter } from "./http-rate-limit.ts";
-import { json, notFound } from "./http-server/_shared.ts";
+import { answeringInvalidParams, json, notFound } from "./http-server/_shared.ts";
 import { handleAdminConsole, handleAdminStatus, handleMetrics } from "./http-server/admin-reads.ts";
 import { handleClipRelated } from "./http-server/clip-related.ts";
 import {
@@ -101,7 +101,7 @@ async function dispatchAdminGet(
     return handleMetrics(req, opts);
   }
   if (path === "/admin" || path.startsWith("/admin/")) {
-    return handleAdminConsole(req, url, opts);
+    return handleAdminConsole(url, opts);
   }
   return null;
 }
@@ -286,7 +286,9 @@ export function startReadOnlyHttpServer(
     // POST /v1/prereview — the same: a scoped read (Phase 8 S3); any other method answers 405.
     if (url.pathname === "/v1/prereview") return handlePrereviewRead(req, db, opts);
     if (url.pathname === "/v1/incidents") return handleIncidentRead(req, url, db, opts);
-    const authedGet = await tryBearerAuthedGet(req, url, db, opts, proveRateLimiter);
+    const authedGet = await answeringInvalidParams(() =>
+      tryBearerAuthedGet(req, url, db, opts, proveRateLimiter),
+    );
     if (authedGet !== null) return authedGet;
     // All writes (deployment POST + SCIM POST/PATCH/DELETE + policy PUT) → the single I13 dispatcher.
     if (

@@ -69,7 +69,7 @@ export function subDiscussion(db: Database, lane: LaneInput): SubAgentResult {
     const gap = detectMissingRelationEmit(
       db,
       "mentions",
-      "Messages emit `mentions` since 1a — connect Slack/Teams and sync.",
+      "Nimbus records it from chat messages that name the item: connect Slack or Teams with `nimbus connector auth <service>`, then sync.",
     );
     return gap !== null ? { gap } : {};
   }
@@ -138,12 +138,12 @@ export function subDriver(db: Database, lane: LaneInput): SubAgentResult {
     };
   });
 
-  // Permanent honesty note: no populator emits `affects` — driver attribution
-  // here is temporal (48h window), never causal.
+  // Permanent honesty note: nothing writes an `affects` link, so what this lane
+  // lists is close in time (48h window), never shown to be the cause.
   const affectsGap = detectMissingRelationEmit(
     db,
     "affects",
-    "No populator emits `affects`; driver attribution is temporal (48 h window), not causal.",
+    "Nimbus does not record that. The incidents listed are those from the 48 hours before this change: close in time, not shown to be its cause.",
   );
 
   const result: SubAgentResult = {};
@@ -206,9 +206,9 @@ export function subDownstream(db: Database, lane: LaneInput): SubAgentResult {
     return {
       gap: {
         category: "missing_relation_emit",
-        detail: "No reverse `depends_on` edges to this file's symbols.",
+        detail: "Nothing in the index is recorded as depending on what this file defines.",
         remediation:
-          "graph-populator currently emits `depends_on` only at workspace→package granularity; symbol-level `depends_on` is a populator follow-up.",
+          "Nimbus records which package of a workspace depends on which, not which function or file uses another, so what depends on this is not known. Nothing to configure.",
       },
     };
   }

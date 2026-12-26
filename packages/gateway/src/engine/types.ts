@@ -259,6 +259,8 @@ export interface AuditSink {
 
 export interface ConnectorDispatcher {
   dispatch(action: PlannedAction): Promise<unknown>;
+  /** Resolves once the connectors are running, which `dispatch` otherwise waits for itself. Calls no tool. */
+  ready?(): Promise<void>;
   /**
    * D2 (I54): the runtime capabilities of a bound IaC row (its settle step and its preflight).
    * Optional and read-only; set only by the production dispatcher built in `connectors/registry.ts`

@@ -81,6 +81,19 @@ export function encryptVaultManifestWithKey(input: {
   return { blob, dek };
 }
 
+/**
+ * The passphrase (or recovery seed) given does not unwrap the archive's data key. The same failure
+ * comes from a wrap that was altered after export; the message says the likely cause first.
+ */
+export class WrongArchiveKeyError extends Error {
+  constructor(readonly keyKind: "passphrase" | "recovery seed") {
+    super(
+      `Wrong ${keyKind}: it does not open this archive. (An archive that was changed after it was written fails the same way.)`,
+    );
+    this.name = "WrongArchiveKeyError";
+  }
+}
+
 /** Synchronous for the same reason as {@link encryptVaultManifest}; every failure is a throw. */
 export function decryptVaultManifest(
   blob: VaultManifestBlob,
@@ -100,20 +113,18 @@ export function decryptVaultManifestWithKey(
     );
   }
   const { passphrase, seed } = key;
+  if (passphrase === undefined && seed === undefined) {
+    throw new Error("decryptVaultManifest: either passphrase or seed must be provided");
+  }
+  const wrap = passphrase === undefined ? blob.wraps.seed : blob.wraps.passphrase;
+  const kek = kdf(passphrase ?? seed ?? "", fromB64(wrap.salt), blob.kdf);
   let dek: Uint8Array;
-  if (passphrase === undefined) {
-    if (seed === undefined) {
-      throw new Error("decryptVaultManifest: either passphrase or seed must be provided");
-    }
-    const kek = kdf(seed, fromB64(blob.wraps.seed.salt), blob.kdf);
-    dek = aesGcmDecrypt(kek, fromB64(blob.wraps.seed.iv), fromB64(blob.wraps.seed.wrapped));
-  } else {
-    const kek = kdf(passphrase, fromB64(blob.wraps.passphrase.salt), blob.kdf);
-    dek = aesGcmDecrypt(
-      kek,
-      fromB64(blob.wraps.passphrase.iv),
-      fromB64(blob.wraps.passphrase.wrapped),
-    );
+  try {
+    dek = aesGcmDecrypt(kek, fromB64(wrap.iv), fromB64(wrap.wrapped));
+  } catch {
+    // The cipher's own text for a key that does not fit is "Unsupported state or unable to
+    // authenticate data", which tells the person at the prompt nothing they can act on.
+    throw new WrongArchiveKeyError(passphrase === undefined ? "recovery seed" : "passphrase");
   }
   const plaintext = aesGcmDecrypt(dek, fromB64(blob.iv), fromB64(blob.ciphertext));
   return { plaintext: new TextDecoder().decode(plaintext), dek };

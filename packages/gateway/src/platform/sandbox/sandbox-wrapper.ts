@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { lstatSync, mkdirSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 
+import { inlineCodeEnv } from "../runtime-layout.ts";
 import { canonicalPath } from "./canonical-path.ts";
 import { type IsConsole, isolatingStdio, relayChildOutput } from "./console-streams.ts";
 import {
@@ -251,7 +252,11 @@ export async function runSandboxWrapper(
     fatal(badDir);
   }
 
-  const childEnv = wrapperChildEnv(process.env);
+  // A generated tool is this executable run with `-e`: a compiled binary needs telling to run it.
+  const childEnv = {
+    ...wrapperChildEnv(process.env),
+    ...inlineCodeEnv(originalCmd, originalArgs),
+  };
 
   // The per-policy leaf (spec § A) is created here, at the single point every wrapped spawn passes
   // through, and BEFORE the runner canonicalises it: `canonical-path.ts` falls back to the input

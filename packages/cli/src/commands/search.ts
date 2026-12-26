@@ -4,10 +4,12 @@ import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import { printItemCard } from "./query.ts";
 
 type SearchFlags = {
   limit: number;
   semantic: boolean;
+  pretty: boolean;
   service?: string;
   itemType?: string;
   at?: string;
@@ -53,6 +55,10 @@ function consumeSearchArg(args: string[], i: number, f: SearchFlags): number {
     f.semantic = false;
     return i + 1;
   }
+  if (a === "--pretty") {
+    f.pretty = true;
+    return i + 1;
+  }
   if (a === "--at") {
     // A valued flag that must never silently vanish: dropping it would answer from CURRENT data a
     // question that asked for an earlier time.
@@ -74,11 +80,12 @@ function parseSearchArgs(args: string[]): {
   query: string;
   limit: number;
   semantic: boolean;
+  pretty: boolean;
   service?: string;
   itemType?: string;
   at?: string;
 } {
-  const f: SearchFlags = { limit: 20, semantic: true, positional: [] };
+  const f: SearchFlags = { limit: 20, semantic: true, pretty: false, positional: [] };
   let i = 0;
   while (i < args.length) {
     i = consumeSearchArg(args, i, f);
@@ -88,10 +95,11 @@ function parseSearchArgs(args: string[]): {
     query: string;
     limit: number;
     semantic: boolean;
+    pretty: boolean;
     service?: string;
     itemType?: string;
     at?: string;
-  } = { query, limit: f.limit, semantic: f.semantic };
+  } = { query, limit: f.limit, semantic: f.semantic, pretty: f.pretty };
   if (f.service !== undefined) {
     out.service = f.service;
   }
@@ -104,11 +112,31 @@ function parseSearchArgs(args: string[]): {
   return out;
 }
 
+/**
+ * `--pretty`: one card per result, as `nimbus query --pretty` draws an item, instead of the JSON
+ * array. A row that is not an object is printed in its JSON form, so the count stays true.
+ */
+function printSearchCards(items: readonly unknown[]): void {
+  if (items.length === 0) {
+    console.log("(no results)");
+    return;
+  }
+  items.forEach((item, i) => {
+    if (typeof item === "object" && item !== null && !Array.isArray(item)) {
+      printItemCard(item as Record<string, unknown>, i);
+    } else {
+      console.log(`${`${String(i + 1)}.`.padEnd(4)} ${JSON.stringify(item)}\n`);
+    }
+  });
+  const noun = items.length === 1 ? "result" : "results";
+  console.log(`(${String(items.length)} ${noun} · without --pretty the output is JSON)`);
+}
+
 export async function runSearch(args: string[]): Promise<void> {
-  const { query, limit, semantic, service, itemType, at } = parseSearchArgs(args);
+  const { query, limit, semantic, pretty, service, itemType, at } = parseSearchArgs(args);
   if (query === "") {
     throw new Error(
-      "Usage: nimbus search <query> [--limit N] [--semantic|--no-semantic] [--service S] [--type T] [--at <time>]",
+      "Usage: nimbus search <query> [--limit N] [--semantic|--no-semantic] [--service S] [--type T] [--at <time>] [--pretty]",
     );
   }
   const paths = getCliPlatformPaths();
@@ -152,7 +180,11 @@ export async function runSearch(args: string[]): Promise<void> {
     for (const note of notes) {
       console.error(`note: ${note}`);
     }
-    console.log(JSON.stringify(items, null, 2));
+    if (pretty) {
+      printSearchCards(items);
+    } else {
+      console.log(JSON.stringify(items, null, 2));
+    }
   } finally {
     await client.disconnect().catch(() => {});
   }

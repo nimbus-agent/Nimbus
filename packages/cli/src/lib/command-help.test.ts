@@ -31,6 +31,16 @@ describe("commandHelpLines", () => {
     expect(commandHelpLines("statuspage").join("\n")).toContain("statuspage draft");
   });
 
+  it("lists the flags of ask and search", () => {
+    expect(commandUsageText("ask")).toContain("--session <id>");
+    expect(commandUsageText("search")).toContain("--keyword-only");
+  });
+
+  it("leaves a leading --help to init and mcp-server, which print their own", () => {
+    expect(shouldInterceptHelp("init", ["--help"])).toBe(false);
+    expect(shouldInterceptHelp("mcp-server", ["--help"])).toBe(false);
+  });
+
   it("falls back to a generic line for a command with no block", () => {
     expect(commandUsageText("mcp-server")).toContain("nimbus mcp-server");
   });
@@ -58,7 +68,9 @@ describe("commandHelpLines", () => {
   it("wraps a real block in the usage header and the reference footer", () => {
     const text = commandUsageText("tail");
     expect(text.startsWith("Usage:\n  nimbus tail")).toBe(true);
-    expect(text).toContain("Full reference: docs/cli-reference.md");
+    expect(text).toContain(
+      "Full reference: https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md",
+    );
     expect(text).not.toContain("(see the full reference)");
   });
 });

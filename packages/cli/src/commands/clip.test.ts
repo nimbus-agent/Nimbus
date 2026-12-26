@@ -320,6 +320,16 @@ describe("formatClipList", () => {
     expect(s).toContain("https://blog.ex.com/rust-async");
   });
 
+  it("a stored capture time no Date can hold is shown as unknown, and the other rows still print", () => {
+    // Stored before the gateway refused such a time; the list used to die with "Invalid Date".
+    const s = formatClipList([{ ...CLIP_ROW, clippedAt: 1e20 }, CLIP_ROW], undefined);
+    const rows = s.split("\n");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]?.startsWith("unknown time    ")).toBe(true);
+    expect(rows[1]).toContain("Understanding Rust Async");
+    expect(rows[2]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  });
+
   it("adds no footnote when every clip is complete", () => {
     const s = formatClipList([CLIP_ROW], undefined);
     expect(s).not.toContain("16 KiB");

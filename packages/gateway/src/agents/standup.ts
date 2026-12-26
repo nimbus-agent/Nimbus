@@ -50,8 +50,8 @@ export class StandupIdentityUnresolvedError extends Error {
   constructor() {
     super(
       "ERR_STANDUP_IDENTITY_UNRESOLVED: could not resolve which indexed person you are, so no " +
-        "activity can be attributed. Nimbus tried `git config user.email` against indexed " +
-        "people; it does not guess from your OS username. Set `[user] me_person_id` " +
+        "activity can be attributed. Nimbus tried `git config user.email` and the account " +
+        "GitHub is connected with against indexed people; it does not guess from your OS username. Set `[user] me_person_id` " +
         'in nimbus.toml (find yours with `nimbus people list`), or run `git config user.email "…"` ' +
         "with the address your commits use.",
     );
@@ -154,14 +154,14 @@ function substrateGaps(): GapNote[] {
     {
       category: "missing_relation_emit",
       detail:
-        "Deployments you triggered are absent and cannot be listed: no connector records who " +
-        "started a deployment. Every `ci_run` row is indexed with no author, an annotated " +
-        "deployment posted to `POST /v1/deployments` carries none either, and the relationship " +
-        "graph holds no person-to-deployment edge. Their absence here says nothing about " +
-        "whether you deployed.",
+        "Deployments you triggered are absent and cannot be listed: nothing in the index links " +
+        "a person to a deployment. A CI run is indexed without the person who started it, a " +
+        "deployment a CI job reports to Nimbus names nobody, and where a connector does keep " +
+        "who started one (Vercel keeps the username) that name is stored as text and is not " +
+        "matched to a person. Their absence here says nothing about whether you deployed.",
       remediation:
-        "No action available today — the attribution is missing at the connector, not in your " +
-        "configuration. `nimbus changelog` lists deployments without attributing them.",
+        "No action available today — Nimbus does not make this link, and no setting of yours " +
+        "changes it. `nimbus changelog` lists deployments without saying who started them.",
     },
     {
       category: "missing_entity_type",
@@ -357,13 +357,13 @@ export type EmitStandupOpts = {
 /**
  * Resolve who the owner is, then build and emit the brief.
  *
- * Identity resolution is `resolveSelfPerson` (`_lib/self-person.ts`) with only two of its tiers:
- * the `[user] me_person_id` override, else `git config user.email` matched against indexed
- * canonical emails. Production passes no OS username, so the third tier (the OS username against
+ * Identity resolution is `resolveSelfPerson` (`_lib/self-person.ts`) with three of its tiers: the
+ * `[user] me_person_id` override, `git config user.email` matched against indexed canonical emails, and
+ * the account the GitHub connector is signed in with. Production passes no OS username, so the last tier (the OS username against
  * indexed GitHub logins) never runs here: the standup ends at a refusal rather than a guess, which
  * is what `FLEET_ELIGIBILITY["agents.standup"]` relies on. `catchup` and `negotiate` do feed that
- * third tier, so on a machine resolved only by the OS username they can name someone the standup
- * refuses to — never two different people, since the first two tiers are shared.
+ * last tier, so on a machine resolved only by the OS username they can name someone the standup
+ * refuses to — never two different people, since the other tiers are shared.
  *
  * Resolution happens BEFORE `emitBriefWithSynthesis`, so a refusal is a JSON-RPC error the CLI
  * exits on rather than a `standup.briefError` notification carrying an empty brief.

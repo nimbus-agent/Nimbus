@@ -18,11 +18,11 @@ export type Transition = {
 /**
  * A transition leaving an already-healthy connector healthy (most commonly a `sync_success`
  * heartbeat) is recorded like any other but NOT announced. "A sync ran" is carried by
- * `sync.completed` (item counts, duration); `connector.healthChanged` is for STATE CHANGES. With
- * ~90 syncables, an unconfigured connector's every run (skipped by `sync/scheduler.ts`'s `runJob`,
- * recorded as a no-op `sync_success`) would otherwise scroll `healthy -> healthy` lines through a
- * fresh install's `nimbus tail` every interval, drowning real transitions, and make the desktop
- * `ConnectorGrid` `patchConnector` with values it holds.
+ * `sync.completed` (item counts, duration); `connector.healthChanged` is for STATE CHANGES. A
+ * connector that syncs every few minutes would otherwise scroll `healthy -> healthy` lines through
+ * `nimbus tail` every interval, drowning real transitions, and make the desktop `ConnectorGrid`
+ * `patchConnector` with values it holds. (An unconfigured connector's skipped run records no
+ * `sync_success` at all: `sync/scheduler.ts` `runJob`.)
  *
  * The check is on the STATE PAIR, never on the event being a `sync_success`. That keeps a genuine
  * `null -> healthy` first observation announced (fromState is `null`), and keeps a REPEATED FAILURE

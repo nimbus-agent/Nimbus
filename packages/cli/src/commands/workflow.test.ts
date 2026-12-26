@@ -59,6 +59,13 @@ describe("runWorkflowDelete", () => {
     );
   });
 
+  it("fails when there is no workflow with that name", async () => {
+    const ipc = createMockIpcClient([{ ok: false }]);
+    await expect(runWorkflowDelete(ipc.client, ["nope"])).rejects.toThrow(
+      'No workflow named "nope". See: nimbus workflow list',
+    );
+  });
+
   it("calls workflow.delete with the trimmed name and prints the response", async () => {
     const ipc = createMockIpcClient([{ ok: true }]);
     await runWorkflowDelete(ipc.client, ["  deploy  "]);

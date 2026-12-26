@@ -204,7 +204,9 @@ export interface RoleStepDeps {
 }
 
 function errorText(e: unknown): string {
-  return stripControlChars(e instanceof Error ? e.message : String(e));
+  // Line by line: a sign-in failure can be a numbered list of steps.
+  const text = e instanceof Error ? e.message : String(e);
+  return text.split(/\r?\n/).map(stripControlChars).join("\n");
 }
 
 async function askRole(packList: unknown, deps: RoleStepDeps): Promise<RoleAnswer> {

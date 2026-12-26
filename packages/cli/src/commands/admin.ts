@@ -1,6 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { takeJsonFlag } from "../lib/json-flag.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 
 export type AdminCommand = { kind: "status" } | { kind: "console" } | { kind: "token" };
@@ -14,7 +15,11 @@ export interface AdminIpc {
 export const ADMIN_TOKEN_VAULT_KEY = "http_api.deployment_token";
 
 export function parseAdminArgs(argv: string[]): AdminCommand {
-  const [sub] = argv;
+  const { args, json } = takeJsonFlag(argv);
+  const [sub] = args;
+  if (json && sub !== undefined && sub !== "status") {
+    throw new Error("--json works with `nimbus admin status` only");
+  }
   switch (sub) {
     case undefined:
     case "status":
@@ -24,7 +29,9 @@ export function parseAdminArgs(argv: string[]): AdminCommand {
     case "token":
       return { kind: "token" };
     default:
-      throw new Error(`Unknown subcommand: ${sub}\nUsage: nimbus admin [status|console|token]`);
+      throw new Error(
+        `Unknown subcommand: ${sub}\nUsage: nimbus admin [status [--json]|console|token]`,
+      );
   }
 }
 
@@ -32,6 +39,15 @@ export function parseAdminArgs(argv: string[]): AdminCommand {
 function readSurfaceBaseUrl(): string {
   const port = (process.env["NIMBUS_HTTP_PORT"] ?? "").trim();
   return `http://127.0.0.1:${port === "" ? "<NIMBUS_HTTP_PORT>" : port}`;
+}
+
+/** The port is the gateway's own setting, so this terminal knows it only when the variable is set here too. */
+function portUnknownNote(): string {
+  if ((process.env["NIMBUS_HTTP_PORT"] ?? "").trim() !== "") return "";
+  return (
+    "NIMBUS_HTTP_PORT is not set in this terminal. Replace <NIMBUS_HTTP_PORT> below with the port the\n" +
+    "gateway was started with; without that variable the gateway serves no admin console.\n"
+  );
 }
 
 /**
@@ -61,7 +77,7 @@ export async function runAdminCommand(
         break;
       }
       process.stdout.write(
-        `Admin console: ${readSurfaceBaseUrl()}/admin#token=$(nimbus vault get ${ADMIN_TOKEN_VAULT_KEY})\n` +
+        `${portUnknownNote()}Admin console: ${readSurfaceBaseUrl()}/admin#token=$(nimbus vault get ${ADMIN_TOKEN_VAULT_KEY})\n` +
           `Resolve the bearer with: nimbus vault get ${ADMIN_TOKEN_VAULT_KEY}\n` +
           `then open ${readSurfaceBaseUrl()}/admin#token=<bearer> in a browser.\n`,
       );

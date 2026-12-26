@@ -426,6 +426,8 @@ nimbus ask "Summarise everything that happened across my projects this week"
 
 A streamed answer always ends with a newline, so the shell prompt never lands on the same line as the answer's last line (the CLI adds one when the stream stops mid-line, for instance after the `_Note: this answer was given N indexed items..._` footer). When the question is read as a file search and the filesystem connector cannot start, `nimbus ask` answers from your indexed data instead of failing, and says so in a one-line note (`file search was unavailable`).
 
+**The two notes under a local answer.** `_Note: this answer was given N indexed items, but M match._` appears only when more items match than the model was given. With semantic ranking, M counts the items that hold words of the question (every word, or when those are few, any of them); the nearest items by meaning that hold none of its words fill the context but are not counted, so a relevant item written in other words is not counted either. M is a floor ("at least M") when a search that feeds it came back as long as its limit, also a search for a quoted phrase. `_Counted from the index: …_` appears under a counting question ("how many …"). It counts one kind of item when the question names one Nimbus knows (pull requests, issues, commits from a forge or a local repository, deployments, incidents, reviews). A question about the index itself ("how many items are indexed") gets the size of the whole index as its answer. For any other noun ("how many files") it gives the size of the whole index and says that this is not a count of what was asked.
+
 **Computer use (`--computer <session-id>`, owner rulings OR-MCU-1/2):** lets the model drive a computer-use session you opened with `nimbus computer` (see `nimbus computer` below). Every prompt for that session, each actuating step included, comes to the terminal running `nimbus computer`, not this one, and only a person's answer there counts. Terminal only (the desktop cannot drive computer-use); not with `--at`. The turn always goes to the tool-calling agent (never a planned action), and it fails with an explicit error, rather than answering without the session, when the session is not open in this gateway, on a demo gateway, or when the turn would be answered by the local model (`[llm] prefer_local` or `enforce_air_gap`), which has no tools.
 
 **Point-in-time mode (`--at <time>`, Phase 10 IC1):** answers as the index stood at that time, for post-incident questions such as "what PRs were open for payment-service at 09:00 yesterday?". Accepted forms: `2026-11-11T09:00Z` (with a zone or offset), `2026-11-11T09:00` and `2026-11-11` (in the gateway's time zone), `yesterday-09:00`, `today-14:30` and `-2h` (units `s`, `m`, `h`, `d`, `w`). An instant in the future, before 2000 or unreadable is refused. Existence and the tracked state keys (status, state, severity, urgency, assignee, merged, draft, due date) are reconstructed from item history, which begins at the upgrade; **titles and bodies are as of now**, and the answer ends with a deterministic block that says so, names where history starts when it begins after T, and counts the items it could not place (`## Gaps`) and therefore does not show. The turn uses only the index: it is answered conversationally (never as a planned action), may not read live connectors or the graph, and is never offered a write. A point-in-time ask is not streamed. A gateway that predates `--at` makes the command print an error and exit 1, and its reply is neither shown nor stored in a `--session`, because its answer is from current data. A time-travel turn neither reads nor writes session history, and the command withholds `resolvePerson` (the people graph has no time axis).
@@ -440,6 +442,14 @@ without regard to case. Each starts from its own instructions, on a local model 
 is answered by the default agent, and the CLI says so on stderr:
 `note: there is no agent named "<name>"; the default agent (nimbus) answered.` An older gateway
 answers the same way without saying so.
+
+**JSON output (`--json`):** prints the gateway's reply as one JSON object (`reply`, and the fields
+beside it) once the answer is complete, with nothing streamed. A failure, a missing model or an index
+with no connector is `{"error": "…"}` with exit code 1. Approvals still need a person at a terminal.
+
+```bash
+nimbus ask --json "which of my PRs have failing CI?"
+```
 
 **Devil's-advocate mode (`--devil`):** argues *against* the plan or assumption in your question
 instead of helping to carry it out — the risks it runs, the edge cases it ignores, the alternative
@@ -469,13 +479,14 @@ For a richer interactive experience — live connector health, sub-task progress
 
 ### `nimbus search`
 
-Fast structured search over the local index. Answers always come from the SQLite metadata index — no cloud call is ever made. The query is positional; results are printed as JSON.
+Fast structured search over the local index. Answers always come from the SQLite metadata index — no cloud call is ever made. The query is positional; results are printed as JSON, or as one readable card per result with `--pretty`.
 
 ```bash
 nimbus search "quarterly review documents"
 nimbus search "payment-service incident" --service slack --limit 50
 nimbus search "design doc" --service google_drive --type pdf
 nimbus search "flaky test" --keyword-only            # BM25 only, no vector ranking
+nimbus search "rate limiter" --pretty --limit 5      # readable cards instead of JSON
 ```
 
 **Options:**
@@ -487,6 +498,7 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 | `--semantic` | *(default)* Vector/semantic ranking — already on, so passing this changes nothing |
 | `--no-semantic`, `--keyword-only` | Turn semantic ranking off; keyword (BM25) results only |
 | `--limit <n>`, `-n` | Maximum results (1–500, default: 20) |
+| `--pretty` | Print one card per result (title, then service, type and time, then the URL), as `nimbus query --pretty` draws an item, and a closing count line; `(no results)` when there is none. The cards leave out scores and metadata: use the default JSON for those. |
 | `--at <time>` | Answer as the index stood at that time (Phase 10 IC1; forms as for `nimbus ask --at`: `2026-11-11T09:00Z`, `2026-11-11T09:00`, `yesterday-09:00`, `-2h`). Existence and the tracked state keys are reconstructed from item history; titles and bodies are as of now. Each result carries an `asOf` block; the disclosure (as-of line, where history starts, the count of items it could not place) is printed on stderr as `note:` lines. Refuses a gateway that ignores it (exit 1). Piped without `--pretty`, stdout is the JSON array and the `Gaps:` lines go to stderr. |
 
 > **No other flags are accepted** (time filtering beyond `--at` is unavailable: there is no `--since`). `nimbus search` throws `Unknown flag: <arg>` on any argument starting with `-` that is not in the table above — including `--help`, `--json`, `--since` and `--state`. (It is not alone: `nimbus glossary`, `nimbus update`, `nimbus deploy annotate` and `nimbus tribal capture` reject unknown flags too. Most other commands ignore them.) Time, state and assignee filtering are not available here; use [`nimbus query`](#nimbus-query) for `--since`, or raw SQL via `nimbus query --sql`.
@@ -495,8 +507,9 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 >
 > If the embedding model is still warming up, a semantic search falls back to keyword-only for that call and prints a note on stderr.
 >
-> **stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines:
+> **Without `--pretty`, stdout is always the plain JSON array of results**, so `nimbus search … | jq '.[0]'` keeps working. Anything the results do not say about themselves goes to **stderr** as `note:` lines, with or without `--pretty`:
 >
+> - **No item holds the words:** `no item searched contains the words of this query — the results are only the nearest by meaning and may be unrelated`. A semantic search always has a nearest item, so a query about something the index does not hold still returns rows (each with `bm25Rank: null`, and the first with `matchScore: 1`, which is relative to the other rows and not a measure of relevance). The note is how to tell that from a match. `--keyword-only` returns nothing in that case.
 > - **Keyword-only results:** why semantic ranking did not run — the query embedding timed out (default budget 5 s, override with `NIMBUS_EMBEDDING_QUERY_TIMEOUT_MS`, capped at 25 s so it still fires inside the 30 s IPC bound), the model is still loading, embeddings are disabled or did not start, or the vector index could not be loaded.
 > - **Partial ranking:** a hybrid result ranked on one dimension only, because the other half timed out.
 > - **Incomplete results:** a background embedding pass is still running, reported as `8,400 of 51,600 items processed this pass`. That is progress of the current pass, not index coverage; `nimbus index health` reports per-connector coverage.
@@ -508,6 +521,8 @@ nimbus search "flaky test" --keyword-only            # BM25 only, no vector rank
 ### `nimbus query`
 
 Structured index query with explicit filters or raw SQL. Intended for scripting and CI pipelines.
+
+With no arguments it is a usage error: the help is printed on stderr and the exit code is `1`, so a script that passes an empty filter list does not read the help as a result. `nimbus query help`, `--help` and `-h` print the help on stdout and exit `0`.
 
 ```bash
 nimbus query --service github --type pr --since 7d
@@ -573,7 +588,7 @@ Under `--json`, `--explain` changes the shape of the document: instead of a bare
 
 ### `nimbus run`
 
-Execute a YAML script file as a single agent session. All steps use the same engine as `nimbus ask`. A plain `nimbus run` executes straight away — there is no preview step and no "proceed?" confirmation; HITL gates fire inline as each step reaches them. A preview is opt-in via `--dry-run` or `--no-ttv`.
+Execute a YAML script file as a single agent session. A prompt step runs through the engine agent `nimbus ask` uses with a remote model, so it needs a vendor that is enabled under `[llm.remote.<vendor>]` and has its key in the Vault. A local model (`[llm] prefer_local`) answers `nimbus ask` but does not run workflow steps. When no vendor is both enabled and keyed, a run that holds a prompt step is refused before anything executes with `A workflow prompt step needs a remote model, and none is ready: …`; with one, the prompt step runs. `--dry-run` and the deterministic `query`, `write` and `report` steps need no model. A plain `nimbus run` executes straight away — there is no preview step and no "proceed?" confirmation; HITL gates fire inline as each step reaches them. A preview is opt-in via `--dry-run` or `--no-ttv`.
 
 ```bash
 nimbus run ./weekly-cleanup.yml
@@ -602,6 +617,8 @@ steps:
     label: archive-old-files
     continue-on-error: false
 ```
+
+A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow export` writes). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
 
 Scripts with only read-only steps run without a TTY (safe for CI). Scripts with HITL-required steps require an interactive terminal.
 
@@ -773,7 +790,7 @@ nimbus why https://github.com/acme/web/pull/482
 | `--peek` | Sub-300ms one-liner via `agents.whyPeek` instead of the full six-lane brief: author · short SHA · date · commit subject · PR # · ticket key. **Path/symbol `<ref>` only** — `agents.whyPeek` has no PR-URL arm, and the CLI hard-fails (`--peek takes a path or symbol, not a pull request URL`) before dispatching rather than sending a URL it cannot answer |
 | `--json` | Machine-readable JSON output (otherwise Markdown / a one-line string for `--peek`) |
 
-**Output (Markdown):** one section per lane with its findings, plus gap notes for any lane that couldn't answer confidently (e.g. "no blame available for this line", "PRs emit `merged_as` when github-sync records a merge commit SHA — sync the connector for this repo"). The downstream lane currently degrades to a gap note on most real indexes — the graph populator emits `depends_on` at workspace→package granularity today; symbol-level edges are a populator follow-up. On the PR-URL arm, a URL that does not resolve to an indexed pull request renders as a one-line miss rather than a full brief. `--peek --json` returns the full `agents.whyPeek` payload (subject, author, commit, PR, ticket) rather than the one-line summary string, including `hasMore: true` whenever the full six-lane agent would surface findings beyond what author/PR/ticket already cover (a mentioning message, a `depends_on` edge, or a `correlates_with` deployment).
+**Output (Markdown):** one section per lane with its findings, plus gap notes for any lane that couldn't answer confidently (e.g. "no blame available for this line", "Nothing in the index links a pull request to the commit it was merged as. (Nimbus records it when the GitHub connector syncs a merged pull request: run `nimbus connector sync github` for this repository.)"). A gap note says what the index does not hold and, in brackets, what you can do about it, or that there is nothing to do. The downstream lane currently degrades to a gap note on most real indexes — Nimbus records which package of a workspace depends on which, not which function or file uses another. On the PR-URL arm, a URL that does not resolve to an indexed pull request renders as a one-line miss rather than a full brief. `--peek --json` returns the full `agents.whyPeek` payload (subject, author, commit, PR, ticket) rather than the one-line summary string, including `hasMore: true` whenever the full six-lane agent would surface findings beyond what author/PR/ticket already cover (a mentioning message, a `depends_on` edge, or a `correlates_with` deployment).
 
 **Read-only:** never triggers HITL, never makes a live connector API call — answered from the local index and relationship graph, with one exception: an unblamed line triggers a single, cached, root-fenced local `git blame` subprocess (via `ensureBlameLine`), scoped to a configured `[[filesystem.roots]]` repo, bounded by a 20s timeout, and cached forever after in `git_blame_line`. This is a local git read, not a connector dispatch.
 
@@ -1085,12 +1102,12 @@ The brief is also recomputed fresh on every invocation rather than cached, so tw
 
 ### `nimbus catchup`
 
-Personalized retrospective digest of everything that happened across connected services while you were away, weighted by your historical involvement. Unlike a uniform, service-scoped digest, `catchup` prioritizes activity by the user's recent work: services they own, repos they contribute to, incidents they've responded to, people they collaborate with frequently. Five parallel sub-agents (`s_owned_services`, `s_active_repos`, `s_responded_incidents`, `s_collaborators`, `s_window_items`); three-tier self-person resolver (override → git email → OS username).
+Personalized retrospective digest of everything that happened across connected services while you were away, weighted by your historical involvement. Unlike a uniform, service-scoped digest, `catchup` prioritizes activity by the user's recent work: services they own, repos they contribute to, incidents they've responded to, people they collaborate with frequently. Five parallel sub-agents (`s_owned_services`, `s_active_repos`, `s_responded_incidents`, `s_collaborators`, `s_window_items`); four-tier self-person resolver (override → git email → connected GitHub account → OS username). The window holds what happened, not what a repository contains: the local code index's `code_symbol` and `dependency` items are left out (they carry the time of the file or of the last sync, so they would always look recent); its commits are listed.
 
 ```bash
 nimbus catchup
 nimbus catchup --since 7d
-nimbus catchup --since 24h --service payment-service --json
+nimbus catchup --since 24h --service github --json
 ```
 
 **Options:**
@@ -1098,7 +1115,7 @@ nimbus catchup --since 24h --service payment-service --json
 | Flag | Description |
 |---|---|
 | `--since <duration>` | Window to summarise (default: `3d`); accepts `<n>d` / `<n>h` |
-| `--service <id>` | Restrict the digest to a single service |
+| `--service <id>` | Restrict the digest to one connected source, such as `github` (not a `[ci.service.<id>]` name; a source with no indexed items is named as a gap) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
 **Output (Markdown):** sections per service, prioritized by a per-section relevance score; each section lists recent items (PRs, incidents, threads, tickets) with one-line context.
@@ -1137,7 +1154,7 @@ nimbus changelog --json
 
 ### `nimbus standup`
 
-The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
+The sixteenth built-in agent: your own activity over a window, assembled entirely from the local index and formatted as copy-pasteable Markdown. Six lanes — pull requests active and merged, reviews given, tickets opened, incidents responded to, and Slack activity — each windowed on its own timestamp and each labelled with where that timestamp came from. Scoped to **you**: the person the people graph resolves for this machine, `[user] me_person_id` in `nimbus.toml` if set, else `git config user.email` matched against indexed canonical emails, else the account the GitHub connector is signed in with; it never guesses from your OS username, and refuses instead. There is no flag to run it for someone else.
 
 ```bash
 nimbus standup
@@ -1160,7 +1177,7 @@ nimbus standup --json
 
 **Three things it cannot tell you, and says so unconditionally in `## Gaps`:**
 
-- **Deployments you triggered.** No connector records who started one — every `ci_run` row is indexed with no author, an annotated deploy from `POST /v1/deployments` carries none either, and the relationship graph holds no person-to-deployment edge. `nimbus changelog` lists deployments without attributing them.
+- **Deployments you triggered.** No connector records who started one — a CI run is indexed without the person who started it (the `ci_run` items carry no author), a deployment a CI job reports with `POST /v1/deployments` names nobody either, and nothing in the index links a person to a deployment. `nimbus changelog` lists deployments without attributing them.
 - **Tickets you moved or commented on.** Ticket comments are not indexed as items, and Jira/Linear are indexed with only a ticket's current status rather than its transitions. Only tickets you **opened** appear.
 - **Work recorded under a different account.** Attribution runs through one resolved person id, so where one human appears in the index as two people (a work email on commits, a different address on tickets) this brief covers whichever half was resolved.
 
@@ -2459,7 +2476,7 @@ Read-only; no HITL.
 
 ### `nimbus deploy annotate`
 
-Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI to feed DORA metrics.
+Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI. A successful annotation in one of the service's `deploy_environments` counts toward deployment frequency; lead time and change failure rate read indexed CI runs only, so a service with annotations and no CI runs gets `no_deployment_data` for both.
 
 ```bash
 nimbus deploy annotate \
@@ -2507,7 +2524,7 @@ A first-party GitHub Action wraps the endpoint for use directly in workflows —
 
 ### `nimbus mcp-server`
 
-Expose the Nimbus local index to MCP-compatible editor AIs (Cursor, Claude Code, Copilot) as an MCP stdio server: 21 read-only tools, plus up to five opt-in write tools (`capture_note`, `propose_decision`, `propose_term`, `propose_link`, `propose_action`) and the read-only `describe_actions` and `capture_status`, each registered per `[mcp_sink] kinds` when the capture sink is enabled (`describe_actions` with the act door, as `propose_action`).
+Expose the Nimbus local index to MCP-compatible editor AIs (Cursor, Claude Code, Copilot) as an MCP stdio server: 22 read-only tools, plus up to five opt-in write tools (`capture_note`, `propose_decision`, `propose_term`, `propose_link`, `propose_action`) and the read-only `describe_actions` and `capture_status`, each registered per `[mcp_sink] kinds` when the capture sink is enabled (`describe_actions` with the act door, as `propose_action`).
 
 ```bash
 nimbus mcp-server            # print the MCP config block to paste into your editor (mcp.json)
@@ -2529,7 +2546,7 @@ with error `-32022` and the list of versions it does. A call to a tool that is n
 `-32602` error; arguments a tool's schema rejects come back as a tool error that starts
 `Invalid arguments for tool <name>`. Tools are all it serves: no resources, prompts or HTTP transport.
 
-The Gateway must be running (`nimbus start`). Twenty-one read-only tools are always registered; run
+The Gateway must be running (`nimbus start`). Twenty-two read-only tools are always registered; run
 `nimbus mcp-server --help` for the live list, which is derived from the registry rather
 than restated.
 
@@ -4926,7 +4943,9 @@ nimbus connector list --json
 nimbus connector list --json | jq -r '.[] | select(.healthState != "healthy") | .serviceId'
 ```
 
-**Health states:** `healthy` · `degraded` · `error` · `rate_limited` · `unauthenticated` · `paused`
+**Health states:** `healthy` · `degraded` · `error` · `rate_limited` · `unauthenticated` · `paused` · `not_configured`
+
+**A connector nobody set up** (`not_configured`: no credential in the Vault) is never synced. At each interval the scheduler only looks whether a credential has appeared. The table shows `—` for its STATUS, LAST SYNC and NEXT SYNC (a connector that synced earlier and then lost its credential shows no last sync either). It gets no sync telemetry (`nimbus telemetry show`, `nimbus connector status --stats`), no `sync.completed` event and no anomaly score. In `--json` its row still carries the scheduler's own `status` (`ok`: nothing failed) and `nextSyncAt` (the next look).
 
 **`--json` shape.** A JSON array of the raw `connector.listStatus` rows — `serviceId`, `status`, `lastSyncAt`, `nextSyncAt`, `intervalMs`, `itemCount`, `lastError`, `consecutiveFailures`, `healthState`, `healthRetryAfterMs` (timestamps are epoch ms or `null`, not the relative "5m ago" strings the table renders). With no connectors registered the output is `[]`, not the human "No connectors registered yet" hint.
 
@@ -5417,7 +5436,7 @@ The notes list `pack "<id>" skipped: <reason>` for each pack layer the gateway s
 
 ### `nimbus config validate`
 
-Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error.
+Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error. A file without a root `schema_version` key is valid and gets no warning: nothing reads that key, and the files `nimbus init` and `nimbus config set` write do not carry it.
 
 ```bash
 nimbus config validate
@@ -5591,7 +5610,7 @@ nimbus profile delete personal --yes
 
 ## Team Federation
 
-Peer-to-peer federation between Nimbus Gateways over the encrypted LAN channel (Phase 6 Slice 1). Disabled by default; enable via the `[federation]` section in `nimbus.toml`. Every inbound query is answered only through the consent-scoped, leak-proof **query gate** (invariant `I17`): grant + role + consent + declared-namespace filter, returning rank/metadata-free results only. Pairing uses an out-of-band code, which keys a Noise `XXpsk0` handshake and is never sent over the network (since Phase 10 FS2).
+Peer-to-peer federation between Nimbus Gateways over the encrypted LAN channel (Phase 6 Slice 1). Disabled by default; enable via the `[federation]` section in `nimbus.toml`. With it disabled the gateway does not register these methods, and every `nimbus team` subcommand that needs one exits 1 with `This gateway does not serve <method>: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).` Every inbound query is answered only through the consent-scoped, leak-proof **query gate** (invariant `I17`): grant + role + consent + declared-namespace filter, returning rank/metadata-free results only. Pairing uses an out-of-band code, which keys a Noise `XXpsk0` handshake and is never sent over the network (since Phase 10 FS2).
 
 ### `nimbus team discover`
 
@@ -5884,6 +5903,8 @@ Display the current org policy as JSON. This is the default subcommand (`nimbus 
 nimbus policy show
 ```
 
+`show`, `verify`, `sign`, `push` and `refetch` accept `--json`. Pass it in scripts: the next major version prints text without it.
+
 ---
 
 ### `nimbus policy verify`
@@ -6099,23 +6120,28 @@ Run a query and prove its outbound footprint. The command snapshots the ledger h
 outbound egress events during this query, in the covered classes: N
 ```
 
-`0 ✓` means the query was answered from the local index without any event **in the covered classes** — the classes named in the `(scope: …)` clause the same line prints. It is not a claim that no packet left the machine: traffic outside those classes (for example the remote intent classifier `ask` attempts before falling back to the local answer) is not ledgered and does not appear in this count. The `not observed:` line names the classes that are excluded. A non-zero count is followed by the per-event egress report (see `nimbus egress` below) so you can see exactly what went where.
+A count of `0` means the query was answered from the local index without any authorized outbound event **in the covered classes** — the classes named in the `(scope: …)` clause the same line prints. The count is of authorized events only: an action that was stopped (an approval that was declined) is a `blocked` ledger row, is not counted, and can be in the window while the count is `0`; `nimbus egress` lists it. A `0` is not a claim that no packet left the machine either: traffic outside those classes (for example the remote intent classifier `ask` attempts before falling back to the local answer) is not ledgered and does not appear in this count. The `not observed:` line names the classes that are excluded. A non-zero count is followed by the per-event egress report (see `nimbus egress` below) so you can see exactly what went where.
 
 | Flag | Effect |
 | --- | --- |
 | `--receipt` / `--sign` | Sign the printed egress report with the gateway's egress-attestation key (prints a `receipt: digest=… sig=…` line) when the count is non-zero. |
+| `--json` | Print the gateway's `egress.proveWindow` reply for the window as JSON (`rows`, `completeness`, `verify`, and `receipt` with `--receipt`) and nothing else, as `nimbus egress --json` does. The exit code is the text form's: `1` for a window that cannot be proven. |
 
 ```bash
 nimbus prove "what did Alice say about the launch?"
-# outbound egress events during this query, in the covered classes: 0 ✓
+# outbound egress events during this query, in the covered classes: 0 (scope: …)
+#   not observed: peer, session
 
 nimbus prove "open a GitHub issue for the flaky test" --receipt
-# outbound egress events during this query, in the covered classes: 1
-#   2026-06-21 14:03:11  github.issues.create         ok
+# outbound egress events during this query, in the covered classes: 1 (scope: …)
+#   not observed: peer, session
+#   2026-06-21 14:03:11  github.issues.create         authorized
 # receipt: digest=… sig=…
 ```
 
-The first positional non-flag argument is the query; flags may appear in any position. `--since <dur>` is a window, never the query: with no query, `nimbus prove --since 7d` reports the ledger window that starts that long ago, as one headline (`… in this window …`) and that window's rows, from a single `egress.proveWindow` call. A window is provable only when a readable boot marker at or before its start covers it: `--since 1h` right after a gateway boot, or a window whose covering marker was written by a different binary version, prints `indeterminate` and exits `1`.
+The first positional non-flag argument is the query; flags may appear in any position. `--since <dur>` is a window, never the query: with no query, `nimbus prove --since 7d` reports the ledger window that starts that long ago, as one headline (`… in this window …`) and that window's rows, from a single `egress.proveWindow` call. A window is provable only when a readable boot marker at or before its start covers it: a window that starts before the ledger's first boot marker (`--since 7d` on an install two days old), or one whose covering marker was written by a different binary version, prints `indeterminate` and exits `1`. In the first case the line names that marker's time and what to run instead: `nimbus egress` with no `--since`, which counts from the ledger's start, or a window that starts after that time.
+
+With no query and no `--since`, `nimbus prove` reports the whole ledger: the same headline and rows as `nimbus egress`. (Until 2026-12-24 it asked about an empty window and always printed `0`.)
 
 ### `nimbus prove --by-proposer [--since <dur>] [--proposer <label> | --proposer=<label>] [--json]`
 
@@ -6165,9 +6191,9 @@ Stated bounds: a label is the client's own claim and nothing verifies it; a conn
 
 ### `nimbus egress` / `nimbus egress verify`
 
-`nimbus egress` (no subcommand) prints the egress report: the outbound-event count, the completeness tier, and one line per ledger row (`timestamp`, `method`, `result status`). Before printing, the chain is verified offline; if the chain is **degraded/unverifiable** the report prints `indeterminate` and exits non-zero — it never reports a false `0` (a broken chain is unverifiable, not proof of no egress).
+`nimbus egress` (no subcommand) prints the egress report: the outbound-event count with the classes it covers, and one line per ledger row (`timestamp`, `method`, `result status`). The count is of authorized outbound events only. The listing shows the rows in the window of every kind, so it can be longer than the count, and it is one page: the oldest 1000 rows. When the window holds more, a last line says how many rows are shown of how many; the count is always of the whole window. In the listing a blocked row shows `blocked`, and the ledger's own records (a gateway start `egress.boot`, a prune tombstone) show `marker, not counted`. Before printing, the chain is verified offline; if the chain is **degraded/unverifiable** the report prints `indeterminate` and exits non-zero — it never reports a false `0` (a broken chain is unverifiable, not proof of no egress).
 
-`nimbus egress verify` runs the standalone offline integrity check and prints `[ok]` with the verified row count, or `[FAIL]` with the row index of the chain break (timing-safe comparison, invariant `I10`).
+`nimbus egress verify` runs the standalone offline integrity check and prints `[ok]` with the number of ledger rows it checked (every row, markers and blocked rows included, so it is larger than the outbound count above), or `[FAIL]` with the row index of the chain break (timing-safe comparison, invariant `I10`).
 
 | Flag | Effect |
 | --- | --- |
@@ -6177,13 +6203,15 @@ Stated bounds: a label is the client's own claim and nothing verifies it; a conn
 
 ```bash
 nimbus egress
-# outbound egress events: 3 (tier: complete)
-#   2026-06-21 09:12:04  slack.messages.send          ok
+# outbound egress events in this window, in the covered classes: 3 (scope: …)
+#   not observed: peer, session
+#   2026-06-21 09:11:58  egress.boot                  marker, not counted
+#   2026-06-21 09:12:04  slack.messages.send          authorized
 #   ...
 
 nimbus egress --since 24h --json
 nimbus egress verify
-# [ok]   egress chain integrity — 128 rows verified
+# [ok]   egress chain integrity — 128 ledger rows verified (every row: markers and blocked rows as well as outbound events)
 ```
 
 ### Owner approvals with no terminal
@@ -6241,11 +6269,13 @@ Show the admin read-surface status as JSON. This is the default subcommand (`nim
 nimbus admin status
 ```
 
+Accepts `--json`. Pass it in scripts: the next major version prints text without it.
+
 ---
 
 ### `nimbus admin console`
 
-Print the admin console URL with the bearer carried in the URL **fragment** (never the query string, so it is not sent to servers or written to access logs). Resolve the bearer with `nimbus vault get http_api.deployment_token` and open the printed URL in a browser.
+Print the admin console URL with the bearer carried in the URL **fragment** (never the query string, so it is not sent to servers or written to access logs). Resolve the bearer with `nimbus vault get http_api.deployment_token` and open the printed URL in a browser. The page itself needs no bearer (it is a constant file shipped with the gateway); every piece of data it shows does, and without one the page asks for it. The port is the `NIMBUS_HTTP_PORT` the gateway was started with: when it is not set in this terminal the command says so and prints a placeholder.
 
 ```bash
 nimbus admin console
@@ -6277,6 +6307,10 @@ missing one of its two configured models shows only that route as unavailable.
 ```text
 nimbus llm status [--json]
 ```
+
+With no `[llm.local.<name>]` entry the Gateway also tries a llama.cpp server on
+`http://127.0.0.1:8080`. That route is used and listed when a server answers there, or when
+`llamacpp_server_path`, `route_priority` or `[llm.tasks]` names it; otherwise it is left out.
 
 **Output columns:**
 
@@ -6404,7 +6438,7 @@ nimbus doctor
 
 - Bun minimum version requirement
 - Linux: the keyring can be reached and written to, or, when `nimbus.toml` names a sealed vault, that its file and key file are there with the right modes
-- Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` Either warning sets exit `1`; "could not tell" never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
+- Disk encryption of the volume that holds the data folder (no admin rights needed; the gateway need not be running): `[ok] Disk encryption: <volume> is encrypted (<mechanism>).`; `[warn] ... is NOT encrypted ...` with how to turn it on; or `[warn] Disk encryption: could not tell for <volume> (<reason>) — <how to check by hand>.` "NOT encrypted" sets exit `1`. "Could not tell" does not change the exit code (since 2026-12-25), and never counts as encrypted. Windows: run as administrator, `doctor` reads `Get-BitLockerVolume` (BitLocker protection On is encrypted; Off and fully decrypted is not; anything else, a suspended protector included, is could-not-tell); otherwise the only source Windows offers is the undocumented drive status File Explorer uses for its padlock, trusted only for "encrypted" (values 1, 3, 5) and never for "not encrypted", so an unencrypted drive reads could-not-tell there and names `manage-bde -status <drive>`. A UNC path is could-not-tell. macOS: `diskutil info` on the data folder's mount (`FileVault: Yes`/`No`). Linux: a `crypt` layer under the data folder's device (`findmnt`, `lsblk -s`) is encrypted (LUKS / dm-crypt); none is not encrypted; ZFS, eCryptfs and bcachefs (which can encrypt by themselves) and a source that is not a local `/dev` device (overlay, tmpfs, a network share) are could-not-tell. Per-directory fscrypt on ext4 or f2fs is not detected and reads as not encrypted. A data folder not created yet is measured at its nearest existing parent
 - Gateway IPC reachable
 - Configuration file validates
 - Index total item count (warns if zero — suggests connecting a service)
@@ -6554,7 +6588,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/audit` | Recent audit log entries (`data` scope) |
 | `GET /v1/connectors` | List connectors and health states |
 | `GET /v1/health` | Gateway health summary |
-| `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
+| `GET /v1/items` | List indexed items (supports `service`, `type`, `since` (`7d`), `sinceMs`, `untilMs`, `limit` query params; one that cannot be read is a `400` naming it; `data` scope) |
 | `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed, the item is not an incident trigger (`not_a_trigger`) or has no assembled record yet (`not_assembled`), `409` with `candidates` when the URL is ambiguous (`incidents` scope, not `data`) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
@@ -6577,7 +6611,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `POST /v1/briefs`, `POST /v1/briefs/{id}/sources`, `POST /v1/briefs/{id}/run`, `POST /v1/briefs/{id}/save` | Research-brief create / feed source / synthesize / save (labeled clipper token) |
 | `POST /v1/agents/{agent}` | Run a built-in agent and return its brief (labeled clipper token, `agents` scope) |
 | `POST /v1/items/fetch` | Targeted single-item fetch from a configured connector (labeled clipper token, `fetch` scope) |
-| `POST /v1/clips/pdf` | Clip a PDF by URL: the gateway downloads it, extracts its text in a sandboxed child and stores it as a web clip (labeled clipper token, `pdf` scope; 6 downloads/min per token; invariant `I65`) |
+| `POST /v1/clips/pdf` | Clip a PDF by URL: the gateway downloads it, extracts its text in a sandboxed child and stores it as a web clip (labeled clipper token, `pdf` scope; 6 requests/min per token, refused addresses included; invariant `I65`) |
 
 All read endpoints are `localhost`-only and use `SQLITE_OPEN_READONLY`. Every write route carries bearer (or in-route) authentication, a per-route body cap, per-token rate limiting (60 req/min by default; `POST /v1/clips` tightens to 20), and audit-on-rejection. There is no authentication required for read endpoints because the socket is owner-only at the OS level.
 
@@ -7294,7 +7328,7 @@ A downgrade rewrites the extension's dependency edges to match the restored vers
 
 ### `nimbus extension keygen [--out <path>] [--force]`
 
-Generate a new Ed25519 keypair for signing extension manifests. The private key is saved to `~/.nimbus/publisher-key` (or `<path>`) with `0600` permissions. The public key (base64) is printed to stdout. Use `--force` to overwrite an existing key.
+Generate a new Ed25519 keypair for signing extension manifests. The private key is saved to `~/.nimbus/publisher-key` (or `<path>`) with `0600` permissions. The public key (base64) is printed to stdout and saved beside the private key as `<path>.pub`, the file `nimbus extension install <dir> --publisher-key` takes. Use `--force` to overwrite existing key files.
 
 ```bash
 nimbus extension keygen
@@ -7714,13 +7748,13 @@ nimbus workflow run weekly-cleanup --no-ttv     # Preview first, abort if any st
 nimbus workflow run weekly-cleanup --json       # Raw JSON result instead of the one-line summary
 ```
 
-The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`). `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
+The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`), then the reason of each step that failed. The exit code is 1 when the run failed, was cancelled or stopped to wait for an approval, with `--json` too. `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
 
 ---
 
 ### `nimbus workflow delete <name>`
 
-Delete a saved workflow pipeline.
+Delete a saved workflow pipeline. A name that does not exist is an error (exit 1).
 
 ```bash
 nimbus workflow delete weekly-cleanup
@@ -7732,7 +7766,7 @@ nimbus workflow delete weekly-cleanup
 
 ### `nimbus session list` / `clear` / `recall` / `title` / `pin` / `unpin`
 
-Inspect, clear, label and recall content from RAG sessions. Each `nimbus ask` opens a session that accumulates context across turns; these subcommands operate on those sessions over the IPC `session.*` surface.
+Inspect, clear, label and recall content from RAG sessions. `nimbus ask --session <id>` and `nimbus repl` keep a session that accumulates context across turns (a plain `nimbus ask` keeps none); these subcommands operate on those sessions over the IPC `session.*` surface.
 
 ```bash
 nimbus session list                                # Up to 500 stored sessions (JSON): pinned first, with title and pin
@@ -7744,7 +7778,7 @@ nimbus session pin <sessionId>                     # Pin a session
 nimbus session unpin <sessionId>                   # Unpin it
 ```
 
-Output is JSON in all forms. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
+Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
 
 ---
 
@@ -7760,7 +7794,7 @@ nimbus watch pause <watcher-id>  # Stop firing without deleting
 nimbus watch resume <watcher-id> # Re-enable a paused watcher
 ```
 
-Output is JSON in all forms. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
+Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
 
 #### `[watcher.chatops]` - a ChatOps notice when a watcher fires (2026-11-16)
 
@@ -7866,7 +7900,7 @@ from ten names:
 | `clip` | `POST /v1/clips` (save a clip) and `POST /v1/clips/related` (related-items read) |
 | `briefs` | The research-briefs write routes (`POST /v1/briefs`, `.../sources`, `.../run`, `.../save`) and `GET /v1/briefs/*` |
 | `agents` | The browser-reachable agent-invocation route: `POST /v1/agents/{agent}`, `GET /v1/agents/runs/{id}`, `GET /v1/agents` |
-| `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
+| `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL; for a page you clipped, also the clip's tags), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
 | `fetch` | The targeted fetch-on-miss write: `POST /v1/items/fetch` — makes an outbound request through a configured connector, so it is a separate scope from `resolve`'s purely local reads |
 | `egress` | The egress-ledger reads: `GET /v1/egress`, `GET /v1/egress/head`, `GET /v1/egress/verify`, `GET /v1/egress/prove` |
 | `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, and `GET /v1/audit` (public until 2026-10-19; never granted to an older token automatically) |
@@ -7971,8 +8005,8 @@ Failures carry a stable `{ "error": … }` code. The gateway never returns an up
 | 422 | `not_pdf` | The response is not a PDF (content type or `%PDF-` header), for example a sign-in page |
 | 422 | `no_text` | The PDF has no text layer (a scan) |
 | 422 | `extract_failed` | Encrypted, corrupt, timed out, or the extractor's output was refused |
-| 429 | `rate_limited` | More than 6 downloads a minute on this token |
-| 429 | `busy` | Another PDF clip is running (one at a time across the gateway); `Retry-After: 5`, and it costs none of the token's 6 downloads |
+| 429 | `rate_limited` | More than 6 requests a minute on this token; a refused address counts, so a token cannot probe hosts |
+| 429 | `busy` | Another PDF clip is running (one at a time across the gateway); `Retry-After: 5`, and it costs none of the token's 6 requests |
 | 500 | `internal_error` | The ledger row could not be appended, so nothing was requested |
 | 502 | `auth_required` | The server answered 401 or 403 |
 | 502 | `fetch_failed` | DNS or TLS failure, a timeout, any other non-200 answer, or more than 5 redirects |
@@ -8060,7 +8094,7 @@ printf '%s' "$TOKEN" | NIMBUS_SCRIPT_CONSENT_SOURCE=consent.jsonl nimbus vault s
 
 ### `nimbus vault get <key>`
 
-Retrieve and print a Vault secret. Because the value echoes to the terminal, the command first prompts `Secrets echo to this terminal. Continue?` and prints nothing if you decline.
+Retrieve and print a Vault secret. Because the value echoes to the terminal, the command first prompts `Secrets echo to this terminal. Continue?` and prints nothing if you decline. With no terminal on stdin (a script, a pipe into it, an agent) nobody can answer that prompt, so the command is refused at once with exit 1 and reads nothing: `nimbus vault get prints a secret and asks before it does, so it needs an interactive terminal; refused without prompting. Run it in a terminal.` Redirecting only its output (`$(nimbus vault get <key>)` typed at a terminal) still works.
 
 ```bash
 nimbus vault get github.pat
@@ -8221,15 +8255,16 @@ The exported payload includes `row_hash` and `prev_hash` for each row, so the ch
 
 ## Data Sovereignty
 
-Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 12-word BIP39 recovery seed is generated once and shown only at export time.
+Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
 
 ### `nimbus data export`
 
 Create an encrypted, portable backup of the local index, the audit log, and (where supported) Vault credential references.
 
 ```bash
-nimbus data export --output ./nimbus-2026-04-30.tar.gz --passphrase "long-strong-passphrase"
-nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
+nimbus data export --output ./nimbus-2026-04-30.tar.gz              # asks for the passphrase twice, input hidden
+nimbus data export --output ./meta-only.tar.gz --no-index
+printf '%s' "$PASSPHRASE" | nimbus data export --output ./n.tar.gz --yes   # a script: passphrase on stdin
 ```
 
 **Required flags:**
@@ -8237,19 +8272,21 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 | Flag | Description |
 |---|---|
 | `--output <path>` | Destination `.tar.gz`. Overwrites without prompting. A relative path is resolved against the current folder. |
-| `--passphrase <pw>` | Argon2id-derived key. Choose a long passphrase — there is no recovery if you lose both this and the recovery seed. |
+
+**The passphrase.** The archive key is derived from it (Argon2id). Choose a long one: there is no recovery if you lose both it and the recovery seed. Leave `--passphrase` out and the command asks for it twice at a terminal, input hidden; the two must match, and a blank one or a cancelled prompt writes nothing. When stdin is not a terminal the passphrase is read from stdin (one trailing line ending is dropped). Nothing is left to answer the approval then, so that form needs `--yes` or `--script-consent-source`, and is refused before the passphrase is read without one.
 
 **Optional flags:**
 
 | Flag | Description |
 |---|---|
+| `--passphrase <pw>` | The passphrase as an argument. It still works, and prints a warning: a value on the command line is kept in shell history and shown in the process list. |
 | `--no-index` | Skip the SQLite index; export only credential references and audit log. Smaller bundle, faster restore. |
 
 The index travels as `index.db.enc`: a consistent copy, compressed and encrypted under the same key as the credentials, so the passphrase or the recovery seed opens it. A plaintext copy exists only during the export, in a private folder under the data folder, and is removed when it ends. A bundle written before 2026-12-12 holds no index, whatever its manifest says.
 
 A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr, then `Run nimbus doctor for the command that replaces each one, then export again.` A gateway that does not report the field prints nothing. The desktop app's export (Settings → Data) shows the same names and remedy on its last step (since 2026-12-20, #2348).
 
-On first export, the Gateway generates a 12-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
+On first export, the Gateway generates a 24-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
 
 ---
 
@@ -8258,11 +8295,11 @@ On first export, the Gateway generates a 12-word BIP39 recovery seed and prints 
 Restore a previously exported bundle into a running gateway. The credentials are restored at once. The bundle's index is decrypted and checked before any credential is written, then staged; it replaces the current index when the gateway next starts, and the current one is kept under `<data folder>/backups/nimbus-pre-restore-<time>.db`. The CLI says so and tells you to run `nimbus stop`, then `nimbus start`; the desktop app's import restarts its own gateway itself when no approval is pending. If any step fails, nothing is staged and each credential the import replaced is put back. A bundle with no index restores credentials only.
 
 ```bash
-nimbus data import ./nimbus-2026-04-30.tar.gz --passphrase "..."
+nimbus data import ./nimbus-2026-04-30.tar.gz                       # asks for the passphrase, input hidden
 nimbus data import ./nimbus-2026-04-30.tar.gz --recovery-seed "word1 word2 ... word12"
 ```
 
-Provide **either** `--passphrase` or `--recovery-seed`, not both. The output reports the count of credentials restored and a count of OAuth entries that may need re-authentication on the next sync (refresh tokens that were rotated upstream since the export).
+With neither flag the command asks for the passphrase once at a terminal (input hidden), or reads it from stdin when stdin is not a terminal, under the same rule as the export: a piped passphrase needs `--yes` or `--script-consent-source`. `--passphrase <pw>` still works and prints the same warning as on export. Provide **either** a passphrase or `--recovery-seed`, not both; with the seed nobody is asked for a passphrase. `--passphrase` or `--recovery-seed` with no value after it is a usage error, on export too, and nothing is asked or read; a passphrase may start with `--` as long as it is not one of the command's own flags. The output reports the count of credentials restored and a count of OAuth entries that may need re-authentication on the next sync (refresh tokens that were rotated upstream since the export).
 
 **Version-compatibility note:** A bundle from a Gateway with a higher schema version cannot be imported into an older Gateway. Upgrade the target Gateway first.
 

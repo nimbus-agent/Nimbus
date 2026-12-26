@@ -120,7 +120,7 @@ $ nimbus --demo why src/retry/backoff.ts:42
 
 ## Gaps
 
-- `affects` edges are defined in the schema but not yet emitted by the graph populator. (No populator emits `affects`; driver attribution is temporal (48 h window), not causal.)
+- Nothing in the index records that an incident led to a change. (Nimbus does not record that. The incidents listed are those from the 48 hours before this change: close in time, not shown to be its cause.)
 - No indexed code symbols for this file — enable code_index on the root and sync.
 
 _generated in 0.0 s_
