@@ -116,6 +116,8 @@ Every connector reports one of six health states:
 | `unauthenticated` | The stored token is expired or missing; re-auth required. |
 | `paused` | Connector is manually paused or waiting for a scheduled window. |
 
+When a service refuses a sync, or answers with something Nimbus cannot read, the sync is shown as failed, with the reason (for example `HTTP 401, sign in again`). Nimbus keeps what it already has and tries again at the usual interval. `nimbus connector sync <id>` fails with the same reason.
+
 The desktop app's tray reflects the **worst state across all connectors**. The CLI shows per-connector state:
 
 ```
