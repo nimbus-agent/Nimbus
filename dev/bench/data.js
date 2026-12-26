@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798276402055,
+  "lastUpdate": 1798280051175,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "209806df0d4b2500147ae6c8b58e8789f9a8d53b",
-          "message": "chore(deps): pin @nimbus-dev/connectors 0.15.0 and @nimbus-dev/sdk 2.3.0 (agent door AD6c) (#2019)\n\nAgent door AD6c, the gateway side: pin `@nimbus-dev/connectors` 0.15.0.\n\n## Why now\n\n0.15.0 is published, so `audit:connector-version-skew` fails on every\nbranch until this lands.\n\n## What 0.15.0 changes\n\n- **Standalone connectors** (`nimbus-connector <id>`): they answer both\nMCP protocol eras, and write consent works with a client of revision\n2026-07-28. The tool answers `input_required`; the retry carries a\nsealed, single-use state bound to the tool, the exact arguments and a\nfive-minute expiry.\n- **Connectors the gateway starts:** unchanged. They still run on the\nupstream MCP server and the `initialize` handshake, and the gateway\napproves their writes itself.\n\n## What is in this pull request\n\n- `packages/gateway`: `@nimbus-dev/connectors` `^0.15.0`.\n- `@nimbus-dev/sdk` `^2.3.0` in `gateway`, `cli` and `registry-format`,\nso the tree holds one SDK copy for them instead of two (the connectors\nneed 2.3.0).\n- The registry action's committed bundle, rebuilt because it bundles the\nSDK.\n- `docs/roadmap.md`: the MCP revision row's progress note; AD6c is no\nlonger listed as remaining.\n\n## Checks run\n\n- `bun run preflight:fast`: passed.\n- `bun test packages/gateway/src/connectors --parallel`: 9,458 pass, 0\nfail.\n\n## Not verified\n\nNo real 2026-07-28 client has been run against a standalone connector or\nagainst the gateway's MCP server.\n\nThe status sentence in CLAUDE.md and GEMINI.md, the changelog entry and\nthe README line land with the last pull request of this batch, because\nseveral pull requests are open at once and all of them edit that one\nparagraph. `architecture.md` and `cli-reference.md` are unchanged: no\ngateway behaviour or command changed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T07:15:13Z",
-          "tree_id": "f3de2becccbfc248c65d776d22b663ed8043d982",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/209806df0d4b2500147ae6c8b58e8789f9a8d53b"
-        },
-        "date": 1794813792481,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 192.2785973499984,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 192.32534545000127,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.95872675000174,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e6b69b30a8e73f0025c2d4d416a41badee91129",
+          "message": "feat(connectors): a rate-limited connector says why it waits and when it goes on (#2645)\n\nA rate-limited connector kept its old next-sync time and gave no reason,\nso `nimbus connector list` could show a time already past and an\nunrelated earlier error.\n\n- The status now shows the retry time as the next sync, and the\nconnector's own reason as the error. An earlier error no longer stands\nbeside a rate limit. A service that stopped after repeated failures\nstill has no next sync.\n- The desktop tile shows the reason, and asking for a sync during the\nwait names it in the refusal.\n- `SyncResult.nextSyncAt`: a connector can name the time of its next\nrun. It wins over the interval and over `hasMore`, so an unfinished pass\nwaits for that time and no run (nor its egress row) is started only to\ndo nothing. No connector sets it yet; monday.com, whose daily calls are\nshared by a whole company, will.\n\nStated bound: a connector that gives no reason of its own shows only the\nstate and the time.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Rate-limited connectors can now display a specific status reason,\nincluding retry details where available.\n* Connectors can specify when they should next sync; that time takes\nprecedence over automatic continuation and the regular sync interval.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T12:05:33+02:00",
+          "tree_id": "6eee629ffb4ad10166e1bf1e046b4dced0208797",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2e6b69b30a8e73f0025c2d4d416a41badee91129"
+        },
+        "date": 1798280043168,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 267.28713364999857,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.34472895000255,
             "unit": "ms"
           }
         ]
