@@ -9,16 +9,20 @@ const h = vi.hoisted(() => ({
   errors: new Map<string, string>(),
   refetch: vi.fn(),
   notify: [] as ((p: unknown) => void)[],
+  queries: [] as string[],
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: h.invoke }));
 vi.mock("../../src/hooks/useIpcQuery", () => ({
-  useIpcQuery: (method: string) => ({
-    data: h.replies.get(method) ?? null,
-    error: h.errors.get(method) ?? null,
-    isLoading: false,
-    refetch: h.refetch,
-  }),
+  useIpcQuery: (method: string) => {
+    h.queries.push(method);
+    return {
+      data: h.replies.get(method) ?? null,
+      error: h.errors.get(method) ?? null,
+      isLoading: false,
+      refetch: h.refetch,
+    };
+  },
 }));
 vi.mock("../../src/hooks/useIpcSubscription", () => ({
   useIpcSubscription: (_event: string, handler: (p: unknown) => void) => {
@@ -26,7 +30,9 @@ vi.mock("../../src/hooks/useIpcSubscription", () => ({
   },
 }));
 
+import { useApprovalsWaiting } from "../../src/hooks/useApprovals";
 import { Approvals } from "../../src/pages/Approvals";
+import { ApprovalsProvider } from "../../src/providers/ApprovalsProvider";
 
 const ID = "cap_0123456789abcdef0123456789abcdef";
 const proposal = {
@@ -45,9 +51,17 @@ const detail = { ...proposal, state: "proposed", inputLines: ["{", '  "number": 
 function ui(path = `/approvals?id=${ID}`) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Approvals />
+      <ApprovalsProvider>
+        <Waiting />
+        <Approvals />
+      </ApprovalsProvider>
     </MemoryRouter>,
   );
+}
+
+/** What the sidebar shows beside the page. */
+function Waiting() {
+  return <span data-testid="waiting">{useApprovalsWaiting() ?? "unknown"}</span>;
 }
 
 beforeEach(() => {
@@ -55,6 +69,7 @@ beforeEach(() => {
   h.refetch.mockReset();
   h.errors.clear();
   h.notify = [];
+  h.queries = [];
   h.replies.clear();
   h.replies.set("approvals.list", { proposals: [proposal] });
   h.replies.set("approvals.get", detail);
@@ -66,6 +81,15 @@ async function approveAnd(): Promise<string> {
 }
 
 describe("Approvals", () => {
+  it("shares one list with the sidebar's count, and needs its provider", () => {
+    ui("/approvals");
+    expect(h.queries).toEqual(["approvals.list"]);
+    expect(screen.getByTestId("waiting")).toHaveTextContent("1");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => render(<Waiting />)).toThrow(/ApprovalsProvider/);
+    vi.restoreAllMocks();
+  });
+
   it("lists what waits and says so when nothing does", () => {
     const { unmount } = ui("/approvals");
     expect(screen.getByRole("link", { name: /github\.pr\.merge/ })).toHaveAttribute(

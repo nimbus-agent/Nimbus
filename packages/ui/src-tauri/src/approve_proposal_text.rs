@@ -127,10 +127,12 @@ fn heading(p: &Proposal, now_ms: u64) -> Vec<String> {
 pub(super) fn pages(p: &Proposal, now_ms: u64) -> Option<Vec<String>> {
     let mut lines = heading(p, now_ms);
     for l in &p.input_lines {
-        lines.extend(wrap(l));
-        if lines.len() > LINES_PER_PAGE * MAX_PAGES {
+        let left = (LINES_PER_PAGE * MAX_PAGES).checked_sub(lines.len())?;
+        // Looked at before the wrapping, so a very long line is not copied only to be dropped.
+        if left == 0 || l.chars().nth(left * LINE_CHARS).is_some() {
             return None;
         }
+        lines.extend(wrap(l));
     }
     Some(lines.chunks(LINES_PER_PAGE).map(|c| c.join("\n")).collect())
 }

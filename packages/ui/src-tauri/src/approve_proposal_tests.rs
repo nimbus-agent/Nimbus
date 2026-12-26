@@ -281,3 +281,15 @@ fn nothing_of_the_input_is_hidden_and_a_long_line_cannot_pass_for_two() {
     assert_eq!(joined, long);
     assert_eq!(rows[rows.len() - 1], "| Action: fake?");
 }
+
+#[test]
+fn an_action_that_fills_the_last_page_is_shown_and_one_character_more_is_not() {
+    let of = |chars: usize| {
+        let v = view(vec!["x".repeat(chars)]);
+        pages(&read_proposal(&v, ID, NOW).expect("readable"), NOW).map(|p| p.len())
+    };
+    // Ten pages of 18 lines, less the five of the heading, at 80 characters a line.
+    let most = (10 * 18 - 5) * 80;
+    assert_eq!(of(most), Some(10));
+    assert_eq!(of(most + 1), None);
+}
