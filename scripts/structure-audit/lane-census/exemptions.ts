@@ -201,7 +201,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "repoLikeMatchesUrn's GitLab arm reads project OR repo; project only matters for GitLab ci_run rows written before A1. Since A1, connectors/_lib/gitlab/pipelines.ts also writes repo with the same projectPath, so the repo operand already matches every current GitLab ci_run and pr row.",
   },
   {
-    file: "packages/gateway/src/metrics/dora/lead-time.ts",
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
     key: "head_sha",
     category: "disclosed",
     reads: 1,
@@ -209,11 +209,19 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Jenkins writes no head_sha, so ciRunHeadSha returns null and no PR merge commit can match that deploy; prLeadTime then marks the PR approximate and leadTimeGap reports approximate_lead_time.",
   },
   {
-    file: "packages/gateway/src/metrics/dora/lead-time.ts",
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
     key: "headSha",
     category: "legacy",
     reads: 1,
     reason: "raw pre-A1 key, read only when `meta_v` is absent (`ciRunHeadSha`)",
+  },
+  {
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
+    key: "run_id",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "selectAnnotations reads run_id, which annotateDeployment in deployment/annotate.ts writes through a JSON.stringify of a metadata literal followed by a raw SQL INSERT inside a db.transaction, a shape the writer scan does not follow.",
   },
   {
     file: "packages/gateway/src/metrics/dora/lead-time.ts",
@@ -235,9 +243,9 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merge_commit_sha",
     category: "disclosed",
-    reads: 1,
+    reads: 2,
     reason:
-      "Only GitHub writes merge_commit_sha; prLeadTime marks a merged PR without one approximate and leadTimeGap reports approximate_lead_time.",
+      "Only GitHub writes merge_commit_sha; prLeadTime marks a merged PR without one approximate and leadTimeGap reports approximate_lead_time. allMergeShas only looks for a second merge that fits a short sha, and a PR without one never matches a deploy.",
   },
   {
     file: "packages/gateway/src/metrics/service-identity.ts",

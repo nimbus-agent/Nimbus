@@ -27,6 +27,8 @@ Usage:
   nimbus connector writes enable mcp_<id> --door agent [--approve <tool> ...]
                                                 Approve a user MCP server's tools for outside agents, by exact name
                                                 (with no --approve: list the tools and their hashes, ask nothing)
+  nimbus connector writes enable mcp_<id> --door model [--approve <tool> ...]
+                                                Approve a user MCP server's new or changed tools for your own model
   nimbus connector writes disable <service> [--door agent]
   nimbus connector writes status [--json]
   nimbus connector remove <service> [--yes]         Irreversible; prompts unless --yes

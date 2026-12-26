@@ -692,7 +692,7 @@ components:
           type: boolean
         dora_eligible:
           type: boolean
-          description: True iff status=success AND environment ∈ deploy-counted set.
+          description: True iff status is success or failure AND environment ∈ deploy-counted set. A failure counts toward the change failure rate.
   securitySchemes:
     clientToken:
       type: http

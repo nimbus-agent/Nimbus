@@ -54,6 +54,31 @@ describe("connector tools / call", () => {
     expect(out).toEqual(["echo — Echo text"]);
   });
 
+  test("tools marks what is withheld from the model and says how to approve it", async () => {
+    const tools = [
+      { name: "echo", description: "Echo text", withheldFromModel: "changed" },
+      { name: "read", description: "Read" },
+    ];
+    await runConnectorTools(
+      ["mcp_x"],
+      makeDeps(() => ({ tools }), sent, out, err),
+    );
+    expect(out).toEqual([
+      "echo [changed: withheld from your model] — Echo text",
+      "read — Read",
+      "To see and approve them: nimbus connector writes enable mcp_x --door model",
+    ]);
+  });
+
+  test("tools names the server as the gateway knows it, not as it was typed", async () => {
+    const tools = [{ name: "echo", description: "Echo text", withheldFromModel: "changed" }];
+    await runConnectorTools(
+      ["MCP_X"],
+      makeDeps(() => ({ serviceId: "mcp_x", tools }), sent, out, err),
+    );
+    expect(out.at(-1)).toContain("enable mcp_x --door model");
+  });
+
   test("tools --json prints raw response", async () => {
     await runConnectorTools(
       ["mcp_x", "--json"],

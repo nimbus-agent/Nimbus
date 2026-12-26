@@ -300,7 +300,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/telemetry/collector.ts` | Opt-in telemetry — aggregate counters only, no content |
-| `packages/gateway/src/config/profiles.ts` | Named config profiles (`work`, `personal`); Vault key prefixing |
+| `packages/gateway/src/config/profiles.ts` | Named config profiles (`work`, `personal`): settings and role packs only, credentials and index are shared |
 | `packages/gateway/src/perf/` | B2 bench harness — `BenchHarness`, `PerfFixture`, `HistoryLine`, `bench-cli.ts` |
 
 ## CLI
@@ -492,6 +492,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/gateway/src/engine/quorum/quorum-coordinator.ts` | Quorum HITL — invariant `I21` (DISTINCT authed peers, deny aborts) |
 | `packages/gateway/src/tribal/tribal-write-gate.ts` | Tribal-knowledge KB capture — invariant `I25`/`D19` config-pinned destination |
 | `packages/gateway/src/ipc/approvals-rpc.ts` (+ `humanOnlyConsent` in `ipc/consent.ts`, CLI `packages/cli/src/commands/approvals.ts`) | The owner's queue of MCP-agent action proposals and the one-step human-only approval — `approvals.list|get|approve|decline`, reaches the act door only through `acceptCapture` (I28, static D32(b)/(c) two RPC modules) |
+| `packages/gateway/src/connectors/connector-writes/model-tool-pins.ts` + `connectors/user-mcp-model-source.ts` | The pinned tool definitions of `--model` user MCP servers and the agent's owner-code tool source (I42) |
 | `packages/gateway/src/connectors/connector-writes/{door-approval-store,definition-hash,agent-door}.ts` (+ `ipc/connector-rpc-handlers/agent-writes.ts` and `agent-writes-user-mcp.ts` for `mcp_*` servers, `engine/user-mcp-call-block.ts` for the per-call server block, CLI `connector writes ... --door agent`) | The owner's approval list for outside agents (Phase 28 AD3a-1, V97; enforced since AD3a-2a, I58): the only module that names `connector_write_door_approval` (static D49(b)), the SHA-256 of a listed tool definition, the routing and approvable-rows facts, the `agentOffered` predicate, and the enable and status handler. `agent-door-runtime.ts` is the door the capture gate and the act wiring are injected with (`verdict`, `refusal`, `verifyDefinition`, `acceptedTypes`), `agent-door-definition.ts` the one place a changed definition is marked and audited, `listed-support.ts` the listing helpers both doors share, and `engine/door-rejection.ts` the fixed codes of a rejected action |
 | `packages/gateway/src/share/share-gate.ts` | `createShare` — invariant `I27`/`D21` sole outbound-share chokepoint (see `nimbus-share-virality` skill) |
 | `packages/gateway/src/egress/egress-ledger.ts` | `appendEgressEntry` + `EgressSink` — invariant `I29`/`D22` egress-ledger append before `connectors.dispatch` (see `nimbus-egress` skill) |

@@ -196,6 +196,17 @@ export class LocalIndex {
     return rows.map(rowToItem);
   }
 
+  /** The display name of the person the item's `author_id` names. Never an email. */
+  itemAuthorName(indexPrimaryKey: string): string | undefined {
+    const row = this.db
+      .query(
+        "SELECT p.display_name AS name FROM item i JOIN person p ON p.id = i.author_id WHERE i.id = ?",
+      )
+      .get(indexPrimaryKey) as { name: string | null } | null;
+    const name = row?.name;
+    return typeof name === "string" && name.trim() !== "" ? name : undefined;
+  }
+
   getBodyPreview(indexPrimaryKey: string): string | undefined {
     const row = this.db
       .query("SELECT body_preview FROM item WHERE id = ?")

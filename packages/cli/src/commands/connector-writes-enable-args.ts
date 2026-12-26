@@ -105,6 +105,8 @@ type EnableValue = {
   iac: IacScope;
   grants: K8sGrantArg[];
   agent: boolean;
+  /** `--door model` was given (only a user MCP server needs it named). */
+  model: boolean;
   approve: string[];
 };
 
@@ -133,9 +135,10 @@ function scanEnableArgs(
   return { service, flags };
 }
 
-/** A user MCP server has one door (outside agents) and no waves: say so instead of a bare usage. */
-function userMcpEnableNote(agent: boolean, wave: WaveFlag): string | undefined {
-  if (!agent) return "A user MCP server is approved for outside agents only: add --door agent.";
+/** A user MCP server needs its door named and has no waves: say so instead of a bare usage. */
+function userMcpEnableNote(door: DoorFlag, wave: WaveFlag): string | undefined {
+  if (door === undefined)
+    return "Name the door of a user MCP server: --door agent (outside agents) or --door model (your own model).";
   if (wave !== undefined) return "A user MCP server has no waves; do not pass --wave.";
   return undefined;
 }
@@ -146,15 +149,18 @@ export function parseEnableArgs(tail: string[]): Parsed<EnableValue> {
   const { service, flags } = scanned;
   const { wave, iac, grants, approve } = flags;
   const agent = flags.door === "agent";
+  const model = flags.door === "model";
+  const userMcp = USER_MCP_ID.test(service);
   const hasIac = Object.values(iac).some((l) => l.length > 0);
-  const note = USER_MCP_ID.test(service) ? userMcpEnableNote(agent, wave) : undefined;
+  const note = userMcp ? userMcpEnableNote(flags.door, wave) : undefined;
   if (note !== undefined) return { ok: false, note };
-  // `--approve` belongs to the agent door; the agent door reads the model's scope and takes none.
-  if (approve.length > 0 && !agent) return { ok: false };
+  // `--approve` belongs to the agent door, and to either door of a user MCP server; the agent door
+  // reads the model's scope and takes none.
+  if (approve.length > 0 && !agent && !userMcp) return { ok: false };
   if (agent && (hasIac || grants.length > 0)) return { ok: false };
   // The scope flags belong to `iac` alone: any other service would silently ignore them.
   if (!agent && hasIac && service !== "iac") return { ok: false };
   // `--grant` belongs to `kubernetes` alone, and `kubernetes` needs at least one.
   if (!agent && grants.length > 0 !== (service === "kubernetes")) return { ok: false };
-  return { ok: true, value: { service, wave, iac, grants, agent, approve } };
+  return { ok: true, value: { service, wave, iac, grants, agent, model, approve } };
 }

@@ -45,7 +45,6 @@ describe("ProfileManager — the active-profile marker", () => {
       writeFileSync(join(root, ".nimbus-profile"), contents, "utf8");
 
       expect(mgr.getActive()).toBeUndefined();
-      expect(mgr.vaultKeyPrefix()).toBe("");
       expect(mgr.list()).toEqual([{ name: "work", active: false }]);
       // Nothing is active, so nothing is protected from deletion.
       expect(() => mgr.delete("work")).not.toThrow();

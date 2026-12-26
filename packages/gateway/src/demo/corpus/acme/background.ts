@@ -100,7 +100,7 @@ export function background(): {
       ciRuns.push({
         service: "github_actions",
         type: "ci_run",
-        externalId: `${svc.repo}:run-${runId}`,
+        externalId: `${svc.repo}#run-${runId}`,
         title: "Deploy production",
         body: failed ? "failure" : "success",
         offsetMs: offsetMs + 2 * HOUR,
