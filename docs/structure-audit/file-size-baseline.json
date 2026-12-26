@@ -21,7 +21,7 @@
     "packages/gateway/src/engine/run-ask.ts": 826,
     "packages/gateway/src/extensions/verify-extensions.test.ts": 1828,
     "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
-    "packages/gateway/src/ipc/automation-rpc.test.ts": 2076,
+    "packages/gateway/src/ipc/automation-rpc.test.ts": 2074,
     "packages/gateway/src/ipc/connector-rpc-handlers/auth.test.ts": 1240,
     "packages/gateway/src/ipc/security-rpc.test.ts": 517,
     "packages/gateway/src/ipc/server/dispatchers-chain.test.ts": 1001,

@@ -12,12 +12,15 @@ interface DeleteServiceDialogProps {
   readonly onClose: () => void;
 }
 
+/** The steps that offer Cancel or Close. */
+const CLOSABLE_STEPS: ReadonlySet<string> = new Set(["pick", "done", "error"]);
+
 export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
   const flow = useDeleteService();
   const { step, setStep, service } = flow;
 
   return (
-    <WizardDialog testId="delete-dialog">
+    <WizardDialog testId="delete-dialog" onEscape={CLOSABLE_STEPS.has(step) ? onClose : undefined}>
       {step === "pick" && (
         <PickServiceStep
           service={service}

@@ -2968,8 +2968,8 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `packages/gateway/src/automation/workflow-runner/step-executors.ts:99` | I2 | workflow.run routes write steps through the ToolExecutor gate (`executeWriteStep`, via the executor `buildWorkflowWriteExecutor` builds) |
 | `packages/gateway/src/ipc/consent.ts:145` | I2 | workflow consent prompts are asked by the ConsentCoordinator (`ConsentCoordinatorImpl`), not by the workflow RPC handler; the dry run's HITL step preview (`automation/workflow-dry-run.ts:69`) is informational only |
 | `packages/gateway/src/ipc/server/inline-handlers.ts:286` | I2 | workflow.resume (there is no `workflow.rerun` method) continues a blocked run on the owner's attended write executor, so the same HITL gate applies as on the initial run |
-| `packages/gateway/src/ipc/automation-rpc/watcher.ts:70` | I2 | watcher.create does not trigger HITL; watchers are read-only observers |
-| `packages/gateway/src/ipc/automation-rpc/watcher.ts:105` | I2 | watcher.delete does not trigger HITL (watcher is gateway-local, not a cloud mutation) |
+| `packages/gateway/src/ipc/automation-rpc/watcher.ts:44` | I2 | watcher.create does not trigger HITL; watchers are read-only observers |
+| `packages/gateway/src/ipc/automation-rpc/watcher.ts:73` | I2 | watcher.delete does not trigger HITL (watcher is gateway-local, not a cloud mutation) |
 | `packages/gateway/src/ipc/deployment-rpc.ts:5` | I13 | deployment-rpc handler is NOT in Tauri ALLOWED_METHODS (only reachable via HTTP write surface) |
 | `packages/gateway/src/ipc/http-routes.ts:2` | I13 | HTTP_ROUTES is the OpenAPI drift source of truth, explicitly NOT the full served route set |
 | `packages/gateway/src/ipc/http-routes.ts:8` | I13 | Scope bound: writes go through dispatchWriteRoute under WRITE_ROUTE_ALLOWLIST and the drift gate does not see them |
