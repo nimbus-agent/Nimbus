@@ -113,8 +113,7 @@ export function createFigmaSyncable(options: FigmaSyncableOptions): Syncable {
       const now = Date.now();
       let totalBytes = 0;
 
-      // Level 1: the team's projects. A failure here preserves the incoming
-      // cursor (first-page http error) and degrades gracefully.
+      // Level 1: the team's projects. A failure here fails the run.
       const projectsPath = `/v1/teams/${encodeURIComponent(teamId)}/projects`;
       const projectsOutcome = await figmaGet(ctx, token, projectsPath);
       totalBytes += projectsOutcome.bytes;

@@ -8,6 +8,7 @@ import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
 import { unboundSyncCapabilities } from "../sync/sync-capabilities.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
+import { SyncRequestFailedError } from "../sync/types.ts";
 import { registerUserMcpSyncablesFromDatabase } from "./register-user-mcp-sync.ts";
 
 interface RegisteredCall {
@@ -184,7 +185,7 @@ describe("registerUserMcpSyncablesFromDatabase", () => {
     expect(result.itemsUpserted).toBe(0);
   });
 
-  it("sync() catches an Error from ensureRunning, warns with err.message + serviceId, returns noop", async () => {
+  it("sync() catches an Error from ensureRunning, warns with err.message + serviceId, fails the run", async () => {
     const db = makeDb();
     db.run(
       `INSERT INTO user_mcp_connector (service_id, command, args_json, created_at) VALUES (?, ?, ?, ?)`,
@@ -197,11 +198,10 @@ describe("registerUserMcpSyncablesFromDatabase", () => {
     if (syncable === undefined) throw new Error("syncable must exist");
 
     const { ctx, warns } = makeSyncContext(db);
-    const result = await syncable.sync(ctx, null);
-
-    // Still returns a noop result (error is swallowed)
-    expect(result.cursor).toBe("user_mcp");
-    expect(result.itemsUpserted).toBe(0);
+    // The run fails with a fixed text; the server's own error stays in the log
+    await expect(syncable.sync(ctx, null)).rejects.toThrow(
+      new SyncRequestFailedError("user MCP server: the MCP server did not start"),
+    );
     // Warning was emitted with the Error message
     expect(warns).toHaveLength(1);
     expect(warns[0]?.obj["serviceId"]).toBe("mcp_error_test");
@@ -209,7 +209,7 @@ describe("registerUserMcpSyncablesFromDatabase", () => {
     expect(warns[0]?.msg).toBe("user_mcp: ensureRunning failed");
   });
 
-  it("sync() catches a non-Error thrown value, uses String(e) as err, returns noop (e instanceof Error = false arm)", async () => {
+  it("sync() catches a non-Error thrown value, uses String(e) as err, fails the run (e instanceof Error = false arm)", async () => {
     const db = makeDb();
     db.run(
       `INSERT INTO user_mcp_connector (service_id, command, args_json, created_at) VALUES (?, ?, ?, ?)`,
@@ -222,9 +222,10 @@ describe("registerUserMcpSyncablesFromDatabase", () => {
     if (syncable === undefined) throw new Error("syncable must exist");
 
     const { ctx, warns } = makeSyncContext(db);
-    const result = await syncable.sync(ctx, null);
+    await expect(syncable.sync(ctx, null)).rejects.toThrow(
+      new SyncRequestFailedError("user MCP server: the MCP server did not start"),
+    );
 
-    expect(result.cursor).toBe("user_mcp");
     expect(warns).toHaveLength(1);
     expect(warns[0]?.obj["err"]).toBe("raw-string-error");
     expect(warns[0]?.obj["serviceId"]).toBe("mcp_string_throw");

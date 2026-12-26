@@ -93,7 +93,7 @@ async function dagsterGraphql(
 /**
  * Flatten `data.repositoriesOrError.nodes[].pipelines[]` into per-job entries,
  * each carrying its repository + location. A `PythonError` typename (or a
- * missing connection) yields an empty list so the caller degrades gracefully.
+ * missing connection) yields an empty list.
  */
 /**
  * Flatten one repository node's `pipelines[]` into `out`, returning `true` once
@@ -163,7 +163,7 @@ export function createDagsterSyncable(options: DagsterSyncableOptions): Syncable
       // The repositories query returns the full repo+job catalog in one
       // response — a single forward pass per cycle. A GraphQL-level error
       // (PythonError typename or a top-level `errors` array → unexpected) or an
-      // HTTP error degrades gracefully with the cursor preserved.
+      // HTTP error fails the run.
       const outcome = await dagsterGraphql(ctx, creds);
       let totalBytes = outcome.bytes;
       if (outcome.kind === "unexpected") {

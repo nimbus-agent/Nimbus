@@ -28,9 +28,8 @@ function pass1Cursor(): string {
  * CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE, not the ADC variable; for the owner's own
  * `gcloud auth login`, no credential variable is set at all). Shells `gcloud ai models
  * list --region <r> --project <p> --format json` and returns the raw stdout. Returns
- * `{ ok: false }` when gcloud is missing or exits non-zero — the caller degrades
- * gracefully (no throw past the Syncable boundary), mirroring cloud-logging-sync's
- * posture. The `<region>` is guarded by the caller before this runs.
+ * `{ ok: false }` when gcloud is missing or exits non-zero — the caller then fails
+ * the run, as cloud-logging-sync does. The `<region>` is guarded by the caller before this runs.
  */
 function gcloudAiModelsList(
   auth: GcpAuth,

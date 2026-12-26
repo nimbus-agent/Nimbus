@@ -393,8 +393,7 @@ async function runRecordingsWalk(
 
 /**
  * Walk A result. `firstPageError` is non-null ONLY when page 1 failed — the
- * caller returns an empty pass-cursor result and does NOT run Walk B (matches
- * the original early-return). A mid-walk error (page ≥ 2) leaves
+ * caller fails the run and does NOT run Walk B. A mid-walk error (page ≥ 2) leaves
  * `firstPageError === null` so Walk B still runs.
  */
 type MeetingsWalkResult = {

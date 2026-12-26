@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 function ctxFor(
-  service: string,
+  service: Parameters<typeof syncTestContext>[2],
   secrets: Record<string, string>,
   repos: string[] = [],
 ): SyncContext {
@@ -140,7 +140,10 @@ describe("no part to attempt", () => {
     ],
   ])("%s with no indexed repository sends nothing and does not fail", async (service, make) => {
     refused = () => true;
-    const ctx = ctxFor(service, { "circleci.api_token": "tok", "github.pat": "tok" });
+    const ctx = ctxFor(service as "circleci" | "github_actions", {
+      "circleci.api_token": "tok",
+      "github.pat": "tok",
+    });
     await make().sync(ctx, "kept");
     expect(requests).toBe(0);
   });

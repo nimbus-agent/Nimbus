@@ -109,7 +109,7 @@ export async function awsCredentialsExtra(
  * via `extensionProcessEnv` (invariant I1). Returns `{ ok, text }` — `ok` is the
  * exit-zero flag, `text` the captured stdout. Returns `{ ok: false, text: "" }`
  * when no usable credentials are present (no spawn). Never throws past this
- * boundary — callers degrade gracefully on `!ok`.
+ * boundary — on `!ok` the caller decides whether the run failed.
  */
 export async function awsCliJson(
   ctx: SyncContext,
