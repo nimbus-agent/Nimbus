@@ -446,12 +446,12 @@ describe("raindrop-sync against Bun.serve fake API", () => {
   test("a failed collections walk is logged and the run keeps the bookmarks", async () => {
     h = startHarness({ pages: [[bookmark(1)]] });
     const original = globalThis.fetch;
-    globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
       const url = requestUrl(input);
       return url.includes(ROOT_COLLECTIONS_PATH)
         ? Promise.resolve(new Response("error", { status: 500 }))
         : original(url.replace("https://api.raindrop.io", h?.fake.baseUrl ?? ""), init);
-    };
+    }) as unknown as typeof fetch;
     restoreFetch = () => {
       globalThis.fetch = original;
     };
