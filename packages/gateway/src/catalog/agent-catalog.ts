@@ -388,7 +388,7 @@ export const AGENT_CATALOG = Object.freeze({
     description: `Risk brief for a ${joinWords(
       EPIC_TRACKERS.map((t) => t.label),
       "or",
-    )} from comparable past ones; proposes paused watchers.`,
+    )} from similar past ones; proposes paused watchers.`,
     category: "operations",
     roles: ["manager", "engineer"],
     params: [
