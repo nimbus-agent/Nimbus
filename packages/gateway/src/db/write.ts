@@ -72,6 +72,16 @@ function isSqliteFull(err: unknown): boolean {
   return false;
 }
 
+/**
+ * True when SQLite refused a lock (`SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT`, `SQLITE_LOCKED`): another
+ * connection was writing. Nothing is wrong with the caller's work, and the same work can succeed later.
+ */
+export function isDatabaseLocked(err: unknown): boolean {
+  if (err === null || typeof err !== "object") return false;
+  const code = (err as Record<string, unknown>)["code"];
+  return typeof code === "string" && /^SQLITE_(?:BUSY|LOCKED)/.test(code);
+}
+
 function handleWriteError(err: unknown): never {
   if (isSqliteFull(err)) {
     setDiskSpaceWarning(true);
@@ -105,6 +115,38 @@ export function dbStmtRun<S extends { run: (...args: never[]) => unknown }>(
 ): ReturnType<S["run"]> {
   try {
     return stmt.run(...params) as ReturnType<S["run"]>;
+  } catch (err) {
+    handleWriteError(err);
+  }
+}
+
+/** Never for a promise: Bun commits when the callback returns, which is before its first `await` ends. */
+export type SyncOnly<T> = T extends PromiseLike<unknown> ? never : T;
+
+/**
+ * Runs `fn` as one WRITING transaction (`BEGIN IMMEDIATE`): the write lock is taken before the first
+ * read, and taking it waits for the busy timeout.
+ *
+ * `db.transaction(fn)()` begins deferred. When `fn` reads first and another connection (mostly the
+ * embedding worker) writes before `fn` does, SQLite refuses the write at once with "database is locked";
+ * the busy timeout does not apply. Inside an open transaction this is a savepoint, whatever its mode.
+ */
+export function dbTransaction<T>(db: Database, fn: () => SyncOnly<T>): T {
+  try {
+    return db.transaction(fn).immediate() as T;
+  } catch (err) {
+    handleWriteError(err);
+  }
+}
+
+/**
+ * Runs `fn` as one DEFERRED transaction, for two cases only, and each use says which: one that only reads
+ * (a consistent view over several SELECTs, the only kind a read-only handle allows), and one with long work
+ * before its first write, which must not hold the write lock through it.
+ */
+export function dbDeferredTransaction<T>(db: Database, fn: () => SyncOnly<T>): T {
+  try {
+    return db.transaction(fn).deferred() as T;
   } catch (err) {
     handleWriteError(err);
   }

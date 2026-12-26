@@ -1,7 +1,7 @@
 /** The pass watermark, and the wipe a rebuild starts from. */
 
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 
 export interface PassState {
   readonly watermarkMs: number;
@@ -62,7 +62,7 @@ export function writePassState(db: Database, s: PassState): void {
  * from a cursor that described the store just cleared.
  */
 export function clearDecisions(db: Database): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(
       db,
       `DELETE FROM decision_evidence
@@ -72,5 +72,5 @@ export function clearDecisions(db: Database): void {
     dbRun(db, "DELETE FROM decision_record WHERE extraction_source IS NOT 'agent'", []);
     dbRun(db, "DELETE FROM decision_pass_state", []);
     dbRun(db, "DELETE FROM source_catchup_state WHERE pass = 'decisions'", []);
-  })();
+  });
 }

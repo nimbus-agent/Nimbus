@@ -1,7 +1,7 @@
 /** What the decision pass takes from the queue and writes back. */
 
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 import type { SourceKind } from "../../sources/source-kinds.ts";
 import { type SourceMapping, sourceFilterSql } from "../../sources/source-mapping.ts";
 import type {
@@ -143,7 +143,7 @@ export function recordAttempt(db: Database, id: string, nowMs: number): void {
 }
 
 export function replaceEvidence(db: Database, id: string, ev: readonly DecisionEvidence[]): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM decision_evidence WHERE decision_id = ?", [id]);
     for (const e of ev) {
       dbRun(
@@ -154,7 +154,7 @@ export function replaceEvidence(db: Database, id: string, ev: readonly DecisionE
         [id, e.kind, e.entityId, e.itemId, evidenceKey(e), e.label, e.url, e.occurredAt],
       );
     }
-  })();
+  });
 }
 
 export function setConfidence(
