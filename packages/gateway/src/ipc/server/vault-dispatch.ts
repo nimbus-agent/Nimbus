@@ -1,9 +1,15 @@
 import { asRecord } from "../../connectors/unknown-record.ts";
 import type { ToolExecutor } from "../../engine/executor.ts";
+import type { LocalIndex } from "../../index/local-index.ts";
 import { validateVaultKeyOrThrow } from "../../vault/key-format.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "../../vault/unreadable-ledger.ts";
 import { unreadableItemMessage } from "../../vault/vault-recovery-messages.ts";
+import {
+  restartSyncs,
+  retireChildrenFor,
+  vaultKeyServices,
+} from "../connector-rpc-handlers/sign-in-restart.ts";
 import { secretResult } from "../proof/secret-result.ts";
 import type { ServerCtx } from "./context.ts";
 import { buildGateOnlyExecutor } from "./gate-only-executor.ts";
@@ -27,16 +33,18 @@ export async function dispatchVaultGated(
   method: string,
   params: unknown,
   ledger?: UnreadableVaultLedger,
+  onSet?: (key: string, value: string) => Promise<void>,
 ): Promise<VaultDispatchOutcome> {
   if ((method === "vault.set" || method === "vault.delete") && toolExecutor !== undefined) {
     const rec = asRecord(params);
     const key = rec !== undefined && typeof rec["key"] === "string" ? rec["key"] : "";
     const gateResult = await toolExecutor.gate({ type: method, payload: { key } });
-    if (gateResult !== "proceed" && gateResult.status === "rejected") {
-      throw new RpcMethodError(-32000, gateResult.reason);
+    if (gateResult !== "proceed") {
+      const reason = gateResult.status === "rejected" ? gateResult.reason : "Not approved";
+      throw new RpcMethodError(-32000, reason);
     }
   }
-  return dispatchVaultIfPresent(vault, method, params, ledger);
+  return dispatchVaultIfPresent(vault, method, params, ledger, onSet);
 }
 
 /**
@@ -61,6 +69,7 @@ async function dispatchVaultIfPresent(
   method: string,
   params: unknown,
   ledger: UnreadableVaultLedger | undefined,
+  onSet: ((key: string, value: string) => Promise<void>) | undefined,
 ): Promise<VaultDispatchOutcome> {
   switch (method) {
     case "vault.set": {
@@ -70,6 +79,7 @@ async function dispatchVaultIfPresent(
       }
       assertWellFormedVaultKey(rec["key"]);
       await vault.set(rec["key"], rec["value"]);
+      await onSet?.(rec["key"], rec["value"]);
       return { kind: "hit", value: { ok: true } };
     }
     case "vault.get": {
@@ -100,6 +110,20 @@ async function dispatchVaultIfPresent(
   }
 }
 
+/** After a `vault.set`: the connectors that use the key start again with the new value. */
+async function restartForVaultKey(
+  ctx: ServerCtx,
+  index: LocalIndex,
+  key: string,
+  value: string,
+): Promise<void> {
+  if (value.trim() === "") return;
+  const services = await vaultKeyServices(ctx.options.vault, key);
+  if (services.length === 0) return;
+  retireChildrenFor(ctx.options.connectorMesh, services);
+  restartSyncs(index, ctx.options.syncScheduler, services);
+}
+
 export async function rpcVaultOrMethodNotFound(
   ctx: ServerCtx,
   method: string,
@@ -117,6 +141,7 @@ export async function rpcVaultOrMethodNotFound(
     method,
     params,
     ctx.options.vaultLedger,
+    index === undefined ? undefined : (key, value) => restartForVaultKey(ctx, index, key, value),
   );
   if (vaultOutcome.kind === "hit") {
     return vaultOutcome.value;
