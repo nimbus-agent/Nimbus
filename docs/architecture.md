@@ -5179,8 +5179,8 @@ address and writes the row as the sync does. It costs one call of the day's budg
 the budget is used.
 
 **Sources that joined later.** `monday:issue` is a decisions and glossary source that existing rows
-may predate, so `sources/source-catchup.ts` starts its cursor at zero (`JOINED_LATER_TYPES`); the V74
-migration is unchanged.
+may predate, so when such rows are already behind a pass's cursor `sources/source-catchup.ts` starts
+the type's own cursor at zero (`JOINED_LATER_TYPES`); the V74 migration is unchanged.
 
 monday's call limit is per account and per day, so the count is in `connector_call_budget` (schema
 **V125**, with `person.monday_user_id`), reached through the `callBudget` sync capability, and not in
