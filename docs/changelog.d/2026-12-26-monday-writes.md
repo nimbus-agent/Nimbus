@@ -1,7 +1,7 @@
 - **2026-12-26: monday.com writes: create, comment, edit, set status, assign (`I2` +5 types; no schema change, no new IPC method).**
   What changed: the connector's five write tools have approval-gated write rows, Wave 2 as Jira's and
-  Linear's: your workflows can use them, and the model or an outside agent only when you enable the
-  wave or approve the tool by name. The prompt shows the item as it is now, with the board and column
+  Linear's: your workflows can use them, and the model or an outside agent only once you enabled
+  the wave for it and approved the tool by name. The prompt shows the item as it is now, with the board and column
   by name (a create shows the board and group). Before a column is replaced, the status set or people
   assigned, Nimbus reads the column again after your answer and sends nothing if it is not what the
   prompt showed. A create or a comment is never resent after a lost reply. A column write monday.com
