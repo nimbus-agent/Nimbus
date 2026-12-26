@@ -76,9 +76,10 @@ function refuseWhileRateLimited(db: Database, id: string): void {
   const waitMs = (health.retryAfter?.getTime() ?? 0) - Date.now();
   if (health.state !== "rate_limited" || waitMs <= 0) return;
   const minutes = Math.ceil(waitMs / 60_000);
+  const why = health.lastError === undefined ? "" : ` (${health.lastError})`;
   throw new ConnectorRpcError(
     -32603,
-    `${id} is rate limited for about ${String(minutes)} more minute${minutes === 1 ? "" : "s"}. ` +
+    `${id} is rate limited for about ${String(minutes)} more minute${minutes === 1 ? "" : "s"}${why}. ` +
       "Nimbus syncs it again by itself after that.",
   );
 }

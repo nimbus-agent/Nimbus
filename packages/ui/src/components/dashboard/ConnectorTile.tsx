@@ -92,10 +92,10 @@ export function ConnectorTile({ status, highlighted }: Props): ReactNode {
         {healthLabel(status.health) ??
           (status.lastSyncAt ? formatRelative(status.lastSyncAt) : "not synced yet")}
       </div>
-      {status.health === "paused" && status.lastError && (
+      {(status.health === "paused" || status.health === "rate_limited") && status.lastError && (
         <div
           className="text-[var(--color-amber)] text-xs mt-1 break-words"
-          data-testid="connector-paused-reason"
+          data-testid="connector-reason"
         >
           {status.lastError}
         </div>
