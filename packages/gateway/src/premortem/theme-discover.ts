@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import { EPIC_TRACKERS, type EpicTracker, LINEAR_TRACKER } from "./epic-tracker.ts";
+import type { EpicTracker } from "../trackers/epics.ts";
+import { EPIC_TRACKERS } from "../trackers/registry.ts";
 
 /**
  * Discover stage: closed epics the pass has not yet mined.
@@ -103,15 +104,15 @@ export function discoverClosedEpics(
 }
 
 /**
- * An UPPER BOUND on the closed Linear projects the theme pass may not have mined: each was last
+ * An UPPER BOUND on the closed epics of one tracker the theme pass may not have mined: each was last
  * updated at or before the pass's single global watermark (so `--refresh`, which resumes from it,
- * never reaches it) and has no `premortem_theme_evidence` row. A project that WAS mined and yielded no
+ * never reaches it) and has no `premortem_theme_evidence` row. An epic that WAS mined and yielded no
  * theme looks identical (the pass writes evidence only for an item an extracted theme cites, and the
- * watermark advances past every examined batch), so this is never a claim that a project was
+ * watermark advances past every examined batch), so this is never a claim that an epic was
  * skipped. Returns 0 when the pass has never run: nothing was skipped then.
  */
-// lane-census: scope=project service=linear
-export function mayBeUnminedLinearProjects(db: Database): number {
+// lane-census: scope=issue,project service=jira,linear
+export function mayBeUnminedEpics(db: Database, tracker: EpicTracker): number {
   const state = db
     .query(`SELECT watermark_ms, watermark_id, last_pass_at FROM premortem_pass_state WHERE id = 1`)
     .get() as { watermark_ms: number; watermark_id: string; last_pass_at: number | null } | null;
@@ -122,7 +123,7 @@ export function mayBeUnminedLinearProjects(db: Database): number {
     .query(
       `SELECT COUNT(*) AS n
          FROM item
-        WHERE ${LINEAR_TRACKER.isEpicSql("item")}
+        WHERE ${tracker.isEpicSql("item")}
           AND json_valid(metadata)
           AND json_extract(metadata, '$.status_category') IN ('done','canceled')
           AND (modified_at < ? OR (modified_at = ? AND id <= ?))

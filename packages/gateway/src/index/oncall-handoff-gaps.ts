@@ -1,3 +1,4 @@
+import { joinWords, TRACKERS } from "../trackers/registry.ts";
 import type { OncallSource } from "./oncall-shift-types.ts";
 
 /**
@@ -114,8 +115,10 @@ function sectionGaps(f: HandoffGapFacts): Gap[] {
   if (f.snapshotRows === 0) {
     gaps.push({
       code: "work_snapshot_empty",
-      detail:
-        "No snapshot of your assigned Jira, Linear or GitHub work exists (it is refreshed by those connectors' syncs), so the due-soon list is empty because nothing can be read, not because nothing is due.",
+      detail: `No snapshot of your assigned ${joinWords(
+        TRACKERS.filter((t) => t.snapshot).map((t) => t.label),
+        "or",
+      )} work exists (it is refreshed by those connectors' syncs), so the due-soon list is empty because nothing can be read, not because nothing is due.`,
     });
   } else if (!f.atNow) {
     gaps.push({

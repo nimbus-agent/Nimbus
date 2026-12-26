@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import { type EpicTracker, trackerForService } from "./epic-tracker.ts";
+import type { EpicTracker } from "../trackers/epics.ts";
+import { epicTrackerFor } from "../trackers/registry.ts";
 
 /**
  * The AFFECTED services an epic touched — `billing-api`, not `jira`.
@@ -37,7 +38,7 @@ import { type EpicTracker, trackerForService } from "./epic-tracker.ts";
  */
 export function affectedServicesForEpic(db: Database, epicItemId: string): string[] {
   // The same statement as the batch form with one id: the epic's own tracker and its
-  // `external_id` come from the epic ROW (the key rule in `epic-tracker.ts`), so no key travels in.
+  // `external_id` come from the epic ROW (the key rule in `trackers/epics.ts`), so no key travels in.
   return affectedServicesForEpics(db, [epicItemId]).get(epicItemId) ?? [];
 }
 
@@ -104,7 +105,7 @@ export function groupIdsByTracker(
     .query(`SELECT id, service FROM item WHERE id IN (${placeholders})`)
     .all(...itemIds) as Array<{ id: string; service: string }>;
   for (const row of rows) {
-    const tracker = trackerForService(row.service);
+    const tracker = epicTrackerFor(row.service);
     if (tracker === undefined) {
       continue;
     }
