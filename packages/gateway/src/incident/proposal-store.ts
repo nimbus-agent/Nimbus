@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 /**
  * The ONLY writer of `incident_proposal` and `incident_engine_state` (Phase 10 IC5a, static D46(c)). A proposal
@@ -96,7 +96,7 @@ export function syncProposals(
   const { recordId, version, drafts, nowMs, revive } = input;
   const live = input.live ?? [];
   const notLive = live.length === 0 ? "" : ` AND id NOT IN (${live.map(() => "?").join(",")})`;
-  const tx = db.transaction((): SyncOutcome => {
+  return dbTransaction(db, (): SyncOutcome => {
     const staleExecuting = dbRun(
       db,
       `UPDATE incident_proposal SET status = 'failed', updated_at_ms = ?
@@ -162,7 +162,6 @@ export function syncProposals(
     }
     return { expired, superseded, staleExecuting, staleUndoing };
   });
-  return tx();
 }
 
 export function getProposal(db: Database, id: string): ProposalRow | null {

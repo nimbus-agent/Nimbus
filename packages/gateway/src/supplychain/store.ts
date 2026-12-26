@@ -5,7 +5,7 @@
  */
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun, escapeIdentifier } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
 import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
 import {
   type Component,
@@ -117,7 +117,7 @@ export function supplyChainStore(db: Database, signal: AbortSignal): SupplyChain
   const write = (work: () => void): void => {
     signal.throwIfAborted();
     assertNotErased();
-    db.transaction(work)();
+    dbTransaction(db, work);
   };
   const clean = <T>(repo: string, value: T): T =>
     withoutHoneytokens({ service: SUPPLY_CHAIN_SERVICE_ID, externalId: repo, value }).value;

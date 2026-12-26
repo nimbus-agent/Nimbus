@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { dbTransaction } from "../db/write.ts";
 import { deleteItemByPrimaryKey } from "./item-store.ts";
 
 /**
@@ -207,8 +208,8 @@ export function replaceItemSetRows(
   };
   const doomed = rows.filter((row) => isCandidate(row, keepSet, narrowing));
   if (doomed.length === 0) return 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const row of doomed) deleteItemByPrimaryKey(db, row.id);
-  })();
+  });
   return doomed.length;
 }
