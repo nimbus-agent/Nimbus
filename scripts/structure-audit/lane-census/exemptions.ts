@@ -243,9 +243,9 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merge_commit_sha",
     category: "disclosed",
-    reads: 1,
+    reads: 2,
     reason:
-      "Only GitHub writes merge_commit_sha; prLeadTime marks a merged PR without one approximate and leadTimeGap reports approximate_lead_time.",
+      "Only GitHub writes merge_commit_sha; prLeadTime marks a merged PR without one approximate and leadTimeGap reports approximate_lead_time. allMergeShas only looks for a second merge that fits a short sha, and a PR without one never matches a deploy.",
   },
   {
     file: "packages/gateway/src/metrics/service-identity.ts",
