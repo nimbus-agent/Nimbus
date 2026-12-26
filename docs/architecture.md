@@ -5167,7 +5167,7 @@ A `streamId` used with `workflow.cancel` is scoped to the run registry key `clie
 and consent of Jira's. A row reads before its prompt (`monday-readers.ts`): the item, or the board
 for a create. The three column writes also declare `pin`: the read must succeed, and after the answer
 the gate reads again and refuses unless the column is as the prompt showed it
-(`engine/executor/pinned-state.ts`), on every door. `connectors/monday-dispatch.ts` adds a write's
+(`engine/pinned-state.ts`), on every door. `connectors/monday-dispatch.ts` adds a write's
 calls to `connector_call_budget` without ever refusing an approved write, reports a column write whose
 reply is not `confirmed` as a failure, and says a write that ran out of the gateway's time may have
 been applied.

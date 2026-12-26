@@ -9,7 +9,7 @@ import {
   test,
 } from "bun:test";
 import { classifyDoorRejection } from "../engine/door-rejection.ts";
-import { PINNED_CHANGED_REFUSAL, PINNED_UNREAD_REFUSAL } from "../engine/executor/pinned-state.ts";
+import { PINNED_CHANGED_REFUSAL, PINNED_UNREAD_REFUSAL } from "../engine/pinned-state.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
 import { ineligibleReason } from "../standing/standing-rule-derive.ts";
 import { MONDAY_ROWS } from "./connector-writes/monday-rows.ts";

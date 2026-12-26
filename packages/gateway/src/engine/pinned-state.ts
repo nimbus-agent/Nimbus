@@ -2,10 +2,10 @@
 // column writes). It goes out only when that value was read before the prompt and, read again after
 // the answer, is unchanged. The connector reads once more as it writes, so what stays open is the
 // time between this second read and the write.
-import { findConnectorWriteRow } from "../../connectors/connector-writes/preview.ts";
-import type { ConnectorWriteRow } from "../../connectors/connector-writes/types.ts";
-import type { BeforeStateOutcome } from "../before-state.ts";
-import type { PlannedAction } from "../types.ts";
+import { findConnectorWriteRow } from "../connectors/connector-writes/preview.ts";
+import type { ConnectorWriteRow } from "../connectors/connector-writes/types.ts";
+import type { BeforeStateOutcome } from "./before-state.ts";
+import type { PlannedAction } from "./types.ts";
 
 export const PINNED_UNREAD_REFUSAL =
   "the current value of the column could not be read, so nothing was sent";

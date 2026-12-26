@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createBeforeStateRunner } from "../../engine/before-state.ts";
-import type { ExecutorDelegationDep } from "../../engine/executor/gate-deps.ts";
+import type { ExecutorDelegationDep } from "../../engine/executor.ts";
 import { NO_POLICY_OVERLAY, ToolExecutor } from "../../engine/executor.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../../engine/types.ts";
 import { createConnectorWriteDispatcher } from "../connector-write-dispatch.ts";

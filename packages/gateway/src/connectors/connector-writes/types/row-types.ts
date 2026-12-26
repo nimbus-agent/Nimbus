@@ -348,7 +348,7 @@ export interface BeforeStateReader extends BeforeStateRead {
   /**
    * What the write must still find after the owner's answer. A reader with one makes its reads
    * mandatory: the write is refused unless they succeed before the prompt, and again after the
-   * answer with the same result (`engine/executor/pinned-state.ts`).
+   * answer with the same result (`engine/pinned-state.ts`).
    */
   pin?(reply: unknown, picked: Readonly<Record<string, unknown>>, alsoReply: unknown): string;
 }

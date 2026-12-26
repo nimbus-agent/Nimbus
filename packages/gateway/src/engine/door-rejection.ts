@@ -19,12 +19,12 @@ import {
 } from "../connectors/connector-writes/k8s-limits.ts";
 import type { ConnectorWriteRow } from "../connectors/connector-writes/types.ts";
 import { WAVE4_BEFORE_REFUSAL } from "./before-state.ts";
-import { PINNED_REFUSALS } from "./executor/pinned-state.ts";
 import {
   CONFIRM_UNSUPPORTED_REASON,
   PREFLIGHT_FAILED_REASON,
   PREFLIGHT_NO_CONFIRM_REASON,
 } from "./executor.ts";
+import { PINNED_REFUSALS } from "./pinned-state.ts";
 import { PREPARE_REFUSALS } from "./prepare-step.ts";
 
 /** The codes this classifier can give; each is a member of the capture sink's `ACTION_REJECT_CODES`. */

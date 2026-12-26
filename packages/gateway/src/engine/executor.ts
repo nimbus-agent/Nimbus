@@ -67,12 +67,6 @@ import { executorLog } from "./executor/log.ts";
 import { namesOtherTypesWrite } from "./executor/names-other-write.ts";
 import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
 import {
-  missingPin,
-  PINNED_CHANGED_REFUSAL,
-  PINNED_UNREAD_REFUSAL,
-  splitPin,
-} from "./executor/pinned-state.ts";
-import {
   BOUND_NOT_HITL_REASON,
   BOUND_ROW_MISMATCH_REASON,
   BOUND_VIA_GATE_REASON,
@@ -91,6 +85,12 @@ import {
   promptRowKeys,
 } from "./incident-link.ts";
 import { isAgentOrigin, isOutsideOrigin } from "./outside-origin.ts";
+import {
+  missingPin,
+  PINNED_CHANGED_REFUSAL,
+  PINNED_UNREAD_REFUSAL,
+  splitPin,
+} from "./pinned-state.ts";
 import {
   boundInputRefusal,
   injectBoundFields,
