@@ -252,6 +252,7 @@ describe("listConnectors", () => {
     expect(Array.isArray(p.connectors)).toBe(true);
     expect(p.connectors).toContain("filesystem");
     expect(p.connectors).toContain("github");
+    expect(p.connectors).not.toContain("google_photos");
   });
 
   test("rows in sync_state are merged with filesystem; empty connector_id filtered out", async () => {

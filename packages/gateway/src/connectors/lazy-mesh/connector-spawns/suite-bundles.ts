@@ -37,7 +37,6 @@ function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): Serve
 const GOOGLE_BUNDLE_SPAWNS: Readonly<Record<GoogleConnectorOAuthServiceId, string>> = {
   google_drive: "google-drive",
   gmail: "gmail",
-  google_photos: "google-photos",
   google_meet: "google-meet",
   google_calendar: "google-calendar",
 };
@@ -106,7 +105,7 @@ const REAL_GOOGLE_TOKEN_DEPS: GoogleTokenDeps = {
 };
 
 /**
- * Starts Google Drive / Gmail / Google Photos MCP subprocesses for which a vault
+ * Starts Google Drive / Gmail / Meet / Calendar MCP subprocesses for which a vault
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
  * token exists (per-service keys or legacy `google.oauth`). Each server gets its own access token.
  *

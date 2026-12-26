@@ -8,8 +8,13 @@ import {
   MICROSOFT_CONNECTOR_SERVICES,
 } from "./connector-catalog.ts";
 import type { CONNECTOR_VAULT_SECRET_KEYS } from "./connector-secrets-manifest.ts";
+import {
+  isRetiredConnector,
+  isRetiredConnectorVaultKey,
+  LIVE_GOOGLE_CONNECTOR_SERVICES,
+} from "./retired-connectors.ts";
 
-const GOOGLE_SERVICES = [...GOOGLE_CONNECTOR_SERVICES];
+const LIVE_GOOGLE_SERVICES = [...LIVE_GOOGLE_CONNECTOR_SERVICES];
 const MICROSOFT_SERVICES = [...MICROSOFT_CONNECTOR_SERVICES];
 
 const GOOGLE_SERVICE_VAULT_KEYS: Partial<Record<ConnectorServiceId, string>> = {
@@ -28,6 +33,11 @@ export const ALL_GOOGLE_OAUTH_VAULT_KEYS: readonly string[] = [
   "google_meet.oauth",
   "google_calendar.oauth",
 ];
+
+/** The Google keys a running connector reads: the shared one and the live services' own. */
+export const LIVE_GOOGLE_OAUTH_VAULT_KEYS: readonly string[] = ALL_GOOGLE_OAUTH_VAULT_KEYS.filter(
+  (key) => !isRetiredConnectorVaultKey(key),
+);
 
 const MICROSOFT_SERVICE_VAULT_KEYS: Partial<Record<ConnectorServiceId, string>> = {
   onedrive: "onedrive.oauth",
@@ -65,14 +75,40 @@ export async function migrateToPerServiceOAuthKeys(vault: NimbusVault): Promise<
   }
 }
 
+/**
+ * Removing a retired connector deletes its own key only, and the shared key too when no live
+ * Google connector holds a key or an item: the user must stay signed in to the others.
+ */
+async function clearRetiredGoogleKeys(
+  vault: NimbusVault,
+  db: Database,
+  removedServiceId: string,
+): Promise<string[]> {
+  const own = GOOGLE_SERVICE_VAULT_KEYS[removedServiceId as ConnectorServiceId];
+  if (own === undefined) return [];
+  await vault.delete(own);
+  if (countItemsForAnyService(db, LIVE_GOOGLE_SERVICES) !== 0) return [own];
+  const liveOwn = await Promise.all(
+    LIVE_GOOGLE_OAUTH_VAULT_KEYS.filter((key) => key !== "google.oauth").map((key) =>
+      vault.get(key),
+    ),
+  );
+  if (liveOwn.some((value) => value !== null && value !== "")) return [own];
+  await vault.delete("google.oauth");
+  return [own, "google.oauth"];
+}
+
 export async function clearOAuthVaultIfProviderUnused(
   vault: NimbusVault,
   db: Database,
   removedServiceId: string,
 ): Promise<string[]> {
   const cleared: string[] = [];
-  if (GOOGLE_CONNECTOR_SERVICES.has(removedServiceId)) {
-    if (countItemsForAnyService(db, GOOGLE_SERVICES) === 0) {
+  if (isRetiredConnector(removedServiceId)) {
+    cleared.push(...(await clearRetiredGoogleKeys(vault, db, removedServiceId)));
+  } else if (GOOGLE_CONNECTOR_SERVICES.has(removedServiceId)) {
+    // Items of a retired connector no longer keep the sign-ins alive; its key goes with the rest.
+    if (countItemsForAnyService(db, LIVE_GOOGLE_SERVICES) === 0) {
       await vault.delete("google.oauth");
       cleared.push("google.oauth");
       for (const key of Object.values(GOOGLE_SERVICE_VAULT_KEYS)) {
@@ -155,13 +191,16 @@ export function sharedOAuthKey(provider: SharedOAuthProvider): `${SharedOAuthPro
  */
 function buildSharedCredentialServices(): Readonly<Record<string, readonly ConnectorServiceId[]>> {
   const out: Record<string, readonly ConnectorServiceId[]> = {
-    [sharedOAuthKey("google")]: [...GOOGLE_SERVICES] as ConnectorServiceId[],
+    [sharedOAuthKey("google")]: [...LIVE_GOOGLE_SERVICES] as ConnectorServiceId[],
     [sharedOAuthKey("microsoft")]: [...MICROSOFT_SERVICES] as ConnectorServiceId[],
     "github.pat": ["github", "github_actions", "github_billing", "supply_chain"],
   };
   for (const map of [GOOGLE_SERVICE_VAULT_KEYS, MICROSOFT_SERVICE_VAULT_KEYS]) {
     for (const [service, key] of Object.entries(map)) {
-      if (key !== undefined) out[key] = [service as ConnectorServiceId];
+      // A retired connector's key must never ask the owner to sign in to it again.
+      if (key !== undefined && !isRetiredConnector(service)) {
+        out[key] = [service as ConnectorServiceId];
+      }
     }
   }
   return out;

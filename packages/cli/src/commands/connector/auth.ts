@@ -16,7 +16,6 @@ function printConnectorAuthServiceHelp(normalized: string): void {
   switch (normalized) {
     case "google_drive":
     case "gmail":
-    case "google_photos":
     case "google_meet":
     case "google_calendar":
       console.log(GOOGLE_OAUTH_CLIENT_ID_HELP);

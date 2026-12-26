@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { CONNECTOR_SERVICE_IDS, UNBUNDLED_CONNECTOR_IDS } from "../connectors/connector-catalog.ts";
 import { GATEWAY_SYNCABLE_SERVICE_IDS } from "../connectors/gateway-syncable-ids.ts";
+import { isRetiredConnector } from "../connectors/retired-connectors.ts";
 import { CONNECTOR_CATALOG_META } from "./connector-catalog-meta.ts";
 
 describe("CONNECTOR_CATALOG_META", () => {
   test("covers every bundled catalog id and gateway-syncable id, with no extras", () => {
     const unbundled: ReadonlySet<string> = new Set(UNBUNDLED_CONNECTOR_IDS);
     const expected = [
-      ...CONNECTOR_SERVICE_IDS.filter((id) => !unbundled.has(id)),
+      ...CONNECTOR_SERVICE_IDS.filter((id) => !unbundled.has(id) && !isRetiredConnector(id)),
       ...GATEWAY_SYNCABLE_SERVICE_IDS,
     ].sort();
     expect(Object.keys(CONNECTOR_CATALOG_META).sort()).toEqual(expected);

@@ -156,9 +156,9 @@ async function isTeamEntryConfigured(
   return hasAnyNonBlankKey(createTeamVaultView(vault, entry), keys);
 }
 
-/** `google_drive`/`gmail`/`google_photos`/`google_meet`/`google_calendar` each resolve via the same OAuth lookup their `sync()` uses. */
+/** `google_drive`/`gmail`/`google_meet`/`google_calendar` each resolve via the same OAuth lookup their `sync()` uses. */
 function googleOAuthConfigured(
-  serviceId: "google_drive" | "gmail" | "google_photos" | "google_meet" | "google_calendar",
+  serviceId: "google_drive" | "gmail" | "google_meet" | "google_calendar",
 ): (vault: NimbusVault) => Promise<boolean> {
   return async (vault) => (await resolveGoogleOAuthVaultKey(vault, serviceId)) !== null;
 }
@@ -170,7 +170,7 @@ function googleOAuthConfigured(
  * signal before doing any outbound work. Each entry here reuses (never reimplements) exactly the
  * predicate that service's own `sync()` gates on:
  *
- *  - `google_drive`/`gmail`/`google_photos`/`google_meet`/`google_calendar`:
+ *  - `google_drive`/`gmail`/`google_meet`/`google_calendar`:
  *    `resolveGoogleOAuthVaultKey` — the same per-service-then-shared `google.oauth` lookup
  *    `getValidGoogleAccessToken` uses (Calendar's is per-service ONLY, `GOOGLE_OWN_KEY_ONLY_SERVICES`).
  *  - `onedrive`/`outlook`: both read the single fixed `microsoft.oauth` vault key
@@ -204,7 +204,8 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
 > = {
   google_drive: googleOAuthConfigured("google_drive"),
   gmail: googleOAuthConfigured("gmail"),
-  google_photos: googleOAuthConfigured("google_photos"),
+  // Retired: never configured. The entry stays, or its empty manifest list would read as configured.
+  google_photos: () => Promise.resolve(false),
   google_meet: googleOAuthConfigured("google_meet"),
   google_calendar: googleOAuthConfigured("google_calendar"),
   onedrive: hasMicrosoftOAuthVaultKey,

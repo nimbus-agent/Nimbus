@@ -21,11 +21,13 @@ import {
   getPendingRemoveIntents,
   writeRemoveIntent,
 } from "../../connectors/remove-intent.ts";
+import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
 import {
   deleteUserMcpConnector,
   USER_MCP_SERVICE_ID_PATTERN,
 } from "../../connectors/user-mcp-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
+import { pruneOrphanedMedia } from "../../multimodal/orphan-prune.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import {
   ConnectorRpcError,
@@ -35,16 +37,12 @@ import {
 import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 
-async function snapshotGoogleOAuthIfLastFamilyMember(
+/** Every Google removal is snapshotted: which keys it deletes is decided after the items are gone. */
+async function snapshotGoogleOAuth(
   vault: NimbusVault,
-  db: Database,
   normalizedForFamily: ConnectorServiceId | null,
 ): Promise<Record<string, string> | null> {
-  if (
-    normalizedForFamily === null ||
-    !GOOGLE_CONNECTOR_SERVICES.has(normalizedForFamily) ||
-    sumItemsSiblingServices(db, normalizedForFamily, GOOGLE_CONNECTOR_SERVICES) !== 0
-  ) {
+  if (normalizedForFamily === null || !GOOGLE_CONNECTOR_SERVICES.has(normalizedForFamily)) {
     return null;
   }
   // Independent per-key lookups over a short fixed key list, so they run concurrently; `snap` is
@@ -85,6 +83,14 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
     itemsDeleted += localIndex.removeConnectorIndexData(service);
   }
   return itemsDeleted;
+}
+
+/**
+ * A retired connector's items leave the media pass nothing to run for, so the captions and grants
+ * of the removed items are swept here rather than at the next pass.
+ */
+function pruneRetiredMedia(db: Database, serviceId: string): void {
+  if (isRetiredConnector(serviceId)) pruneOrphanedMedia(db, Date.now());
 }
 
 async function restoreGoogleAndMicrosoftOAuthBackups(
@@ -154,7 +160,7 @@ export async function handleConnectorRemove(
 
   const normalizedForFamily = normalizeConnectorServiceId(id);
   const [googleOAuthBackup, microsoftOAuthBackup] = await Promise.all([
-    snapshotGoogleOAuthIfLastFamilyMember(vault, db, normalizedForFamily),
+    snapshotGoogleOAuth(vault, normalizedForFamily),
     snapshotMicrosoftOAuthIfLastFamilyMember(vault, db, normalizedForFamily),
   ]);
 
@@ -177,6 +183,7 @@ export async function handleConnectorRemove(
     await ctx.connectorMesh.removeUserMcpSandbox(id);
   }
   const itemsDeleted = removeConnectorIndexEntries(localIndex, id);
+  pruneRetiredMedia(db, id);
 
   let vaultKeys: string[] = [];
   try {
@@ -206,6 +213,7 @@ export async function resumePendingRemovals(
   for (const serviceId of pending) {
     try {
       removeConnectorIndexEntries(localIndex, serviceId);
+      pruneRetiredMedia(db, serviceId);
       await clearOAuthVaultIfProviderUnused(vault, db, serviceId); // NOSONAR S9382: sequential by design - the provider-unused check counts index rows that the previous pending removal just deleted
       const normalizedBuiltin = normalizeConnectorServiceId(serviceId);
       if (normalizedBuiltin !== null) {
