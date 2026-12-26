@@ -51,6 +51,21 @@ describe("resolveBootPaths", () => {
     expect(paths.profile.separate).toBe(false);
   });
 
+  test("without a source it asks the running OS, and NIMBUS_CONFIG_DIR still moves the config", () => {
+    const saved = process.env["NIMBUS_CONFIG_DIR"];
+    process.env["NIMBUS_CONFIG_DIR"] = join(tmp, "config");
+    try {
+      const paths = resolveBootPaths((err) => {
+        throw err;
+      });
+      expect(paths.baseConfigDir).toBe(join(tmp, "config"));
+      expect(paths.runtimeDir).toBe(paths.dataDir);
+    } finally {
+      if (saved === undefined) delete process.env["NIMBUS_CONFIG_DIR"];
+      else process.env["NIMBUS_CONFIG_DIR"] = saved;
+    }
+  });
+
   test("a profile that cannot be opened is logged under runtimeDir", () => {
     const broken = (): PlatformFolders => ({ ...folders(), baseConfigDir: tmp });
     writeFileSync(join(tmp, ".nimbus-profile"), "bad name");
