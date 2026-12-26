@@ -89,6 +89,7 @@ describe("monday sync: the call budget", () => {
     const h = mondayHarness(fake);
     const err = await failure(h.run(null));
     expect(err).toBeInstanceOf(RateLimitError);
+    expect(String(err)).toContain("your whole account");
     expect(fake.calls).toHaveLength(1);
   });
 

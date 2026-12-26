@@ -86,7 +86,9 @@ export class MondaySession {
       const plan = this.plan();
       throw new RateLimitError(
         new Date(nextUtcMidnight(this.now())),
-        `monday.com: today's call budget is used up (${String(plan.used)} of ${String(plan.allowance)}); it resets at midnight UTC`,
+        plan.accountFull
+          ? "monday.com: your whole account has used nearly all of today's API calls; the limit resets at midnight UTC"
+          : `monday.com: today's call budget is used up (${String(plan.used)} of ${String(plan.allowance)}); it resets at midnight UTC`,
       );
     }
   }

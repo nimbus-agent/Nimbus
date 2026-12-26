@@ -23,7 +23,7 @@ export const BOARDS_BY_ID_QUERY = `
 `;
 
 /**
- * `column_values` asks only for the chosen columns, so no other column's content ever arrives.
+ * `column_values` asks only for the columns chosen on the boards of that call.
  * `CALCULATED` brings the rollup columns of multi-level boards.
  */
 const ITEM_ROW = `

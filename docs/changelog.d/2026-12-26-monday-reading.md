@@ -10,4 +10,5 @@
   only: the connector's five write tools have no write rows, so nothing offers or runs them. No "my
   work" list, no opening an item by its address, and the decisions and glossary passes do not read
   monday.com items. Archived and deleted items stay in the index.
+  The board list is read in one run of at most 40 calls, so an account with more than about 4,000 boards does not sync.
   Who must act: nobody.

@@ -25,6 +25,8 @@ export type DayPlan = {
   /** What Nimbus may use today. */
   readonly allowance: number;
   readonly used: number;
+  /** The account as a whole is nearly out, whoever made the calls. */
+  readonly accountFull: boolean;
   /** What is left of the allowance; 0 also when the account as a whole is nearly out. */
   readonly remaining: number;
 };
@@ -45,6 +47,7 @@ export function dayPlan(state: CallBudgetState, dailyCalls: number | undefined):
     totalKnown: state.total !== null,
     allowance,
     used: state.calls,
+    accountFull: full,
     remaining: full ? 0 : Math.max(0, allowance - state.calls),
   };
 }
