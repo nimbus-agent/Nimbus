@@ -1,5 +1,12 @@
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { failWhenEveryPartFailed, httpFailed, unreadableAnswer } from "../sync/request-failed.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
 import { buildCiRunMetadata, normalizeCircleciPipelineState } from "./ci-run-meta.ts";
 import { storedRunIsUnfinished } from "./ci-run-refresh.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -167,6 +174,14 @@ function tryUpsertCircleciPipeline(
   return { upserted: 1, pipelineNum: num };
 }
 
+/** One project's (or repository's) pipelines; `failure` is why none were read. */
+interface ProjectPipelines {
+  readonly upserted: number;
+  readonly bytes: number;
+  readonly maxNum: number;
+  readonly failure: SyncRequestFailedError | null;
+}
+
 /** What every project in one sync pass shares: the context, the API token and the time window. */
 interface CircleciPass {
   readonly ctx: SyncContext;
@@ -180,7 +195,7 @@ async function syncCircleciProjectPipelines(
   full: string,
   slug: string,
   lastSeen: number,
-): Promise<{ upserted: number; bytes: number; maxNum: number }> {
+): Promise<ProjectPipelines> {
   const { ctx, token, floorMs, now } = pass;
   await ctx.rateLimiter.acquire("circleci");
   const path = `https://circleci.com/api/v2/project/${circleciProjectPath(slug)}/pipeline`;
@@ -197,11 +212,13 @@ async function syncCircleciProjectPipelines(
       { serviceId: SERVICE_ID, projectSlug: slug, status: res.status },
       "circleci sync: failed to list pipelines",
     );
-    return { upserted: 0, bytes, maxNum: lastSeen };
+    const failure = httpFailed("circleci pipelines", res.status);
+    return { upserted: 0, bytes, maxNum: lastSeen, failure };
   }
   const items = parseCircleciPipelineItems(text);
   if (items === null) {
-    return { upserted: 0, bytes, maxNum: lastSeen };
+    const failure = unreadableAnswer("circleci pipelines", text);
+    return { upserted: 0, bytes, maxNum: lastSeen, failure };
   }
   let maxNum = lastSeen;
   let upserted = 0;
@@ -212,7 +229,7 @@ async function syncCircleciProjectPipelines(
       maxNum = r.pipelineNum;
     }
   }
-  return { upserted, bytes, maxNum };
+  return { upserted, bytes, maxNum, failure: null };
 }
 
 /** The only GitHub origin CircleCI Cloud's `gh/` project namespace can name. */
@@ -256,6 +273,9 @@ export function createCircleciSyncable(options: CircleciSyncableOptions): Syncab
       const floorMs = now - initialSyncDepthDays * 86_400_000;
       const pass: CircleciPass = { ctx, token: apiTok.trim(), floorMs, now };
 
+      let attempted = 0;
+      const failures: SyncRequestFailedError[] = [];
+
       for (const full of repos) {
         const slug = githubRepoToCircleProjectSlug(full);
         if (slug === null) {
@@ -266,7 +286,11 @@ export function createCircleciSyncable(options: CircleciSyncableOptions): Syncab
         bytes += r.bytes;
         upserted += r.upserted;
         nextProjects[slug] = r.maxNum;
+        attempted += 1;
+        if (r.failure !== null) failures.push(r.failure);
       }
+
+      failWhenEveryPartFailed(attempted, failures);
 
       return syncPassCursorSuccess(t0, bytes, encodeCursor({ projects: nextProjects }), upserted);
     },
