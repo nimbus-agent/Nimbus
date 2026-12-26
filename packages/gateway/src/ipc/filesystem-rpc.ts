@@ -1,8 +1,11 @@
+import type { Database } from "bun:sqlite";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { type FolderStatus, filesystemRootsStatus } from "../files/roots-status.ts";
 import { addRegisteredRoot, canonicalizeRootPath } from "../index/registered-roots-store.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
 export class FilesystemRpcError extends Error {
   readonly rpcCode: number;
@@ -15,6 +18,25 @@ export class FilesystemRpcError extends Error {
 
 export type FilesystemRpcContext = {
   configDir: string;
+  db?: Database | undefined;
+  /** The connection's declared kind; `filesystem.rootsStatus` refuses an outside one. */
+  clientKind?: ClientKind | undefined;
+};
+
+/**
+ * Which callers are told the owner's folder paths (they carry the user's name): the local owner,
+ * `unknown` included (`nimbus status` and `doctor` declare no kind). TOTAL over `ClientKind`.
+ */
+export const ROOTS_STATUS_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  cli: true,
+  ui: true,
+  editor: true,
+  unknown: true,
+  mcp: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
 };
 
 interface EnsureRootResult {
@@ -51,6 +73,20 @@ function handleEnsureRoot(params: unknown, ctx: FilesystemRpcContext): EnsureRoo
   return { path: canonical, added };
 }
 
+/**
+ * What each configured folder added to the index. Local-only (the namespace is forbidden over LAN),
+ * and never part of `diag.snapshot` or `gateway.ping`, which are not.
+ */
+function handleRootsStatus(_params: unknown, ctx: FilesystemRpcContext): { roots: FolderStatus[] } {
+  if (!ROOTS_STATUS_BY_KIND[ctx.clientKind ?? "unknown"]) {
+    throw new FilesystemRpcError(-32001, "filesystem.rootsStatus is for the local owner only");
+  }
+  if (ctx.db === undefined) {
+    throw new FilesystemRpcError(-32603, "Local index is not available");
+  }
+  return { roots: filesystemRootsStatus(ctx.db, ctx.configDir) };
+}
+
 export async function dispatchFilesystemRpc(
   method: string,
   params: unknown,
@@ -58,5 +94,6 @@ export async function dispatchFilesystemRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<FilesystemRpcContext>(method, params, ctx, {
     "filesystem.ensureRoot": handleEnsureRoot,
+    "filesystem.rootsStatus": handleRootsStatus,
   });
 }

@@ -26,9 +26,9 @@ export async function syncFilesystemGitCommits(
   now: number,
   nextTips: Record<string, string>,
   prevTip: string | undefined,
-): Promise<{ upserted: number; bytes: number }> {
+): Promise<{ upserted: number; bytes: number; found: number }> {
   if (!isGitRepo(root)) {
-    return { upserted: 0, bytes: 0 };
+    return { upserted: 0, bytes: 0, found: 0 };
   }
   const commits = await gitLogRecords(root, 40);
   const head = commits[0]?.sha;
@@ -36,7 +36,7 @@ export async function syncFilesystemGitCommits(
     // HEAD is where we left it, so the 40 rows below would be byte-identical. Keep the tip so
     // the next run compares against the same value.
     nextTips[`git:${root}`] = head;
-    return { upserted: 0, bytes: 0 };
+    return { upserted: 0, bytes: 0, found: commits.length };
   }
   let upserted = 0;
   const bytes = commits.length * 80;
@@ -71,5 +71,5 @@ export async function syncFilesystemGitCommits(
   if (commits.length > 0 && commits[0] !== undefined) {
     nextTips[`git:${root}`] = commits[0].sha;
   }
-  return { upserted, bytes };
+  return { upserted, bytes, found: commits.length };
 }

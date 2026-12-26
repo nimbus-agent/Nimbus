@@ -145,6 +145,9 @@ describe("openapi-indexer-sync — a spec that vanishes between discovery and re
       db.query("SELECT DISTINCT spec_file FROM api_endpoint").all() as { spec_file: string }[]
     ).map((r) => r.spec_file);
     expect(specFiles).toEqual([survivor]);
-    expect(JSON.parse(res.cursor ?? "{}")).toEqual({ tip: statSync(survivor).mtimeMs });
+    const stored = JSON.parse(res.cursor ?? "{}") as { found: Record<string, unknown> };
+    expect(stored).toMatchObject({ tip: statSync(survivor).mtimeMs });
+    // The spec that vanished adds nothing to what the folder is said to hold.
+    expect(Object.values(stored.found)).toEqual([{ endpoints: survivorEndpoints }]);
   });
 });
