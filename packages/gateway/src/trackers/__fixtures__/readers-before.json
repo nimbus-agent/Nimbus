@@ -1,13 +1,13 @@
 {
   "tables": {
-    "ticketSources": ["jira", "linear", "github"],
-    "snapshotServices": ["jira", "linear", "github"],
+    "ticketSources": ["jira", "linear", "monday", "github"],
+    "snapshotServices": ["jira", "linear", "monday", "github"],
     "snapshotAccepts": [
       ["jira", true],
       ["linear", true],
       ["github", true],
       ["gitlab", false],
-      ["monday", false]
+      ["monday", true]
     ],
     "rebodyTargets": [
       {
@@ -62,6 +62,7 @@
       ["linear:issue", "ticket"],
       ["jira:issue", "ticket"],
       ["github:issue", "ticket"],
+      ["monday:issue", "ticket"],
       ["gitlab:issue", "ticket"],
       ["github:commit", "commit"],
       ["gitlab:commit", "commit"],
@@ -77,6 +78,7 @@
       "linear:issue",
       "jira:issue",
       "github:issue",
+      "monday:issue",
       "gitlab:issue"
     ],
     "glossaryTypes": [
@@ -89,12 +91,13 @@
       "linear:issue",
       "jira:issue",
       "github:issue",
+      "monday:issue",
       "gitlab:issue",
       "github:commit",
       "gitlab:commit",
       "filesystem:git_commit"
     ],
-    "ticketTypes": ["linear:issue", "jira:issue", "github:issue", "gitlab:issue"],
+    "ticketTypes": ["linear:issue", "jira:issue", "github:issue", "monday:issue", "gitlab:issue"],
     "proseHeavy": [
       "apple:email",
       "bitbucket:issue",
@@ -466,7 +469,7 @@
     ],
     "premortemCatalog": {
       "displayName": "Pre-mortem",
-      "description": "Risk brief for a Jira epic or Linear project from comparable past ones; proposes paused watchers.",
+      "description": "Risk brief for a Jira epic, Linear project or monday.com parent item from comparable past ones; proposes paused watchers.",
       "category": "operations",
       "roles": ["manager", "engineer"],
       "params": [
@@ -517,7 +520,7 @@
       "gaps": [
         {
           "category": "missing_connector",
-          "detail": "No ticket source is connected (jira, linear, github).",
+          "detail": "No ticket source is connected (jira, linear, monday, github).",
           "remediation": "Run `nimbus connector auth jira`."
         },
         {
@@ -556,7 +559,7 @@
       "freshness": [
         {
           "section": "Tickets",
-          "text": "jira not connected, linear not connected, github not connected"
+          "text": "jira not connected, linear not connected, monday not connected, github not connected"
         }
       ]
     },
@@ -720,7 +723,7 @@
       "freshness": [
         {
           "section": "Tickets",
-          "text": "jira 1 h ago, linear not connected, github 1 h ago; snapshot 1 h ago"
+          "text": "jira 1 h ago, linear not connected, monday not connected, github 1 h ago; snapshot 1 h ago"
         }
       ]
     },
@@ -808,6 +811,11 @@
               "service": "linear",
               "rows": 6,
               "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
             },
             {
               "service": "github",
@@ -902,6 +910,11 @@
               "capturedAtMs": 1794470400000
             },
             {
+              "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
               "service": "github",
               "rows": 7,
               "capturedAtMs": 1794470400000
@@ -984,6 +997,11 @@
               "service": "linear",
               "rows": 6,
               "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
             },
             {
               "service": "github",
@@ -1404,7 +1422,11 @@
           },
           {
             "category": "missing_connector",
-            "detail": "No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this.",
+            "detail": "Up to 2 closed Jira epic(s) may not have been mined for themes: each was last updated at or before the theme pass's watermark and has no theme evidence, which is also what an epic that was mined and produced no theme looks like. `--refresh` mines only epics updated after the theme pass's watermark."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. `--refresh` mines only epics updated after the theme pass's watermark.",
             "remediation": "Run `nimbus pre-mortem PROJ-1 --refresh`, or configure a local model and re-run."
           },
           {
@@ -1486,7 +1508,7 @@
         "themes": [],
         "watchers": 0
       },
-      "text": "# Pre-mortem: PROJ-1\n_PROJ-1 — PROJ-1_\n\n## Services\n\n- acme/billing-api\n\n## Comparable epics (1)\n\n- PROJ-2 — PROJ-2\n\n## Risks\n\n- **cycle time**: Across 1 comparable epics, the median time to close was 19 days, vs 315.4 days elapsed so far.\n- **size overrun**: Across 1 comparable epics, the median child-item count was 1, vs 1 for this epic.\n- **review drag**: This cohort's pull requests took a median 240 hours to merge, vs 240 hours across the repo over the same window.\n- **incident coupling**: Incident coupling cannot be measured for this cohort: either no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured for these repos, or every epic whose service does map has no recorded creation date to check a window against.\n- **abandonment**: 0 of 1 comparable epics (0%) were abandoned rather than completed.\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/billing-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. (Run `nimbus pre-mortem PROJ-1 --refresh`, or configure a local model and re-run.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: no connector indexes ticket comments, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+      "text": "# Pre-mortem: PROJ-1\n_PROJ-1 — PROJ-1_\n\n## Services\n\n- acme/billing-api\n\n## Comparable epics (1)\n\n- PROJ-2 — PROJ-2\n\n## Risks\n\n- **cycle time**: Across 1 comparable epics, the median time to close was 19 days, vs 315.4 days elapsed so far.\n- **size overrun**: Across 1 comparable epics, the median child-item count was 1, vs 1 for this epic.\n- **review drag**: This cohort's pull requests took a median 240 hours to merge, vs 240 hours across the repo over the same window.\n- **incident coupling**: Incident coupling cannot be measured for this cohort: either no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured for these repos, or every epic whose service does map has no recorded creation date to check a window against.\n- **abandonment**: 0 of 1 comparable epics (0%) were abandoned rather than completed.\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/billing-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- Up to 2 closed Jira epic(s) may not have been mined for themes: each was last updated at or before the theme pass's watermark and has no theme evidence, which is also what an epic that was mined and produced no theme looks like. `--refresh` mines only epics updated after the theme pass's watermark.\n- No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. `--refresh` mines only epics updated after the theme pass's watermark. (Run `nimbus pre-mortem PROJ-1 --refresh`, or configure a local model and re-run.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: no connector indexes ticket comments, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
     },
     "jiraNoPrs": {
       "brief": {
@@ -1906,8 +1928,8 @@
         "gaps": [
           {
             "category": "missing_relation_emit",
-            "detail": "`asana:123` is not a supported tracker reference — pre-mortem covers Jira epics and Linear projects (`PROJ-120`, `linear:<project>`).",
-            "remediation": "Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`."
+            "detail": "`asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects and monday.com parent items (`PROJ-120`, `linear:<project>`, `monday:<item id>`).",
+            "remediation": "Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`."
           },
           {
             "category": "missing_relation_emit",
@@ -1919,7 +1941,7 @@
           },
           {
             "category": "missing_connector",
-            "detail": "Pre-mortem covers Jira epics and Linear projects only; no other tracker is read for this brief."
+            "detail": "Pre-mortem covers Jira epics, Linear projects and monday.com parent items only; no other tracker is read for this brief."
           },
           {
             "category": "missing_relation_emit",
@@ -1941,7 +1963,7 @@
         "themes": [],
         "watchers": 0
       },
-      "text": "# Pre-mortem: asana:123\n\n## Gaps\n\n- `asana:123` is not a supported tracker reference — pre-mortem covers Jira epics and Linear projects (`PROJ-120`, `linear:<project>`). (Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: no connector indexes ticket comments, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem covers Jira epics and Linear projects only; no other tracker is read for this brief.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+      "text": "# Pre-mortem: asana:123\n\n## Gaps\n\n- `asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects and monday.com parent items (`PROJ-120`, `linear:<project>`, `monday:<item id>`). (Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: no connector indexes ticket comments, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem covers Jira epics, Linear projects and monday.com parent items only; no other tracker is read for this brief.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
     },
     "missingJira": "pre-mortem: 'NOPE-1' was not found in the local Jira index",
     "notAnEpic": "pre-mortem: 'PROJ-10' is indexed with type `Task`, not the literal Jira type `Epic` pre-mortem requires (a renamed or localized type name is not recognized)",

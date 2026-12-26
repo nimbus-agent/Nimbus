@@ -1,9 +1,11 @@
 /**
  * The monday.com sync (reads only). It spends at most a share of the account's daily API calls and
- * names its own next run (`SyncResult.nextSyncAt`).
+ * names its own next run (`SyncResult.nextSyncAt`). After each run it rebuilds "my open work" from
+ * the index.
  */
 
 import { DEFAULT_MONDAY_CONFIG, type NimbusMondayToml } from "../config/monday-toml.ts";
+import { WORK_SNAPSHOT_MAX_IDS } from "../index/work-snapshot-store.ts";
 import type { CallBudgetState } from "../sync/call-budget-capabilities.ts";
 import {
   RateLimitError,
@@ -24,6 +26,8 @@ import {
   type MondayCursor,
   type MondayReport,
 } from "./monday-sync/cursor.ts";
+import { fetchMondayItem, mondayOutOfCalls } from "./monday-sync/fetch-one.ts";
+import { askAssignedToMe } from "./monday-sync/mine.ts";
 import { type PassRun, runPass } from "./monday-sync/pass.ts";
 import { ME_QUERY } from "./monday-sync/queries.ts";
 import { CallsSpent, MondaySession } from "./monday-sync/session.ts";
@@ -31,6 +35,10 @@ import { asRecord, stringField } from "./unknown-record.ts";
 
 export type { MondayFetch } from "./monday-sync/api.ts";
 export { utcDay } from "./monday-sync/budget.ts";
+export {
+  mondayConfiguredBaseUrl,
+  mondayFetchOneUrlIsSupported,
+} from "./monday-sync/fetch-one.ts";
 
 const SERVICE_ID = "monday";
 const FIRST_SYNC_DAYS = 30;
@@ -122,16 +130,39 @@ function startPass(run: PassRun, historyFloorMs: number | undefined): void {
   };
 }
 
-async function runMondayPass(run: PassRun): Promise<void> {
+async function runMondayPass(run: PassRun, userId: string): Promise<void> {
   try {
     await run.session.open();
     await refreshBoards(run);
+    // Before the pass when the last one finished, else after this one does.
+    await askAssignedToMe(run, userId);
     startPass(run, run.ctx.historyFloorMs);
     if (run.state.pass !== null) await runPass(run, run.state.pass);
   } catch (err) {
     if (!(err instanceof CallsSpent)) throw err;
   }
   if (run.state.pass?.queue.length === 0) run.state.pass = null;
+  await askAssignedToMe(run, userId);
+}
+
+/** "My open work", from the index. A failed write keeps the old list; the sync has succeeded. */
+function replaceMyWork(run: PassRun, account: MondayAccount): void {
+  try {
+    run.ctx.replaceWorkSnapshot(
+      "assigned",
+      run.ctx.assignedOpenItems({
+        assigneeId: account.userId,
+        urlPrefix: `${account.baseUrl}/`,
+        answer: run.state.mine.answer,
+        limit: WORK_SNAPSHOT_MAX_IDS,
+      }),
+    );
+  } catch (err) {
+    run.ctx.logger.warn(
+      { service: SERVICE_ID, err: err instanceof Error ? err.message : String(err) },
+      "work snapshot kept: it could not be rebuilt from the index",
+    );
+  }
 }
 
 /** A rate limit or a refused token keeps the place reached. */
@@ -151,14 +182,16 @@ function stopped(run: PassRun, err: unknown): unknown {
   return err;
 }
 
-async function readAccount(ctx: SyncContext): Promise<{ token: string; account: string } | null> {
+type SignedIn = MondayAccount & { readonly token: string; readonly account: string };
+
+async function readAccount(ctx: SyncContext): Promise<SignedIn | null> {
   const [token, userId, baseUrl] = await Promise.all([
     ctx.getSecret("api_token"),
     ctx.getSecret("user_id"),
     ctx.getSecret("base_url"),
   ]);
   if (!token || !userId || !baseUrl) return null;
-  return { token, account: `${userId}@${baseUrl}` };
+  return { token, userId, baseUrl, account: `${userId}@${baseUrl}` };
 }
 
 export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
@@ -167,6 +200,8 @@ export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 10 * 60 * 1000,
     initialSyncDepthDays: FIRST_SYNC_DAYS,
+    fetchOne: (ctx, url) => fetchMondayItem(ctx, url, { ...options, now }),
+    fetchOneOutOfCalls: (ctx) => mondayOutOfCalls(ctx, { ...options, now }),
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureMondayMcpRunning();
@@ -188,13 +223,14 @@ export function createMondaySyncable(options: MondaySyncableOptions): Syncable {
         nextSyncAt: now(),
       });
       try {
-        await runMondayPass(run);
+        await runMondayPass(run, signedIn.userId);
       } catch (err) {
         if (await replaced()) return afresh();
         throw stopped(run, err);
       }
       if (await replaced()) return afresh();
 
+      replaceMyWork(run, signedIn);
       state.report = reportFor(state, config);
       const unfinished = state.pass !== null || state.boardsAt === 0;
       return {

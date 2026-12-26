@@ -108,7 +108,7 @@ function dueOf(
 }
 
 /** The people, not the teams, in the owner column. */
-function assigneeIds(value: Record<string, unknown> | undefined): string[] {
+export function assigneeIds(value: Record<string, unknown> | undefined): string[] {
   return extractRecords(value, "persons_and_teams").flatMap((entry) => {
     const id = entry["id"];
     const person = entry["kind"] === "person" && (typeof id === "string" || typeof id === "number");
@@ -116,7 +116,10 @@ function assigneeIds(value: Record<string, unknown> | undefined): string[] {
   });
 }
 
-function authorOf(ctx: SyncContext, item: Record<string, unknown>): string | null {
+function authorOf(
+  ctx: Pick<SyncContext, "resolvePerson">,
+  item: Record<string, unknown>,
+): string | null {
   const creator = asRecord(item["creator"]);
   if (creator === undefined) return null;
   const id = stringField(creator, "id");
@@ -145,7 +148,7 @@ function bodyOf(
 
 /** Writes one item; false when the reply lacks what a row needs. */
 export function upsertMondayItem(
-  ctx: SyncContext,
+  ctx: Pick<SyncContext, "resolvePerson" | "upsertItem">,
   item: Record<string, unknown>,
   board: ItemBoard,
   syncTime: number,

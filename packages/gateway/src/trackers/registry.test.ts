@@ -20,7 +20,7 @@ describe("the tracker list", () => {
       "monday:issue",
       "github:issue",
     ]);
-    expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "github"]);
+    expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "monday", "github"]);
     expect(STATUS_CATEGORY_TRACKERS.map((t) => t.label)).toEqual(["Jira", "Linear", "monday.com"]);
   });
 

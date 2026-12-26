@@ -6,6 +6,7 @@ import { type FallbackPrCandidate, selectPrEnrichCandidates } from "../connector
 import { createServiceScopedVaultView } from "../connectors/service-scoped-vault-view.ts";
 import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { type ApiEndpointWrite, writeApiEndpointsForSpec } from "../index/api-endpoint-store.ts";
+import { type AssignedOpenItemsQuery, selectAssignedOpenItems } from "../index/assigned-items.ts";
 import {
   type ChatReadMarkerInput,
   type ChatReadMarkerSetOptions,
@@ -223,22 +224,22 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
   writeBatch<T>(fn: () => T): T;
   /** THIS service's call budget for a day (V125). */
   callBudget(): CallBudget;
+  /** THIS service's open tickets assigned to one of its people, from the index. */
+  assignedOpenItems(query: AssignedOpenItemsQuery): string[];
   /**
-   * Replaces THIS service's snapshot of one relation of "my open work" (V91, Phase 10 MB1). Scoped to
-   * the bound service: the service is never a parameter, an external id resolves only among this
-   * service's items, and only `jira`, `linear` and `github` may call it. One transaction; an id with no
-   * indexed item is dropped and counted.
+   * Replaces THIS service's snapshot of one relation of "my open work" (V91). The service is never a
+   * parameter, ids resolve only among its items (others are dropped and counted), in one
+   * transaction, and only a tracker with a snapshot (`trackers/registry.ts`) may call it.
    */
   replaceWorkSnapshot(
     relation: WorkSnapshotRelation,
     externalIds: readonly string[],
   ): { stored: number; dropped: number };
   /**
-   * Stores THIS service's Slack read markers (V92, Phase 10 MB4): the owner's `last_read` per
-   * channel, DM and group DM. Scoped to the bound service: the service is never a parameter and only
-   * `slack` may call it. One transaction; an invalid marker is skipped and counted. With
-   * `opts.keepChannelIds` the service's markers for any other channel are deleted in the same
-   * transaction (absent prunes nothing, `[]` prunes all).
+   * Stores THIS service's Slack read markers (V92): the owner's `last_read` per channel, DM and
+   * group DM. The service is never a parameter and only `slack` may call it. One transaction; an
+   * invalid marker is skipped and counted. With `opts.keepChannelIds` the markers for any other
+   * channel are deleted in that transaction (absent prunes nothing, `[]` prunes all).
    */
   setChatReadMarkers(
     markers: readonly ChatReadMarkerInput[],
@@ -379,6 +380,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     pruneBlameForFile: (repoRoot, filePath) => {
       pruneBlameForFile(deps.db, repoRoot, filePath);
     },
+    assignedOpenItems: (query) => selectAssignedOpenItems(deps.db, serviceId, query),
     replaceWorkSnapshot: (relation, externalIds) => {
       if (!isWorkSnapshotService(serviceId)) {
         throw new Error(`replaceWorkSnapshot is not available to "${serviceId}".`);
@@ -410,10 +412,8 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
 
 /**
  * Capabilities for a context NOT bound to a service (`platform/assemble.ts`'s shared `syncBase`).
- * They throw rather than being absent. An optional capability makes a missed binding a silent
- * `undefined` at runtime — the syncable reads no secret, writes no item, and reports success. A
- * throwing one names the mistake at the moment it is made. Fail-loud beats fail-open for something
- * whose whole job is to be the only way to reach a credential.
+ * They throw rather than being absent: an optional one makes a missed binding a silent `undefined`
+ * (no secret read, no item written, success reported). This is the only way to reach a credential.
  */
 
 /**
@@ -444,6 +444,7 @@ export function buildLocalOnlySyncCapabilities(
     accessToken: () => noCredentials("accessToken"),
     // The db members above are bound to "github"; a local-only syncable must not inherit its snapshot.
     replaceWorkSnapshot: () => noCredentials("replaceWorkSnapshot"),
+    assignedOpenItems: () => noCredentials("assignedOpenItems"),
     ...refusingCostSyncCapabilities(noCredentials),
     ...refusingRepoFileSyncCapabilities(noCredentials),
     // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
@@ -485,6 +486,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     upsertBlameLines: () => refuse("upsertBlameLines"),
     pruneBlameForFile: () => refuse("pruneBlameForFile"),
     replaceWorkSnapshot: () => refuse("replaceWorkSnapshot"),
+    assignedOpenItems: () => refuse("assignedOpenItems"),
     ...refusingCostSyncCapabilities(refuse),
     ...refusingRepoFileSyncCapabilities(refuse),
     replaceItemSet: () => refuse("replaceItemSet"),

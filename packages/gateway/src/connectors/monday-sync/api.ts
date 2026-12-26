@@ -85,7 +85,11 @@ export async function mondayQuery(
   token: string,
   query: string,
   variables: Readonly<Record<string, unknown>>,
-  options: { readonly fetch?: MondayFetch | undefined; readonly now?: number } = {},
+  options: {
+    readonly fetch?: MondayFetch | undefined;
+    readonly now?: number;
+    readonly timeoutMs?: number;
+  } = {},
 ): Promise<MondayReply> {
   const res = await fetchSameOriginOnly(
     ENDPOINT,
@@ -97,7 +101,7 @@ export async function mondayQuery(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
     },
     options.fetch,
   );

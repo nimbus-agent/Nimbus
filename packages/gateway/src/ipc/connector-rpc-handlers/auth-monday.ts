@@ -9,6 +9,7 @@ import {
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import { lookUpMondayAccount, type MondayAccount } from "../../connectors/monday-sync.ts";
 import { deleteCallBudget } from "../../index/connector-call-budget-store.ts";
+import { clearWorkSnapshot } from "../../index/work-snapshot-store.ts";
 import { setNextSyncAt } from "../../sync/scheduler-store.ts";
 import { UnauthenticatedError } from "../../sync/types.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
@@ -46,6 +47,7 @@ function forgetPreviousAccount(ctx: ConnectorRpcHandlerContext): void {
   const db = ctx.localIndex.getDatabase();
   ctx.localIndex.clearConnectorSyncCursor("monday");
   deleteCallBudget(db, "monday");
+  clearWorkSnapshot(db, "monday");
   setNextSyncAt(db, "monday", Date.now());
   if (getConnectorHealth(db, "monday").state === "rate_limited") {
     transitionHealth(db, "monday", { type: "reauthenticated" });

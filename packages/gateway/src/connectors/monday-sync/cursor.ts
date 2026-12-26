@@ -58,6 +58,15 @@ export type MondayCursor = {
   /** Lowered when monday refuses a query as too complex. */
   size: { boards: number; items: number };
   report: MondayReport;
+  mine: MondayMine;
+};
+
+/** The daily question "what is assigned to me". */
+export type MondayMine = {
+  /** The UTC day it was last asked to its end, whether or not the answer was usable. */
+  readonly askedDay?: string;
+  /** The last whole answer: the items it named, and when it was asked. */
+  readonly answer?: { readonly externalIds: readonly string[]; readonly at: number };
 };
 
 export function freshCursor(account: string): MondayCursor {
@@ -70,6 +79,7 @@ export function freshCursor(account: string): MondayCursor {
     pass: null,
     size: { boards: BOARDS_PER_CALL, items: ITEMS_PER_BOARD },
     report: { boardsWithoutColumns: [] },
+    mine: {},
   };
 }
 
@@ -107,6 +117,20 @@ function reportOf(raw: unknown): MondayReport {
   };
 }
 
+function mineOf(raw: unknown): MondayMine {
+  const mine = asRecord(raw);
+  const askedDay = mine?.["askedDay"];
+  const answer = asRecord(mine?.["answer"]);
+  const at = answer?.["at"];
+  const ids = answer?.["externalIds"];
+  return {
+    ...(typeof askedDay === "string" ? { askedDay } : {}),
+    ...(typeof at === "number" && Array.isArray(ids)
+      ? { answer: { at, externalIds: ids.filter(isString) } }
+      : {}),
+  };
+}
+
 /** The stored cursor, or `null` when there is none. The writer is this module alone. */
 export function decodeCursor(raw: string | null): MondayCursor | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
@@ -127,5 +151,6 @@ export function decodeCursor(raw: string | null): MondayCursor | null {
       items: sizeOf(size?.["items"], ITEMS_PER_BOARD),
     },
     report: reportOf(rec["report"]),
+    mine: mineOf(rec["mine"]),
   };
 }

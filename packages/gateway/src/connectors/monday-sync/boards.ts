@@ -11,7 +11,7 @@ const PAGE = 100;
 /** Kinds that hold no work items. */
 const SKIPPED_TYPES: ReadonlySet<string> = new Set(["document", "custom_object"]);
 
-function boardsOf(data: Record<string, unknown>): { seen: number; boards: BoardInfo[] } {
+export function boardsOf(data: Record<string, unknown>): { seen: number; boards: BoardInfo[] } {
   const rows = extractRecords(data, "boards");
   const boards = rows.flatMap<BoardInfo>((raw) => {
     const board = asRecord(raw) ?? {};

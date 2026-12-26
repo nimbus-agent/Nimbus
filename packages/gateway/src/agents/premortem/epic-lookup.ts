@@ -1,4 +1,4 @@
-/** Turning an epic reference into one indexed Jira epic or Linear project. */
+/** Turning an epic reference into one indexed Jira epic, Linear project or monday.com parent item. */
 
 import type { Database } from "bun:sqlite";
 import { resolveLinearProject } from "../../premortem/linear-project-ref.ts";
@@ -7,6 +7,7 @@ import {
   type EpicTrackerId,
   JIRA_TRACKER,
   LINEAR_TRACKER,
+  MONDAY_TRACKER,
 } from "../../trackers/epics.ts";
 import { epicTrackerFor } from "../../trackers/registry.ts";
 import type { PremortemContext } from "./context-types.ts";
@@ -98,11 +99,50 @@ function requireIndexedJiraEpic(
   return rawRow;
 }
 
+/** A monday.com item by its id, refused when no indexed item names it as its parent. */
+function requireIndexedMondayParent(
+  db: PremortemContext["db"],
+  epicRef: string,
+  key: string,
+): ResolvedEpic {
+  // lane-census: scope=issue service=monday
+  const row = db
+    .query(
+      `SELECT id, title,
+              CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.created_at_ms') END AS created_at_ms,
+              ${MONDAY_TRACKER.isEpicSql("item")} AS has_subitems
+         FROM item
+        WHERE service = 'monday' AND external_id = ?`,
+    )
+    .get(key) as {
+    id: string;
+    title: string;
+    created_at_ms: number | null;
+    has_subitems: number | null;
+  } | null;
+  if (row === null) {
+    throw new Error(`pre-mortem: '${epicRef}' was not found in the local monday.com index`);
+  }
+  if (row.has_subitems !== 1) {
+    throw new Error(
+      `pre-mortem: '${epicRef}' is indexed, but no indexed subitem names it as its parent. ` +
+        "Pre-mortem reads a monday.com item that has subitems.",
+    );
+  }
+  return {
+    tracker: MONDAY_TRACKER,
+    itemId: row.id,
+    key: `monday:${key}`,
+    title: row.title,
+    createdAtMs: row.created_at_ms,
+  };
+}
+
 /** The epic a brief is about, whichever tracker it came from. */
 type ResolvedEpic = {
   readonly tracker: EpicTracker;
   readonly itemId: string;
-  /** The human reference (a Jira key, or a Linear slug id / name); never a Linear UUID. */
+  /** The human reference (a Jira key, a Linear slug id / name, `monday:<id>`); never a Linear UUID. */
   readonly key: string;
   readonly title: string;
   readonly createdAtMs: number | null;
@@ -126,6 +166,9 @@ export function requireIndexedEpic(
       title: project.title,
       createdAtMs: project.createdAtMs,
     };
+  }
+  if (route.kind === "monday") {
+    return requireIndexedMondayParent(db, epicRef, route.key);
   }
   const row = requireIndexedJiraEpic(db, epicRef, route.key);
   return {

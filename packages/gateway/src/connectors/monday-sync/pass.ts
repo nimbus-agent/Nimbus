@@ -30,7 +30,7 @@ export type PassRun = {
   upserted: number;
 };
 
-function itemBoard(run: PassRun, board: BoardInfo): ItemBoard {
+export function itemBoard(run: PassRun, board: BoardInfo): ItemBoard {
   return {
     id: board.id,
     name: board.name,
@@ -38,7 +38,7 @@ function itemBoard(run: PassRun, board: BoardInfo): ItemBoard {
   };
 }
 
-function columnVariables(boards: readonly ItemBoard[]): Record<string, unknown> {
+export function columnVariables(boards: readonly ItemBoard[]): Record<string, unknown> {
   const columnIds = [...new Set(boards.flatMap((b) => chosenColumnIds(b.choice)))];
   return { columnIds, withColumns: columnIds.length > 0 };
 }
@@ -99,7 +99,7 @@ function takePage(run: PassRun, pass: MondayPass, board: ItemBoard, page: unknow
 }
 
 /** Halves what one call asks for. False when it cannot ask for less. */
-function askForLess(state: MondayCursor, boardsAsked: number): boolean {
+export function askForLess(state: MondayCursor, boardsAsked: number): boolean {
   if (boardsAsked > 1) {
     state.size.boards = Math.floor(boardsAsked / 2);
     return true;

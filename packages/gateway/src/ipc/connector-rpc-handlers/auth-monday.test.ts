@@ -4,6 +4,7 @@ import { createStubVault } from "../../connectors/connector-sync-test-helpers.ts
 import type { MondayFetch } from "../../connectors/monday-sync.ts";
 import { countCall, readCallBudget } from "../../index/connector-call-budget-store.ts";
 import { LocalIndex } from "../../index/local-index.ts";
+import { listWorkSnapshot, replaceWorkSnapshotRows } from "../../index/work-snapshot-store.ts";
 import { loadSchedulerState, setSchedulerCursor } from "../../sync/scheduler-store.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { connectorSignInKind, handleConnectorAuth } from "./auth.ts";
@@ -143,5 +144,34 @@ describe("connector.auth monday", () => {
     expect(loadSchedulerState(h.db, "monday")?.cursor).toBe("old-cursor");
     expect(readCallBudget(h.db, "monday", today()).calls).toBe(1);
     expect(h.secrets.get("monday.api_token")).toBe("second-token");
+  });
+
+  /** One indexed item in "my open work". */
+  function seedMyWork(h: ReturnType<typeof harness>): void {
+    h.db.run(
+      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
+       VALUES ('monday:1', 'monday', 'issue', '1', 't', 1, 1)`,
+    );
+    replaceWorkSnapshotRows(h.db, "monday", "assigned", ["1"], 1);
+  }
+
+  test.each([
+    ["another user", "43", "acme", 0],
+    ["another account", "42", "other", 0],
+    ["the same user again", "42", "acme", 1],
+  ])("signing in as %s leaves my work: %s %s %i", async (_name, id, slug, kept) => {
+    const h = harness();
+    await h.auth(me("42", "acme"));
+    seedMyWork(h);
+    await h.auth(me(id, slug), "second-token");
+    expect(listWorkSnapshot(h.db, "monday", "assigned")).toHaveLength(kept);
+  });
+
+  test("removing the connector clears my work", async () => {
+    const h = harness();
+    await h.auth(me("42", "acme"));
+    seedMyWork(h);
+    h.index.removeConnectorIndexData("monday");
+    expect(listWorkSnapshot(h.db, "monday", "assigned")).toEqual([]);
   });
 });

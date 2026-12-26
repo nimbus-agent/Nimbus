@@ -192,6 +192,7 @@ export const REBODY_IMPROVABLE_SERVICES: ReadonlySet<string> = new Set([
   "gmail",
   "jira",
   "linear",
+  "monday",
   "notion",
   "obsidian",
   "outlook",

@@ -16,7 +16,7 @@
  * its writer's source.
  */
 
-export type EpicTrackerId = "jira" | "linear";
+export type EpicTrackerId = "jira" | "linear" | "monday";
 
 /** The only table aliases a fragment may name. */
 export type EpicAlias = "item" | "epic" | "child";
@@ -25,7 +25,7 @@ export type EpicTracker = {
   readonly id: EpicTrackerId;
   /** `item.service` of this tracker's epics and children. */
   readonly service: EpicTrackerId;
-  readonly epicNoun: "epic" | "project";
+  readonly epicNoun: "epic" | "project" | "parent item";
   /** "Jira epic": also the plural and the catalog description are built from it. */
   readonly label: string;
   /** A WHERE fragment: the row aliased `a` is an epic-shaped row of this tracker (carries its own `service` test). */
@@ -48,12 +48,6 @@ export type EpicTracker = {
   readonly coverageStatement: string;
   /** Why theme confidence has a ceiling: what this tracker's connector does not index. */
   readonly themeCeilingNote: string;
-  /**
-   * Whether a brief says that closed epics may not have been mined for themes. The gap is real for
-   * every tracker (the pass keeps one watermark for all), but saying it for Jira would change Jira's
-   * briefs, so it stays off there for now.
-   */
-  readonly reportUnmined: boolean;
 };
 
 function themeCeiling(tracker: "Jira" | "Linear"): string {
@@ -91,7 +85,6 @@ export const JIRA_TRACKER: EpicTracker = {
     "on team-managed projects only; a company-managed project's children cannot be traced the " +
     "same way, and a Jira epic is compared only with other Jira epics.",
   themeCeilingNote: themeCeiling("Jira"),
-  reportUnmined: false,
 };
 
 const LINEAR_REINDEX = "nimbus index rebody --service linear --since <days>";
@@ -130,5 +123,49 @@ export const LINEAR_TRACKER: EpicTracker = {
     "work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a " +
     "capped listing (over 1,000 projects) indexes only part.",
   themeCeilingNote: themeCeiling("Linear"),
-  reportUnmined: true,
+};
+
+const MONDAY_REINDEX = "nimbus index rebody --service monday --since <days>";
+
+const MONDAY_LINKS =
+  "a pull request's title, or the first 512 characters of its text, holds the item's address " +
+  "(https://<account>.monday.com/boards/<board>/pulses/<item>) and the pull request was stored " +
+  "after the item (`nimbus index regraph` links earlier ones); a bare number never links";
+
+/**
+ * monday.com has no epic type: an item that has subitems stands for one. Whether it has any is read
+ * from the rows that name it as their parent, since a count kept on the parent would lag.
+ */
+export const MONDAY_TRACKER: EpicTracker = {
+  id: "monday",
+  service: "monday",
+  epicNoun: "parent item",
+  label: "monday.com parent item",
+  // The subquery names no outer column, so SQLite reads it once for a whole statement.
+  isEpicSql: (a) =>
+    `${a}.service = 'monday' AND ${a}.type = 'issue' AND ${a}.external_id IN (` +
+    "SELECT CASE WHEN json_valid(sub.metadata) THEN json_extract(sub.metadata, '$.parent_key') END " +
+    "FROM item sub WHERE sub.service = 'monday' AND sub.type = 'issue')",
+  childOfSql: (c, e) => `json_extract(${c}.metadata, '$.parent_key') = ${e}.external_id`,
+  displayKeySql: (a) => `'monday:' || ${a}.external_id`,
+  reindexHint: MONDAY_REINDEX,
+  refExample: "`monday:<item id>`",
+  refHint: "a monday.com item that has subitems, e.g. `monday:<item id>`",
+  noChildrenDetail: (epicKey) =>
+    `\`${epicKey}\` has no subitems in the index (\`${MONDAY_REINDEX}\` widens what is indexed) — ` +
+    "pass `--service`, or re-run once its subitems are indexed.",
+  noChildrenWithPrsDetail: (epicKey, childCount) =>
+    `\`${epicKey}\` has ${String(childCount)} subitem(s), but none resolve to a merged pull ` +
+    `request yet, so no affected service could be derived. A subitem reaches one only when ${MONDAY_LINKS} ` +
+    "— pass `--service`, or re-run once such pull requests are indexed.",
+  coverageStatement:
+    "Pre-mortem compares a monday.com item that has subitems only with other such monday.com " +
+    `items. A subitem reaches a pull request only when ${MONDAY_LINKS}. A team that does not put ` +
+    "the address in its pull requests gets no comparable work, and this is why. Items older than " +
+    "the sync window are not indexed unless widened. Themes are keyed by repository and may come " +
+    "from any tracker's closed work; cohort rates never blend trackers.",
+  themeCeilingNote:
+    "Theme confidence tops out at 0.86, not 1.0: only the latest five comments of a monday.com " +
+    "item are indexed, so a blocker argued out earlier in its updates is invisible to theme " +
+    "extraction.",
 };
