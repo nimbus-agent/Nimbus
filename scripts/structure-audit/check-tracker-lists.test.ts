@@ -78,8 +78,11 @@ describe("the scan finds a second list (planted cases)", () => {
     ["a set of ticket keys", `const t = new Set(["jira:issue", "github:issue"]);`],
     ["pairs", `const t = new Map([["jira:issue", 1], ["linear:issue", 2]]);`],
     ["entries", `const t = [{ service: "jira", v: 1 }, { service: "linear", v: 1 }];`],
+    ["entries with quoted keys", `const t = [{ "service": "jira" }, { "service": "linear" }];`],
     ["switch cases", `switch (s) { case "jira": break; case "linear": break; }`],
     ["comparisons", `const t = s === "jira" || (x && s === "linear");`],
+    ["a chain inside another", `const t = (s === "jira" || s === "linear") && enabled;`],
+    ["a chain in parentheses", `const t = ((s === "jira" || s === "linear"));`],
     ["SQL", "const q = `SELECT 1 FROM item WHERE service IN ('jira','linear')`;"],
   ])("%s", (_name, source) => {
     expect(trackerListLines("planted.ts", source)).toEqual([1]);
