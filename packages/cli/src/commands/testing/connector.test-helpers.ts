@@ -12,6 +12,7 @@ export const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 export const AUTH_ENV_KEYS: string[] = [
   "NIMBUS_LINEAR_API_KEY",
+  "NIMBUS_MONDAY_API_TOKEN",
   "NIMBUS_GITHUB_PAT",
   "NIMBUS_CIRCLECI_API_TOKEN",
   "CIRCLECI_TOKEN",

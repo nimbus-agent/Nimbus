@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { AtlassianForm } from "../../components/onboarding/AtlassianForm";
+import { TokenForm } from "../../components/onboarding/TokenForm";
 import { createIpcClient } from "../../ipc/client";
 import {
   connectedIds,
@@ -31,8 +32,8 @@ const POLL_MS = 2000;
 
 /**
  * The connectors the gateway suggests (the chosen pack's, or the neutral default), each signed in
- * its own way: the browser for OAuth connectors, an inline form for Jira/Confluence, a terminal
- * command for the rest. Connection state is polled from `connector.listStatus`. Nothing navigates
+ * its own way: the browser for OAuth connectors, an inline form for Jira/Confluence and
+ * monday.com, a terminal command for the rest. Connection state is polled from `connector.listStatus`. Nothing navigates
  * on its own — the owner may still be signing in a second connector.
  */
 export function Connect(): ReactNode {
@@ -209,6 +210,14 @@ function Tile({
       <div style={cardStyle(false)}>
         {header}
         <AtlassianForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
+      </div>
+    );
+  }
+  if (s.signIn === "token") {
+    return (
+      <div style={cardStyle(false)}>
+        {header}
+        <TokenForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
       </div>
     );
   }

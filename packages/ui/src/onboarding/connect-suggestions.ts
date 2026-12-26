@@ -1,7 +1,7 @@
 // What the Connect step offers (role packs P5): `catalog.list`'s `suggestedConnectors` — the active
 // packs' suggestions, or the gateway's neutral default — each with how it signs in.
 
-export type SignIn = "browser" | "atlassian" | "terminal";
+export type SignIn = "browser" | "atlassian" | "token" | "terminal";
 
 export interface Suggestion {
   readonly id: string;
@@ -25,7 +25,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function isSignIn(v: unknown): v is SignIn {
-  return v === "browser" || v === "atlassian" || v === "terminal";
+  return v === "browser" || v === "atlassian" || v === "token" || v === "terminal";
 }
 
 export function suggestionsFrom(catalog: unknown): readonly Suggestion[] {
