@@ -6,7 +6,7 @@ Nimbus is a **local-first AI agent framework**: a headless Bun Gateway that keep
 
 **Runtime:** Bun v1.4+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
 
-**Latest release:** `v12.20.1` <!-- x-release-please-version -->
+**Latest release:** `v12.22.0` <!-- x-release-please-version -->
 
 The line above is rewritten by release-please (an `extra-files` entry in `.release-please-config.json`); `audit:release-please` fails if it disagrees with the manifest. Keep it on its own line.
 
@@ -85,7 +85,7 @@ Each live invariant (I1–I73) has a production wiring site + an enforcement tes
 | I39 | generated tools reach the network only via the toolgen broker (D29) | `toolgen/toolgen-broker.ts` |
 | I40 | saved generated tool runs only under a live signature | `toolgen/toolgen-saved-store.ts` |
 | I41 | a demo-rooted process never reaches the real install; demo gateway is inert | `platform/demo-root.ts` |
-| I42 | every `mcp_*`/`ext_*` action needs HITL, never delegable; agent reach by named approval (D49(g),(h)) | `engine/executor.ts` |
+| I42 | every `mcp_*`/`ext_*` action needs HITL, never delegable; agent reach by named approval (D49(g),(h)); a `--model` server's changed or new tool is withheld from the model until re-approved | `engine/executor.ts`, `connectors/connector-writes/model-tool-pins.ts`, `connectors/user-mcp-model-source.ts` |
 | I43 | extension code runs only through `prepareSpawn` (D33(a)) | `extensions/extension-runtime.ts` |
 | I44 | registry code installed only through the verified chain | `extensions/registry/registry-fetch.ts` |
 | I45 | every gateway `Bun.serve` 403s a non-loopback `Host` | `locality/loopback-host-guard.ts` |

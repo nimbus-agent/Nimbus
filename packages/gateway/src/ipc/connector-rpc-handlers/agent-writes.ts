@@ -113,14 +113,17 @@ export function refuseAgentWrites(code: string, message: string, rpcCode = -3200
 }
 
 /** Step 1: a gate to ask, and a connection that declared `cli` or `ui` (it says a person is there). */
-export function requireAgentEnableCaller(deps: AgentWritesDeps): ToolExecutor {
+export function requireAgentEnableCaller(
+  deps: AgentWritesDeps,
+  door: "agent" | "model" = "agent",
+): ToolExecutor {
   if (deps.toolExecutor === undefined) {
     throw new ConnectorRpcError(-32603, "connector.writesEnable requires a toolExecutor");
   }
   if (!APPROVER_BY_KIND[deps.clientKind ?? "unknown"]) {
     refuse(
       "ERR_CONNECTOR_WRITES_AGENT_CLIENT",
-      "approving writes for outside agents needs a terminal or desktop connection that declared itself",
+      `approving ${door === "agent" ? "writes for outside agents" : "tools for the model"} needs a terminal or desktop connection that declared itself`,
     );
   }
   return deps.toolExecutor;

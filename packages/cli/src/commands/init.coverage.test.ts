@@ -40,6 +40,12 @@ function effects(over: Partial<InitEffects> = {}): InitEffects {
     runStart: async () => {
       throw new Error("unexpected runStart");
     },
+    runStop: async () => {
+      throw new Error("unexpected runStop");
+    },
+    identify: async () => {
+      throw new Error("unexpected identify");
+    },
     connectorDetectDeps: () => {
       throw new Error("unexpected connectorDetectDeps");
     },

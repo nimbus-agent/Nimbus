@@ -1,3 +1,5 @@
+import type { Database } from "bun:sqlite";
+import { getConnectorHealth } from "../../connectors/health.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
@@ -68,6 +70,19 @@ export function handleConnectorResume(ctx: ConnectorRpcHandlerContext): Connecto
   return { kind: "hit", value: { ok: true } };
 }
 
+/** A forced run would wait, without a word, until the service takes requests again; the schedule does that anyway. */
+function refuseWhileRateLimited(db: Database, id: string): void {
+  const health = getConnectorHealth(db, id);
+  const waitMs = (health.retryAfter?.getTime() ?? 0) - Date.now();
+  if (health.state !== "rate_limited" || waitMs <= 0) return;
+  const minutes = Math.ceil(waitMs / 60_000);
+  throw new ConnectorRpcError(
+    -32603,
+    `${id} is rate limited for about ${String(minutes)} more minute${minutes === 1 ? "" : "s"}. ` +
+      "Nimbus syncs it again by itself after that.",
+  );
+}
+
 export async function handleConnectorSync(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
@@ -76,6 +91,7 @@ export async function handleConnectorSync(
   if (syncScheduler === undefined) {
     throw new ConnectorRpcError(-32603, "Sync scheduler is not available");
   }
+  refuseWhileRateLimited(localIndex.getDatabase(), id);
   // `full` is applied by the scheduler as the forced run starts, not here: a run already in
   // flight would write its cursor back over a clear made now.
   await syncScheduler.forceSync(id, { full: rec?.["full"] === true });

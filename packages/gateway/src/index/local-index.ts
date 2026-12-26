@@ -15,6 +15,7 @@ import {
   type TraverseGraphResult,
   traverseGraph as traverseGraphSubgraph,
 } from "../graph/relationship-graph.ts";
+import { deleteGraphOrphansOfService } from "../graph/service-orphans.ts";
 import { eraseIncidentDataForService } from "../incident/incident-erasure.ts";
 import { prunePeopleAfterServiceRemoval } from "../people/prune.ts";
 import type { HybridIndexedItem as ItemRow } from "../search/hybrid-types.ts";
@@ -178,6 +179,7 @@ export class LocalIndex {
       deleteSchedulerStateRow(this.db, serviceId);
       dbRun(this.db, "DELETE FROM sync_state WHERE connector_id = ?", [serviceId]);
       prunePeopleAfterServiceRemoval(this.db, serviceId);
+      deleteGraphOrphansOfService(this.db, serviceId);
       return n;
     })();
   }

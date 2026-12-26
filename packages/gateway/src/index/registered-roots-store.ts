@@ -94,7 +94,8 @@ export function loadRegisteredRoots(configDir: string): NimbusFilesystemRootToml
   return readRegisteredPaths(configDir).map(registeredRoot);
 }
 
-function dedupeKey(p: string): string {
+/** How two folder paths are compared: case-folded on Windows. */
+export function rootPathKey(p: string): string {
   return process.platform === "win32" ? p.toLowerCase() : p;
 }
 
@@ -107,8 +108,8 @@ export function configuredRoots(
   registered: readonly NimbusFilesystemRootToml[],
 ): NimbusFilesystemRootToml[] {
   const byKey = new Map<string, NimbusFilesystemRootToml>();
-  for (const r of registered) byKey.set(dedupeKey(r.path), r);
-  for (const r of tomlRoots) byKey.set(dedupeKey(r.path), r); // TOML overrides
+  for (const r of registered) byKey.set(rootPathKey(r.path), r);
+  for (const r of tomlRoots) byKey.set(rootPathKey(r.path), r); // TOML overrides
   return [...byKey.values()];
 }
 

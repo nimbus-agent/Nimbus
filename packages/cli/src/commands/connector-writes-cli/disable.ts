@@ -45,12 +45,18 @@ export async function runDisable(d: ConnectorWritesDeps, tail: string[]): Promis
       );
       return;
     }
+    if (USER_MCP_ID.test(service)) {
+      d.log(
+        `${removed ? "Agent approvals removed" : "There were no agent approvals"} for ${service}. This does not change what your own model may use: that is its --model registration.`,
+      );
+      return;
+    }
     d.log(
       removed
         ? `Model writes disabled for ${service}.`
         : `Model writes were not enabled for ${service}.`,
     );
   } catch (e) {
-    reportError(d, e, agent, agent && USER_MCP_ID.test(service));
+    reportError(d, e, agent, agent && USER_MCP_ID.test(service) ? "agent" : undefined);
   }
 }

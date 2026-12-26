@@ -3070,7 +3070,7 @@ boot integrity pass (`verify-extensions.ts`, I16) must have run first. Every cal
 HITL prompt, and extension tools are not proposable on the I28 act door.
 
 **Model access (PR 4 of 4, 2026-10-17).** An extension approved with `--model` is offered to the
-engine agent through the user-MCP model path unchanged: `gateway-main.ts`'s `userMcp` source is
+engine agent through the user-MCP model path unchanged: `connectors/user-mcp-model-source.ts` (built in `gateway-main.ts`) pins `mcp_*` tool definitions (I42) and lists through
 `listPolicyGatedModelAccessibleOwnerCodeServerIds` (user MCP `--model` ids, then
 `listModelAccessibleExtensionGrants` — enabled, approved for the version and tree digest now
 installed — minus signature-disabled extensions), evaluated behind one read of the shared
@@ -4490,6 +4490,9 @@ const streamReq: JSONRPCRequest = {
 // filesystem.rootsStatus — read-only: per configured folder, missing / nothing / found / not_scanned, from the
 //   counts each folder pass keeps with its sync cursor. Local owner kinds only (undeclared included, outside
 //   agents refused), FORBIDDEN_OVER_LAN (I5), not Tauri (I7) or HTTP; never part of diag.snapshot or gateway.ping
+// gateway.restartCheck — read-only: what `nimbus init` asks before it offers to restart this gateway. Params { root };
+//   returns { rootLoaded, pendingApprovals, runningTasks, desktopApp }. cli/ui connections only; NOT
+//   renderer-exposed (I7) and FORBIDDEN_OVER_LAN (I5) (ipc/restart-check-rpc.ts)
 // index.demoSymbol  — read-only: one indexed symbol under a repo root, so `nimbus init` can print a
 //   real file:line instead of a placeholder. Returns DemoSymbol | null (null = nothing indexed yet).
 //   CLI-only: NOT renderer-exposed (I7 — no renderer consumer) and FORBIDDEN_OVER_LAN (I5 — a peer

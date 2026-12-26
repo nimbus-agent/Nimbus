@@ -4,6 +4,7 @@ import type { StreamRegistry } from "../engine-ask-stream.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
 import type { ClientKind } from "./client-kind.ts";
 import type { CreateIpcServerOptions } from "./options.ts";
+import type { RunningRequests } from "./running-requests.ts";
 
 export interface ServerCtx {
   readonly options: CreateIpcServerOptions;
@@ -24,6 +25,10 @@ export interface ServerCtx {
    * Optional so a test context that never sends one need not fake it.
    */
   notifyClientsOfKind?(kind: ClientKind, method: string, params: Record<string, unknown>): number;
+  /** Open connections that declared `kind`. Optional for test contexts, as above. */
+  countClientsOfKind?(kind: ClientKind): number;
+  /** The requests being answered now (`gateway.restartCheck`). Optional for test contexts. */
+  readonly runningRequests?: RunningRequests;
 }
 
 export const connectorRpcSkipped: unique symbol = Symbol("connectorRpcSkipped");

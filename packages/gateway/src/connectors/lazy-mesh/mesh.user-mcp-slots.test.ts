@@ -204,3 +204,44 @@ describe("listUserMcpTools waits for the boot-revoke gate", () => {
     expect(fakeA.listToolsCalls).toBe(1);
   });
 });
+
+test("listUserMcpServer says whether the server answered, and asks it once", async () => {
+  const row = {
+    service_id: "mcp_a",
+    command: "/bin/echo",
+    args_json: "[]",
+    created_at: 0,
+    read_paths_json: "[]",
+    net_hosts_json: "[]",
+    model_access: 1,
+    write_paths_json: "[]",
+  };
+  fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
+    listUserMcpConnectors: () => [row, { ...row, service_id: "mcp_bad", args_json: "not-json" }],
+  });
+  const mesh = fixture.mesh;
+  let asked = 0;
+  const listed = async (tools: object, errors: object) => {
+    asked = 0;
+    asPrivate(mesh).lazySlots.set(userMcpMeshKey("mcp_a"), {
+      client: {
+        listToolsWithErrors: async () => {
+          asked += 1;
+          return { tools, errors };
+        },
+        disconnect: async () => {},
+      } as unknown as import("@mastra/mcp").MCPClient,
+      idleTimer: undefined,
+      drain: new LazyDrainTracker(),
+    });
+    const got = await mesh.listUserMcpServer("mcp_a");
+    expect(asked).toBe(1);
+    return { names: Object.keys(got?.tools ?? {}), answered: got?.answered };
+  };
+  expect(await listed({}, {})).toEqual({ names: [], answered: true });
+  expect(await listed({ mcp_a_echo: {} }, {})).toEqual({ names: ["mcp_a_echo"], answered: true });
+  const failed = await listed({}, { mcp_a: "could not be started" });
+  expect(failed).toEqual({ names: [], answered: false });
+  expect(await mesh.listUserMcpServer("mcp_missing")).toBeUndefined();
+  expect(await mesh.listUserMcpServer("mcp_bad")).toEqual({ tools: {}, answered: false });
+});

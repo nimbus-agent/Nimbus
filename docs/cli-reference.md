@@ -56,7 +56,8 @@ What it does:
 1. Checks whether the current directory is a git repository. Outside one, `init` writes nothing,
    starts the Gateway (unless `--no-sync`), and goes straight to the role step below.
 2. **Appends** a `[[filesystem.roots]]` block for it to `nimbus.toml` with `git_aware = true` and `code_index = true`. Appending — never rewriting — is deliberate: it cannot reorder keys, strip comments, or reformat anything you wrote. An existing file is copied to `nimbus.toml.bak` first.
-3. Starts the Gateway if it is not already running, then syncs the `filesystem` connector.
+3. Starts the Gateway if it is not already running, then syncs the `filesystem` connector. If one is
+   running and has not loaded this folder, asks `Restart the gateway now?` first (see below).
 4. On a successful index, offers to reuse any local `gh`/`aws`/`kubectl`/`gcloud` login it finds — the same
    walk as [`nimbus connector detect`](#nimbus-connector-detect): interactively in a terminal, or a
    one-line count of what it found on a non-TTY shell (nothing is adopted there). Skip it with
@@ -110,13 +111,19 @@ Exit codes:
 | `0` | The repository was indexed (a concrete `nimbus why` target may or may not have been found — if the index had nothing to suggest yet, `init` says so and prints the generic next step), or there is no git repository here and there was nothing to index. |
 | `1` | A usage error: `--role` with no value, a malformed value, or a value no pack and no fixed role matches. |
 | `2` | The Gateway never became ready, so **nothing was indexed**. The failure names what happened, inlines the tail of the gateway log, and tells you what to run next. |
-| `3` | The Gateway is reachable but this repository was still not indexed — the `filesystem` sync failed, or a Gateway that is already running has to be restarted before it can see the new root. |
+| `3` | The Gateway is reachable but this repository was still not indexed — the `filesystem` sync failed, or a Gateway that is already running was not restarted, so it cannot see the new root. |
 
 A failed guided tour cannot turn a successful `init`'s exit `0` into anything else — the tour offer runs entirely after the exit code for indexing has already been decided.
 
 Two behaviours worth knowing:
 
-- **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. `nimbus init` says so and asks you to `nimbus stop && nimbus start` rather than syncing nothing or restarting your daemon for you (exit `3`).
+- **If a Gateway is already running**, it cannot see a root that was just added: filesystem roots are read once at startup. In a terminal `nimbus init` asks `Restart the gateway now?` (yes preselected), restarts it and carries on with indexing. When an approval is waiting or a task is running it says so first, and no is preselected; connector syncs and briefs are not counted, because they only read and run again. It does not ask, and exits `3` with what to do instead, when:
+  - there is no terminal, or `CI=true` is set: run `nimbus stop && nimbus start`, then `nimbus init`;
+  - the Nimbus desktop app is connected, because the app starts the Gateway again by itself: quit the app from its tray menu and open it again;
+  - this command could not start the Gateway again (its vault key comes from systemd, or the `[vault]` table cannot be read);
+  - the running Gateway does not answer: it is left as it is, and no second one is started. Try again, or run `nimbus stop && nimbus start`.
+
+  Answering no also exits `3`, and the next `nimbus init` asks again.
 - **The config edit is the durable half of the work** and survives every failure above — a second `nimbus init` after fixing the Gateway will not duplicate it. What does *not* survive is the pretence that the command succeeded: a run that indexed nothing exits non-zero and never prints a next step it cannot back up.
 
 `NIMBUS_CONFIG_DIR` overrides the config directory this command writes to (the Gateway honours the same variable). It moves the config directory only — never the data directory.
@@ -2350,7 +2357,9 @@ nimbus metrics dora --service payment-service --since 30d --json
 | `--since <duration>` | Window — `<n>d` or `<n>h`, e.g. `30d`, `24h` (default: `30d`) |
 | `--json` | Machine-readable JSON output |
 
-`deployment_frequency`, `lead_time` and `change_failure_rate` report `ci_not_evaluable` in place of `no_deployment_data` when every CI provider bound to the service is unevaluable (CircleCI, Bitbucket). `deployment_frequency` also carries it BESIDE a real value when only some bound providers are unevaluable, since their deploys are invisible and the count undercounts by an unknown amount. A zero deploy count with only SOME bound providers unevaluable reports `no_deployment_data`, not `ci_not_evaluable`. The gap changes no number. `lead_time` also reports `incomplete_merge_data` when a merged pull request has no recorded merge time (Bitbucket never records one), so that PR is dropped from the sample rather than silently ignored, and `pr_labels_unavailable` when `excludePrLabels` is set but a measured pull request (one that contributed a lead time) carries no labels array, so the filter could not be applied to it — in practice only GitHub rows stored before labels were indexed. GitLab and Bitbucket PRs never reach a lead time today: they record no merge commit (`approximate_lead_time`) and, for Bitbucket, no merge time (`incomplete_merge_data`). When several apply, `approximate_lead_time` outranks `incomplete_merge_data`, which outranks `pr_labels_unavailable`.
+`deployment_frequency`, `lead_time` and `change_failure_rate` read one list of deployments: the ones recorded with `nimbus deploy annotate` in the service's `deploy_environments` (`success` or `failure`), plus the successful CI runs that match its deploy pattern and that no annotation describes. An annotation describes at most one run: the one with its run id (GitHub Actions, GitLab), else its address, else the nearest run of its commit at most 24 hours away. Jenkins runs carry no commit, so beside an annotation in the window the unmatched ones are left out. A failed annotated deployment counts toward the change failure rate and is not a deploy for the other two. `mixed_source` says that both kinds are in the count. Without a PagerDuty mapping, the change failure rate has a value only when the window has an annotated deployment, and keeps `no_pagerduty_mapping`, since failures that only an incident shows are missing.
+
+Without an annotated deployment in the window, `deployment_frequency`, `lead_time` and `change_failure_rate` report `ci_not_evaluable` in place of `no_deployment_data` when every CI provider bound to the service is unevaluable (CircleCI, Bitbucket). `deployment_frequency` also carries it BESIDE a real value when only some bound providers are unevaluable, since their deploys are invisible and the count undercounts by an unknown amount. A zero deploy count with only SOME bound providers unevaluable reports `no_deployment_data`, not `ci_not_evaluable`. The gap changes no number. `lead_time` also reports `incomplete_merge_data` when a merged pull request has no recorded merge time (Bitbucket never records one), so that PR is dropped from the sample rather than silently ignored, and `pr_labels_unavailable` when `excludePrLabels` is set but a measured pull request (one that contributed a lead time) carries no labels array, so the filter could not be applied to it — in practice only GitHub rows stored before labels were indexed. GitLab and Bitbucket PRs never reach a lead time today: they record no merge commit (`approximate_lead_time`) and, for Bitbucket, no merge time (`incomplete_merge_data`). When several apply, `approximate_lead_time` outranks `incomplete_merge_data`, which outranks `mixed_source`, which outranks `pr_labels_unavailable`. A pull request is matched to the first deployment of its merge commit; a short deployed sha matches only when one merge commit in the window fits it. A failed CI run nobody annotated is not a failed deployment.
 
 Read-only; no HITL.
 
@@ -2370,9 +2379,9 @@ nimbus stats pr-merges --service payment-service --window 90d --bucket 1w --json
 
 | Metric id | What it counts | Notes |
 |---|---|---|
-| `deployment-frequency` | deploys per bucket | wraps `nimbus metrics dora`'s calculator, unchanged — windows on `item.modified_at`, which for `ci_run`/`deployment` rows is effectively event time |
+| `deployment-frequency` | deploys per bucket | wraps `nimbus metrics dora`'s calculator, unchanged — a CI run is placed by `item.modified_at` (its start), an annotated deployment by its finish time, else its start |
 | `lead-time` | median lead time for changes | wraps the DORA calculator, unchanged — windows on `item.modified_at`, **last touch** for the `pr` rows it reads |
-| `change-failure-rate` | share of deploys that caused an incident | wraps the DORA calculator, unchanged — windows on `item.modified_at`, **last touch** for the `incident` rows it reads |
+| `change-failure-rate` | share of deploys that failed or caused an incident | wraps the DORA calculator, unchanged — incidents are read by when they opened |
 | `mttr` | median incident-resolution time | wraps the DORA calculator, unchanged — same `modified_at` windowing, plus DORA's `synced_at` fallback for an incident with no `opened_at_ms`; sparse buckets are common — see below |
 | `pr-merges` | PRs merged, by `metadata.merged_at` | GitHub and GitLab counted; Bitbucket records no merge time — see below |
 | `incidents-opened` | incidents opened, by `metadata.opened_at_ms` | excludes incidents with no `opened_at_ms`, reported via an `incidents_missing_opened_at` gap |
@@ -2484,7 +2493,7 @@ Read-only; no HITL.
 
 ### `nimbus deploy annotate`
 
-Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI. A successful annotation in one of the service's `deploy_environments` counts toward deployment frequency; lead time and change failure rate read indexed CI runs only, so a service with annotations and no CI runs gets `no_deployment_data` for both.
+Record a deployment event in the local index after a deploy completes. The Gateway upserts a `deployment` item and writes one audit entry. Used by CI. A `success` in one of the service's `deploy_environments` counts toward deployment frequency, lead time and change failure rate; a `failure` counts toward the change failure rate. A CI run of the same deployment is not counted again (see [`nimbus metrics dora`](#nimbus-metrics-dora)). Annotations with the same provider and run id overwrite each other: when one run deploys two environments or two services, or a retry keeps its run id, give each a `--job-id`.
 
 ```bash
 nimbus deploy annotate \
@@ -5043,6 +5052,16 @@ user_mcp_model_access = false
 
 Only `false` carries meaning, matching `nimbus exec`'s lockoff. It is enforced where the model's tool list is built: no `--model` server is listed, so nothing is offered on any path, and a gateway that cannot read the resolved policy treats model access as locked off. It is read per turn: a turn already in flight keeps the tool list it built, and the lock-off takes effect from the next turn. The registration and the `model_access` flag are left as they are. `nimbus connector tools` and `nimbus connector call` are owner-initiated, not model access, and keep working.
 
+**Pinned tool definitions (since 2026-12-23).** The first time your model uses a `--model` server, Nimbus records the description and input schema of each tool it lists. After that, a tool whose definition changed, or that is new, is withheld from the model until you approve it by name:
+
+```bash
+nimbus connector tools mcp_notes                                     # marks what is withheld
+nimbus connector writes enable mcp_notes --door model                # lists each tool and its state, asks nothing
+nimbus connector writes enable mcp_notes --door model --approve add  # shows the text and input schema; a person must answer
+```
+
+A tool that changed stays withheld even if it changes back. The gateway log names each withheld tool once. A server whose descriptions differ at every start (a date, a list of projects) is withheld at every change; there is no opt-out. The first use is trusted as it is, and the check covers what the server lists, not what its code does. Extensions (`ext_*`) are not covered: their code is pinned by its digest instead. Removing the server removes the record.
+
 ---
 
 ### `nimbus connector tools <mcp_id> [--json]`
@@ -5191,9 +5210,9 @@ nimbus connector writes disable kubernetes   # drops the approved pairs; no appr
 - The prompt lists exactly the rows that can be approved, each with its wave, `typed confirmation` on a Wave 4 row, `bound` on a multi-file commit or an infrastructure apply, and the first 12 hex characters of the definition hash, marked `will be approved`, `already approved` or `re-approved (definition changed)`. A row that cannot be approved is listed with its reason: the seven mail sends and the other rows the model door never offers, a connector that does not list the tool or lists a schema Nimbus cannot read, a Terraform apply with no approved directory or a Kubernetes row with no approved context and namespace (`--door agent` takes no `--workdir`, `--cloud` or `--grant`; it reads the ones you approved with `enable iac` and `enable kubernetes`), and the Obsidian append unless you approved it for the model first (that approval is also the sandbox's write grant). A Slack direct message cannot be approved for an agent.
 - Without `--approve`, approving replaces the service's agent list with every row the prompt shows as approvable up to the wave. With `--approve`, only the matching tools are approved (an exact tool id, or a prefix ending in one `*`) and the other approvals are kept: this is how a suspended tool is approved again.
 - It creates the shared per-service wave if there is none, or raises it; it never lowers it and does not change what the model is offered (the model's approvals are separate). A later `enable <service> --wave 2` for the model replaces the shared wave, so it narrows the agent door too.
-- `disable <service> --door agent` removes only the agent list. A plain `disable <service>` removes the model's opt-in and the agent list.
+- `disable <service> --door agent` removes only the agent list. A plain `disable <service>` removes the model's opt-in and the agent list, and never the pinned tool definitions of a user MCP server.
 - `status` adds, under each service that has an agent approval, `agents: <n> approved` and one `suspended: <tool> definition changed since approved <date> (approved <sha12>, now <sha12>)` line for each tool whose listing no longer matches what you approved (or `no longer listed`), then, after the services, `Policy: ...` and `Agent policy: allows` or `forbids (your organisation turned off <capability> and <capability>)`: an approved write needs both `mcp_action` and `connector_write_model_access`. It lists each such service's tools, one at a time, which can start that connector, but only on a `cli` or `ui` connection (`nimbus connector writes status` declares `cli`; any other kind gets the stored view and a line saying the tools were not re-checked); a service whose tools cannot be listed is shown as `unverified`, and a tool the connector no longer lists is shown as `not listed now`, refused while it is missing, and not suspended. A suspension is recorded the first time it is seen, stays until you approve that tool again by name, and writes one audit row (`connector.writes.agent.suspend`). After a connectors upgrade that edits a tool's description, expect that tool to need approving again: it is refused (`ERR_AGENT_TOOL_SUSPENDED`) at submit, at approval and after you answer a prompt that was open when it changed, until you approve it again by name. A rejected proposal's `capture.state` carries a fixed `errorCode` (`ERR_AGENT_TOOL_SUSPENDED` and the guard, before-state, prepare and credential codes); the reason stays in your reply only. With no approval at all, `status` says outside agents can propose nothing and prints the command to run. `--json` prints the raw reply, which has an `agent` member.
-- Exit codes are the model door's: `0` on success, `2` for a usage error or a refusal, `1` otherwise. `--approve` without `--door agent`, and `--workdir`, `--cloud`, `--net`, `--region` or `--grant` with it, are usage errors.
+- Exit codes are the model door's: `0` on success, `2` for a usage error or a refusal, `1` otherwise. `--approve` without `--door agent` (or `--door model` for a user MCP server), and `--workdir`, `--cloud`, `--net`, `--region` or `--grant` with it, are usage errors.
 
 **A user MCP server's tools (`mcp_<id>`, Phase 28 AD5a).** `nimbus connector writes enable mcp_<id> --door agent [--approve <tool> ...]` approves, by exact tool name, which tools of a server you registered with `nimbus connector add --mcp` an outside agent may propose. The server is third-party code that runs in its sandbox; the command lists it to read each tool's definition, which starts the server.
 
@@ -5208,8 +5227,8 @@ nimbus connector writes disable kubernetes   # drops the approved pairs; no appr
     nimbus connector writes enable mcp_notes --door agent --approve append --approve wipe
   ```
 
-  The 12 characters are the start of the SHA-256 of the tool's listed description and input schema. A tool name outside letters, digits, `_` and `-` is listed under `Not approvable`. The list shows at most 200 tools; when a server lists more, a line says how many are not shown, and any tool can still be approved by its exact name with `--approve <tool>`.
-- With `--approve` (repeat it for each tool; exact names only, no `*`, and the `--approve=<name>` form is not accepted) it asks you, as a person (`--yes`, scripts, delegates and old clients become a decline), after showing the server (`--read` paths, `--net` hosts, whether it also has `--model`), each named tool with its hash prefix and the first 200 characters of the server's own description, marked as the server's text. It prints `Approved: <n> tools approved for outside agents on mcp_<id>.` and one `<tool>  <hash prefix>` line each. `--wave` and the `iac` and `kubernetes` flags are usage errors for a user MCP server, which has no waves, and `--door agent` is required.
+  The 12 characters are the start of the SHA-256 of the tool's listed description and input schema. A tool name outside letters, digits, `_` and `-` is listed under `Not approvable`; with `--door model` so is one that makes `<server>__<tool>` longer than 64 characters. The list shows at most 200 tools; when a server lists more, a line says how many are not shown, and any tool can still be approved by its exact name with `--approve <tool>`.
+- With `--approve` (repeat it for each tool; exact names only, no `*`, and the `--approve=<name>` form is not accepted) it asks you, as a person (`--yes`, scripts, delegates and old clients become a decline), after showing the server (`--read` paths, `--net` hosts, whether it also has `--model`), each named tool with its hash prefix and the first 200 characters of the server's own description, marked as the server's text. It prints `Approved: <n> tools approved for outside agents on mcp_<id>.` and one `<tool>  <hash prefix>` line each. `--wave` and the `iac` and `kubernetes` flags are usage errors for a user MCP server, which has no waves, and a door is required: `--door agent` here, or `--door model` for the pinned definitions your own model uses.
 - Approving needs `mcp_action` and `user_mcp_model_access` in the organisation's policy, and the server needs no `--model`. `disable mcp_<id> --door agent` removes the approvals.
 - Every call an agent proposes still asks you through `nimbus approvals <id>`, one at a time. The prompt names the server (its id, when you registered it, its `--read` paths and `--net` hosts), the tool, the day you approved it and the hash prefix, then the server's own description marked `UNVERIFIED`, then the exact input, then the agent's label and summary marked `UNVERIFIED`. It says no before-state is available for a user MCP tool. You approve with a plain answer; there is no typed text. The prompt escapes backslashes, so a Windows path is shown with doubled backslashes. A proposal an agent queued before you removed the server and registered the id again is refused: ask the agent to propose it again.
 - The definition is listed from the live server again at submit, at approval and after you answer. If it changed, the tool is suspended until you approve it by name again (one audit row), and a queued proposal for it is refused. A tool the server no longer lists, or a server that cannot be started, is refused without suspending anything. Removing the server (`nimbus connector remove`) or registering the same id again deletes its approvals.
@@ -8264,7 +8283,7 @@ The exported payload includes `row_hash` and `prev_hash` for each row, so the ch
 
 ## Data Sovereignty
 
-Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
+Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. **Your settings are not in a bundle**: `nimbus.toml` and the `nimbus.<profile>.toml` files stay behind, and both commands say so with the folder to copy them from or to. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
 
 ### `nimbus data export`
 

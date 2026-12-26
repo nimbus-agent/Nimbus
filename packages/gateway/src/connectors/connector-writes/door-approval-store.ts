@@ -2,7 +2,8 @@
 // The owner's per-door approval list for connector writes (V97 `connector_write_door_approval`,
 // Phase 28 AD3a-1, static rule D49(b)): which write tools the owner approved BY NAME for an outside
 // agent, each with the SHA-256 of the tool's listed definition at approval. This module is the ONLY
-// one that names the table (besides its DDL file); every write goes through `dbRun` (I14).
+// one that names the table (besides its DDL file); every write goes through `dbRun` (I14). Rows of the
+// `model` door are the pinned definitions of `--model` user MCP servers (I42, `model-tool-pins.ts`).
 //
 // A suspension is sticky: `markDoorToolSuspended` sets it once and only a re-approval
 // (`upsertDoorApprovals`) clears it, so a server that changes a definition and changes it back does
@@ -11,8 +12,12 @@ import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../../db/write.ts";
 
-/** The doors an approval list can belong to. The column has no value CHECK; the type is the guard. */
-export type WriteDoor = "agent";
+/**
+ * The doors an approval list can belong to. The column has no value CHECK; the type is the guard.
+ * `agent`: tools an outside agent may propose. `model`: the pinned definitions of a `--model` user MCP
+ * server's tools (`model-tool-pins.ts`). Every read names one door, so neither stands for the other.
+ */
+export type WriteDoor = "agent" | "model";
 
 export interface DoorApprovalEntry {
   readonly toolId: string;
@@ -40,6 +45,14 @@ interface DoorApprovalDbRow {
   suspended_sha256: string | null;
 }
 
+/**
+ * The tool id of the row that records that a server listed NO tool ({@link markDoorListedEmpty}).
+ * No tool has an empty name, and {@link listDoorApprovals} never returns this row.
+ */
+const LISTED_EMPTY = "";
+/** The column takes 64 characters; no definition hashes to this. */
+const NO_TOOL: DoorApprovalEntry = { toolId: LISTED_EMPTY, definitionSha256: "0".repeat(64) };
+
 const COLUMNS =
   "service, door, tool_id, approved_at, definition_sha256, suspended_at, suspended_sha256";
 
@@ -65,15 +78,34 @@ export function listDoorApprovals(
     service === undefined
       ? db
           .query(
-            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? ORDER BY service, tool_id`,
+            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? AND tool_id <> '' ORDER BY service, tool_id`,
           )
           .all(door)
       : db
           .query(
-            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? AND service = ? ORDER BY service, tool_id`,
+            `SELECT ${COLUMNS} FROM connector_write_door_approval WHERE door = ? AND service = ? AND tool_id <> '' ORDER BY service, tool_id`,
           )
           .all(door, service);
   return (rows as DoorApprovalDbRow[]).map(fromDb);
+}
+
+/** True once `service` has any row for `door`: an approval, or the record of an empty listing. */
+export function doorHasRows(db: Database, door: WriteDoor, service: string): boolean {
+  return (
+    db
+      .query("SELECT 1 FROM connector_write_door_approval WHERE door = ? AND service = ? LIMIT 1")
+      .get(door, service) !== null
+  );
+}
+
+/** Record that the service listed no tool, so that a tool it lists later is a new one. */
+export function markDoorListedEmpty(
+  db: Database,
+  door: WriteDoor,
+  service: string,
+  now: number,
+): void {
+  upsertDoorApprovals(db, door, service, [NO_TOOL], now);
 }
 
 export function getDoorApproval(

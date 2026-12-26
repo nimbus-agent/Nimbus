@@ -2,6 +2,7 @@ import type { AskStreamRun } from "../engine/agent-request-context.ts";
 import { MaskedChunkStream } from "../guard/masked-chunks.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import type { AgentInvokeResult } from "./agent-invoke.ts";
+import { isWorkflowRegistryKey } from "./workflow-cancel.ts";
 
 export type StreamNotification = {
   jsonrpc: "2.0";
@@ -37,6 +38,8 @@ export type StreamRegistry = {
   unregisterIf(streamId: string, ac: AbortController): void;
   has(streamId: string): boolean;
   size(): number;
+  /** The answers being streamed; a workflow run in here is a request of its own. */
+  askCount(): number;
 };
 
 export type AskStreamHandlerDeps = {
@@ -188,6 +191,9 @@ export function createStreamRegistry(): StreamRegistry {
     },
     size(): number {
       return map.size;
+    },
+    askCount(): number {
+      return [...map.keys()].filter((id) => !isWorkflowRegistryKey(id)).length;
     },
   };
 }
