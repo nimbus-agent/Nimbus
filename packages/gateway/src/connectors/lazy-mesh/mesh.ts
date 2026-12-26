@@ -28,7 +28,6 @@ import {
   buildSlotForToolMap,
   collectUserMcpToolMap,
   dropDisallowedConnectorTools,
-  dropUnrowedWriteTools,
   wrapMergedToolsWithRefcount,
 } from "./mesh/tool-merge.ts";
 import type { MeshLogger, MeshSpawnContext } from "./slot.ts";
@@ -306,7 +305,6 @@ export class LazyConnectorMesh extends MeshExtensions {
     const userMcpMerged = await this.collectUserMcpToolMap();
     const merged = mergeToolMapsOrThrow([...builtIns, { map: userMcpMerged, name: "user-mcp" }]);
     dropDisallowedConnectorTools(merged, this.isConnectorAllowed);
-    dropUnrowedWriteTools(merged);
     const slotForTool = await this.buildSlotForToolMap();
     wrapMergedToolsWithRefcount(merged, slotForTool);
     // The iac tools run in their own per-run children (D2), not in the listing slot.

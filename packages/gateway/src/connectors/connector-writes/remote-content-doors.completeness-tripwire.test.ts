@@ -102,12 +102,12 @@ describe("B3r and B3w completeness tripwire", () => {
   // An outside agent reaches every row the model is offered, so one set covers both.
   const doorRows = CONNECTOR_WRITE_ROWS.filter((r) => isModelOfferableRow(r));
 
-  test("the scanned rows are exactly the thirty-two, with exactly the field column", () => {
+  test("the scanned rows are exactly the thirty-three, with exactly the field column", () => {
     const fields = Object.fromEntries(
       remoteContentScannedRows().map((id) => [id, remoteContentScannedKeys(id)]),
     );
     // `toEqual` on the object compares its key set too: it pins the row list as well as the fields.
-    expect(remoteContentScannedRows()).toHaveLength(32);
+    expect(remoteContentScannedRows()).toHaveLength(33);
     expect(fields).toEqual({
       outlook_draft_create: ["body"],
       confluence_page_create: ["storageHtml"],
@@ -138,6 +138,7 @@ describe("B3r and B3w completeness tripwire", () => {
       linear_comment_create: ["body"],
       linear_issue_create: ["description"],
       linear_issue_update: ["description"],
+      monday_comment_add: ["body"],
       // 0.25.0: the security triage note or comment (optional; each scanner renders Markdown).
       semgrep_finding_triage: ["note"],
       sonarqube_issue_transition: ["comment"],

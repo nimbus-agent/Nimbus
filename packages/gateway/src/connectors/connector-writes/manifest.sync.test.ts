@@ -17,28 +17,17 @@ import {
 } from "../testing/connector-write-registrations.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { CONNECTOR_WRITE_MANIFEST } from "./manifest.generated.ts";
-import { UNROWED_WRITE_TOOL_IDS } from "./unrowed.ts";
 
 const MANIFEST_PATH = join(import.meta.dir, "manifest.generated.ts");
 const sources = readConnectorPackageSources(installedConnectorsPackageRoot());
 const scan = scanWriteToolRegistrations(sources);
-/** The ids that have no row on purpose: gate-confined, or not yet given one. */
+/** The ids that have no row on purpose: gate-confined. */
 const gateConfined = (id: string): boolean =>
-  CHATOPS_POST_TOOL_IDS.has(id) ||
-  TRIBAL_KB_WRITE_TOOL_IDS.has(id) ||
-  UNROWED_WRITE_TOOL_IDS.has(id);
+  CHATOPS_POST_TOOL_IDS.has(id) || TRIBAL_KB_WRITE_TOOL_IDS.has(id);
 const manifestIds = new Set(CONNECTOR_WRITE_MANIFEST.map((e) => e.toolId));
 const rowIds = new Set(CONNECTOR_WRITE_ROWS.map((r) => r.toolId));
 
 describe("connector write manifest", () => {
-  test("a write with no row yet is registered, has no row and is not in the manifest", () => {
-    const registered = new Set(scan.registrations.map((r) => r.id));
-    for (const id of UNROWED_WRITE_TOOL_IDS) {
-      expect(registered.has(id)).toBe(true);
-      expect(rowIds.has(id)).toBe(false);
-      expect(manifestIds.has(id)).toBe(false);
-    }
-  });
   test("the committed manifest is what the generator produces from the installed package", () => {
     const committed = readFileSync(MANIFEST_PATH, "utf8").replaceAll("\r\n", "\n");
     expect(

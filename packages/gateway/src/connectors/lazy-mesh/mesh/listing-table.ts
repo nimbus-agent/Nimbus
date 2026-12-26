@@ -124,6 +124,7 @@ const WAVE2_LISTING: Readonly<
   slack: { slot: LAZY_MESH.slack, ensure: "ensureSlackRunning" },
   linear: { slot: LAZY_MESH.linear, ensure: "ensureLinearRunning" },
   jira: { slot: LAZY_MESH.jira, ensure: "ensureJiraRunning" },
+  monday: { slot: LAZY_MESH.monday, ensure: "ensureMondayRunning" },
   notion: { slot: LAZY_MESH.notion, ensure: "ensureNotionRunning" },
   confluence: { slot: LAZY_MESH.confluence, ensure: "ensureConfluenceRunning" },
   discord: { slot: LAZY_MESH.discord, ensure: "ensureDiscordRunning" },
@@ -144,8 +145,6 @@ export interface FirstPartyListingEntry {
 
 /** The services whose server runs on a mesh slot of its own, outside the per-service table above. */
 const OWN_SLOT_SERVICES: ReadonlySet<string> = new Set([
-  // monday has no write rows yet, so it is not in the listing tables: nothing lists it for a write.
-  "monday",
   "mendeley",
   "workday",
   "zoom",

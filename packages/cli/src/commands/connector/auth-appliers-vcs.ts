@@ -80,7 +80,7 @@ export function applyMondayConnectorAuth(p: ConnectorAuthParams, token: string |
     ["NIMBUS_MONDAY_API_TOKEN"],
     [
       "monday.com requires a personal API token: nimbus connector auth monday --token <token>  (or set NIMBUS_MONDAY_API_TOKEN)",
-      "  A personal token can do everything its user can. Nimbus only reads with it.",
+      "  A personal token can do everything its user can. Nimbus writes only what you approve.",
     ].join("\n"),
   );
 }
