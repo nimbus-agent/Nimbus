@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798321578235,
+  "lastUpdate": 1798325270550,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "af258961854eeda735ae257ed607d000244a43bf",
-          "message": "chore: release main (#2034)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.68.0</summary>\n\n##\n[10.68.0](https://github.com/nimbus-agent/Nimbus/compare/v10.67.0...v10.68.0)\n(2026-11-16)\n\n\n### Features\n\n* **gateway:** nimbus pre-mortem works for Linear projects, indexed as\nlinear:project items\n([#2032](https://github.com/nimbus-agent/Nimbus/issues/2032))\n([d239b2d](https://github.com/nimbus-agent/Nimbus/commit/d239b2d0a37f6bb61335c686a995a80e8d504414))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-16T18:23:39+02:00",
-          "tree_id": "02a8b69b7b619c58bc60f8e2f7dea37392d9e235",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/af258961854eeda735ae257ed607d000244a43bf"
-        },
-        "date": 1794846740690,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 212.5246994999987,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 213.22082195000402,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.5896457500003,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d39e20db90e4de70aff171f5cefbd2f4690d8c17",
+          "message": "feat(connectors): monday.com writes, each approved by you (#2652)\n\nNimbus can create, edit and assign monday.com items, set their status\nand comment on them. Stacked on #2650, #2647, #2645 and #2643: merge\nthose first. No schema change, no new IPC method.\n\n- **Five writes**, each asked for on every call, in the same class as\nJira's ticket writes (Wave 2): your workflows can use them; the model or\nan outside agent only when you enabled the wave or approved the tool by\nname. Federation refuses them.\n- **The prompt shows the item as it is now**, with board and column by\nname.\n- **No overwriting unseen changes:** before a column is replaced, a\nstatus set or people assigned, the item is read again after your answer.\nIf it changed, or cannot be read, nothing is sent (new `pin` on a\nbefore-state reader, `engine/pinned-state.ts`).\n- **Honest results:** a create or a comment is never resent after a lost\nreply, and says it may have been applied. A column write monday.com does\nnot confirm, such as a cell rolled up from subitems, is reported as\nfailed.\n- A write's API calls count in the day's total; an approved write is\nnever refused for the budget.\n\nStated bounds: not checked against a real account. A change made between\nthe second read and the write is not seen. Retries inside the connector,\nand monday.com read tools the model runs, are not counted. Nothing is\nrecorded for undo.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added approval-gated monday.com actions to create items, add comments,\nupdate columns and statuses, and change assignments.\n* Added before-and-after checks that refuse a write if relevant item or\ncolumn state changes before execution.\n  * Added daily API-call tracking for monday.com writes.\n\n* **Documentation**\n* Updated monday.com setup and product documentation to describe\navailable writes, approval requirements, and verification limits.\n* Clarified which monday.com account checks have been completed and\nwhich have not.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T22:40:46Z",
+          "tree_id": "578e287c02dedbd1e4b0e981805f71cc8b785ae4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d39e20db90e4de70aff171f5cefbd2f4690d8c17"
+        },
+        "date": 1798325265590,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 197.13813320000153,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.73169950000155,
             "unit": "ms"
           }
         ]
