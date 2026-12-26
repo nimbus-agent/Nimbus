@@ -31,7 +31,7 @@ export type ItemFacts = { readonly pointInTime: boolean; readonly namePeople: bo
 /** What the build has gathered so far, by id, with the pass that first found each item. */
 export type Gathered = {
   readonly facts: ItemFacts;
-  /** Set when the question asks for a state and the listing found items in it: no other state is added then. */
+  /** Set when the question asks for a list in one state: no item known to be in another is added then. */
   readonly state: AskedState | undefined;
   readonly byId: Map<string, Omit<LocalContextItem, "rank">>;
   readonly passById: Map<string, ContributingPass>;

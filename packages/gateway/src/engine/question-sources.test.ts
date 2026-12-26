@@ -22,6 +22,9 @@ describe("questionSources", () => {
     ["what moved from GitHub to GitLab", "first github,gitlab"],
     ["What is open in acme/shop on GitLab? Use only GitLab.", "only gitlab"],
     ["What did we decide in Notion?", "first notion"],
+    ["Search exclusively on GitLab", "only gitlab"],
+    ["Use GitLab only to find failing pipelines", "only gitlab"],
+    ["look in GitLab only for the basket", "only gitlab"],
   ])("%s", (question, expected) => {
     expect(named(question)).toBe(expected);
   });
@@ -38,6 +41,11 @@ describe("questionSources", () => {
     "how we split in teams",
     "from a vantage point",
     'find "only GitLab" in the notes',
+    `Find "only GitLab failures in Alice's team" in the notes`,
+    `find "${"only GitLab ".repeat(20)}" in the notes`,
+    "Do not search exclusively on GitLab",
+    "GitLab only for paying users is a bad idea",
+    "GitLab only shows failed pipelines",
     "open https://gitlab.com/acme/shop",
     "what is in github/linguist",
     "the file on gitlab.rb",
@@ -70,6 +78,7 @@ describe("questionSources", () => {
   test.each([
     ["Search only GitLab for the basket", "for the basket"],
     ["the basket, please check GitLab only", "the basket,"],
+    ["Use GitLab only to find failing pipelines", "to find failing pipelines"],
   ])("the verb that asks for the limit goes with it: %s", (question, rest) => {
     expect(questionSources(question)).toMatchObject({ strict: true, rest });
   });

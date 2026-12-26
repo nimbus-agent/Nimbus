@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { serviceCondition } from "../index/service-filter.ts";
-import { type AskedState, askedState, stateCondition } from "./asked-state.ts";
+import { type AskedState, askedState, excludesState, stateCondition } from "./asked-state.ts";
+import { maskQuoted } from "./quoted-text.ts";
 
 /**
  * "How many X are in the index?" is a `SELECT COUNT(*)`, not something to ask a model.
@@ -73,6 +74,27 @@ export function asksForEveryItem(input: string): boolean {
   );
 }
 
+/** What is left of "how many things are in Jira?" once the source is out: words that ask for no kind of item. */
+const BARE_COUNT_WORDS: ReadonlySet<string> = new Set(
+  "how many what is the total number count of all indexed items item things thing entries records are do does we i you have has there it hold nimbus exist now".split(
+    " ",
+  ),
+);
+
+/** Whether a question limited to sources asks for all their items. `rest`: the question without the limit. */
+function asksForEveryItemThere(rest: string): boolean {
+  if (!EVERY_ITEM_NOUN.test(rest)) return false;
+  return (rest.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => BARE_COUNT_WORDS.has(w));
+}
+
+/** Of issues and pull requests, the kinds a question names; both when it names neither. */
+export function namedListTypes(question: string): readonly string[] {
+  const text = maskQuoted(question);
+  const listed = TYPE_WORDS.filter(([, type]) => type === "issue" || type === "pr");
+  const named = listed.filter(([re]) => re.test(text)).map(([, type]) => type);
+  return named.length === 0 ? ["issue", "pr"] : [...new Set(named)];
+}
+
 export interface IndexCount {
   /** The `item.type` counted, or `null` for every indexed item. */
   readonly itemType: string | null;
@@ -104,15 +126,24 @@ export function countQuestionType(input: string): string | null | undefined {
 export function indexCountFor(
   db: Database,
   input: string,
-  scope?: { readonly services: readonly string[]; readonly labels: readonly string[] },
+  scope?: {
+    readonly services: readonly string[];
+    readonly labels: readonly string[];
+    readonly rest: string;
+  },
 ): IndexCount | undefined {
   const itemType = countQuestionType(input);
   if (itemType === undefined) return undefined;
   // A state belongs to issues and pull requests; for "how many merged commits" the word says nothing here.
-  const state =
-    itemType === "pr" || itemType === "issue" || (itemType === null && scope !== undefined)
-      ? askedState(input)
-      : undefined;
+  const mayHaveState =
+    itemType === "pr" || itemType === "issue" || (itemType === null && scope !== undefined);
+  // "How many are not closed?": the number of the closed ones, or of all, would read as the answer.
+  if (mayHaveState && excludesState(input)) return undefined;
+  const state = mayHaveState ? askedState(input) : undefined;
+  const every =
+    scope === undefined
+      ? asksForEveryItem(input)
+      : itemType === null && asksForEveryItemThere(scope.rest);
   const kinds = state === undefined ? [] : ["issue", "pr"];
   const types = itemType === null ? kinds : (TYPES_COUNTED[itemType] ?? [itemType]);
   const conditions = [
@@ -133,7 +164,7 @@ export function indexCountFor(
       total: row?.n ?? 0,
       ...(scope === undefined ? {} : { sources: scope.labels }),
       ...(state === undefined ? {} : { state }),
-      ...(asksForEveryItem(input) ? { everyItemAsked: true as const } : {}),
+      ...(every ? { everyItemAsked: true as const } : {}),
     };
   } catch {
     // A count that cannot be read is not a count that is zero. Saying nothing leaves the model's
@@ -153,6 +184,13 @@ function limitedCountLine(count: IndexCount): string {
       : `\`${(TYPES_COUNTED[count.itemType] ?? [count.itemType]).join("` or `")}\` item${plural}`;
   const from = count.sources === undefined ? "" : ` from ${count.sources.join(" or ")}`;
   const state = count.state === undefined ? "" : ` known to be ${count.state}`;
+  if (count.itemType === null && count.state === undefined && count.everyItemAsked !== true) {
+    return (
+      `_Counted from the index: **${String(count.total)}** indexed ${kind}${from}. Nimbus could not ` +
+      "tell which kind of item this question is about, so this is not a count of what was asked — " +
+      "and any count in the text above it was written from a handful of retrieved items._"
+    );
+  }
   return (
     `_Counted from the index: **${String(count.total)}** indexed ${kind}${from}${state}. ` +
     "This number is a direct query, not the model's estimate — any count in the text above it " +
