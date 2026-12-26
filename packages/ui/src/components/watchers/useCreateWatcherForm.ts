@@ -2,10 +2,10 @@ import { type SyntheticEvent, useState } from "react";
 import { createIpcClient } from "../../ipc/client";
 import type { WatcherCreateParams } from "../../ipc/types";
 import {
-  ACTION_TYPES,
   type ConditionType,
   DEFAULT_CONDITION_JSON,
   DEFAULT_CONDITION_TYPE,
+  WATCHER_ACTION_TYPE,
 } from "./condition-types";
 import { buildGraphPredicateJson, type GraphPredicateFields } from "./graph-predicate";
 import { useCandidateRelations } from "./useCandidateRelations";
@@ -23,8 +23,6 @@ export function useCreateWatcherForm(onCreated: () => void) {
     targetType: "",
     targetId: "",
   });
-  const [actionType, setActionType] = useState<string>(ACTION_TYPES[0]);
-  const [actionJson, setActionJson] = useState("{}");
   const candidateRelations = useCandidateRelations(setGraphFields);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +36,8 @@ export function useCreateWatcherForm(onCreated: () => void) {
         name: name.trim(),
         conditionType,
         conditionJson,
-        actionType,
-        actionJson,
+        actionType: WATCHER_ACTION_TYPE,
+        actionJson: "{}",
         ...(useGraphPredicate ? { graphPredicateJson: buildGraphPredicateJson(graphFields) } : {}),
       };
       await createIpcClient().watcherCreate(params);
@@ -66,10 +64,6 @@ export function useCreateWatcherForm(onCreated: () => void) {
     setUseGraphPredicate,
     graphFields,
     setGraphFields,
-    actionType,
-    setActionType,
-    actionJson,
-    setActionJson,
     candidateRelations,
     submitting,
     error,

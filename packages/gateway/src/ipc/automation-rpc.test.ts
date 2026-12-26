@@ -258,6 +258,8 @@ describe("watcher.list", () => {
   });
 });
 
+const PREDICATE = { relation: "owned_by", target: { type: "person", externalId: "p1" } };
+
 describe("watcher.create / pause / resume / delete", () => {
   test("create inserts a row with graph_predicate_json null when omitted", async () => {
     const db = seededDb();
@@ -266,7 +268,7 @@ describe("watcher.create / pause / resume / delete", () => {
       params: {
         name: "alpha",
         conditionType: "alert_fired",
-        conditionJson: "{}",
+        conditionJson: '{"filter":{}}',
         actionType: "notify",
         actionJson: "{}",
       },
@@ -289,10 +291,10 @@ describe("watcher.create / pause / resume / delete", () => {
       params: {
         name: "alpha",
         conditionType: "alert_fired",
-        conditionJson: "{}",
+        conditionJson: '{"filter":{}}',
         actionType: "notify",
         actionJson: "{}",
-        graphPredicateJson: '{"any":true}',
+        graphPredicateJson: JSON.stringify(PREDICATE),
       },
       db,
     });
@@ -302,7 +304,7 @@ describe("watcher.create / pause / resume / delete", () => {
     const row = db.query("SELECT graph_predicate_json FROM watcher WHERE id = ?").get(id) as {
       graph_predicate_json: string | null;
     };
-    expect(row.graph_predicate_json).toBe('{"any":true}');
+    expect(row.graph_predicate_json).toBe(JSON.stringify(PREDICATE));
   });
 
   test("create rejects missing name", async () => {
@@ -312,7 +314,7 @@ describe("watcher.create / pause / resume / delete", () => {
         method: "watcher.create",
         params: {
           conditionType: "alert_fired",
-          conditionJson: "{}",
+          conditionJson: '{"filter":{}}',
           actionType: "notify",
           actionJson: "{}",
         },
@@ -357,39 +359,35 @@ describe("watcher.create / pause / resume / delete", () => {
     ).rejects.toThrow(/affectedService/);
   });
 
-  test("the new rejection loosens nothing — a non-JSON conditionJson is still accepted", async () => {
-    // `conditionJson` has always been an opaque string here. Tightening it wholesale would reject
-    // rows this endpoint accepts today, so the affectedService check answers `false` for anything
-    // it cannot parse rather than erroring.
+  test.each([
+    ["not JSON", { conditionJson: "{ not json" }, /not valid JSON/],
+    ["no filter", { conditionJson: "{}" }, /"filter" object/],
+    ["a list", { conditionJson: '[{"filter":{}}]' }, /"filter" object/],
+    ["a service that is no text", { conditionJson: '{"filter":{"service":7}}' }, /filter\.service/],
+    [
+      "an affected service that is no text",
+      { conditionJson: '{"filter":{"affectedService":7}}' },
+      /filter\.affectedService/,
+    ],
+    ["a broken graph predicate", { graphPredicateJson: '{"any":true}' }, /relation|target/],
+    ["an action the engine never performs", { actionType: "webhook" }, /only notify/],
+  ])("create refuses %s and stores nothing", async (_label, bad, message) => {
     const db = seededDb();
-    const out = await dispatchAutomationRpc({
-      method: "watcher.create",
-      params: {
-        name: "opaque",
-        conditionType: "alert_fired",
-        conditionJson: "not json at all",
-        actionType: "notify",
-        actionJson: "{}",
-      },
-      db,
-    });
-    expect(out.kind).toBe("hit");
-  });
-
-  test("a non-string affectedService is not treated as a declared filter", async () => {
-    const db = seededDb();
-    const out = await dispatchAutomationRpc({
-      method: "watcher.create",
-      params: {
-        name: "numeric",
-        conditionType: "alert_fired",
-        conditionJson: JSON.stringify({ filter: { affectedService: 7 } }),
-        actionType: "notify",
-        actionJson: "{}",
-      },
-      db,
-    });
-    expect(out.kind).toBe("hit");
+    await expect(
+      dispatchAutomationRpc({
+        method: "watcher.create",
+        params: {
+          name: "broken",
+          conditionType: "alert_fired",
+          conditionJson: '{"filter":{}}',
+          actionType: "notify",
+          actionJson: "{}",
+          ...bad,
+        },
+        db,
+      }),
+    ).rejects.toThrow(message);
+    expect(db.query("SELECT COUNT(*) AS n FROM watcher").get()).toEqual({ n: 0 });
   });
 
   test("pause / resume toggle enabled", async () => {
@@ -399,7 +397,7 @@ describe("watcher.create / pause / resume / delete", () => {
       params: {
         name: "alpha",
         conditionType: "alert_fired",
-        conditionJson: "{}",
+        conditionJson: '{"filter":{}}',
         actionType: "notify",
         actionJson: "{}",
       },
@@ -427,7 +425,7 @@ describe("watcher.create / pause / resume / delete", () => {
       params: {
         name: "alpha",
         conditionType: "alert_fired",
-        conditionJson: "{}",
+        conditionJson: '{"filter":{}}',
         actionType: "notify",
         actionJson: "{}",
       },
@@ -458,7 +456,7 @@ describe("watcher.create / pause / resume / delete", () => {
         params: {
           name: "bogus",
           conditionType: "schedule",
-          conditionJson: "{}",
+          conditionJson: '{"filter":{}}',
           actionType: "notify",
           actionJson: "{}",
         },
@@ -477,7 +475,7 @@ describe("watcher.create / pause / resume / delete", () => {
         params: {
           name: `w-${conditionType}`,
           conditionType,
-          conditionJson: "{}",
+          conditionJson: '{"filter":{}}',
           actionType: "notify",
           actionJson: "{}",
         },

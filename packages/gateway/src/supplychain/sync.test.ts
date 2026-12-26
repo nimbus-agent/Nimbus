@@ -230,7 +230,7 @@ describe("what a step does when GitHub does not answer it", () => {
 });
 
 describe("removing, and what is never stored", () => {
-  test("a removal in mid-run writes nothing more, and later runs do nothing", async () => {
+  test("a removal in mid-run writes nothing more; connected again, it runs", async () => {
     const h = start();
     let removal: Promise<void> | undefined;
     const good = h.answers[URLS.report];
@@ -241,9 +241,9 @@ describe("removing, and what is never stored", () => {
     await h.sync();
     await removal;
     expect(h.rows("SELECT * FROM sbom_component")).toEqual([]);
-    const before = h.calls.length;
+    if (good !== undefined) h.answers[URLS.report] = good;
     await h.sync();
-    expect(h.calls).toHaveLength(before);
+    expect(h.rows("SELECT * FROM sbom_component")).not.toEqual([]);
   });
 
   test("a removal does not wait for the limiter's pause", async () => {

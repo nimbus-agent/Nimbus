@@ -63,27 +63,32 @@ test("removing GitHub stops a supply-chain run first, then erases what it stored
   const stopping = new AbortController();
   const store = supplyChainStore(db, stopping.signal);
   store.attempt("acme/web", 1);
-  let stopped = false;
+  const steps: string[] = [];
   const syncable = {
     abortForRemoval: async () => {
       stopping.abort();
-      stopped = true;
+      steps.push("stopped");
     },
   };
+  // As the scheduler does: a service that was taken out has no syncable any more.
+  const registered = new Map([["supply_chain", syncable]]);
   const out = await handleConnectorRemove({
     rec: { serviceId: "github" },
     vault: fixture.vault,
     localIndex: fixture.localIndex,
     openUrl: async () => {},
     syncScheduler: {
-      unregister: () => {},
-      syncableFor: (id: string) => (id === "supply_chain" ? syncable : undefined),
+      unregister: (id: string) => {
+        if (registered.delete(id)) steps.push("unregistered");
+      },
+      syncableFor: (id: string) => registered.get(id),
     } as unknown as ConnectorRpcHandlerContext["syncScheduler"],
     connectorMesh: undefined,
     notify: fixture.notify,
   });
   expect(out.value).toMatchObject({ ok: true });
-  expect(stopped).toBe(true);
+  // In this order the scheduler discards the stopped run instead of recording it as a success.
+  expect(steps).toEqual(["unregistered", "stopped"]);
   expect(readRepoStates(db)).toEqual([]);
   // The run that was on its way can write nothing more.
   expect(() => store.attempt("acme/web", 2)).toThrow();

@@ -189,8 +189,6 @@ describe("ImportWizard — navigation and auth", () => {
     fireEvent.change(words[1] as HTMLElement, { target: { value: "ability" } });
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    // Fake timers keep the post-import reload timer from firing after this test.
-    vi.useFakeTimers();
     await confirmImport();
 
     expect(dataImportMock).toHaveBeenCalledWith({
@@ -394,13 +392,8 @@ describe("ImportWizard — progress and completion", () => {
     expect(screen.queryByText(/OAuth connectors/)).toBeNull();
     expect(useNimbusStore.getState().importFlow.status).toBe("idle");
 
-    act(() => {
-      vi.advanceTimersByTime(2_999);
-    });
     expect(reload).not.toHaveBeenCalled();
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Reload Nimbus" }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
