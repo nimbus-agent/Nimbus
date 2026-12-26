@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { incidentIdFor } from "./incident-id.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 
@@ -144,7 +144,7 @@ function updateRecord(
  * updated and version N+1 is inserted, N read inside the transaction. Version N's `record_json` is immutable.
  */
 export function upsertIncidentRecord(db: Database, input: UpsertInput): UpsertResult {
-  const tx = db.transaction((): UpsertResult => {
+  return dbTransaction(db, (): UpsertResult => {
     const itemId = input.record.trigger.itemId;
     const existing = db
       .query(
@@ -181,7 +181,6 @@ export function upsertIncidentRecord(db: Database, input: UpsertInput): UpsertRe
       status: input.record.trigger.status,
     };
   });
-  return tx();
 }
 
 export function getByTriggerItem(db: Database, triggerItemId: string): RecordRow | null {
@@ -268,7 +267,7 @@ export function pruneIncidentRecords(
   cutoffMs: number,
   limit: number = INCIDENT_PRUNE_BATCH,
 ): string[] {
-  const tx = db.transaction((): string[] => {
+  return dbTransaction(db, (): string[] => {
     const rows = db
       .query(
         `SELECT id, trigger_item_id FROM incident_record
@@ -282,7 +281,6 @@ export function pruneIncidentRecords(
     );
     return rows.map((r) => r.trigger_item_id);
   });
-  return tx();
 }
 
 /** `json_each` over a value that may not be valid JSON: an invalid value reads as an empty list (the NOT json_valid arm deletes it). */
@@ -324,13 +322,12 @@ export type EraseRecordsResult = {
  * is not valid JSON (fail closed). Versions first. Opens no transaction of its own beyond a savepoint.
  */
 export function eraseIncidentRecordsForService(db: Database, service: string): EraseRecordsResult {
-  const tx = db.transaction((): EraseRecordsResult => {
+  return dbTransaction(db, (): EraseRecordsResult => {
     const rows = citingRecords(db, service);
     const ids = rows.map((r) => r.id);
     deleteRecordsByIds(db, ids);
     return { recordIds: ids, triggerItemIds: rows.map((r) => r.trigger_item_id) };
   });
-  return tx();
 }
 
 /**

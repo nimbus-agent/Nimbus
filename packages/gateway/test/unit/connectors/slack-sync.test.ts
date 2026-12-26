@@ -57,12 +57,12 @@ describe("slack-sync — credential short-circuits", () => {
     }
   });
 
-  test("returns noop when the stored token cannot be read", async () => {
+  test("fails the run when the stored token cannot be read", async () => {
     await fixture.vault.set("slack.oauth", "{not json");
     const syncable = createSlackSyncable(ENSURE_MCP);
-    const res = await syncable.sync(fixture.createSyncContext("slack"), null);
-    expect(res.hasMore).toBe(false);
-    expect(res.itemsUpserted).toBe(0);
+    await expect(syncable.sync(fixture.createSyncContext("slack"), null)).rejects.toThrow(
+      "slack sign-in: could not sign in",
+    );
     expect(fixture.fetchMock.calls).toHaveLength(0);
   });
 });

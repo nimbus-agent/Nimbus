@@ -3,14 +3,17 @@ import { stripComments, stripStringLiterals } from "../../../../scripts/structur
 import { grepRepo, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 
 describe("Phase 28 AD3a-1 - the agent door's approval list (the owner's enable, status and store)", () => {
-  test("AD3a-1: the dispatcher wraps the consent in humanOnlyConsent for the agent enable alone, before the executor is built", async () => {
+  test("AD3a-1: the dispatcher wraps the consent in humanOnlyConsent for the enables a person must answer, before the executor is built", async () => {
     const file = "packages/gateway/src/ipc/server/dispatchers/platform-rpcs.ts";
     const rawSrc = stripComments(await read(file));
     const src = stripStringLiterals(rawSrc);
     const fn = rawSrc.slice(rawSrc.indexOf("export async function tryDispatchConnectorRpc("));
     const body = fn.slice(0, fn.indexOf("\nexport "));
     const iCond = body.indexOf('method === "connector.writesEnable"');
-    const iDoor = body.indexOf('"door"] === "agent"');
+    const iDoor = body.indexOf("enableNeedsPerson(asRecord(params))");
+    expect(rawSrc).toMatch(
+      /function enableNeedsPerson\([^)]*\): boolean \{\s*if \(params\?\.\["door"\] === "agent"\) return true;/,
+    );
     const iWrap = body.indexOf("humanOnlyConsent(");
     const iExec = body.indexOf("new ToolExecutor(");
     expect(iCond).toBeGreaterThan(-1);

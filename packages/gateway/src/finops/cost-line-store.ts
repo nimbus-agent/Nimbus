@@ -5,7 +5,7 @@
 // Confined by static rule D48 (no network, no connector, no model).
 import type { Database, Statement } from "bun:sqlite";
 
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
 import {
   COST_CHARGE_CATEGORIES,
   type CostChargeCategory,
@@ -236,7 +236,7 @@ export function replaceCostLines(
   for (const l of lines) checkLine(key, daySet, l);
   const dayList = [...daySet];
   if (dayList.length === 0) return { inserted: 0, replaced: 0, unchanged: 0, removed: 0 };
-  return db.transaction((): ReplaceCostLinesResult => {
+  return dbTransaction(db, (): ReplaceCostLinesResult => {
     const where = `source = ? AND provider = ? AND billing_account_id = ? AND billing_period = ? AND charge_day IN (${placeholders(dayList.length)})`;
     const params = [key.source, key.provider, key.billingAccountId, key.billingPeriod, ...dayList];
     const existing = new Map<string, string>();
@@ -270,7 +270,7 @@ export function replaceCostLines(
     let removed = 0;
     for (const k of existing.keys()) if (!seen.has(k)) removed++;
     return { inserted, replaced, unchanged, removed };
-  })();
+  });
 }
 
 export interface ReadCostLinesQuery {
@@ -407,7 +407,7 @@ export function repriceCostLines(
   source: string,
   rates: CostRates,
 ): RepriceCostLinesResult {
-  return db.transaction((): RepriceCostLinesResult => {
+  return dbTransaction(db, (): RepriceCostLinesResult => {
     const rows = db
       .query(`SELECT ${COLUMNS} FROM cost_line WHERE source = ? ORDER BY id`)
       .all(source) as Row[];
@@ -422,7 +422,7 @@ export function repriceCostLines(
       replaceCostLines(db, key, days, [...r.merged.values()]);
     }
     return { repriced, skipped };
-  })();
+  });
 }
 
 /** The newest stored charge day per source (`null` when the source has no lines). */
@@ -436,18 +436,18 @@ export function readCostLineFreshness(db: Database): { source: string; lastDay: 
 
 /** An owner erasure of one source (`connector remove`, `nimbus data delete`): its lines and its ledger rows. */
 export function deleteCostLinesBySource(db: Database, source: string): number {
-  return db.transaction((): number => {
+  return dbTransaction(db, (): number => {
     dbRun(db, "DELETE FROM cost_import WHERE source = ?", [source]);
     return dbRun(db, "DELETE FROM cost_line WHERE source = ?", [source]).changes;
-  })();
+  });
 }
 
 /** `nimbus cost import --remove <importId>`: its lines and its ledger row, so it can be imported again. */
 export function deleteCostImport(db: Database, importId: string): number {
-  return db.transaction((): number => {
+  return dbTransaction(db, (): number => {
     dbRun(db, "DELETE FROM cost_import WHERE import_id = ?", [importId]);
     return dbRun(db, "DELETE FROM cost_line WHERE import_id = ?", [importId]).changes;
-  })();
+  });
 }
 
 export interface CostImportRecord {

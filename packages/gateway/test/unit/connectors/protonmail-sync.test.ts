@@ -96,24 +96,24 @@ describe("protonmail-sync", () => {
     expect(lastConfig?.port).toBe(11143);
   });
 
-  test("connection failure preserves the cursor with zero upserts", async () => {
+  test("a connection failure fails the run", async () => {
     await fx.vault.set("protonmail.username", "u");
     await fx.vault.set("protonmail.password", "p");
-    const res = await makeSyncable({ ok: false, error: "ECONNREFUSED (Bridge not running?)" }).sync(
-      fx.createSyncContext("protonmail"),
-      PASS_1_CURSOR,
-    );
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      makeSyncable({ ok: false, error: "ECONNREFUSED (Bridge not running?)" }).sync(
+        fx.createSyncContext("protonmail"),
+        PASS_1_CURSOR,
+      ),
+    ).rejects.toThrow("protonmail mail: the mail server could not be read");
   });
 
-  test("a thrown fetcher is treated as transient", async () => {
+  test("a thrown fetcher fails the run", async () => {
     await fx.vault.set("protonmail.username", "u");
     await fx.vault.set("protonmail.password", "p");
-    const res = await makeSyncable(() => {
-      throw new Error("bridge down");
-    }).sync(fx.createSyncContext("protonmail"), null);
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    await expect(
+      makeSyncable(() => {
+        throw new Error("bridge down");
+      }).sync(fx.createSyncContext("protonmail"), null),
+    ).rejects.toThrow("protonmail mail: the mail server could not be read");
   });
 });

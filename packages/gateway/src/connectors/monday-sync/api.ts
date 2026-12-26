@@ -11,12 +11,21 @@ const MAX_REASON = 200;
 
 export type MondayFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** A reply that is a failure. The message quotes monday, so it never leaves this connector. */
+export class MondayFailure extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 /** A query asked for more than one call may cost: ask for less. */
-export class MondayTooComplex extends Error {}
+export class MondayTooComplex extends MondayFailure {}
 /** A page position that monday no longer honours (it keeps one for an hour). */
-export class MondayCursorExpired extends Error {}
+export class MondayCursorExpired extends MondayFailure {}
 /** Any other reply that is a failure. */
-export class MondayRefused extends Error {}
+export class MondayRefused extends MondayFailure {}
 /** The account's calls for the day are used up, by Nimbus or by anyone else on the account. */
 export class MondayDailyLimit extends RateLimitError {}
 
@@ -57,7 +66,7 @@ function thrownFor(status: number, failure: Failure, nowMs: number): Error {
     );
   }
   if (/max(imum)? ?complexity|too complex/i.test(failure.text)) {
-    return new MondayTooComplex(reason);
+    return new MondayTooComplex(reason, status);
   }
   if (
     status === 429 ||
@@ -67,9 +76,9 @@ function thrownFor(status: number, failure: Failure, nowMs: number): Error {
     const wait = failure.retryInSeconds ?? 60;
     return new RateLimitError(new Date(nowMs + wait * 1000), reason);
   }
-  if (/cursor/i.test(failure.text)) return new MondayCursorExpired(reason);
+  if (/cursor/i.test(failure.text)) return new MondayCursorExpired(reason, status);
   if (status === 401) return new UnauthenticatedError("monday.com refused the API token");
-  return new MondayRefused(reason);
+  return new MondayRefused(reason, status);
 }
 
 export type MondayReply = {

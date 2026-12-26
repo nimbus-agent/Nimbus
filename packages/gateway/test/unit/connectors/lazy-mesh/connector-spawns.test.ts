@@ -988,7 +988,7 @@ describe("ensureGoogleDriveMcp (Google bundle)", () => {
     expectNoProcessEnvLeak(servers["google_drive"]?.env ?? {});
   });
 
-  test("all Google services → drive + gmail + photos + meet + calendar spawned with distinct tokens", async () => {
+  test("all Google services → drive + gmail + meet + calendar spawned with distinct tokens", async () => {
     const { ctx, vault } = makeCtx();
     await vault.set("google_drive.oauth", '{"access_token":"d"}');
     await vault.set("google_gmail.oauth", '{"access_token":"g"}');
@@ -1002,7 +1002,6 @@ describe("ensureGoogleDriveMcp (Google bundle)", () => {
       "google_calendar",
       "google_drive",
       "google_meet",
-      "google_photos",
     ]);
     expect(servers["google_calendar"]?.env["GOOGLE_OAUTH_ACCESS_TOKEN"]).toBe(
       "fake-google-google_calendar-access-token",
@@ -1014,19 +1013,10 @@ describe("ensureGoogleDriveMcp (Google bundle)", () => {
     expect(servers["gmail"]?.env["GOOGLE_OAUTH_ACCESS_TOKEN"]).toBe(
       "fake-google-gmail-access-token",
     );
-    expect(servers["google_photos"]?.env["GOOGLE_OAUTH_ACCESS_TOKEN"]).toBe(
-      "fake-google-google_photos-access-token",
-    );
     expect(servers["google_meet"]?.env["GOOGLE_OAUTH_ACCESS_TOKEN"]).toBe(
       "fake-google-google_meet-access-token",
     );
-    for (const id of [
-      "google_drive",
-      "gmail",
-      "google_photos",
-      "google_meet",
-      "google_calendar",
-    ] as const) {
+    for (const id of ["google_drive", "gmail", "google_meet", "google_calendar"] as const) {
       expectNoProcessEnvLeak(servers[id]?.env ?? {});
     }
   });
@@ -1035,13 +1025,12 @@ describe("ensureGoogleDriveMcp (Google bundle)", () => {
     const { ctx, vault } = makeCtx();
     const scopes = ["https://www.googleapis.com/auth/gmail.modify"];
     await vault.set("google_drive.oauth", '{"access_token":"d"}');
-    await vault.set("google_photos.oauth", '{"access_token":"p"}');
     await vault.set("google_meet.oauth", '{"access_token":"m"}');
     await vault.set("google_gmail.oauth", JSON.stringify({ access_token: "g", scopes }));
     await ensureGoogleDriveMcp(ctx, FAKE_GOOGLE_TOKEN);
     const servers = capturedClients[0]?.servers ?? {};
     expect(servers["gmail"]?.env["GOOGLE_OAUTH_SCOPES"]).toBe(scopes.join(" "));
-    for (const id of ["google_drive", "google_photos", "google_meet"] as const) {
+    for (const id of ["google_drive", "google_meet"] as const) {
       expect(Object.hasOwn(servers[id]?.env ?? {}, "GOOGLE_OAUTH_SCOPES"), id).toBe(false);
     }
   });
@@ -1099,14 +1088,14 @@ describe("ensureGoogleDriveMcp — a dead credential is isolated to its own serv
   });
 
   test("two dead credentials still leave the one healthy connector running", async () => {
-    // The production shape exactly: Drive AND Photos dead, Gmail valid. Re-authing only
-    // google_drive left gmail broken, because google_photos sits in the same loop.
+    // The production shape exactly: Drive and a sibling dead, Gmail valid. Re-authing only
+    // google_drive left gmail broken, because the sibling sits in the same loop.
     const { ctx, vault } = makeCtx();
     await vault.set("google_drive.oauth", '{"access_token":"d"}');
-    await vault.set("google_photos.oauth", '{"access_token":"p"}');
+    await vault.set("google_meet.oauth", '{"access_token":"m"}');
     await vault.set("google_gmail.oauth", '{"access_token":"g"}');
     googleTokenFailure.set("google_drive", parseFailure());
-    googleTokenFailure.set("google_photos", parseFailure());
+    googleTokenFailure.set("google_meet", parseFailure());
 
     const registered = await ensureGoogleDriveMcp(ctx, FAKE_GOOGLE_TOKEN);
 

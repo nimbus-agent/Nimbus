@@ -16,7 +16,7 @@
     GOOGLE REJECTS IT  -> that stored credential genuinely cannot refresh.
                           Re-auth the service that OWNS the rejected key, which is
                           often not the connector that reported the error:
-                          gmail / google_photos / google_meet all boot through
+                          gmail / google_meet all boot through
                           google_drive, so a dead google_drive credential makes all
                           four fail with this identical message (finding F11).
 
@@ -97,7 +97,6 @@ $ALL_GOOGLE_KEYS = @(
   'google.oauth',
   'google_drive.oauth',
   'google_gmail.oauth',
-  'google_photos.oauth',
   'google_meet.oauth',
   'google_calendar.oauth'
 )
@@ -106,7 +105,6 @@ function Get-ServiceIdForKey([string] $VaultKey) {
   switch ($VaultKey) {
     'google_drive.oauth'  { return 'google_drive' }
     'google_gmail.oauth'  { return 'gmail' }
-    'google_photos.oauth' { return 'google_photos' }
     'google_meet.oauth'   { return 'google_meet' }
     'google_calendar.oauth' { return 'google_calendar' }
     'google.oauth'        { return 'google_drive' }
@@ -383,7 +381,7 @@ if ($rejected.Count -gt 0) {
   Write-Host 'freshly-exchanged ACCESS token in memory and never exercises the refresh path.'
   Write-Host ''
   Write-Host 'Re-auth the service that owns EACH rejected key below — not the connector'  -ForegroundColor White
-  Write-Host 'that reported the error. gmail / google_photos / google_meet all boot through'
+  Write-Host 'that reported the error. gmail / google_meet all boot through'
   Write-Host 'google_drive (assemble-sync-registrations.ts:117-127), so a dead google_drive'
   Write-Host 'credential makes all four fail with this exact message (audit finding F11).'
   Write-Host ''

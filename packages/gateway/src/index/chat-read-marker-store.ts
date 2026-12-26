@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
 
 /**
  * Chat read markers (V92, Phase 10 MB4). The ONLY writer of `chat_read_marker` (static D24 rule
@@ -96,7 +96,7 @@ export function setChatReadMarkerRows(
        captured_at = excluded.captured_at`,
   );
   try {
-    return db.transaction(() => {
+    return dbTransaction(db, () => {
       for (const m of valid.values()) {
         dbStmtRun(upsert, service, m.channelId, m.channelKind, m.lastReadTs, nowMs);
       }
@@ -111,7 +111,7 @@ export function setChatReadMarkerRows(
         pruned = res.changes;
       }
       return { stored: valid.size, skipped, pruned };
-    })();
+    });
   } finally {
     upsert.finalize();
   }

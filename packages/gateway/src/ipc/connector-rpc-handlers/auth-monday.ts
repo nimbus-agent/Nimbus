@@ -69,7 +69,6 @@ export async function connectorAuthMonday(
   await writeConnectorSecret(ctx.vault, "monday", "base_url", account.baseUrl);
   await writeConnectorSecret(ctx.vault, "monday", "api_token", token);
   const changed = userId !== account.userId || baseUrl !== account.baseUrl;
-  ctx.localIndex.markConnectorReauthenticated("monday");
   ctx.connectorMesh?.restartMonday();
   const hit = registerAndSucceed(ctx.localIndex, "monday", "verified");
   if (changed) forgetPreviousAccount(ctx);

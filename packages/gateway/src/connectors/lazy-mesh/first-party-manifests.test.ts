@@ -97,7 +97,6 @@ describe("manifestForFirstParty", () => {
       "confluence",
       "google_drive",
       "gmail",
-      "google_photos",
       "google_meet",
       "google_calendar",
       "onedrive",

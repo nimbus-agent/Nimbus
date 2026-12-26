@@ -1,6 +1,6 @@
 import { Config } from "../config.ts";
 import {
-  ALL_GOOGLE_OAUTH_VAULT_KEYS,
+  LIVE_GOOGLE_OAUTH_VAULT_KEYS,
   perServiceOAuthVaultKey,
 } from "../connectors/connector-vault.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -11,7 +11,6 @@ import { getValidVaultOAuthAccessToken } from "./oauth-vault-tokens.ts";
 export type GoogleConnectorOAuthServiceId =
   | "google_drive"
   | "gmail"
-  | "google_photos"
   | "google_meet"
   | "google_calendar";
 
@@ -33,10 +32,11 @@ export const GOOGLE_OWN_KEY_ONLY_SERVICES: ReadonlySet<GoogleConnectorOAuthServi
 ]);
 
 const NOT_CONFIGURED =
-  "Google OAuth not configured; run: nimbus connector auth google_drive (or gmail / google_photos / google_meet / google_calendar)";
+  "Google OAuth not configured; run: nimbus connector auth google_drive (or gmail / google_meet / google_calendar)";
 
 export async function anyGoogleOAuthVaultPresent(vault: NimbusVault): Promise<boolean> {
-  for (const k of ALL_GOOGLE_OAUTH_VAULT_KEYS) {
+  // A retired connector's own key wakes nothing.
+  for (const k of LIVE_GOOGLE_OAUTH_VAULT_KEYS) {
     const v = await vault.get(k);
     if (v !== null && v !== "") {
       return true;

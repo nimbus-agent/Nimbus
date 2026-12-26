@@ -11,11 +11,18 @@ import {
   resolveRunJobContext,
 } from "./scheduler/dispatch-rules.ts";
 import { HistoryFloors } from "./scheduler/history-floors.ts";
-import { type Job, JobQueue, promiseWaiter, settleJob } from "./scheduler/job-queue.ts";
+import {
+  type Job,
+  JobQueue,
+  markCredentialReplaced,
+  promiseWaiter,
+  settleJob,
+} from "./scheduler/job-queue.ts";
 import type { SyncSchedulerOptions } from "./scheduler/options-types.ts";
 import { preflightRefusal } from "./scheduler/preflight.ts";
 import { RunRecorder } from "./scheduler/run-recorder.ts";
-import { connectorDepth, syncStatusOf } from "./scheduler/status-view.ts";
+import { spreadOverdueSyncs } from "./scheduler/startup-due.ts";
+import { connectorDepth, syncStatuses } from "./scheduler/status-view.ts";
 import { buildServiceContext, type RunExtras } from "./scheduler-run-context.ts";
 import {
   type SchedulerStateRepository,
@@ -42,8 +49,6 @@ const DEFAULT_CONFIG: SyncSchedulerConfig = {
   catchUpOnRestart: false,
   retentionDays: 90,
 };
-
-const STARTUP_NEXT_SYNC_SLACK_MS = 250;
 
 export class SyncDisabledError extends Error {
   constructor(serviceId: string) {
@@ -184,6 +189,11 @@ export class SyncScheduler {
     if (connector !== undefined) this.register(connector);
   }
 
+  /** The credential of these services changed: what their running jobs fail with no longer counts. */
+  credentialReplaced(serviceIds: readonly string[]): void {
+    markCredentialReplaced(this.running, serviceIds);
+  }
+
   setInterval(serviceId: string, intervalMs: number): void {
     if (!Number.isFinite(intervalMs) || intervalMs < 1) {
       throw new Error("intervalMs must be a positive finite number");
@@ -201,14 +211,7 @@ export class SyncScheduler {
     this.started = true;
     const now = Date.now();
     if (!this.config.catchUpOnRestart) {
-      for (const id of this.connectors.keys()) {
-        const row = this.sched.loadState(id);
-        if (row?.next_sync_at != null && row.next_sync_at < now) {
-          const overdueMs = now - row.next_sync_at;
-          const nextAt = overdueMs <= STARTUP_NEXT_SYNC_SLACK_MS ? now : now + row.interval_ms;
-          this.sched.writeNextSyncAt(id, nextAt);
-        }
-      }
+      spreadOverdueSyncs(this.sched, this.connectors.keys(), now);
     }
     void reconcileConnectorSyncState(this.db, this.connectors.keys(), this.ctx);
     void this.connectivity.probe();
@@ -296,16 +299,7 @@ export class SyncScheduler {
       serviceId !== undefined && serviceId !== ""
         ? [serviceId]
         : [...this.connectors.keys()].sort((a, b) => a.localeCompare(b));
-    const out: SyncStatus[] = [];
-    for (const id of ids) {
-      const row = this.sched.loadState(id);
-      if (row === null) {
-        continue;
-      }
-      const itemCount = this.sched.countItemsForService(id);
-      out.push(syncStatusOf(this.db, id, row, { itemCount, syncing: this.inFlight.has(id) }));
-    }
-    return out;
+    return syncStatuses(this.db, this.sched, ids, this.inFlight);
   }
 
   private tick(): void {
@@ -408,6 +402,11 @@ export class SyncScheduler {
       // The await can yield while the service is unregistered (`extension remove`): stop before
       // the egress row, the health transition (re-creates a purged row) and `sync()`.
       if (this.wasWithdrawnMidRun(job, connector)) return;
+      // A sign-in may delete the old key before it writes the new one: nothing to record.
+      if (!configured && job.credentialReplaced === true) {
+        settleJob(job);
+        return;
+      }
       if (configured) {
         this.appendSyncEgress?.({
           destination: job.serviceId,
@@ -429,7 +428,8 @@ export class SyncScheduler {
       result = configured ? await connector.sync(runCtx, row.cursor) : null;
     } catch (err) {
       if (this.wasWithdrawnMidRun(job, connector)) return;
-      settleJob(job, this.records.thrown(job.serviceId, row, startedAt, err));
+      const old = job.credentialReplaced === true;
+      settleJob(job, this.records.thrown(job.serviceId, row, startedAt, err, old));
       return;
     }
 

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 /**
  * The ONLY writer of `incident_finding` and `anomaly_baseline` (Phase 10 IC8, static D46(f), V103). A finding is
@@ -122,7 +122,7 @@ export type BaselineBucket = {
 /** Write buckets (an existing bucket is replaced), in ONE transaction. */
 export function writeBaselineBuckets(db: Database, buckets: readonly BaselineBucket[]): void {
   if (buckets.length === 0) return;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const b of buckets) {
       dbRun(
         db,
@@ -131,7 +131,7 @@ export function writeBaselineBuckets(db: Database, buckets: readonly BaselineBuc
         [b.seriesId, b.bucketStartMs, b.value],
       );
     }
-  })();
+  });
 }
 
 /** The buckets of one series in `[fromMs, toMs]`, oldest first. */

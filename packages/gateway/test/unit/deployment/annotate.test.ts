@@ -107,11 +107,11 @@ describe("annotateDeployment", () => {
     db.close();
   });
 
-  test("dora_eligible=false for status=failure", () => {
+  test("dora_eligible=true for status=failure: it counts toward the change failure rate", () => {
     const db = freshDb();
     const failed: DeploymentAnnotateInput = { ...valid, status: "failure" };
     const result = annotateDeployment(db, failed, NOW);
-    expect(result.dora_eligible).toBe(false);
+    expect(result.dora_eligible).toBe(true);
     db.close();
   });
 

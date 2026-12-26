@@ -129,8 +129,8 @@ export function renderMetricRow(metric: MetricRowInput, options: RenderOptions):
 
 export function renderMixedSourceHint(): string {
   return [
-    "Note: this window contains both explicit `deployment` annotations and ci_run regex matches.",
-    "Annotated rows are counted; ci_run rows are ignored. Annotate consistently for accurate DF/LT.",
+    "Note: this window contains both annotated deployments and CI runs that nobody annotated.",
+    "Both are counted, a deployment seen twice only once. Annotate every deployment for exact numbers.",
   ].join("\n");
 }
 

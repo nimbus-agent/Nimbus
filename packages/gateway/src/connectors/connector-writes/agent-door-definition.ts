@@ -3,7 +3,8 @@
 // live listing and is the ONE place a mismatch is marked (sticky) and audited. `status`, the submit
 // path, the approval path and the consent-side veto all call it, so a suspension is recorded once,
 // by the first observer, with one `connector.writes.agent.suspend` audit row written in the same
-// transaction as the mark.
+// transaction as the mark. The model door's pins (I42, `model-tool-pins.ts`) are marked through
+// `recordDoorSuspension` too, with `connector.writes.model.suspend`.
 //
 // Five outcomes for an approved, not-yet-suspended tool:
 //   - `ok`         the listed definition hashes to the approved value;
@@ -88,7 +89,7 @@ export function recordDoorSuspension(
     if (
       !markDoorToolSuspended(
         deps.db,
-        "agent",
+        a.door,
         a.service,
         a.toolId,
         a.definitionSha256,
@@ -99,7 +100,7 @@ export function recordDoorSuspension(
       return false;
     }
     appendAuditEntry(deps.db, {
-      actionType: "connector.writes.agent.suspend",
+      actionType: `connector.writes.${a.door}.suspend`,
       hitlStatus: "not_required",
       actionJson: JSON.stringify({
         service: a.service,
@@ -114,7 +115,7 @@ export function recordDoorSuspension(
   if (marked) return entry;
   // Not marked by this call: another observer suspended the same approval (report it from the stored
   // columns), or the owner re-approved or removed it since the snapshot (nothing to report).
-  const current = getDoorApproval(deps.db, "agent", a.service, a.toolId);
+  const current = getDoorApproval(deps.db, a.door, a.service, a.toolId);
   return typeof current?.suspendedAt === "number" &&
     constantTimeStringEqual(current.definitionSha256, a.definitionSha256)
     ? suspensionFromRow(current)

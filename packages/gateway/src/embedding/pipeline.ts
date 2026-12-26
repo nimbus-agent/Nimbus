@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
 
-import { dbRun, dbStmtRun } from "../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
 import type { BackfillGate } from "./backfill-gate.ts";
 import { type ChunkOptions, chunkText, itemTextForEmbedding } from "./chunker.ts";
 import { isEmbeddingExcludedType, notEmbeddingExcludedSql } from "./embedding-exclusions.ts";
@@ -136,7 +136,7 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
     const now = Date.now();
     const itemId = item.id;
 
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       // EVERY model's chunks, not just this one's. `embedding_chunk` is UNIQUE(item_id,
       // chunk_index), so an item holds one model's chunks at a time; an item re-typed onto the
       // other embedding route (a Drive Doc, `google_drive:file` -> `google_drive:doc`) still
@@ -176,7 +176,7 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
         insertVec.finalize();
         insertChunk.finalize();
       }
-    })();
+    });
   }
 
   deleteItemEmbeddings(itemId: string): void {

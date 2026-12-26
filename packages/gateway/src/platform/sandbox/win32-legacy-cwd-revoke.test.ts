@@ -31,6 +31,8 @@ describe("legacyDataDirGrantIds", () => {
     expect(ids).toContain("com.nimbus.github");
     expect(ids).toContain("com.nimbus.github-actions");
     expect(ids).toContain("com.nimbus.cloud-logging");
+    // Retired: in no manifest or registry, but an old install can still hold its grant.
+    expect(ids).toContain("com.nimbus.google-photos");
     expect(ids).toContain("user.mcp_a");
     expect(ids).not.toContain("com.nimbus.filesystem");
     expect(new Set(ids).size).toBe(ids.length);

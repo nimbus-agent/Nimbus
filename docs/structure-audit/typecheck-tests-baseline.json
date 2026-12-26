@@ -243,9 +243,6 @@
     "packages/gateway/test/unit/connectors/aws-sync.test.ts": {
       "TS4111": 4
     },
-    "packages/gateway/test/unit/connectors/azure-sync.test.ts": {
-      "TS4111": 2
-    },
     "packages/gateway/test/unit/connectors/bigquery-sync.test.ts": {
       "TS4111": 3
     },

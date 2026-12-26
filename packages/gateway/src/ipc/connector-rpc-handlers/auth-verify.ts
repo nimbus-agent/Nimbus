@@ -60,8 +60,7 @@ export function appendProbeRow(
 }
 
 /**
- * Probe `creds` BEFORE anything is written, and clear a stuck `unauthenticated`
- * health state when — and only when — the provider confirms the credential.
+ * Probe `creds` BEFORE anything is written.
  *
  * Ordering is the contract: probing in-hand credentials before the first
  * `writeConnectorSecret` is what makes "nothing was stored" true, and is what
@@ -93,7 +92,6 @@ export async function verifyBeforeStoreWithScopes(
     );
   }
   if (verdict.kind === "valid") {
-    ctx.localIndex.markConnectorReauthenticated(serviceId);
     return { state: "verified", scopes: verdict.scopes ?? [] };
   }
   return { state: "unverified", scopes: [] };

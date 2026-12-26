@@ -1,6 +1,7 @@
 /** monday.com sync: what it does when monday asks for less, hides a board, or a place is lost. */
 
 import { describe, expect, test } from "bun:test";
+import { SyncRequestFailedError } from "../sync/types.ts";
 import { decodeCursor, encodeCursor, freshCursor } from "./monday-sync/cursor.ts";
 import {
   board,
@@ -13,6 +14,7 @@ import {
 } from "./testing/monday-sync.test-helpers.ts";
 
 const RECENT = DAY_START - 60_000;
+const UNEXPECTED = "monday.com boards and items: the answer had an unexpected shape";
 const TOO_COMPLEX = { body: { errors: [{ message: "Query has a max complexity of 5000000" }] } };
 
 const many = (count: number): FakeItem[] =>
@@ -48,7 +50,7 @@ describe("monday sync: asking for less", () => {
   test("a board list refused at one board a page fails the run", async () => {
     const fake = new FakeMonday([board("1", [item("10", RECENT)])]);
     refuse(fake, isBoardList);
-    await expect(mondayHarness(fake).run(null)).rejects.toThrow("max complexity");
+    await expect(mondayHarness(fake).run(null)).rejects.toThrow(UNEXPECTED);
   });
 
   test("one board that is too complex is read with fewer items a page, first and later pages", async () => {
@@ -62,7 +64,19 @@ describe("monday sync: asking for less", () => {
   test("a single item that is too complex fails the run", async () => {
     const fake = new FakeMonday([board("1", [item("10", RECENT)])]);
     refuse(fake, (c) => c.query.includes("items_page"));
-    await expect(mondayHarness(fake).run(null)).rejects.toThrow("max complexity");
+    await expect(mondayHarness(fake).run(null)).rejects.toThrow(UNEXPECTED);
+  });
+});
+
+describe("monday sync: a failed request", () => {
+  test("names the status and nothing monday answered", async () => {
+    const fake = new FakeMonday([board("1", [item("10", RECENT)])]);
+    const answer = { status: 500, body: { error_message: "secret account detail" } };
+    // The first call asks for the day's limit, where a refusal is an answer; the second lists boards.
+    fake.failures.push(answer, answer);
+    const failed = mondayHarness(fake).run(null);
+    await expect(failed).rejects.toBeInstanceOf(SyncRequestFailedError);
+    await expect(failed).rejects.toThrow(/^monday\.com boards and items: HTTP 500$/);
   });
 });
 

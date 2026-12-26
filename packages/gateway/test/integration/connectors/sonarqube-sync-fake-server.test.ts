@@ -199,7 +199,7 @@ describe("sonarqube-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("HTTP 4xx on components/search returns a fresh pass cursor and no rows", async () => {
+  test("HTTP 4xx on components/search fails the run", async () => {
     h.fake.stop();
     let server: Server | undefined;
     server = Bun.serve({
@@ -221,9 +221,9 @@ describe("sonarqube-sync against Bun.serve fake API", () => {
     };
     try {
       const syncable = createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} });
-      const result = await syncable.sync(h.ctx, null);
-      expect(result.itemsUpserted).toBe(0);
-      expect(result.cursor?.startsWith("nimbus-sonarqube1:")).toBe(true);
+      await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+        "sonarqube projects: HTTP 401, sign in again",
+      );
     } finally {
       globalThis.fetch = originalFetch;
       server?.stop(true);

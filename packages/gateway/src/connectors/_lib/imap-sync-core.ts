@@ -1,5 +1,6 @@
 import { syncPassCursorSuccess } from "../../sync/pass-cursor-sync-result.ts";
 import type { Provider } from "../../sync/rate-limiter.ts";
+import { mailFailed } from "../../sync/request-failed.ts";
 import { type SyncContext, type SyncResult, syncNoopResult } from "../../sync/types.ts";
 import type { SyncUpsertRow } from "./paginated-sync.ts";
 
@@ -25,8 +26,8 @@ export type ImapLikeFetchOutcome<Msg> =
 
 /**
  * Run one single-pass IMAP-style sync cycle: ensure-running → load config (noop
- * if unconfigured) → rate-limit → fetch (a throw OR `{ok:false}` degrades to a
- * transient result that preserves the cursor, never crashing the scheduler) →
+ * if unconfigured) → rate-limit → fetch (a throw OR `{ok:false}` fails the run
+ * with {@link SyncRequestFailedError}, which keeps the cursor) →
  * map + upsert each message → pass-1 success. Generic over the connection-config
  * and message-view types so it imports nothing from the connector modules (no
  * dependency cycle). Behaviour-identical to the hand-written imap/protonmail
@@ -56,25 +57,16 @@ export async function runImapLikeSync<Cfg, Msg>(
 
   await ctx.rateLimiter.acquire(opts.serviceId);
 
-  const transient = (): SyncResult => ({
-    cursor: cursor ?? opts.pass1Cursor(),
-    itemsUpserted: 0,
-    itemsDeleted: 0,
-    hasMore: false,
-    durationMs: Math.round(performance.now() - t0),
-  });
-
   let outcome: ImapLikeFetchOutcome<Msg>;
   try {
     outcome = await opts.fetchMessages(config, opts.maxMessages);
   } catch (err) {
-    // Defence-in-depth: even if a fetcher throws, the scheduler must not crash.
-    // Treat as a transient failure and preserve the cursor.
+    // Defence-in-depth: a fetcher reports failure as `{ok:false}` and should not throw.
     ctx.logger.warn(
       { serviceId: opts.serviceId, err: err instanceof Error ? err.message : String(err) },
-      `${opts.serviceId} sync: fetch threw; treating as transient failure`,
+      `${opts.serviceId} sync: fetch threw`,
     );
-    return transient();
+    throw mailFailed(`${opts.serviceId} mail`);
   }
 
   if (!outcome.ok) {
@@ -82,7 +74,7 @@ export async function runImapLikeSync<Cfg, Msg>(
       { serviceId: opts.serviceId, error: outcome.error },
       `${opts.serviceId} sync: connection/fetch failed; preserving cursor`,
     );
-    return transient();
+    throw mailFailed(`${opts.serviceId} mail`);
   }
 
   const now = Date.now();

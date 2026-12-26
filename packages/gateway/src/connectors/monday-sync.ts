@@ -5,6 +5,7 @@
 
 import { DEFAULT_MONDAY_CONFIG, type NimbusMondayToml } from "../config/monday-toml.ts";
 import type { CallBudgetState } from "../sync/call-budget-capabilities.ts";
+import { httpFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import {
   RateLimitError,
   type Syncable,
@@ -13,7 +14,12 @@ import {
   syncNoopResult,
   UnauthenticatedError,
 } from "../sync/types.ts";
-import { MondayDailyLimit, type MondayFetch, mondayQuery } from "./monday-sync/api.ts";
+import {
+  MondayDailyLimit,
+  MondayFailure,
+  type MondayFetch,
+  mondayQuery,
+} from "./monday-sync/api.ts";
 import { listBoards } from "./monday-sync/boards.ts";
 import { dayPlan, nextSyncTime, utcDay } from "./monday-sync/budget.ts";
 import { chooseColumns } from "./monday-sync/columns.ts";
@@ -134,7 +140,7 @@ async function runMondayPass(run: PassRun): Promise<void> {
   if (run.state.pass?.queue.length === 0) run.state.pass = null;
 }
 
-/** A rate limit or a refused token keeps the place reached. */
+/** A rate limit or a refused token keeps the place reached. Any other refusal is a failed request. */
 function stopped(run: PassRun, err: unknown): unknown {
   run.state.report = reportFor(run.state, run.config);
   const resumeCursor = encodeCursor(run.state);
@@ -147,6 +153,10 @@ function stopped(run: PassRun, err: unknown): unknown {
   }
   if (err instanceof UnauthenticatedError) {
     return new UnauthenticatedError(err.message, { resumeCursor });
+  }
+  if (err instanceof MondayFailure) {
+    const what = "monday.com boards and items";
+    return err.status >= 400 ? httpFailed(what, err.status) : unexpectedAnswer(what);
   }
   return err;
 }

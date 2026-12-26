@@ -175,6 +175,8 @@ export function legacyDataDirGrantIds(userMcpServiceIds: readonly string[]): str
     ids.add(manifestForFirstParty(k.replaceAll("-", "_")).id);
   }
   for (const s of userMcpServiceIds) ids.add(`user.${s}`);
+  // Retired 2026-12, so in neither list above; an install that ran it can still hold its ACE.
+  ids.add("com.nimbus.google-photos");
   ids.delete("com.nimbus.filesystem");
   // Code-unit order, as the default sort gave; ids are unique (a Set), so no pair compares equal.
   return [...ids].sort((a, b) => (a < b ? -1 : 1));
