@@ -8255,7 +8255,7 @@ The exported payload includes `row_hash` and `prev_hash` for each row, so the ch
 
 ## Data Sovereignty
 
-Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
+Nimbus stores all your indexed data and credentials locally. The `nimbus data` family lets you take a portable, encrypted backup of that state, restore it on another machine, or perform a service-scoped GDPR deletion. **Your settings are not in a bundle**: `nimbus.toml` and the `nimbus.<profile>.toml` files stay behind, and both commands say so with the folder to copy them from or to. Bundles are protected by an Argon2id-derived key envelope; a 24-word BIP39 recovery seed is generated once and shown only at export time.
 
 ### `nimbus data export`
 

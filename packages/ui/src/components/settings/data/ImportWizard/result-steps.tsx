@@ -7,16 +7,23 @@ export function DoneStep({
   credentialsRestored,
   oauthEntriesFlagged,
   indexRestart,
+  onReload,
 }: {
   readonly credentialsRestored: number;
   readonly oauthEntriesFlagged: number;
   readonly indexRestart: "restarting" | "manual" | null;
+  /** The page still shows the data from before the restore; it waits for this, so the text can be read. */
+  readonly onReload: () => void;
 }) {
   return (
     <>
       <h2 className="text-xl font-semibold">Restore complete</h2>
       <p className="text-sm">
         Restored {credentialsRestored} credential{credentialsRestored === 1 ? "" : "s"}.
+      </p>
+      <p className="text-sm">
+        Settings are not part of a backup: copy <code>nimbus.toml</code> and any{" "}
+        <code>nimbus.&lt;profile&gt;.toml</code> from the old install.
       </p>
       {oauthEntriesFlagged > 0 && (
         <p className="text-sm text-[var(--color-warn-fg)]">
@@ -33,7 +40,15 @@ export function DoneStep({
           it again (or run <code>nimbus stop</code>, then <code>nimbus start</code>).
         </p>
       )}
-      <p className="text-sm text-[var(--color-text-muted)]">Reloading in 3 seconds…</p>
+      <WizardActions>
+        <button
+          type="button"
+          onClick={onReload}
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
+        >
+          Reload Nimbus
+        </button>
+      </WizardActions>
     </>
   );
 }

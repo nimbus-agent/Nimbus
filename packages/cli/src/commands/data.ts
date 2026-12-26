@@ -11,6 +11,7 @@ import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { defaultSecretInputIo, type SecretInputIo } from "../lib/secret-input.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { getCliPlatformPaths } from "../paths.ts";
 
 export { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib/data-helpers.ts";
 
@@ -119,6 +120,9 @@ export interface DataExportResultLike {
  */
 export function printDataExportResult(result: DataExportResultLike): void {
   console.log(`[ok] wrote bundle to ${result.outputPath}`);
+  console.log(
+    `Not in the bundle: your settings. To move them too, copy nimbus.toml and any nimbus.<profile>.toml from ${getCliPlatformPaths().configDir}`,
+  );
   const skipped = Array.isArray(result.skippedUnreadable)
     ? result.skippedUnreadable.filter((k): k is string => typeof k === "string")
     : [];
@@ -167,6 +171,9 @@ async function runDataImportCli(args: string[], io: SecretInputIo): Promise<void
         indexRestorePending?: boolean;
       }>("data.import", { bundlePath, passphrase, recoverySeed });
       console.log(`[ok] restored ${String(result.credentialsRestored)} credentials`);
+      console.log(
+        `Settings are not part of a bundle: copy nimbus.toml and any nimbus.<profile>.toml from the old install to ${getCliPlatformPaths().configDir}`,
+      );
       if (result.indexRestorePending === true) {
         console.log(
           "[ok] the backup's index replaces the current one when the gateway next starts: run `nimbus stop`, then `nimbus start` (or Quit Nimbus from the tray and open it again). The current index is kept under backups/.",
