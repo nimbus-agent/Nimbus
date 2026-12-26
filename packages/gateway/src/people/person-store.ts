@@ -20,6 +20,7 @@ type PersonRow = {
   bitbucket_uuid?: string | null;
   microsoft_user_id?: string | null;
   discord_user_id?: string | null;
+  monday_user_id?: string | null;
   linked: number;
   metadata: string | null;
 };
@@ -49,6 +50,7 @@ function rowToRecord(row: PersonRow): PersonRecord {
     bitbucketUuid: row.bitbucket_uuid ?? null,
     microsoftUserId: row.microsoft_user_id ?? null,
     discordUserId: row.discord_user_id ?? null,
+    mondayUserId: row.monday_user_id ?? null,
     linked: row.linked === 1,
     metadata: meta,
   };
@@ -115,6 +117,14 @@ export function findPersonByLinearMemberId(db: Database, memberId: string): Pers
     return null;
   }
   return rowToRecord(row);
+}
+
+export function findPersonByMondayUserId(db: Database, userId: string): PersonRecord | null {
+  const row = db.query("SELECT * FROM person WHERE monday_user_id = ?").get(userId) as
+    | PersonRow
+    | null
+    | undefined;
+  return row === null || row === undefined ? null : rowToRecord(row);
 }
 
 export function findPersonByJiraAccountId(db: Database, accountId: string): PersonRecord | null {
@@ -187,6 +197,7 @@ export function insertPerson(
     bitbucketUuid?: string | null;
     microsoftUserId?: string | null;
     discordUserId?: string | null;
+    mondayUserId?: string | null;
     linked: boolean;
     metadata: Record<string, unknown>;
   },
@@ -197,8 +208,8 @@ export function insertPerson(
     `INSERT INTO person (
       id, display_name, canonical_email, github_login, gitlab_login, slack_handle,
       linear_member_id, jira_account_id, notion_user_id, bitbucket_uuid, microsoft_user_id, discord_user_id,
-      linked, metadata
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      monday_user_id, linked, metadata
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.displayName,
@@ -212,6 +223,7 @@ export function insertPerson(
       row.bitbucketUuid ?? null,
       row.microsoftUserId ?? null,
       row.discordUserId ?? null,
+      row.mondayUserId ?? null,
       row.linked ? 1 : 0,
       meta,
     ],
@@ -233,6 +245,7 @@ export function updatePersonHandles(
     bitbucketUuid?: string | null;
     microsoftUserId?: string | null;
     discordUserId?: string | null;
+    mondayUserId?: string | null;
     linked?: boolean;
   },
 ): void {
@@ -272,6 +285,9 @@ export function updatePersonHandles(
     }
     if (patch.discordUserId !== undefined) {
       dbRun(db, "UPDATE person SET discord_user_id = ? WHERE id = ?", [patch.discordUserId, id]);
+    }
+    if (patch.mondayUserId !== undefined) {
+      dbRun(db, "UPDATE person SET monday_user_id = ? WHERE id = ?", [patch.mondayUserId, id]);
     }
     if (patch.linked !== undefined) {
       dbRun(db, "UPDATE person SET linked = ? WHERE id = ?", [patch.linked ? 1 : 0, id]);
@@ -348,10 +364,11 @@ export function searchPersons(db: Database, query: string, limit: number): Perso
         instr(lower(coalesce(notion_user_id, '')), ?) > 0 OR
         instr(lower(coalesce(bitbucket_uuid, '')), ?) > 0 OR
         instr(lower(coalesce(microsoft_user_id, '')), ?) > 0 OR
-        instr(lower(coalesce(discord_user_id, '')), ?) > 0
+        instr(lower(coalesce(discord_user_id, '')), ?) > 0 OR
+        instr(lower(coalesce(monday_user_id, '')), ?) > 0
       ORDER BY id LIMIT ?`,
     )
-    .all(q, q, q, q, q, q, q, q, q, q, q, lim) as PersonRow[];
+    .all(q, q, q, q, q, q, q, q, q, q, q, q, lim) as PersonRow[];
   return rows.map(rowToRecord);
 }
 

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { CHATOPS_POST_TOOL_IDS } from "../packages/gateway/src/chatops/transport/connector-post.ts";
+import { UNROWED_WRITE_TOOL_IDS } from "../packages/gateway/src/connectors/connector-writes/unrowed.ts";
 import {
   installedConnectorsPackageRoot,
   readConnectorPackageSources,
@@ -38,8 +39,8 @@ function renderEntry(toolId: string, connector: string): string {
 
 /**
  * The full text of `manifest.generated.ts` for a scan of the installed connectors package: every
- * registered write, less the gate-confined ids (static D17/D19 keep those out of any other file),
- * sorted by tool id. Pure. Throws when the scan has violations, so a write the scan cannot follow
+ * registered write, less the gate-confined ids (static D17/D19 keep those out of any other file)
+ * and the ids with no row yet, sorted by tool id. Pure. Throws when the scan has violations, so a write the scan cannot follow
  * can never be silently left out of the manifest.
  */
 export function renderConnectorWriteManifest(scan: WriteToolScan): string {
@@ -50,6 +51,8 @@ export function renderConnectorWriteManifest(scan: WriteToolScan): string {
   const byId = new Map<string, string>();
   for (const r of scan.registrations) {
     if (CHATOPS_POST_TOOL_IDS.has(r.id) || TRIBAL_KB_WRITE_TOOL_IDS.has(r.id)) continue;
+    // No row yet: nothing may offer or dispatch it (`connector-writes/unrowed.ts`).
+    if (UNROWED_WRITE_TOOL_IDS.has(r.id)) continue;
     byId.set(r.id, r.origin.split("/")[1] ?? "");
   }
   const entries = [...byId.entries()]
@@ -60,7 +63,7 @@ export function renderConnectorWriteManifest(scan: WriteToolScan): string {
 // Re-run: bun run gen:connector-write-manifest
 //
 // Every tool the installed @nimbus-dev/connectors package registers as a write, with the connector
-// that owns it. The gate-confined ids are left out (static D17/D19). The sync test
+// that owns it. The gate-confined ids (static D17/D19) and the ids with no row yet are left out. The sync test
 // (manifest.sync.test.ts) ties this file to the row table and to the package.
 
 export interface ConnectorWriteRegistration {

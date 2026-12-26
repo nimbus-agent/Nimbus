@@ -54,6 +54,7 @@ async function call(
         restartPhase3Bundle: note("bundle"),
         restartGithub: note("github"),
         restartJira: note("jira"),
+        restartMonday: note("monday"),
         restartPagerduty: note("pagerduty"),
       } as unknown as LazyConnectorMesh,
       syncScheduler: {
@@ -70,6 +71,7 @@ describe("vault.set restarts the connector of the key", () => {
   test.each([
     ["github.pat", "github", "github"],
     ["jira.api_token", "jira", "jira"],
+    ["monday.api_token", "monday", "monday"],
     ["pagerduty.api_token", "pagerduty", "pagerduty"],
     ["grafana.api_token", "grafana", "bundle"],
   ])("%s retires the child and then restarts", async (key, service, child) => {
@@ -109,6 +111,27 @@ describe("vault.set restarts the connector of the key", () => {
     stopped(db, "circleci");
     await call("vault.set", { key, value });
     expect(statusOf(db, "circleci")).toBe("error");
+    expect(events).toEqual([]);
+  });
+
+  test.each([
+    ["monday.api_token", "monday"],
+    ["github.pat", "github"],
+    ["grafana.api_token", "bundle"],
+  ])(
+    "vault.delete of %s stops the child that read it, and restarts no sync",
+    async (key, child) => {
+      await vault.set(key, "old");
+      await call("vault.delete", { key });
+      expect(await vault.get(key)).toBeNull();
+      expect(events).toContain(child);
+      expect(events.some((e) => e.startsWith("replaced:"))).toBe(false);
+    },
+  );
+
+  test("a refused vault.delete stops nothing", async () => {
+    await vault.set("monday.api_token", "old");
+    await expect(call("vault.delete", { key: "monday.api_token" }, false)).rejects.toThrow();
     expect(events).toEqual([]);
   });
 
