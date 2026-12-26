@@ -159,6 +159,6 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     console.log(`Scopes: ${res.scopesGranted.join(", ")}`);
   }
   if (res.restarted !== undefined && res.restarted.length > 0) {
-    console.log(`Syncing now: ${res.restarted.join(", ")}`);
+    console.log(`Syncing again: ${res.restarted.join(", ")}`);
   }
 }

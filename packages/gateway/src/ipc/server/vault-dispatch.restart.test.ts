@@ -80,6 +80,19 @@ describe("vault.set restarts the connector of the key", () => {
     expect(events.at(-1)).toEndWith(":error");
   });
 
+  test.each([
+    ["aws.secret_access_key", ["aws", "athena", "aws_billing", "aws_access", "cloudwatch"]],
+    ["gcp.credentials_json_path", ["gcp", "bigquery", "cloud_logging", "gcp_billing"]],
+    ["snowflake.private_key", ["snowflake", "snowflake_usage"]],
+    ["jenkins.api_token", ["jenkins", "jenkins_billing"]],
+    ["github.api_base", ["github", "github_actions", "github_billing", "supply_chain"]],
+  ])("%s restarts every connector that syncs with it", async (key, services) => {
+    stopped(db, ...services, "circleci");
+    await call("vault.set", { key, value: "new" });
+    expect(services.map((id) => statusOf(db, id))).toEqual(services.map(() => "ok"));
+    expect(statusOf(db, "circleci")).toBe("error");
+  });
+
   test("the shared Google key skips a sibling with its own key, and Calendar", async () => {
     await vault.set("google_drive.oauth", "{}");
     stopped(db, "gmail", "google_drive", "google_calendar");

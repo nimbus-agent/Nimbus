@@ -4734,7 +4734,7 @@ The data comes from `vantage.api_token` (set with `nimbus vault set vantage.api_
 
 Authenticate a service and store credentials in the OS keystore. Never stores credentials to disk or logs.
 
-A successful sign-in also starts again the connectors that were waiting for that credential: one that stopped after repeated failures, is backing off, lost its sign-in or was never set up (a paused one stays paused, and a rate limit still in force is waited out). The command names them in a `Syncing now: <services>` line. `nimbus vault set` of a connector's key does the same once you approve the write, without the line.
+A successful sign-in also starts again the connectors that were waiting for that credential: one that stopped after repeated failures, is backing off, lost its sign-in or was never set up (a paused one stays paused, and a rate limit still in force is waited out). The command names them in a `Syncing again: <services>` line. `nimbus vault set` of a connector's key does the same once you approve the write, without the line; a key of `aws`, for example, also restarts Athena and the AWS cost connector.
 
 The canonical per-connector credential keys live in `CONNECTOR_VAULT_SECRET_KEYS` (`packages/gateway/src/connectors/connector-secrets-manifest.ts`); the list below is grouped by domain.
 

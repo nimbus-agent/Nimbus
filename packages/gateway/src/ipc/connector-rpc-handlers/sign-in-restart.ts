@@ -23,12 +23,21 @@ import { ownOnlyOAuthSaveKey } from "./oauth-token-keys.ts";
 
 const GOOGLE_SHARED_KEY = sharedOAuthKey("google");
 
+/** `ids`, and the services with no credential of their own that sync with one of theirs. */
+function withCompanions(ids: readonly string[]): string[] {
+  const companions = CONNECTOR_SERVICE_IDS.filter((s) => {
+    const owner = credentialsReusedFrom(s);
+    return owner !== undefined && ids.includes(owner);
+  });
+  return [...new Set([...ids, ...companions])];
+}
+
 /**
- * The services that read `key`. Under the shared Google key only those whose token lookup ends
+ * The services that sync with `key`. Under the shared Google key only those whose token lookup ends
  * there: never one with a key of its own, never Calendar.
  */
 export async function vaultKeyServices(vault: NimbusVault, key: string): Promise<string[]> {
-  const services = connectorsForVaultKeys([key]);
+  const services = withCompanions(connectorsForVaultKeys([key]));
   if (key !== GOOGLE_SHARED_KEY) return services;
   const resolved = await Promise.all(
     services.map((s) =>
@@ -53,8 +62,7 @@ export async function signInServices(
 ): Promise<string[]> {
   const shared = sharedKeyWrittenBy(id);
   const siblings = shared === undefined ? [] : await vaultKeyServices(vault, shared);
-  const companions = CONNECTOR_SERVICE_IDS.filter((s) => credentialsReusedFrom(s) === id);
-  return [...new Set([id, ...companions, ...siblings])];
+  return withCompanions([...new Set([id, ...siblings])]);
 }
 
 /** Retires every child that read one of these services' credentials when it was spawned. */

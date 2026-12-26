@@ -139,11 +139,11 @@ describe("runConnector auth — connectors the sign-in restarted", () => {
   }
 
   it("names the services that sync now", async () => {
-    expect(await signIn(["gmail", "google_drive"])).toContain("Syncing now: gmail, google_drive");
+    expect(await signIn(["gmail", "google_drive"])).toContain("Syncing again: gmail, google_drive");
   });
 
   it.each([[undefined], [[]]])("says nothing when none were restarted (%p)", async (restarted) => {
-    expect(await signIn(restarted)).not.toContain("Syncing now");
+    expect(await signIn(restarted)).not.toContain("Syncing again");
   });
 });
 
