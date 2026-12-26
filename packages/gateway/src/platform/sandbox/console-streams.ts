@@ -116,6 +116,8 @@ function relayOne(source: Readable, sink: Writable): Promise<void> {
     });
     source.on("error", settle);
     source.on("end", () => {
+      // The sink failed earlier: there is nothing left to wait for.
+      if (settled) return;
       // An empty write is called back after every write queued before it: the sink has the lot.
       try {
         sink.write("", settle);

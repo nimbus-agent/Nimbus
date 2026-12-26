@@ -155,7 +155,7 @@ async function attachToHolder(
     if (kernel.consoleProcessCount() === 0 || kernel.hasConsoleWindow()) {
       // Not what was asked for: leave it, so the gateway is exactly as it was before.
       kernel.freeConsole();
-      deps.warn("[gateway] the console taken at start has a window; released it");
+      deps.warn("[gateway] the console taken at start is missing or has a window; released it");
       return "failed";
     }
     return "attached";

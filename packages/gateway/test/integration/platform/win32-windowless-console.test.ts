@@ -76,7 +76,7 @@ describe.skipIf(!IS_WINDOWS)("a console-less gateway takes a console with no win
 
   afterAll(async () => {
     if (helperBuilt && seen !== undefined) {
-      // The two profiles the fixture's sandboxed runs created, and their grant on the temp dir.
+      // The three profiles the fixture's sandboxed runs created, and their grant on the temp dir.
       for (const id of ["a", "b", "c"].map((n) => `consoletest-${n}-${String(seen?.pid)}`)) {
         const policy = { id, permissions: { filesystem: { read: [], write: [] }, network: [] } };
         spawnSync(HELPER, buildRevokeGrantsArgv(policy, { cwd: dir }), { windowsHide: true });

@@ -256,3 +256,20 @@ test("a sink that breaks does not stop the child: the rest is read and dropped",
   await relayChildOutput({ stderr: child.stderr }, { stdout: broken, stderr: broken });
   expect((await exited)[0]).toBe(0);
 });
+
+test("a sink that broke is not written to again when the stream ends", async () => {
+  const stderr = new PassThrough();
+  const broken = new PassThrough();
+  const relayed = relayChildOutput({ stderr }, { stdout: broken, stderr: broken });
+  broken.emit("error", new Error("the terminal is gone"));
+  await relayed;
+  let writes = 0;
+  broken.write = () => {
+    writes += 1;
+    return true;
+  };
+  const ended = once(stderr, "end");
+  stderr.end("late");
+  await ended;
+  expect(writes).toBe(0);
+});
