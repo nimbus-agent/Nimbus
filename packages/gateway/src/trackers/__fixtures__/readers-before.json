@@ -1,0 +1,1972 @@
+{
+  "tables": {
+    "ticketSources": ["jira", "linear", "monday", "github"],
+    "snapshotServices": ["jira", "linear", "monday", "github"],
+    "snapshotAccepts": [
+      ["jira", true],
+      ["linear", true],
+      ["github", true],
+      ["gitlab", false],
+      ["monday", true]
+    ],
+    "rebodyTargets": [
+      {
+        "service": "jira",
+        "requiredMetaVersion": 1
+      },
+      {
+        "service": "linear",
+        "requiredMetaVersion": 1
+      },
+      {
+        "service": "monday",
+        "requiredMetaVersion": 1
+      },
+      {
+        "service": "pagerduty",
+        "requiredMetaVersion": 2
+      },
+      {
+        "service": "github",
+        "type": "pr",
+        "requiredMetaVersion": 3
+      },
+      {
+        "service": "bitbucket",
+        "type": "pr",
+        "requiredMetaVersion": 3
+      },
+      {
+        "service": "gitlab",
+        "type": "pr",
+        "requiredMetaVersion": 3
+      },
+      {
+        "service": "filesystem",
+        "type": "git_commit",
+        "requiredMetaVersion": 1
+      },
+      {
+        "service": "outlook",
+        "type": "email",
+        "requiredMetaVersion": 1
+      }
+    ],
+    "sourceEntries": [
+      ["slack:message", "message"],
+      ["discord:message", "message"],
+      ["teams:message", "message"],
+      ["notion:page", "doc"],
+      ["confluence:page", "doc"],
+      ["obsidian:obsidian_note", "doc"],
+      ["linear:issue", "ticket"],
+      ["jira:issue", "ticket"],
+      ["github:issue", "ticket"],
+      ["monday:issue", "ticket"],
+      ["gitlab:issue", "ticket"],
+      ["github:commit", "commit"],
+      ["gitlab:commit", "commit"],
+      ["filesystem:git_commit", "commit"]
+    ],
+    "decisionTypes": [
+      "slack:message",
+      "discord:message",
+      "teams:message",
+      "notion:page",
+      "confluence:page",
+      "obsidian:obsidian_note",
+      "linear:issue",
+      "jira:issue",
+      "github:issue",
+      "monday:issue",
+      "gitlab:issue"
+    ],
+    "glossaryTypes": [
+      "slack:message",
+      "discord:message",
+      "teams:message",
+      "notion:page",
+      "confluence:page",
+      "obsidian:obsidian_note",
+      "linear:issue",
+      "jira:issue",
+      "github:issue",
+      "monday:issue",
+      "gitlab:issue",
+      "github:commit",
+      "gitlab:commit",
+      "filesystem:git_commit"
+    ],
+    "ticketTypes": ["linear:issue", "jira:issue", "github:issue", "monday:issue", "gitlab:issue"],
+    "proseHeavy": [
+      "apple:email",
+      "bitbucket:issue",
+      "bitbucket:review_comment",
+      "confluence:page",
+      "discord:message",
+      "fastmail:email",
+      "github:issue",
+      "github:review",
+      "github:review_comment",
+      "gitlab:issue",
+      "gitlab:review_comment",
+      "gmail:email",
+      "google_drive:doc",
+      "imap:email",
+      "jira:issue",
+      "linear:issue",
+      "monday:issue",
+      "nimbus:glossary_term",
+      "nimbus:research_brief",
+      "notion:page",
+      "obsidian:obsidian_note",
+      "outlook:email",
+      "pagerduty:incident",
+      "protonmail:email",
+      "slack:message",
+      "snyk:vulnerability",
+      "teams:message",
+      "zoom:transcript"
+    ],
+    "itemHistory": [
+      [
+        "bigeye:data_quality_test",
+        {
+          "keys": [
+            {
+              "key": "slaStatus",
+              "always": true
+            },
+            {
+              "key": "anomaly",
+              "always": true
+            }
+          ],
+          "born": null,
+          "modifiedAtTracksChange": false,
+          "sourceAt": []
+        }
+      ],
+      [
+        "bitbucket:pr",
+        {
+          "keys": [
+            {
+              "key": "state"
+            },
+            {
+              "key": "merged"
+            }
+          ],
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": false,
+          "sourceAt": []
+        }
+      ],
+      [
+        "filesystem:dependency",
+        {
+          "keys": [
+            {
+              "key": "version",
+              "always": true
+            }
+          ],
+          "born": null,
+          "modifiedAtTracksChange": false,
+          "sourceAt": []
+        }
+      ],
+      [
+        "github:issue",
+        {
+          "keys": [
+            {
+              "key": "state"
+            },
+            {
+              "key": "due_at_ms"
+            }
+          ],
+          "born": null,
+          "modifiedAtTracksChange": true,
+          "sourceAt": []
+        }
+      ],
+      [
+        "github:pr",
+        {
+          "keys": [
+            {
+              "key": "state"
+            },
+            {
+              "key": "merged"
+            },
+            {
+              "key": "draft"
+            }
+          ],
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": [
+            {
+              "key": "state",
+              "newValue": "merged",
+              "metadataKey": "merged_at"
+            },
+            {
+              "key": "merged",
+              "newValue": "true",
+              "metadataKey": "merged_at"
+            }
+          ]
+        }
+      ],
+      [
+        "gitlab:pr",
+        {
+          "keys": [
+            {
+              "key": "state"
+            },
+            {
+              "key": "merged"
+            }
+          ],
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": false,
+          "sourceAt": [
+            {
+              "key": "state",
+              "newValue": "merged",
+              "metadataKey": "merged_at"
+            },
+            {
+              "key": "merged",
+              "newValue": "true",
+              "metadataKey": "merged_at"
+            }
+          ]
+        }
+      ],
+      [
+        "jira:alert",
+        {
+          "keys": [
+            {
+              "key": "status",
+              "always": true
+            },
+            {
+              "key": "priority",
+              "always": true
+            },
+            {
+              "key": "acknowledged",
+              "always": true
+            }
+          ],
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": [
+            {
+              "key": "status",
+              "newValue": "closed",
+              "metadataKey": "closed_at_ms"
+            },
+            {
+              "key": "acknowledged",
+              "newValue": "true",
+              "metadataKey": "acknowledged_at_ms"
+            }
+          ]
+        }
+      ],
+      [
+        "jira:issue",
+        {
+          "keys": [
+            {
+              "key": "status"
+            },
+            {
+              "key": "status_category",
+              "always": true
+            },
+            {
+              "key": "resolved_at_ms"
+            },
+            {
+              "key": "due_at_ms"
+            }
+          ],
+          "born": {
+            "key": "created_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": []
+        }
+      ],
+      [
+        "linear:issue",
+        {
+          "keys": [
+            {
+              "key": "status"
+            },
+            {
+              "key": "status_category",
+              "always": true
+            },
+            {
+              "key": "resolved_at_ms"
+            },
+            {
+              "key": "due_at_ms"
+            }
+          ],
+          "born": {
+            "key": "created_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": []
+        }
+      ],
+      [
+        "monday:issue",
+        {
+          "keys": [
+            {
+              "key": "status"
+            },
+            {
+              "key": "status_category",
+              "always": true
+            },
+            {
+              "key": "resolved_at_ms"
+            },
+            {
+              "key": "due_at_ms"
+            }
+          ],
+          "born": {
+            "key": "created_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": []
+        }
+      ],
+      [
+        "montecarlo:data_quality_test",
+        {
+          "keys": [
+            {
+              "key": "status",
+              "always": true
+            },
+            {
+              "key": "severity",
+              "always": true
+            }
+          ],
+          "born": {
+            "key": "firstSeenAt",
+            "kind": "iso"
+          },
+          "modifiedAtTracksChange": false,
+          "sourceAt": []
+        }
+      ],
+      [
+        "pagerduty:incident",
+        {
+          "keys": [
+            {
+              "key": "status",
+              "always": true
+            },
+            {
+              "key": "severity"
+            },
+            {
+              "key": "urgency"
+            },
+            {
+              "key": "assignee_emails",
+              "always": true
+            },
+            {
+              "key": "resolved_by_email",
+              "always": true
+            }
+          ],
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": [
+            {
+              "key": "status",
+              "newValue": "resolved",
+              "metadataKey": "resolved_at_ms"
+            },
+            {
+              "key": "status",
+              "newValue": "acknowledged",
+              "metadataKey": "status_changed_at_ms"
+            },
+            {
+              "key": "status",
+              "newValue": "triggered",
+              "metadataKey": "status_changed_at_ms"
+            }
+          ]
+        }
+      ],
+      [
+        "sentry:error_issue",
+        {
+          "keys": [
+            {
+              "key": "status",
+              "always": true
+            },
+            {
+              "key": "level",
+              "always": true
+            },
+            {
+              "key": "assignedTo",
+              "always": true
+            }
+          ],
+          "born": {
+            "key": "firstSeen",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": false,
+          "sourceAt": []
+        }
+      ]
+    ],
+    "premortemCatalog": {
+      "displayName": "Pre-mortem",
+      "description": "Risk brief for a Jira epic, Linear project or monday.com parent item from similar past ones; proposes paused watchers.",
+      "category": "operations",
+      "roles": ["manager", "engineer"],
+      "params": [
+        {
+          "name": "epicRef",
+          "kind": "string",
+          "label": "Epic",
+          "required": true
+        },
+        {
+          "name": "services",
+          "kind": "stringArray",
+          "label": "Services",
+          "required": false
+        },
+        {
+          "name": "repropose",
+          "kind": "boolean",
+          "label": "Re-propose watchers",
+          "required": false
+        }
+      ]
+    },
+    "standupGaps": [
+      {
+        "category": "missing_user_identity",
+        "detail": "Every section is attributed through the single indexed person this standup resolved to, so anything your connectors recorded under a different account or email address is absent. Where one human appears in the index as two people — a work email on commits and a different address on tickets, say — this brief covers whichever half was resolved and says nothing about the other.",
+        "remediation": "Check `nimbus people list` for a second record that is also you, and pin the one you want with `[user] me_person_id` in nimbus.toml."
+      },
+      {
+        "category": "missing_relation_emit",
+        "detail": "Deployments you triggered are absent and cannot be listed: nothing in the index links a person to a deployment. A CI run is indexed without the person who started it, a deployment a CI job reports to Nimbus names nobody, and where a connector does keep who started one (Vercel keeps the username) that name is stored as text and is not matched to a person. Their absence here says nothing about whether you deployed.",
+        "remediation": "No action available today — Nimbus does not make this link, and no setting of yours changes it. `nimbus changelog` lists deployments without saying who started them."
+      },
+      {
+        "category": "missing_entity_type",
+        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira, Linear and monday.com are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear below.",
+        "remediation": "No action available today — no connector indexes ticket comments or status transitions as their own item type."
+      }
+    ]
+  },
+  "due": {
+    "notConnected": {
+      "kind": "briefing",
+      "agentVersion": 1,
+      "generatedAt": "2026-11-12T09:00:00.000Z",
+      "latencyMs": 0,
+      "gaps": [
+        {
+          "category": "missing_connector",
+          "detail": "No ticket source is connected (jira, linear, monday, github).",
+          "remediation": "Run `nimbus connector auth jira`."
+        },
+        {
+          "category": "empty_index",
+          "detail": "No items in the local index yet.",
+          "remediation": "Run `nimbus connector sync <service>` for at least one connector."
+        }
+      ],
+      "tz": "America/Los_Angeles",
+      "day": {
+        "startMs": 1794470400000,
+        "endMs": 1794556800000,
+        "dateKey": "2026-11-12",
+        "label": "Thursday 2026-11-12"
+      },
+      "sections": [
+        {
+          "section": "tickets",
+          "title": "Tickets",
+          "rows": [],
+          "notes": [],
+          "emptyText": "No source is connected for this section (see Gaps)."
+        }
+      ],
+      "counts": {
+        "meetings": 0,
+        "onCallShifts": 0,
+        "incidents": 0,
+        "reviews": 0,
+        "ticketsDue": 0,
+        "unreadMail": 0,
+        "unreadChat": 0,
+        "staleFlags": 0,
+        "riskyDepPrs": 0
+      },
+      "freshness": [
+        {
+          "section": "Tickets",
+          "text": "jira not connected, linear not connected, monday not connected, github not connected"
+        }
+      ]
+    },
+    "briefing": {
+      "kind": "briefing",
+      "agentVersion": 1,
+      "generatedAt": "2026-11-12T09:00:00.000Z",
+      "latencyMs": 0,
+      "gaps": [],
+      "tz": "America/Los_Angeles",
+      "day": {
+        "startMs": 1794470400000,
+        "endMs": 1794556800000,
+        "dateKey": "2026-11-12",
+        "label": "Thursday 2026-11-12"
+      },
+      "sections": [
+        {
+          "section": "tickets",
+          "title": "Tickets",
+          "rows": [
+            [
+              {
+                "t": "text",
+                "text": "Overdue: "
+              },
+              {
+                "t": "link",
+                "title": "title G-overdue",
+                "url": "https://example.test/G-overdue"
+              },
+              {
+                "t": "text",
+                "text": " - github, due 2026-11-09 16:00"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Overdue: "
+              },
+              {
+                "t": "link",
+                "title": "title J-overdue",
+                "url": "https://example.test/J-overdue"
+              },
+              {
+                "t": "text",
+                "text": " - jira, due 2026-11-10"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Overdue: "
+              },
+              {
+                "t": "link",
+                "title": "title L-overdue",
+                "url": "https://example.test/L-overdue"
+              },
+              {
+                "t": "text",
+                "text": " - linear, due 2026-11-10"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Overdue: "
+              },
+              {
+                "t": "link",
+                "title": "title G-today",
+                "url": "https://example.test/G-today"
+              },
+              {
+                "t": "text",
+                "text": " - github, due 2026-11-11 16:00"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Due today: "
+              },
+              {
+                "t": "link",
+                "title": "title G-instant",
+                "url": "https://example.test/G-instant"
+              },
+              {
+                "t": "text",
+                "text": " - github, due 2026-11-12 03:00"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Due today: "
+              },
+              {
+                "t": "link",
+                "title": "title G-tomorrow",
+                "url": "https://example.test/G-tomorrow"
+              },
+              {
+                "t": "text",
+                "text": " - github, due 2026-11-12 16:00"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Due today: "
+              },
+              {
+                "t": "link",
+                "title": "title J-today",
+                "url": "https://example.test/J-today"
+              },
+              {
+                "t": "text",
+                "text": " - jira, due 2026-11-12"
+              }
+            ],
+            [
+              {
+                "t": "text",
+                "text": "Due today: "
+              },
+              {
+                "t": "link",
+                "title": "title L-today",
+                "url": "https://example.test/L-today"
+              },
+              {
+                "t": "text",
+                "text": " - linear, due 2026-11-12"
+              }
+            ]
+          ],
+          "notes": [
+            "7 other open assigned items have no due date or are due later",
+            "1 rows were unreadable"
+          ],
+          "emptyText": null
+        }
+      ],
+      "counts": {
+        "meetings": 0,
+        "onCallShifts": 0,
+        "incidents": 0,
+        "reviews": 0,
+        "ticketsDue": 8,
+        "unreadMail": 0,
+        "unreadChat": 0,
+        "staleFlags": 0,
+        "riskyDepPrs": 0
+      },
+      "freshness": [
+        {
+          "section": "Tickets",
+          "text": "jira 1 h ago, linear not connected, monday not connected, github 1 h ago; snapshot 1 h ago"
+        }
+      ]
+    },
+    "tickets": [
+      [
+        "UTC",
+        {
+          "overdue": [
+            {
+              "itemId": "github:G-overdue",
+              "service": "github",
+              "title": "title G-overdue",
+              "url": "https://example.test/G-overdue",
+              "dueInstantMs": 1794268800000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "jira:J-overdue",
+              "service": "jira",
+              "title": "title J-overdue",
+              "url": "https://example.test/J-overdue",
+              "dueInstantMs": 1794355200000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "linear:L-overdue",
+              "service": "linear",
+              "title": "title L-overdue",
+              "url": "https://example.test/L-overdue",
+              "dueInstantMs": 1794355200000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "github:G-today",
+              "service": "github",
+              "title": "title G-today",
+              "url": "https://example.test/G-today",
+              "dueInstantMs": 1794441600000,
+              "due": "overdue"
+            }
+          ],
+          "today": [
+            {
+              "itemId": "github:G-instant",
+              "service": "github",
+              "title": "title G-instant",
+              "url": "https://example.test/G-instant",
+              "dueInstantMs": 1794481200000,
+              "due": "today"
+            },
+            {
+              "itemId": "github:G-tomorrow",
+              "service": "github",
+              "title": "title G-tomorrow",
+              "url": "https://example.test/G-tomorrow",
+              "dueInstantMs": 1794528000000,
+              "due": "today"
+            },
+            {
+              "itemId": "jira:J-today",
+              "service": "jira",
+              "title": "title J-today",
+              "url": "https://example.test/J-today",
+              "dueInstantMs": 1794528000000,
+              "due": "today"
+            },
+            {
+              "itemId": "linear:L-today",
+              "service": "linear",
+              "title": "title L-today",
+              "url": "https://example.test/L-today",
+              "dueInstantMs": 1794528000000,
+              "due": "today"
+            }
+          ],
+          "otherOpen": 7,
+          "unreadable": 1,
+          "snapshots": [
+            {
+              "service": "jira",
+              "rows": 6,
+              "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "linear",
+              "rows": 6,
+              "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
+              "service": "github",
+              "rows": 7,
+              "capturedAtMs": 1794470400000
+            }
+          ]
+        }
+      ],
+      [
+        "America/Los_Angeles",
+        {
+          "overdue": [
+            {
+              "itemId": "github:G-overdue",
+              "service": "github",
+              "title": "title G-overdue",
+              "url": "https://example.test/G-overdue",
+              "dueInstantMs": 1794268800000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "jira:J-overdue",
+              "service": "jira",
+              "title": "title J-overdue",
+              "url": "https://example.test/J-overdue",
+              "dueInstantMs": 1794384000000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "linear:L-overdue",
+              "service": "linear",
+              "title": "title L-overdue",
+              "url": "https://example.test/L-overdue",
+              "dueInstantMs": 1794384000000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "github:G-today",
+              "service": "github",
+              "title": "title G-today",
+              "url": "https://example.test/G-today",
+              "dueInstantMs": 1794441600000,
+              "due": "overdue"
+            }
+          ],
+          "today": [
+            {
+              "itemId": "github:G-instant",
+              "service": "github",
+              "title": "title G-instant",
+              "url": "https://example.test/G-instant",
+              "dueInstantMs": 1794481200000,
+              "due": "today"
+            },
+            {
+              "itemId": "github:G-tomorrow",
+              "service": "github",
+              "title": "title G-tomorrow",
+              "url": "https://example.test/G-tomorrow",
+              "dueInstantMs": 1794528000000,
+              "due": "today"
+            },
+            {
+              "itemId": "jira:J-today",
+              "service": "jira",
+              "title": "title J-today",
+              "url": "https://example.test/J-today",
+              "dueInstantMs": 1794556800000,
+              "due": "today"
+            },
+            {
+              "itemId": "linear:L-today",
+              "service": "linear",
+              "title": "title L-today",
+              "url": "https://example.test/L-today",
+              "dueInstantMs": 1794556800000,
+              "due": "today"
+            }
+          ],
+          "otherOpen": 7,
+          "unreadable": 1,
+          "snapshots": [
+            {
+              "service": "jira",
+              "rows": 6,
+              "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "linear",
+              "rows": 6,
+              "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
+              "service": "github",
+              "rows": 7,
+              "capturedAtMs": 1794470400000
+            }
+          ]
+        }
+      ],
+      [
+        "Asia/Tokyo",
+        {
+          "overdue": [
+            {
+              "itemId": "github:G-overdue",
+              "service": "github",
+              "title": "title G-overdue",
+              "url": "https://example.test/G-overdue",
+              "dueInstantMs": 1794268800000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "jira:J-overdue",
+              "service": "jira",
+              "title": "title J-overdue",
+              "url": "https://example.test/J-overdue",
+              "dueInstantMs": 1794322800000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "linear:L-overdue",
+              "service": "linear",
+              "title": "title L-overdue",
+              "url": "https://example.test/L-overdue",
+              "dueInstantMs": 1794322800000,
+              "due": "overdue"
+            },
+            {
+              "itemId": "github:G-today",
+              "service": "github",
+              "title": "title G-today",
+              "url": "https://example.test/G-today",
+              "dueInstantMs": 1794441600000,
+              "due": "overdue"
+            }
+          ],
+          "today": [
+            {
+              "itemId": "github:G-instant",
+              "service": "github",
+              "title": "title G-instant",
+              "url": "https://example.test/G-instant",
+              "dueInstantMs": 1794481200000,
+              "due": "today"
+            },
+            {
+              "itemId": "jira:J-today",
+              "service": "jira",
+              "title": "title J-today",
+              "url": "https://example.test/J-today",
+              "dueInstantMs": 1794495600000,
+              "due": "today"
+            },
+            {
+              "itemId": "linear:L-today",
+              "service": "linear",
+              "title": "title L-today",
+              "url": "https://example.test/L-today",
+              "dueInstantMs": 1794495600000,
+              "due": "today"
+            }
+          ],
+          "otherOpen": 8,
+          "unreadable": 1,
+          "snapshots": [
+            {
+              "service": "jira",
+              "rows": 6,
+              "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "linear",
+              "rows": 6,
+              "capturedAtMs": 1794470400000
+            },
+            {
+              "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
+              "service": "github",
+              "rows": 7,
+              "capturedAtMs": 1794470400000
+            }
+          ]
+        }
+      ]
+    ],
+    "handoff": [
+      [
+        "UTC",
+        {
+          "due": [
+            {
+              "service": "github",
+              "itemId": "github:G-closed",
+              "title": "title G-closed",
+              "url": "https://example.test/G-closed",
+              "dueMs": 1794268800000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-overdue",
+              "title": "title G-overdue",
+              "url": "https://example.test/G-overdue",
+              "dueMs": 1794268800000,
+              "overdue": true
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-closed",
+              "title": "title J-closed",
+              "url": "https://example.test/J-closed",
+              "dueMs": 1794355200000,
+              "overdue": true
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-overdue",
+              "title": "title J-overdue",
+              "url": "https://example.test/J-overdue",
+              "dueMs": 1794355200000,
+              "overdue": true
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-closed",
+              "title": "title L-closed",
+              "url": "https://example.test/L-closed",
+              "dueMs": 1794355200000,
+              "overdue": true
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-overdue",
+              "title": "title L-overdue",
+              "url": "https://example.test/L-overdue",
+              "dueMs": 1794355200000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-today",
+              "title": "title G-today",
+              "url": "https://example.test/G-today",
+              "dueMs": 1794441600000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-instant",
+              "title": "title G-instant",
+              "url": "https://example.test/G-instant",
+              "dueMs": 1794481200000,
+              "overdue": false
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-tomorrow",
+              "title": "title G-tomorrow",
+              "url": "https://example.test/G-tomorrow",
+              "dueMs": 1794528000000,
+              "overdue": false
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-today",
+              "title": "title J-today",
+              "url": "https://example.test/J-today",
+              "dueMs": 1794528000000,
+              "overdue": false
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-today",
+              "title": "title L-today",
+              "url": "https://example.test/L-today",
+              "dueMs": 1794528000000,
+              "overdue": false
+            }
+          ],
+          "snapshotRows": 19
+        }
+      ],
+      [
+        "America/Los_Angeles",
+        {
+          "due": [
+            {
+              "service": "github",
+              "itemId": "github:G-closed",
+              "title": "title G-closed",
+              "url": "https://example.test/G-closed",
+              "dueMs": 1794268800000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-overdue",
+              "title": "title G-overdue",
+              "url": "https://example.test/G-overdue",
+              "dueMs": 1794268800000,
+              "overdue": true
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-closed",
+              "title": "title J-closed",
+              "url": "https://example.test/J-closed",
+              "dueMs": 1794384000000,
+              "overdue": true
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-overdue",
+              "title": "title J-overdue",
+              "url": "https://example.test/J-overdue",
+              "dueMs": 1794384000000,
+              "overdue": true
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-closed",
+              "title": "title L-closed",
+              "url": "https://example.test/L-closed",
+              "dueMs": 1794384000000,
+              "overdue": true
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-overdue",
+              "title": "title L-overdue",
+              "url": "https://example.test/L-overdue",
+              "dueMs": 1794384000000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-today",
+              "title": "title G-today",
+              "url": "https://example.test/G-today",
+              "dueMs": 1794441600000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-instant",
+              "title": "title G-instant",
+              "url": "https://example.test/G-instant",
+              "dueMs": 1794481200000,
+              "overdue": false
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-tomorrow",
+              "title": "title G-tomorrow",
+              "url": "https://example.test/G-tomorrow",
+              "dueMs": 1794528000000,
+              "overdue": false
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-today",
+              "title": "title J-today",
+              "url": "https://example.test/J-today",
+              "dueMs": 1794556800000,
+              "overdue": false
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-today",
+              "title": "title L-today",
+              "url": "https://example.test/L-today",
+              "dueMs": 1794556800000,
+              "overdue": false
+            }
+          ],
+          "snapshotRows": 19
+        }
+      ],
+      [
+        "Asia/Tokyo",
+        {
+          "due": [
+            {
+              "service": "github",
+              "itemId": "github:G-closed",
+              "title": "title G-closed",
+              "url": "https://example.test/G-closed",
+              "dueMs": 1794268800000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-overdue",
+              "title": "title G-overdue",
+              "url": "https://example.test/G-overdue",
+              "dueMs": 1794268800000,
+              "overdue": true
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-closed",
+              "title": "title J-closed",
+              "url": "https://example.test/J-closed",
+              "dueMs": 1794322800000,
+              "overdue": true
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-overdue",
+              "title": "title J-overdue",
+              "url": "https://example.test/J-overdue",
+              "dueMs": 1794322800000,
+              "overdue": true
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-closed",
+              "title": "title L-closed",
+              "url": "https://example.test/L-closed",
+              "dueMs": 1794322800000,
+              "overdue": true
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-overdue",
+              "title": "title L-overdue",
+              "url": "https://example.test/L-overdue",
+              "dueMs": 1794322800000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-today",
+              "title": "title G-today",
+              "url": "https://example.test/G-today",
+              "dueMs": 1794441600000,
+              "overdue": true
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-instant",
+              "title": "title G-instant",
+              "url": "https://example.test/G-instant",
+              "dueMs": 1794481200000,
+              "overdue": false
+            },
+            {
+              "service": "jira",
+              "itemId": "jira:J-today",
+              "title": "title J-today",
+              "url": "https://example.test/J-today",
+              "dueMs": 1794495600000,
+              "overdue": false
+            },
+            {
+              "service": "linear",
+              "itemId": "linear:L-today",
+              "title": "title L-today",
+              "url": "https://example.test/L-today",
+              "dueMs": 1794495600000,
+              "overdue": false
+            },
+            {
+              "service": "github",
+              "itemId": "github:G-tomorrow",
+              "title": "title G-tomorrow",
+              "url": "https://example.test/G-tomorrow",
+              "dueMs": 1794528000000,
+              "overdue": false
+            }
+          ],
+          "snapshotRows": 19
+        }
+      ]
+    ],
+    "deadlines": [
+      [
+        "UTC",
+        {
+          "candidates": 6,
+          "noticed": 6,
+          "outcome": "delivered"
+        },
+        [
+          {
+            "item_id": "github:G-instant",
+            "due_at_ms": 1794481200000
+          },
+          {
+            "item_id": "github:G-tomorrow",
+            "due_at_ms": 1794528000000
+          },
+          {
+            "item_id": "jira:J-today",
+            "due_at_ms": 1794441600000
+          },
+          {
+            "item_id": "jira:J-tomorrow",
+            "due_at_ms": 1794528000000
+          },
+          {
+            "item_id": "linear:L-today",
+            "due_at_ms": 1794441600000
+          },
+          {
+            "item_id": "linear:L-tomorrow",
+            "due_at_ms": 1794528000000
+          }
+        ]
+      ],
+      [
+        "America/Los_Angeles",
+        {
+          "candidates": 6,
+          "noticed": 6,
+          "outcome": "delivered"
+        },
+        [
+          {
+            "item_id": "github:G-instant",
+            "due_at_ms": 1794481200000
+          },
+          {
+            "item_id": "github:G-tomorrow",
+            "due_at_ms": 1794528000000
+          },
+          {
+            "item_id": "jira:J-today",
+            "due_at_ms": 1794441600000
+          },
+          {
+            "item_id": "jira:J-tomorrow",
+            "due_at_ms": 1794528000000
+          },
+          {
+            "item_id": "linear:L-today",
+            "due_at_ms": 1794441600000
+          },
+          {
+            "item_id": "linear:L-tomorrow",
+            "due_at_ms": 1794528000000
+          }
+        ]
+      ],
+      [
+        "Asia/Tokyo",
+        {
+          "candidates": 6,
+          "noticed": 6,
+          "outcome": "delivered"
+        },
+        [
+          {
+            "item_id": "github:G-instant",
+            "due_at_ms": 1794481200000
+          },
+          {
+            "item_id": "github:G-tomorrow",
+            "due_at_ms": 1794528000000
+          },
+          {
+            "item_id": "jira:J-today",
+            "due_at_ms": 1794441600000
+          },
+          {
+            "item_id": "jira:J-tomorrow",
+            "due_at_ms": 1794528000000
+          },
+          {
+            "item_id": "linear:L-today",
+            "due_at_ms": 1794441600000
+          },
+          {
+            "item_id": "linear:L-tomorrow",
+            "due_at_ms": 1794528000000
+          }
+        ]
+      ]
+    ]
+  },
+  "premortem": {
+    "jiraCohort": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "No incident or deploy-failure watcher was proposed for acme/billing-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to.",
+            "remediation": "Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Up to 2 closed Jira epic(s) may not have been mined for themes: each was last updated at or before the theme pass's watermark and has no theme evidence, which is also what an epic that was mined and produced no theme looks like. `--refresh` mines only epics updated after the theme pass's watermark."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. `--refresh` mines only epics updated after the theme pass's watermark.",
+            "remediation": "Run `nimbus pre-mortem PROJ-1 --refresh`, or configure a local model and re-run."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "PROJ-1",
+          "serviceOverrides": null
+        },
+        "epic": {
+          "itemId": "jira:PROJ-1",
+          "key": "PROJ-1",
+          "title": "PROJ-1"
+        },
+        "services": ["acme/billing-api"],
+        "cohort": {
+          "members": [
+            {
+              "itemId": "jira:PROJ-2",
+              "key": "PROJ-2",
+              "title": "PROJ-2",
+              "services": ["acme/billing-api"],
+              "createdAtMs": 1767225600000,
+              "resolvedAtMs": 1768867200000,
+              "statusCategory": "done",
+              "childCount": 1,
+              "score": 0
+            }
+          ],
+          "scannedCount": 1,
+          "oldestResolvedAtMs": 1768867200000
+        },
+        "risks": [
+          {
+            "kind": "cycle_time",
+            "summary": "Across 1 comparable epics, the median time to close was 19 days, vs 315.4 days elapsed so far.",
+            "value": 1641600000,
+            "expectationOnly": false
+          },
+          {
+            "kind": "size_overrun",
+            "summary": "Across 1 comparable epics, the median child-item count was 1, vs 1 for this epic.",
+            "value": 1,
+            "expectationOnly": false
+          },
+          {
+            "kind": "review_drag",
+            "summary": "This cohort's pull requests took a median 240 hours to merge, vs 240 hours across the repo over the same window.",
+            "value": 0,
+            "expectationOnly": false
+          },
+          {
+            "kind": "incident_coupling",
+            "summary": "Incident coupling cannot be measured for this cohort: either no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured for these repos, or every epic whose service does map has no recorded creation date to check a window against.",
+            "value": null,
+            "expectationOnly": false
+          },
+          {
+            "kind": "abandonment",
+            "summary": "0 of 1 comparable epics (0%) were abandoned rather than completed.",
+            "value": 0,
+            "expectationOnly": false
+          }
+        ],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: PROJ-1\n_PROJ-1 — PROJ-1_\n\n## Services\n\n- acme/billing-api\n\n## Comparable epics (1)\n\n- PROJ-2 — PROJ-2\n\n## Risks\n\n- **cycle time**: Across 1 comparable epics, the median time to close was 19 days, vs 315.4 days elapsed so far.\n- **size overrun**: Across 1 comparable epics, the median child-item count was 1, vs 1 for this epic.\n- **review drag**: This cohort's pull requests took a median 240 hours to merge, vs 240 hours across the repo over the same window.\n- **incident coupling**: Incident coupling cannot be measured for this cohort: either no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured for these repos, or every epic whose service does map has no recorded creation date to check a window against.\n- **abandonment**: 0 of 1 comparable epics (0%) were abandoned rather than completed.\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/billing-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- Up to 2 closed Jira epic(s) may not have been mined for themes: each was last updated at or before the theme pass's watermark and has no theme evidence, which is also what an epic that was mined and produced no theme looks like. `--refresh` mines only epics updated after the theme pass's watermark.\n- No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. `--refresh` mines only epics updated after the theme pass's watermark. (Run `nimbus pre-mortem PROJ-1 --refresh`, or configure a local model and re-run.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "jiraNoPrs": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "`PROJ-3` has 1 child item(s), but none resolve to a merged pull request yet, so no affected service could be derived — pass `--service`, or re-run once child PRs land.",
+            "remediation": "Pass `--service <repo>`, or re-run once child PRs land."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "jira:PROJ-3",
+          "serviceOverrides": null
+        },
+        "epic": {
+          "itemId": "jira:PROJ-3",
+          "key": "PROJ-3",
+          "title": "PROJ-3"
+        },
+        "services": [],
+        "cohort": {
+          "members": [],
+          "scannedCount": 0,
+          "oldestResolvedAtMs": null
+        },
+        "risks": [],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: jira:PROJ-3\n_PROJ-3 — PROJ-3_\n\n## Gaps\n\n- `PROJ-3` has 1 child item(s), but none resolve to a merged pull request yet, so no affected service could be derived — pass `--service`, or re-run once child PRs land. (Pass `--service <repo>`, or re-run once child PRs land.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "jiraNoCohort": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "No incident or deploy-failure watcher was proposed for acme/nothing: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to.",
+            "remediation": "Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run."
+          },
+          {
+            "category": "missing_entity_type",
+            "detail": "No past epics touching acme/nothing closed in the indexed window (2 candidate epic(s) scanned).",
+            "remediation": "Widen history with `nimbus index rebody --service jira --since <days>`, or check that `--service` names match real repos."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "PROJ-3",
+          "serviceOverrides": ["acme/nothing"]
+        },
+        "epic": {
+          "itemId": "jira:PROJ-3",
+          "key": "PROJ-3",
+          "title": "PROJ-3"
+        },
+        "services": ["acme/nothing"],
+        "cohort": {
+          "members": [],
+          "scannedCount": 2,
+          "oldestResolvedAtMs": null
+        },
+        "risks": [],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: PROJ-3\n_PROJ-3 — PROJ-3_\n\n## Services\n\n- acme/nothing\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/nothing: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- No past epics touching acme/nothing closed in the indexed window (2 candidate epic(s) scanned). (Widen history with `nimbus index rebody --service jira --since <days>`, or check that `--service` names match real repos.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem for a Jira epic traces only `parent_key`-linked children, which Jira populates on team-managed projects only; a company-managed project's children cannot be traced the same way, and a Jira epic is compared only with other Jira epics.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "linearNoChildren": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "`aaa111` has no issues assigned to it in the index (Linear indexes issues updated in the last 30 days on a first sync; `nimbus index rebody --service linear --since <days>` widens that) — pass `--service`, or re-run once issues and their pull requests are indexed.",
+            "remediation": "Pass `--service <repo>`, or re-run once child PRs land."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "linear:aaa111",
+          "serviceOverrides": null
+        },
+        "epic": {
+          "itemId": "linear:proj-a",
+          "key": "aaa111",
+          "title": "Payments",
+          "tracker": "linear"
+        },
+        "services": [],
+        "cohort": {
+          "members": [],
+          "scannedCount": 0,
+          "oldestResolvedAtMs": null
+        },
+        "risks": [],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: linear:aaa111\n_aaa111 — Payments_\n\n## Gaps\n\n- `aaa111` has no issues assigned to it in the index (Linear indexes issues updated in the last 30 days on a first sync; `nimbus index rebody --service linear --since <days>` widens that) — pass `--service`, or re-run once issues and their pull requests are indexed. (Pass `--service <repo>`, or re-run once child PRs land.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction.\n- Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "linearNoPrs": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "No incident or deploy-failure watcher was proposed for acme/search-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to.",
+            "remediation": "Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run."
+          },
+          {
+            "category": "missing_entity_type",
+            "detail": "No past projects touching acme/search-api closed in the indexed window (1 candidate project(s) scanned).",
+            "remediation": "Widen history with `nimbus index rebody --service linear --since <days>`, or check that `--service` names match real repos."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "linear:bbb222",
+          "serviceOverrides": null
+        },
+        "epic": {
+          "itemId": "linear:proj-b",
+          "key": "bbb222",
+          "title": "Search",
+          "tracker": "linear"
+        },
+        "services": ["acme/search-api"],
+        "cohort": {
+          "members": [],
+          "scannedCount": 1,
+          "oldestResolvedAtMs": null
+        },
+        "risks": [],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: linear:bbb222\n_bbb222 — Search_\n\n## Services\n\n- acme/search-api\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/search-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- No past projects touching acme/search-api closed in the indexed window (1 candidate project(s) scanned). (Widen history with `nimbus index rebody --service linear --since <days>`, or check that `--service` names match real repos.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction.\n- Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "linearNoCohort": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "No incident or deploy-failure watcher was proposed for acme/nothing: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to.",
+            "remediation": "Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run."
+          },
+          {
+            "category": "missing_entity_type",
+            "detail": "No past projects touching acme/nothing closed in the indexed window (1 candidate project(s) scanned).",
+            "remediation": "Widen history with `nimbus index rebody --service linear --since <days>`, or check that `--service` names match real repos."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "linear:bbb222",
+          "serviceOverrides": ["acme/nothing"]
+        },
+        "epic": {
+          "itemId": "linear:proj-b",
+          "key": "bbb222",
+          "title": "Search",
+          "tracker": "linear"
+        },
+        "services": ["acme/nothing"],
+        "cohort": {
+          "members": [],
+          "scannedCount": 1,
+          "oldestResolvedAtMs": null
+        },
+        "risks": [],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: linear:bbb222\n_bbb222 — Search_\n\n## Services\n\n- acme/nothing\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/nothing: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- No past projects touching acme/nothing closed in the indexed window (1 candidate project(s) scanned). (Widen history with `nimbus index rebody --service linear --since <days>`, or check that `--service` names match real repos.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction.\n- Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "linearCohort": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "No incident or deploy-failure watcher was proposed for acme/search-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to.",
+            "remediation": "Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Up to 2 closed Linear project(s) may not have been mined for themes: each was last updated at or before the theme pass's watermark and has no theme evidence, which is also what a project that was mined and produced no theme looks like. `--refresh` mines only projects updated after the theme pass's watermark."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. `--refresh` mines only projects updated after the theme pass's watermark.",
+            "remediation": "Run `nimbus pre-mortem linear:aaa111 --refresh`, or configure a local model and re-run."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "linear:aaa111",
+          "serviceOverrides": ["acme/search-api"]
+        },
+        "epic": {
+          "itemId": "linear:proj-a",
+          "key": "aaa111",
+          "title": "Payments",
+          "tracker": "linear"
+        },
+        "services": ["acme/search-api"],
+        "cohort": {
+          "members": [
+            {
+              "itemId": "linear:proj-b",
+              "key": "bbb222",
+              "title": "Search",
+              "services": ["acme/search-api"],
+              "createdAtMs": 1767225600000,
+              "resolvedAtMs": 1769904000000,
+              "statusCategory": "done",
+              "childCount": 1,
+              "score": 0
+            }
+          ],
+          "scannedCount": 1,
+          "oldestResolvedAtMs": 1769904000000
+        },
+        "risks": [
+          {
+            "kind": "cycle_time",
+            "summary": "Across 1 comparable epics, the median time to close was 31 days, vs 315.4 days elapsed so far.",
+            "value": 2678400000,
+            "expectationOnly": false
+          },
+          {
+            "kind": "size_overrun",
+            "summary": "Across 1 comparable epics, the median child-item count was 1, vs 0 for this epic.",
+            "value": 0,
+            "expectationOnly": false
+          },
+          {
+            "kind": "review_drag",
+            "summary": "This cohort's pull requests took a median 240 hours to merge, vs 240 hours across the repo over the same window.",
+            "value": 0,
+            "expectationOnly": false
+          },
+          {
+            "kind": "incident_coupling",
+            "summary": "Incident coupling cannot be measured for this cohort: either no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured for these repos, or every epic whose service does map has no recorded creation date to check a window against.",
+            "value": null,
+            "expectationOnly": false
+          },
+          {
+            "kind": "abandonment",
+            "summary": "0 of 1 comparable epics (0%) were abandoned rather than completed.",
+            "value": 0,
+            "expectationOnly": false
+          }
+        ],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: linear:aaa111\n_aaa111 — Payments_\n\n## Services\n\n- acme/search-api\n\n## Comparable projects (1)\n\n- bbb222 — Search\n\n## Risks\n\n- **cycle time**: Across 1 comparable epics, the median time to close was 31 days, vs 315.4 days elapsed so far.\n- **size overrun**: Across 1 comparable epics, the median child-item count was 1, vs 0 for this epic.\n- **review drag**: This cohort's pull requests took a median 240 hours to merge, vs 240 hours across the repo over the same window.\n- **incident coupling**: Incident coupling cannot be measured for this cohort: either no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured for these repos, or every epic whose service does map has no recorded creation date to check a window against.\n- **abandonment**: 0 of 1 comparable epics (0%) were abandoned rather than completed.\n\n## Gaps\n\n- No incident or deploy-failure watcher was proposed for acme/search-api: no deployment-service mapping (`[metrics.dora.<id>]` / `[ci.service.<id>]`) is configured at all, and an incident watcher is scoped by the configured service id an incident resolves to. (Add a `[ci.service.<id>]` block whose `repos` names this repository, then re-run.)\n- Up to 2 closed Linear project(s) may not have been mined for themes: each was last updated at or before the theme pass's watermark and has no theme evidence, which is also what a project that was mined and produced no theme looks like. `--refresh` mines only projects updated after the theme pass's watermark.\n- No pre-mortem themes have been extracted for these services yet. Possible causes: the theme pass has not run yet; `[premortem].enabled = false`; `[premortem].use_llm = false`; no local LLM was reachable; or every previously-extracted theme was later demoted once its source items left the index. The risk figures above are structural findings only, unaffected by this. `--refresh` mines only projects updated after the theme pass's watermark. (Run `nimbus pre-mortem linear:aaa111 --refresh`, or configure a local model and re-run.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Linear ticket comments are not indexed, so a blocker argued out entirely in a Linear comment thread is invisible to theme extraction.\n- Pre-mortem compares a Linear project only with other Linear projects. A project's issues reach pull requests only when a pull request's title or opening text names the issue identifier (for example ENG-123) and the pull request was indexed after the issue; team keys of one letter, or lower-case identifiers, are not matched, and an identifier that also exists in Jira can attach to the wrong tracker. Issues older than the sync window are not indexed unless widened. Cycle time runs from the project's creation, not its start date. Themes are keyed by repository and may come from either tracker's closed work; cohort rates never blend trackers. Projects are listed whole every 30 minutes; a capped listing (over 1,000 projects) indexes only part.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "closedEpics": [
+      {
+        "itemId": "jira:PROJ-1",
+        "epicKey": "PROJ-1",
+        "title": "PROJ-1",
+        "body": "",
+        "bodyComplete": true,
+        "resolvedAtMs": 1768867200000,
+        "modifiedAt": 1769904000000
+      },
+      {
+        "itemId": "jira:PROJ-2",
+        "epicKey": "PROJ-2",
+        "title": "PROJ-2",
+        "body": "",
+        "bodyComplete": true,
+        "resolvedAtMs": 1768867200000,
+        "modifiedAt": 1769904000000
+      },
+      {
+        "itemId": "linear:proj-a",
+        "epicKey": "proj-a",
+        "title": "Payments",
+        "body": "",
+        "bodyComplete": true,
+        "resolvedAtMs": 1769904000000,
+        "modifiedAt": 1772323200000
+      },
+      {
+        "itemId": "linear:proj-b",
+        "epicKey": "proj-b",
+        "title": "Search",
+        "body": "",
+        "bodyComplete": true,
+        "resolvedAtMs": 1769904000000,
+        "modifiedAt": 1772323200000
+      }
+    ],
+    "foreign": {
+      "brief": {
+        "kind": "premortem",
+        "agentVersion": 1,
+        "generatedAt": 1794474000000,
+        "latencyMs": 0,
+        "gaps": [
+          {
+            "category": "missing_relation_emit",
+            "detail": "`asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects and monday.com parent items (`PROJ-120`, `linear:<project>`, `monday:<item id>`).",
+            "remediation": "Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "\"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction."
+          },
+          {
+            "category": "missing_connector",
+            "detail": "Pre-mortem covers Jira epics, Linear projects and monday.com parent items only; no other tracker is read for this brief."
+          },
+          {
+            "category": "missing_relation_emit",
+            "detail": "Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing."
+          }
+        ],
+        "query": {
+          "epicRef": "asana:123",
+          "serviceOverrides": null
+        },
+        "epic": null,
+        "services": [],
+        "cohort": {
+          "members": [],
+          "scannedCount": 0,
+          "oldestResolvedAtMs": null
+        },
+        "risks": [],
+        "themes": [],
+        "watchers": 0
+      },
+      "text": "# Pre-mortem: asana:123\n\n## Gaps\n\n- `asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects and monday.com parent items (`PROJ-120`, `linear:<project>`, `monday:<item id>`). (Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem covers Jira epics, Linear projects and monday.com parent items only; no other tracker is read for this brief.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+    },
+    "missingJira": "pre-mortem: 'NOPE-1' was not found in the local Jira index",
+    "notAnEpic": "pre-mortem: 'PROJ-10' is indexed with type `Task`, not the literal Jira type `Epic` pre-mortem requires (a renamed or localized type name is not recognized)",
+    "missingLinear": "pre-mortem: 'linear:nope' was not found among 2 indexed Linear projects"
+  }
+}

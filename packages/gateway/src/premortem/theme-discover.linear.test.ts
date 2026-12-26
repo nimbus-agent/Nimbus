@@ -2,9 +2,10 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../index/local-index.ts";
+import { LINEAR_TRACKER } from "../trackers/epics.ts";
 import { upsertPrNamingIssue } from "./linear-project.test-helpers.ts";
 import { runPremortemPass } from "./premortem-pass.ts";
-import { discoverClosedEpics, mayBeUnminedLinearProjects } from "./theme-discover.ts";
+import { discoverClosedEpics, mayBeUnminedEpics } from "./theme-discover.ts";
 import { seedJiraViaSync, seedLinearViaSync } from "./tracker-writers.test-helpers.ts";
 
 function makeDb(): Database {
@@ -83,7 +84,7 @@ describe("discoverClosedEpics, Linear arm", () => {
   });
 });
 
-describe("mayBeUnminedLinearProjects", () => {
+describe("mayBeUnminedEpics", () => {
   const OLD = "2026-03-01T00:00:00.000Z";
   const oldMs = Date.parse(OLD);
 
@@ -91,9 +92,9 @@ describe("mayBeUnminedLinearProjects", () => {
     const db = makeDb();
     await seedLinearViaSync(db, { projects: [{ id: P1, name: "A", updatedAt: OLD }] });
     setPassState(db, oldMs + 1, "", 1);
-    expect(mayBeUnminedLinearProjects(db)).toBe(1);
+    expect(mayBeUnminedEpics(db, LINEAR_TRACKER)).toBe(1);
     setPassState(db, oldMs, `linear:${P1}`, 1);
-    expect(mayBeUnminedLinearProjects(db)).toBe(1);
+    expect(mayBeUnminedEpics(db, LINEAR_TRACKER)).toBe(1);
   });
 
   test("does not count a newer, an open or an evidenced project", async () => {
@@ -115,14 +116,14 @@ describe("mayBeUnminedLinearProjects", () => {
        VALUES ('t1', ?, 'k', 'l', 1)`,
       [`linear:${P2}`],
     );
-    expect(mayBeUnminedLinearProjects(db)).toBe(0);
+    expect(mayBeUnminedEpics(db, LINEAR_TRACKER)).toBe(0);
   });
 
   test("is 0 when the pass has never run", async () => {
     const db = makeDb();
     await seedLinearViaSync(db, { projects: [{ id: P1, name: "A", updatedAt: OLD }] });
     setPassState(db, oldMs + 1, "", null);
-    expect(mayBeUnminedLinearProjects(db)).toBe(0);
+    expect(mayBeUnminedEpics(db, LINEAR_TRACKER)).toBe(0);
   });
 
   test("a project that was mined and produced no theme is still counted (an upper bound)", async () => {
@@ -134,7 +135,7 @@ describe("mayBeUnminedLinearProjects", () => {
       llm: { complete: async () => JSON.stringify({ themes: [] }) },
     });
     expect(r.noModel).toBe(false);
-    expect(mayBeUnminedLinearProjects(db)).toBe(1);
+    expect(mayBeUnminedEpics(db, LINEAR_TRACKER)).toBe(1);
   });
 });
 

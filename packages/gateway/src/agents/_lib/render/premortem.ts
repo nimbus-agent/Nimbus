@@ -1,5 +1,6 @@
 import type { Risk } from "../../../premortem/risks.ts";
 import type { WatcherProposal } from "../../../premortem/watcher-proposals.ts";
+import { EPIC_TRACKER_BY_ID } from "../../../trackers/registry.ts";
 import type { PremortemBrief } from "../premortem-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { assembleBrief } from "./_shared.ts";
@@ -51,7 +52,7 @@ export function renderPremortem(brief: PremortemBrief, opts?: RenderOpts): strin
 
   if (brief.cohort.members.length > 0) {
     const rows = brief.cohort.members.map((m) => `- ${m.key} — ${m.title}`);
-    const noun = brief.epic?.tracker === "linear" ? "projects" : "epics";
+    const noun = `${EPIC_TRACKER_BY_ID[brief.epic?.tracker ?? "jira"].epicNoun}s`;
     sections.push(
       `\n## Comparable ${noun} (${String(brief.cohort.members.length)})\n\n${rows.join("\n")}`,
     );

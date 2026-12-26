@@ -433,7 +433,7 @@ Acceptance criteria (met):
 
 - [x] **Google Drive** — file list, metadata, search; OAuth PKCE; `Changes` API delta; write (create/trash/move/rename) behind HITL
 - [x] **Gmail** — message list, thread read, label list, draft create/send; OAuth PKCE
-- [x] **Google Photos** — album list, media item metadata (not binary download); OAuth PKCE
+- [x] **Google Photos** — album list, media item metadata (not binary download); OAuth PKCE. Removed 2026-12: Google withdrew library read access.
 - [x] **OneDrive** — files, folders, delete/move behind HITL; Microsoft Graph `delta` endpoint
 - [x] **Outlook** — mail, calendar events, contacts; scope-gated tools (`tool-scope-policy.ts`); mail delta sync
 - [x] **Microsoft Teams** — chats, channels, messages; post message behind HITL
@@ -3231,7 +3231,8 @@ Phase 23 federates household data but assumes it is *already indexed* — yet no
 - [ ] **Finance** — Plaid / SimpleFIN aggregator; read-only `account` + `transaction` item types; local-only, never exposed through a household namespace unless explicitly added to its shape.
 - [ ] **Health & wearables** — Apple Health export / Google Fit / Oura / Whoop; `health_metric` item type.
 - [ ] **Home** — Home Assistant; `home_device` + `home_event` item types.
-- [ ] **Media / memories** — Plex / Jellyfin / local photo library (`media_item`); composes with the existing `google_photos` connector.
+- [ ] **Media / memories** — Plex / Jellyfin / local photo library (`media_item`); composes with the Google Photos import below.
+- [ ] **Import photos I pick (Google Photos Picker API)** — replaces the removed `google_photos` connector with something smaller. Each import, the owner opens a Google page and picks the items; Nimbus indexes only those. It cannot browse or search the library, there is no background sync, and later changes or deletions in Google Photos are not seen. Download links last about an hour and need the owner's token, so whatever is kept must be fetched during the import. It needs its own consent (`photospicker.mediaitems.readonly`).
 - [ ] **Wave-0 privacy default** — Wave 0 sources are non-federatable by default; a `health_metric` / `transaction` / `home_event` is exposable through a household namespace only when explicitly declared in that namespace shape. Extends the narrowest-export-shape contract (household variant) below.
 
 #### Wave 1 — Personal & Household Federation
@@ -3632,9 +3633,10 @@ Defeating the cold start — Nimbus's wow is proportional to how much it has ind
 
 ### Work trackers beyond Jira and Linear
 
-Beside the spine, like [Reach](#reach-the-owners-track): it takes no phase number and moves no phase. Recorded 2026-12-25 (owner ruling). Jira and Linear are the only dedicated work trackers Nimbus connects to today, and several features (the morning briefing, standup, pre-mortem, on-call and incident lanes) look for them by name. The shared layer comes first, so a later tracker needs its own fetching, login and field mapping, not a change in each feature. The order below is the build order. Nothing here is started; each row begins with a reviewed design.
+Beside the spine, like [Reach](#reach-the-owners-track): it takes no phase number and moves no phase. Recorded 2026-12-25 (owner ruling). Jira and Linear are the only dedicated work trackers Nimbus connects to today, and several features (the morning briefing, standup, pre-mortem, on-call and incident lanes) look for them by name. The shared layer comes first, so a later tracker needs its own fetching, login and field mapping, not a change in each feature. The order below is the build order. Row 1 is started; each row begins with a reviewed design.
 
 - [ ] **1. A shared tracker layer, with monday.com on top** [NEW] — one common shape for a work item (status, owner, due date, parent, comments) that the features above read, with Jira and Linear moved onto it unchanged for the user. monday.com is the first new tracker and the test of the shape, because each board defines its own columns. **Done when** monday.com has what Jira has: sync, search, the briefs, linked people, the approved writes (create, edit, assign, comment, change status), and setup in the CLI and the desktop app. *Open for the design:* a sync interval that fits monday.com's daily call limit per plan, sign-in with limited access against a personal token that always has full access, choosing the status, owner and date columns, and whether Jira's on-call alert writes have an equivalent.
+  - Shipped 2026-12-26: the shared layer (`packages/gateway/src/trackers/`), and monday.com sign-in, sync, search and linked people (reading checked against one small real account on 2026-12-26, writing not yet). Shipped 2026-12-26 as well: "my work" and the briefs' monday parts, opening an item by its address, pull request links, pre-mortem, decisions and glossary. Shipped 2026-12-26 as well: the five writes (create, comment, edit, set status, assign), each approved. monday.com offers OAuth with limited scopes; the version of its OAuth flow that changes in 2027-04 is a question for when sign-in gains it.
 - [ ] **2. Azure DevOps** [NEW] — Boards on the shared layer, plus Repos (pull requests) and Pipelines (builds) beside the GitHub and GitLab data.
 - [ ] **3. GitHub Projects** [NEW] — boards, status and iterations, added to the existing GitHub connector.
 - [ ] **4. ServiceNow** [NEW] — incidents and change requests, for the incident and on-call features.

@@ -18,7 +18,7 @@ describe("runAllowRemoteCmd", () => {
           {
             indexPrimaryKey: "i1",
             name: "chart.png",
-            service: "google_photos",
+            service: "onedrive",
             sizeBytes: 100,
             modifiedAt: 42,
           },
@@ -74,7 +74,7 @@ describe("runAllowRemoteCmd", () => {
           {
             indexPrimaryKey: "i1",
             name: "chart.png",
-            service: "google_photos",
+            service: "onedrive",
             sizeBytes: 100,
             modifiedAt: 42,
           },
@@ -105,7 +105,7 @@ describe("runAllowRemoteCmd", () => {
     });
     out.reset();
 
-    await runAllowRemoteCmd(["--service", "google_photos", "--limit", "5", "--vendor", "openai"]);
+    await runAllowRemoteCmd(["--service", "onedrive", "--limit", "5", "--vendor", "openai"]);
 
     expect(out.stdout).toContain("No matching artifacts found");
     expect(ipc.calls.map((c) => c.method)).toEqual(["index.queryItems", "media.grants.list"]);
@@ -118,7 +118,7 @@ describe("runAllowRemoteCmd", () => {
           {
             indexPrimaryKey: "i1",
             name: "chart.png",
-            service: "google_photos",
+            service: "onedrive",
             sizeBytes: 100,
             modifiedAt: 42,
           },
@@ -154,8 +154,8 @@ describe("runAllowRemoteCmd", () => {
     const ipc = createMockIpcClient([
       {
         items: [
-          { indexPrimaryKey: "i1", name: "chart.png", service: "google_photos", modifiedAt: 1 },
-          { indexPrimaryKey: "i2", name: "diagram.png", service: "google_photos", modifiedAt: 2 },
+          { indexPrimaryKey: "i1", name: "chart.png", service: "onedrive", modifiedAt: 1 },
+          { indexPrimaryKey: "i2", name: "diagram.png", service: "onedrive", modifiedAt: 2 },
         ],
         meta: { limit: 1000, total: 2 },
       },
@@ -193,7 +193,7 @@ describe("runAllowRemoteCmd", () => {
   test("REFUSES a malformed media.allowRemote response", async () => {
     const ipc = createMockIpcClient([
       {
-        items: [{ indexPrimaryKey: "i1", name: "chart.png", service: "google_photos" }],
+        items: [{ indexPrimaryKey: "i1", name: "chart.png", service: "onedrive" }],
         meta: { limit: 1000, total: 1 },
       },
       { grants: [] },
@@ -221,7 +221,7 @@ describe("runAllowRemoteCmd", () => {
   test("REFUSES a media.allowRemote response missing only `alreadyGranted`", async () => {
     const ipc = createMockIpcClient([
       {
-        items: [{ indexPrimaryKey: "i1", name: "chart.png", service: "google_photos" }],
+        items: [{ indexPrimaryKey: "i1", name: "chart.png", service: "onedrive" }],
         meta: { limit: 1000, total: 1 },
       },
       { grants: [] },
@@ -249,7 +249,7 @@ describe("runAllowRemoteCmd", () => {
   test("readAnswer() waits for a 'data' event when read() first returns null (TTY, no buffered input yet)", async () => {
     const ipc = createMockIpcClient([
       {
-        items: [{ indexPrimaryKey: "i1", name: "chart.png", service: "google_photos" }],
+        items: [{ indexPrimaryKey: "i1", name: "chart.png", service: "onedrive" }],
         meta: { limit: 1000, total: 1 },
       },
       { grants: [] },

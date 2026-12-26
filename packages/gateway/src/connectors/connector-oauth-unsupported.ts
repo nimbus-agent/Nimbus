@@ -4,6 +4,7 @@ import type { ConnectorServiceId } from "./connector-catalog.ts";
 import * as finops from "./finops-connector-catalog.ts";
 
 export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
+  google_photos: "was retired",
   github: "uses a PAT",
   github_actions: "uses the same PAT as github",
   github_billing: "uses the same PAT as github",
@@ -34,6 +35,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   bitbucket_billing: "uses the same credential as bitbucket",
   jenkins_billing: "uses the same credential as jenkins",
   linear: "uses an API key",
+  monday: "uses a personal API token",
   jira: "uses email + API token + base URL",
   confluence: "uses email + API token + base URL",
   discord: "uses a bot token + opt-in",

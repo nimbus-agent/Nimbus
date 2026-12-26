@@ -37,7 +37,6 @@ non-obvious mappings:
 | Connector | Simple Icons slug |
 |-----------|-------------------|
 | `google-drive` | `googledrive` |
-| `google-photos` | `googlephotos` |
 | `gcp`, `google-cloud-logging`, `vertex-ai` | `googlecloud` |
 | `bigquery` | `googlebigquery` |
 | `gitlab-ci` | `gitlab` (same icon) |

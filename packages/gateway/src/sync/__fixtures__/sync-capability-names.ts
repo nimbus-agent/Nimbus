@@ -3,7 +3,9 @@
 // repo-file ones `repo-file-confined`). Moved out of that test (Phase 8 S1b) so it stays under its size cap.
 export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "accessToken",
+  "assignedOpenItems",
   "bodyFetchState",
+  "callBudget",
   "countItems",
   "deleteItem",
   "deleteItemById",

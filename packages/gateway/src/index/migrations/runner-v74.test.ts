@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import { builtinSourceEntries } from "../../sources/source-kinds.ts";
+import { builtinSourceEntries, JOINED_LATER_TYPES } from "../../sources/source-kinds.ts";
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
 import { SOURCE_CATCHUP_V74_SQL } from "../source-catchup-v74-sql.ts";
 import { runIndexedSchemaMigrations } from "./runner.ts";
@@ -94,10 +94,12 @@ describe("V74 migration — source catch-up cursors and decision scored_kind", (
     }
   });
 
-  test("the frozen CASE keys equal builtinSourceEntries() today", () => {
+  test("the frozen CASE keys equal builtinSourceEntries(), less what joined after V74", () => {
     const pairs = [...SOURCE_CATCHUP_V74_SQL.matchAll(/WHEN '([^']+)' THEN '([^']+)'/g)].map(
       (m) => [m[1], m[2]],
     );
-    expect(pairs).toEqual(builtinSourceEntries().map(([k, v]) => [k, v]));
+    // A type added later is not written into an old migration: it has no decision to backfill.
+    const atV74 = builtinSourceEntries().filter(([k]) => !JOINED_LATER_TYPES.has(k));
+    expect(pairs).toEqual(atV74.map(([k, v]) => [k, v]));
   });
 });

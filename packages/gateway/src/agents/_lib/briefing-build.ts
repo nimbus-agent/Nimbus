@@ -263,7 +263,7 @@ function reviewsSection(ctx: Ctx): SectionOut {
 // ---- tickets -----------------------------------------------------------------------------------
 
 function dueLabel(t: TicketEntry, tz: string): string {
-  if (t.service === "github") {
+  if (t.dueKind === "instant") {
     return `${dateKeyInZone(t.dueInstantMs, tz) ?? ""} ${timeLabel(t.dueInstantMs, tz)}`.trim();
   }
   return dateKeyInZone(t.dueInstantMs - 1, tz) ?? "";
@@ -287,7 +287,7 @@ function ticketsSection(ctx: Ctx): SectionOut {
     addGap(
       ctx,
       "missing_connector",
-      "No ticket source is connected (jira, linear, github).",
+      `No ticket source is connected (${SECTION_SERVICES.tickets.join(", ")}).`,
       "Run `nimbus connector auth jira`.",
     );
     return notConnected("tickets", "Tickets");

@@ -1,3 +1,5 @@
+import { issueType, TRACKERS } from "../trackers/registry.ts";
+
 export const EMBEDDING_DIM_LOCAL = 384 as const;
 export const EMBEDDING_DIM_OPENAI = 1536 as const;
 export const SUPPORTED_EMBEDDING_DIMS: ReadonlySet<number> = new Set([
@@ -18,9 +20,8 @@ export const PROSE_HEAVY_TYPES: ReadonlySet<string> = new Set([
   "confluence:page",
   "obsidian:obsidian_note",
   "pagerduty:incident",
-  "linear:issue",
-  "jira:issue",
-  "github:issue",
+  // Every tracker's tickets (`trackers/registry.ts`), and the forges' issues beside them.
+  ...TRACKERS.map(issueType),
   "gitlab:issue",
   "bitbucket:issue",
   // Reviews and comments left on the owner's pull requests (Phase 8.5, V113): paragraph-shaped review
