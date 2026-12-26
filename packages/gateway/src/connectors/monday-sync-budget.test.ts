@@ -93,6 +93,16 @@ describe("monday sync: the call budget", () => {
     expect(fake.calls).toHaveLength(1);
   });
 
+  test("its own calls since the limit was read count towards the 90 percent", async () => {
+    const fake = oneBoard(1000);
+    fake.consumption = 897;
+    const h = mondayHarness(fake);
+    const first = await h.run(null);
+    // monday says 898 with the first call; the board list and the items make it 900.
+    expect(fake.calls).toHaveLength(3);
+    expect(first.nextSyncAt).toBe(MIDNIGHT);
+  });
+
   test("a new day starts a new budget", async () => {
     const fake = oneBoard(1000);
     const h = mondayHarness(fake, { config: { ...DEFAULT_MONDAY_CONFIG, dailyCalls: 3 } });
@@ -146,7 +156,7 @@ describe("monday sync: the call budget", () => {
     h.secrets["monday.user_id"] = null;
     const before = fake.calls.length;
     await h.run(cursor);
-    expect(fake.calls.length).toBe(before);
+    expect(fake.calls).toHaveLength(before);
   });
 });
 

@@ -35,20 +35,27 @@ export function utcDay(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+/**
+ * How many calls the account can still make before it is 90 percent used, counting Nimbus's own
+ * since the limit was read. Without a limit from monday there is nothing to measure against.
+ */
+function accountHeadroom(state: CallBudgetState): number {
+  if (state.total === null || state.consumption === null) return Number.POSITIVE_INFINITY;
+  const since = state.calls - (state.callsAtRead ?? state.calls);
+  return Math.ceil(state.total * ACCOUNT_FULL) - state.consumption - since;
+}
+
 export function dayPlan(state: CallBudgetState, dailyCalls: number | undefined): DayPlan {
   const total = state.total ?? (state.smallAccount ? ASSUMED_SMALL_TOTAL : ASSUMED_TOTAL);
   const allowance = dailyCalls ?? Math.floor(total / SHARE);
-  const full =
-    state.total !== null &&
-    state.consumption !== null &&
-    state.consumption >= state.total * ACCOUNT_FULL;
+  const left = accountHeadroom(state);
   return {
     total,
     totalKnown: state.total !== null,
     allowance,
     used: state.calls,
-    accountFull: full,
-    remaining: full ? 0 : Math.max(0, allowance - state.calls),
+    accountFull: left <= 0,
+    remaining: Math.max(0, Math.min(allowance - state.calls, left)),
   };
 }
 

@@ -36,6 +36,7 @@ import {
 } from "../connector-rpc-shared.ts";
 import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
+import { retireChildrenFor } from "./sign-in-restart.ts";
 
 /** Every Google removal is snapshotted: which keys it deletes is decided after the items are gone. */
 async function snapshotGoogleOAuth(
@@ -201,6 +202,9 @@ export async function handleConnectorRemove(
   } catch (removeErr) {
     await restoreGoogleAndMicrosoftOAuthBackups(vault, googleOAuthBackup, microsoftOAuthBackup);
     throw removeErr;
+  } finally {
+    // A built-in connector's child read the credential at spawn, and would go on using it.
+    if (normalizedForFamily !== null) retireChildrenFor(ctx.connectorMesh, services);
   }
 
   clearRemoveIntent(db, id);

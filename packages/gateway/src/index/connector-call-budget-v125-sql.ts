@@ -13,6 +13,7 @@ export const CALL_BUDGET_V125_SQL = `CREATE TABLE IF NOT EXISTS connector_call_b
   calls         INTEGER NOT NULL DEFAULT 0,
   total         INTEGER,
   consumption   INTEGER,
+  calls_at_read INTEGER,
   read_at       INTEGER,
   small_account INTEGER NOT NULL DEFAULT 0
 )`;

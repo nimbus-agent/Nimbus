@@ -53,6 +53,23 @@ function itemsQuery(scope: string): string {
 `;
 }
 
+/**
+ * One board from a change on: the `$resume` rule stands in for a page position that expired.
+ */
+function resumeQuery(scope: string): string {
+  return `
+  query ($ids: [ID!], $boards: Int!, $limit: Int!, $columnIds: [String!], $withColumns: Boolean!, $resume: ItemsQuery) {
+    boards(ids: $ids, limit: $boards) {
+      id
+      items_page(limit: $limit${scope}, query_params: $resume) { cursor items { ${ITEM_ROW} } }
+    }
+  }
+`;
+}
+
+export const RESUME_QUERY = resumeQuery("");
+export const MULTI_LEVEL_RESUME_QUERY = resumeQuery(', hierarchy_scope_config: "allItems"');
+
 export const ITEMS_QUERY = itemsQuery("");
 /** A multi-level board gives its subitems only when asked for all items. */
 export const MULTI_LEVEL_ITEMS_QUERY = itemsQuery(', hierarchy_scope_config: "allItems"');

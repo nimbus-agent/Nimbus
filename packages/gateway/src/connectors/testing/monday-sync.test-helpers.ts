@@ -66,6 +66,12 @@ export function board(id: string, items: FakeItem[], extra: Partial<FakeBoard> =
   };
 }
 
+/** The last day a `__last_updated__` rule lets through; monday compares whole days. */
+function lastDay(variables: Record<string, unknown>): string {
+  const resume = variables["resume"] as { rules: { compare_value: string[] }[] } | undefined;
+  return resume?.rules[0]?.compare_value[1] ?? "9999";
+}
+
 export class FakeMonday {
   readonly calls: Call[] = [];
   total: number | null = 1000;
@@ -147,11 +153,16 @@ export class FakeMonday {
     limit: number,
     variables: Record<string, unknown>,
   ): object {
-    const sorted = [...found.items].sort((a, b) => b.updatedAt - a.updatedAt);
+    const sorted = [...found.items]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .filter((i) => new Date(i.updatedAt).toISOString().slice(0, 10) <= lastDay(variables));
     const wanted = variables["columnIds"] as string[];
     const end = offset + limit;
     return {
-      cursor: end < sorted.length ? `${found.id}:${String(end)}` : null,
+      cursor:
+        end < sorted.length
+          ? `${found.id}:${String(end + found.items.length - sorted.length)}`
+          : null,
       items: sorted.slice(offset, end).map((i) => ({
         id: i.id,
         name: i.name,

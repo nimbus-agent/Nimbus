@@ -5167,8 +5167,8 @@ A `streamId` used with `workflow.cancel` is scoped to the run registry key `clie
 `@nimbus-dev/connectors` 0.39.0 serves the monday.com MCP tools; the gateway's own sync
 (`packages/gateway/src/connectors/monday-sync.ts`) indexes boards, items and subitems over
 `api.monday.com` (`API-Version: 2026-10`). New, not checked against a real account, and read only:
-the connector's write tools have no rows, and `connectors/connector-writes/unrowed.ts` keeps them out
-of every tool map, refused at dispatch and counted as writes by the federated gate (I26).
+the connector's write tools have no rows, and
+`packages/gateway/src/connectors/connector-writes/unrowed.ts` keeps them out of every tool map, refused at dispatch and counted as writes by the federated gate (I26).
 
 monday's call limit is per account and per day, so the count is in `connector_call_budget` (schema
 **V125**, with `person.monday_user_id`), reached through the `callBudget` sync capability, and not in
@@ -5176,6 +5176,12 @@ the sync cursor, which `sync --full` and `index rebody` clear. The sync names it
 (`SyncResult.nextSyncAt`) from what is left of the day. No IPC method is new: `connector.auth`
 takes the token, and `connector.status` adds `callsToday`, `dailyCallBudget`, `accountDailyLimit` and
 `boardsWithoutColumns`.
+
+A run makes at most 40 calls, so the cursor keeps every half-done part: the pages of a board list not
+yet complete (the old list stays in use until then), each board's page position, and, once monday has
+dropped a position after an hour, the oldest change read, from which a `__last_updated__` rule goes on.
+A subitem board the list does not show is found through its parent board's subitems column, or through
+an item naming it; the column's settings were not seen on a real account.
 
 ## Local Database Schema
 

@@ -142,4 +142,24 @@ describe("monday.com rows", () => {
     const shared = Object.keys(metadata).filter((k) => !own.includes(k));
     expect(shared.sort()).toEqual([...WORK_ITEM_EMITTED_KEYS.monday].sort());
   });
+
+  test("carry no other key when there is no due column and no parent", () => {
+    let metadata: Record<string, unknown> = {};
+    const ctx = {
+      upsertItem: (row: { metadata: Record<string, unknown> }) => {
+        metadata = row.metadata;
+      },
+      resolvePerson: () => null,
+    } as unknown as SyncContext;
+    upsertMondayItem(
+      ctx,
+      { id: "1", name: "Item", created_at: "2026-11-01T00:00:00Z", column_values: [] },
+      { id: "2", name: "Board", choice: { longText: [], missing: ["status", "owner", "due"] } },
+      SYNC_TIME,
+    );
+    const own = ["board_id", "board_name", "group", "assignee_ids", "status_column", "due_column"];
+    const allowed: readonly string[] = [...WORK_ITEM_EMITTED_KEYS.monday, ...own];
+    expect(metadata["board_id"]).toBe("2");
+    expect(Object.keys(metadata).filter((k) => !allowed.includes(k))).toEqual([]);
+  });
 });

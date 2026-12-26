@@ -3,9 +3,10 @@
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { isAtlassianCloudId } from "../../atlassian-cloud-id.ts";
 import { readConnectorSecret } from "../../connector-vault.ts";
+import { readMondayToken } from "../../monday-credential.ts";
 import { manifestForFirstParty, siteUrlWithScheme } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
-import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
+import { type MeshSpawnContext, type ServerSpec, unlessSlotMoved } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
 import { manifestWithConfiguredHost } from "./configured-host-manifest.ts";
 import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
@@ -40,10 +41,8 @@ export async function ensureLinearMcp(ctx: MeshSpawnContext): Promise<void> {
 export async function ensureMondayMcp(ctx: MeshSpawnContext): Promise<void> {
   const slotKey = LAZY_MESH.monday;
   if (reuseLiveClient(ctx, slotKey)) return;
-  const token = await readConnectorSecret(ctx.vault, "monday", "api_token");
-  if (token === null || token === "") {
-    return;
-  }
+  const token = await unlessSlotMoved(ctx, slotKey, () => readMondayToken(ctx.vault));
+  if (token === undefined || token === null) return;
   occupySlot(ctx, slotKey, "monday", {
     monday: wrap(
       { ...connectorSpawn("monday"), env: extensionProcessEnv({ MONDAY_API_TOKEN: token }) },

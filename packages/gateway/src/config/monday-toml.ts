@@ -56,31 +56,44 @@ function readDailyCalls(raw: string, report: (msg: string) => void): number | un
   return undefined;
 }
 
-export function parseNimbusTomlMonday(
-  source: string,
-  onFallback?: SectionFallbackSink,
-): NimbusMondayToml {
-  const report = (msg: string): void => onFallback?.(msg);
-  const boards = new Map<string, MondayColumnOverride>();
-  let dailyCalls: number | undefined;
+const isRole = (key: string): key is keyof MondayColumnOverride =>
+  key === "status" || key === "owner" || key === "due";
+
+/** One key of a `[monday.boards."<id>"]` table; an unknown key or an empty value is left out. */
+function readBoardKey(
+  boards: Map<string, MondayColumnOverride>,
+  id: string,
+  key: string,
+  raw: string,
+): void {
+  const value = parseString(raw).trim();
+  if (isRole(key) && value !== "") boards.set(id, { ...boards.get(id), [key]: value });
+}
+
+/** The `key = value` lines of the `[monday]` tables, each with the table it stands in. */
+function* mondayLines(source: string): Generator<{ section: Section; key: string; raw: string }> {
   let section: Section = { kind: "none" };
   for (const line of source.split(/\r?\n/)) {
     const trimmed = stripComment(line).trim();
-    if (trimmed === "") continue;
     if (isTableHeader(trimmed)) {
       section = sectionOf(trimmed);
       continue;
     }
-    const kv = section.kind === "none" ? undefined : splitKeyValue(trimmed);
-    if (kv === undefined) continue;
-    if (section.kind === "root") {
-      if (kv.key === "daily_calls") dailyCalls = readDailyCalls(kv.valRaw, report);
-    } else if (
-      section.kind === "board" &&
-      (kv.key === "status" || kv.key === "owner" || kv.key === "due")
-    ) {
-      const value = parseString(kv.valRaw).trim();
-      if (value !== "") boards.set(section.id, { ...boards.get(section.id), [kv.key]: value });
+    const kv = splitKeyValue(trimmed);
+    if (kv !== undefined) yield { section, key: kv.key, raw: kv.valRaw };
+  }
+}
+
+export function parseNimbusTomlMonday(
+  source: string,
+  onFallback?: SectionFallbackSink,
+): NimbusMondayToml {
+  const boards = new Map<string, MondayColumnOverride>();
+  let dailyCalls: number | undefined;
+  for (const { section, key, raw } of mondayLines(source)) {
+    if (section.kind === "board") readBoardKey(boards, section.id, key, raw);
+    else if (section.kind === "root" && key === "daily_calls") {
+      dailyCalls = readDailyCalls(raw, (msg) => onFallback?.(msg));
     }
   }
   return Object.freeze({ ...(dailyCalls === undefined ? {} : { dailyCalls }), boards });

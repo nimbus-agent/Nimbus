@@ -4807,11 +4807,11 @@ nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 
 **monday.com** is new and has not been checked against a real account yet. Nimbus reads only: it writes nothing to monday.com. A personal API token can do everything its user can, so sign in with a user whose access you accept. Signing in asks monday once who the token belongs to and stores `monday.api_token`, `monday.user_id` and `monday.base_url` together; signing in as another user or account starts the sync over. The sync indexes boards, items and subitems (long text columns, the latest five comments, status, owner and due date; no other column's content), going back 30 days at first.
 
-monday.com limits API calls per account and per day (200 on the free plan, 1000 on Basic and Standard, 10000 on Pro, 25000 on Enterprise), shared by everyone in the company. Nimbus uses at most a fifth of the limit a day, spreads its syncs over the day, and stops when the whole account has used 90 percent. `nimbus connector status monday` shows the calls used today, the budget, the next sync, and the boards where a column was not found. Archived and deleted items are not noticed yet.
+monday.com limits API calls per account and per day (200 on the free plan, 1000 on Basic and Standard, 10000 on Pro, 25000 on Enterprise), shared by everyone in the company. Nimbus uses at most a fifth of the limit a day, spreads its syncs over the day, and stops when the whole account has used 90 percent, counting its own calls since it last asked. When monday does not tell the account's limit and use, there is no 90 percent stop: Nimbus takes the limit as 1000, and once monday refuses a call for the day it waits until midnight UTC and takes the limit as 200. `nimbus connector status monday` shows the calls used today, the budget, the next sync, and the boards where a column was not found. Archived and deleted items are not noticed yet.
 
 ```toml
 [monday]
-daily_calls = 500              # instead of a fifth of the account's limit
+daily_calls = 100              # instead of a fifth of the account's limit; may be more than that
 
 [monday.boards."1234567890"]   # a board's id
 status = "status_1"            # column ids, or "none"

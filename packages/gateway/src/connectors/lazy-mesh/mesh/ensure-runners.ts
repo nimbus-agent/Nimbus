@@ -156,10 +156,12 @@ export abstract class MeshEnsureRunners extends MeshCore {
   }
 
   /**
-   * After `connector.auth monday`: the child reads the token at spawn only, so it is retired and
-   * the next use starts one from the Vault.
+   * After a monday.com sign-in, or once its credential is deleted: the child reads the token at
+   * spawn only, so it is retired and the next use starts one from the Vault.
    */
   restartMonday(): void {
+    // Bumped even with no client running, so a spawn already reading the Vault installs nothing.
+    this.bumpSlotGeneration(LAZY_MESH.monday);
     void this.detachLazyClient(LAZY_MESH.monday);
   }
 

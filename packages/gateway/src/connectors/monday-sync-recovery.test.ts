@@ -106,7 +106,99 @@ describe("monday sync: boards and places that are gone", () => {
     expect(asked).toHaveLength(1);
   });
 
-  test("a page position kept too long is not tried: the board is read from its newest item", async () => {
+  test("a board list longer than one run goes on in the next one, and is used once complete", async () => {
+    const boards = Array.from({ length: 45 }, (_, n) =>
+      board(String(n + 1), n === 44 ? [item("last", RECENT)] : []),
+    );
+    const fake = new FakeMonday(boards);
+    refuse(fake, (c) => isBoardList(c) && limitOf(c) > 1);
+    const h = mondayHarness(fake);
+    const first = await h.run(null);
+    expect(first.hasMore).toBe(true);
+    const kept = decodeCursor(first.cursor);
+    expect(kept?.boards).toEqual([]);
+    expect(kept?.listing?.limit).toBe(1);
+    const reached = kept?.listing?.page ?? 0;
+    expect(reached).toBeGreaterThan(20);
+    const before = fake.calls.length;
+    h.clock.now += 3_600_000;
+    const second = await h.run(first.cursor);
+    expect(fake.calls[before]?.variables["page"]).toBe(reached);
+    expect(decodeCursor(second.cursor)?.boards).toHaveLength(45);
+    expect(h.ids()).toEqual(["last"]);
+  });
+
+  test("the subitems column names a hidden board, however old the parent is", async () => {
+    const old = DAY_START - 200 * 86_400_000;
+    const subtasks = (settings: unknown) => [
+      { id: "s", title: "Subitems", type: "subtasks", settings },
+    ];
+    const boards = [
+      board("1", [item("10", old)], { columns: subtasks({ boardIds: [3] }) }),
+      board("2", [item("20", old)], { columns: subtasks('{"boardIds":["4"]}') }),
+      board("3", [item("30", RECENT)], { hidden: true }),
+      board("4", [item("40", RECENT)], { hidden: true }),
+    ];
+    const h = mondayHarness(new FakeMonday(boards));
+    await h.run(null);
+    expect(h.ids()).toEqual(["30", "40"]);
+  });
+
+  test("a later page may shrink to one item", async () => {
+    const fake = new FakeMonday([board("1", many(12))]);
+    refuse(fake, (c) => !isBoardList(c) && (isNextPage(c) ? limitOf(c) > 1 : limitOf(c) > 3));
+    const h = mondayHarness(fake);
+    await h.run(null);
+    expect(h.ids()).toHaveLength(12);
+  });
+
+  test("an expired page position goes on from the oldest item read, not from the newest", async () => {
+    const day = 86_400_000;
+    const items = Array.from({ length: 80 }, (_, n) =>
+      item(`i${String(n)}`, RECENT - Math.floor(n / 10) * day),
+    );
+    const fake = new FakeMonday([board("1", items)]);
+    const h = mondayHarness(fake);
+    const state = decodeCursor((await h.run(null)).cursor);
+    if (state === null) throw new Error("no cursor");
+    h.db.run("DELETE FROM item WHERE service = 'monday'");
+    state.marks = {};
+    state.pass = {
+      floor: DAY_START - 30 * day,
+      queue: ["1"],
+      partial: {
+        "1": { cursor: "1:50", at: h.clock.now, newest: RECENT, oldest: RECENT - 4 * day },
+      },
+      backfill: {},
+    };
+    h.clock.now += 56 * 60_000;
+    const result = await h.run(encodeCursor(state));
+    // Days 0 to 2 were read before; the day after the place is read again, since days may differ.
+    expect(h.ids()).toHaveLength(50);
+    expect(h.ids()).not.toContain("i0");
+    expect(decodeCursor(result.cursor)?.marks["1"]).toBe(RECENT);
+    expect(decodeCursor(result.cursor)?.pass).toBeNull();
+  });
+
+  test("a place monday will not go on from is given up, and the board read from its newest item", async () => {
+    const fake = new FakeMonday([board("1", many(30))]);
+    const h = mondayHarness(fake);
+    const state = decodeCursor((await h.run(null)).cursor);
+    if (state === null) throw new Error("no cursor");
+    h.db.run("DELETE FROM item WHERE service = 'monday'");
+    state.marks = {};
+    state.pass = {
+      floor: DAY_START - 30 * 86_400_000,
+      queue: ["1"],
+      partial: {},
+      backfill: { "1": { before: RECENT, newest: RECENT } },
+    };
+    fake.failures.push({ body: { errors: [{ message: "Invalid rule" }] } });
+    await h.run(encodeCursor(state));
+    expect(h.ids()).toHaveLength(30);
+  });
+
+  test("a page position kept too long, of which nothing is known, is read from its newest item", async () => {
     const fake = new FakeMonday([board("1", many(30))]);
     const h = mondayHarness(fake);
     const state = decodeCursor((await h.run(null)).cursor);
@@ -117,6 +209,7 @@ describe("monday sync: boards and places that are gone", () => {
       floor: DAY_START - 30 * 86_400_000,
       queue: ["1"],
       partial: { "1": { cursor: "1:25", at: h.clock.now, newest: RECENT } },
+      backfill: {},
     };
     h.clock.now += 56 * 60_000;
     await h.run(encodeCursor(state));
@@ -131,8 +224,14 @@ describe("monday sync: the stored cursor", () => {
     state.boardsAt = 5;
     state.hidden = ["2"];
     state.marks = { "1": 7 };
-    state.pass = { floor: 1, queue: ["1"], partial: {} };
-    state.size = { boards: 3, items: 4 };
+    state.pass = {
+      floor: 1,
+      queue: ["1"],
+      partial: {},
+      backfill: { "1": { before: 3, newest: 6 } },
+    };
+    state.listing = { page: 2, limit: 50, boards: [] };
+    state.size = { boards: 3, items: 4, next: 5 };
     state.report = { dailyCalls: 9, boardsWithoutColumns: [] };
     expect(decodeCursor(encodeCursor(state))).toEqual(state);
   });
@@ -145,6 +244,7 @@ describe("monday sync: the stored cursor", () => {
       hidden: "x",
       marks: [],
       pass: { floor: "x" },
+      listing: { page: 0 },
       size: { boards: 0, items: 1000 },
     } as unknown as ReturnType<typeof freshCursor>;
     expect(decodeCursor(encodeCursor(damaged))).toMatchObject({
@@ -152,7 +252,8 @@ describe("monday sync: the stored cursor", () => {
       boardsAt: 0,
       hidden: [],
       pass: null,
-      size: { boards: 25, items: 25 },
+      listing: null,
+      size: { boards: 25, items: 25, next: 100 },
       report: { boardsWithoutColumns: [] },
     });
     expect(decodeCursor(encodeCursor({ ...damaged, account: 1 as unknown as string }))).toBeNull();

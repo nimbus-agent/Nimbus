@@ -2,12 +2,11 @@
 
 import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
 import { MondayTooComplex } from "./api.ts";
-import { readableColumns } from "./columns.ts";
-import type { BoardInfo } from "./cursor.ts";
+import { readableColumns, subitemBoardIds } from "./columns.ts";
+import { BOARDS_PER_PAGE, type BoardInfo, type MondayCursor } from "./cursor.ts";
 import { BOARD_LIST_QUERY, BOARDS_BY_ID_QUERY } from "./queries.ts";
 import type { MondaySession } from "./session.ts";
 
-const PAGE = 100;
 /** Kinds that hold no work items. */
 const SKIPPED_TYPES: ReadonlySet<string> = new Set(["document", "custom_object"]);
 
@@ -17,8 +16,10 @@ function boardsOf(data: Record<string, unknown>): { seen: number; boards: BoardI
     const board = asRecord(raw) ?? {};
     const id = stringField(board, "id");
     if (id === undefined || SKIPPED_TYPES.has(stringField(board, "type") ?? "")) return [];
+    const subitemBoards = subitemBoardIds(board);
     return [
       {
+        ...(subitemBoards.length === 0 ? {} : { subitemBoards }),
         id,
         name: stringField(board, "name") ?? id,
         multiLevel: stringField(board, "hierarchy_type") === "multi_level",
@@ -29,26 +30,33 @@ function boardsOf(data: Record<string, unknown>): { seen: number; boards: BoardI
   return { seen: rows.length, boards };
 }
 
-/** Every active board. A page refused as too complex starts the list again with smaller pages. */
-export async function listBoards(session: MondaySession): Promise<BoardInfo[]> {
-  let limit = PAGE;
-  let page = 1;
-  let out: BoardInfo[] = [];
+/**
+ * Every active board. The pages read are kept in `state.listing`, so a list longer than one run's
+ * calls goes on in the next run. A page refused as too complex starts it again with smaller pages.
+ */
+export async function listBoards(
+  session: MondaySession,
+  state: MondayCursor,
+): Promise<BoardInfo[]> {
   for (;;) {
+    state.listing ??= { page: 1, limit: BOARDS_PER_PAGE, boards: [] };
+    const { page, limit, boards } = state.listing;
     let data: Record<string, unknown>;
     try {
       data = await session.call(BOARD_LIST_QUERY, { limit, page });
     } catch (err) {
       if (!(err instanceof MondayTooComplex) || limit === 1) throw err;
-      limit = Math.floor(limit / 2);
-      page = 1;
-      out = [];
+      state.listing = { page: 1, limit: Math.floor(limit / 2), boards: [] };
       continue;
     }
     const found = boardsOf(data);
-    out = out.concat(found.boards);
-    if (found.seen < limit) return out;
-    page += 1;
+    boards.push(...found.boards);
+    state.listing.page += 1;
+    if (found.seen < limit) {
+      state.listing = null;
+      // A board that moved to a later page between two calls is listed once.
+      return [...new Map(boards.map((b) => [b.id, b])).values()];
+    }
   }
 }
 
