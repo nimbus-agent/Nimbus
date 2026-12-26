@@ -43,7 +43,7 @@ export type Tracker = {
    * and the frozen V74 migration pins it. `null`: the decisions and glossary passes do not read
    * this tracker.
    */
-  readonly sourceOrder: number | null;
+  readonly sourceOrder: number;
   /** `null`: pre-mortem has no epic for this tracker. */
   readonly epic: EpicTracker | null;
 };

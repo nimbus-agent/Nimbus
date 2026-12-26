@@ -30,7 +30,7 @@ describe("the tracker list", () => {
   });
 
   test("every place in the source-kinds table is its own", () => {
-    const places = TRACKERS.flatMap((t) => (t.sourceOrder === null ? [] : [t.sourceOrder]));
+    const places = TRACKERS.map((t) => t.sourceOrder);
     expect(new Set(places).size).toBe(places.length);
   });
 
