@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798244076723,
+  "lastUpdate": 1798248214841,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "cab13e6b0c6a41214a67e5087d3d611a5d61da81",
-          "message": "fix(deps): move astro to 7.4.12 for two new advisories (#2004)\n\nTwo new Astro advisories turned \"Dependency audit\" red on every PR at\nits accepted-advisory step:\n\n- GHSA-mh32-jxcr-mh9f, low: XSS through attribute injection in dynamic\ntag names, fixed after 7.4.4.\n- GHSA-r3h5-4585-7x3w, moderate: the image endpoint in `@astrojs/node`\ncan read files from a case-variant sibling of the output directory,\nfixed after 7.4.6.\n\nAstro is used only by the docs site, which is built statically and does\nnot use `@astrojs/node`. This moves `packages/docs` from `astro` 7.3.5\nto 7.4.12 rather than accepting the two rows.\n\n## What changes\n\n- `packages/docs/package.json`: `astro` `^7.3.5` becomes `^7.4.12`.\n- `bun.lock`: Astro and its own dependencies. Astro now resolves its own\ncopy of Vite at 8.3.8; the desktop UI keeps Vite 8.3.4.\n\nNo source file changes.\n\n## Verification\n\nRun locally on Windows:\n\n- `bun run audit:advisories`: OK, 4 live advisories, all accounted for\nby the 4 accepted rows.\n- `bun audit --audit-level high`: no finding. `bun run\naudit:js-licenses`: 1061 packages, all under the allowlist.\n- `bun run typecheck`: no errors.\n- `bun run --cwd packages/docs build`, which runs `astro check` and then\nthe build: 64 pages built, all internal links valid.\n- `bun run preflight:fast`: passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Routine maintenance updates were made to the documentation site and\napplication setup. No user-facing features, behavior changes, bug fixes,\nor documentation content updates are highlighted in this release. These\nupdates do not introduce new capabilities or change the documented\nexperience.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-14T05:08:15Z",
-          "tree_id": "ded8dba826c3ec9297c2f60a248c8ed4feefe50a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/cab13e6b0c6a41214a67e5087d3d611a5d61da81"
-        },
-        "date": 1794633324090,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 210.87841709999884,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 211.59266489999536,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 232.96985539999915,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3438c370ba33b8d3b5e8f19fb34727ad8d9b0fdf",
+          "message": "fix: refuse a watcher that could never fire, and close windows with Escape (#2637)\n\n**Watchers.** `watcher.create` stored any text as the condition, so a\ntyping mistake became an enabled watcher that never fired and never said\nwhy. It now refuses:\n- a condition that is not JSON or has no `filter` object;\n- a `filter.service` or `filter.affectedService` that is not text (the\nengine ignored it and watched every service);\n- a broken graph predicate;\n- an action other than `notify`. Nothing in the gateway ever read the\naction, so \"webhook\" and \"workflow\" watchers only showed a notification.\n\nThe Create Watcher window shows the reason, keeps what was typed, and no\nlonger offers the two actions that did nothing. Two old tests pinned\n\"broken text is accepted\"; they are replaced.\n\n**Escape.** Every pop-up window that offers Cancel or Close now closes\nwith Escape, newest first, wherever the focus is, and is marked as\nmodal. A running export, import or deletion stays open.\n\n**Bound**: watchers saved earlier are left as they are, broken ones\nincluded.\n\n**Checked**: gateway watcher and automation suites, the whole desktop UI\nsuite, `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Watcher creation now validates conditions, filters, graph predicates,\nand supported actions before saving, with clear errors for invalid\nconfigurations.\n* Watchers now use notifications as their only action; the creation\ndialog explains this behavior.\n* Pressing Escape closes eligible dialogs and pop-up windows, with only\nthe topmost window responding. Some in-progress steps remain open to\nprevent accidental dismissal.\n* **Accessibility**\n  * Updated dialogs to identify themselves as modal.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T01:15:34Z",
+          "tree_id": "e6a56c28b04358b09edd3fbd43d4654147d16ca5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3438c370ba33b8d3b5e8f19fb34727ad8d9b0fdf"
+        },
+        "date": 1798248206519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 225.25885135000152,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 223.17871140000025,
             "unit": "ms"
           }
         ]
