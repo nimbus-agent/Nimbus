@@ -97,25 +97,20 @@ type MetricEntry = {
  * change.
  *
  * Known limit: the DORA calculators window inclusively (`>= lower AND <= nowMs`, dora.ts
- * `selectDeploys`/`selectAnnotatedDeploys`/`selectResolvedIncidents`), while `prMerges` and
+ * `selectDeployments`/`selectResolvedIncidents`), while `prMerges` and
  * `incidentsOpened` below window half-open (`>= start AND < end`). An event landing exactly
  * on a bucket boundary can therefore be double-counted across two adjacent buckets for the
  * four wrapped metrics, but not for the two native ones. Fixing that means touching `dora.ts`
  * itself, which this task deliberately does not do — recorded here rather than left to
  * surprise someone diffing bucket edges.
  *
- * Second known limit, inherited for the same reason: the four wrapped calculators window on
- * `item.modified_at` (last touch), not on an event timestamp of their own. For `ci_run` and
- * `deployment` rows that IS effectively event time — `deployment/annotate.ts` binds
- * `started_at_ms` into `modified_at`, and `connectors/github-actions-sync.ts` binds the run's
- * `created_at` — but for the `pr` rows `lead-time` reads and the `incident` rows
- * `change-failure-rate` and `mttr` read, `modified_at` is genuine last-touch
- * (`connectors/github-sync.ts` binds a PR's `updated_at`; `connectors/pagerduty-sync.ts`
- * binds an incident's). `mttr` additionally falls back to
- * `synced_at` for an incident with no `opened_at_ms` (dora.ts `selectResolvedIncidents`).
- * Both are the accepted cost of calling the tested calculators unchanged instead of
- * reimplementing them; only `pr-merges` and `incidents-opened` below bucket on a true event
- * timestamp. Documented in `docs/CHANGELOG.md`'s 2026-08-19 entry and the design spec § 3 D1.
+ * Second known limit, inherited for the same reason: `lead-time` windows its `pr` rows on
+ * `item.modified_at`, which is last touch (`connectors/github-sync.ts` binds a PR's `updated_at`),
+ * and `mttr` does so for a resolved incident with no `resolved_at_ms`, falling back to `synced_at`
+ * for one with no `opened_at_ms` (dora.ts `selectResolvedIncidents`). Deploys are placed by a real
+ * event time: a CI run by its start, an annotated deployment by its finish, else its start. That is
+ * the accepted cost of calling the tested calculators unchanged instead of reimplementing them.
+ * Documented in `docs/CHANGELOG.md`'s 2026-08-19 entry and the design spec § 3 D1.
  */
 const wrapDora =
   (

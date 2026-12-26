@@ -70,7 +70,7 @@ outputs:
   is-new:
     description: "'true' if this annotation created a new row, 'false' if it updated an existing one."
   dora-eligible:
-    description: "'true' if the deploy is counted in the DORA deploy-frequency calculation."
+    description: "'true' if the deploy is counted in the DORA metrics (a failure counts toward the change failure rate)."
 
 runs:
   using: "node20"

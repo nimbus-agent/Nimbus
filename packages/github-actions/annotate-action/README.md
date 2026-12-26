@@ -1,6 +1,6 @@
 # nimbus-agent/annotate-action
 
-First-party GitHub Action that records a deployment in the local Nimbus index by POSTing to the Gateway's write surface at `POST /v1/deployments`. The annotation becomes the authoritative source for the **deploy-frequency** DORA metric and links the workflow run to the service / environment / SHA tuple.
+First-party GitHub Action that records a deployment in the local Nimbus index by POSTing to the Gateway's write surface at `POST /v1/deployments`. The annotation becomes the authoritative source for the **deployment frequency**, **lead time** and **change failure rate** DORA metrics and links the workflow run to the service / environment / SHA tuple.
 
 ## Getting started
 
@@ -70,7 +70,7 @@ The annotation surface is **opt-in and gated by a bearer token** stored in the N
 |---|---|
 | `external-id` | Canonical external id minted by the Gateway, e.g. `github-actions:run-12345:job-67890`. |
 | `is-new` | `"true"` if this annotation created a new row, `"false"` if it updated an existing one. |
-| `dora-eligible` | `"true"` if the deploy is counted in the DORA deploy-frequency calculation. |
+| `dora-eligible` | `"true"` if the deploy is counted in the DORA metrics (a failure counts toward the change failure rate). |
 
 ## Exit codes
 

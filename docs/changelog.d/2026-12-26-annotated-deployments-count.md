@@ -1,0 +1,6 @@
+- **2026-12-26: Deployments recorded with `nimbus deploy annotate` count for lead time and change failure rate, not only for deployment frequency (no schema, setting or IPC change).**
+  What changed: the three deploy metrics read one list, `selectDeployments` in `metrics/dora/deploys.ts`: annotated deployments plus the CI runs no annotation describes. An annotation and its CI run count once: they are matched by run id, then address, then commit within 24 hours. A deployment recorded as `failure` now counts toward the change failure rate, and `dora_eligible` is true for it.
+  Numbers can move: deployment frequency used to drop every CI run once a single deployment was annotated, and now counts the runs nobody annotated. When every deployment in the window failed, it is 0 instead of having no value. A pull request is measured to the first deployment of its merge commit.
+  The demo data stores its CI runs under the id form the real connector writes.
+  Stated bounds: a failed CI run nobody annotated is not a failed deployment. Lead time needs the deployed commit to be the merge commit. Unmatched Jenkins runs are left out beside an annotated deployment. `nimbus changelog` keeps its own list and can show both.
+  Who must act: nobody.

@@ -2,9 +2,9 @@
 
 import type { Database } from "bun:sqlite";
 import { distinctPrServiceColumns, type ServiceConfig } from "../dora-config.ts";
-import { selectDeploys } from "./deploys.ts";
-import type { CiRunRow, DoraGap, DoraMetricValue } from "./types.ts";
-import { gapOrNull, medianOfSorted, noCiDeploysGap } from "./values.ts";
+import { selectDeployments } from "./deploys.ts";
+import type { Deploy, DoraGap, DoraMetricValue } from "./types.ts";
+import { gapOrNull, hasAnnotation, medianOfSorted, noCiDeploysGap, sourceGap } from "./values.ts";
 
 type PrRow = {
   id: string;
@@ -12,30 +12,23 @@ type PrRow = {
   metadata: string | null;
 };
 
-type DeployIdx = {
-  headSha: string | null;
-  modifiedAt: number;
-};
+const SHORT_SHA = /^[0-9a-f]{7,64}$/;
 
-/**
- * A `ci_run` row's head commit: canonical `head_sha`, else the raw `headSha` key, but only on a
- * row written before A1 (no `meta_v`). A versioned row without `head_sha` has none.
- */
-// lane-census: scope=ci_run
-export function ciRunHeadSha(meta: Record<string, unknown> | null): string | null {
-  if (meta === null) return null;
-  const canonical = meta["head_sha"];
-  if (typeof canonical === "string") return canonical;
-  const raw = meta["headSha"];
-  return typeof raw === "string" && meta["meta_v"] === undefined ? raw : null;
+/** The deployed commit is this merge commit: the same sha, or a short one that only this merge commit fits. */
+function deployedCommit(sha: string, mergeSha: string, mergeShas: ReadonlySet<string>): boolean {
+  if (sha === mergeSha) return true;
+  if (!SHORT_SHA.test(sha) || !mergeSha.startsWith(sha)) return false;
+  return [...mergeShas].filter((m) => m.startsWith(sha)).length === 1;
 }
 
-function buildDeployIndex(deploys: readonly CiRunRow[]): DeployIdx[] {
-  return deploys.map((d) => {
-    const meta = d.metadata ? (JSON.parse(d.metadata) as Record<string, unknown>) : null;
-    return { headSha: ciRunHeadSha(meta), modifiedAt: d.modified_at };
-  });
+// lane-census: scope=pr
+function mergeShaOf(meta: Record<string, unknown> | null): string | null {
+  const raw = meta?.["merge_commit_sha"];
+  return typeof raw === "string" ? raw.toLowerCase() : null;
 }
+
+const metaOf = (pr: PrRow): Record<string, unknown> | null =>
+  pr.metadata ? (JSON.parse(pr.metadata) as Record<string, unknown>) : null;
 
 type PrLeadTime = {
   leadTime: number | null;
@@ -46,21 +39,26 @@ type PrLeadTime = {
   labelsUnknown: boolean;
 };
 
-/** One gap slot, most consequential first: an approximation, then unmeasurable merges, then an unapplied label filter. */
+/**
+ * One gap slot, most consequential first: an approximation, unmeasurable merges, two sources of deploys, then an
+ * unapplied label filter.
+ */
 function leadTimeGap(
   f: { approximate: boolean; mergeTimeUnknown: boolean; labelsUnknown: boolean },
   measured: boolean,
+  source: "mixed_source" | null,
 ): DoraGap {
   if (f.approximate) return "approximate_lead_time";
   if (f.mergeTimeUnknown) return "incomplete_merge_data";
   if (!measured) return "no_deployment_data";
-  return f.labelsUnknown ? "pr_labels_unavailable" : null;
+  return source ?? (f.labelsUnknown ? "pr_labels_unavailable" : null);
 }
 
 // lane-census: scope=pr
 function prLeadTime(
   pr: PrRow,
-  deployIdx: readonly DeployIdx[],
+  deploys: readonly Deploy[],
+  mergeShas: ReadonlySet<string>,
   excludePrLabels: readonly string[],
 ): PrLeadTime {
   const meta = pr.metadata ? (JSON.parse(pr.metadata) as Record<string, unknown>) : null;
@@ -79,16 +77,19 @@ function prLeadTime(
   if (labels.some((l) => typeof l === "string" && excludePrLabels.includes(l))) {
     return { leadTime: null, approximate: false, mergeTimeUnknown: false, labelsUnknown };
   }
-  const mergeShaRaw = meta["merge_commit_sha"];
-  const mergeSha = typeof mergeShaRaw === "string" ? mergeShaRaw : null;
-  const match = deployIdx.find(
-    (d) => mergeSha !== null && d.headSha === mergeSha && d.modifiedAt >= mergedAt,
+  const mergeSha = mergeShaOf(meta);
+  const match = deploys.find(
+    (d) =>
+      mergeSha !== null &&
+      d.sha !== null &&
+      d.at >= mergedAt &&
+      deployedCommit(d.sha, mergeSha, mergeShas),
   );
   if (match === undefined) {
     return { leadTime: null, approximate: true, mergeTimeUnknown: false, labelsUnknown };
   }
   return {
-    leadTime: Math.floor((match.modifiedAt - mergedAt) / 1000),
+    leadTime: Math.floor((match.at - mergedAt) / 1000),
     approximate: false,
     mergeTimeUnknown: false,
     labelsUnknown,
@@ -104,9 +105,11 @@ export function leadTimeForChanges(
   if (cfg.repos.length === 0) {
     return { value: null, unit: "seconds_median", sample: 0, gap: "no_repos" };
   }
-  const deploys = selectDeploys(db, cfg, nowMs, sinceMs);
+  const all = selectDeployments(db, cfg, nowMs, sinceMs);
+  const deploys = all.filter((d) => d.outcome === "success");
   if (deploys.length === 0) {
-    return { value: null, unit: "seconds_median", sample: 0, gap: noCiDeploysGap(cfg) };
+    const gap = hasAnnotation(all) ? "no_deployment_data" : noCiDeploysGap(cfg);
+    return { value: null, unit: "seconds_median", sample: 0, gap };
   }
   const prServices = distinctPrServiceColumns(cfg.repos);
   if (prServices.length === 0) {
@@ -123,13 +126,13 @@ export function leadTimeForChanges(
     )
     .all(...prServices, nowMs - sinceMs, nowMs) as PrRow[];
 
-  const deployIdx = buildDeployIndex(deploys);
+  const mergeShas = new Set(prRows.map((pr) => mergeShaOf(metaOf(pr))).filter((s) => s !== null));
   const leadTimes: number[] = [];
   let anyApproximate = false;
   let anyMergeTimeUnknown = false;
   let anyLabelsUnknown = false;
   for (const pr of prRows) {
-    const r = prLeadTime(pr, deployIdx, cfg.excludePrLabels);
+    const r = prLeadTime(pr, deploys, mergeShas, cfg.excludePrLabels);
     if (r.approximate) anyApproximate = true;
     if (r.mergeTimeUnknown) anyMergeTimeUnknown = true;
     if (r.labelsUnknown) anyLabelsUnknown = true;
@@ -145,7 +148,7 @@ export function leadTimeForChanges(
       value: null,
       unit: "seconds_median",
       sample: 0,
-      gap: leadTimeGap(flags, false),
+      gap: leadTimeGap(flags, false, sourceGap(all)),
     };
   }
   leadTimes.sort((a, b) => a - b);
@@ -154,6 +157,6 @@ export function leadTimeForChanges(
     value: median,
     unit: "seconds_median",
     sample: leadTimes.length,
-    gap: leadTimeGap(flags, true),
+    gap: leadTimeGap(flags, true, sourceGap(all)),
   });
 }
