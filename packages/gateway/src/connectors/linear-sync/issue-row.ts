@@ -2,7 +2,8 @@
 
 import type { PersonSyncHints } from "../../people/person-types.ts";
 import type { SyncContext } from "../../sync/types.ts";
-import { msFromIso, normalizeLinearStateType, TICKET_META_VERSION } from "../ticket-depth.ts";
+import { type WorkItemMeta, workItemMetadata } from "../../trackers/work-item.ts";
+import { msFromIso, normalizeLinearStateType } from "../ticket-depth.ts";
 import { asRecord, stringField } from "../unknown-record.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
@@ -38,54 +39,28 @@ function resolveLinearIssueAuthorId(
 }
 
 /**
- * Same key names as `jiraDepthMetadata` in `jira-sync/issue-row.ts` — the contract is
- * shared so no consumer branches on service. `project_id` is Linear-only:
- * Linear has no Epic issue type, so a project is its epic-shaped grouping.
- * `parent_key` is independent of it and both may be present.
+ * What a Linear issue node says, for the shared ticket keys (`trackers/work-item.ts`).
+ * `project_id` is Linear-only: Linear has no Epic issue type, so a project is its
+ * epic-shaped grouping. `parent_key` is independent of it and both may be present.
  */
-function linearDepthMetadata(row: Record<string, unknown>): Record<string, unknown> {
-  const meta: Record<string, unknown> = { meta_v: TICKET_META_VERSION };
-
+function linearDepthMetadata(row: Record<string, unknown>): WorkItemMeta {
   const state = asRecord(row["state"]);
-  const stateName = state === undefined ? undefined : stringField(state, "name");
-  if (stateName !== undefined && stateName !== "") {
-    meta["status"] = stateName;
-  }
   const stateType = state === undefined ? undefined : stringField(state, "type");
-  if (stateType !== undefined && stateType !== "") {
-    meta["status_category_raw"] = stateType;
-  }
-  meta["status_category"] = normalizeLinearStateType(stateType);
-
-  const created = msFromIso(stringField(row, "createdAt"));
-  if (created !== undefined) {
-    meta["created_at_ms"] = created;
-  }
-  // A canceled issue is resolved too — it left the board. `completedAt` wins
-  // when both are set; `status_category` carries which outcome it was.
-  const resolved =
-    msFromIso(stringField(row, "completedAt")) ?? msFromIso(stringField(row, "canceledAt"));
-  if (resolved !== undefined) {
-    meta["resolved_at_ms"] = resolved;
-  }
-  const due = msFromIso(stringField(row, "dueDate"));
-  if (due !== undefined) {
-    meta["due_at_ms"] = due;
-  }
-
   const parent = asRecord(row["parent"]);
-  const parentKey = parent === undefined ? undefined : stringField(parent, "identifier");
-  if (parentKey !== undefined && parentKey !== "") {
-    meta["parent_key"] = parentKey;
-  }
-
   const project = asRecord(row["project"]);
-  const projectId = project === undefined ? undefined : stringField(project, "id");
-  if (projectId !== undefined && projectId !== "") {
-    meta["project_id"] = projectId;
-  }
-
-  return meta;
+  return workItemMetadata({
+    status: state === undefined ? undefined : stringField(state, "name"),
+    statusCategoryRaw: stateType,
+    statusCategory: normalizeLinearStateType(stateType),
+    createdAtMs: msFromIso(stringField(row, "createdAt")),
+    // A canceled issue is resolved too — it left the board. `completedAt` wins
+    // when both are set; `status_category` carries which outcome it was.
+    resolvedAtMs:
+      msFromIso(stringField(row, "completedAt")) ?? msFromIso(stringField(row, "canceledAt")),
+    dueAtMs: msFromIso(stringField(row, "dueDate")),
+    parentKey: parent === undefined ? undefined : stringField(parent, "identifier"),
+    projectId: project === undefined ? undefined : stringField(project, "id"),
+  });
 }
 
 function linearUpsertSingleIssue(

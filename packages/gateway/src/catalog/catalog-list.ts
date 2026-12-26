@@ -65,7 +65,7 @@ export type CatalogListResult = {
 const EXTENSION_NAME_MAX = 200;
 
 /** Same values as `ipc/connector-rpc-handlers/auth.ts`; declared here so catalog/ imports no ipc/. */
-export type ConnectorSignInKind = "browser" | "atlassian" | "terminal";
+export type ConnectorSignInKind = "browser" | "atlassian" | "token" | "terminal";
 
 /** Suggested with no active pack: the six the desktop onboarding always showed, as ids. */
 export const NEUTRAL_SUGGESTED_CONNECTORS = [

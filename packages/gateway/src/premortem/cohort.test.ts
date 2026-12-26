@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { LocalIndex } from "../index/local-index.ts";
+import { JIRA_TRACKER } from "../trackers/epics.ts";
 import { seedEpicWithServices } from "./cohort.test-helpers.ts";
 import { selectCohort } from "./cohort.ts";
-import { JIRA_TRACKER } from "./epic-tracker.ts";
 
 function makeDb(): Database {
   const db = new Database(":memory:");

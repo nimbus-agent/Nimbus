@@ -18,6 +18,8 @@
  * must never be extraction input (I28).
  */
 
+import { issueType, TRACKERS } from "../trackers/registry.ts";
+
 export type SourceKind = "message" | "doc" | "ticket" | "commit" | "note";
 
 export const SOURCE_KINDS: readonly SourceKind[] = Object.freeze([
@@ -36,14 +38,21 @@ const BUILTIN_SOURCE_KINDS: ReadonlyMap<string, SourceKind> = new Map<string, So
   ["notion:page", "doc"],
   ["confluence:page", "doc"],
   ["obsidian:obsidian_note", "doc"],
-  ["linear:issue", "ticket"],
-  ["jira:issue", "ticket"],
-  ["github:issue", "ticket"],
+  ...[...TRACKERS]
+    .sort((a, b) => a.sourceOrder - b.sourceOrder)
+    .map((t): [string, SourceKind] => [issueType(t), "ticket"]),
   ["gitlab:issue", "ticket"],
   ["github:commit", "commit"],
   ["gitlab:commit", "commit"],
   ["filesystem:git_commit", "commit"],
 ]);
+
+/**
+ * Built-in types that joined the table after V74 while their items could already be indexed. A
+ * pass's main cursor may have passed those items, so their catch-up starts from the beginning.
+ * monday.com rows exist from V125, one release before the passes read them.
+ */
+export const JOINED_LATER_TYPES: ReadonlySet<string> = new Set(["monday:issue"]);
 
 export type SourcePass = "decisions" | "glossary";
 

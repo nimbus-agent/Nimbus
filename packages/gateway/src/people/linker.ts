@@ -12,6 +12,7 @@ import {
   findPersonByJiraAccountId,
   findPersonByLinearMemberId,
   findPersonByMicrosoftUserId,
+  findPersonByMondayUserId,
   findPersonByNotionUserId,
   findPersonBySlackHandle,
   getPersonById,
@@ -39,6 +40,7 @@ const HANDLES = [
   { field: "bitbucketUuid", source: "bitbucket", find: findPersonByBitbucketUuid },
   { field: "microsoftUserId", source: "microsoft", find: findPersonByMicrosoftUserId },
   { field: "discordUserId", source: "discord", find: findPersonByDiscordUserId },
+  { field: "mondayUserId", source: "monday", find: findPersonByMondayUserId },
 ] as const;
 
 type Handle = (typeof HANDLES)[number];
@@ -89,6 +91,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
         bitbucketUuid: hints.bitbucketUuid ?? handleMatch.bitbucketUuid,
         microsoftUserId: hints.microsoftUserId ?? handleMatch.microsoftUserId,
         discordUserId: hints.discordUserId ?? handleMatch.discordUserId,
+        mondayUserId: hints.mondayUserId ?? handleMatch.mondayUserId,
         linked: true,
       });
       return handleMatch.id;
@@ -107,6 +110,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
       bitbucketUuid: hints.bitbucketUuid ?? null,
       microsoftUserId: hints.microsoftUserId ?? null,
       discordUserId: hints.discordUserId ?? null,
+      mondayUserId: hints.mondayUserId ?? null,
       linked: true,
       metadata: {},
     });
@@ -151,6 +155,7 @@ function mergeHintsIntoPerson(
     bitbucketUuid: hints.bitbucketUuid ?? cur.bitbucketUuid,
     microsoftUserId: hints.microsoftUserId ?? cur.microsoftUserId,
     discordUserId: hints.discordUserId ?? cur.discordUserId,
+    mondayUserId: hints.mondayUserId ?? cur.mondayUserId,
   };
   if (options.forceLinked) {
     patch.linked = true;
@@ -184,6 +189,7 @@ function resolveHandleOnlyPerson(db: Database, hints: PersonSyncHints): string |
       bitbucketUuid: null,
       microsoftUserId: null,
       discordUserId: null,
+      mondayUserId: null,
       [handle.field]: v,
       linked: false,
       metadata: {},
@@ -221,6 +227,7 @@ export function mergePeople(db: Database, personIdA: string, personIdB: string):
     bitbucketUuid: a.bitbucketUuid ?? b.bitbucketUuid,
     microsoftUserId: a.microsoftUserId ?? b.microsoftUserId,
     discordUserId: a.discordUserId ?? b.discordUserId,
+    mondayUserId: a.mondayUserId ?? b.mondayUserId,
     linked,
   });
   dbRun(db, "UPDATE item SET author_id = ? WHERE author_id = ?", [personIdA, personIdB]);

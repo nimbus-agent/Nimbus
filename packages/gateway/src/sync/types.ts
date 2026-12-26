@@ -201,6 +201,11 @@ export interface Syncable {
    * request genuinely left the machine.
    */
   fetchOne?(ctx: SyncContext, url: string): Promise<FetchOneResult>;
+  /**
+   * OPTIONAL, for a connector with a daily call budget: true when `fetchOne` may not ask the service
+   * now. Asked before the egress row, so a fetch that is not made is not recorded as one.
+   */
+  fetchOneOutOfCalls?(ctx: SyncContext): boolean;
 }
 
 export interface SyncResult {
@@ -208,6 +213,11 @@ export interface SyncResult {
   itemsUpserted: number;
   itemsDeleted: number;
   hasMore: boolean;
+  /**
+   * When the next run is due (epoch ms), for a connector that spreads its calls over a day. It
+   * wins over the interval and over `hasMore`: an unfinished pass goes on then, not at once.
+   */
+  nextSyncAt?: number;
   durationMs: number;
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
@@ -260,11 +270,16 @@ declare const CREDENTIAL_UNREADABLE: unique symbol;
  */
 export type CredentialUnreadableDetail = string & { readonly [CREDENTIAL_UNREADABLE]: true };
 
+const RATE_LIMITED = "Rate limited";
+
 export class RateLimitError extends Error {
   readonly retryAfter: Date;
   readonly resumeCursor: string | undefined;
-  constructor(retryAfter: Date, message = "Rate limited", options?: SyncStopOptions) {
+  /** What the thrower said beyond "Rate limited", for the connector's status. */
+  readonly reason: string | undefined;
+  constructor(retryAfter: Date, message = RATE_LIMITED, options?: SyncStopOptions) {
     super(message);
+    this.reason = message === RATE_LIMITED ? undefined : message;
     this.name = "RateLimitError";
     this.retryAfter = retryAfter;
     this.resumeCursor = options?.resumeCursor;

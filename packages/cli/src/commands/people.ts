@@ -20,6 +20,7 @@ type PersonJson = {
   linearMemberId: string | null;
   jiraAccountId: string | null;
   notionUserId: string | null;
+  mondayUserId?: string | null;
   linked: boolean;
   itemCount?: number;
 };
@@ -32,6 +33,7 @@ function printPerson(p: PersonJson): void {
     p.linearMemberId !== null && p.linearMemberId !== "" ? `linear=${p.linearMemberId}` : "",
     p.jiraAccountId !== null && p.jiraAccountId !== "" ? `jira=${p.jiraAccountId}` : "",
     p.notionUserId !== null && p.notionUserId !== "" ? `notion=${p.notionUserId}` : "",
+    (p.mondayUserId ?? "") !== "" ? `monday=${String(p.mondayUserId)}` : "",
   ].filter((s) => s !== "");
   const link = p.linked ? "linked" : "unlinked";
   const email = p.canonicalEmail ?? "—";

@@ -1,8 +1,9 @@
 // How one Jira issue becomes an indexed row.
 
 import type { SyncContext } from "../../sync/types.ts";
+import { type WorkItemMeta, workItemMetadata } from "../../trackers/work-item.ts";
 import { asRecord, stringField } from "../atlassian-api-sync-helpers.ts";
-import { msFromIso, normalizeJiraStatusCategory, TICKET_META_VERSION } from "../ticket-depth.ts";
+import { msFromIso, normalizeJiraStatusCategory } from "../ticket-depth.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "jira";
@@ -92,12 +93,6 @@ function jiraIssueDerivedFromFields(
 }
 
 /**
- * The shared ticket-depth metadata contract (see
- * `git show e4828bcd:docs/superpowers/specs/2026-08-07-ticket-depth-jira-linear-design.md`).
- * Linear's mapper writes the SAME key names, so no consumer branches on
- * service. A field the API did not supply omits its key entirely.
- */
-/**
  * `stringField` on a NESTED record (`fields.issuetype.name`), or `undefined`
  * when either level is missing.
  */
@@ -110,59 +105,28 @@ function nestedStringField(
   return outer === undefined ? undefined : stringField(outer, innerKey);
 }
 
-/**
- * Assign only when there is something to say.
- *
- * These two exist because `jiraDepthMetadata` repeated the same
- * `if (v !== undefined && v !== "")` guard eight times, which is what pushed it
- * past the cognitive-complexity threshold (Sonar S3776, scored 17). The
- * distinction between them is real and not cosmetic: an empty STRING is Jira
- * saying "this field exists and is blank", which carries no information and
- * must not be indexed as though it did — whereas a numeric 0 from `msFromIso`
- * is a genuine epoch timestamp and must be kept.
- */
-function putIfNonEmpty(meta: Record<string, unknown>, key: string, v: string | undefined): void {
-  if (v !== undefined && v !== "") {
-    meta[key] = v;
-  }
-}
-
-function putIfDefined(meta: Record<string, unknown>, key: string, v: number | undefined): void {
-  if (v !== undefined) {
-    meta[key] = v;
-  }
-}
-
-function jiraDepthMetadata(fields: Record<string, unknown> | undefined): Record<string, unknown> {
-  const meta: Record<string, unknown> = { meta_v: TICKET_META_VERSION };
+/** What Jira's `fields` say, for the shared ticket keys (`trackers/work-item.ts`). */
+function jiraDepthMetadata(fields: Record<string, unknown> | undefined): WorkItemMeta {
   if (fields === undefined) {
-    meta["status_category"] = normalizeJiraStatusCategory(undefined);
-    return meta;
+    return workItemMetadata({ statusCategory: normalizeJiraStatusCategory(undefined) });
   }
-
-  putIfNonEmpty(meta, "issue_type", nestedStringField(fields, "issuetype", "name"));
-  putIfNonEmpty(meta, "status", nestedStringField(fields, "status", "name"));
-
   const status = asRecord(fields["status"]);
   const category = status === undefined ? undefined : asRecord(status["statusCategory"]);
   const rawKey = category === undefined ? undefined : stringField(category, "key");
-  putIfNonEmpty(meta, "status_category_raw", rawKey);
-  // Unconditional, unlike every other field here: a normalized category is
-  // always derivable (`unknown` when the raw key is absent or unrecognised),
-  // and a consumer branching on it must never have to handle it being missing.
-  meta["status_category"] = normalizeJiraStatusCategory(rawKey);
-
-  putIfDefined(meta, "created_at_ms", msFromIso(stringField(fields, "created")));
-  putIfDefined(meta, "resolved_at_ms", msFromIso(stringField(fields, "resolutiondate")));
-  putIfDefined(meta, "due_at_ms", msFromIso(stringField(fields, "duedate")));
-
-  // Populated on team-managed projects only. Classic company-managed projects
-  // express epic membership through a per-instance `customfield_100xx`, which
-  // this connector deliberately does not chase — `parent_key` is simply absent
-  // there, and epics stay identifiable via `issue_type`.
-  putIfNonEmpty(meta, "parent_key", nestedStringField(fields, "parent", "key"));
-
-  return meta;
+  return workItemMetadata({
+    issueType: nestedStringField(fields, "issuetype", "name"),
+    status: nestedStringField(fields, "status", "name"),
+    statusCategoryRaw: rawKey,
+    statusCategory: normalizeJiraStatusCategory(rawKey),
+    createdAtMs: msFromIso(stringField(fields, "created")),
+    resolvedAtMs: msFromIso(stringField(fields, "resolutiondate")),
+    dueAtMs: msFromIso(stringField(fields, "duedate")),
+    // Populated on team-managed projects only. Classic company-managed projects
+    // express epic membership through a per-instance `customfield_100xx`, which
+    // this connector deliberately does not chase — `parent_key` is simply absent
+    // there, and epics stay identifiable via `issue_type`.
+    parentKey: nestedStringField(fields, "parent", "key"),
+  });
 }
 
 export function jiraIndexOneIssue(p: {

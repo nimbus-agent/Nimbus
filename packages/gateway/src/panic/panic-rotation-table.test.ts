@@ -13,6 +13,7 @@ import {
  * link is a deliberate choice that a reviewer checks against the provider's own pages.
  */
 const PROVIDER_HOSTS = new Set([
+  "developer.monday.com",
   "github.com",
   "docs.gitlab.com",
   "api.slack.com",

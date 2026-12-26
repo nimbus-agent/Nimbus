@@ -2,7 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { itemPrimaryKey } from "../../index/item-key.ts";
-import type { IssueRefs } from "../graph-refs.ts";
+import type { IssueRefs, MondayItemRef } from "../graph-refs.ts";
 
 /**
  * I-3 fast path: try the two REAL, indexed `external_id` shapes a numeric
@@ -109,6 +109,27 @@ export function findIssueEntityIds(
   }
 
   return Array.from(new Set(ids));
+}
+
+/**
+ * The indexed monday.com items a reference's address names: by id, and only when the row's own
+ * `url` is on the same host, so another account's address links nothing.
+ */
+export function findMondayItemEntityIds(db: Database, refs: readonly MondayItemRef[]): string[] {
+  const ids: string[] = [];
+  for (const { host, itemId } of refs) {
+    const prefix = `https://${host}/`;
+    const row = db
+      .query(
+        `SELECT e.id AS id
+           FROM item i
+           JOIN graph_entity e ON e.type = 'issue' AND e.external_id = i.id
+          WHERE i.id = ? AND substr(i.url, 1, ?) = ?`,
+      )
+      .get(itemPrimaryKey("monday", itemId), prefix.length, prefix) as { id?: string } | null;
+    if (row?.id !== undefined) ids.push(row.id);
+  }
+  return ids;
 }
 
 /**

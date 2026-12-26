@@ -14,6 +14,12 @@
   },
   "literalGaps": [
     {
+      "connector": "monday",
+      "host": "monday.com",
+      "kind": "not called",
+      "reason": "The product's name, used as the label of its error messages. The connector calls api.monday.com alone."
+    },
+    {
       "connector": "flexera",
       "host": "login.flexera.eu",
       "kind": "declared at spawn",

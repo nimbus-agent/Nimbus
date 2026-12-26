@@ -172,6 +172,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   ),
   linear: m("Linear", "issues", "An issue and project tracker for software teams"),
   jira: m("Jira", "issues", "Atlassian's issue and project tracker"),
+  monday: m("monday.com", "issues", "Work boards, items and subitems"),
   notion: m("Notion", "docs", "A workspace for notes, documents and databases"),
   confluence: m("Confluence", "docs", "Atlassian's team wiki and documentation tool"),
   discord: m("Discord", "chat", "A chat platform for communities and teams"),

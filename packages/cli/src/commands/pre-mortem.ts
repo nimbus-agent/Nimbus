@@ -11,8 +11,9 @@ export type PreMortemCliArgs = {
 
 const USAGE =
   "Usage: nimbus pre-mortem <epic-ref> [--service <name>]... [--json] [--refresh] [--repropose]\n" +
-  "  <epic-ref>   a Jira epic key, e.g. PROJ-120 or jira:PROJ-120, or a Linear project,\n" +
-  "               e.g. linear:<slug id | project URL | UUID | exact name>\n" +
+  "  <epic-ref>   a Jira epic key, e.g. PROJ-120 or jira:PROJ-120, a Linear project,\n" +
+  "               e.g. linear:<slug id | project URL | UUID | exact name>, or a monday.com\n" +
+  "               parent item, e.g. monday:<item id>\n" +
   "  --service    repeatable; overrides the derived affected-service set\n" +
   "  --refresh    run the pre-mortem theme pass before building the brief\n" +
   "  --repropose  re-create a previously-deleted watcher proposal for this epic";

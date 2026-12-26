@@ -1,14 +1,15 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
+import { SNAPSHOT_SERVICES, type TrackerService } from "../trackers/registry.ts";
 
 /**
  * "My open work" snapshots (V91, Phase 10 MB1). The ONLY writer of `work_snapshot` (static D24 rule
  * `work-snapshot-confined`); a syncable reaches it through the `replaceWorkSnapshot` capability, which
  * binds the service. Reads are unrestricted.
  */
-export const WORK_SNAPSHOT_SERVICES = ["jira", "linear", "github"] as const;
-export type WorkSnapshotService = (typeof WORK_SNAPSHOT_SERVICES)[number];
+export const WORK_SNAPSHOT_SERVICES = SNAPSHOT_SERVICES;
+export type WorkSnapshotService = TrackerService;
 
 export const WORK_SNAPSHOT_RELATIONS = ["assigned", "review_requested", "authored_open"] as const;
 export type WorkSnapshotRelation = (typeof WORK_SNAPSHOT_RELATIONS)[number];
@@ -64,6 +65,11 @@ export function replaceWorkSnapshotRows(
   } finally {
     resolve.finalize();
   }
+}
+
+/** Every relation of one service: what a sign-in as someone else must not leave behind. */
+export function clearWorkSnapshot(db: Database, service: WorkSnapshotService): void {
+  dbRun(db, "DELETE FROM work_snapshot WHERE service = ?", [service]);
 }
 
 export interface WorkSnapshotMember {

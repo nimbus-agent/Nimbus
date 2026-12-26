@@ -34,6 +34,7 @@ export function createLookupTools(deps: { readonly localIndex: LocalIndex }) {
             bitbucketUuid: p.bitbucketUuid,
             microsoftUserId: p.microsoftUserId,
             discordUserId: p.discordUserId,
+            mondayUserId: p.mondayUserId,
             linked: p.linked,
           })),
         };

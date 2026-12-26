@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-registry
 //
 // Every first-party connector entrypoint, as a lazy dynamic import. The imports are static enough
-// for the bundler to retain all 105 in the compiled gateway binary, and lazy enough that
+// for the bundler to retain all 106 in the compiled gateway binary, and lazy enough that
 // only the requested connector is ever evaluated.
 
 export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -70,6 +70,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   metabase: () => import("@nimbus-dev/connectors/metabase"),
   miro: () => import("@nimbus-dev/connectors/miro"),
   mlflow: () => import("@nimbus-dev/connectors/mlflow"),
+  monday: () => import("@nimbus-dev/connectors/monday"),
   "monte-carlo": () => import("@nimbus-dev/connectors/monte-carlo"),
   netlify: () => import("@nimbus-dev/connectors/netlify"),
   newrelic: () => import("@nimbus-dev/connectors/newrelic"),

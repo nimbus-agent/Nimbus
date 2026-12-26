@@ -11,6 +11,7 @@ export type PersonRecord = {
   bitbucketUuid: string | null;
   microsoftUserId: string | null;
   discordUserId: string | null;
+  mondayUserId: string | null;
   linked: boolean;
   metadata: Record<string, unknown> | null;
 };
@@ -27,4 +28,5 @@ export type PersonSyncHints = {
   bitbucketUuid?: string;
   microsoftUserId?: string;
   discordUserId?: string;
+  mondayUserId?: string;
 };

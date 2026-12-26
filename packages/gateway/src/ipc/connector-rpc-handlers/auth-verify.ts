@@ -43,6 +43,22 @@ export function registerAndSucceed(
   return authSuccess(id, verified);
 }
 
+/** The I29 row of a sign-in's own request: appended before it, and a failed append stops it. */
+export function appendProbeRow(
+  ctx: ConnectorRpcHandlerContext,
+  serviceId: ConnectorServiceId,
+): void {
+  if (ctx.appendProbeEgress !== undefined) {
+    ctx.appendProbeEgress(serviceId);
+    return;
+  }
+  recordSyncEgress(ctx.localIndex.getDatabase(), {
+    destination: serviceId,
+    method: "connector.credentialProbe",
+    now: Date.now(),
+  });
+}
+
 /**
  * Probe `creds` BEFORE anything is written, and clear a stuck `unauthenticated`
  * health state when — and only when — the provider confirms the credential.
@@ -62,18 +78,7 @@ export async function verifyBeforeStoreWithScopes(
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
 ): Promise<{ readonly state: VerifiedState; readonly scopes: readonly string[] }> {
-  if (hasCredentialProbe(serviceId)) {
-    const append =
-      ctx.appendProbeEgress ??
-      ((id: ConnectorServiceId): void => {
-        recordSyncEgress(ctx.localIndex.getDatabase(), {
-          destination: id,
-          method: "connector.credentialProbe",
-          now: Date.now(),
-        });
-      });
-    append(serviceId);
-  }
+  if (hasCredentialProbe(serviceId)) appendProbeRow(ctx, serviceId);
   const probe = ctx.runCredentialProbe ?? runCredentialProbe;
   const verdict = await probe(serviceId, creds);
   if (verdict === null) {

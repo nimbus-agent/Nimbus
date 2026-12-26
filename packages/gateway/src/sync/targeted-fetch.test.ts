@@ -325,3 +325,33 @@ describe("targetedFetch", () => {
     });
   });
 });
+
+describe("targetedFetch: a connector out of calls for the day", () => {
+  test("answers rate_limited with no row and no request", async () => {
+    let rows = 0;
+    let fetched = 0;
+    const deps = depsWith({
+      hostMap: new Map<string, FetchableService>([["acme.monday.com", "monday"]]),
+      appendEgress: () => {
+        rows += 1;
+        return { rowHash: "d".repeat(64) };
+      },
+      syncableFor: (service) => ({
+        serviceId: service,
+        defaultIntervalMs: 60_000,
+        initialSyncDepthDays: 30,
+        async sync() {
+          throw new Error("not exercised");
+        },
+        fetchOne: async (): Promise<FetchOneResult> => {
+          fetched += 1;
+          return { status: "indexed", itemId: "monday:10" };
+        },
+        fetchOneOutOfCalls: () => true,
+      }),
+    });
+    const url = "https://acme.monday.com/boards/1/pulses/10";
+    expect(await targetedFetch(deps, url)).toEqual({ status: "rate_limited" });
+    expect([rows, fetched]).toEqual([0, 0]);
+  });
+});

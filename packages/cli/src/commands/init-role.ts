@@ -25,7 +25,7 @@ export interface RoleChoice {
   readonly hint?: string;
 }
 
-export type SignInKind = "browser" | "atlassian" | "terminal";
+export type SignInKind = "browser" | "atlassian" | "token" | "terminal";
 
 export interface ConnectorSuggestion {
   readonly id: string;
@@ -150,7 +150,7 @@ function isConnectedHealth(health: unknown): boolean {
 }
 
 function isSignIn(v: unknown): v is SignInKind {
-  return v === "browser" || v === "atlassian" || v === "terminal";
+  return v === "browser" || v === "atlassian" || v === "token" || v === "terminal";
 }
 
 /**

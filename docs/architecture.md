@@ -644,7 +644,7 @@ The morning briefing (MB5) needs the index to know what is yours and open, when 
 
 **A second replace capability (MB3).** `replaceItemSet(type, keepExternalIds, opts?: { endBeforeMs?: number })` deletes the BOUND service's rows of `type` whose external id is not in the keep set (empty set: all of them), through the `deleteItem` path so embeddings, FTS and graph edges go too, in one transaction, and returns the count; `buildLocalOnlySyncCapabilities` and `unboundSyncCapabilities` refuse it (`index/item-set-store.ts`).
 
-**The capability.** `replaceWorkSnapshot(relation, externalIds)` on `SyncCapabilities` returns `{ stored, dropped }`. The service is the closure's, never a parameter: external ids resolve (`SELECT id FROM item WHERE service = ? AND external_id = ?`, bound) only among the bound service's items, any service other than `jira`, `linear` and `github` is refused (an extension syncable is built through the same function), more than 1,000 ids is refused, and the delete and the inserts are ONE transaction. `buildLocalOnlySyncCapabilities` overrides it with a refusal (its db members are built bound to `github`), and the unbound set refuses it like every other member. Static D24 gains `work-snapshot-confined`: a write verb on `work_snapshot` may appear only in `index/work-snapshot-store.ts` (and the DDL file), and `replaceWorkSnapshotRows` may be named only by the store and `sync/sync-capabilities.ts`; reads are unrestricted. A text scan: a dynamically composed table name evades it, and the capability's confinement is the real defense.
+**The capability.** `replaceWorkSnapshot(relation, externalIds)` on `SyncCapabilities` returns `{ stored, dropped }`. The service is the closure's, never a parameter: external ids resolve (`SELECT id FROM item WHERE service = ? AND external_id = ?`, bound) only among the bound service's items, any service other than `jira`, `linear`, `monday` and `github` (the tracker registry's `snapshot` rows) is refused (an extension syncable is built through the same function), more than 1,000 ids is refused, and the delete and the inserts are ONE transaction. `buildLocalOnlySyncCapabilities` overrides it with a refusal (its db members are built bound to `github`), and the unbound set refuses it like every other member. Static D24 gains `work-snapshot-confined`: a write verb on `work_snapshot` may appear only in `index/work-snapshot-store.ts` (and the DDL file), and `replaceWorkSnapshotRows` may be named only by the store and `sync/sync-capabilities.ts`; reads are unrestricted. A text scan: a dynamically composed table name evades it, and the capability's confinement is the real defense.
 
 **What each sync keeps.** Jira: `assignee = currentUser() AND statusCategory != Done ORDER BY duedate ASC`, relation `assigned`. Linear: `viewer { assignedIssues }` on open states, `orderBy: updatedAt`, relation `assigned`. GitHub: three Search queries (`is:open is:issue assignee:@me`, `is:open is:pr review-requested:@me`, `is:open is:pr author:@me`), `sort=updated&order=desc`, relations `assigned`, `review_requested` and `authored_open`, each independent. Members are indexed through the syncable's own mapper (so a snapshot item is indistinguishable from a synced one, and the incremental high-water mark is untouched), the snapshot step runs after the incremental pass, and nothing it throws, a rate limit included, fails the sync that already succeeded (`connectors/_lib/work-snapshot-run.ts` `applySnapshot`; a GitHub rate limit stops the remaining searches).
 
@@ -1805,6 +1805,7 @@ interface SyncResult {
   deleted: string[];          // item IDs to remove from index
   nextSyncToken: string;
   hasMore?: boolean;          // true → re-queue immediately without waiting for syncInterval
+  nextSyncAt?: number;        // the connector's own next time (epoch ms); wins over the interval and over hasMore
 }
 ```
 
@@ -4799,7 +4800,8 @@ const streamReq: JSONRPCRequest = {
 //   constructed and the method throws `ERR_PREMORTEM_DISABLED` rather than surfacing as
 //   "Method not found" — `dispatchPremortemRpc` always claims the `premortem.` prefix.
 //   **Two trackers (Phase 10 PM2):** the discover stage runs one statement per tracker in
-//   `EPIC_TRACKERS` (`premortem/epic-tracker.ts`), merged by `(modified_at, id)`: Jira keys on
+//   `EPIC_TRACKERS` (`trackers/registry.ts`; each description in `trackers/epics.ts`), merged by
+//   `(modified_at, id)`: Jira keys on
 //   `metadata.issue_type = 'Epic'` (written by `jira-sync/issue-row.ts`), Linear on `type = 'project'`
 //   (`linear:project` items written by `connectors/linear-projects.ts`; `linear-sync.ts` never
 //   writes `issue_type`). The cohort, child-count and affected-service queries take the same
@@ -4808,8 +4810,9 @@ const streamReq: JSONRPCRequest = {
 //   project with Linear projects. A Linear project's children are the issues whose `project_id`
 //   equals its UUID; its human reference is its slug id (never the UUID). The pass keeps ONE global
 //   watermark, so a Linear project last updated before it is never mined: the brief reports that as
-//   an upper bound (`mayBeUnminedLinearProjects`), and a per-tracker watermark is a follow-up that
-//   needs a migration.
+//   an upper bound (`mayBeUnminedEpics`, said for a tracker whose description sets
+//   `reportUnmined`, today Linear), and a per-tracker watermark is a follow-up that needs a
+//   migration.
 //   **`parent_key` is TEAM-MANAGED-Jira-only, narrower still:** `connectors/jira-sync/issue-row.ts`
 //   writes `metadata.parent_key` only on team-managed projects; classic company-managed projects express
 //   epic membership through a per-instance `customfield_100xx` this connector does not chase, so
@@ -5155,6 +5158,38 @@ The `AbortSignal` from `engine.cancelStream` is deliberately **not** plumbed int
 A `streamId` used with `workflow.cancel` is scoped to the run registry key `clientId + NUL + streamId` (`workflowRegistryKey`, `ipc/workflow-cancel.ts`) rather than the bare id `engine.cancelStream` uses — which is *why* `engine.cancelStream` cannot reach a workflow run even though both draw from the same `StreamRegistry`. A streamId containing a NUL character (U+0000) is rejected with `-32602` at both the `workflow.run` and `workflow.cancel` parse sites, since NUL is the key separator and allowing it would let a crafted streamId forge another client's key.
 
 ---
+
+## monday.com (reading)
+
+`@nimbus-dev/connectors` 0.39.0 serves the monday.com MCP tools; the gateway's own sync
+(`packages/gateway/src/connectors/monday-sync.ts`) indexes boards, items and subitems over
+`api.monday.com` (`API-Version: 2026-10`). New, not checked against a real account, and read only:
+the connector's write tools have no rows, and `connectors/connector-writes/unrowed.ts` keeps them out
+of every tool map, refused at dispatch and counted as writes by the federated gate (I26).
+
+**My work.** monday has no one query for "mine", so this snapshot is built from the index after each
+sync (`index/assigned-items.ts`, reached through the `assignedOpenItems` capability, bound to the
+connector's own service): open rows of the signed-in account whose assignees include the user.
+Once a UTC day, after a whole pass, `monday-sync/mine.ts` asks every board's owner column for
+`assigned_to_me`. The ids and the time are kept in the cursor: a row the sync has not read since and
+the answer did not name is left out, which is how an archived item leaves. An answer cut short
+replaces nothing. An account change and connector removal clear the snapshot.
+
+**Opening an item.** `monday-sync/fetch-one.ts` takes only the signed-in account's https item
+address and writes the row as the sync does. It costs one call of the day's budget, and
+`Syncable.fetchOneOutOfCalls` makes `targetedFetch` answer `rate_limited` before any egress row once
+the budget is used.
+
+**Sources that joined later.** `monday:issue` is a decisions and glossary source that existing rows
+may predate, so when such rows are already behind a pass's cursor `sources/source-catchup.ts` starts
+the type's own cursor at zero (`JOINED_LATER_TYPES`); the V74 migration is unchanged.
+
+monday's call limit is per account and per day, so the count is in `connector_call_budget` (schema
+**V125**, with `person.monday_user_id`), reached through the `callBudget` sync capability, and not in
+the sync cursor, which `sync --full` and `index rebody` clear. The sync names its next run
+(`SyncResult.nextSyncAt`) from what is left of the day. No IPC method is new: `connector.auth`
+takes the token, and `connector.status` adds `callsToday`, `dailyCallBudget`, `accountDailyLimit` and
+`boardsWithoutColumns`.
 
 ## Local Database Schema
 

@@ -4,6 +4,7 @@ import { DECISION_SOURCE_TYPES } from "../decisions/decision-source-types.ts";
 import { GLOSSARY_SOURCE_TYPES } from "../glossary/glossary-source-types.ts";
 import {
   builtinSourceEntries,
+  JOINED_LATER_TYPES,
   PASS_KINDS,
   sourceKindOf,
   sourceTypesFor,
@@ -32,14 +33,22 @@ const GLOSSARY_BEFORE = [
   "filesystem:git_commit",
 ];
 
-test("the decisions set is exactly today's list, in today's order", () => {
-  expect([...sourceTypesFor("decisions")]).toEqual(DECISIONS_BEFORE);
-  expect([...DECISION_SOURCE_TYPES]).toEqual(DECISIONS_BEFORE);
+/** What joined after those lists, deliberately, is named in one place. */
+const asBefore = (types: Iterable<string>): string[] =>
+  [...types].filter((t) => !JOINED_LATER_TYPES.has(t));
+
+test("the decisions set is exactly today's list, in today's order, and monday.com", () => {
+  expect(asBefore(sourceTypesFor("decisions"))).toEqual(DECISIONS_BEFORE);
+  expect(asBefore(DECISION_SOURCE_TYPES)).toEqual(DECISIONS_BEFORE);
+  expect([...JOINED_LATER_TYPES]).toEqual(["monday:issue"]);
+  expect(DECISION_SOURCE_TYPES.has("monday:issue")).toBe(true);
+  expect(sourceKindOf("monday:issue")).toBe("ticket");
 });
 
-test("the glossary set is exactly today's list, in today's order", () => {
-  expect([...sourceTypesFor("glossary")]).toEqual(GLOSSARY_BEFORE);
-  expect([...GLOSSARY_SOURCE_TYPES]).toEqual(GLOSSARY_BEFORE);
+test("the glossary set is exactly today's list, in today's order, and monday.com", () => {
+  expect(asBefore(sourceTypesFor("glossary"))).toEqual(GLOSSARY_BEFORE);
+  expect(asBefore(GLOSSARY_SOURCE_TYPES)).toEqual(GLOSSARY_BEFORE);
+  expect(GLOSSARY_SOURCE_TYPES.has("monday:issue")).toBe(true);
 });
 
 test("doc kind is the three long-form sources", () => {
