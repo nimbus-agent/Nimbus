@@ -27,7 +27,13 @@ import {
   LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
   truncationOf,
 } from "./context-selection.ts";
-import { contextAuthor, contextDate, gatherKindContext, NO_KIND_CONTEXT } from "./item-kinds.ts";
+import {
+  contextAuthor,
+  contextDate,
+  gatherKindContext,
+  kindShares,
+  NO_KIND_CONTEXT,
+} from "./item-kinds.ts";
 import { itemsOfRepository, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
 import type { ScopeOutcome, SourceScope } from "./source-scope.ts";
@@ -411,7 +417,7 @@ export async function buildLocalIndexedContext(
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
       // ranked 1st" for GitHub, and for CloudWatch an invented "priority within the RequiemNexus
       // infrastructure". Deleting the field works for every model; a prompt rule would not.
-      text: `Indexed Nimbus context${kind.note}:\n${wrapToolOutput(
+      text: `Indexed Nimbus context${kindShares(kind, shown).note}:\n${wrapToolOutput(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(shown),
       )}`,
@@ -419,7 +425,7 @@ export async function buildLocalIndexedContext(
         g,
         kind,
         { listings, listed: listed.length, primary, retrieval },
-        shown.length,
+        shown,
       ),
       explain: {
         searchTerms: searchTerms ?? "",

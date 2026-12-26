@@ -6,7 +6,7 @@ import { capPerService } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
 import { buildCandidatePool } from "./candidate-pool.ts";
 import type { LocalContextItem } from "./context-item.ts";
-import type { KindContext } from "./item-kinds.ts";
+import { type KindContext, kindShares } from "./item-kinds.ts";
 import type { Listing } from "./listed-items.ts";
 
 /** Of everything one build gathered: what the model is given, and how much was left out. */
@@ -149,8 +149,10 @@ export function truncationOf(
     readonly primary: readonly RankedIndexItem[];
     readonly retrieval: SearchRetrieval;
   },
-  shown: number,
+  items: readonly LocalContextItem[],
 ): ContextTruncation {
+  const shown = items.length;
+  const { share, given } = kindShares(kind, items);
   const { others, ...matches } =
     from.listings.length === 0
       ? matchTotal(g, kind, from.primary, from.retrieval)
@@ -160,7 +162,7 @@ export function truncationOf(
           others: from.listed,
         };
   // Said when only items of the kind were left out, or when the totals would say nothing was.
-  const onlyKind = others !== undefined && others <= shown - kind.items.length;
-  const said = kind.share !== undefined && (onlyKind || matches.total <= shown);
-  return { shown, ...matches, ...(said ? { kindShare: kind.share } : {}) };
+  const onlyKind = others !== undefined && others <= shown - given;
+  const said = share !== undefined && (onlyKind || matches.total <= shown);
+  return { shown, ...matches, ...(said ? { kindShare: share } : {}) };
 }
