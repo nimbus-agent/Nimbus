@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798280051175,
+  "lastUpdate": 1798286395002,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d2d81a71c7dd4e41fb262de621c332991df2ff8b",
-          "message": "feat(gateway): add nimbus oncall handoff, a read-only shift brief from the local index (#2018)\n\nPhase 17, Wave 4: the on-call handoff brief. `nimbus oncall handoff`\nprints what the next person on call needs, from the local index.\n\n## What you can do now\n\n```\nnimbus oncall handoff [--since <duration|time>] [--until <time>] [--service <id|name>] [--json]\n```\n\n- **Shift:** the window used and why, your shift, who is on call now,\nwho is next.\n- **Events during the shift:** PagerDuty incidents and Jira Service\nManagement alerts that opened, changed state or resolved, then\ndeployments. An event is marked `(observed)` when its time is the sync's\nand not the provider's.\n- **Still open:** what was open at the end of the window, oldest first.\n- **Watch-list:** items reopened after resolving or with two or more\nstatus changes, deployments followed by an incident or alert of the same\nservice, and assigned work due within 24 hours.\n- **Gaps** and **Data freshness**, always.\n\nThe default window starts at your current indexed shift when one is\nmarked as yours (capped at 7 days). Otherwise it is the last 12 hours.\n`--since` and `--until` override it, up to 31 days.\n\n## What it does not do\n\n- It reads the local index only. No live API call, no connector\ndispatch, no model, no write, and no approval prompt.\n- An empty index yields gaps, never \"nothing happened\". Each section\nthat has no data says so.\n\n## How\n\n- `index/oncall-handoff-query.ts`: the query, pure over the database.\n- `ipc/oncall-handoff-rpc.ts`: `oncall.handoff`, served beside\n`oncall.now`, so a demo gateway serves it too.\n- The `oncall` namespace is refused over the LAN as a whole; the I5 test\nnow names this method.\n- Desktop allowlist: `oncall.handoff` is added (read-only, like\n`oncall.now`), 131 to 132, with the list and the count updated in the\nRust assertions, the invariants test and the docs.\n\nIt is deterministic and is not an `agents/` emitter: no model text\nexists, so there is nothing to synthesize.\n\n## Stated bounds\n\n- History begins at the V94 upgrade, and observation times are the\nsync's.\n- Jira Service Management shifts carry no start or end time.\n- Each list shows 50 entries and carries its true total.\n- The under-15-seconds criterion was not measured. It is a handful of\nindexed reads.\n- Provider reply shapes are not checked against live accounts, and no\nreal gateway process was run end to end.\n- The new Rust assertions were not compiled locally. CI builds them.\n\n## Checks run\n\n- `bun run preflight:fast`: passed.\n- `bun test` on the new and touched files: 814 pass, 0 fail.\n- Not run locally: the coverage floor. CI runs it.\n\n## Docs\n\nRoadmap (row ticked, with bounds), architecture, cli-reference,\nSECURITY-INVARIANTS and three skill files. The status sentence in\nCLAUDE.md and GEMINI.md, the changelog entry and the README line land\nwith the last pull request of this batch, because several pull requests\nare open at once and all of them edit that one paragraph.\n\nNo schema migration, invariant, HITL type or egress class.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T07:36:17Z",
-          "tree_id": "ce98d4003480850321b43d39bc085f8a247fbf9f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d2d81a71c7dd4e41fb262de621c332991df2ff8b"
-        },
-        "date": 1794815006919,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 170.52274154999742,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 169.91952674999666,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 268.34472895000255,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1dcab8c064f343e98391063fb987f53269e94271",
+          "message": "fix(connectors): wait when Google says too fast, instead of failing (#2659)\n\n## Problem\n\nGoogle answers a per-minute quota with 429 or with 403. The shared\nGoogle request code counted both as failures and tried again within\nseconds. On a real account the first Gmail sync after a new sign-in\nfailed again and again with \"Quota exceeded ... Units per minute per\nuser\"; five such failures in a row stop the connector.\n\n## Change\n\n- `google-quota.ts` tells a quota answer from a refused permission by\nthe error's reason (or status 429) and says how long to wait:\n`Retry-After` up to an hour, else one minute, or an hour for a daily\nquota.\n- `fetchGoogleOk` throws `RateLimitError` for it. Gmail, Drive, Meet and\nCalendar are then shown as `rate_limited`, wait, and count no failure.\n- A Drive document whose text export hits the quota is still indexed\nwithout text and read again later. A Calendar quota answer with status\n403 no longer skips that calendar as \"not allowed\".\n- The error text is fixed. Google's own names the owner's Cloud project\nnumber.\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Google quota-limit responses from Gmail, Drive, Meet, and Calendar are\nnow reported as rate limits with a suggested wait time. Daily limits\ndefault to an hour; other quota limits default to one minute.\n* Quota responses no longer count as sync failures. Permission errors\nremain distinct, and error messages no longer expose Google’s response\ntext.\n* Google Drive export errors with HTTP 429 are no longer treated as\ntransient; other errors continue to be handled separately.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T11:52:32Z",
+          "tree_id": "97f9847d179838dad4c1d9f8c9f53f3aebe2f33f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1dcab8c064f343e98391063fb987f53269e94271"
+        },
+        "date": 1798286390073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.63794044999867,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.39510845000078,
             "unit": "ms"
           }
         ]
