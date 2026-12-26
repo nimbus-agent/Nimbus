@@ -4,6 +4,7 @@ import { constants as osConstants } from "node:os";
 
 import { inlineCodeEnv } from "../runtime-layout.ts";
 import { canonicalPath } from "./canonical-path.ts";
+import { type IsConsole, isolatingStdio, relayChildOutput } from "./console-streams.ts";
 import {
   createNetworkObservationWriter,
   type NetworkObservationWriter,
@@ -96,7 +97,12 @@ export type SandboxWrapperDeps = {
   loadConnectionSourceOpener?: (platform: "win32" | "darwin") => Promise<OpenConnectionSource>;
   /** Tests only: starts the poller. Production uses {@link startConnectionPoller}. */
   startPoller?: typeof startConnectionPoller;
+  /** Tests only: which of this process's streams is a console. Production asks the OS. */
+  isConsole?: IsConsole;
 };
+
+/** How long the wrapper waits, after its child has gone, for the last of a copied stream. */
+const RELAY_DRAIN_MS = 2_000;
 
 /** The platform's own opener, from its source module (loaded only on that platform). */
 async function platformOpener(platform: "win32" | "darwin"): Promise<OpenConnectionSource> {
@@ -273,7 +279,9 @@ export async function runSandboxWrapper(
       policy,
       env: childEnv,
       cwd,
-      stdio: "inherit",
+      // The child's streams are this process's own, except a console (Windows): the helper cannot
+      // take the child off a console it was handed, so a pipe goes in its place and is copied below.
+      stdio: isolatingStdio(process.platform, deps.isConsole),
       // The iac profile id is new on every run, so its grants are released when the child exits.
       ...(policy.iacProfile === true ? { releaseGrantsOnExit: true } : {}),
       ...(writer === null ? {} : { observer: writer }),
@@ -289,7 +297,8 @@ export async function runSandboxWrapper(
   // On Windows and macOS the connection poller starts here too, and marks the run observed before
   // file 0 is written, so every file of the run says so.
   // `exit` also proves a start: Bun queues it AHEAD of `spawn` when the child has already exited
-  // inside `Bun.spawn` (seen on loaded macOS runners), and the exit handler below never returns, so
+  // inside `Bun.spawn` (seen on loaded macOS runners), and the exit handler below ends the process
+  // (at once, or after the last of a copied stream; a late `spawn` then finds the run started), so
   // the run starts there too. A failed spawn emits `error` first, which exits before `exit` does.
   let poller: ConnectionPoller | null = null;
   let started = false;
@@ -303,6 +312,9 @@ export async function runSandboxWrapper(
     writer?.start();
   };
   child.once("spawn", onStarted);
+  // Null when no stream was replaced, which is every launch off Windows and every launch by a
+  // background gateway (its streams are pipes and the log file).
+  const relayed = relayChildOutput(child, { stdout: process.stdout, stderr: process.stderr });
 
   // The final window is written from the process's `exit`, which every way out reaches: the child's
   // exit below and the signal handlers. It must run AFTER the forwarder session closes, since
@@ -317,7 +329,15 @@ export async function runSandboxWrapper(
   child.on("exit", (code, signal) => {
     onStarted();
     poller?.stop();
-    process.exit(signal === null ? (code ?? 1) : 128 + signalNumber(signal));
+    const exitCode = signal === null ? (code ?? 1) : 128 + signalNumber(signal);
+    if (relayed === null) process.exit(exitCode);
+    // The child's last lines may still be in the pipe. The pipe ends with the helper, whose job
+    // object takes every descendant with it; the bound is for a sink that never takes the rest.
+    const giveUp = setTimeout(() => process.exit(exitCode), RELAY_DRAIN_MS);
+    void relayed.then(() => {
+      clearTimeout(giveUp);
+      process.exit(exitCode);
+    });
   });
   // A signal's default action skips `process.exit`, so the forwarder's socket directory would stay
   // behind every time the gateway stopped a connector. `--die-with-parent` still takes the child.

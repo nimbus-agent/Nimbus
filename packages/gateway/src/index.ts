@@ -2,7 +2,7 @@
 import { ROLE_SENTINELS } from "./platform/runtime-layout.ts";
 
 /**
- * The gateway executable has eight roles, selected by argv[2]. A compiled binary ships alone — no
+ * The gateway executable has nine roles, selected by argv[2]. A compiled binary ships alone — no
  * bun on PATH, no source tree beside it — so the only program it can spawn is itself.
  *
  * This file stays THIN on purpose. Each role is reached through a dynamic import so that a
@@ -42,7 +42,16 @@ if (sentinel === ROLE_SENTINELS.sandbox) {
 } else if (sentinel === ROLE_SENTINELS.vaultSetup) {
   const { runVaultSetupRole } = await import("./platform/vault-setup-role.ts");
   await runVaultSetupRole(roleArgs);
+} else if (sentinel === ROLE_SENTINELS.consoleHolder) {
+  const { runConsoleHolderRole } = await import("./platform/console-holder-role.ts");
+  await runConsoleHolderRole();
+  // Its stdin is still open when the bound, not the parent, ended the wait.
+  process.exit(0);
 } else {
+  // Before the gateway graph is imported, so before anything can start a child: on Windows a
+  // background gateway has no console, and takes one with no window here. Never throws.
+  const { ensureWindowlessConsole } = await import("./platform/win32-console.ts");
+  await ensureWindowlessConsole();
   const { main } = await import("./gateway-main.ts");
   try {
     await main();
