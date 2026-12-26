@@ -12,8 +12,6 @@ import { askForLess, columnVariables, itemBoard, type PassRun } from "./pass.ts"
 import { MINE_QUERY, MULTI_LEVEL_MINE_QUERY, NEXT_ITEMS_QUERY } from "./queries.ts";
 import { CALLS_PER_RUN, CallsSpent } from "./session.ts";
 
-const MAX_PAGE = 100;
-
 /** Boards one call can cover: the rule names one owner column, the query one kind of board. */
 type Group = { readonly multiLevel: boolean; readonly ownerId: string; boards: ItemBoard[] };
 
@@ -29,6 +27,25 @@ function groupsOf(run: PassRun): Group[] {
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+/** The next page, asked for again with fewer items while monday finds it too complex. */
+async function nextPage(run: PassRun, board: ItemBoard, cursor: string): Promise<unknown> {
+  const { size } = run.state;
+  for (;;) {
+    const limit = Math.min(size.next, size.items * 4);
+    try {
+      const data = await run.session.call(NEXT_ITEMS_QUERY, {
+        cursor,
+        limit,
+        ...columnVariables([board]),
+      });
+      return data["next_items_page"];
+    } catch (err) {
+      if (!(err instanceof MondayTooComplex) || limit === 1) throw err;
+      size.next = Math.floor(limit / 2);
+    }
+  }
 }
 
 /** Indexes one board's page and keeps the ids that name this person, not only one of their teams. */
@@ -76,12 +93,7 @@ async function askBoards(
   for (const board of batch) {
     let cursor = takeMine(run, board, pages.get(board.id), userId, ids);
     while (cursor !== undefined) {
-      const next = await run.session.call(NEXT_ITEMS_QUERY, {
-        cursor,
-        limit: Math.min(MAX_PAGE, run.state.size.items * 4),
-        ...columnVariables([board]),
-      });
-      cursor = takeMine(run, board, next["next_items_page"], userId, ids);
+      cursor = takeMine(run, board, await nextPage(run, board, cursor), userId, ids);
     }
   }
 }
