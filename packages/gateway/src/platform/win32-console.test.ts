@@ -58,11 +58,11 @@ function fakeHolder(pid: number | null = 4242, withStdout = true): FakeHolder {
   let killed = false;
   const holder = {
     pid: pid ?? undefined,
-    stdin: {
+    stdin: Object.assign(new EventEmitter(), {
       end: () => {
         ended = true;
       },
-    },
+    }),
     stdout: withStdout ? out : null,
     once: (event: string, fn: (...a: unknown[]) => void) => {
       emitter.once(event, fn);
@@ -105,6 +105,21 @@ function run(
 }
 
 describe("ensureWindowlessConsole", () => {
+  test("a broken pipe to the holder is a failed attach before it is ready, and nothing after", async () => {
+    const early = fakeHolder();
+    const first = run(fakeKernel({}).kernel, early);
+    early.out.emit("error", new Error("EPIPE"));
+    expect(await first.outcome).toBe("failed");
+
+    const late = fakeHolder();
+    const second = run(fakeKernel({}).kernel, late);
+    late.out.emit("data", "ready");
+    expect(await second.outcome).toBe("attached");
+    // An error event with no listener is thrown by emit().
+    late.out.emit("error", new Error("EPIPE"));
+    (late.stdin as unknown as EventEmitter).emit("error", new Error("EPIPE"));
+  });
+
   test.each(["linux", "darwin"] as const)("does nothing on %s", async (platform) => {
     let opened = 0;
     const outcome = await ensureWindowlessConsole({

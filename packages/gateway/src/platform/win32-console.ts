@@ -123,6 +123,9 @@ function holderReady(holder: HolderProcess, timeoutMs: number): Promise<void> {
       settle(() => reject(new Error("the console holder has no stdout")));
       return;
     }
+    // Kept after it has settled: an error event nobody listens to would end the gateway.
+    holder.stdout.on("error", (e: Error) => settle(() => reject(e)));
+    holder.stdin?.on("error", () => {});
     holder.stdout.once("data", () => settle(resolve));
   });
 }

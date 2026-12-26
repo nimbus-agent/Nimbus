@@ -108,7 +108,12 @@ function relayOne(source: Readable, sink: Writable): Promise<void> {
     };
     // Without a listener an `error` on either side is thrown, and would end the wrapper in place
     // of the child's own exit code.
-    sink.on("error", settle);
+    sink.on("error", () => {
+      // The terminal is gone, the child is not: keep reading, or it blocks once the pipe is full.
+      source.unpipe(sink);
+      source.resume();
+      settle();
+    });
     source.on("error", settle);
     source.on("end", () => {
       // An empty write is called back after every write queued before it: the sink has the lot.

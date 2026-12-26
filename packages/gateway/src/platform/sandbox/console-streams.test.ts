@@ -4,11 +4,14 @@
  * `test/integration/platform/win32-windowless-console.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 
+import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import {
   consoleStreamsHandedDown,
   isConsoleFd,
@@ -236,4 +239,20 @@ describe("the Windows runner refuses to hand a console down", () => {
       expect(existsSync(log) ? readFileSync(log, "utf8") : "").toBe("");
     }
   });
+});
+
+test("a sink that breaks does not stop the child: the rest is read and dropped", async () => {
+  const child = spawn(
+    process.execPath,
+    ["-e", 'for (let i = 0; i < 64; i += 1) process.stderr.write("x".repeat(65536));'],
+    { stdio: ["ignore", "ignore", "pipe"], windowsHide: true, env: extensionProcessEnv({}) },
+  );
+  const broken = new Writable({
+    write(_chunk, _enc, done) {
+      done(new Error("the terminal is gone"));
+    },
+  });
+  const exited = once(child, "exit");
+  await relayChildOutput({ stderr: child.stderr }, { stdout: broken, stderr: broken });
+  expect((await exited)[0]).toBe(0);
 });

@@ -8,7 +8,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,12 +46,16 @@ async function runConsoleLessParent(): Promise<Seen> {
   const out = join(dir, "seen.json");
   const log = openSync(join(dir, "parent.log"), "a");
   // `detached` is DETACHED_PROCESS on Windows: the child has no console, like the real gateway.
-  const child = spawn(process.execPath, [FIXTURE, out, helperBuilt ? HELPER : ""], {
-    detached: true,
-    windowsHide: true,
-    stdio: ["ignore", log, log],
-  });
-  child.unref();
+  try {
+    spawn(process.execPath, [FIXTURE, out, helperBuilt ? HELPER : ""], {
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", log, log],
+    }).unref();
+  } finally {
+    // An open handle keeps the folder from being removed on Windows.
+    closeSync(log);
+  }
   const deadline = Date.now() + 110_000;
   while (!existsSync(out)) {
     if (Date.now() > deadline) {
