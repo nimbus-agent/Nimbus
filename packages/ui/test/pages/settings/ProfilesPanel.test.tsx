@@ -39,6 +39,12 @@ beforeEach(() => {
 });
 
 describe("ProfilesPanel", () => {
+  it("says that a profile does not separate accounts or data", () => {
+    profileListMock.mockResolvedValueOnce({ profiles: [], active: null });
+    renderPanel();
+    expect(screen.getByText(/share the same accounts and indexed data/)).toBeInTheDocument();
+  });
+
   it("fetches and renders profiles on mount", async () => {
     profileListMock.mockResolvedValueOnce({
       profiles: [{ name: "work" }],

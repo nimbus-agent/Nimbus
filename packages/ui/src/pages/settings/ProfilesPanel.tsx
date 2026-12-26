@@ -31,7 +31,7 @@ export function ProfilesPanel() {
     <section className="p-6 space-y-6">
       <PanelHeader
         title="Profiles"
-        description="Named configurations — switch to change which Vault namespace Nimbus reads from."
+        description="Named sets of settings. All profiles share the same accounts and indexed data."
         livePill={offline ? <StaleChip /> : undefined}
       />
       {fetchError !== null && (

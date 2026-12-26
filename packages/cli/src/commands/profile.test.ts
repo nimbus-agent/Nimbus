@@ -58,6 +58,7 @@ describe("runProfileCreate", () => {
     expect(existsSync(dest)).toBe(true);
     expect(readFileSync(dest, "utf8")).toContain('foo = "bar"');
     expect(out.stdout).toContain(`Created ${dest}`);
+    expect(out.stdout).toContain("all profiles share the same credentials and indexed data");
   });
 
   it("seeds a minimal profile file when the base nimbus.toml is missing", () => {
