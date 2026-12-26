@@ -67,6 +67,28 @@ export function extractIssueRefs(text: string): IssueRefs {
   return { numeric, ticketKeys };
 }
 
+// A monday.com item has no key, so only its whole address names it. A bare number never does.
+const MONDAY_ITEM_URL_RE =
+  /https:\/\/([a-z0-9-]+\.monday\.com)\/boards\/\d{1,20}\/pulses\/(\d{1,20})(?![\w-])/gi;
+
+export type MondayItemRef = { readonly host: string; readonly itemId: string };
+
+/**
+ * The monday.com items whose address `text` holds. `cut` says the text was cut off at its end, so
+ * an address that runs to the end may name a longer number and is not taken.
+ */
+export function extractMondayItemRefs(text: string, cut: boolean): MondayItemRef[] {
+  const out = new Map<string, MondayItemRef>();
+  for (const m of text.matchAll(MONDAY_ITEM_URL_RE)) {
+    const host = m[1]?.toLowerCase();
+    const itemId = m[2];
+    if (host === undefined || itemId === undefined) continue;
+    if (cut && m.index + m[0].length === text.length) continue;
+    out.set(`${host}/${itemId}`, { host, itemId });
+  }
+  return [...out.values()];
+}
+
 const COMMIT_SHA_RE = /\b([0-9a-f]{7,40})\b/g;
 
 export function extractCommitShas(text: string): string[] {
