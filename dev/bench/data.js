@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798286395002,
+  "lastUpdate": 1798286894630,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f1f43d6b420149f64b8575141d92188bd6b908b2",
-          "message": "feat(gateway): nimbus pre-mortem proposes a paused deploy-failure watcher beside the incident one (#2020)\n\nA carried-in S4 item, the first of its two halves: `nimbus pre-mortem`\ndid not propose a deploy-failure watcher, and the reason it gave is no\nlonger true.\n\n## What you get\n\nFor each affected service that maps to a configured `[ci.service.<id>]`\nid, `nimbus pre-mortem <epic>` now proposes two paused watchers instead\nof one:\n\n- incidents on the service (as before), and\n- failed deploys of the service (new).\n\nEach has its own id and its own tombstone, so deleting one never\nsuppresses the other, and `--repropose` restores both. Nothing is armed:\nboth are written paused.\n\n## Why it was withheld, and why that ended\n\nA deployment annotated by CI used to get no `deployment` graph entity\nuntil `nimbus index regraph` ran, so a `deploy_failed` watcher matched\nnothing. Since Phase 10 IC2 the HTTP annotation route graphs a\ndeployment when it is annotated. A new test proves it on the production\npath: annotate a failed deploy, graph it, and the armed proposal fires\nwith no regraph. With the graph call removed, the test fails.\n\n## Stated bounds, also in the brief's Gaps section\n\n- A deployment annotated over local IPC maps no service, so it matches\nno service-scoped watcher.\n- A deployment only a connector indexed (Vercel, Prefect) records no\n`conclusion`, so it matches nothing.\n\n## Still open: Linear\n\nThe agent stays Jira-only. Supporting Linear is more than a small\nchange, and the roadmap row now says exactly what it needs: a Linear\nprojects sync pass, the cohort and epic queries generalised from the\nJira-specific shape, and confirmation that Linear issues reach the graph\nwith `resolves` edges.\n\n## Checks run\n\n- `bun test` on `premortem/`, the agent tests and the IPC test: 220\npass, 0 fail. The pre-mortem end-to-end scenario: 4 pass.\n- `bun run preflight:fast`: every gate passes except\n`audit:connector-version-skew`, which fails on `main` too until #2019\n(the connectors 0.15.0 pin) lands. This branch will be updated onto it.\n\nNot verified: a live CI post to `POST /v1/deployments` with a real\n`[ci.service]` config.\n\nNo schema change, invariant, IPC method, allowlist entry or HITL type;\nthe pre-mortem exception is the same two writes. Docs: roadmap,\narchitecture, cli-reference and the agent-patterns skill. The status\nsentence in CLAUDE.md and GEMINI.md and the changelog entry land with\nthe last pull request of this batch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T07:36:32Z",
-          "tree_id": "8bc4ff8a7d3bc6953581151537d7d5337943fbb2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f1f43d6b420149f64b8575141d92188bd6b908b2"
-        },
-        "date": 1794815699646,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 259.55036720000425,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 269.6965686499996,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.39510845000078,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e02e62ef73b0a5fb89155fcb0b3f9fc46d8aa33",
+          "message": "fix(sync): show a sync whose request failed as failed (part 1) (#2658)\n\n## Problem\n\nA sync whose request was refused, or whose answer could not be read,\nended as an empty successful run. The connector stayed `healthy`, its\nerror was cleared and its last sync time moved on. On a real account\nAthena and SageMaker showed \"healthy, 0 items\" while AWS answered\n`AccessDeniedException`, and Vertex AI did the same while Google\nanswered `SERVICE_DISABLED`. About 45 places did this.\n\n## Change\n\n- `SyncRequestFailedError`, built only by `sync/request-failed.ts`. The\nmessage is a fixed text plus at most an HTTP status or an AWS error\ncode: no URL, stderr, account id, address or response body.\n- Such a run is recorded as failed. It keeps its cursor and last sync\ntime, and it is tried again at the connector's usual interval for as\nlong as it takes. It never switches the connector off: the status stays\n`backoff`, and the next good run heals it. One notification is shown\nafter five failures in a row.\n- The shared page walkers, the AWS and gcloud walks, the IMAP core, the\nOAuth sign-in and the connectors with their own first request now fail\nthe run.\n- A sync made only of parts (here Flux and GitHub Actions) fails when\nevery part failed.\n- An empty reply from the `aws` command stays a success: it prints\nnothing for `{}`.\n\n## One of two pull requests\n\nThe whole change has 186 files and CodeRabbit reviews at most 150. This\none holds the mechanism, the shared helpers and the connectors built on\nthem. The second holds the other 26 connectors, removes the two helpers\nthat hid failures, and carries the docs and the changelog. Until it\nmerges, those 26 connectors behave as before.\n\n## Stated bounds\n\nA failure on a later page, or in a second pass after the main one, still\nends as a success with what was read. A request that gets no answer at\nall is retried as before.\n\n## Who must act\n\nNobody. A connector that was failing quietly now shows `degraded` or\n`error` with a reason.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T13:52:45+02:00",
+          "tree_id": "29a8e746c9cbc32437c63614a68801a455d72609",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1e02e62ef73b0a5fb89155fcb0b3f9fc46d8aa33"
+        },
+        "date": 1798286887768,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 236.04505350000107,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 231.2277376999973,
             "unit": "ms"
           }
         ]
