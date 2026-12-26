@@ -30,9 +30,6 @@ function ctxFor(
     ensureConnectorSchedulerRegistration: (id: string): void => {
       seq.push(`register:${id}`);
     },
-    markConnectorReauthenticated: (id: string): void => {
-      seq.push(`reauth:${id}`);
-    },
   } as unknown as LocalIndex;
   const ctx: ConnectorRpcHandlerContext = {
     rec: { service: "flexera", ...fields },
@@ -66,7 +63,6 @@ describe("connector.auth flexera (Phase 8 S5a-4b)", () => {
     expect(seq).toEqual([
       "egress:flexera",
       'probe:flexera:{"refresh_token":"rt","org_id":"12345","region":"eu"}',
-      "reauth:flexera",
       "write:flexera.refresh_token=rt",
       "write:flexera.org_id=12345",
       "write:flexera.region=eu",

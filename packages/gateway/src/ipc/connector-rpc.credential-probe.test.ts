@@ -20,12 +20,11 @@ function baseCtx(overrides: Partial<ConnectorRpcHandlerContext> = {}): Connector
   };
 }
 
-function fakeLocalIndex(opts: { onReauth?: (id: string) => void } = {}): LocalIndex {
+function fakeLocalIndex(): LocalIndex {
   const db = new Database(":memory:");
   LocalIndex.ensureSchema(db);
   return {
     ensureConnectorSchedulerRegistration: () => {},
-    markConnectorReauthenticated: (id: string) => opts.onReauth?.(id),
     getDatabase: () => db,
   } as unknown as LocalIndex;
 }
@@ -150,12 +149,8 @@ describe("connector.auth — credential probe runs before any Vault write", () =
 
   test("on the VALID path the probe still runs before any write", async () => {
     const h = seqHarness();
-    const reauthed: string[] = [];
     const hit = await handleConnectorAuth({
-      ...baseCtx({
-        vault: h.vault,
-        localIndex: fakeLocalIndex({ onReauth: (id) => reauthed.push(id) }),
-      }),
+      ...baseCtx({ vault: h.vault, localIndex: fakeLocalIndex() }),
       rec: { service: "github", token: "good-pat" },
       runCredentialProbe: h.probe({ kind: "valid" }),
     });
@@ -163,24 +158,17 @@ describe("connector.auth — credential probe runs before any Vault write", () =
     // path, because here the writes are supposed to happen.
     expect(h.seq[0]).toBe("probe");
     expect(h.seq).toContain("write:github.pat");
-    expect(reauthed).toEqual(["github", "supply_chain"]);
     expect((hit.value as { verified: string }).verified).toBe("verified");
   });
 
-  test("an unconfirmed provider stores but does NOT clear health", async () => {
+  test("an unconfirmed provider stores and reports unverified", async () => {
     const writes: string[] = [];
-    const reauthed: string[] = [];
     const hit = await handleConnectorAuth({
-      ...baseCtx({
-        vault: recordingVault(writes),
-        localIndex: fakeLocalIndex({ onReauth: (id) => reauthed.push(id) }),
-      }),
+      ...baseCtx({ vault: recordingVault(writes), localIndex: fakeLocalIndex() }),
       rec: { service: "github", token: "maybe-good" },
       runCredentialProbe: async () => ({ kind: "unconfirmed" }),
     });
     expect(writes).toContain("github.pat");
-    // No evidence the credential works — inventing some is the defect being fixed.
-    expect(reauthed).toEqual([]);
     expect((hit.value as { verified: string }).verified).toBe("unverified");
   });
 

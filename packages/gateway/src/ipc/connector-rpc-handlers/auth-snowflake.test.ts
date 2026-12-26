@@ -37,9 +37,6 @@ function ctxFor(
       ensureConnectorSchedulerRegistration: (id: string): void => {
         seq.push(`register:${id}`);
       },
-      markConnectorReauthenticated: (id: string): void => {
-        seq.push(`reauth:${id}`);
-      },
     } as unknown as LocalIndex,
     openUrl: async () => {
       throw new Error("no OAuth for snowflake");
@@ -71,7 +68,6 @@ describe("connector.auth snowflake (key-pair, Phase 8 S4b)", () => {
     expect(seq).toEqual([
       "egress:snowflake",
       "probe:snowflake:account,private_key,user",
-      "reauth:snowflake",
       "write:snowflake.account",
       "write:snowflake.user",
       "write:snowflake.private_key",
