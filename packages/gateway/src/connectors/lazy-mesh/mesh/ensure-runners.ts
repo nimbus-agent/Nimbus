@@ -31,11 +31,12 @@ import {
 import { LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext } from "../slot.ts";
 import { MeshCore } from "./core.ts";
+import { meshSlotOf } from "./listing-table.ts";
 
 /**
  * The second layer of the mesh's class chain: the per-service `ensure*Running` delegators (each one
- * hands the spawn context to its spawner in `connector-spawns.ts`) and the credential-change
- * restarts of the PagerDuty, Jira and GitHub children. Moved verbatim out of `mesh.ts`.
+ * hands the spawn context to its spawner in `connector-spawns.ts`) and the restarts
+ * of the children whose credential changed. Moved verbatim out of `mesh.ts`.
  */
 export abstract class MeshEnsureRunners extends MeshCore {
   protected abstract readonly spawnContext: MeshSpawnContext;
@@ -105,13 +106,36 @@ export abstract class MeshEnsureRunners extends MeshCore {
   }
 
   /**
+   * Retires a slot whose credential changed. The generation is bumped also with no client running,
+   * so a spawn already reading the Vault installs nothing. Never rejects.
+   */
+  private retireSlot(slotKey: string): void {
+    this.bumpSlotGeneration(slotKey);
+    void this.detachLazyClient(slotKey);
+  }
+
+  /**
+   * After a new credential for `serviceIds`: retire the process each of them runs in, so the next
+   * use respawns it from the Vault. A credential is read at spawn only, and every use pushes the
+   * idle timeout back. A call in progress finishes on the old process first (the detach drain).
+   * Obsidian is left alone: it has no credential, and its stop runs through its own queue.
+   */
+  restartServices(serviceIds: readonly string[]): void {
+    for (const slotKey of new Set(serviceIds.map(meshSlotOf))) {
+      if (slotKey === LAZY_MESH.obsidian) continue;
+      if (slotKey === LAZY_MESH.github) this.restartGithub();
+      else this.retireSlot(slotKey);
+    }
+  }
+
+  /**
    * Retire the PagerDuty child so the next use respawns it with the credentials now in the Vault
    * (`PAGERDUTY_API_TOKEN` and `PAGERDUTY_FROM_EMAIL` are read at spawn only). Bumps the slot
    * generation, so a model write offered before the change refuses "ask again". Never rejects; an
    * in-flight call finishes on the old child first (the detach drain).
    */
   restartPagerduty(): void {
-    void this.detachLazyClient(LAZY_MESH.pagerduty);
+    this.retireSlot(LAZY_MESH.pagerduty);
   }
 
   /**
@@ -121,20 +145,7 @@ export abstract class MeshEnsureRunners extends MeshCore {
    * {@link LazyConnectorMesh.restartPagerduty}.
    */
   restartJira(): void {
-    void this.detachLazyClient(LAZY_MESH.jira);
-  }
-
-  /**
-   * Retire the phase 3 bundle (one client for some forty connectors, iac among them) so the next use
-   * rebuilds it from the Vault: which services it holds, and their credentials, are read at spawn
-   * only, and every use pushes its idle timeout back. Called after a successful `connector.auth` for
-   * a bundle service (`ipc/connector-rpc-handlers/auth-bundle-restart.ts`). Same contract as
-   * {@link LazyConnectorMesh.restartPagerduty}.
-   */
-  restartPhase3Bundle(): void {
-    // Bumped even with no client running, so a spawn already reading the Vault installs nothing.
-    this.bumpSlotGeneration(LAZY_MESH.phase3Bundle);
-    void this.detachLazyClient(LAZY_MESH.phase3Bundle);
+    this.retireSlot(LAZY_MESH.jira);
   }
 
   /**
@@ -145,7 +156,7 @@ export abstract class MeshEnsureRunners extends MeshCore {
    * Same contract as {@link LazyConnectorMesh.restartPagerduty}.
    */
   restartGithub(): void {
-    void this.detachLazyClient(LAZY_MESH.github);
+    this.retireSlot(LAZY_MESH.github);
     // The next spawn reads the Vault again; show the same instance until then.
     void this.primeGithubInstance();
   }

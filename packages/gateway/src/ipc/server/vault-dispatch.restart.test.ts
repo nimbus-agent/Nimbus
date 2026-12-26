@@ -51,10 +51,7 @@ async function call(
       vault,
       ...(withIndex ? { localIndex: new LocalIndex(db) } : {}),
       connectorMesh: {
-        restartPhase3Bundle: note("bundle"),
-        restartGithub: note("github"),
-        restartJira: note("jira"),
-        restartPagerduty: note("pagerduty"),
+        restartServices: (ids: readonly string[]) => note(`stop:${ids.join(",")}`)(),
       } as unknown as LazyConnectorMesh,
       syncScheduler: {
         credentialReplaced: (ids: readonly string[]) => {
@@ -68,15 +65,15 @@ async function call(
 
 describe("vault.set restarts the connector of the key", () => {
   test.each([
-    ["github.pat", "github", "github"],
-    ["jira.api_token", "jira", "jira"],
-    ["pagerduty.api_token", "pagerduty", "pagerduty"],
-    ["grafana.api_token", "grafana", "bundle"],
-  ])("%s retires the child and then restarts", async (key, service, child) => {
+    ["github.pat", "github"],
+    ["jira.api_token", "jira"],
+    ["gitlab.pat", "gitlab"],
+    ["grafana.api_token", "grafana"],
+  ])("%s retires the child and then restarts", async (key, service) => {
     stopped(db, service);
     expect(await call("vault.set", { key, value: "new" })).toEqual({ ok: true });
     expect(statusOf(db, service)).toBe("ok");
-    expect(events).toContain(child);
+    expect(events[0]).toStartWith(`stop:${service}`);
     expect(events.at(-1)).toEndWith(":error");
   });
 
