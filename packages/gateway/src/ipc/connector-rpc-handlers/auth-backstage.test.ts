@@ -25,9 +25,6 @@ function ctxFor(fields: Record<string, unknown>, seq: string[], verdict: ProbeVe
     ensureConnectorSchedulerRegistration: (id: string): void => {
       seq.push(`register:${id}`);
     },
-    markConnectorReauthenticated: (id: string): void => {
-      seq.push(`reauth:${id}`);
-    },
   } as unknown as LocalIndex;
   const ctx: ConnectorRpcHandlerContext = {
     rec: { service: "backstage", ...fields },
@@ -58,7 +55,6 @@ describe("connector.auth backstage", () => {
     expect(seq).toEqual([
       "egress:backstage",
       "probe:backstage",
-      "reauth:backstage",
       "write:backstage.base_url=https://backstage.example",
       "write:backstage.token=t",
       "register:backstage",

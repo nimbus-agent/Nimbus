@@ -46,27 +46,25 @@ function printConnectorAuthServiceHelp(normalized: string): void {
  * reads as "nothing happened" — the one reading that is not safe. Naming the two commands that
  * settle the question costs a sentence and saves a user from re-running a flow that succeeded.
  */
-async function authCallWithTimeoutGuidance(
-  params: Record<string, unknown>,
-  service: string,
-): Promise<{
+type AuthReply = {
   ok: boolean;
   serviceId: string;
   scopesGranted: string[];
   verified?: "verified" | "unverified" | null;
-}> {
+  /** The stopped or waiting connectors the sign-in started again. */
+  restarted?: string[];
+};
+
+async function authCallWithTimeoutGuidance(
+  params: Record<string, unknown>,
+  service: string,
+): Promise<AuthReply> {
   try {
     // The INTERACTIVE budget, not the transport's 30s default. This is the one RPC whose
     // duration is bounded by a person using a web browser — finding the window, signing in, MFA,
     // reading a consent screen — and 30s is routinely too short for that.
     return await withIpc(
-      (c) =>
-        c.call<{
-          ok: boolean;
-          serviceId: string;
-          scopesGranted: string[];
-          verified?: "verified" | "unverified" | null;
-        }>("connector.auth", params),
+      (c) => c.call<AuthReply>("connector.auth", params),
       undefined,
       INTERACTIVE_RPC_TIMEOUT_MS,
     );
@@ -159,5 +157,8 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     console.log("Credential: stored in the OS vault (no OAuth scopes).");
   } else {
     console.log(`Scopes: ${res.scopesGranted.join(", ")}`);
+  }
+  if (res.restarted !== undefined && res.restarted.length > 0) {
+    console.log(`Syncing again: ${res.restarted.join(", ")}`);
   }
 }

@@ -116,8 +116,18 @@ export class RunRecorder {
    * returns what its force waiters are rejected with. Rate-limited and unauthenticated runs are
    * recorded as such, a request the service refused as {@link requestFailed}; anything else as a
    * sync failure.
+   *
+   * A run that is `superseded` used a credential a sign-in has since replaced: only its telemetry is
+   * written, so that the row, the health and the owner's notices stay as the sign-in left them.
    */
-  thrown(serviceId: string, row: SchedulerStateRow, startedAt: number, err: unknown): unknown {
+  thrown(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    err: unknown,
+    superseded: boolean,
+  ): unknown {
+    if (superseded) return this.telemetryOnly(serviceId, startedAt, err);
     // A run that committed pages before the stop names the last committed page's cursor, so the
     // next run resumes there. Only the cursor moves: the arms below are unchanged, so the run is
     // still recorded as rate-limited / unauthenticated, never as a success. No bundled connector
@@ -154,6 +164,16 @@ export class RunRecorder {
     const msg = syncFailureUserMessage(err);
     this.failure(serviceId, row, startedAt, msg);
     return new Error(msg);
+  }
+
+  private telemetryOnly(serviceId: string, startedAt: number, err: unknown): unknown {
+    const named =
+      err instanceof RateLimitError ||
+      err instanceof UnauthenticatedError ||
+      err instanceof SyncRequestFailedError;
+    const msg = named ? err.message : syncFailureUserMessage(err);
+    this.aborted(serviceId, startedAt, msg);
+    return named ? err : new Error(msg);
   }
 
   /**
