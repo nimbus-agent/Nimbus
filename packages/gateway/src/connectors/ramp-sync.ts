@@ -149,6 +149,19 @@ async function fetchTransactionsPage(
   return { outcome, reExchangeFailed: null };
 }
 
+/** The page's body, or null when a later page could not be read; the first page fails the run. */
+function readTransactionsPage(
+  fetched: Awaited<ReturnType<typeof fetchTransactionsPage>>,
+  page: number,
+): { readonly parsed: unknown } | null {
+  const { outcome, reExchangeFailed } = fetched;
+  if (reExchangeFailed === null && outcome.kind === "ok") return { parsed: outcome.parsed };
+  if (page > 0) return null;
+  if (reExchangeFailed !== null) throw reExchangeFailed;
+  if (outcome.kind !== "ok") throw requestFailed("ramp transactions", outcome);
+  return null;
+}
+
 export function createRampSyncable(options: RampSyncableOptions): Syncable {
   return {
     serviceId: SERVICE_ID,
@@ -174,21 +187,15 @@ export function createRampSyncable(options: RampSyncableOptions): Syncable {
       // at the end). Walk a single forward pass per cycle, page-capped.
       let url: string | null = `${BASE}${TRANSACTIONS_PATH}`;
       for (let page = 0; page < MAX_PAGES && url !== null; page += 1) {
-        const fetchResult = await fetchTransactionsPage(ctx, creds, url, state);
-        if (fetchResult.reExchangeFailed !== null || fetchResult.outcome.kind !== "ok") {
-          // Only the first page fails the run; a later one ends the walk and keeps what was read.
-          if (page === 0) {
-            if (fetchResult.reExchangeFailed !== null) throw fetchResult.reExchangeFailed;
-            if (fetchResult.outcome.kind !== "ok") {
-              throw requestFailed("ramp transactions", fetchResult.outcome);
-            }
-          }
+        const body = readTransactionsPage(
+          await fetchTransactionsPage(ctx, creds, url, state),
+          page,
+        );
+        if (body === null) {
           break;
         }
-
-        const transactions = extractTransactions(fetchResult.outcome.parsed);
-        totalUpserted += upsertTransactions(ctx, transactions, now);
-        url = nextPageUrl(fetchResult.outcome.parsed);
+        totalUpserted += upsertTransactions(ctx, extractTransactions(body.parsed), now);
+        url = nextPageUrl(body.parsed);
       }
 
       return syncPassCursorSuccess(t0, state.bytes, pass1Cursor(), totalUpserted);

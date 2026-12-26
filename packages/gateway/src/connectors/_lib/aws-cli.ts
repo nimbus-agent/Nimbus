@@ -278,6 +278,24 @@ export interface AwsPaginatedWalkSpec<S extends BaseWalkState> {
 }
 
 /**
+ * One page's parsed answer, or null when the walk ends there. Only the first page fails the run; a
+ * later one keeps what was read.
+ */
+function readWalkPage(
+  what: string,
+  page: number,
+  res: Awaited<ReturnType<RunAwsCli>>,
+): { readonly parsed: ReturnType<typeof parseAwsReply> } | null {
+  if (!res.ok) {
+    if (page === 0) throw awsCliFailed(what, res.stderr);
+    return null;
+  }
+  const parsed = parseAwsReply(res.text);
+  if (parsed === undefined && page === 0) throw notJson(what);
+  return { parsed };
+}
+
+/**
  * Run a single-pass, token-paginated AWS-CLI walk: ensure-running → load creds
  * (noop if absent) → page through the list call (a failed or unreadable first
  * page fails the run; a later-page failure breaks) → for each entry up to
@@ -309,16 +327,11 @@ export async function runAwsCliPaginatedWalk<S extends BaseWalkState>(
     const args = spec.buildPageArgs(spec.pageSize, token);
     const res = await run(ctx, args);
     state.bytes += res.text.length;
-    if (!res.ok) {
-      if (page === 0) {
-        throw awsCliFailed(spec.what, res.stderr);
-      }
+    const answer = readWalkPage(spec.what, page, res);
+    if (answer === null) {
       break;
     }
-    const parsed = parseAwsReply(res.text);
-    if (parsed === undefined && page === 0) {
-      throw notJson(spec.what);
-    }
+    const { parsed } = answer;
     for (const entry of extractArray(parsed, spec.arrayKey)) {
       if (state.seen >= spec.maxItems) {
         break;

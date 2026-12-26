@@ -171,7 +171,10 @@ describe("workday RaaS reports are parts too", () => {
   const lists = (url: string): boolean => !url.includes("/customreport2/");
 
   test("a report that answers keeps the run a success when all three lists fail", async () => {
-    await run((url) => (lists(url) ? Promise.resolve(new Response("x", { status: 500 })) : null));
+    const res = await run((url) =>
+      lists(url) ? Promise.resolve(new Response("x", { status: 500 })) : null,
+    );
+    expect(res).toMatchObject({ itemsUpserted: 0, hasMore: false });
   });
 
   test.each([
