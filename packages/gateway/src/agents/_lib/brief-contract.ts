@@ -136,10 +136,8 @@ function decisionsRequiredPhrases(
  * and under the SAME predicate — the guard cannot require a phrase the brief never rendered
  * (which would reject every synthesis), and cannot miss one it did.
  *
- * The two kinds that have contractual strings delegate to a helper above. Keeping the arms
- * inline pushed this function to a cognitive complexity of 26 (Sonar S3776, limit 15); the
- * split is mechanical and the exhaustive kind list below is deliberately NOT folded into a
- * default, for the reason stated there.
+ * A kind with more than a one-line rule has a helper above. The exhaustive kind list below is
+ * deliberately NOT folded into a default, for the reason stated there.
  */
 export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   if (brief.kind === "negotiate") return negotiateRequiredPhrases(brief);

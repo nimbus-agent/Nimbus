@@ -151,7 +151,7 @@ async function readRepos(
   return reading;
 }
 
-/** Also for one that failed beside others that did not: it must not be asked for every minute. */
+/** Every repository just read waits for its next read, a failed one too: none is asked for every minute. */
 function holdOwnReads(run: GhaRun, memory: Memory, visited: readonly string[]): void {
   if (run.limited) return;
   for (const key of visited) memory.ownReadAt.set(key, run.now + OWN_READ_EVERY_MS);

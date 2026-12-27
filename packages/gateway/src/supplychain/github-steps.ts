@@ -110,8 +110,8 @@ const endpointOf = (url: URL): string =>
 const NEXT_RELATION = /^\s*;\s*rel="next"/;
 
 /**
- * The address of the first `<address>; rel="next"` in a `Link` header: what stands between a `>` and
- * the first `<` before it. Split at each `>`, so a header full of `<` is still read once.
+ * The address of the first `<address>; rel="next"` in a `Link` header. The header is split at each `>`,
+ * and an address begins after the first `<` of its part, so a header full of `<` is still read once.
  */
 export function nextLinkAddress(link: string): string | undefined {
   const parts = link.split(">");

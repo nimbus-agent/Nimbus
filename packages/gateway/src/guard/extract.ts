@@ -15,11 +15,11 @@ export interface Candidate {
 const EMAIL_LOCAL_RE = /[A-Za-z0-9._%+-]/;
 const EMAIL_DOMAIN_RE = /[A-Za-z0-9.-]/;
 const ASCII_LETTER_RE = /[A-Za-z]/;
-// A run of digits and separators with an optional leading `+`, `(` or `(+` (so "(+1)415-555-0100" is sliced
-// from its opening parenthesis, not from inside it).
-// Digit groups joined by AT MOST ONE separator (a space, `.`, `-`, or a parenthesis with an optional neighbour).
 const PHONE_OPENING = /(?:\(?\+|\()?/;
+// ONE separator: a space, `.`, `-`, or a parenthesis with an optional neighbour.
 const PHONE_SEPARATOR = /(?:[ .-]?\(|\)[ .-]?|[ .-])/;
+// A run of digits and separators with an optional leading `+`, `(` or `(+` (so "(+1)415-555-0100" is sliced
+// from its opening parenthesis, not from inside it). Digit groups are joined by AT MOST ONE separator.
 export const PHONE_RUN_RE = new RegExp(
   String.raw`${PHONE_OPENING.source}\d+(?:${PHONE_SEPARATOR.source}\d+)*`,
   "g",
