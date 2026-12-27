@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798394532788,
+  "lastUpdate": 1798398023462,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5a35d295edfd2081d6aa63361100a487a3b352f8",
-          "message": "feat(gateway): the Terraform apply preview shows drift outside Terraform (IaC drift D1) (#2063)\n\nPhase 10 Stretch, Infrastructure-as-Agent: the first slice of\n**Autonomous drift detection** and **Remediation proposals** (slice D1).\n\n## What changes\n\n`renderPlanPreview` (`connectors/connector-writes/iac-plan-preview.ts`)\nnow reads `resource_drift` from the `terraform show -json` output the\nsettle step already holds, and the Terraform apply consent preview gains\na drift block after the `Reads:` line and before the first planned\nchange:\n\n- `Drift: N objects changed outside Terraform since the last refresh:`\nthen, per object, `[changed outside Terraform]` or `[deleted outside\nTerraform]` with its address, type and provider, and for an update one\n`changed: <attribute>` line per changed attribute NAME.\n- No value is ever printed for drift, sensitive or not. Sensitive\nattribute names are still listed (a name is not secret, and hiding it\nwould hide drift on a secret).\n- `Drift: none reported by terraform` when there is none (never \"no\ndrift\": a `-refresh=false` plan reports none), and `Drift: could not be\nread from this plan (not shown)` for a malformed field.\n- **Drift never refuses a plan.** The block has its own 16 KiB /\n100-object budget, separate from the plan's 64 KiB; past either it is\none summary line `(too many to list here)`. Every plan that renders\ntoday still renders, and the planned changes keep their whole budget.\n- Every name goes through `escapeOneLine` (the same injective escaping\nas the plan). `PlanPreview.driftCount: number | null`; counts,\n`changeCount`, `deleteCount` and the typed confirm text are unchanged.\n\nFor drift's revert-to-declared case, the existing plan-bound\n`iac_terraform_apply` (I54) is the remediation proposal: the owner\nreviews the drift and the plan together in the typed-confirm dialog.\n\n## What this is not (stated in the roadmap rows, which stay open)\n\n- No drift check that runs without an apply: that needs a second caller\nof the plan prepare tools (an I54 amendment), pending an owner ruling.\n- No schedule (\"continuously\"), pending an owner ruling.\n- No comparison against INDEXED live state: the index holds only Lambda\nfunctions, Azure subscriptions, GCP projects and Kubernetes deployments,\nso Terraform's own refresh is the only live-state source.\n- No `apply -refresh-only` (accept drift into state).\n\nNo schema change, invariant, static rule, IPC method or allowlist\nchange. Docs: roadmap progress notes on both rows and the architecture\nsettle paragraph. Per the owner's batching rule, the shared status docs\n(CLAUDE.md/GEMINI.md status paragraph, top of CHANGELOG, docs/README.md)\nare batched into the last PR of the batch.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- `connectors/connector-writes`, `engine` and `test/integration/iac`:\n5,905 pass, 0 fail.\n- 11 new renderer tests: placement, the none and unreadable wording,\nnames only, sensitive names listed and values absent, a delete lists no\nattributes, no-op drift not counted, counts unchanged, hostile names\nescaped (bidi, a newline forging a footer), the listing and byte caps\nsummarise without refusing, a plan exactly at its own cap still renders\nwith drift, and bytes and hash cover the block.\n- The iac prompt golden gains the `Drift:` line.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Terraform plan previews now show reported drift, including changed or\ndeleted resources. Updates list changed attribute names without\ndisplaying values.\n* Large drift reports are summarized, and unreadable drift data is\nidentified without preventing the plan from being displayed.\n* **Documentation**\n* Architecture and roadmap documentation now describe drift reporting\nand clarify which drift-checking and remediation capabilities are not\nyet available.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T12:37:04Z",
-          "tree_id": "79482a2d08253fa8a8ea96150e1fe2edc6eec573",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5a35d295edfd2081d6aa63361100a487a3b352f8"
-        },
-        "date": 1795006285263,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 206.3502328000002,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 202.42695749999876,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 243.83836984999616,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc1e26ec8401a7403a0b44c1e47dec4b0097de99",
+          "message": "ci: give the SonarCloud upload five minutes instead of one (#2685)\n\nOn 2026-12-27 a push run on `main` went red although every test passed:\nthe scanner sent its 48 MB report to SonarCloud and gave up after its\ndefault limit of 60 seconds\n([job](https://github.com/nimbus-agent/Nimbus/actions/runs/52092376076/job/161077617126)).\nA scheduled run on the same commit passed. Two earlier uploads that day\ntook 2.5 and 36.5 seconds, so the limit was near.\n\nThis raises the scanner's two limits, `sonar.scanner.socketTimeout` and\n`sonar.scanner.responseTimeout`, to 300 seconds. Both are in\nSonarSource's list of [analysis\nparameters](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui).\nA scan that does not upload still fails the job.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n  * Set scanner wait-time limits to 300 seconds.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T20:53:13+02:00",
+          "tree_id": "45bfbc3ec6fc45de559af748af1395414af2d5f4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dc1e26ec8401a7403a0b44c1e47dec4b0097de99"
+        },
+        "date": 1798398017899,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 201.2964780500035,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.145399300001,
             "unit": "ms"
           }
         ]
