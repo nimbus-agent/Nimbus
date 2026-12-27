@@ -105,7 +105,10 @@ export function newestOwnPulls(
   return ownPullPage(run, full, login, { sort: "updated-desc", first: 20 });
 }
 
-/** Every one, or `null` when GitHub did not give the complete list under this login. */
+/**
+ * Every one, or `null` when GitHub did not give the complete list under this login. None at all is
+ * `null` too: the route was given for a pull request there, so the search cannot see it any more.
+ */
 export async function allOwnPulls(
   run: GhaRun,
   full: string,
@@ -119,7 +122,7 @@ export async function allOwnPulls(
       first: PAGE,
       ...(after === undefined ? {} : { after }),
     });
-    if (got === null || got.total > SEARCH_LIMIT) return null;
+    if (got === null || got.total <= 0 || got.total > SEARCH_LIMIT) return null;
     pulls.push(...got.pulls);
     if (got.next === null) return pulls.length === got.total ? pulls : null;
     after = got.next;

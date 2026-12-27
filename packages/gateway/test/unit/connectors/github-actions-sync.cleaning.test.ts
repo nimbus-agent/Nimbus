@@ -190,6 +190,16 @@ describe("nothing is removed", () => {
     expect(b.stored()).toEqual([]);
   });
 
+  test("when GitHub suddenly finds no pull request there at all", async () => {
+    b.store({ id: 1 });
+    b.github.pullCount = 1001; // a repository of the owner's pull requests, whose removal must wait
+    await b.sync();
+    b.github.pullCount = undefined;
+    b.github.pulls[FOREIGN] = []; // renamed, made private, or a search that missed
+    await b.sync(T0 + 11 * MINUTE);
+    expect(b.stored()).toEqual([1]);
+  });
+
   test("in a repository that was the owner's, also after they lost access", async () => {
     b.github.permissions[FOREIGN] = { push: true };
     b.store({ id: 1 });
