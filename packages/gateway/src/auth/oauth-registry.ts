@@ -2,7 +2,7 @@ import { validateVaultKeyOrThrow } from "../vault/key-format.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { postToken } from "./oauth-registry/token-exchange.ts";
 import type { OAuthProviderDescriptor, PKCEResult, RegistryFetch } from "./oauth-registry/types.ts";
-import { parseStoredOAuthTokens } from "./oauth-vault-payload.ts";
+import { oauthScopesFromVaultPayload, parseStoredOAuthTokens } from "./oauth-vault-payload.ts";
 
 export { OAUTH_PROVIDERS, standardAuthorizeParams } from "./oauth-registry/providers.ts";
 export {
@@ -50,6 +50,10 @@ export interface RefreshArgs {
   replaces?: string;
 }
 
+function recordedScopes(payload: string | undefined): string[] {
+  return oauthScopesFromVaultPayload(payload ?? null)?.split(" ") ?? [];
+}
+
 export async function refreshViaRegistry(a: RefreshArgs): Promise<PKCEResult> {
   const fetchFn: RegistryFetch = a.fetchFn ?? ((i, init) => globalThis.fetch(i, init));
   const partial = await postToken({
@@ -63,6 +67,8 @@ export async function refreshViaRegistry(a: RefreshArgs): Promise<PKCEResult> {
   const result: PKCEResult = {
     ...partial,
     refreshToken: partial.refreshToken === "" ? a.refreshToken : partial.refreshToken,
+    // An answer without scopes means they are unchanged; they say which connector the token serves.
+    scopes: partial.scopes.length > 0 ? partial.scopes : recordedScopes(a.replaces),
   };
   const key =
     a.persistVaultKey !== undefined && a.persistVaultKey.trim() !== ""

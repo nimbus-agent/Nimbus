@@ -10,6 +10,7 @@ import { COPYING } from "../../connectors/oauth-service-sign-in.ts";
 import {
   clearOAuthVaultIfProviderUnused,
   deleteKeys,
+  lookUpKey,
   oauthFamilyKeys,
   removalWrites,
 } from "../../connectors/oauth-sign-out.ts";
@@ -34,8 +35,8 @@ import { retireChildrenFor } from "./sign-in-restart.ts";
 /**
  * The provider's OAuth keys before a Google or Microsoft removal, put back when a later step fails.
  * Always taken: which of them the removal deletes is decided after the items are gone. `null`: the
- * Vault holds none, so a copy the removal wrote there is deleted again. A key it holds but cannot
- * read is left out.
+ * Vault holds none, so a copy the removal wrote there is deleted again. Another build's key is left
+ * out. A failed lookup stops the removal here: the undo could not tell its own writes later.
  */
 async function snapshotOAuthKeys(
   vault: NimbusVault,
@@ -44,14 +45,8 @@ async function snapshotOAuthKeys(
   // Independent per-key lookups over a short fixed key list, so they run concurrently.
   const entries = await Promise.all(
     oauthFamilyKeys(serviceId).map(async (k) => {
-      // Asked before the read, which would record an unreadable key as a missing credential.
-      const probe = await vault.probeReadable?.(k);
-      if (probe === "unreadable") return undefined;
-      const value = probe === "absent" ? null : await vault.get(k);
-      const failed =
-        value === null &&
-        (probe === undefined ? (await vault.holdsNothing?.(k)) === false : probe !== "absent");
-      return failed ? undefined : ([k, value === "" ? null : value] as const);
+      const value = await lookUpKey(vault, k);
+      return value === undefined ? undefined : ([k, value === "" ? null : value] as const);
     }),
   );
   return entries.filter((entry) => entry !== undefined);
@@ -78,16 +73,18 @@ function pruneRetiredMedia(db: Database, serviceId: string): void {
 
 /**
  * Undoes what a failed removal did to the sign-ins. A key that holds anything the removal could not
- * have written has a sign-in made, or a token refreshed, since the snapshot: it is left alone.
+ * have written has a sign-in made, or a token refreshed, since the snapshot: it is left alone. When a
+ * lookup fails nothing is undone, and the next start finishes the removal from where it stopped.
  */
 async function restoreOAuthKeys(
   vault: NimbusVault,
   snapshot: readonly (readonly [string, string | null])[],
 ): Promise<void> {
   const written = removalWrites(snapshot.map(([, v]) => v));
-  const now = await Promise.all(snapshot.map(([k]) => vault.get(k)));
+  const now = await Promise.all(snapshot.map(([k]) => lookUpKey(vault, k)));
   const undo = snapshot.filter(([, v], i) => {
-    const held = now[i] ?? null;
+    const held = now[i];
+    if (held === undefined) return false;
     return held !== v && (held === null || written.has(held));
   });
   // Sign-ins back first, own keys before the shared one (which alone would serve every connector), then

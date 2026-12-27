@@ -67,11 +67,30 @@ interface Sibling {
 }
 
 function lookupFailed(): Error {
-  return new Error("A saved sign-in could not be read, so nothing was signed out.");
+  return new Error("A saved sign-in could not be read, so the removal waits for the next start.");
 }
 
 /**
- * `service`'s own key. Throws when its lookup failed for the moment, as `readSharedKey` does: a key
+ * What a key holds: `null` for nothing, `undefined` for another build's item, which this one can only
+ * delete. A lookup that failed for the moment throws: connectors may depend on the key, and the next
+ * start finishes the removal.
+ */
+export async function lookUpKey(
+  vault: NimbusVault,
+  key: string,
+): Promise<string | null | undefined> {
+  // Asked before the read, which would record an unreadable key as a missing credential.
+  const probe = await vault.probeReadable?.(key);
+  if (probe === "unreadable") return undefined;
+  if (probe === "absent") return null;
+  const payload = await vault.get(key);
+  if (payload !== null) return payload;
+  if (probe !== undefined || (await vault.holdsNothing?.(key)) === false) throw lookupFailed();
+  return null;
+}
+
+/**
+ * `service`'s own key. Throws when its lookup failed for the moment, as `lookUpKey` does: a key
  * taken for present or for useless decides who gets a copy and who is kept. Another build's key
  * (`unreadable`) stays unreadable.
  */
@@ -103,6 +122,7 @@ async function readSibling(
  * its scopes decide, or items when they do not name the connector.
  */
 function hasOwnSignIn(provider: SharedOAuthProvider, s: Sibling): boolean {
+  if (s.payload === COPYING) return false;
   if (provider === "google") return s.held;
   return payloadCovers(s.service, s.payload) ?? (s.held && s.hasItems);
 }
@@ -117,27 +137,10 @@ function usesShared(
   shared: string,
   beforeOwnKeys: boolean,
 ): boolean {
+  if (s.payload === COPYING) return false; // its own removal is not finished
   if (shared === "" || OWN_KEY_ONLY.has(s.service) || hasOwnSignIn(provider, s)) return false;
   if ((payloadCovers(s.service, shared) ?? s.hasItems) === false) return false;
   return provider === "google" || beforeOwnKeys || s.held || s.hasItems;
-}
-
-/**
- * The shared key's payload, `""` when it holds none. `unreadable`: another build's item, which this one
- * can only delete. A lookup that failed for the moment throws: connectors may depend on the key, and
- * the next start finishes the removal.
- */
-async function readSharedKey(
-  vault: NimbusVault,
-  key: string,
-): Promise<{ readonly payload: string; readonly unreadable: boolean }> {
-  const probe = await vault.probeReadable?.(key);
-  if (probe === "unreadable") return { payload: "", unreadable: true };
-  const payload = await vault.get(key);
-  if (payload === null && (await vault.holdsNothing?.(key)) === false) {
-    throw lookupFailed();
-  }
-  return { payload: payload ?? "", unreadable: false };
 }
 
 /**
@@ -179,7 +182,9 @@ export async function clearOAuthVaultIfProviderUnused(
   if (family === undefined || own === undefined) return [];
   const { provider } = family;
   const sharedKey = sharedOAuthKey(provider);
-  const { payload: shared, unreadable } = await readSharedKey(vault, sharedKey);
+  const stored = await lookUpKey(vault, sharedKey);
+  const unreadable = stored === undefined;
+  const shared = stored ?? "";
   const removedOwn = await readOwnKey(vault, removed);
   const siblings = await Promise.all(
     family.services
@@ -187,7 +192,8 @@ export async function clearOAuthVaultIfProviderUnused(
       .map((s) => readSibling(vault, db, s)),
   );
   const beforeOwnKeys =
-    removedOwn.payload === COPYING || (!removedOwn.held && !siblings.some((s) => s.held));
+    [removedOwn, ...siblings].some((s) => s.payload === COPYING) ||
+    ![removedOwn, ...siblings].some((s) => s.held);
   const viaShared = siblings.filter((s) => usesShared(provider, s, shared, beforeOwnKeys));
   const kept = siblings.filter((s) => viaShared.includes(s) || hasOwnSignIn(provider, s));
 

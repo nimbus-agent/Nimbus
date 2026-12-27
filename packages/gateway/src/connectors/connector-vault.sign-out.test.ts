@@ -264,6 +264,26 @@ describe("removing one Microsoft connector", () => {
     await expect(remove("outlook", {}, [], over)).rejects.toThrow("could not be read");
   });
 
+  test("a second removal while one waits half-copied: neither comes back, the third stays in", async () => {
+    const all = payload("Mail.Read", "Files.Read.All", "Chat.Read");
+    const inner = createMemoryVault();
+    await inner.set("microsoft.oauth", all);
+    const db = openMemoryIndexDatabase();
+    const set = async (k: string, v: string) => {
+      if (v === all) throw new Error("stopped");
+      await inner.set(k, v);
+    };
+    await expect(
+      clearOAuthVaultIfProviderUnused({ ...inner, set }, db, "outlook"),
+    ).rejects.toThrow();
+    for (const service of ["onedrive", "outlook"]) {
+      await clearOAuthVaultIfProviderUnused(inner, db, service);
+      expect(await isMicrosoftSignedIn(inner, "outlook")).toBe(false);
+      expect(await isMicrosoftSignedIn(inner, "onedrive")).toBe(false);
+      expect(await isMicrosoftSignedIn(inner, "teams")).toBe(true);
+    }
+  });
+
   test("a removal that stopped while copying: the removed one is out, the others are in", async () => {
     const both = payload("Mail.Read", "Files.Read.All");
     const inner = createMemoryVault();
