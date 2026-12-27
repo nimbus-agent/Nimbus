@@ -2,8 +2,10 @@
 import { describe, expect, test } from "bun:test";
 import { resolveGoogleOAuthVaultKey } from "../auth/google-access-token.ts";
 import { dbRun } from "../db/write.ts";
+import { recordSuccessfulRun } from "../sync/connector-sync-state.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { transitionHealth } from "./health.ts";
 import { isMicrosoftSignedIn } from "./oauth-service-sign-in.ts";
 import { clearOAuthVaultIfProviderUnused } from "./oauth-sign-out.ts";
 
@@ -20,6 +22,7 @@ async function remove(
   keys: Record<string, string>,
   withItems: readonly string[] = [],
   over: Partial<NimbusVault> = {},
+  synced: readonly string[] = [],
 ) {
   const inner = createMemoryVault();
   for (const [key, value] of Object.entries(keys)) await inner.set(key, value);
@@ -31,6 +34,10 @@ async function remove(
          VALUES (?, ?, 'file', 'x', 'test', 0, 0)`,
       [`${s}:x`, s],
     );
+  }
+  for (const s of synced) {
+    transitionHealth(db, s, { type: "sync_success" });
+    recordSuccessfulRun(db, s, 1000);
   }
   const cleared = await clearOAuthVaultIfProviderUnused({ ...inner, ...over }, db, service);
   const left: Record<string, string | null> = {};
@@ -79,6 +86,40 @@ describe("removing one Google connector", () => {
       expect(left).toEqual({ "google_gmail.oauth": shared });
       expect(await resolveGoogleOAuthVaultKey(vault, "google_drive")).toBeNull();
     }
+  });
+
+  test("one that has synced and found nothing stays signed in, one that never synced does not come in", async () => {
+    const shared = "records no scopes";
+    const keys = { "google.oauth": shared, "google_calendar.oauth": "calendar" };
+    const { left } = await remove("google_drive", keys, ["google_calendar"], {}, ["gmail"]);
+    expect(left).toEqual({ "google_calendar.oauth": "calendar", "google_gmail.oauth": shared });
+  });
+
+  test("a sign-in that finishes while the keys are read is kept, not replaced by the old token", async () => {
+    const both = payload(g("drive.readonly"), g("gmail.readonly"));
+    const inner = createMemoryVault();
+    await inner.set("google.oauth", both);
+    await inner.set("google_drive.oauth", both);
+    let signedIn = false;
+    const vault: NimbusVault = {
+      ...inner,
+      get: async (k) => {
+        const value = await inner.get(k);
+        if (k === "google_gmail.oauth" && !signedIn) {
+          signedIn = true;
+          await inner.set("google.oauth", GMAIL);
+          await inner.set("google_gmail.oauth", GMAIL);
+        }
+        return value;
+      },
+    };
+    const db = openMemoryIndexDatabase();
+    expect(await clearOAuthVaultIfProviderUnused(vault, db, "google_drive")).toEqual([
+      "google_drive.oauth",
+    ]);
+    expect(await inner.get("google_gmail.oauth")).toBe(GMAIL);
+    expect(await inner.get("google.oauth")).toBe(GMAIL);
+    expect(await resolveGoogleOAuthVaultKey(inner, "google_drive")).toBeNull();
   });
 
   test("Calendar never gets a copy, and a token of the removed one is not copied", async () => {

@@ -134,6 +134,8 @@ export function refuseExtensionBackedRemoval(ctx: ConnectorRpcHandlerContext): v
   if (refusal !== undefined) throw refusal;
 }
 
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 export async function handleConnectorRemove(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
@@ -179,7 +181,14 @@ export async function handleConnectorRemove(
     }
     if (id === "snowflake_usage") vaultKeys.push(...(await clearSnowflakeUsageVaultKeys(vault)));
   } catch (removeErr) {
-    await restoreOAuthKeys(vault, oauthSnapshot);
+    try {
+      await restoreOAuthKeys(vault, oauthSnapshot);
+    } catch (undoErr) {
+      throw new Error(
+        `${messageOf(removeErr)} (undoing it failed too: ${messageOf(undoErr)} The next gateway start finishes the removal.)`,
+        { cause: removeErr },
+      );
+    }
     throw removeErr;
   } finally {
     // A built-in connector's child read the credential at spawn, and would go on using it.

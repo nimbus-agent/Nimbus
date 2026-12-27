@@ -6,8 +6,9 @@
   `connector auth`. Google: a kept connector that used the shared `google.oauth` gets its own copy,
   then the shared key goes. Microsoft: all connectors use `microsoft.oauth`, so each one's own key now
   says whether it is connected, and the gateway no longer copies the shared key to missing own keys
-  at each start. Copies are written before the first delete, a failure puts every key of the provider
-  back, and a token refresh that is under way does not write a deleted key again. The last removal
+  at each start. Copies are written before the first delete. After a failure the removal takes its own
+  changes back and leaves a sign-in made meanwhile; when that fails too, the next gateway start
+  finishes the removal. A token refresh that is under way does not write a deleted key again. The last removal
   leaves no key of the provider. When a saved sign-in cannot be read for the moment, the removal
   stops and the next gateway start finishes it.
   Stated bounds: a sign-in with custom `--scopes` that covers several Google connectors still serves

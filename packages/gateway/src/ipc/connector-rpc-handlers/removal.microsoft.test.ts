@@ -70,7 +70,7 @@ describe("removing a Microsoft connector", () => {
     };
     await expect(
       handleConnectorRemove(buildCtx({ serviceId: "onedrive" }, undefined, vault)),
-    ).rejects.toThrow("could not be read");
+    ).rejects.toThrow(/^vault stopped \(undoing it failed too: .*could not be read/);
     expect(await inner.get("onedrive.oauth")).not.toBeNull(); // the mark: Teams still waits
     failing = false;
     await resumePendingRemovals(inner, scene.fixture.localIndex);
