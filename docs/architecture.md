@@ -1673,7 +1673,7 @@ export async function buildConnectorMesh(vault: NimbusVault): Promise<MCPClient>
 }
 ```
 
-> **Implementation note:** The actual Gateway uses `packages/gateway/src/connectors/lazy-mesh/`, which spawns MCP servers on first use and shuts them down after 5 minutes of idle. Phase 3 groups AWS, Azure, GCP, IaC, Grafana, Sentry, New Relic, and Datadog into one multi-server MCP client when matching vault keys are present. Kubernetes and PagerDuty use dedicated clients. The `registry.ensureRunning()` call before each dispatch handles lazy initialization transparently.
+> **Implementation note:** The actual Gateway uses `packages/gateway/src/connectors/lazy-mesh/`, which spawns MCP servers on first use and shuts them down after 5 minutes of idle. Listing a connector's tools and calling one count as use, and the time starts at the end of a call. A sync does not count: the built-in syncs read their service themselves and never touch the MCP server (`syncNeedsNoChild` in `sync/types.ts`). Phase 3 groups AWS, Azure, GCP, IaC, Grafana, Sentry, New Relic, and Datadog into one multi-server MCP client when matching vault keys are present. Kubernetes and PagerDuty use dedicated clients. The `registry.ensureRunning()` call before each dispatch handles lazy initialization transparently.
 
 ### GitHub dependency-bot PRs and filesystem `code_import` (Phase 12 slice 6, 2026-12-15)
 
