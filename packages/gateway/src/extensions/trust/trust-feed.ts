@@ -14,6 +14,7 @@
  * every remote request appends one I29 `registry`-class row first (method `trust.feed`). The feed's
  * floor refuses a lower sequence and different content at an accepted one, like a registry index.
  */
+
 import type { Database } from "bun:sqlite";
 import {
   MAX_TRUST_FEED_BYTES,
@@ -24,6 +25,7 @@ import {
   trustFeedDigest,
   verifyTrustFeedPinned,
 } from "@nimbus-dev/registry-format";
+import { dbTransaction } from "../../db/write.ts";
 
 import { fetchRegistryBytes, type RegistryFetchDeps } from "../registry/registry-fetch.ts";
 import { TRUST_FEED_REGISTRY_NAME } from "../registry/registry-store.ts";
@@ -89,7 +91,7 @@ async function acceptFeed(
   await verifyTrustFeedPinned(feed, cfg.rootKey);
   const read = readTrustFeedStatements(feed);
   // ONE transaction: the floor never advances past a document whose statements were not stored.
-  return db.transaction((): TrustFeedResult => {
+  return dbTransaction(db, (): TrustFeedResult => {
     const verdict = recordFeedAccepted(db, TRUST_FEED_NAME, {
       rootKey: cfg.rootKey,
       sequence: feed.sequence,
@@ -118,7 +120,7 @@ async function acceptFeed(
     );
     const verified = replaceCurrentVerifications(db, read.statements, cfg.rootKey, now, source);
     return { status: "accepted", sequence: feed.sequence, recorded, verified };
-  })();
+  });
 }
 
 function lastAcceptedSequence(db: Database): number | undefined {

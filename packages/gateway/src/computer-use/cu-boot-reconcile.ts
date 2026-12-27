@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import { listOpenSessions, updateSessionState } from "./cu-store.ts";
 
 /**
@@ -64,7 +65,7 @@ export function reconcileOrphanedSessions(
     // instead leaves the session open, which is the state a later boot can still act on. That is
     // the fail-closed direction: a retryable gap beats an unrecoverable one, and an audit surface
     // that quietly loses rows is worse than one that visibly has work left to do.
-    db.transaction(() => {
+    dbTransaction(db, () => {
       updateSessionState(db, row.id, { closedAt: at, closeReason: ORPHANED_SESSION_REASON });
       appendAuditEntry(db, {
         actionType: "computer.session",
@@ -80,7 +81,7 @@ export function reconcileOrphanedSessions(
         timestamp: at,
         sessionId: row.id,
       });
-    })();
+    });
     closed.push(row.id);
   }
   return { reconciled: closed.length, sessionIds: closed };

@@ -25,6 +25,7 @@
 // It never writes the shared wave row (`raiseWriteEnablementWave`): an `mcp_*` id has no write rows.
 //
 // This module never names the approval table (static D49(b)): it goes through the store.
+
 import { sha12 } from "../../connectors/connector-writes/agent-door-definition.ts";
 import { definitionSha256 } from "../../connectors/connector-writes/definition-hash.ts";
 import {
@@ -48,6 +49,7 @@ import {
   USER_MCP_SERVICE_ID_PATTERN,
   userMcpToolSegmentOk,
 } from "../../connectors/user-mcp-store.ts";
+import { dbTransaction } from "../../db/write.ts";
 import {
   offeredInputJsonSchema,
   USER_MCP_DESCRIPTION_MAX,
@@ -435,7 +437,7 @@ function commitApprovals(
   others: readonly DoorApprovalEntry[],
 ): number {
   const now = deps.now();
-  return deps.db.transaction(() => {
+  return dbTransaction(deps.db, () => {
     // Policy may have changed during the listing or the owner's prompt: read it again, now.
     requireUserMcpDoorPolicy(deps, door);
     const current = getUserMcpConnector(deps.db, service);
@@ -449,7 +451,7 @@ function commitApprovals(
     const alsoPin = doorHasRows(deps.db, door, service) ? [] : others;
     upsertDoorApprovals(deps.db, door, service, [...entries, ...alsoPin], now);
     return alsoPin.length;
-  })();
+  });
 }
 
 /** The full hash of a tool already shown to the owner (it hashed at step 6, so it hashes now). */

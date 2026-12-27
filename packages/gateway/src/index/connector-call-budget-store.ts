@@ -4,7 +4,7 @@
  */
 
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 export type CallBudgetState = {
   readonly calls: number;
@@ -83,7 +83,7 @@ export function recordAccountUsage(
   day: string,
   usage: AccountUsage,
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     touch(db, service, day, 0);
     dbRun(
       db,
@@ -93,14 +93,14 @@ export function recordAccountUsage(
         WHERE service = ?`,
       [usage.total, usage.consumption, usage.readAt, usage.total, service],
     );
-  })();
+  });
 }
 
 export function markSmallAccount(db: Database, service: string, day: string): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     touch(db, service, day, 0);
     dbRun(db, "UPDATE connector_call_budget SET small_account = 1 WHERE service = ?", [service]);
-  })();
+  });
 }
 
 export function deleteCallBudget(db: Database, service: string): void {

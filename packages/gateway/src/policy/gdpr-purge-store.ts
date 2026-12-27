@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 export interface PurgeRequestRow {
   jobId: string;
@@ -23,7 +23,7 @@ export class GdprPurgeStore {
     peers: readonly string[];
     openedAt: number;
   }): void {
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       dbRun(
         this.db,
         "INSERT INTO gdpr_purge_job (job_id, external_id, opened_at) VALUES (?, ?, ?)",
@@ -36,7 +36,7 @@ export class GdprPurgeStore {
           [p.jobId, peer],
         );
       }
-    })();
+    });
   }
 
   pendingRequests(jobId: string): PurgeRequestRow[] {

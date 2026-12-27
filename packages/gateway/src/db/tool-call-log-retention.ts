@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { appendAuditEntry } from "./audit-chain.ts";
-import { dbRun } from "./write.ts";
+import { dbRun, dbTransaction } from "./write.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -43,7 +43,7 @@ export function pruneToolCallLog(db: Database, opts: PruneToolCallLogOptions): n
   const cutoffMs = opts.nowMs - opts.retentionDays * DAY_MS;
 
   let deleted = 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const res = dbRun(db, "DELETE FROM tool_call_log WHERE called_at < ?", [cutoffMs]);
     deleted = Number(res.changes);
     if (deleted > 0) {
@@ -58,7 +58,7 @@ export function pruneToolCallLog(db: Database, opts: PruneToolCallLogOptions): n
         timestamp: opts.nowMs,
       });
     }
-  })();
+  });
   return deleted;
 }
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type RegistryChannel, RegistryError } from "@nimbus-dev/registry-format";
 import { listExtensions, setInstalledAsDependency } from "../../automation/extension-store.ts";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import { recordInstall } from "../dependency-store.ts";
 import type { ResolvedNode } from "../dependency-types.ts";
@@ -234,11 +235,11 @@ export function recordPlanInstallAndAudit(
   hitlStatus: "approved" | "not_required",
 ): void {
   const now = Date.now();
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const node of plan.nodes) {
       recordInstall(db, node.id, node.version, node.deps, now);
     }
-  })();
+  });
 
   appendAuditEntry(db, {
     actionType: "extension.install_complete",

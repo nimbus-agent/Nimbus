@@ -1,5 +1,7 @@
 // deprovision.ts
+
 import type { Database } from "bun:sqlite";
+import { dbTransaction } from "../db/write.ts";
 import { appendFederationAudit } from "../federation/federation-audit.ts";
 import type { NamespaceStore } from "../federation/namespace-store.ts";
 import type { IdentityStore } from "./identity-store.ts";
@@ -20,7 +22,7 @@ export interface DeprovisionCtx {
  * that identity. Returns the peer ids whose grants were revoked. Audited per (namespace, peer).
  *
  * ATOMIC (review P1): the whole cascade — scim_user.active, every NamespaceStore.revoke, each audit
- * append, and identity_binding.revoked_at — runs inside a single `db.transaction(...)`. If any write
+ * append, and identity_binding.revoked_at — runs inside a single `dbTransaction`. If any write
  * throws mid-cascade the transaction rolls back, so a deprovision is all-or-nothing (never a partial
  * state where some grants are revoked and others survive). `db.transaction` is allowed by D12 (it
  * matches neither `db.run(` nor `db.exec(`); the inner mutations still route through `dbRun` (I14).
@@ -31,7 +33,7 @@ export function deprovisionUser(ctx: DeprovisionCtx, externalId: string): string
     .query<NsNameRow, []>(`SELECT name FROM federation_namespaces`)
     .all()
     .map((r) => r.name);
-  ctx.db.transaction(() => {
+  dbTransaction(ctx.db, () => {
     ctx.identity.setScimActive(externalId, false, ctx.nowMs);
     for (const peerId of peerIds) {
       for (const ns of namespaces) {
@@ -48,6 +50,6 @@ export function deprovisionUser(ctx: DeprovisionCtx, externalId: string): string
       }
       ctx.identity.revokeBinding(peerId, ctx.nowMs);
     }
-  })();
+  });
   return peerIds;
 }

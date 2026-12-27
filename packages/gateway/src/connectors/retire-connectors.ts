@@ -4,7 +4,7 @@
  * it loses the two bookkeeping rows; any other keeps them, paused, with the reason.
  */
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { resumePendingRemovals } from "../ipc/connector-rpc-handlers/index.ts";
 import {
@@ -29,10 +29,10 @@ async function retireOne(vault: NimbusVault, db: Database, id: RetiredConnectorI
   const unused =
     countItemsForService(db, id) === 0 && (key === undefined || (await provablyAbsent(vault, key)));
   if (unused) {
-    db.transaction(() => {
+    dbTransaction(db, () => {
       deleteSchedulerStateRow(db, id);
       deleteConnectorHealthRow(db, id);
-    })();
+    });
     return;
   }
   const reason = RETIRED_CONNECTOR_REASON[id];

@@ -1,4 +1,4 @@
-import { dbRun, escapeIdentifier } from "../db/write.ts";
+import { dbRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
 import { SUPPORTED_EMBEDDING_DIMS } from "../embedding/routing.ts";
 import { refreshStoredItemFingerprints } from "../guard/fingerprints.ts";
 import type { LocalIndex } from "../index/local-index.ts";
@@ -35,7 +35,7 @@ function isMissingVecTableError(err: unknown, table: string): boolean {
 
 /**
  * Synchronous on purpose: every step is a synchronous `bun:sqlite` call, so a failure surfaces as
- * a throw at the call site (one inside the `db.transaction()` below rolls the whole erasure back).
+ * a throw at the call site (one inside the `dbTransaction` below rolls the whole erasure back).
  */
 export function reindexConnector(input: ReindexInput): ReindexResult {
   if (input.depth === "metadata_only") {
@@ -44,10 +44,10 @@ export function reindexConnector(input: ReindexInput): ReindexResult {
     // write land between the read and the blanket UPDATE, so an item's body
     // could get nulled by that UPDATE while its chunk cleanup below ran
     // against a stale, pre-write item list. `items` is assigned inside the
-    // transaction closure and read after — bun:sqlite's `db.transaction()`
+    // transaction closure and read after — `dbTransaction`
     // runs its callback synchronously, so this is not a race.
     let items: Array<{ id: string }> = [];
-    input.index.rawDb.transaction(() => {
+    dbTransaction(input.index.rawDb, () => {
       // Matches an item that either still has body text to strip OR already
       // has embedding_chunk rows to erase. The second arm is load-bearing:
       // an item whose body/body_preview were already nulled by an OLDER,
@@ -125,7 +125,7 @@ export function reindexConnector(input: ReindexInput): ReindexResult {
           }
         }
       }
-    })();
+    });
     if (items.length > 0) {
       // I4: `hitlStatus` is consent-gate output only. This row was written as `"approved"`, but
       // it can ONLY be emitted on a path where the gate was never entered: `ipc/reindex-rpc.ts`

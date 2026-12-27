@@ -4,7 +4,7 @@
  */
 
 import type { Database } from "bun:sqlite";
-import { dbExec } from "../../db/write.ts";
+import { dbExec, dbTransaction } from "../../db/write.ts";
 import {
   CAPTURE_DOOR_V97_COUNT_SQL,
   CAPTURE_DOOR_V97_PROBE_SQL,
@@ -60,7 +60,7 @@ export function rebuildCaptureForV97(
 }
 
 export function migrateIndexedV96ToV97(db: Database, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const sql of CONNECTOR_WRITE_DOOR_APPROVAL_V97_SQL) dbExec(db, sql);
     rebuildCaptureForV97(db);
     dbExec(db, "PRAGMA user_version = 97");
@@ -70,12 +70,12 @@ export function migrateIndexedV96ToV97(db: Database, now: number): void {
       "agent door: per-door approval list, capture.legacy, error code on a rejected action (Phase 28 AD3a-1)",
       now,
     );
-  })();
+  });
 }
 
 export function migrateIndexedV5ToV6(db: Database, now: number): void {
   const vecLoaded = tryLoadSqliteVec(db);
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbExec(db, vecLoaded ? EMBEDDING_V6_MIGRATION_SQL : EMBEDDING_V6_NO_VEC_MIGRATION_SQL);
     dbExec(db, "PRAGMA user_version = 6");
     recordMigration(
@@ -84,7 +84,7 @@ export function migrateIndexedV5ToV6(db: Database, now: number): void {
       vecLoaded ? "embedding_chunk + vec_items_384" : "embedding_chunk (sqlite-vec unavailable)",
       now,
     );
-  })();
+  });
 }
 
 function vecTableExists(db: Database): boolean {
@@ -96,14 +96,14 @@ function vecTableExists(db: Database): boolean {
 
 export function migrateIndexedV9ToV10(db: Database, now: number): void {
   const hasVec = vecTableExists(db);
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbExec(
       db,
       hasVec ? EXTENSION_SESSION_V10_MIGRATION_SQL : EXTENSION_SESSION_V10_NO_VEC_MIGRATION_SQL,
     );
     dbExec(db, "PRAGMA user_version = 10");
     recordMigration(db, 10, "extension + session_memory", now);
-  })();
+  });
 }
 
 /**
@@ -111,7 +111,7 @@ export function migrateIndexedV9ToV10(db: Database, now: number): void {
  * hold table's drop it must COUNT the restored evidence, and a SQL list cannot throw on a count.
  */
 export function migrateIndexedV67ToV68(db: Database, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const sql of CAPTURE_NATIVE_V68_REBUILD_DECISIONS_SQL) dbExec(db, sql);
     const expected = (db.query(V68_EXPECTED_EVIDENCE_SQL).get() as { n: number }).n;
     const restored = (
@@ -130,12 +130,12 @@ export function migrateIndexedV67ToV68(db: Database, now: number): void {
       "capture provenance: 'agent' sources + capture_id; captured_* relation types (v68)",
       now,
     );
-  })();
+  });
 }
 
 /** V68→V69 counts the rows across the rebuild, so a lossy copy aborts rather than ships (spec § 4). */
 export function migrateIndexedV68ToV69(db: Database, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const before = (db.query(CAPTURE_ACTION_V69_COUNT_SQL).get() as { n: number }).n;
     for (const sql of CAPTURE_ACTION_V69_SQL) dbExec(db, sql);
     const after = (db.query(CAPTURE_ACTION_V69_COUNT_SQL).get() as { n: number }).n;
@@ -151,7 +151,7 @@ export function migrateIndexedV68ToV69(db: Database, now: number): void {
       "MCP act door: capture action kind/states, expires_at/outcome_ref/error_code (v69)",
       now,
     );
-  })();
+  });
 }
 
 /**
@@ -160,7 +160,7 @@ export function migrateIndexedV68ToV69(db: Database, now: number): void {
  * cannot snapshot or compare them).
  */
 export function migrateIndexedV86ToV87(db: Database, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     rebuildHitlStatusTables(db);
     dbExec(db, "PRAGMA user_version = 87");
     recordMigration(
@@ -169,11 +169,11 @@ export function migrateIndexedV86ToV87(db: Database, now: number): void {
       "audit_log + egress_ledger hitl_status gains standing_approved (v87)",
       now,
     );
-  })();
+  });
 }
 
 export function migrateIndexedV51ToV52(db: Database, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const sql of RESOLVE_KEY_V52_SQL) {
       dbExec(db, sql);
     }
@@ -190,13 +190,13 @@ export function migrateIndexedV51ToV52(db: Database, now: number): void {
     dbExec(db, ITEM_FTS_UPDATE_TRIGGER_SQL);
     dbExec(db, "PRAGMA user_version = 52");
     recordMigration(db, 52, "item.resolve_key + idx_item_resolve_key (resolve-by-URL v52)", now);
-  })();
+  });
 }
 
 export function migrateIndexedV29ToV30(db: Database, now: number): void {
   const hasVec = vecTableExists(db);
   const sql = hasVec ? VEC_ITEMS_1536_V30_SCHEMA_SQL : VEC_ITEMS_1536_V30_NO_VEC_SQL;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (sql.trim().length > 0) {
       dbExec(db, sql);
     }
@@ -209,5 +209,5 @@ export function migrateIndexedV29ToV30(db: Database, now: number): void {
         : "vec_items_1536 (sqlite-vec unavailable, T6 PR 3)",
       now,
     );
-  })();
+  });
 }

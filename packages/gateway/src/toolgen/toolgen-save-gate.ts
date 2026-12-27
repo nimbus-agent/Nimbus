@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusToolGenerationToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { NO_ANSWER_REASON, OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -283,14 +284,14 @@ export async function saveGeneratedTool(
     // and with no row recording it. The files written above are harmless on rollback: with no
     // `generated_tool` row they are an orphan the boot sweep already removes.
     if (existing.kind === "disabled_match") {
-      deps.db.transaction(() => {
+      dbTransaction(deps.db, () => {
         repairDisabledSavedTool(deps.db, toolId, {
           signature: sigB64,
           pubkey: pubkeyB64,
           savedAt: deps.now(),
         });
         audit(deps, toolId, "repaired", { digest });
-      })();
+      });
       // A repaired row is healthy again, so it becomes invocable in THIS session too -- the boot
       // pass that would otherwise be the first to register it skipped this tool precisely because
       // the row was disabled when the gateway started.
@@ -298,7 +299,7 @@ export async function saveGeneratedTool(
       return { status: "repaired", toolId };
     }
 
-    deps.db.transaction(() => {
+    dbTransaction(deps.db, () => {
       insertSavedTool(deps.db, {
         toolId,
         toolName: artifact.toolName,
@@ -313,7 +314,7 @@ export async function saveGeneratedTool(
         disabledReason: null,
       });
       audit(deps, toolId, "saved", { digest });
-    })();
+    });
     registerSavedNow(deps, artifact);
     return { status: "saved", toolId };
   } catch (err) {

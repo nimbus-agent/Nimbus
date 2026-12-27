@@ -18,6 +18,152 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-27: an approved action says what it made, with its link (gateway and CLI).**
+  What changed: after you approved an action an outside agent proposed, Nimbus always answered "no outcome reference",
+  because it looked for the link outside the wrapper every connector's answer comes in. It now prints the link, for
+  example of the new Jira ticket or monday.com item, and the agent that proposed it sees the same link. When the
+  service gives none (Slack), the line says so.
+  Also: `nimbus negotiate` leaves out tickets and pages an agent created only when it knows their link, so from now on
+  it can recognise them. Actions approved earlier keep no link.
+  Who must act: nobody.
+- **2026-12-27: the CLI resolves its paths and profile once (internal; no schema or invariant).**
+  What changed: the CLI's paths are split into `getCliBasePaths()`, which never fails on the profile, and
+  `requireProfilePaths()`, for a command that opens the profile's files. A parity test holds the
+  gateway's and the CLI's folders equal. File locations are unchanged.
+  Who must act: nobody.
+- **2026-12-27: `nimbus standup` counts your GitHub account too, when the index holds it as another person (gateway).**
+  What changed: with your tickets under your email address and your pull requests under your GitHub name, the standup
+  used only the first and listed no pull request. It now counts both, names them under "for" and "and", and gives the
+  `nimbus people link` command that makes them one person for every command.
+  Stated bounds: with `[user] me_person_id` set, only that person is counted, and the GitHub account is named under
+  "Gaps". Only the account GitHub is connected with is added; `catchup`, `negotiate` and `oncall` still use one person.
+  Who must act: nobody.
+- **2026-12-27: Ctrl+C in the terminal app stops the model (CLI only).**
+  What changed: `nimbus tui` left the terminal in its line mode, so the first Ctrl+C never reached the app, and the app
+  itself only stopped showing the answer while the model went on in the background. The app now reads each key itself.
+  The first Ctrl+C tells the gateway to stop, keeps the text already shown, and declines an approval that is open for
+  that answer; the second one, within two seconds, exits. If the gateway cannot be told, a line says so. An approval is
+  now answered by its key alone, without Enter.
+  Who must act: nobody.
+- **2026-12-26: `nimbus ask` keeps to the source a question names, and knows what is open.** "What is open in acme/shop
+  on GitLab? Use only GitLab." was answered from GitHub and GitLab together, and called a merged merge request open.
+  What changed, for answers by a local model: "only GitLab" uses nothing else, also when nothing is found; "on GitLab" is
+  searched first, and all sources only when it gives nothing. Nimbus says which of these happened. A question about open,
+  closed or merged items reads them as a list, by source or by repository, on GitHub, GitLab and Bitbucket. The model is
+  given each item's state, and "unknown" for an issue or pull request without one. "How many" questions count inside
+  the source and state named, with either kind of model. `nimbus explain last` shows the sources asked for.
+  Words in quotes are search text, never a source or a state. A question that leaves a state out ("not closed") gets no list
+  and no count.
+  Stated bounds: English only; a source counts by its product name, in lower case only for names that are no English
+  words; an extension's source is not recognised; a remote model still chooses its own searches.
+  Who must act: nobody.
+- **2026-12-26: Discord reads 90 days of messages, and you can change how many (gateway; no schema, invariant or IPC change).**
+  What changed: the first sync read the newest 50 messages of each channel and nothing older. It now
+  goes on to the older ones, back to 90 days, also for a Discord that is already connected.
+  `[connectors.discord] history_days` sets another number of days (1 to 3650) or `"all"`. Raising it
+  later reads the messages that were skipped; lowering it stops further reading and deletes nothing.
+  A first sync reads the newest messages of every channel before any older ones. After that a visit
+  to a channel reads its new messages and then at most 100 older ones, so one busy channel does not
+  hold up the others.
+  Stated bounds: a Discord that is already connected has the messages it stored in that period read
+  once more, and an edit made since is then taken over; the newest 50 messages of each channel are read
+  whatever their age; the setting is
+  read when the gateway starts.
+  Who must act: nobody; to keep reading few older messages, set `history_days = 1` before upgrading.
+- **2026-12-26: the core documents say what the code does now (docs only).**
+  What changed: the watchers page described actions, an audit entry and an IPC method that do not
+  exist, and its example was refused by the gateway; it now matches the engine. The architecture and
+  CLI references describe how Stop ends the model call, what a watcher may be, when an overdue sync
+  runs, how a Google quota is waited for and which transactions wait for the write lock. The status
+  summaries name what Phase 12 has shipped, the released desktop app and the four role packs. Stale
+  ceilings and counts are corrected.
+  Who must act: nobody.
+- **2026-12-26: GitHub Actions keeps your runs, not everybody's (gateway and docs; no schema, invariant or IPC change).**
+  What changed: Nimbus stored every workflow run of every repository it knew, so one pull request in a
+  busy public project brought in all of that project's runs. It now keeps all runs of repositories you
+  can write to, that you own, or that you name in the config, in a service or in the Backstage catalog.
+  In any other project it keeps only the runs of your own pull requests, and looks for new ones every
+  ten minutes. Runs of other people's work that are already stored in such a project are removed once,
+  a little in each sync, from the local database only; nothing on GitHub changes.
+  A stored run that had not ended when it left the list of newest runs stayed "running" for ever. It
+  is now asked for again until it ends, less often the older it is, at most 25 runs every five minutes;
+  a run that GitHub has deleted is removed.
+  Stated bounds: nothing is removed where GitHub does not clearly say that you cannot write to the
+  repository, where it shows you as a member or collaborator on one of your recent pull requests, where
+  you have more than 1,000 pull requests, or while the config cannot be read. Without a
+  pull request of yours there, every run is still read and none is removed. A stored run on a branch
+  with the same name as one of yours stays. The database file
+  does not get smaller: SQLite uses the freed space for new rows, and Nimbus does not run `VACUUM`.
+  Who must act: only someone who wants all runs of a project they cannot write to. Add it to
+  `watch_repos` under `[github]` before you update (its dependency-bot pull requests are then read as
+  well); removed runs do not come back.
+- **2026-12-26: `nimbus ask` finds files by name.** "Find files named report" asked an outside program about Nimbus's
+  own data folder, not about your files.
+  What changed: the search runs inside the gateway over your folders (`[[filesystem.roots]]` and `nimbus index add`),
+  with no account, connector or indexing, also on an empty index. It reads folder listings only. Nimbus writes the list
+  itself: no found name is sent to a model, and a turn that lists files is not saved. The outside program
+  (`@modelcontextprotocol/server-filesystem`) and its write grant on the data folder are gone. Nimbus no longer offers to
+  move or rename files. `nimbus ask` no longer stops when no connector is set up. `nimbus status` and `nimbus doctor`
+  name a folder that adds nothing to the index, or is missing. A table written after a `[[filesystem.roots]]` block no
+  longer changes that folder's settings.
+  Stated bounds: by name only, not by content; only the command line offers it; at most 100 files, 200,000 entries,
+  5 seconds and 40 levels; a link below a folder is not followed. A folder that was already scanned shows its numbers
+  after its next pass.
+  Who must act: nobody.
+- **2026-12-26: a new sign-in reaches a connector process that is already running (gateway; no schema, invariant or IPC change).**
+  What changed: a connector process reads its credential when it starts. A sign-in or an approved
+  `vault set` stopped only the shared bundle and the GitHub, Jira and PagerDuty processes, so GitLab,
+  Bitbucket, Slack, Linear, Notion, Confluence, Discord, Jenkins, CircleCI, Kubernetes, Apple,
+  Mendeley, Workday, Zoom, HubSpot, Miro, Canva, Figma, Salesforce, Google and Microsoft could go on
+  with the old token until idle long enough. Every sign-in now stops the process that read the
+  old credential, and a process being started at that moment is not started with it.
+  Stated bounds: a call in progress ends on the old process first (at most 10 minutes). A tool
+  call prepared before the sign-in may have to be asked again. `connector remove` and an approved
+  `vault delete` stop the process in the same way.
+  Who must act: nobody.
+- **2026-12-26: the gateway resolves its paths and profile once (internal; one change to `gateway.json`; no schema or invariant).**
+  What changed: the paths carry `runtimeDir`, `baseConfigDir` and `profile`, and `gateway.json` also
+  records `profile` and `dataDir`, which readers that do not know them ignore. File locations are
+  unchanged.
+  Who must act: nobody.
+- **2026-12-26: removing one Google or Microsoft connector signs out that one only, and it stays signed out (gateway; no schema, invariant or IPC change).**
+  What changed: `connector remove` deleted every key of the provider when none of its connectors had
+  indexed anything yet, so removing Google Calendar signed Gmail out. In the other case it left the
+  sign-in in the Vault, so a removed connector could sync again after a gateway restart. Now the
+  provider's other connectors stay signed in and the removed one does not come back until a new
+  `connector auth`. Google: a kept connector that used the shared `google.oauth` gets its own copy,
+  then the shared key goes. Microsoft: all connectors use `microsoft.oauth`, so each one's own key now
+  says whether it is connected, and the gateway no longer copies the shared key to missing own keys
+  at each start. Copies are written before the first delete. After a failure the removal takes its own
+  changes back and leaves a sign-in made meanwhile; when that fails too, the next gateway start
+  finishes the removal. A token refresh that is under way does not write a deleted key again. The last removal
+  leaves no key of the provider. When a saved sign-in cannot be read for the moment, the removal
+  stops and the next gateway start finishes it.
+  Stated bounds: a sign-in with custom `--scopes` that covers several Google connectors still serves
+  them all through the shared key, a removed one included. An installation with only
+  `microsoft.oauth` and no own keys treats all three Microsoft connectors as connected until the
+  first sign-in or removal; after a sign-in to one, the others need their own.
+  Who must act: only an owner of such a Microsoft installation, and one whose connector was signed
+  out by the old removal: one `nimbus connector auth` for each connector that is not connected.
+- **2026-12-24: no terminal window opens when the background gateway starts on Windows; a sandboxed child gets a console of its own, also under a gateway run in a terminal (Windows only; native helper changed; no schema or invariant change).**
+  What changed: `nimbus start` launches the gateway detached, so on Windows it had no console, and a console program started by such a process gets a new console unless the launch carries `CREATE_NO_WINDOW`. `windowsHide: true` becomes that flag only when the launch inherits no stream (libuv; measured on Bun 1.4.5). The MCP library's launch of the sandbox wrapper inherits stderr and the wrapper's launch of the helper inherits all three, so the helper sat in a real console that was only asked to hide, and with Windows Terminal as the default terminal a terminal window opened about a second after every start. Now the gateway role in `packages/gateway/src/index.ts` calls `ensureWindowlessConsole()` (`packages/gateway/src/platform/win32-console.ts`) before the gateway's modules are imported: it starts a holder (the new `__nimbus-console-holder` role, `packages/gateway/src/platform/console-holder-role.ts`) with no inherited stream, attaches to the holder's console, checks it has no window, and lets the holder go. Every child then shares that console whatever its launch says, the ones in dependencies included. A gateway that already has a console (run in a terminal) is left alone. The Windows sandbox helper (`packages/gateway/src-native/sandbox-helper-win32/main.c`) now starts the sandboxed child with `CREATE_NO_WINDOW`, so the child is on a console of its own and not on the gateway's: a process on a shared console can send Ctrl+C or Ctrl+Break to every other process on it, which was measured to end the launcher. The helper cannot do that for a child it was handed a console as a stream, which is what a gateway run in a terminal hands every connector (its stderr), so there the child sat on the user's terminal console (bug B32). The sandbox wrapper now passes a pipe in place of each console stream and copies it to its own (`packages/gateway/src/platform/sandbox/console-streams.ts`; a console stdin becomes end-of-file), waiting up to 2 seconds after the child's exit for the last of it, and the Windows runner (`packages/gateway/src/platform/sandbox/win32.ts`) refuses any launch that would hand a console down. `docs/sandbox.md` § Consoles and the header of `scripts/audit/check-windows-console-hide.ts` record what `windowsHide` does not cover.
+  Stated bounds: found by a manual test of v12.18.0 (bug B1). Verified by a Windows test that runs the real function in a real console-less process and the real helper (`packages/gateway/test/integration/platform/win32-windowless-console.test.ts`); the helper case fails against the helper built from `main`. Not re-run as a real `nimbus start` on a desktop, the one check that would show a window if this were wrong. Any failure to take the console is one warning line and the gateway starts as before. The wrapper case is verified the same way: launched with stderr the console, three processes are on it and not four, and the child's stderr line is read back from the console's text; it gives four against the wrapper before this change. Under a gateway run in a terminal a connector's stderr is now a pipe and not a terminal (no colour, and text in the console's legacy code page may show differently), and Ctrl+C reaches the gateway, not the child. A launch of the helper outside the runner that hands it a console keeps the child there; Nimbus has none. A console handle the wrapper holds may still be inherited into the child's handle table: a handle of another console was measured unusable, and that copy was not probed separately. The design was reviewed by a Claude reviewer, not yet by Antigravity.
+  Who must act: nobody.
+- **2026-12-23: `[mcp_sink] approve_in = "desktop"` keeps approvals of agent proposals in the desktop app (part of `I28`; no schema change).**
+  What changed: with the setting on, an agent with a shell can no longer approve its own proposal with `nimbus approvals <id>`. The gateway refuses every connection that did not declare `ui`, before it checks or starts a connector. Reading and declining still work everywhere. The default stays `"anywhere"`.
+  Stated bounds: a program running under your account can still edit `nimbus.toml`, or declare itself the app. The setting is read when the gateway starts.
+  Who must act: nobody.
+- **2026-12-23: approve an outside agent's proposal in the desktop app (`I7`: the renderer allowlist goes from 136 to 139; no schema change, no new invariant).**
+  What changed: a new Approvals page lists what outside agents ask to do, shows the whole input and declines. Approve opens dialogs drawn by the operating system, which show the complete action; the usual prompt follows. The app's web page cannot approve on its own: `approvals.approve` is not on its allowlist, and only the shell's new `approve_proposal` command sends it.
+  Stated bounds: a program running under your account can still imitate the app, or run `nimbus approvals <id>` in a terminal. An action longer than ten dialog pages can be approved only in a terminal, and with `approve_in = "desktop"` it can only be declined.
+  Who must act: nobody.
+- **2026-12-23: Python and Go code in the local index, and up to 2,000 code files per folder.** A folder with
+  `code_index = true` now also indexes the public functions, classes, types, methods and constants of Python
+  and Go files, so `nimbus why`, `nimbus impact`, search and the secret scan cover them. A Go method is stored
+  as `Type.Method`, and its own name finds it. The limit per folder goes from 120 files (200 for imports) to
+  2,000 for both; the new `code_max_files` key sets it, up to 5,000. In a git repository at most 300 changed
+  files that declare something are indexed per sync, so a first index of 2,000 files takes about an hour. Installed packages and
+  vendored Go code are always skipped. No schema change; nothing for a user to do.
 - **2026-12-26: GitHub pull requests keep their title, link and dates, and closed work no longer stays "open" (gateway; no schema, invariant or IPC change).**
   What was wrong: GitHub's events feed now carries a pull request as a number and links only. The sync wrote that over the stored row, so pull requests became `PR #<n>` without a link or state, dated at the sync, and were never repaired. Pull requests and issues that somebody else merged or closed stayed open.
   What changed: such an event keeps every stored fact and adds only what it says for certain (merged, closed, reopened, draft); then the pull request's own record is read once. Events are applied oldest first, and an older record from the feed or a search no longer replaces a newer one.

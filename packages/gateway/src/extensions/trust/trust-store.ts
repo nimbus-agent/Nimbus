@@ -32,7 +32,7 @@ import {
   trustStatementId,
   verifyTrustStatement,
 } from "@nimbus-dev/registry-format";
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 import {
   authorityOf,
   cappedAtRegistry,
@@ -184,7 +184,7 @@ export function recordTrustStatements(
     insertedIds: [],
   };
   const column = sourceColumn(source);
-  db.transaction(() => {
+  dbTransaction(db, () => {
     let storedPublisher = source.kind === "registry" ? storedPublisherCount(db, column) : 0;
     for (const s of statements) {
       const role = s.kind === "publisher.verified" ? null : authorityOf(s, source);
@@ -198,7 +198,7 @@ export function recordTrustStatements(
       }
       if (storeAdmitted(db, s, role, source, now, out)) storedPublisher++;
     }
-  })();
+  });
   return out;
 }
 
@@ -215,7 +215,7 @@ export function replaceCurrentVerifications(
 ): number {
   let written = 0;
   const source: StatementSource = { kind: sourceKind, nimbusRootKey };
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(
       db,
       "DELETE FROM trust_statement WHERE kind = 'publisher.verified' AND source IN ('feed', 'snapshot')",
@@ -225,7 +225,7 @@ export function replaceCurrentVerifications(
       if (verifyTrustStatement(s, { nimbusRootKey }) !== "nimbus") continue;
       if (insertStatement(db, s, "nimbus", source, now)) written++;
     }
-  })();
+  });
   return written;
 }
 
