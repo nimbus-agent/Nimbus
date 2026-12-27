@@ -103,8 +103,10 @@ describe("Ctrl+C", () => {
     expect(app.exits()).toBe(0);
   });
 
-  test("Ctrl+C mid-stream abandons that stream: its late tokens and its end are ignored", async () => {
-    const stub = new StubIpcClient({ results: BASE_RESULTS });
+  test("Ctrl+C mid-stream stops the model, and that stream's late tokens and its end are ignored", async () => {
+    const stub = new StubIpcClient({
+      results: { ...BASE_RESULTS, "engine.cancelStream": { ok: true } },
+    });
     const app = renderApp(stub);
     await flush();
     jest.useFakeTimers();
@@ -114,9 +116,12 @@ describe("Ctrl+C", () => {
     await flush();
     app.type("\x03");
     await flush();
-    expect(app.frame()).toContain("canceled by user");
+    expect(app.frame()).toContain("(canceled by user)");
+    expect(stub.calls.filter((c) => c.method === "engine.cancelStream")).toEqual([
+      { method: "engine.cancelStream", params: { streamId: "s-test" } },
+    ]);
 
-    // The gateway is not told (no engine.cancelStream), so it keeps sending — and is not listened to.
+    // What was already on its way when the gateway was told is not listened to.
     stub.emit("engine.streamToken", { streamId: "s-test", text: " LATE-TOKEN" });
     stub.emit("engine.streamDone", { streamId: "s-test" });
     await flush();
@@ -125,6 +130,30 @@ describe("Ctrl+C", () => {
     // What arrived before the cancel is kept, once.
     expect(frame.split("\n").filter((l) => l.includes("partial"))).toHaveLength(1);
     expect(app.exits()).toBe(0);
+  });
+
+  test("Ctrl+C says so when the gateway could not be told to stop", async () => {
+    const stub = new StubIpcClient({
+      results: BASE_RESULTS,
+      errors: { "engine.cancelStream": new Error("socket closed") },
+    });
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(app.frame()).toContain("(canceled by user)");
+    expect(app.frame()).toContain("The model could not be stopped");
+  });
+
+  test("Ctrl+C with no answer under way tells the gateway nothing", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const app = renderApp(stub);
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(stub.calls.map((c) => c.method)).not.toContain("engine.cancelStream");
   });
 
   test("only a second press inside DOUBLE_CTRL_C_WINDOW_MS exits", async () => {

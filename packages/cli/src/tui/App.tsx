@@ -106,6 +106,20 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     // 'd' is a no-op: the banner already shows the whole prompt.
   };
 
+  /** The answer is hidden at once; the gateway then stops the model that writes it. */
+  const stopModel = async (streamId: string): Promise<void> => {
+    try {
+      await client.call("engine.cancelStream", { streamId });
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      logger.warn({ event: "tui.cancel.error", streamId, err }, "the gateway was not told to stop");
+      addEntry({
+        kind: "error",
+        text: "The model could not be stopped; it may go on in the background.",
+      });
+    }
+  };
+
   const handleCancelKey = (): void => {
     const now = Date.now();
     if (now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
@@ -114,19 +128,10 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
       return;
     }
     lastCtrlCRef.current = now;
-    if (state.mode === "streaming") {
-      logger.debug(
-        { event: "tui.cancel.local", streamId: state.activeStreamId },
-        "local-only cancel (engine.cancelStream not implemented — LLM may continue)",
-      );
+    if (state.mode === "streaming" && state.activeStreamId !== null) {
+      void stopModel(state.activeStreamId);
       dispatch({ type: "cancel" });
-      setEntries((e) => [
-        ...e,
-        {
-          kind: "error",
-          text: "(canceled by user — LLM may continue in the background)",
-        },
-      ]);
+      addEntry({ kind: "error", text: "(canceled by user)" });
     }
     setShowCancelHint(true);
     setTimeout(() => {

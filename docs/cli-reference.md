@@ -4645,7 +4645,7 @@ nimbus tui
 **Interaction:**
 
 - `Up` / `Down` cycles history from `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
-- `Ctrl+C` once during a stream → cancels locally with `(canceled by user — LLM may continue in the background)` line; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
+- `Ctrl+C` once during a stream → stops the model and prints `(canceled by user)`; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
 - **Mid-stream HITL** — when a running action needs approval, a `──[ consent required ]──` banner shows the gateway's whole prompt inline, and the prompt switches to `nimbus[hitl]>` with single-keystroke capture. Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the banner takes single keys only: use `nimbus ask` for it.
   - `a` — approve current action
   - `r` — reject current action
@@ -4674,7 +4674,7 @@ Fallback path prints exactly one reason (first match wins) to stderr before hand
 - Input dimmed and disabled; `Ctrl+C` still exits.
 - Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats). Input re-enables on reconnect; `✓ Reconnected` fade confirms recovery.
 
-**Cancel note:** the Gateway has an `engine.cancelStream` handler (`ipc/engine-cancel-stream.ts`) that stops token streaming immediately on `Ctrl+C`. The underlying LLM generation may still complete in the background — the `AbortSignal` is not yet plumbed into the agent invocation context (see `architecture.md` § *AbortController scope in `engine.cancelStream`*), so full-fidelity cancellation remains a follow-up.
+**Cancel note:** `Ctrl+C` hides the answer at once and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
 
 ---
 
