@@ -56,9 +56,9 @@ export function useKeyboard({ store, clock, historyPath, control }: Deps): Keybo
     const handler = (data: unknown): void => {
       keyboard.data(String(data));
     };
-    stdin?.on("data", handler);
+    stdin.on("data", handler);
     return () => {
-      stdin?.off("data", handler);
+      stdin.off("data", handler);
       keyboard.dispose();
     };
   }, [stdin, keyboard]);
