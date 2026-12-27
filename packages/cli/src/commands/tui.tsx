@@ -46,11 +46,14 @@ export async function runTui(args: string[]): Promise<void> {
   const historyPath = `${paths.dataDir}/tui-query-history.json`;
 
   let exited = false;
+  let ink: ReturnType<typeof inkRender> | undefined;
   const cleanup = async (): Promise<void> => {
     if (exited) {
       return;
     }
     exited = true;
+    // Gives the terminal back out of raw mode, also when a signal ends the app.
+    ink?.unmount();
     try {
       await client.disconnect();
     } catch {
@@ -59,8 +62,10 @@ export async function runTui(args: string[]): Promise<void> {
   };
 
   const handleSignal = (signal: NodeJS.Signals): void => {
+    const code = signal === "SIGTERM" ? 143 : 130;
+    // Unmounting lets `runTui` return, which must not end the process with 0 first.
+    process.exitCode = code;
     void cleanup().then(() => {
-      const code = signal === "SIGTERM" ? 143 : 130;
       process.exit(code);
     });
   };
@@ -70,12 +75,11 @@ export async function runTui(args: string[]): Promise<void> {
     void cleanup();
   });
 
-  const ink = inkRender(
+  ink = inkRender(
     <IpcContext.Provider value={{ client, logger }}>
       <App
         historyPath={historyPath}
         onExit={() => {
-          ink.unmount();
           void cleanup().then(() => {
             process.exit(0);
           });

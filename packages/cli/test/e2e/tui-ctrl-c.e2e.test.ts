@@ -51,7 +51,8 @@ test("the first Ctrl+C stops the model and keeps the app open, the second exits"
     );
     await until("nothing on the screen", () => screen.includes("(canceled by user)"));
     expect(child.exitCode).toBeNull();
-    child.terminal?.write("\x03");
+    // Two at once: on a slow machine the first press above may be more than two seconds ago.
+    child.terminal?.write("\x03\x03");
     expect(await child.exited).toBe(0);
     expect(calls()).toContain("exit");
     expect(calls()).not.toContain("SIGINT");

@@ -3,6 +3,7 @@ import {
   CANCEL_HINT_DURATION_MS,
   DOUBLE_CTRL_C_WINDOW_MS,
   RECONNECT_BACKOFF_MS,
+  STOP_CONFIRM_WAIT_MS,
 } from "./constants.ts";
 import { type StubClientOptions, StubIpcClient } from "./test-helpers/stub-client.ts";
 import {
@@ -129,6 +130,7 @@ describe("Ctrl+C", () => {
     expect(frame).not.toContain("LATE-TOKEN");
     // What arrived before the cancel is kept, once.
     expect(frame.split("\n").filter((l) => l.includes("partial"))).toHaveLength(1);
+    expect(frame.indexOf("partial")).toBeLessThan(frame.indexOf("(canceled by user)"));
     expect(app.exits()).toBe(0);
   });
 
@@ -180,6 +182,41 @@ describe("Ctrl+C", () => {
     expect(app.frame()).not.toContain("Send it?");
     expect(app.frame()).toContain("nimbus>");
     expect(app.exits()).toBe(0);
+  });
+
+  test("an approval that is open with no answer under way is declined too", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
+    const app = renderApp(stub);
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(stub.calls.find((c) => c.method === "consent.respond")?.params).toMatchObject({
+      requestId: "r1",
+      approved: false,
+    });
+    expect(app.frame()).not.toContain("Send it?");
+  });
+
+  test("a quick second press exits once the gateway was told, or after a short wait", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const call = stub.call.bind(stub);
+    stub.call = ((method: string, params?: unknown) =>
+      method === "engine.cancelStream"
+        ? new Promise(() => undefined)
+        : call(method, params)) as typeof stub.call;
+    const app = renderApp(stub);
+    await flush();
+    jest.useFakeTimers();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    jest.advanceTimersByTime(STOP_CONFIRM_WAIT_MS);
+    await flush();
+    expect(app.exits()).toBe(1);
   });
 
   test("only a second press inside DOUBLE_CTRL_C_WINDOW_MS exits", async () => {

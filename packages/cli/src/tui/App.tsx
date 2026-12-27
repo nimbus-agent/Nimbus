@@ -5,6 +5,7 @@ import {
   CANCEL_HINT_DURATION_MS,
   DOUBLE_CTRL_C_WINDOW_MS,
   MIN_HEIGHT_THRESHOLD,
+  STOP_CONFIRM_WAIT_MS,
 } from "./constants.ts";
 import { useIpc } from "./ipc-context.ts";
 import { Panes } from "./Panes.tsx";
@@ -28,6 +29,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const [clearKey, setClearKey] = React.useState(0);
   const [showCancelHint, setShowCancelHint] = React.useState(false);
   const lastCtrlCRef = React.useRef<number>(0);
+  const stoppingRef = React.useRef<Promise<void> | null>(null);
 
   useGatewayEvents(client, dispatch);
   const addEntry = React.useCallback((entry: ResultStreamEntry): void => {
@@ -120,23 +122,43 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
   };
 
+  /** Exits, after the gateway has been told to stop when that is still under way. */
+  const exitOnceStopped = (): void => {
+    if (stoppingRef.current === null) {
+      onExit();
+      return;
+    }
+    const waited = new Promise<void>((resolve) => {
+      setTimeout(resolve, STOP_CONFIRM_WAIT_MS);
+    });
+    void Promise.race([stoppingRef.current, waited]).then(onExit);
+  };
+
   const handleCancelKey = (): void => {
     const now = Date.now();
     // With the gateway gone there is nothing to stop, and the banner says that Ctrl+C exits.
     if (state.mode === "disconnected" || now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
       logger.debug({ event: "tui.cancel.exit" }, "Ctrl+C — exiting");
-      onExit();
+      exitOnceStopped();
       return;
     }
     lastCtrlCRef.current = now;
     if (state.activeStreamId !== null) {
-      void stopModel(state.activeStreamId);
-      // The stopped turn's open approvals are declined, not left to be approved afterwards.
-      for (const request of state.hitlQueue) {
-        answerConsent(request, false);
+      stoppingRef.current = stopModel(state.activeStreamId).finally(() => {
+        stoppingRef.current = null;
+      });
+      // The text so far goes above the line that says it was stopped.
+      if (state.liveBuffer !== "") {
+        addEntry({ kind: "reply", text: state.liveBuffer });
+        dispatch({ type: "flush-live" });
       }
       dispatch({ type: "cancel" });
       addEntry({ kind: "error", text: "(canceled by user)" });
+    }
+    // Open approvals are declined, not left to be approved afterwards. One can be on screen with no
+    // answer under way: it came before the answer's id, or just after the stop.
+    for (const request of state.hitlQueue) {
+      answerConsent(request, false);
     }
     setShowCancelHint(true);
     setTimeout(() => {
