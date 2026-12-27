@@ -315,6 +315,23 @@ describe("where the older reading starts", () => {
     expect(r.upserted).toBe(330);
   });
 
+  test("a Discord connected before this setting has its stored messages read once more, not twice", async () => {
+    const all = spread(20, 5);
+    const saved = cursorWith({ lastMsgByChannel: { c: all.at(-1)?.id ?? "" } });
+    discord.servers["g"] = { c: all };
+    await settle(null);
+    const last = all.at(-1);
+    const stored = (): unknown =>
+      db.query("SELECT body FROM item WHERE external_id = ?").get(`c:${last?.id ?? ""}`);
+    if (last !== undefined) last["content"] = "edited since";
+    const upgraded = await settle(saved);
+    expect(stored()).toEqual({ body: "edited since" });
+    expect(storedIds()).toHaveLength(20);
+    if (last !== undefined) last["content"] = "edited again";
+    expect((await settle(upgraded.cursor)).upserted).toBe(0);
+    expect(stored()).toEqual({ body: "edited since" });
+  });
+
   test("an empty channel has nothing older", async () => {
     discord.servers["g"] = { c: [] };
     const first = await settle(null);

@@ -24,8 +24,9 @@ export function discordHistoryDepthDays(days: DiscordHistoryDays): number {
 
 function historyDaysFrom(raw: string): DiscordHistoryDays | undefined {
   if (raw === '"all"' || raw === "'all'") return "all";
-  if (!/^[1-9]\d{0,3}$/.test(raw)) return undefined;
-  const days = Number(raw);
+  // TOML also allows a leading "+" and single underscores between digits.
+  if (!/^\+?[1-9](?:_?\d){0,3}$/.test(raw)) return undefined;
+  const days = Number(raw.replaceAll("_", ""));
   return days <= DISCORD_HISTORY_DAYS_MAX ? days : undefined;
 }
 

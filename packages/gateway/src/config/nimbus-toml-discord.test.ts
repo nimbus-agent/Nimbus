@@ -45,22 +45,37 @@ describe("[connectors.discord] history_days", () => {
     ["1", 1],
     ["365 # a year", 365],
     ["3650", 3650],
+    ["1_000", 1000],
+    ["+30", 30],
     ['"all"', "all" as const],
     ["'all'", "all" as const],
   ])("%s is read", (raw, days) => {
     expect(parse("[connectors.discord]", `history_days = ${raw}`)).toEqual({ days, reports: [] });
   });
 
-  test.each(["0", "3651", "90.5", "90days", "-5", "all", '"All"', '"30"', "true", '""'])(
-    "%s is refused: 90, with a reason",
-    (raw) => {
-      const r = parse("[connectors.discord]", `history_days = ${raw}`);
-      expect(r.days).toBe(90);
-      expect(r.reports).toHaveLength(1);
-      expect(r.reports[0]).toContain("[connectors.discord].history_days");
-      expect(r.reports[0]).toContain(raw);
-    },
-  );
+  test.each([
+    "0",
+    "3651",
+    "3_651",
+    "1__0",
+    "10_",
+    "_10",
+    "030",
+    "90.5",
+    "90days",
+    "-5",
+    "all",
+    '"All"',
+    '"30"',
+    "true",
+    '""',
+  ])("%s is refused: 90, with a reason", (raw) => {
+    const r = parse("[connectors.discord]", `history_days = ${raw}`);
+    expect(r.days).toBe(90);
+    expect(r.reports).toHaveLength(1);
+    expect(r.reports[0]).toContain("[connectors.discord].history_days");
+    expect(r.reports[0]).toContain(raw);
+  });
 
   test("the last value counts, and only it is checked", () => {
     const table = "[connectors.discord]";

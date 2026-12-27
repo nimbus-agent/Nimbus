@@ -41,7 +41,7 @@ _No write tools — this connector is read-only._
 
 - **The first sync reads the newest 50 messages of each channel, then older ones back to 90 days.** You can [change how far back](#how-far-back). From then on every new message is read, however many arrive between two syncs.
 - **Text and announcement channels only.** Threads, forum posts, voice channels and direct messages are not read.
-- **A message is read once.** A later edit or deletion in Discord does not change what Nimbus stored. Its date is when it was sent, or edited if that was before Nimbus read it.
+- **A message is read once.** A later edit or deletion in Discord does not change what Nimbus stored. One exception: a Discord that was connected before `history_days` existed has its stored messages read once more, and an edit made since is then taken over. A message's date is when it was sent, or edited if that was before Nimbus read it.
 - **What the bot may see.** It needs *View Channels* and *Read Message History*, and *Message Content Intent* in Discord's developer portal; without the intent, messages arrive with no text. A channel it may not view is skipped, and the gateway log says how many were.
 
 ## How far back
@@ -55,7 +55,7 @@ history_days = 90        # 1 to 3650, or "all" (with the quotes) for the whole h
 
 - **The default is 90 days**, also for a Discord that was connected before this setting existed. Another value than those above is not used; `nimbus config explain connectors.discord.history_days` says why.
 - **The newest 50 messages of each channel are always read**, also when they are older than that.
-- **Long histories arrive in parts.** Every channel has its newest messages first. After that each channel gets up to 100 older messages at a time, so one busy channel does not hold up the others.
+- **Long histories arrive in parts.** A first sync reads the newest messages of every channel before any older ones. After that, each visit to a channel reads its new messages and then up to 100 older ones, so one busy channel does not hold up the others.
 - **Raising it** reads the older messages that were skipped. **Lowering it** stops further reading and deletes nothing. `nimbus connector remove discord` deletes everything Nimbus stored from Discord.
 
 ## Platform notes
