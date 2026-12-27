@@ -20,8 +20,8 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
   test("extracts total=0 when paging field is not a record", async () => {
     const db = createMemoryIndexDb();
 
-    // Build exactly 100 issues (PAGE_SIZE) so pagination check triggers
-    const hundredIssues = Array.from({ length: 100 }, (_, i) => ({
+    // Build exactly 500 issues (PAGE_SIZE) so pagination check triggers
+    const fullPage = Array.from({ length: 500 }, (_, i) => ({
       ...FULL_ISSUE,
       key: `AXZ-${String(i).padStart(3, "0")}`,
     }));
@@ -35,10 +35,10 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
       }
       callCount += 1;
       // paging is a primitive → asRecord returns undefined → total = 0
-      // issues.length (100) is NOT < PAGE_SIZE (100), but page*PAGE_SIZE(100) >= total(0) → break
+      // issues.length (500) is NOT < PAGE_SIZE (500), but page*PAGE_SIZE(500) >= total(0) → break
       return new Response(
         JSON.stringify({
-          issues: hundredIssues,
+          issues: fullPage,
           paging: "not-a-record",
         }),
         { status: 200 },
@@ -48,16 +48,16 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const sync = makeSyncable();
     const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
 
-    // Should stop after one page since total=0 and page*PAGE_SIZE(100) >= 0
+    // Should stop after one page since total=0 and page*PAGE_SIZE(500) >= 0
     expect(callCount).toBe(1);
-    expect(r.itemsUpserted).toBe(100);
+    expect(r.itemsUpserted).toBe(500);
   });
 
   // ─── extractTotal: total is not a number → 0 (line 72 false branch) ──────
   test("extracts total=0 when paging.total is not a number", async () => {
     const db = createMemoryIndexDb();
 
-    const hundredIssues = Array.from({ length: 100 }, (_, i) => ({
+    const fullPage = Array.from({ length: 500 }, (_, i) => ({
       ...FULL_ISSUE,
       key: `BXZ-${String(i).padStart(3, "0")}`,
     }));
@@ -72,8 +72,8 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
       callCount += 1;
       return new Response(
         JSON.stringify({
-          issues: hundredIssues,
-          paging: { total: "not-a-number", pageIndex: 1, pageSize: 100 },
+          issues: fullPage,
+          paging: { total: "not-a-number", pageIndex: 1, pageSize: 500 },
         }),
         { status: 200 },
       );
@@ -83,7 +83,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
 
     expect(callCount).toBe(1);
-    expect(r.itemsUpserted).toBe(100);
+    expect(r.itemsUpserted).toBe(500);
   });
 
   // ─── pagination: issues.length < PAGE_SIZE → break after first page ──────
@@ -97,8 +97,8 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;
-      // Fewer than 100 issues → break condition: issues.length < PAGE_SIZE
-      return new Response(makeIssuesResponse([FULL_ISSUE], 500), { status: 200 });
+      // Fewer than 500 issues → break condition: issues.length < PAGE_SIZE
+      return new Response(makeIssuesResponse([FULL_ISSUE], 900), { status: 200 });
     }) as typeof fetch;
 
     const sync = makeSyncable();
@@ -113,8 +113,8 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const db = createMemoryIndexDb();
     let callCount = 0;
 
-    // 2 pages: page1 = 100 issues, total = 150; page2 = 50 issues < PAGE_SIZE → break
-    const page1Issues = Array.from({ length: 100 }, (_, i) => ({
+    // 2 pages: page1 = 500 issues, total = 550; page2 = 50 issues < PAGE_SIZE → break
+    const page1Issues = Array.from({ length: 500 }, (_, i) => ({
       ...FULL_ISSUE,
       key: `P1-${String(i).padStart(3, "0")}`,
     }));
@@ -130,11 +130,11 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
       }
       callCount += 1;
       if (callCount === 1) {
-        return new Response(JSON.stringify({ issues: page1Issues, paging: { total: 150 } }), {
+        return new Response(JSON.stringify({ issues: page1Issues, paging: { total: 550 } }), {
           status: 200,
         });
       }
-      return new Response(JSON.stringify({ issues: page2Issues, paging: { total: 150 } }), {
+      return new Response(JSON.stringify({ issues: page2Issues, paging: { total: 550 } }), {
         status: 200,
       });
     }) as typeof fetch;
@@ -143,8 +143,8 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
 
     expect(callCount).toBe(2);
-    expect(r.itemsUpserted).toBe(150);
-    expectServiceItemCount(db, "sonarqube", 150);
+    expect(r.itemsUpserted).toBe(550);
+    expectServiceItemCount(db, "sonarqube", 550);
   });
 
   // ─── pagination: page * PAGE_SIZE >= total → break (line 128 right branch) ─
@@ -152,8 +152,8 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const db = createMemoryIndexDb();
     let callCount = 0;
 
-    // 100 issues, total = 100 → page(1)*PAGE_SIZE(100) >= 100 → break after page 1
-    const exactIssues = Array.from({ length: 100 }, (_, i) => ({
+    // 500 issues, total = 500 → page(1)*PAGE_SIZE(500) >= 500 → break after page 1
+    const exactIssues = Array.from({ length: 500 }, (_, i) => ({
       ...FULL_ISSUE,
       key: `EX-${String(i).padStart(3, "0")}`,
     }));
@@ -164,7 +164,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;
-      return new Response(JSON.stringify({ issues: exactIssues, paging: { total: 100 } }), {
+      return new Response(JSON.stringify({ issues: exactIssues, paging: { total: 500 } }), {
         status: 200,
       });
     }) as typeof fetch;
@@ -173,7 +173,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
 
     expect(callCount).toBe(1);
-    expect(r.itemsUpserted).toBe(100);
+    expect(r.itemsUpserted).toBe(500);
   });
 
   // ─── multiple projects are each synced independently ──────────────────────
