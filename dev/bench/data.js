@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798382854191,
+  "lastUpdate": 1798384172311,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "819f0c36382d810b5b2dbc136a86d62f2496bb41",
-          "message": "docs: record the slices that shipped on 2026-11-16 to 2026-11-18 in the status text, the changelog and the README (#2057)\n\nBatch-final hot-docs PR (owner rule: in a batch of parallel PRs, the\nshared status files are updated in the last PR). It records the slices\nthat shipped 2026-11-16 to 2026-11-18 in the CLAUDE.md and GEMINI.md\nstatus paragraph, the top of `docs/CHANGELOG.md` and `docs/README.md`,\nand ticks the roadmap rows the slice PRs left open.\n\nSlices recorded:\n- #2031 ChatOps watcher notice\n- #2032 pre-mortem for Linear (PM2)\n- #2033 AD8 Developer pack\n- #2035 AD3b, the agent door enforces (v11.0.0)\n- #2036 audit append row id (CHANGELOG only)\n- #2038 IC4\n- #2040 signed workflow import and export (V101, I59, D50)\n- #2042 IC10a\n- #2043 IC9a\n- #2045 IC7b\n- #2046 IC5a (V102, I57 (b), D46(c))\n- #2048 IC7a\n- #2053 IC8 (V103, D46(f))\n- #2052 IC9b\n- #2051 IC5b\n\nRoadmap:\n- **Ticked:** Incident timeline (IC4), Cascade root-cause ranking (IC4),\nSuggested remediation (IC5a).\n- **Closed:** Decision pattern recognition, as delivered by SA5 (owner\ndecision 2026-11-16).\n- **Progress notes:** Deep automated investigation (IC9a), Confidence +\nevidence + dry-run remediation (IC5a), One-tap rollback (IC5a/IC5b).\n\nCounts were re-derived from code on main:\n- `ALLOWED_METHODS` 135 (`gateway_bridge.rs`)\n- 186 HITL types (`executor-confirm.test.ts`)\n- invariants I1–I59\n- static rules D10–D50\n- schema V103\n\n`audit:doc-refs`, `audit:status-drift` and `preflight:fast` pass.\n\nNot touched: the Phase 10 *Automatic incident assembly* row stays open,\nas IC3's own PR left it (the data-incident brief parts are not built).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T06:52:45Z",
-          "tree_id": "93891739dbd175d7a5a40f89ebeb75f8ec9b43f1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/819f0c36382d810b5b2dbc136a86d62f2496bb41"
-        },
-        "date": 1794985403411,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 161.5312455500003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 162.8016551000015,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 234.82916485001005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "094b861d680b619845a7db45c92bf5c8a118d163",
+          "message": "chore: release main (#2676)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.24.0</summary>\n\n##\n[12.24.0](https://github.com/nimbus-agent/Nimbus/compare/v12.23.1...v12.24.0)\n(2026-12-27)\n\n\n### Features\n\n* **connectors:** Discord reads 90 days of messages, and history_days\nchanges how many\n([#2668](https://github.com/nimbus-agent/Nimbus/issues/2668))\n([c1c300b](https://github.com/nimbus-agent/Nimbus/commit/c1c300bf105521ec86eb665e928cbb6e7407db06))\n* **index:** index Python and Go code, and up to 2,000 files per folder\n([#2566](https://github.com/nimbus-agent/Nimbus/issues/2566))\n([e35fe6f](https://github.com/nimbus-agent/Nimbus/commit/e35fe6fabb2b122c0ad3f0f8cfbdc63f2d4cfc96))\n* nimbus ask finds files by name in your own folders\n([#2642](https://github.com/nimbus-agent/Nimbus/issues/2642))\n([0794413](https://github.com/nimbus-agent/Nimbus/commit/0794413b7d57d1d3d64b52c4e1cd9c7a76a3714c))\n* **ui:** approve an outside agent's proposal in the desktop app\n([#2558](https://github.com/nimbus-agent/Nimbus/issues/2558))\n([692900c](https://github.com/nimbus-agent/Nimbus/commit/692900c367305d0527d1aae9318ff971b3bb7bd5))\n\n\n### Bug Fixes\n\n* **cli:** Ctrl+C in the terminal app stops the model\n([#2681](https://github.com/nimbus-agent/Nimbus/issues/2681))\n([d55e577](https://github.com/nimbus-agent/Nimbus/commit/d55e57799f36959e3030fa573af5803cf647d539))\n* **connectors:** a manual sync refreshes the tickets assigned to you\n([#2671](https://github.com/nimbus-agent/Nimbus/issues/2671))\n([cfedf92](https://github.com/nimbus-agent/Nimbus/commit/cfedf928df88ba2861cdf4a88e6a2cdfbd62723a))\n* **connectors:** a new sign-in reaches a connector process that is\nalready running\n([#2669](https://github.com/nimbus-agent/Nimbus/issues/2669))\n([67d46ca](https://github.com/nimbus-agent/Nimbus/commit/67d46cad7e98d101ec42f22f2690387d7b6089fe))\n* **connectors:** GitHub Actions keeps your runs, and unfinished ones\nget their end\n([#2679](https://github.com/nimbus-agent/Nimbus/issues/2679))\n([f3fe00a](https://github.com/nimbus-agent/Nimbus/commit/f3fe00ac08c22a585a9275605f3b3277fe846fce))\n* **connectors:** removing one Google or Microsoft connector signs out\nthat one only\n([#2680](https://github.com/nimbus-agent/Nimbus/issues/2680))\n([b9f1878](https://github.com/nimbus-agent/Nimbus/commit/b9f18785a73c702632d379a285a861f2286db117))\n* **gateway:** no terminal window when the background gateway starts on\nWindows, and no shared console for a sandboxed child\n([#2590](https://github.com/nimbus-agent/Nimbus/issues/2590))\n([c9cfbfc](https://github.com/nimbus-agent/Nimbus/commit/c9cfbfc8e59bd2ace8c4e5c029306ee93efa5aa2))\n* **mcp:** an approved action says what it made, with its link\n([#2682](https://github.com/nimbus-agent/Nimbus/issues/2682))\n([c5d7c40](https://github.com/nimbus-agent/Nimbus/commit/c5d7c406fc18b8e4db4e0575d79b555a3e1a2686))\n* **standup:** count the signed-in GitHub account when the index holds\nit as another person\n([#2683](https://github.com/nimbus-agent/Nimbus/issues/2683))\n([b4a1f5a](https://github.com/nimbus-agent/Nimbus/commit/b4a1f5a6ae4695c75e23d018152f2e533621f5f2))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-27T17:01:10+02:00",
+          "tree_id": "a49a449fcfad9af011f3830014fe67f5dbb87f0d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/094b861d680b619845a7db45c92bf5c8a118d163"
+        },
+        "date": 1798384165052,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 243.4973803499968,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 241.71422914999783,
             "unit": "ms"
           }
         ]
