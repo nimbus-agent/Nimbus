@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798371936887,
+  "lastUpdate": 1798372424582,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "585a2832b7c562a2d205047e3b0332265445f8d8",
-          "message": "feat(gateway): incident engine IC8, an expectation radar and an anomaly baseline that record findings and never act (V103, D46(f)) (#2053)\n\nIncident engine slice IC8 (spec § 5.8, reduced scope): the engine now\n**notices** things. Two new detectors run every 15 minutes and at boot.\nWhat they find goes into a findings table and is **never acted on**\n(D-IC-5, I57 (a)).\n\n## What it does\n\n- **Expectation radar.** You add `[[incident.expect]]` entries to\n`nimbus.toml`. Each has a `kind` (`deploy`, `ci_success`, `sync` or\n`item`), a `service`, a `type` (for `item` only) and a `max_gap` (15m to\n30d).\n  - The radar reads the last matching event from the local index:\n    - `deploy`: the newest successful `deployment_items` row.\n- `ci_success`: the newest successful `ci_run` bound to the service by\nthe identity resolver. It scans at most 5,000 runs; if the cap is\nreached with no match, the answer is `unknown`.\n    - `sync`: the newest error-free `sync_telemetry` row.\n    - `item`: `MAX(modified_at)` for the service and type.\n- When that event is older than `max_gap`, the radar opens a `radar`\nfinding. When the event happens again, it clears. An `unknown` answer\nchanges nothing. Removing an expectation from the config clears its\nfinding.\n- **Index anomaly baseline.** For each `[ci.service.*]` service there\nare three hourly series: new error issues, new alerts (both counted by\nthe trigger's opened time), and failed CI runs.\n- Every hour that ended at least an hour ago is written to\n`anomaly_baseline`, zeros included. Backfill and retention are both 14\ndays.\n- A scan cut by its cap writes nothing for that range: a gap, never a\nfalse zero.\n- The newest bucket is scored once 7 days of buckets exist: z = (x −\nmean) / max(sd, 1), increases only, compared with `[incident] anomaly_z`\n(default 3).\n- **Sync telemetry.** The existing detector's scoring and its\n`[watcher.anomaly]` toast are unchanged. Its window is now seeded at\nboot from the persisted `sync_telemetry` rows, so a restart no longer\nforgets it. Every scored sample opens or clears a sync anomaly finding.\n- **Notifications** carry counts only, go through `showIgnoringFailure`,\nand never fire on a demo gateway (I41):\n  - one toast per pass that opened a radar finding;\n- one toast per pass that opened an anomaly finding on a service the\nowner is **on call for now** (MB3's indexed shifts). Other findings are\nrecorded without a toast.\n- A new `incident.finding` gateway event carries `{ opened, cleared }`,\nand `nimbus tail` renders it.\n- **Reads:**\n- `incident.findings { all?, limit? }`: owner kinds only, LAN-forbidden\nthrough the `incident` root, not renderer-callable. IC10b adds it to the\ndesktop; the Rust test already lists it as forbidden.\n  - `nimbus incident findings [--all] [--limit <n>] [--json]`.\n- **Deploy risk.** The `system_state` factor gains\n`open_record_other_source` (elevated): an open Sentry, Monte Carlo or\nBigeye incident record on the service or one of its dependencies.\n\n## Security and structure\n\n- **Schema V103:** `incident_finding` (one open row per kind and key;\ndetail holds ids and numbers only, at most 4 KiB) and\n`anomaly_baseline`.\n- **Static D46(f):** only `incident/finding-store.ts` and the DDL file\nwrite those two tables. It is anchored in `RULE_ANCHORS`.\n- **I57 (a):** text extended, with a new enforcement test (11). It\nchecks that a predict pass appends zero `egress_ledger` and `audit_log`\nrows, makes zero `fetch` calls, and raises toasts that name no title,\nservice or connector.\n- All new engine code is under `incident/`, so D46(a)'s no-network,\nno-egress confinement applies to it.\n- No allowlist change, no new HITL type, no new egress class.\n\n## Deviations from the spec (recorded)\n\n- `[incident] quiet_windows` is dropped: `[preflight.risk]` (#2023)\nalready owns the time-of-week windows.\n- The two sync series are not stored in `anomaly_baseline`. Their\nsamples are already persisted in `sync_telemetry`, which seeds the\nexisting per-sample detector.\n- The spec's V96 is V103 here.\n\n## Stated bounds\n\n- No seasonality.\n- A trigger indexed more than an hour after it opened is missed by its\nbucket.\n- A newly added service, or a newly connected source, has no baseline at\nfirst.\n- The on-call heads-up depends on MB3's `is_me`, which needs a\nuser-level PagerDuty token or `pagerduty.from_email`.\n- Findings hold no indexed text. An owner erasure therefore leaves them\n(a service id and counts) until they clear and age out.\n\n## Docs\n\n- Updated here: `SECURITY-INVARIANTS.md` (I57 (a), D46(f)),\n`architecture.md`, `cli-reference.md`, `roadmap.md` (Phase 17\n*Silent-degradation radar* and *Anomaly → proactive heads-up* ticked,\nplus an IC8 row under Phase 10), and the `nimbus-ipc` and\n`nimbus-file-map` skills.\n- **Hot docs are batched** into the last PR of this parallel batch, per\nthe owner's rule. The only hot-doc change here is the schema token\n(`V102` → `V103`) in the CLAUDE.md/GEMINI.md status line, which\n`audit:status-drift` requires.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `bun run typecheck` passes.\n- Targeted suites pass: incident, ipc, cli incident and tail, config,\nwatcher, preflight, the structure audit, and `security-invariants` IC8.\n- A whole-repo `--parallel` run on Windows showed only timeouts under\nload, plus Windows-environment ps1 and secret-tool tests in files this\nPR does not touch. Re-run on their own, the timed-out suites pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T22:40:51Z",
-          "tree_id": "d6c7e99f1bf4a56bea747226f7168d57dc25d440",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/585a2832b7c562a2d205047e3b0332265445f8d8"
-        },
-        "date": 1794955600819,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 165.71795860000003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 160.89840694999947,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 218.00168045000063,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d55e57799f36959e3030fa573af5803cf647d539",
+          "message": "fix(cli): Ctrl+C in the terminal app stops the model (#2681)\n\n## What was wrong\n\nIn `nimbus tui`, Ctrl+C did not stop the model. The app never switched the terminal to raw mode, and Ink's own Ctrl+C was on, so the key did not reach the app's handler. That handler only stopped showing the answer anyway.\n\n## What changes\n\n- The app reads each key itself (raw mode), and Ink no longer exits on Ctrl+C. An approval is now answered by its key alone, without Enter.\n- The first Ctrl+C tells the gateway to stop (`engine.cancelStream`), as the desktop app's Stop button does. The text already shown stays; the stopped turn is not saved in the session.\n- Open approvals are declined. Every way out of the app (Ctrl+C twice, `q` on an approval, a terminal that got too small) tells the model to stop first.\n- If the gateway cannot be told, a line says that the model may go on.\n- An exit waits up to half a second for the gateway to take a stop or a declined approval.\n- Ctrl+C twice exits; while the gateway is disconnected, once is enough, as the banner says.\n\nNot changed: an action that is already running is not stopped, and `nimbus ask` in the terminal has no stop of its own.\n\n## Tests\n\nA new end-to-end test drives the app in a real (hidden) terminal; it fails without raw mode. It is not skipped on Windows: `Bun.spawn`'s `terminal` option works there too, and the test passed on Windows 11 with Bun 1.4.5. The component tests cover the open approval, the disconnected app, a gateway that cannot be told, and Ctrl+C with no answer under way.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-27T13:48:12+02:00",
+          "tree_id": "96fc683b21bc97a247449ae0678ea18383849eb5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d55e57799f36959e3030fa573af5803cf647d539"
+        },
+        "date": 1798372418683,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 178.9821388500017,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 172.25138780000162,
             "unit": "ms"
           }
         ]
