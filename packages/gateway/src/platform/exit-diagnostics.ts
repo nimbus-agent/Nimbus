@@ -9,9 +9,10 @@ import { platformDailyLogPath } from "./gateway-log-file.ts";
  * ----------------------
  * Before it, the gateway's ONLY process-level hooks were SIGTERM and SIGINT, and the only code
  * that logged anything about termination was the `shutdown()` path those two signals reach. On
- * Windows neither signal is deliverable to the detached, console-less gateway that `nimbus start`
- * spawns, so in practice NOTHING was ever logged about why the process ended — the daily log just
- * stopped mid-line and the next line was a fresh spawn banner.
+ * Windows neither signal is deliverable to the detached gateway that `nimbus start` spawns (it had
+ * no console then; since 2026-12-24 it takes one with no window, `win32-console.ts`, which nothing
+ * outside its own roles is attached to), so in practice NOTHING was ever logged about why the
+ * process ended — the daily log just stopped mid-line and the next line was a fresh spawn banner.
  *
  * Every record here is written with `appendFileSync`. The daily pino logger uses
  * `pino.destination({ sync: false })`, whose buffered final write is exactly the one lost when a
