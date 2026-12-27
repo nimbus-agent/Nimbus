@@ -82,7 +82,7 @@ import {
   LEGACY,
   LEGACY_KEY,
 } from "./_fixtures/readwise-vault-restore.test-helpers.ts";
-import { untilResolved as until } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
+import { untilResolved } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Sandbox precondition — the same self-validating probe as extension-sync.e2e / migration.e2e
@@ -174,7 +174,7 @@ describe.skipIf(!sandboxAvailable || SKIP_REAL_VAULT)(
     });
 
     test("boot evaluation prepares a `readwise` migration from the built-in registry", async () => {
-      const row = await until(async () => {
+      const row = await untilResolved(async () => {
         const r = (await gw.migrations())[0];
         if (r?.state === "failed") throw gw.withLog(`migration failed: ${r.error ?? ""}`);
         return r?.state === "awaiting_approval" ? r : undefined;
@@ -318,7 +318,7 @@ describe.skipIf(!sandboxAvailable || SKIP_REAL_VAULT)(
       // append a sync.run row, and the only configured run must be the one `connector.sync` forces
       // below. Unconfigured, the run is skipped: no sync.run row (I29) and no sync time, so the
       // signal is the last thing the skip writes, the next look moved one interval ahead.
-      const skipped = await until(async () => {
+      const skipped = await untilResolved(async () => {
         const s = await gw.status(LEGACY);
         return Number(s["nextSyncAt"]) > Date.now() ? s : undefined;
       }, "the registration's first (unconfigured) run to finish").catch((e: unknown) => {
@@ -435,7 +435,7 @@ describe.skipIf(SKIP_REAL_VAULT)(
     });
 
     test("the migration fails, and `connector.status readwise` shows the paused reason", async () => {
-      const row = await until(async () => {
+      const row = await untilResolved(async () => {
         const r = (await gw.migrations())[0];
         return r?.state === "failed" ? r : undefined;
       }, "the migration to fail").catch((e: unknown) => {

@@ -44,9 +44,10 @@ export const IS_WIN = process.platform === "win32";
  * `null` when this platform can actually run a real sandboxed spawn; otherwise the exact reason,
  * named precisely enough to act on (never a bare "precondition unmet").
  *
- * This distinction is the whole point of Fix 2 below: a missing dependency must never be
- * indistinguishable from "everything passed" in a CI summary — that indistinguishability is
- * exactly what let the original Windows defect survive a green three-OS matrix.
+ * This distinction is the whole point of Fix 2 in `sandbox-wrapper-spawn.test.ts`: a missing
+ * dependency must never be indistinguishable from "everything passed" in a CI summary — that
+ * indistinguishability is exactly what let the original Windows defect survive a green three-OS
+ * matrix.
  */
 function missingPrerequisite(): string | null {
   if (IS_WIN) {

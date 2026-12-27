@@ -22,7 +22,7 @@ import {
   LEGACY_KEY,
   restoreHeldKeys,
 } from "./readwise-vault-restore.test-helpers.ts";
-import { TestIpcClient, untilResolved as until } from "./scripted-ipc-client.test-helpers.ts";
+import { TestIpcClient, untilResolved } from "./scripted-ipc-client.test-helpers.ts";
 
 export type RowView = { id: string; state: string; error: string | null; [k: string]: unknown };
 type StatusRow = {
@@ -101,7 +101,7 @@ export class Gateway {
     void collect(this.proc.stderr as ReadableStream<Uint8Array>);
     void collect(this.proc.stdout as ReadableStream<Uint8Array>);
     try {
-      await until(
+      await untilResolved(
         async () => (this.log.includes("[gateway] ready (e2e)") ? true : undefined),
         "gateway bind",
       );

@@ -80,7 +80,7 @@ import {
   TEST_TIMEOUT_MS,
   TinyIpcClient,
 } from "./_fixtures/real-gateway-client.ts";
-import { untilResolved as until } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
+import { untilResolved } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Part 1 — the namespace is wired through both dispatcher layers
@@ -278,7 +278,7 @@ describe.skipIf(!sandboxAvailable)(
       void collect(proc.stderr as ReadableStream<Uint8Array>);
       void collect(proc.stdout as ReadableStream<Uint8Array>);
       try {
-        await until(
+        await untilResolved(
           async () => (gatewayLog.includes("[gateway] ready (e2e)") ? true : undefined),
           "gateway bind",
         );
@@ -399,7 +399,7 @@ describe.skipIf(!sandboxAvailable)(
     test(
       "boot evaluation prepares the migration and `migrate list` shows the row",
       async () => {
-        const row = await until(async () => {
+        const row = await untilResolved(async () => {
           const out = await call<{ migrations: RowView[] }>("migration.list", {});
           const r = out.migrations[0];
           if (r?.state === "failed") throw new Error(`migration failed: ${r.error ?? ""}`);
@@ -458,7 +458,7 @@ describe.skipIf(!sandboxAvailable)(
         // under test is the one accept's resume schedules: the row came due while paused.
         const migrated = (i: IndexedItem): boolean =>
           String(i.name ?? i.title ?? "").startsWith("migrated ");
-        await until(async () => {
+        await untilResolved(async () => {
           const now = await items(LEGACY);
           return now.length > 0 && now.every(migrated) ? true : undefined;
         }, "the resumed sync to update the items").catch(async (e: unknown) => {

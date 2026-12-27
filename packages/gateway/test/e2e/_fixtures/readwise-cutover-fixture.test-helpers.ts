@@ -1,5 +1,6 @@
 // The synthetic `com.nimbus.readwise` extension, its signed built-in registry and the loopback
-// server that serves it, for the Readwise cutover e2e.
+// server that serves it, for the Readwise cutover e2e. It also reads the OS Vault when it is
+// imported, to decide `SKIP_REAL_VAULT`: a real Readwise token there skips the cases that write one.
 
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -44,7 +45,7 @@ export function markerOf(token: string): string {
   return createHash("sha256").update(token).digest("hex").slice(0, 16);
 }
 
-export const FAKE_TOKEN_PREFIX = "e2e-readwise-token-";
+const FAKE_TOKEN_PREFIX = "e2e-readwise-token-";
 
 // ---------------------------------------------------------------------------------------------
 // The synthetic `com.nimbus.readwise` extension and its fixture built-in registry (built once)
@@ -56,7 +57,7 @@ export const FAKE_TOKEN_PREFIX = "e2e-readwise-token-";
  * and a digest of its credential env var (never the value). A cursor it was handed is echoed back
  * byte for byte; a first run answers with the resting cursor.
  */
-export const ENTRY_TS = `import { createHash } from "node:crypto";
+const ENTRY_TS = `import { createHash } from "node:crypto";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { createServer } from "./server.ts";
@@ -99,7 +100,7 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 `;
 
-export const MANIFEST_EXTRA = {
+const MANIFEST_EXTRA = {
   name: "Readwise",
   permissions: { network: [], filesystem: { read: [], write: [] } },
   credentials: { token: { env: "READWISE_TOKEN" } },
