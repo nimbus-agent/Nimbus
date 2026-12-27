@@ -35,7 +35,7 @@
     "packages/gateway/test/e2e/registry-publish-acceptance.e2e.test.ts": 875,
     "packages/gateway/test/e2e/user-mcp.e2e.test.ts": 1273,
     "packages/gateway/test/integration/platform/sandbox/sandbox-wrapper-spawn.test.ts": 1109,
-    "packages/gateway/test/integration/platform/sandbox/user-mcp-write-grant.integration.test.ts": 728,
+    "packages/gateway/test/integration/platform/sandbox/user-mcp-write-grant.integration.test.ts": 727,
     "packages/gateway/test/integration/standup-queries.test.ts": 764,
     "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": 1995,
     "packages/gateway/test/unit/connectors/slack-sync.test.ts": 901

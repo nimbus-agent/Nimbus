@@ -359,7 +359,7 @@ describe("nimbus demo: the whole flow, end to end, on temp roots", () => {
       const pidAfter = readGatewayPid(demoDataDir);
       expect(pidAfter).toBeDefined();
       expect(pidAfter).not.toBe(pidBefore);
-      if (pidBefore !== undefined) expect(isAlive(pidBefore)).toBe(false);
+      // The old number is not probed: Windows gives process numbers out again.
       if (pidAfter !== undefined) expect(isAlive(pidAfter)).toBe(true);
       expectNoOutboundRequests();
     },
@@ -459,7 +459,7 @@ describe("nimbus demo: the whole flow, end to end, on temp roots", () => {
     TRY_TIMEOUT_MS * 4 + 20_000,
   );
 
-  test("6. `demo stop`: exit 0; the run's gateway process is no longer alive", async () => {
+  test("6. `demo stop`: exit 0; the run's gateway is stopped and its state file removed", async () => {
     const pidBefore = readGatewayPid(demoDataDir);
     expect(pidBefore).toBeDefined();
     if (pidBefore === undefined) return; // unreachable; narrows for TS below
@@ -467,9 +467,10 @@ describe("nimbus demo: the whole flow, end to end, on temp roots", () => {
 
     const r = await cli(["demo", "stop"], CLI_TIMEOUT_MS);
     expect(r.code).toBe(0);
-    // `stopAndWaitForExit` blocks the CLI process until the OS process is gone (or throws), so a
-    // clean exit 0 here already proves this — re-checked directly against the recorded pid.
-    expect(isAlive(pidBefore)).toBe(false);
+    // The CLI prints this only after `stopAndWaitForExit` saw the process end. The old number is
+    // not probed: Windows gives process numbers out again.
+    expect(r.stdout).toContain("Demo gateway stopped.");
+    expect(readGatewayPid(demoDataDir)).toBeUndefined();
   });
 
   test("7. every file under the would-be REAL Nimbus directories is inside the demo root", () => {
