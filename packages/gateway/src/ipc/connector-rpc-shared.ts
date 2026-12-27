@@ -94,20 +94,30 @@ export function resolveConnectorListFilterServiceId(raw: string): string | null 
   return null;
 }
 
-export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
-  let raw = "";
-  if (rec !== undefined) {
-    if (typeof rec["service"] === "string") {
-      raw = rec["service"];
-    } else if (typeof rec["serviceId"] === "string") {
-      raw = rec["serviceId"];
-    }
-  }
-  const id = normalizeConnectorServiceId(raw);
+function rawServiceArg(rec: Record<string, unknown> | undefined): string {
+  if (typeof rec?.["service"] === "string") return rec["service"];
+  return typeof rec?.["serviceId"] === "string" ? rec["serviceId"] : "";
+}
+
+function requireService<T extends string>(id: T | null): T {
   if (id === null) {
     throw new ConnectorRpcError(-32602, "Invalid or unknown service");
   }
   return id;
+}
+
+/** A connector that can be signed in to. */
+export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
+  return requireService(normalizeConnectorServiceId(rawServiceArg(rec)));
+}
+
+/** Anything `connector list` shows, the gateway's own sources too: for a read, not for a sign-in. */
+export function parseListedServiceArg(rec: Record<string, unknown> | undefined): string {
+  const raw = rawServiceArg(rec);
+  const own = raw.trim().toLowerCase();
+  return requireService(
+    isGatewaySyncableServiceId(own) ? own : resolveConnectorListFilterServiceId(raw),
+  );
 }
 
 type AtlassianConnectorAuthMessages = {
