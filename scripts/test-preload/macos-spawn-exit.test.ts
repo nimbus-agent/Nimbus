@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { execFile, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { types } from "node:util";
 
 import { deferEarlyExit } from "./macos-spawn-exit.ts";
 
@@ -28,6 +31,18 @@ const FORMS: ReadonlyArray<[string, (onExit: ExitListener) => unknown[]]> = [
   ["spawn(cmd, options)", (onExit) => [["tool"], { cwd: "here", onExit }]],
   ["spawn(options)", (onExit) => [{ cmd: ["tool"], cwd: "here", onExit }]],
 ];
+
+describe("the preload", () => {
+  test("is in the root bunfig.toml, which every CI test command reads", () => {
+    const text = readFileSync(join(import.meta.dir, "../../bunfig.toml"), "utf8");
+    const config = Bun.TOML.parse(text) as { test?: { preload?: unknown } };
+    expect(config.test?.preload).toContain("./scripts/test-preload/macos-spawn-exit.ts");
+  });
+
+  test("wraps Bun.spawn on macOS, and nowhere else", () => {
+    expect(types.isProxy(Bun.spawn)).toBe(process.platform === "darwin");
+  });
+});
 
 describe("deferEarlyExit", () => {
   for (const [form, argsFor] of FORMS) {
