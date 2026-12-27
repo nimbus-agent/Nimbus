@@ -271,6 +271,7 @@ const STANDUP: StandupBrief = {
   prsActive: [],
   prsMerged: [],
   reviews: [],
+  reviewedPrs: [],
   ticketsOpened: [],
   incidents: [],
   messages: [],
@@ -278,6 +279,7 @@ const STANDUP: StandupBrief = {
     prsActive: 0,
     prsMerged: 0,
     reviews: 0,
+    reviewedPrs: 0,
     ticketsOpened: 0,
     incidents: 0,
     messages: 0,
@@ -285,6 +287,7 @@ const STANDUP: StandupBrief = {
   threadCount: 0,
   approximateCount: 0,
   nonGithubMergedPrs: 0,
+  perSection: 50,
   truncatedCount: 0,
 };
 
