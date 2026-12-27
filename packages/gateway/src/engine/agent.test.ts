@@ -262,6 +262,9 @@ describe("listConnectors", () => {
     db.run(
       "INSERT OR IGNORE INTO sync_state (connector_id, last_sync_at, next_sync_token) VALUES ('', NULL, NULL)",
     );
+    db.run(
+      "INSERT OR IGNORE INTO sync_state (connector_id, last_sync_at, next_sync_token) VALUES ('google_photos', NULL, NULL)",
+    );
     const { agent } = createNimbusEngineAgent({
       localIndex,
       vendor: TEST_VENDOR,
@@ -275,6 +278,8 @@ describe("listConnectors", () => {
     expect(p.connectors).toContain("custom-extension");
     expect(p.connectors).toContain("github");
     expect(p.connectors).not.toContain("");
+    // Kept for its items or its sign-in, but it is no connector the model may name.
+    expect(p.connectors).not.toContain("google_photos");
   });
 
   test("query throw triggers static-fallback catch branch", async () => {

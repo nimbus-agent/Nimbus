@@ -1,0 +1,108 @@
+{
+  "jira": [
+    {
+      "id": "10001",
+      "key": "NIM-1",
+      "fields": {
+        "summary": "Every field set",
+        "updated": "2026-04-01T12:00:00.000+0000",
+        "created": "2026-01-01T00:00:00.000+0000",
+        "resolutiondate": "2026-01-20T08:30:00.000+0000",
+        "duedate": "2026-01-15",
+        "description": "Plain description",
+        "creator": {
+          "accountId": "acct-1",
+          "displayName": "Author",
+          "emailAddress": "author@example.com"
+        },
+        "issuetype": { "name": "Epic" },
+        "status": { "name": "Done", "statusCategory": { "key": "done" } },
+        "parent": { "key": "NIM-0" }
+      }
+    },
+    {
+      "id": "10002",
+      "key": "NIM-2",
+      "fields": {
+        "summary": "Open, no dates",
+        "updated": "2026-04-02T12:00:00.000+0000",
+        "description": { "type": "doc", "version": 1, "content": [] },
+        "creator": { "accountId": "acct-2" },
+        "issuetype": { "name": "Task" },
+        "status": { "name": "In Progress", "statusCategory": { "key": "indeterminate" } }
+      }
+    },
+    {
+      "id": "10003",
+      "key": "NIM-3",
+      "fields": {
+        "summary": "Blank strings and unknown category",
+        "updated": "2026-04-03T12:00:00.000+0000",
+        "duedate": "not a date",
+        "issuetype": { "name": "" },
+        "status": { "name": "", "statusCategory": { "key": "parked" } },
+        "parent": { "key": "" }
+      }
+    },
+    {
+      "id": "10004",
+      "key": "NIM-4",
+      "fields": {
+        "summary": "Epoch creation, empty category key",
+        "updated": "2026-04-04T12:00:00.000+0000",
+        "created": "1970-01-01T00:00:00.000Z",
+        "status": { "name": "To Do", "statusCategory": { "key": "" } }
+      }
+    },
+    { "key": "NIM-5" },
+    {
+      "id": "10006",
+      "key": "NIM-6",
+      "fields": { "status": { "statusCategory": { "key": "new" } } }
+    }
+  ],
+  "linear": [
+    {
+      "id": "uuid-1",
+      "identifier": "ENG-1",
+      "title": "Every field set",
+      "description": "Body",
+      "updatedAt": "2026-02-01T00:00:00.000Z",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "completedAt": "2026-01-20T00:00:00.000Z",
+      "canceledAt": "2026-01-21T00:00:00.000Z",
+      "dueDate": "2026-01-15",
+      "url": "https://linear.app/acme/issue/ENG-1",
+      "state": { "name": "Merged", "type": "completed" },
+      "parent": { "identifier": "ENG-0" },
+      "project": { "id": "proj-9", "name": "Platform" },
+      "creator": { "id": "user-1", "email": "author@example.com", "name": "Author" }
+    },
+    {
+      "id": "uuid-2",
+      "identifier": "ENG-2",
+      "title": "Canceled",
+      "updatedAt": "2026-02-02T00:00:00.000Z",
+      "canceledAt": "2026-01-21T00:00:00.000Z",
+      "state": { "name": "Won't do", "type": "canceled" },
+      "creator": { "id": "user-2" }
+    },
+    {
+      "id": "uuid-3",
+      "identifier": "ENG-3",
+      "title": "Blank strings and unknown type",
+      "updatedAt": "2026-02-03T00:00:00.000Z",
+      "dueDate": "",
+      "state": { "name": "", "type": "parked" },
+      "parent": { "identifier": "" },
+      "project": { "id": "" }
+    },
+    {
+      "id": "uuid-4",
+      "identifier": "ENG-4",
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "state": { "type": "" }
+    },
+    { "id": "uuid-5", "identifier": "ENG-5" }
+  ]
+}

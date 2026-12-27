@@ -12,6 +12,7 @@
 
 import type { ParamKind } from "../ipc/agent-param-kinds.ts";
 import { type AgentMethod, EXTERNAL_AGENT_NAMES, FLEET_ELIGIBILITY } from "../ipc/agents-rpc.ts";
+import { EPIC_TRACKERS, joinWords } from "../trackers/registry.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /** `agents.whyPeek` is a synchronous peek inside `why`, not a brief of its own. */
@@ -384,8 +385,10 @@ export const AGENT_CATALOG = Object.freeze({
   // Not a pure read: it writes paused watchers, which the description states.
   "agents.premortem": entry({
     displayName: "Pre-mortem",
-    description:
-      "Risk brief for a Jira epic or Linear project from comparable past ones; proposes paused watchers.",
+    description: `Risk brief for a ${joinWords(
+      EPIC_TRACKERS.map((t) => t.label),
+      "or",
+    )} from similar past ones; proposes paused watchers.`,
     category: "operations",
     roles: ["manager", "engineer"],
     params: [

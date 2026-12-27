@@ -3,6 +3,7 @@
 import type { SyncContext } from "../../sync/types.ts";
 import { resolveGithubActorPersonId } from "../_lib/github/actor.ts";
 import { githubIssueDepthMetadata, githubIssueExternalId } from "../github-issue-meta.ts";
+import { recordReadAtMs, storedOfInstance } from "../github-stored-age.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 import { modifiedMsFromGithubTimestamps } from "./row-basics.ts";
 
@@ -14,6 +15,8 @@ export function upsertFromIssue(
   repoFull: string,
   issue: Record<string, unknown>,
   now: number,
+  /** The issue's own record, not a feed payload or a search hit (they look the same). */
+  readByItself = false,
 ): void {
   const num = numberField(issue, "number");
   if (num === undefined) {
@@ -26,6 +29,8 @@ export function upsertFromIssue(
   const user = asRecord(issue["user"]);
   const login = user === undefined ? undefined : stringField(user, "login");
   const authorId = resolveGithubActorPersonId(ctx.resolvePerson, user);
+  const externalId = githubIssueExternalId(repoFull, num);
+  const stored = storedOfInstance(ctx, externalId, htmlUrl);
   const meta: Record<string, unknown> = {
     number: num,
     repo: repoFull,
@@ -33,8 +38,8 @@ export function upsertFromIssue(
     user: login,
     // meta_v, due_at_ms and milestone (Phase 10 MB1): the due-date depth, same key as Jira and Linear.
     ...githubIssueDepthMetadata(issue),
+    record_read_at_ms: recordReadAtMs(stored, now, readByItself),
   };
-  const externalId = githubIssueExternalId(repoFull, num);
   ctx.upsertItem({
     service: SERVICE_ID,
     type: "issue",

@@ -145,6 +145,10 @@ describeWithFetchRestore("pagerduty on-call refresh pacing (MB3)", () => {
       const r = await syncable.sync(pacingCtx(db), cur);
       expect(paths).toEqual(["/incidents"]);
       expect(ocAtOf(r.cursor)).toBe(fresh);
+      // A sync the owner forced does not wait the interval out.
+      await syncable.sync({ ...pacingCtx(db), forced: true }, cur);
+      expect(paths).toContain("/oncalls");
+      paths.length = 0;
       paths.length = 0;
       const old = encodeNimbusJsonCursor("nimbus-pd2:", {
         lastUpdated: isoHoursAgo(1),

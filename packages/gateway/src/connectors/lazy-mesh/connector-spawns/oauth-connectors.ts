@@ -14,7 +14,7 @@ import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
 import type { AccessTokenGetter } from "./access-token-types.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): ServerSpec {
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), ctx.sandboxCwd);
@@ -30,8 +30,8 @@ async function ensureTokenOnlyMcp(
   tokenVariable: string,
   getToken: AccessTokenGetter,
 ): Promise<void> {
-  const slotKey = LAZY_MESH[service];
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH[service]);
+  if (claim === undefined) return;
   const raw = await readConnectorSecret(ctx.vault, service, "oauth");
   if (raw === null || raw === "") {
     return;
@@ -45,7 +45,7 @@ async function ensureTokenOnlyMcp(
   if (accessToken === "") {
     return;
   }
-  occupySlot(ctx, slotKey, service, {
+  occupySlot(ctx, claim, service, {
     [service]: wrap(
       {
         ...connectorSpawn(service),
@@ -108,8 +108,8 @@ export async function ensureFigmaMcp(
   ctx: MeshSpawnContext,
   getToken: AccessTokenGetter = getValidFigmaAccessToken,
 ): Promise<void> {
-  const slotKey = LAZY_MESH.figma;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.figma);
+  if (claim === undefined) return;
   const raw = await readConnectorSecret(ctx.vault, "figma", "oauth");
   const teamId = (await readConnectorSecret(ctx.vault, "figma", "team_id"))?.trim() ?? "";
   if (raw === null || raw === "" || teamId === "") {
@@ -124,7 +124,7 @@ export async function ensureFigmaMcp(
   if (accessToken === "") {
     return;
   }
-  occupySlot(ctx, slotKey, "figma", {
+  occupySlot(ctx, claim, "figma", {
     figma: wrap(
       {
         ...connectorSpawn("figma"),

@@ -35,12 +35,12 @@ afterEach(() => {
 
 function ctxFor(rec: Record<string, unknown>): {
   ctx: ConnectorRpcHandlerContext;
-  restarts: () => number;
+  restarts: () => string[][];
 } {
-  let n = 0;
+  const stops: string[][] = [];
   const connectorMesh = {
-    restartPhase3Bundle: () => {
-      n += 1;
+    restartServices: (ids: string[]) => {
+      stops.push(ids);
     },
   } as unknown as ConnectorRpcHandlerContext["connectorMesh"];
   return {
@@ -52,27 +52,27 @@ function ctxFor(rec: Record<string, unknown>): {
       syncScheduler: undefined,
       connectorMesh,
     },
-    restarts: () => n,
+    restarts: () => stops,
   };
 }
 
-describe("connector.auth retires the phase 3 bundle for its own services", () => {
+describe("connector.auth retires the process of the service it signed in to", () => {
   test("enabling iac retires the running bundle", async () => {
     const { ctx, restarts } = ctxFor({ service: "iac", iacOptIn: true });
     await authenticateConnector(ctx);
-    expect(restarts()).toBe(1);
+    expect(restarts()).toEqual([["iac"]]);
   });
 
   test("a refused enable retires nothing", async () => {
     const { ctx, restarts } = ctxFor({ service: "iac" });
     await expect(authenticateConnector(ctx)).rejects.toThrow(/opt-in/);
-    expect(restarts()).toBe(0);
+    expect(restarts()).toEqual([]);
   });
 
-  test("a service on its own slot does not retire the bundle", async () => {
+  test("a service on its own slot is retired too", async () => {
     const { ctx, restarts } = ctxFor({ service: "circleci", token: "t" });
     await authenticateConnector(ctx);
-    expect(restarts()).toBe(0);
+    expect(restarts()).toEqual([["circleci"]]);
   });
 
   test("a bundle service missing from the listing table (grafana) retires it too", async () => {
@@ -82,19 +82,20 @@ describe("connector.auth retires the phase 3 bundle for its own services", () =>
       token: "t",
     });
     await authenticateConnector(ctx);
-    expect(restarts()).toBe(1);
+    expect(restarts()).toEqual([["grafana"]]);
   });
 
   test("a call naming the service as serviceId retires it as service does", async () => {
     const { ctx, restarts } = ctxFor({ serviceId: "iac", iacOptIn: true });
     await authenticateConnector(ctx);
-    expect(restarts()).toBe(1);
+    expect(restarts()).toEqual([["iac"]]);
   });
 
   test("another bundle service retires it too", async () => {
     const { ctx, restarts } = ctxFor({ service: "aws", awsProfile: "default" });
     await authenticateConnector(ctx);
-    expect(restarts()).toBe(1);
+    expect(restarts()).toHaveLength(1);
+    expect(restarts()[0]).toContain("aws");
   });
 });
 

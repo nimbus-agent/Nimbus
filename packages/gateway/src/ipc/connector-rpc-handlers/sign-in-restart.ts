@@ -17,7 +17,6 @@ import {
 } from "../../connectors/connector-catalog.ts";
 import { sharedOAuthKey } from "../../connectors/connector-vault.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
-import { isPhase3BundleService } from "../../connectors/lazy-mesh/mesh.ts";
 import { isMicrosoftSignedIn } from "../../connectors/oauth-service-sign-in.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
@@ -76,16 +75,15 @@ export async function signInServices(
   return withCompanions([...new Set([id, ...siblings])]);
 }
 
-/** Retires every child that read one of these services' credentials when it was spawned. */
+/**
+ * Retires the children that read one of these services' credentials when they were spawned: after a
+ * new credential, and after a removed one.
+ */
 export function retireChildrenFor(
   mesh: LazyConnectorMesh | undefined,
   serviceIds: readonly string[],
 ): void {
-  if (mesh === undefined) return;
-  if (serviceIds.some(isPhase3BundleService)) mesh.restartPhase3Bundle();
-  if (serviceIds.includes("github")) mesh.restartGithub();
-  if (serviceIds.includes("jira")) mesh.restartJira();
-  if (serviceIds.includes("pagerduty")) mesh.restartPagerduty();
+  mesh?.restartServices(serviceIds);
 }
 
 /** Marks the runs still using the old credential, then restarts what waited for the new one. */

@@ -42,10 +42,8 @@ function ctxFor(rec: Record<string, unknown>): ConnectorRpcHandlerContext {
       reinstate: note("reinstate"),
     } as unknown as ConnectorRpcHandlerContext["syncScheduler"],
     connectorMesh: {
-      restartPhase3Bundle: note("bundle"),
+      restartServices: (ids: readonly string[]) => note(`stop[${ids.join(",")}]`)(),
       restartGithub: note("github"),
-      restartJira: note("jira"),
-      restartPagerduty: note("pagerduty"),
     } as unknown as ConnectorRpcHandlerContext["connectorMesh"],
     resolveOAuthClientConfig: () => ({ clientId: "client", emptyClientIdMessage: "unused" }),
     runPkceFlow: async (options: PKCEOptions): Promise<PKCEResult> => {
@@ -108,10 +106,11 @@ describe("connector.auth restarts what waited for the credential", () => {
     expect(healthOf(db, "gmail")).toBe("healthy");
   });
 
-  test("AWS restarts Athena, after the bundle is retired and before the reinstate", async () => {
+  test("AWS restarts Athena, after its process is retired and before the reinstate", async () => {
     stopped(db, "athena");
     expect(await signIn({ service: "aws", awsProfile: "default" })).toContain("athena");
-    expect(events[0]).toBe("bundle:error");
+    expect(events[0]).toStartWith("stop[aws,");
+    expect(events[0]).toEndWith(":error");
     expect(events[1]).toStartWith("replaced[");
     expect(events[1]).toEndWith(":error");
     expect(events[2]).toBe("reinstate:ok");

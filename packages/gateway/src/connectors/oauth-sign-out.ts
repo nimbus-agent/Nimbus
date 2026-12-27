@@ -53,6 +53,11 @@ export function oauthFamilyKeys(serviceId: string): readonly string[] {
     : [sharedOAuthKey(family.provider), ...ownKeysOf(family.services)];
 }
 
+/** Every value a removal can write to a key, given what the provider's keys held before it. */
+export function removalWrites(before: readonly (string | null)[]): ReadonlySet<string> {
+  return new Set([COPYING, ...before.filter((value) => value !== null)]);
+}
+
 export async function deleteKeys(vault: NimbusVault, keys: readonly string[]): Promise<void> {
   for (const key of keys) {
     await vault.delete(key); // NOSONAR S9382: fail-fast - on the first failure handleConnectorRemove restores every OAuth key of the provider, and a still-in-flight sibling delete would race that restore (as would macOS's unlocked `.keyindex.json` read-modify-write)

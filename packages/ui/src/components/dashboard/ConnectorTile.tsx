@@ -48,6 +48,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   slack: "Slack",
   discord: "Discord",
   linear: "Linear",
+  monday: "monday.com",
   jira: "Jira",
   notion: "Notion",
   confluence: "Confluence",

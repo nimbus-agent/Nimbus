@@ -69,6 +69,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   metabase: () => import("@nimbus-dev/connectors/metabase"),
   miro: () => import("@nimbus-dev/connectors/miro"),
   mlflow: () => import("@nimbus-dev/connectors/mlflow"),
+  monday: () => import("@nimbus-dev/connectors/monday"),
   "monte-carlo": () => import("@nimbus-dev/connectors/monte-carlo"),
   netlify: () => import("@nimbus-dev/connectors/netlify"),
   newrelic: () => import("@nimbus-dev/connectors/newrelic"),

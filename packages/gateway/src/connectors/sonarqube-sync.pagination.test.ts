@@ -214,8 +214,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     expectServiceItemCount(db, "sonarqube", 2);
   });
 
-  // ─── issues endpoint parse_error → break with partial bytes (line 122) ────
-  test("breaks from page loop when issues response is parse_error", async () => {
+  test("fails the run when the issues response is not JSON", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -231,11 +230,10 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     }) as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
-
-    // parse_error outcome.kind !== "ok" → break → upserted = 0
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-sonarqube1:");
+    await expect(
+      sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null),
+    ).rejects.toThrow("sonarqube issues: the answer was not JSON");
+    expectServiceItemCount(db, "sonarqube", 0);
   });
 
   // ─── extractIssues: parsed is null/array (asRecord ?? {}) → issues = [] ──
@@ -255,5 +253,28 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
 
     expect(r.itemsUpserted).toBe(0);
+  });
+
+  test("an issue without a project is stored under the listed project its component is in", async () => {
+    const db = createMemoryIndexDb();
+    const { project: _project, ...noProject } = FULL_ISSUE;
+    const issue = { ...noProject, key: "COLON-1", component: "com.acme:service:src/main.ts" };
+    globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
+      const u = urlFromFetchInput(input);
+      if (u.includes("/api/components/search")) {
+        return new Response(makeComponentsResponse(["com.acme:service"]), { status: 200 });
+      }
+      return new Response(makeIssuesResponse([issue]), { status: 200 });
+    }) as typeof fetch;
+
+    await makeSyncable().sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
+
+    const row = db.query("SELECT metadata FROM item WHERE external_id = 'COLON-1'").get() as {
+      metadata: string;
+    } | null;
+    expect(JSON.parse(row?.metadata ?? "{}")).toMatchObject({
+      project_key: "com.acme:service",
+      file_path: "src/main.ts",
+    });
   });
 });

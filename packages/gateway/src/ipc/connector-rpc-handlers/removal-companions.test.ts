@@ -57,6 +57,28 @@ describe("removing a connector that has companion syncables", () => {
   });
 });
 
+test("removing monday.com stops its child once the token is gone", async () => {
+  fixture.localIndex.ensureConnectorSchedulerRegistration("monday", 60_000, 1_700_000_000_000);
+  await fixture.vault.set("monday.api_token", "invented");
+  let tokenAtStop: Promise<string | null> | undefined;
+  await handleConnectorRemove({
+    rec: { serviceId: "monday" },
+    vault: fixture.vault,
+    localIndex: fixture.localIndex,
+    openUrl: async () => {},
+    syncScheduler: undefined,
+    connectorMesh: {
+      restartServices: (ids: readonly string[]) => {
+        expect(ids).toEqual(["monday"]);
+        tokenAtStop = fixture.vault.get("monday.api_token");
+      },
+    } as unknown as ConnectorRpcHandlerContext["connectorMesh"],
+    notify: fixture.notify,
+  });
+  expect(tokenAtStop).toBeDefined();
+  expect(await tokenAtStop).toBeNull();
+});
+
 test("removing GitHub stops a supply-chain run first, then erases what it stored", async () => {
   const db = fixture.localIndex.getDatabase();
   fixture.localIndex.ensureConnectorSchedulerRegistration("github", 60_000, 1_700_000_000_000);

@@ -10,6 +10,7 @@ import {
   clearOAuthVaultIfProviderUnused,
   deleteKeys,
   oauthFamilyKeys,
+  removalWrites,
 } from "../../connectors/oauth-sign-out.ts";
 import {
   clearRemoveIntent,
@@ -27,6 +28,7 @@ import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
 import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
+import { retireChildrenFor } from "./sign-in-restart.ts";
 
 /**
  * The provider's OAuth keys before a Google or Microsoft removal, put back when a later step fails.
@@ -72,20 +74,27 @@ function pruneRetiredMedia(db: Database, serviceId: string): void {
   if (isRetiredConnector(serviceId)) pruneOrphanedMedia(db, Date.now());
 }
 
+/**
+ * Undoes what a failed removal did to the sign-ins. A key that holds anything the removal could not
+ * have written has a sign-in made, or a token refreshed, since the snapshot: it is left alone.
+ */
 async function restoreOAuthKeys(
   vault: NimbusVault,
   snapshot: readonly (readonly [string, string | null])[],
 ): Promise<void> {
+  const written = removalWrites(snapshot.map(([, v]) => v));
+  const now = await Promise.all(snapshot.map(([k]) => vault.get(k)));
+  const undo = snapshot.filter(([, v], i) => {
+    const held = now[i] ?? null;
+    return held !== v && (held === null || written.has(held));
+  });
   // Sign-ins back first, then the copies away.
-  const sets = snapshot.filter((entry): entry is readonly [string, string] => entry[1] !== null);
-  for (const [k, v] of sets) {
-    await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
+  for (const [k, v] of undo) {
+    if (v !== null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
   }
-  const present = new Set(await vault.listKeys());
-  const copies = snapshot.filter(([k, v]) => v === null && present.has(k));
   await deleteKeys(
     vault,
-    copies.map(([k]) => k),
+    undo.filter(([, v]) => v === null).map(([k]) => k),
   );
 }
 
@@ -139,6 +148,7 @@ export async function handleConnectorRemove(
 
   writeRemoveIntent(db, id);
 
+  const builtinId = normalizeConnectorServiceId(id);
   const oauthSnapshot = await snapshotOAuthKeys(vault, id);
 
   // Unregistered first, so the scheduler records nothing for a run that is stopped here. Then a run
@@ -165,14 +175,16 @@ export async function handleConnectorRemove(
   let vaultKeys: string[] = [];
   try {
     vaultKeys = await clearOAuthVaultIfProviderUnused(vault, db, id);
-    const normalizedBuiltin = normalizeConnectorServiceId(id);
-    if (normalizedBuiltin !== null) {
-      vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, normalizedBuiltin)));
+    if (builtinId !== null) {
+      vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, builtinId)));
     }
     if (id === "snowflake_usage") vaultKeys.push(...(await clearSnowflakeUsageVaultKeys(vault)));
   } catch (removeErr) {
     await restoreOAuthKeys(vault, oauthSnapshot);
     throw removeErr;
+  } finally {
+    // A built-in connector's child read the credential at spawn, and would go on using it.
+    if (builtinId !== null) retireChildrenFor(ctx.connectorMesh, services);
   }
 
   clearRemoveIntent(db, id);

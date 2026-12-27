@@ -11,6 +11,7 @@ import { resolveGoogleOAuthVaultKey } from "../../auth/google-access-token.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readBitbucketVaultCredential } from "../bitbucket-credential.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
+import { readMondayToken } from "../monday-credential.ts";
 import { isMicrosoftSignedIn } from "../oauth-service-sign-in.ts";
 import { isPagerdutyFromEmail } from "../pagerduty-from-email.ts";
 
@@ -75,6 +76,7 @@ const PREDICATES: Readonly<Record<string, Predicate>> = {
     presentTrimmed(await readConnectorSecret(vault, "circleci", "api_token")),
   slack: async (vault) => present(await readConnectorSecret(vault, "slack", "oauth")),
   linear: async (vault) => present(await readConnectorSecret(vault, "linear", "api_key")),
+  monday: async (vault) => (await readMondayToken(vault)) !== null,
   notion: async (vault) => present(await readConnectorSecret(vault, "notion", "oauth")),
   jira: (vault) =>
     allPresent([

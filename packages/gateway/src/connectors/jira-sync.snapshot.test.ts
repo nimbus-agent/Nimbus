@@ -143,6 +143,14 @@ describeWithFetchRestore("jira my-open-work snapshot", () => {
     expect(reqs.filter((r) => r.jql === JIRA_SNAPSHOT_JQL)).toHaveLength(1);
   });
 
+  test("a sync the owner forced refreshes the snapshot inside its interval", async () => {
+    const { db, ctx } = setup();
+    globalThis.fetch = fakeFetch({ reqs: [], snap: () => page([issue("A-1")]) });
+    const cursor = encodeNimbusJsonCursor(PREFIX, { v: 1, floorJql: null, snapAt: Date.now() });
+    await syncable().sync({ ...ctx, forced: true }, cursor);
+    expect(snapRows(db)).toEqual(["A-1"]);
+  });
+
   test("a stale member leaves the snapshot but its item stays", async () => {
     const { db, ctx } = setup();
     const reqs: Req[] = [];

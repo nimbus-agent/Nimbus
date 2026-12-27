@@ -54,6 +54,20 @@ export async function writePerServiceOAuthKey(
   await vault.set(key, payload);
 }
 
+/**
+ * Fail closed: anything short of a clear "nothing is there" counts as present. `listKeys` is not
+ * used: on Linux it returns `[]` when `secret-tool` fails, and on macOS it reads only the key index.
+ */
+export async function provablyAbsent(vault: NimbusVault, key: string): Promise<boolean> {
+  try {
+    if (vault.probeReadable !== undefined) return (await vault.probeReadable(key)) === "absent";
+    if (vault.holdsNothing !== undefined) return (await vault.holdsNothing(key)) === true;
+    return (await vault.get(key)) === null;
+  } catch {
+    return false;
+  }
+}
+
 export type ConnectorSecretKeyOf<S extends ConnectorServiceId> = [
   (typeof CONNECTOR_VAULT_SECRET_KEYS)[S][number],
 ] extends [never]

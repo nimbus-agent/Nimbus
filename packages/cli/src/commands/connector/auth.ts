@@ -131,6 +131,7 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     "gitlab",
     "bitbucket",
     "linear",
+    "monday",
     "jira",
     "confluence",
     "discord",
@@ -154,6 +155,11 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
   ]);
   if (vaultPatServices.has(res.serviceId)) {
     console.log("Credential: stored in the OS vault (no OAuth scopes).");
+    if (res.serviceId === "monday") {
+      console.log(
+        "A personal token can do everything its user can. Nimbus writes only what you approve.",
+      );
+    }
   } else {
     console.log(`Scopes: ${res.scopesGranted.join(", ")}`);
   }

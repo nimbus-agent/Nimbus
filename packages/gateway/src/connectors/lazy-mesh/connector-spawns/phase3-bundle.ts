@@ -2,15 +2,13 @@
 
 import { LAZY_MESH } from "../keys.ts";
 import { buildPhase3Servers } from "../phase3-config.ts";
-import { type MeshSpawnContext, unlessSlotMoved } from "../slot.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import type { MeshSpawnContext } from "../slot.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 export async function ensurePhase3BundleMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.phase3Bundle;
-  if (reuseLiveClient(ctx, slotKey)) return;
-  const servers = await unlessSlotMoved(ctx, slotKey, () =>
-    buildPhase3Servers(ctx.vault, ctx.sandboxCwd),
-  );
-  if (servers === undefined || Object.keys(servers).length === 0) return;
-  occupySlot(ctx, slotKey, "phase3", servers);
+  const claim = claimSlot(ctx, LAZY_MESH.phase3Bundle);
+  if (claim === undefined) return;
+  const servers = await buildPhase3Servers(ctx.vault, ctx.sandboxCwd);
+  if (Object.keys(servers).length === 0) return;
+  occupySlot(ctx, claim, "phase3", servers);
 }

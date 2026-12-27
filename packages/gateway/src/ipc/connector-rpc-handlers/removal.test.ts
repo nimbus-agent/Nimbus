@@ -431,4 +431,60 @@ describe("handleConnectorRemove — retired google_photos", () => {
     expect(await inner.get("google_photos.oauth")).toBe("photos");
     expect(await inner.get("google.oauth")).toBe("shared");
   });
+
+  test("a failed removal does not undo a sign-in made meanwhile", async () => {
+    registerConnector("google_photos");
+    const inner = scene.fixture.vault;
+    await inner.set("google_gmail.oauth", "old gmail");
+    await inner.set("google_photos.oauth", "photos");
+    const vault: NimbusVault = {
+      ...inner,
+      get: (k) => inner.get(k),
+      set: (k, v) => inner.set(k, v),
+      listKeys: (p) => inner.listKeys(p),
+      delete: async () => {
+        await inner.set("google_gmail.oauth", "new gmail");
+        throw new Error("vault locked");
+      },
+    };
+
+    await expect(
+      handleConnectorRemove(buildCtx({ serviceId: "google_photos" }, undefined, vault)),
+    ).rejects.toThrow("vault locked");
+
+    expect(await inner.get("google_gmail.oauth")).toBe("new gmail");
+    expect(await inner.get("google_photos.oauth")).toBe("photos");
+  });
+});
+
+describe("handleConnectorRemove — a failed Microsoft removal", () => {
+  test("takes its copies back, and leaves a sign-in made meanwhile", async () => {
+    registerConnector("onedrive");
+    const inner = scene.fixture.vault;
+    const shared = JSON.stringify({ scopes: ["Files.Read.All", "Mail.Read", "Chat.Read"] });
+    await inner.set("microsoft.oauth", shared);
+    const copied: (string | null)[] = [];
+    const vault: NimbusVault = {
+      ...inner,
+      get: (k) => inner.get(k),
+      set: (k, v) => inner.set(k, v),
+      listKeys: (p) => inner.listKeys(p),
+      delete: async (k) => {
+        if (copied.length > 0) return await inner.delete(k);
+        copied.push(await inner.get("outlook.oauth"), await inner.get("teams.oauth"));
+        await inner.set("outlook.oauth", "new outlook");
+        throw new Error("vault locked");
+      },
+    };
+
+    await expect(
+      handleConnectorRemove(buildCtx({ serviceId: "onedrive" }, undefined, vault)),
+    ).rejects.toThrow("vault locked");
+
+    expect(copied).toEqual([shared, shared]);
+    expect(await inner.get("microsoft.oauth")).toBe(shared);
+    expect(await inner.get("outlook.oauth")).toBe("new outlook");
+    expect(await inner.get("teams.oauth")).toBeNull();
+    expect(await inner.get("onedrive.oauth")).toBeNull();
+  });
 });

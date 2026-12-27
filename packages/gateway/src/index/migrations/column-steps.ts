@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
-
 import { dbExec, dbRun } from "../../db/write.ts";
 import { CAPTURE_LABEL_SOURCE_V99_SQL } from "../capture-label-source-v99-sql.ts";
+import {
+  CALL_BUDGET_V125_DESCRIPTION,
+  CALL_BUDGET_V125_SQL,
+  PERSON_MONDAY_ID_V125_ALTER_SQL,
+} from "../connector-call-budget-v125-sql.ts";
 import {
   COST_LINE_QUANTITY_V110_COLUMNS,
   COST_LINE_QUANTITY_V110_DESCRIPTION,
@@ -218,5 +222,22 @@ export function migrateIndexedV117ToV118(db: Database, now: number): void {
     if (!present) dbExec(db, POLICY_FREEZE_V118_ALTER_SQL);
     dbExec(db, "PRAGMA user_version = 118");
     recordMigration(db, 118, POLICY_FREEZE_V118_DESCRIPTION, now);
+  })();
+}
+
+/** V125 - the connector call budget table and `person.monday_user_id`. */
+export function migrateIndexedV124ToV125(db: Database, now: number): void {
+  db.transaction(() => {
+    dbExec(db, CALL_BUDGET_V125_SQL);
+    const probe = db.prepare("PRAGMA table_info(person)");
+    let present: boolean;
+    try {
+      present = (probe.all() as Array<{ name: string }>).some((r) => r.name === "monday_user_id");
+    } finally {
+      probe.finalize();
+    }
+    if (!present) dbExec(db, PERSON_MONDAY_ID_V125_ALTER_SQL);
+    dbExec(db, "PRAGMA user_version = 125");
+    recordMigration(db, 125, CALL_BUDGET_V125_DESCRIPTION, now);
   })();
 }
