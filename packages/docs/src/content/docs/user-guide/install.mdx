@@ -20,7 +20,7 @@ the Gateway from the tray.
 The desktop app bundles the Gateway and the `nimbus` CLI, runs the Gateway
 from the tray, starts at login and updates itself. It is **experimental**: it
 is built and tested on CI for every release, but its installers are not yet
-signed by Apple or Microsoft (that is the last step of Phase 9), so your OS
+signed by Apple or Microsoft, so your OS
 warns before the first launch, and the manual test pass on every OS is still
 to come. Download it from the latest release:
 
@@ -149,9 +149,8 @@ Open a new shell, then:
 nimbus --version
 ```
 
-**Gatekeeper note:** macOS will display an "unverified developer" warning the
-first time the `nimbus` binary runs. See
-[First-run setup](/user-guide/first-run-setup/) for the one-time bypass step.
+**Gatekeeper note:** the binaries are not signed by Apple. If macOS refuses to
+run `nimbus`, allow it under System Settings → Privacy & Security.
 
 #### Prefer to read the script first?
 

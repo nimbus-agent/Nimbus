@@ -59,11 +59,11 @@ still opt-in and outside every CI gate.
 
 ## Pre-flight (what to actually run before pushing)
 
-**`test:ci` is not the full gate set — `preflight` is.** `test:ci` is `bun scripts/run-tests.ts`: the test suite and nothing else. `preflight` is `bun scripts/preflight.ts`, which drives the gate manifest in `scripts/lib/preflight-gates.ts` (40 gates when last counted on 2026-10-03: 34 `tier: "fast"` + 6 `tier: "full"`, plus 27 `CI_ONLY_GATES` that preflight intentionally skips — derive the count from the manifest rather than trusting this one). Running only `test:ci` is the historical #1 cause of PRs that fail on gates the author never ran locally.
+**`test:ci` is not the full gate set — `preflight` is.** `test:ci` is `bun scripts/run-tests.ts`: the test suite and nothing else. `preflight` is `bun scripts/preflight.ts`, which drives the gate manifest in `scripts/lib/preflight-gates.ts` (a `fast` tier and a `full` tier; `CI_ONLY_GATES` lists what preflight intentionally skips). Running only `test:ci` is the historical #1 cause of PRs that fail on gates the author never ran locally.
 
 ```bash
 bun run preflight                         # full CI parity — every gate in PREFLIGHT_GATES
-bun run preflight:fast                    # the 34 fast static gates (~2-3 min); catches most PR failures
+bun run preflight:fast                    # the fast static gates (~2-3 min); catches most PR failures
 ```
 
 Derive gate commands from `PREFLIGHT_GATES` rather than retyping them — several gates are no-ops without their exact flags (`audit:any` without `--check` always exits 0). Depth: the `nimbus-preflight` skill.
@@ -259,7 +259,7 @@ These are runtime CLI commands, not bun scripts.
 
 ```bash
 nimbus query --service github --type pr --since 7d --json
-nimbus query --sql "SELECT title FROM items WHERE pinned = 1" --pretty
+nimbus query --sql "SELECT title FROM item WHERE pinned = 1" --pretty
 nimbus config get <key> / set <key> <value> / list / validate / edit
 nimbus catalog [agents|connectors] [--json]  # agents (shown/hidden per [agents] show/hide + pack visible; presentation only) and connectors
 nimbus pack list [--json]                      # bundled packs available + installed ones (active profile)
@@ -271,11 +271,11 @@ nimbus diag [--json]
 nimbus diag slow-queries [--limit N] [--since <duration>]
 nimbus doctor
 nimbus db verify
-nimbus db repair [--yes]
+nimbus db repair --yes                        # --yes is required; no preview, run `db verify` first
 nimbus db snapshot
 nimbus db restore <snapshot>
 nimbus db snapshots list / backups list
-nimbus db prune [--yes]
+nimbus db snapshots prune --yes [--keep-last N]
 nimbus telemetry show
 nimbus telemetry disable
 nimbus serve [--port 7474]
@@ -324,10 +324,10 @@ NIMBUS_BENCH_DESKTOP_APP=<app executable> nimbus bench --surface S3|S5 --gha
 
 # LAN remote access
 nimbus lan [status]                    # default; enabled / pairing-open / listen addr
-nimbus lan open [--allow-pairing]      # start LAN server; open 5-min pairing window
+nimbus lan open                        # open a 5-min pairing window (the server itself needs [federation] enabled)
 nimbus lan close                       # close the pairing window
-nimbus lan peers                       # list connected peers
-nimbus lan grant <peerId>              # allow peer to call write/HITL methods
+nimbus lan peers                       # list paired peers
+nimbus lan grant <peerId>              # records a write flag; it unlocks nothing today
 nimbus lan revoke <peerId>
 nimbus lan remove <peerId>
 ```

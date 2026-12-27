@@ -11,7 +11,7 @@ A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fet
 
 ## Supported services
 
-The table below covers every connector that ships in the current release. The **Sync interval** column shows the default cadence; you can override it per connector with `nimbus connector set-interval <service> <duration>`. The **Auth** column summarises how credentials are stored — all of them end up in the OS-native Vault (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and are never written to disk in plaintext.
+The tables below list common connectors, not all of them. The **Sync interval** column shows the default cadence; you can override it per connector with `nimbus connector set-interval <service> <duration>`. The **Auth** column summarises how credentials are stored — all of them end up in the Vault (DPAPI on Windows, Keychain on macOS, libsecret or the sealed file you choose on Linux) and are never written to disk in plaintext.
 
 ### File and mail
 
@@ -70,7 +70,7 @@ The table below covers every connector that ships in the current release. The **
 | Service | Default sync | Auth | Per-connector docs |
 |---|---|---|---|
 | Kubernetes | 2 min | kubeconfig file path | [Connectors overview](/connectors/overview/) |
-| AWS | 2 min | Access key + secret + region (or named profile) | [Connectors overview](/connectors/overview/) |
+| AWS | 10 min | Access key + secret + region (or named profile) | [Connectors overview](/connectors/overview/) |
 | Azure | 2 min | Service principal (tenant + client ID + secret) | [Connectors overview](/connectors/overview/) |
 | GCP | 2 min | Service account JSON key path | [Connectors overview](/connectors/overview/) |
 | IaC (Terraform / Pulumi) | 2 min | Opt-in for local CLI detection | [Connectors overview](/connectors/overview/) |
@@ -85,7 +85,7 @@ The table below covers every connector that ships in the current release. The **
 
 | Service | Default sync | Auth | Per-connector docs |
 |---|---|---|---|
-| Filesystem | On change | None (opt-in via `[[filesystem.roots]]`) | [Connectors overview](/connectors/overview/) |
+| Filesystem | 10 min | None (opt-in via `[[filesystem.roots]]`) | [Connectors overview](/connectors/overview/) |
 
 The filesystem connector is disabled by default. Enable it by adding one or more `[[filesystem.roots]]` blocks to `nimbus.toml`.
 
@@ -95,8 +95,8 @@ The filesystem connector is disabled by default. Enable it by adding one or more
 
 Nimbus follows a strict **credential-injection model**:
 
-1. You authenticate a service via `nimbus connector auth <service>` (or the desktop app's Settings → Connectors → Connect). Nimbus runs the OAuth PKCE flow in a browser window or prompts you for a PAT / API key at the terminal.
-2. The Gateway stores the credential in the OS-native Vault under a service-scoped key. **No credential is ever written to disk in plaintext or included in a log line.**
+1. You authenticate a service with `nimbus connector auth <service>` (or during the desktop app's onboarding). Nimbus runs the OAuth PKCE flow in a browser window, or takes the token or API key you pass, for example with `--token`.
+2. The Gateway stores the credential in the Vault under a service-scoped key. **No credential is ever written to disk in plaintext or included in a log line.**
 3. When the Gateway spawns a connector process, it reads the credential from the Vault and injects it as an environment variable into the connector's process environment. The connector reads `process.env` — it has no Vault access of its own.
 4. Credentials are shared by all [profiles](/user-guide/profiles/): a profile changes settings and role packs, not accounts.
 
@@ -192,13 +192,13 @@ See [Connect your first service](/user-guide/connect-your-first-service/) for th
 
 ## Removing a connector
 
-Run `nimbus connector remove <service>` (or, in the desktop app, **Settings → Connectors → Remove**). The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
+Run `nimbus connector remove <service>`. The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
 
 1. Removes the connector's Vault credentials (OAuth tokens or API keys). Your other Google or Microsoft connectors stay signed in, and the removed one stays signed out after a restart.
 2. Deletes all indexed items that came from that service.
 3. Removes the connector's sync state and scheduler entry.
 
-The action is logged in the audit log and can be reviewed with `nimbus audit verify`.
+The action is logged in the audit log. `nimbus audit` lists recent entries.
 
 ---
 

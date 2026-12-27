@@ -77,7 +77,7 @@ The non-negotiables in [Contributing](#contributing) follow from that question �
 ## What It Does
 
 ```bash
-# Incident response — answered from the local index, no API calls, under 100ms
+# Incident response — answered from the local index, no connector API calls
 nimbus ask "The payment-service alert just fired — what changed in the last 2 hours?"
 
 # Line-level provenance — commit authorship from local git, no credentials or LLM needed.
@@ -99,7 +99,7 @@ nimbus ask "what services depend on src/billing/retry.ts, and which dashboards o
 # Prove what left the machine — the append-only, BLAKE3-chained egress ledger
 nimbus prove --since 24h
 
-# Consent-gated automation — full plan preview before anything executes
+# Consent-gated automation — every write stops for your approval
 nimbus run ./incident-response.yml
 ```
 
@@ -193,7 +193,7 @@ Nimbus maintains a local SQLite metadata index. Searching across 50,000 indexed 
 
 ### Secure by Architecture
 
-- **Credentials** are stored in your OS-native keystore (Windows DPAPI, macOS Keychain, Linux Secret Service). There is no code path that writes them to disk, logs, or IPC responses.
+- **Credentials** are stored in your OS-native keystore (Windows DPAPI, macOS Keychain, Linux Secret Service). Nimbus never writes them in plaintext and never logs them; they cross IPC only to or from the gateway, on a local connection that completed its key-file proof.
 - **The HITL consent gate** is implemented in the executor, not the prompt. A model that generates a plan to skip confirmation produces a plan that simply does not execute.
 - **Connectors** run in sandboxed child processes. They receive only credentials for their declared service and cannot enumerate Vault keys or access other connectors. (Third-party extensions can be installed and are signature-verified, run sandboxed only after you approve them, and reach the model only when approved with `--model` — see [Extensible](#extensible).)
 - **Prompt injection** is mitigated by injecting file content and API responses as typed `<tool_output>` data blocks, never as instructions.
@@ -672,7 +672,7 @@ nimbus connector sync github       # Manually trigger a sync cycle
 ```bash
 nimbus ask "Find all PDFs I received by email last month that I haven't opened"
 nimbus ask "Which of my open PRs mention payment-service?" --devil   # argue against the plan
-nimbus search "quarterly review" --service google_drive --type pdf --limit 20
+nimbus search "quarterly review" --service google_drive --type file --limit 20
 ```
 
 ### Built-in agent briefs
@@ -761,7 +761,7 @@ nimbus egress verify                              # BLAKE3 chain integrity
 ```bash
 # Structured index queries
 nimbus query --service github --type pr --since 7d --json
-nimbus query --sql "SELECT title FROM items WHERE pinned = 1" --pretty
+nimbus query --sql "SELECT title FROM item WHERE pinned = 1" --pretty
 
 # Diagnostics and slow queries
 nimbus diag
@@ -779,7 +779,7 @@ nimbus connector reindex github --depth metadata_only
 
 # Database integrity
 nimbus db verify
-nimbus db repair          # --yes to skip confirmation
+nimbus db repair --yes    # no preview: run `db verify` first
 nimbus db snapshot
 ```
 
@@ -787,9 +787,10 @@ nimbus db snapshot
 
 ```bash
 nimbus config list
-nimbus config get sync.intervalSeconds
-nimbus config set sync.intervalSeconds 300
+nimbus config get llm.local_model
+nimbus config set llm.local_model llama3.1
 nimbus config validate
+nimbus connector set-interval github 15m
 
 nimbus profile create work
 nimbus profile switch work        # takes effect on the next Gateway start
@@ -812,23 +813,12 @@ steps:
   - Send me an email with the summary
 ```
 
-Before executing, Nimbus shows a full plan preview identifying every step that will require consent:
+A real run starts at once, with no plan to confirm, and stops at each consent-gated action for your approval. `nimbus run ./weekly-cleanup.yml --dry-run` executes nothing and prints a preview, classified from the text of each step. Plain-text steps like these need a remote model (`[llm.remote.<vendor>]`).
 
-```text
-Script: weekly-cleanup (4 steps)
-
-  Step 1  Find PDFs not opened in 90 days       READ — no approval needed
-  Step 2  Summarize by project folder            READ — no approval needed
-  Step 3  Move 12 files to /Archive/2025         ⚠ REQUIRES APPROVAL
-  Step 4  Send summary email                     ⚠ REQUIRES APPROVAL
-
-Proceed? [y/n]:
-```
-
-### Install a community extension
+### Install an extension
 
 ```bash
-nimbus extension install @community/nimbus-notion
+nimbus extension install com.nimbus.readwise
 nimbus extension list
 ```
 
@@ -853,15 +843,15 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 | **IPC** | JSON-RPC 2.0 over Domain Socket / Named Pipe — local-only, no TCP surface |
 | **CLI** | Bun + [@clack/prompts](https://github.com/natemoo-re/clack) |
 | **Desktop UI** | [Tauri 2.0](https://tauri.app) + React 19 (~5MB native shell) |
-| **LLM** | Local Ollama / llama.cpp via the Nimbus router, or Anthropic/OpenAI via the Mastra agent path |
+| **LLM** | Local Ollama / llama.cpp, or Anthropic, OpenAI, Gemini or xAI (each opt-in) |
 | **Embeddings** | `@xenova/transformers` (local, no API key) / OpenAI (opt-in) |
 | **Extension SDK** | `@nimbus-dev/sdk` (MIT-licensed npm package) |
 | **Client Library** | `@nimbus-dev/client` (MIT-licensed npm package) — typed IPC wrapper; `MockClient` for scripts and extensions |
 | **Testing — Gateway/CLI** | `bun test` |
 | **Testing — UI** | Vitest + `@testing-library/react` |
 | **Testing — E2E Desktop** | Playwright + Tauri WebDriver |
-| **CI** | GitHub Actions — PR: Ubuntu `pr-quality`; Push: full 3-platform matrix |
-| **Release** | `bun build --compile` — single signed binary per platform |
+| **CI** | GitHub Actions — PRs gate on Ubuntu, macOS and Windows; pushes run the full 3-platform matrix |
+| **Release** | `bun build --compile` binaries; GPG-signed checksums, no OS code signature yet |
 
 ---
 
@@ -871,7 +861,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 |---|---|---|---|
 | **Gateway IPC** | Named Pipe | Unix Socket | Unix Socket |
 | **Secrets** | DPAPI | Keychain | libsecret |
-| **Autostart** | Not implemented | Not implemented | Not implemented |
+| **Autostart** | Desktop app only | Desktop app only | Desktop app only |
 | **Config dir** | `%APPDATA%\Nimbus` | `~/Library/…/Nimbus` | `~/.config/nimbus` |
 | **Desktop UI** | WebView2 | WKWebView | WebKitGTK |
 | **CI runner** | `windows-2025` | `macos-15` | `ubuntu-24.04` |
@@ -885,7 +875,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 
 ## Security
 
-- **No plaintext credentials** — OAuth tokens live in the OS keystore. There is no code path that writes them elsewhere.
+- **No plaintext credentials** — OAuth tokens live in the OS keystore, or, on Linux if you choose it, in one encrypted file. They are never written in plaintext and never logged.
 - **Structural HITL gate** — every delete, send, and move is blocked at the executor by a compile-time constant set. The agent cannot reason around a function that doesn't exist.
 - **Connector isolation** — connectors run as sandboxed child processes (bwrap + seccomp on Linux, `sandbox-exec` on macOS, AppContainer on Windows), receive only their declared service's credentials, and cannot reach the Vault or other connectors. Third-party extension manifests are Ed25519-verified at install and on every Gateway startup. An installed extension runs only after the owner approves it to run (`nimbus extension approve`), sandboxed the same way, from a verified per-spawn copy of its install tree that is re-checked before every start (invariant I43); the owner invokes its tools with `nimbus connector call ext_<id>`, and they are offered to the model only when it was approved with `nimbus extension approve <id> --model` (each call still behind the owner's approval prompt).
 - **Full audit log** — every action, including every HITL decision, is recorded in a local BLAKE3-chained SQLite table before the action executes; `nimbus audit verify` proves the chain.
@@ -928,7 +918,7 @@ nimbus connector call mcp_my_server echo --input '{"text":"hi"}'   # asks your a
 The Gateway handles OAuth, credential storage, sync scheduling, and HITL enforcement either way.
 You write the service API integration.
 
-Extensions declare permissions in `nimbus.extension.json`. Write and delete tools must declare `hitlRequired` — the Gateway enforces HITL automatically for those tool calls regardless of how the extension implements them.
+Extensions declare permissions in `nimbus.extension.json`. Every tool call of an extension or of your own MCP server asks for your approval, whatever the manifest's `hitlRequired` says.
 
 ---
 

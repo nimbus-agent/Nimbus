@@ -20,7 +20,7 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 | `packages/gateway/src/engine/executor.ts` | HITL gate — `HITL_REQUIRED` frozen set; most security-critical file |
 | `packages/gateway/src/engine/outside-origin.ts` | `isOutsideOrigin` / `isModelOrigin` / `isAgentOrigin` — the one place an action's `origin` is read (I20, I53) |
 | `packages/gateway/src/engine/proposer-block.ts` | the UNVERIFIED proposer block of an agent-origin approval prompt (Phase 28 AD1) |
-| `packages/gateway/src/engine/coordinator.ts` | `AgentCoordinator` — multi-agent orchestration; `executeAll` runs sub-tasks in parallel |
+| `packages/gateway/src/engine/coordinator.ts` | `AgentCoordinator` — multi-agent orchestration; `AgentCoordinator.run` runs sub-tasks in parallel |
 | `packages/gateway/src/engine/sub-agent.ts` | `runSubAgent` — single sub-task executor; `sub_task_results` DB lifecycle |
 | `packages/gateway/src/engine/tool-output-envelope.ts` | `wrapToolOutput` — invariant `I11` envelope at LLM-facing boundary |
 | `packages/gateway/src/db/tool-call-log.ts` | `writeToolCallLog` + `readToolCallLog` + `MAX_ENVELOPE_BYTES` — forensic complement to `I11` (V29) |
@@ -98,7 +98,7 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 
 ## Connectors + MCP Mesh
 
-A **standard connector** is a triple — `connectors/<x>-sync.ts` (sync handler) + `connectors/<x>-<noun>-mapping.ts` (pure item mapper), both here under `packages/gateway/src/`, + `connectors/<x>/src/server.ts` (read-only `<x>_list/get/search`), which lives in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) since 2026-08-27. About 65 connectors follow this shape (65 of the 98 sync handlers here have a mapper beside them, 2026-10-03): **derive the path from the connector name.** The file is the source of truth for auth, pagination, cursor shape (`{ pass }`), and `MAX_*` caps — that per-connector detail is deliberately **not** mirrored here, because it drifts. Below: shared infra, then the connectors that **deviate** from the standard shape.
+A **standard connector** is a triple — `connectors/<x>-sync.ts` (sync handler) + `connectors/<x>-<noun>-mapping.ts` (pure item mapper), both here under `packages/gateway/src/`, + `connectors/<x>/src/server.ts` (read-only `<x>_list/get/search`), which lives in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) since 2026-08-27. Most connectors follow this shape: **derive the path from the connector name.** The file is the source of truth for auth, pagination, cursor shape (`{ pass }`), and `MAX_*` caps — that per-connector detail is deliberately **not** mirrored here, because it drifts. Below: shared infra, then the connectors that **deviate** from the standard shape.
 
 ### Shared connector infra
 
@@ -108,7 +108,7 @@ A **standard connector** is a triple — `connectors/<x>-sync.ts` (sync handler)
 | `packages/gateway/src/connectors/health.ts` | Health state machine — `transitionHealth()`; the row reads and writes, the per-event patches, the history and the announcements are in `health/` |
 | `packages/gateway/src/connectors/connector-vault.ts` | Per-service OAuth helpers — `perServiceOAuthVaultKey()`, `readConnectorSecret()`; which Microsoft connector is signed in: `oauth-service-sign-in.ts`; what a removal deletes: `oauth-sign-out.ts` |
 | `packages/gateway/src/connectors/connector-secrets-manifest.ts` | `CONNECTOR_VAULT_SECRET_KEYS` — per-connector PAT/API-key manifest |
-| `packages/gateway/src/connectors/remove-intent.ts` | Connector removal — cascade vault + index cleanup via `executeRemoveIntent()` |
+| `packages/gateway/src/connectors/remove-intent.ts` | The record of a connector removal in progress (`writeRemoveIntent` / `getPendingRemoveIntents` / `clearRemoveIntent`), so an interrupted removal can be finished; the removal itself is `ipc/connector-rpc-handlers/removal.ts` |
 | `packages/gateway/src/connectors/openapi-indexer-sync.ts` | OpenAPI/AsyncAPI spec indexer; `getLastSyncStats()` exposes skipped counters |
 | `packages/gateway/src/connectors/_lib/` | Shared sync helpers — `fetch-outcome.ts` (`connectorFetch`: rate-limit + fetch + bytes + parse), `aws-cli.ts` (`awsCliJson` cred-scoped spawn, I1), `pagination.ts`, `http.ts`, `item-builder.ts`, `auth.ts`, `rate-limit-observer.ts` |
 | `packages/gateway/src/sync/connectivity.ts` | Network connectivity probe — guards the sync scheduler against offline backoff |
@@ -303,7 +303,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 |---|---|
 | `packages/gateway/src/telemetry/collector.ts` | Opt-in telemetry — aggregate counters only, no content |
 | `packages/gateway/src/config/profiles.ts` | Named config profiles (`work`, `personal`): settings and role packs only, credentials and index are shared |
-| `packages/gateway/src/perf/` | B2 bench harness — `BenchHarness`, `PerfFixture`, `HistoryLine`, `bench-cli.ts` |
+| `packages/gateway/src/perf/` | B2 bench harness — `bench-harness.ts`, `HistoryLine`, `bench-cli.ts` |
 
 ## CLI
 
@@ -528,7 +528,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | `packages/cli/src/commands/fleet.ts` | `nimbus fleet status\|list\|briefs\|show\|run\|digest` + its own exit-code vocabulary (`FLEET_EXIT_CODES`, `fleet/exit-codes.ts`) |
 | `packages/gateway/src/fleet/fleet-digest.ts` | The change digest: one outcome per job here, pair classification and `compareSummaries` in `fleet-digest/compare.ts`, sweep jobs in `fleet-digest/sweep-digest.ts`, and the Markdown renderer in `fleet-digest/render.ts` (`mdSafe` neutralises pipes/newlines from indexed titles) |
 | `packages/gateway/src/fleet/fleet-digest-extractors.ts` | `FLEET_DIGEST_EXTRACTORS`, the per-agent extractors in `fleet-digest-extractors/{ranked,stats,activity}.ts` (fourteen as of 2026-10-03: eleven at ship, then `changelog`, `standup` and `oncall`), total over `EligibleAgentMethod` — one more eligible agent is a compile error until its extractor exists |
-| `packages/gateway/src/ipc/agents-rpc.ts` `FLEET_ELIGIBILITY` | TOTAL over the served `agents.*` methods — 14 eligible as of 2026-10-03 (count the `"eligible"` values, don't trust this number); `negotiate` is `deferred`, NOT eligible; `preflight`/`premortem` are excluded for side effects and `whyPeek` for its synchronous shape |
+| `packages/gateway/src/ipc/agents-rpc.ts` `FLEET_ELIGIBILITY` | TOTAL over the served `agents.*` methods — `negotiate` is `deferred`, NOT eligible; `preflight`/`premortem` are excluded for side effects and `whyPeek` for its synchronous shape |
 | `packages/gateway/src/agents/_lib/tour-plan.ts` | `buildTourPlan` — orders the six selectors by `TOUR_PRIORITY`, slices to `steps`, renders each `command` from the SAME kind+args it runs (never drifts) |
 | `packages/gateway/src/agents/_lib/tour-selectors.ts` | `TOUR_SELECTORS` — one per `TourStepKind`, each asking "is there something in THIS index worth showing?"; lives under `agents/_lib/` (not `agents/wow.ts`) because `D22(d)` forbids importing an `agents/<name>.ts` emitter or sibling query module from outside `ipc/agents-rpc.ts` |
 | `packages/gateway/src/agents/_lib/tour-types.ts` | `TourPlan`/`TourStep`/`TourSkip` wire shapes + `TOUR_STEPS_MIN`/`MAX`/`DEFAULT` (1/6/3) |
