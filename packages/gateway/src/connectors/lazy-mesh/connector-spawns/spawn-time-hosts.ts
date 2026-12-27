@@ -14,7 +14,7 @@ import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
 import type { AccessTokenGetter } from "./access-token-types.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 /**
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
@@ -27,8 +27,8 @@ export async function ensureSalesforceMcp(
   ctx: MeshSpawnContext,
   getToken: AccessTokenGetter = getValidSalesforceAccessToken,
 ): Promise<void> {
-  const slotKey = LAZY_MESH.salesforce;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.salesforce);
+  if (claim === undefined) return;
   const raw = await readConnectorSecret(ctx.vault, "salesforce", "oauth");
   if (raw === null || raw === "") {
     return;
@@ -52,7 +52,7 @@ export async function ensureSalesforceMcp(
     // The instance URL arrives in the OAuth token response, so Salesforce chose it, not the owner.
     { ownerConfigured: [] },
   );
-  occupySlot(ctx, slotKey, "salesforce", {
+  occupySlot(ctx, claim, "salesforce", {
     salesforce: wrapServerSpec(
       {
         ...connectorSpawn("salesforce"),
@@ -78,8 +78,8 @@ export async function ensureWorkdayMcp(
   ctx: MeshSpawnContext,
   getToken: AccessTokenGetter = getValidWorkdayAccessToken,
 ): Promise<void> {
-  const slotKey = LAZY_MESH.workday;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.workday);
+  if (claim === undefined) return;
   const raw = await readConnectorSecret(ctx.vault, "workday", "oauth");
   if (raw === null || raw === "") {
     return;
@@ -100,7 +100,7 @@ export async function ensureWorkdayMcp(
   }
   const hosts = storedUrlHosts("workday", tenantHost);
   const manifest = manifestWithExtraNetworkHosts("workday", hosts, { ownerConfigured: hosts });
-  occupySlot(ctx, slotKey, "workday", {
+  occupySlot(ctx, claim, "workday", {
     workday: wrapServerSpec(
       {
         ...connectorSpawn("workday"),
@@ -129,8 +129,8 @@ export async function ensureWorkdayMcp(
  * manifest note.)
  */
 export async function ensureAppleMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.apple;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.apple);
+  if (claim === undefined) return;
   const email = await readConnectorSecret(ctx.vault, "apple", "icloud_email");
   const appPw = await readConnectorSecret(ctx.vault, "apple", "icloud_app_password");
   if (email === null || email === "" || appPw === null || appPw === "") {
@@ -143,7 +143,7 @@ export async function ensureAppleMcp(ctx: MeshSpawnContext): Promise<void> {
     ["imap.mail.me.com:993", "smtp.mail.me.com:587"],
     { ownerConfigured: [] },
   ); // fixed endpoints written in code
-  occupySlot(ctx, slotKey, "apple", {
+  occupySlot(ctx, claim, "apple", {
     apple: wrapServerSpec(
       {
         ...connectorSpawn("apple"),

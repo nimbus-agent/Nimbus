@@ -60,6 +60,7 @@ function personToJson(p: PersonRecord, itemCount: number): Record<string, unknow
     bitbucketUuid: p.bitbucketUuid,
     microsoftUserId: p.microsoftUserId,
     discordUserId: p.discordUserId,
+    mondayUserId: p.mondayUserId,
     linked: p.linked,
     metadata: p.metadata ?? {},
     itemCount,

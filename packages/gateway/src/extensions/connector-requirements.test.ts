@@ -81,7 +81,15 @@ describe("connectorRequirementStatuses", () => {
    * truth is the CLI, `packages/cli/src/commands/connector/auth-appliers-*.ts` (each `apply*ConnectorAuth`): a
    * connector belongs here only when its CLI auth succeeds with `--token` alone.
    */
-  const TOKEN_ONLY_CLI_AUTH = ["github", "gitlab", "linear", "circleci", "pagerduty", "newrelic"];
+  const TOKEN_ONLY_CLI_AUTH = [
+    "github",
+    "gitlab",
+    "linear",
+    "monday",
+    "circleci",
+    "pagerduty",
+    "newrelic",
+  ];
 
   test("every connector auth token connector beyond the token-only ones names its own flags", async () => {
     const ids = patConnectorAuthServiceIds();

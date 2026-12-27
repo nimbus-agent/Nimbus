@@ -2,9 +2,16 @@
 
 import type { Database } from "bun:sqlite";
 import type { ServiceConfig } from "../dora-config.ts";
-import { selectDeploys } from "./deploys.ts";
-import type { DoraGap, DoraMetricValue } from "./types.ts";
-import { gapOrNull, LOW_SAMPLE_THRESHOLD, medianOfSorted, noCiDeploysGap } from "./values.ts";
+import { selectDeployments } from "./deploys.ts";
+import type { Deploy, DoraGap, DoraMetricValue } from "./types.ts";
+import {
+  gapOrNull,
+  hasAnnotation,
+  LOW_SAMPLE_THRESHOLD,
+  medianOfSorted,
+  noCiDeploysGap,
+  sourceGap,
+} from "./values.ts";
 
 type IncidentRow = {
   id: string;
@@ -161,29 +168,51 @@ export function changeFailureRate(
   if (cfg.repos.length === 0) {
     return { value: null, unit: "ratio", sample: 0, gap: "no_repos" };
   }
-  const deploys = selectDeploys(db, cfg, nowMs, sinceMs);
+  const deploys = selectDeployments(db, cfg, nowMs, sinceMs);
   if (deploys.length === 0) {
     return { value: null, unit: "ratio", sample: 0, gap: noCiDeploysGap(cfg) };
   }
-  if (cfg.pagerdutyServices.length === 0) {
+  const mapped = cfg.pagerdutyServices.length > 0;
+  // Only an annotation can say that a deploy failed. With neither, there is no failure to look at.
+  if (!mapped && !hasAnnotation(deploys)) {
     return { value: null, unit: "ratio", sample: deploys.length, gap: "no_pagerduty_mapping" };
   }
   const windowMs = cfg.incidentWindowMinutes * 60_000;
-  const incidents = selectAttributionIncidents(db, cfg, nowMs - sinceMs, nowMs, windowMs);
+  // A rollout that finished inside the window can have started, and broken something, before it.
+  const from = deploys.reduce((min, d) => Math.min(min, d.startedAt), nowMs - sinceMs);
+  const incidents = selectAttributionIncidents(db, cfg, from, nowMs, windowMs);
+  const failed = failedDeploys(deploys, incidents, windowMs);
+  return gapOrNull({
+    value: failed.size / deploys.length,
+    unit: "ratio",
+    sample: deploys.length,
+    // Without the mapping, a failure only an incident would show is missing.
+    gap: mapped ? sourceGap(deploys) : "no_pagerduty_mapping",
+  });
+}
+
+/**
+ * The deploys reported as failed, and for each incident the one that last started before it, if it opened during
+ * that rollout or at most the window after it finished.
+ */
+function failedDeploys(
+  deploys: readonly Deploy[],
+  incidents: readonly AttributionIncident[],
+  windowMs: number,
+): ReadonlySet<string> {
   const sortedDeploys = deploys
-    .map((d) => ({ id: d.id, t: d.modified_at }))
+    .map((d) => ({ id: d.id, t: d.startedAt, until: Math.max(d.at, d.startedAt) + windowMs }))
     .sort((a, b) => a.t - b.t);
-  const failedDeployIds = new Set<string>();
+  const failedDeployIds = new Set(deploys.filter((d) => d.outcome === "failure").map((d) => d.id));
   for (const inc of incidents) {
     let attributed: string | undefined;
     for (const d of sortedDeploys) {
-      if (d.t <= inc.opened && inc.opened - d.t <= windowMs) attributed = d.id;
       if (d.t > inc.opened) break;
+      if (inc.opened <= d.until) attributed = d.id;
     }
     if (attributed !== undefined) failedDeployIds.add(attributed);
   }
-  const value = failedDeployIds.size / deploys.length;
-  return gapOrNull({ value, unit: "ratio", sample: deploys.length, gap: null });
+  return failedDeployIds;
 }
 
 export function mttr(

@@ -211,6 +211,9 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
     while (lanPort === httpPort);
 
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(ROOT, "gw-config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(ROOT, "gw-config"),
       dataDir,
       logDir: join(ROOT, "gw-logs"),

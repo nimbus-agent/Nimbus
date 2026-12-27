@@ -23,6 +23,9 @@ function makePaths(): PlatformPaths {
   const root = mkdtempSync(join(tmpdir(), "nimbus-mesh-umd-"));
   roots.push(root);
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "log"),
@@ -229,7 +232,7 @@ describe("listUserMcpToolDefinitions deadline (agent door review, finding 1)", (
     mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
       listUserMcpConnectors: () => [userRow("mcp_a")],
       userMcpListingDeadlineMs: 20,
-      filesystemSpawnGate: gate,
+      dataDirRevokeGate: gate,
     });
     const fake = fakeClient({ mcp_a_x: { description: "late", inputSchema: SCHEMA } });
     install(mesh, "mcp_a", fake);

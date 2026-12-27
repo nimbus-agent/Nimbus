@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
@@ -336,14 +333,14 @@ function upsertFeatures(
 
 type ProjectsOutcome =
   | { readonly projects: FlagsmithProject[]; readonly bytes: number }
-  | { readonly error: "http_error" | "parse_error"; readonly bytes: number };
+  | { readonly error: FailedRequest; readonly bytes: number };
 
 async function resolveProjects(ctx: SyncContext, creds: FlagsmithCreds): Promise<ProjectsOutcome> {
   const outcome = await fsGet(ctx, creds, "/projects/");
   if (outcome.kind === "ok") {
     return { projects: extractProjects(outcome.parsed), bytes: outcome.bytes };
   }
-  return { error: outcome.kind, bytes: outcome.bytes };
+  return { error: outcome, bytes: outcome.bytes };
 }
 
 async function syncProjectFeatures(
@@ -407,9 +404,7 @@ export function createFlagsmithSyncable(options: FlagsmithSyncableOptions): Sync
       const resolved = await resolveProjects(ctx, creds);
       let totalBytes = resolved.bytes;
       if ("error" in resolved) {
-        return resolved.error === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("flagsmith projects", resolved.error);
       }
 
       const now = Date.now();

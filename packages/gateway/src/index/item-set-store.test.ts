@@ -315,6 +315,41 @@ describe("replaceItemSetRows — refusals", () => {
     });
   });
 
+  test("of a list of metadataIn matches every one must hold; an empty list is refused", () => {
+    withDb((db) => {
+      seed(db, "trivy", "finding", "both", { repo_path: "/r/a", status: "open" });
+      seed(db, "trivy", "finding", "one", { repo_path: "/r/a", status: "fixed" });
+      seed(db, "trivy", "finding", "other", { repo_path: "/r/b", status: "open" });
+      const metadataIn = [
+        { key: "repo_path", values: ["/r/a"] },
+        { key: "status", values: ["open"] },
+      ];
+      expect(replaceItemSetRows(db, "trivy", "finding", [], { metadataIn })).toBe(1);
+      expect(ids(db, "trivy", "finding")).toEqual(["one", "other"]);
+      expect(() => replaceItemSetRows(db, "trivy", "finding", [], { metadataIn: [] })).toThrow(
+        /empty list/,
+      );
+      expect(() =>
+        replaceItemSetRows(db, "trivy", "finding", [], {
+          metadataIn: [...metadataIn, { key: "", values: [] }],
+        }),
+      ).toThrow(/metadata key/);
+    });
+  });
+
+  test("metadataNotIn with presentOnly keeps a row whose value is absent, empty or not a string", () => {
+    withDb((db) => {
+      seed(db, "trivy", "finding", "gone", { repo_path: "/r/b" });
+      seed(db, "trivy", "finding", "listed", { repo_path: "/r/a" });
+      seed(db, "trivy", "finding", "absent", {});
+      seed(db, "trivy", "finding", "empty", { repo_path: "" });
+      seed(db, "trivy", "finding", "nothing", { repo_path: null });
+      const metadataNotIn = { key: "repo_path", values: ["/r/a"], presentOnly: true };
+      expect(replaceItemSetRows(db, "trivy", "finding", [], { metadataNotIn })).toBe(1);
+      expect(ids(db, "trivy", "finding")).toEqual(["absent", "empty", "listed", "nothing"]);
+    });
+  });
+
   test("the metadata options never reach another service's rows with the same metadata", () => {
     withDb((db) => {
       seed(db, "trivy", "finding", "t1", { repo_path: "/r/a" });
@@ -348,7 +383,7 @@ describe("replaceItemSetRows — refusals", () => {
     });
   });
 
-  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set, the Backstage catalog, the flag catalogs (S2b), Trivy's findings, the cluster's Deployments and filesystem code imports", () => {
+  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set, the Backstage catalog, the flag catalogs (S2b), Trivy's findings, the cluster's Deployments, filesystem code imports and SonarQube's open issues and hotspots", () => {
     expect(REPLACE_ITEM_SET_TYPES).toEqual({
       google_calendar: ["event"],
       outlook: ["event"],
@@ -363,6 +398,7 @@ describe("replaceItemSetRows — refusals", () => {
       trivy: ["finding"],
       kubernetes: ["k8s_workload"],
       filesystem: ["code_import", "code_symbol"],
+      sonarqube: ["code_issue", "security_hotspot"],
     });
   });
 });

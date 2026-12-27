@@ -42,16 +42,12 @@ afterEach(() => {
 });
 
 describe("Watchers — create dialog fields", () => {
-  it("sends the edited condition JSON, action type and action JSON verbatim", async () => {
+  it("sends the edited condition JSON verbatim, and the one action there is", async () => {
     watcherCreateMock.mockResolvedValue({ id: "w-new" });
     await openDialog();
     fireEvent.change(screen.getByLabelText("Watcher name"), { target: { value: "  Hook  " } });
     fireEvent.change(screen.getByLabelText("Condition JSON"), {
       target: { value: '{ "filter": { "service": "pagerduty" } }' },
-    });
-    fireEvent.change(screen.getByLabelText("Action type"), { target: { value: "webhook" } });
-    fireEvent.change(screen.getByLabelText("Action JSON"), {
-      target: { value: '{"url":"https://hooks.example.test"}' },
     });
     await submit();
 
@@ -59,8 +55,8 @@ describe("Watchers — create dialog fields", () => {
       name: "Hook",
       conditionType: "incident_opened",
       conditionJson: '{ "filter": { "service": "pagerduty" } }',
-      actionType: "webhook",
-      actionJson: '{"url":"https://hooks.example.test"}',
+      actionType: "notify",
+      actionJson: "{}",
     });
   });
 

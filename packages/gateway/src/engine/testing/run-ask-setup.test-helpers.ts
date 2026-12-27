@@ -9,6 +9,9 @@ import type { ConnectorDispatcher } from "../types.ts";
 
 const stubBase = join(tmpdir(), "nimbus-run-ask-test");
 export const stubPaths: PlatformPaths = {
+  runtimeDir: join(stubBase, "data"),
+  baseConfigDir: join(stubBase, "cfg"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(stubBase, "cfg"),
   dataDir: join(stubBase, "data"),
   logDir: join(stubBase, "logs"),
@@ -91,8 +94,8 @@ export function spySessionMemoryStore(): {
 } {
   const appended: SessionChunk[] = [];
   const store = {
-    append: async (chunk: SessionChunk) => {
-      appended.push(chunk);
+    appendAll: async (chunks: readonly SessionChunk[]) => {
+      appended.push(...chunks);
     },
   } as unknown as SessionMemoryStore;
   return { store, appended };

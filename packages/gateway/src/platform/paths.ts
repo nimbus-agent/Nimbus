@@ -1,11 +1,27 @@
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { type ProfileSource, resolveActiveProfile } from "../config/active-profile.ts";
 import { demoModeRequested, deriveDemoPaths } from "./demo-root.ts";
 import { processEnvGet } from "./env-access.ts";
 import { PlatformInitError } from "./errors.ts";
 import { defaultPosixSocketDir, effectiveUid, envNonEmpty } from "./socket-dir.ts";
 
-export interface PlatformPaths {
+/** The profile this process runs, resolved once with its paths. */
+export interface PlatformProfile {
+  readonly name: string;
+  /** True for a profile with its own root; none exists yet. */
+  readonly separate: boolean;
+  readonly source: ProfileSource;
+  /** A separate profile's id, which scopes its credential store. */
+  readonly scope?: string;
+}
+
+/** Where things are, before the profile is opened. */
+export interface PlatformFolders {
+  /** Always the normal data folder: what clients must find without knowing the profile. */
+  runtimeDir: string;
+  /** Always the normal config folder: the profile marker and the settings-only profile files. */
+  baseConfigDir: string;
   configDir: string;
   dataDir: string;
   logDir: string;
@@ -27,6 +43,10 @@ export interface PlatformPaths {
    * var, so an injected `PlatformPaths` cannot be half-demo.
    */
   demo?: true;
+}
+
+export interface PlatformPaths extends PlatformFolders {
+  profile: PlatformProfile;
 }
 
 /**
@@ -67,7 +87,7 @@ function socketPathOverride(): string | undefined {
   return v !== undefined && v.length > 0 ? v : undefined;
 }
 
-export function createWindowsPaths(): PlatformPaths {
+export function createWindowsFolders(): PlatformFolders {
   const demo = demoModeRequested(processEnvGet);
   const appData = processEnvGet("APPDATA");
   const localAppData = processEnvGet("LOCALAPPDATA");
@@ -83,7 +103,9 @@ export function createWindowsPaths(): PlatformPaths {
   }
   const configDir = configDirOverride() ?? join(appData, "Nimbus");
   const dataDir = join(localAppData, "Nimbus", "data");
-  const real: PlatformPaths = {
+  const real: PlatformFolders = {
+    runtimeDir: dataDir,
+    baseConfigDir: configDir,
     configDir,
     dataDir,
     logDir: join(dataDir, "logs"),
@@ -95,13 +117,15 @@ export function createWindowsPaths(): PlatformPaths {
   return demo ? deriveDemoPaths(real) : real;
 }
 
-export function createDarwinPaths(): PlatformPaths {
+export function createDarwinFolders(): PlatformFolders {
   const demo = demoModeRequested(processEnvGet);
   const root = join(homedir(), "Library", "Application Support", "Nimbus");
   const configDir = configDirOverride() ?? root;
   // IPC secrets S5: with TMPDIR unset or empty, a private `/tmp/nimbus-<euid>` folder.
   const socketDir = defaultPosixSocketDir("darwin", processEnvGet, effectiveUid(), tmpdir());
-  const real: PlatformPaths = {
+  const real: PlatformFolders = {
+    runtimeDir: root,
+    baseConfigDir: configDir,
     configDir,
     dataDir: root,
     logDir: join(root, "logs"),
@@ -113,7 +137,7 @@ export function createDarwinPaths(): PlatformPaths {
   return demo ? deriveDemoPaths(real) : real;
 }
 
-export function createLinuxPaths(): PlatformPaths {
+export function createLinuxFolders(): PlatformFolders {
   const demo = demoModeRequested(processEnvGet);
   const home = homedir();
   // An exported-but-empty variable reads as unset: honouring it gave a relative path (IPC secrets S5).
@@ -124,7 +148,9 @@ export function createLinuxPaths(): PlatformPaths {
   const socketDir = defaultPosixSocketDir("linux", processEnvGet, effectiveUid(), tmpdir());
   const configDir = configDirOverride() ?? join(configRoot, "nimbus");
   const dataDir = join(dataRoot, "nimbus");
-  const real: PlatformPaths = {
+  const real: PlatformFolders = {
+    runtimeDir: dataDir,
+    baseConfigDir: configDir,
     configDir,
     dataDir,
     logDir: join(dataDir, "logs"),
@@ -137,19 +163,40 @@ export function createLinuxPaths(): PlatformPaths {
 }
 
 /**
- * The per-OS paths for the running platform, for a process that has no `PlatformServices` (an
+ * Opens the chosen profile: the one place that decides which profile a gateway runs. Throws on an
+ * invalid name or a marker that cannot be read; it never falls back to the default profile.
+ */
+export function openPlatformProfile(folders: PlatformFolders): PlatformPaths {
+  const chosen = resolveActiveProfile({ configDir: folders.baseConfigDir });
+  return { ...folders, profile: { ...chosen, separate: false } };
+}
+
+export function createWindowsPaths(): PlatformPaths {
+  return openPlatformProfile(createWindowsFolders());
+}
+
+export function createDarwinPaths(): PlatformPaths {
+  return openPlatformProfile(createDarwinFolders());
+}
+
+export function createLinuxPaths(): PlatformPaths {
+  return openPlatformProfile(createLinuxFolders());
+}
+
+/**
+ * The per-OS folders for the running platform, for a process that has no `PlatformServices` (an
  * isolated gateway role). Any platform Nimbus does not support throws.
  */
-export function createPlatformPathsForCurrentOs(
+export function createPlatformFoldersForCurrentOs(
   platform: NodeJS.Platform = process.platform,
-): PlatformPaths {
+): PlatformFolders {
   switch (platform) {
     case "win32":
-      return createWindowsPaths();
+      return createWindowsFolders();
     case "darwin":
-      return createDarwinPaths();
+      return createDarwinFolders();
     case "linux":
-      return createLinuxPaths();
+      return createLinuxFolders();
     default:
       throw new PlatformInitError(`Unsupported platform: ${platform}`);
   }

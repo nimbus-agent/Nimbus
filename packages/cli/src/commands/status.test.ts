@@ -110,7 +110,7 @@ describe("runStatusImpl", () => {
       { pid: 1, socketPath: "/s" },
       { wantDrift: false, verbose: true },
     );
-    expect(ipc.calls).toHaveLength(2);
+    expect(ipc.calls).toHaveLength(3); // ping, snapshot, folder status
     expect(ipc.calls[1]).toEqual({ method: "diag.snapshot", params: {} });
     expect(out.stdout).toContain("Connector health");
     expect(out.stdout).toContain("github");
@@ -290,9 +290,31 @@ describe("runStatus (dispatcher)", () => {
       ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
     });
     await runStatus(["--verbose"]);
-    expect(ipc.calls).toHaveLength(2);
+    expect(ipc.calls).toHaveLength(3); // ping, snapshot, folder status
     expect(ipc.calls[1]?.method).toBe("diag.snapshot");
     expect(out.stdout).toContain("Connector health");
     expect(out.stdout).toContain("slack");
+  });
+});
+
+describe("runStatusImpl — folders that add nothing", () => {
+  it("names the folder", async () => {
+    const out = captureOutput();
+    const ipc = createMockIpcClient([
+      { version: "1.0", uptime: 0 },
+      null,
+      { roots: [{ path: "/notes", state: "nothing", codeIndex: false, fromConfig: true }] },
+    ]);
+    try {
+      await runStatusImpl(
+        ipc.client,
+        { pid: 1, socketPath: "/s" },
+        { wantDrift: false, verbose: false },
+      );
+    } finally {
+      out.restore();
+    }
+    expect(ipc.calls.at(-1)?.method).toBe("filesystem.rootsStatus");
+    expect(out.stdout).toContain("Folder adds nothing to the index: /notes.");
   });
 });

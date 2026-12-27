@@ -22,6 +22,9 @@ import type { ConnectorDispatcher } from "./types.ts";
 
 const stubBase = join(tmpdir(), "nimbus-run-ask-user-mcp-test");
 const stubPaths: PlatformPaths = {
+  runtimeDir: join(stubBase, "data"),
+  baseConfigDir: join(stubBase, "cfg"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(stubBase, "cfg"),
   dataDir: join(stubBase, "data"),
   logDir: join(stubBase, "logs"),
@@ -154,13 +157,13 @@ describe("runAsk — user-MCP executor in the request context", () => {
     h.close();
   });
 
-  test("one construction site: the plan path and the agent path share buildAskExecutor", async () => {
+  test("one construction site: the agent's offered executor comes from buildAskExecutor", async () => {
     const src = await readFile(join(import.meta.dir, "run-ask.ts"), "utf8");
     expect(src.match(/new ToolExecutor\(/g)?.length).toBe(1);
     expect(src).toMatch(/function buildAskExecutor\(p: RunAskParams\): ToolExecutor \{/);
-    const planAt = src.indexOf("async function runActionsPlan(");
-    expect(planAt).toBeGreaterThan(-1);
-    const planBody = src.slice(planAt, src.indexOf("\n}\n", planAt));
-    expect(planBody).toContain("buildAskExecutor(p)");
+    const offerAt = src.indexOf("function offerUserMcpExecutorIfOwner(");
+    expect(offerAt).toBeGreaterThan(-1);
+    const offerBody = src.slice(offerAt, src.indexOf("\n}\n", offerAt));
+    expect(offerBody).toContain("buildAskExecutor(p)");
   });
 });

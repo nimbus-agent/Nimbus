@@ -1,13 +1,16 @@
+import { throwIfAskStopped } from "../../llm/ask-stopped.ts";
 import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import type { LlmRouter } from "../../llm/router.ts";
 import { GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
 import { type ClassifiedIntent, type ClassifierEgressPolicy, classifyIntent } from "../router.ts";
+import type { ExplainPartial } from "./explain.ts";
 import { runAskLog } from "./log.ts";
 
 /** The `RunAskParams` fields the classification step reads (structural: `RunAskParams` is assignable). */
 export type ClassifyParams = {
   readonly input: string;
   readonly llmRouter?: LlmRouter | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly classify?: ((input: string) => Promise<ClassifiedIntent>) | undefined;
 };
 
@@ -46,6 +49,23 @@ export type ClassifyForAskResult = {
   readonly classifierSkipReason?: string;
 };
 
+/** What `nimbus explain last` records about one classification. */
+export function classifierExplain(
+  result: ClassifyForAskResult,
+): NonNullable<ExplainPartial["classifier"]> {
+  const { classified, classifierDestination: destination, classifierSkipReason } = result;
+  if (destination === undefined) {
+    return { called: false, reason: classifierSkipReason ?? "classifier produced no destination" };
+  }
+  return {
+    called: true,
+    intent: classified.intent,
+    confidence: classified.confidence,
+    entities: classified.entities,
+    destination,
+  };
+}
+
 export async function classifyIntentForAskWithLocalFallback(
   p: ClassifyParams,
 ): Promise<ClassifyForAskResult> {
@@ -67,7 +87,9 @@ export async function classifyIntentForAskWithLocalFallback(
       router === undefined
         ? undefined
         : async (opts) => {
-            const res = await router.generate(opts);
+            const res = await router.generate(
+              p.signal === undefined ? opts : { ...opts, signal: p.signal },
+            );
             classifierDestination = res.provider;
             classifierRoute = {
               provider: res.provider,
@@ -90,6 +112,7 @@ export async function classifyIntentForAskWithLocalFallback(
       ...(classifierRoute === undefined ? {} : { classifierRoute }),
     };
   } catch (e) {
+    throwIfAskStopped(p.signal);
     if (
       p.llmRouter === undefined ||
       !p.llmRouter.prefersLocal() ||

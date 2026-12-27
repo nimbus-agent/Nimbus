@@ -24,6 +24,9 @@ import type { ConnectorDispatcher, PlannedAction } from "./types.ts";
 
 const stubBase = join(tmpdir(), "nimbus-run-ask-before-state-test");
 const stubPaths: PlatformPaths = {
+  runtimeDir: join(stubBase, "data"),
+  baseConfigDir: join(stubBase, "cfg"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(stubBase, "cfg"),
   dataDir: join(stubBase, "data"),
   logDir: join(stubBase, "logs"),

@@ -214,8 +214,8 @@ describe("runAsk with pointInTimeMs", () => {
         reads.push(id);
         return [{ role: "assistant", text: "EARLIER-REPLY" }];
       },
-      append: async (t: { text: string }) => {
-        appends.push(t.text);
+      appendAll: async (chunks: readonly { text: string }[]) => {
+        appends.push(...chunks.map((c) => c.text));
       },
     } as unknown as NonNullable<Parameters<typeof runAsk>[0]["sessionMemoryStore"]>;
     const prompts: string[] = [];

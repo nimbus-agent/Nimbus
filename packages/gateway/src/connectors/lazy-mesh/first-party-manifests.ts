@@ -29,8 +29,6 @@ const DEFAULT_DENY: ExtensionManifest["permissions"] = {
 };
 
 export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
-  filesystem: baseManifest("com.nimbus.filesystem", DEFAULT_DENY),
-
   github: baseManifest("com.nimbus.github", {
     network: ["api.github.com", "uploads.github.com", "raw.githubusercontent.com"],
     filesystem: { read: [], write: [] },
@@ -61,6 +59,10 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     network: ["api.linear.app"],
     filesystem: { read: [], write: [] },
   }),
+  monday: baseManifest("com.nimbus.monday", {
+    network: ["api.monday.com"],
+    filesystem: { read: [], write: [] },
+  }),
   jira: baseManifest("com.nimbus.jira", {
     network: ["api.atlassian.com"],
     filesystem: { read: [], write: [] },
@@ -80,10 +82,6 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
   }),
   gmail: baseManifest("com.nimbus.gmail", {
     network: ["www.googleapis.com", "gmail.googleapis.com", "oauth2.googleapis.com"],
-    filesystem: { read: [], write: [] },
-  }),
-  google_photos: baseManifest("com.nimbus.google-photos", {
-    network: ["www.googleapis.com", "photoslibrary.googleapis.com", "oauth2.googleapis.com"],
     filesystem: { read: [], write: [] },
   }),
   google_meet: baseManifest("com.nimbus.google-meet", {

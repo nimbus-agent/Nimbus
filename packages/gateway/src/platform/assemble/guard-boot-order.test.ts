@@ -91,6 +91,9 @@ describe("assemblePlatformServices on an index a newer Nimbus wrote", () => {
   test("refuses with ERR_INDEX_SCHEMA_NEWER before any Vault write, even when the Vault cannot be written", async () => {
     const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), "nimbus-guard-order-")));
     const paths: PlatformPaths = {
+      runtimeDir: join(tmpDir, "data"),
+      baseConfigDir: join(tmpDir, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmpDir, "config"),
       dataDir: join(tmpDir, "data"),
       logDir: join(tmpDir, "logs"),

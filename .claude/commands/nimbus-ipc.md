@@ -193,6 +193,7 @@ Read methods never mutate data. The LAN allowlist admits them (except `index.dem
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
+| `gateway.restartCheck` | request | `nimbus init`'s question before a restart: folder loaded, approvals waiting, tasks running, desktop app connected; `cli`/`ui` only, LAN-forbidden |
 | `index.demoSymbol` | request | `nimbus init`'s `file:line` hint from this machine's index; LAN-forbidden |
 | `index.reembed` | request | Selectively re-embed items to a target model. Returns `{ jobId }`; emits `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications. CLI-only — NOT in Tauri allowlist; NOT LAN-callable (T6 PR 3). |
 | `index.reembedCancel` | request | Cancel an in-flight reembed job by `{ jobId }`. Returns `{ cancelled: boolean }`. |
@@ -334,7 +335,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.glossary` | request | S1 — read over the materialized `glossary_term` table (V45/V46) |
 | `agents.decisions` | request | S1 — read over the materialized `decision_record` table (V47) |
 | `agents.ownership` | request | S1 — read over the git-blame-derived ownership graph (V51); `nimbus owners` |
-| `agents.premortem` | request | S1 — risk brief for a Jira epic or a Linear project from comparable past ones; writes only disabled `watcher` proposals and their tombstones, never fires HITL |
+| `agents.premortem` | request | S1 — risk brief for a Jira epic, Linear project or monday.com parent item from comparable past ones; writes only disabled `watcher` proposals and their tombstones, never fires HITL |
 | `agents.negotiate` | request | S1 — cited contribution brief for one person over a window; externally excluded, since `--person` makes it a dossier-builder |
 | `agents.changelog` | request | v0.1.1 — Markdown changelog assembled from the local index over a window |
 | `agents.standup` | request | v0.1.1 — the owner's own activity over a window (default `24h`); owner-scoped, so externally excluded |

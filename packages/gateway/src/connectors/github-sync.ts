@@ -1,6 +1,4 @@
-import type { Database } from "bun:sqlite";
-
-import { itemPrimaryKey, webOriginUrlLikePattern } from "../index/item-store.ts";
+import { itemPrimaryKey } from "../index/item-store.ts";
 import {
   FETCH_ONE_TIMEOUT_MS,
   type FetchOneResult,
@@ -9,16 +7,17 @@ import {
   type SyncResult,
   syncNoopResult,
 } from "../sync/types.ts";
-import { githubPrExternalId } from "./_lib/github/ids.ts";
+import { githubPrExternalId, isGithubName } from "./_lib/github/ids.ts";
 import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
 import { fetchOneRecord } from "./fetch-one-record.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
 import { buildGithubEventHeaders, pullDetailUrl } from "./github-rest-support.ts";
 import { syncGithubUserEvents } from "./github-sync/events-sync.ts";
 import { upsertPr } from "./github-sync/pr-row.ts";
+import { RecordRetryLater } from "./github-sync/record-retry.ts";
 import { type GithubBase, SERVICE_ID } from "./github-sync/row-basics.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
-import { asRecord, numberField } from "./unknown-record.ts";
+import { numberField } from "./unknown-record.ts";
 
 export { processEvent } from "./github-sync/events.ts";
 export { enrichPrDetail } from "./github-sync/pr-enrich.ts";
@@ -28,6 +27,15 @@ export {
   shouldRefreshMergeableState,
   upsertPr,
 } from "./github-sync/pr-row.ts";
+export {
+  type FallbackPrCandidate,
+  type GithubRowSelection,
+  type OpenRecheckCandidate,
+  type StoredGithubItem,
+  selectOpenRecheckCandidates,
+  selectPrEnrichCandidates,
+  selectStoredGithubItem,
+} from "./github-sync/stored-rows.ts";
 
 /**
  * Reads the stored PAT and `github.api_base` as ONE consistent pair (`readGithubCredentialPair`:
@@ -53,111 +61,6 @@ async function readGithubPair(
   return { pat: pair.pat, base: pair.base };
 }
 
-export interface FallbackPrCandidate {
-  readonly externalId: string;
-  readonly repoFull: string;
-  readonly num: number;
-  /** The row's `url`. Never null in practice: a null-url row is not selected (fail closed). */
-  readonly url: string | null;
-}
-
-/**
- * True when `metadata` (a JSON blob) already carries a non-null `additions` field.
- * Unparseable JSON returns `false` — mirrors the SQL's `NOT json_valid(metadata)` arm:
- * a row that cannot be proven to have stats must remain a candidate, never be skipped.
- */
-function metadataHasStats(metadata: string): boolean {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(metadata) as unknown;
-  } catch {
-    return false;
-  }
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return false;
-  }
-  const additions = rec["additions"];
-  return additions !== undefined && additions !== null;
-}
-
-/**
- * Candidates for a pull-detail re-fetch. Two independent reasons:
- *   1. the title is still the id-only `PR #<n>` fallback (the events feed omits
- *      `title` on `PullRequestEvent` payloads), or
- *   2. size statistics are missing — `additions`/`deletions`/`changed_files`/
- *      `commits` exist only on the single-PR response, never on events or the
- *      list endpoint.
- *
- * The SQL `WHERE` deliberately over-selects: its `title LIKE 'PR #%'` arm also
- * matches a REAL title that merely starts with that text (e.g. `"PR #142 fix
- * bug"`), and `upsertPr` writes GitHub's real title back unchanged, so such a
- * row would otherwise re-qualify forever — permanently occupying a slot in the
- * `MAX_ENRICH_PER_TICK`-capped, `modified_at DESC`-ordered result and starving
- * rows that genuinely still need enrichment. The JS loop below narrows each
- * over-selected row to the exact two reasons: keep it only if the title is the
- * EXACT `PR #<num>` fallback, or its stats are still missing. Since the SQL
- * already guarantees every row matched one of the two arms, a row that is not
- * the exact fallback and already has stats can only have matched via the LIKE
- * over-select, so skipping it is safe and sufficient.
- *
- * `json_extract` is used (via `metadataHasStats`) rather than a LIKE over the
- * raw metadata blob so a PR body mentioning "additions" cannot mask a
- * genuinely missing field. `OR` does NOT short-circuit SQLite's evaluation
- * order in a way that is guaranteed by contract. Measured behaviour (bun 1.3.14 /
- * SQLite 3.53.0): the bare `OR` form DOES short-circuit per row in WHERE-clause
- * context and does not throw; the same expression in a SELECT-list value context
- * DOES throw. Rather than depend on that context distinction, the `json_extract`
- * arm is wrapped in a
- * `CASE WHEN json_valid(metadata) THEN … ELSE 1 END` guard, mirrored by
- * `metadataHasStats`'s parse-failure fallback: a row whose metadata cannot be
- * parsed must remain a CANDIDATE (the `ELSE 1`), because malformed JSON must
- * never be treated as "has stats" — that would incorrectly skip a row that
- * cannot be proven enriched. A bot PR (`$.bot_pr`) is never a candidate: the bot-PR pass owns its
- * detail fetch, and a year of them must not use this budget (same malformed-JSON guard).
- */
-// lane-census: scope=pr service=github
-export function selectPrEnrichCandidates(
-  db: Database,
-  limit: number,
-  webOrigin: string,
-): FallbackPrCandidate[] {
-  const rows = db
-    .query(
-      String.raw`SELECT external_id, title, metadata, url FROM item
-         WHERE service = 'github' AND type = 'pr'
-           AND url LIKE ? ESCAPE '\'
-           AND (
-             title LIKE 'PR #%'
-             OR CASE
-                  WHEN json_valid(metadata) THEN json_extract(metadata, '$.additions') IS NULL
-                  ELSE 1
-                END
-           )
-           AND CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.bot_pr') IS NULL ELSE 1 END
-         ORDER BY modified_at DESC LIMIT ?`,
-    )
-    .all(webOriginUrlLikePattern(webOrigin), limit * 3) as {
-    external_id: string;
-    title: string;
-    metadata: string;
-    url: string | null;
-  }[]; // over-select; JS narrows below
-  const out: FallbackPrCandidate[] = [];
-  for (const r of rows) {
-    const hash = r.external_id.lastIndexOf("#");
-    if (hash <= 0) continue;
-    const repoFull = r.external_id.slice(0, hash);
-    const num = Number.parseInt(r.external_id.slice(hash + 1), 10);
-    if (!Number.isFinite(num)) continue;
-    const isExactFallback = r.title === `PR #${String(num)}`;
-    if (!isExactFallback && metadataHasStats(r.metadata)) continue; // only matched via the LIKE over-select
-    out.push({ externalId: r.external_id, repoFull, num, url: r.url });
-    if (out.length >= limit) break;
-  }
-  return out;
-}
-
 /**
  * `https://<host>/<owner>/<repo>/pull/<n>` — the only shape targeted fetch supports.
  *
@@ -174,9 +77,6 @@ function urlIsOnOrigin(url: string, webOrigin: string): boolean {
     return false;
   }
 }
-
-/** A capture that is entirely dots (`.`, `..`, `...`) is a path-traversal segment, not a name. */
-const ALL_DOTS_RE = /^\.+$/;
 
 type ParsedGithubPrUrl = { readonly owner: string; readonly repo: string; readonly num: string };
 
@@ -196,7 +96,7 @@ function parseGithubPrUrl(url: string): ParsedGithubPrUrl | null {
   // `[\w.-]` legally captures `.`/`..`, which `pullDetailUrl`'s unencoded interpolation would let
   // traverse the API path (e.g. `repos/../secret/pulls/1` — the WHATWG URL parser normalizes away
   // the `repos/` prefix). Reject outright rather than sanitize: neither is a real owner or repo.
-  if (ALL_DOTS_RE.test(owner) || ALL_DOTS_RE.test(repo)) {
+  if (!isGithubName(owner) || !isGithubName(repo)) {
     return null;
   }
   return { owner, repo, num: m[3] as string };
@@ -270,6 +170,7 @@ export type GithubSyncableOptions = {
 };
 
 export function createGithubSyncable(options: GithubSyncableOptions): Syncable {
+  const retry = new RecordRetryLater();
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 60 * 1000,
@@ -282,15 +183,11 @@ export function createGithubSyncable(options: GithubSyncableOptions): Syncable {
         return syncNoopResult(cursor, t0);
       }
 
-      return syncGithubUserEvents(
-        ctx,
-        cursor,
-        pair.pat,
-        t0,
-        pair.base,
-        snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
-        options.snapshotTimeoutMs,
-      );
+      return syncGithubUserEvents(ctx, cursor, pair.pat, t0, pair.base, {
+        snapIntervalMs: snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
+        snapTimeoutMs: options.snapshotTimeoutMs,
+        retry,
+      });
     },
     fetchOne: fetchOnePullRequest,
   };

@@ -2,7 +2,8 @@ import type { IPCClient } from "../ipc-client/index.ts";
 
 /**
  * Record the turn in the session, unless the gateway says it already did (`turnSaved`: a
- * conversational turn; a planned one, and every turn of an older gateway, is the client's to save): the question always, the reply only when it has text. The reply
+ * conversational turn it stored, or a file search, whose list must never be stored; any other turn,
+ * and every turn of an older gateway, is the client's to save): the question always, the reply only when it has text. The reply
  * is read only AFTER the question is recorded.
  */
 export async function appendSessionTurn(

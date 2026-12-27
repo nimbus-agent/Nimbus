@@ -136,6 +136,7 @@ export function createSagemakerSyncable(options: SagemakerSyncableOptions): Sync
     initialSyncDepthDays: 30,
     sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       return runAwsCliPaginatedWalk<ModelWalkState>(ctx, cursor, run, {
+        what: "aws sagemaker list-models",
         ensureRunning: options.ensureSagemakerMcpRunning,
         // SageMaker (Tier-3, metadata-only) reuses the existing AWS credentials.
         loadCreds: () => awsCredentialsExtra(ctx),

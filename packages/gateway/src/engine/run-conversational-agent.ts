@@ -3,6 +3,7 @@ import type { NimbusPersonaToml } from "../config/persona.ts";
 import { Config } from "../config.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
 import { pointInTimeDisclosure } from "../index/item-history-at.ts";
+import { throwIfAskStopped } from "../llm/ask-stopped.ts";
 import { failoverNoteForResult } from "../llm/route-failover.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
@@ -10,6 +11,13 @@ import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { type EngineAgentName, localRouterSystemPrompt } from "./agent-choice.ts";
 import { drainPointInTimeFacts } from "./agent-request-context.ts";
 import { type ContextTruncation, contextTruncationLine } from "./context-truncation-disclosure.ts";
+import {
+  buildPromptArg,
+  buildPromptText,
+  joinContext,
+  type PromptArg,
+  withPointInTimeInstruction,
+} from "./conversation-prompt.ts";
 import { applyDevilAdvocate } from "./devil-advocate.ts";
 import { agentErrorFromCaughtError } from "./gateway-agent-error.ts";
 import { drainNegationDisclosures } from "./negation-disclosure.ts";
@@ -18,7 +26,7 @@ import {
   NEGATION_TOOLS_UNAVAILABLE_LINE,
 } from "./negation-shaped-question.ts";
 import { applyPersona } from "./persona.ts";
-import { combinePointInTimeFacts, pointInTimeInstruction } from "./point-in-time.ts";
+import { combinePointInTimeFacts } from "./point-in-time.ts";
 import { sanitizeExternalError } from "./sanitize-external-error.ts";
 import {
   detectStepBudgetExhaustion,
@@ -40,6 +48,8 @@ export type RunConversationalAgentParams = {
   input: string;
   stream: boolean;
   sendChunk: (text: string) => void;
+  /** Aborted when the owner stops the answer: the model call ends and the turn throws `AskStoppedError`. */
+  signal?: AbortSignal;
   priorTurns?: ReadonlyArray<{ role: "user" | "assistant" | "tool"; text: string }>;
   localContext?: string;
   /**
@@ -48,16 +58,14 @@ export type RunConversationalAgentParams = {
    */
   episodicRecall?: string;
   /**
-   * What `buildLocalIndexedContext` had to leave out (F14). Present only when the index held
-   * more matches than the context budget allowed, and appended to the reply by the same
-   * deterministic path that carries negation disclosures — never asked of the model.
+   * What `buildLocalIndexedContext` had to leave out (F14). Present only when the index held more matches than
+   * the context budget allowed, and appended to the reply like the negation disclosures — never asked of the model.
    */
   localContextTruncation?: ContextTruncation;
-  /**
-   * The exact index count for a "how many X" question (F23), appended after the model has run.
-   * A count is a `SELECT COUNT(*)`; asking a model to estimate it produced "3", then "2.2".
-   */
+  /** The exact index count for a "how many X" question (F23), appended after the model has run. */
   indexCountLine?: string;
+  /** What the gateway says about a question limited to some sources (`run-ask/source-scope.ts`). */
+  sourceScopeLine?: string;
   /**
    * Devil's-advocate mode (`nimbus ask --devil`). Injected into the prompt both execution
    * paths share — see `devil-advocate.ts` for why it is not in either system-prompt surface.
@@ -92,11 +100,6 @@ export type RunConversationalAgentParams = {
     readonly fallbackHistoryStartMs: number | null;
   };
 };
-
-/** The instant the model answers for, ahead of the question; identity on an ordinary turn. */
-function withPointInTimeInstruction(prompt: string, atMs: number | undefined): string {
-  return atMs === undefined ? prompt : `${pointInTimeInstruction(atMs)}\n\n${prompt}`;
-}
 
 function isTextDeltaChunk(chunk: unknown): chunk is {
   type: "text-delta";
@@ -139,61 +142,6 @@ export function shouldUseLocalRouter(
   return p.llmRouter.prefersLocal() || p.llmRouter.enforcesAirGap();
 }
 
-// @mastra/core ≥1.40 types agent.generate/stream via MessageListInput, which only
-// accepts properly-discriminated model messages (a `tool` role can no longer carry
-// plain string content). Prior turns are only ever persisted as user/assistant
-// (see persistConversationTurn), so we narrow to those two roles here.
-type ConversationMessage =
-  | { role: "user"; content: string }
-  | { role: "assistant"; content: string };
-
-type PromptArg = string | ConversationMessage[];
-
-/** Recalled memory first, then the indexed context; either may be absent. */
-function joinContext(recall: string | undefined, local: string | undefined): string | undefined {
-  const parts = [recall, local].filter((x): x is string => x !== undefined && x.trim() !== "");
-  return parts.length === 0 ? undefined : parts.join("\n\n");
-}
-
-/** Build the prompt text, optionally prefixed with a relational-traversal nudge and local context. */
-function buildPromptText(trimmed: string, localContext: string | undefined): string {
-  const relational =
-    /\b(connected to|related to|linked to|what caused|who is involved|knowledge graph)\b/i.test(
-      trimmed,
-    );
-  const incidentOrGraph =
-    relational ||
-    /\b(incident|outage|sev-?[12]|on-?call|page(d|ing)?|pagerduty|firefight|rollback|post-?mortem)\b/i.test(
-      trimmed,
-    );
-  const prompt = incidentOrGraph
-    ? `The user may be asking about relationships between indexed items (including incidents). If you have a concrete item id from searchLocalIndex, call traverseGraph before answering.\n\n${trimmed}`
-    : trimmed;
-  if (localContext === undefined || localContext.trim() === "") {
-    return prompt;
-  }
-  return `${localContext.trim()}\n\nUser question:\n${prompt}`;
-}
-
-/** Fold prior turns + the current prompt into the agent/router prompt argument. */
-function buildPromptArg(
-  promptWithContext: string,
-  priorTurns: ReadonlyArray<{ role: "user" | "assistant" | "tool"; text: string }>,
-): PromptArg {
-  if (priorTurns.length === 0) {
-    return promptWithContext;
-  }
-  return [
-    ...priorTurns.map(
-      (t): ConversationMessage =>
-        t.role === "assistant"
-          ? { role: "assistant", content: t.text }
-          : { role: "user", content: t.text },
-    ),
-    { role: "user" as const, content: promptWithContext },
-  ];
-}
-
 /** Run the turn through the local LLM router. Throws on router failure (caller decides fallback). */
 async function runViaLocalRouter(
   llmRouter: LlmRouter,
@@ -222,6 +170,7 @@ async function runViaLocalRouter(
     temperature: 0.2,
     stream: p.stream,
     ...(onToken === undefined ? {} : { onToken }),
+    ...(p.signal === undefined ? {} : { signal: p.signal }),
   });
   if (p.stream && !streamedAnyToken && result.text.length > 0) {
     p.sendChunk(result.text);
@@ -236,8 +185,12 @@ async function runViaAgent(
   p: RunConversationalAgentParams,
   maxSteps: number,
 ): Promise<{ reply: string; stepBudgetExhausted?: StepBudgetExhausted }> {
+  const options = {
+    maxSteps,
+    ...(p.signal === undefined ? {} : { abortSignal: p.signal }),
+  };
   if (!p.stream) {
-    const out = await agent.generate(promptArg, { maxSteps });
+    const out = await agent.generate(promptArg, options);
     // Read as `unknown`: a test double (or an SDK shape change) may omit either field, and a
     // missing field must mean "not exhausted", never a throw out of a turn that answered.
     const outRec = out as unknown as Record<string, unknown>;
@@ -246,7 +199,7 @@ async function runViaAgent(
       detectStepBudgetExhaustion(outRec["finishReason"], outRec["steps"], maxSteps),
     );
   }
-  const streamOut = await agent.stream(promptArg, { maxSteps });
+  const streamOut = await agent.stream(promptArg, options);
   for await (const chunk of streamOut.fullStream) {
     if (isTextDeltaChunk(chunk) && chunk.payload.text.length > 0) {
       p.sendChunk(chunk.payload.text);
@@ -320,6 +273,7 @@ async function runTurn(
     try {
       return { ...(await runViaLocalRouter(llmRouter, promptArg, p)), toolless: true };
     } catch (e) {
+      throwIfAskStopped(p.signal);
       if (p.agent === undefined) {
         throw e;
       }
@@ -379,14 +333,15 @@ function appendDeterministicDisclosures<
   if (res.toolless && isNegationShapedQuestion(p.input)) {
     lines.push(NEGATION_TOOLS_UNAVAILABLE_LINE);
   }
+  // The local model only: an agent that took over searched with its own tools, unlimited.
+  if (res.toolless && p.sourceScopeLine !== undefined) lines.push(p.sourceScopeLine);
   const truncation =
     p.localContextTruncation === undefined
       ? undefined
       : contextTruncationLine(p.localContextTruncation);
   if (truncation !== undefined) lines.push(truncation);
-  // F23: the authoritative count, when the question asked for one. Appended rather than left to
-  // the model, which answered "how many PRs are in the index?" with 3, then 2.2, against a true
-  // 173 — it was describing the handful of retrieved items, not the index.
+  // F23: the exact count, when the question asked for one. The model answered "how many PRs are in the index?"
+  // with 3, then 2.2, against a true 173: it was describing the retrieved items.
   if (p.indexCountLine !== undefined) lines.push(p.indexCountLine);
   // Phase 10 IC1: the as-of block, from the facts the turn's searches recorded. Constructed here so the
   // router and agent paths cannot disclose differently, and never asked of the model.
@@ -474,7 +429,10 @@ ${personaPrompt}`;
   const promptArg = buildPromptArg(promptWithContext, p.priorTurns ?? []);
 
   try {
-    const res = appendDeterministicDisclosures(await runTurn(p, promptArg, maxSteps), p);
+    const turn = await runTurn(p, promptArg, maxSteps);
+    // The agent's stream may simply end when it is aborted; a stopped turn has no answer to return.
+    throwIfAskStopped(p.signal);
+    const res = appendDeterministicDisclosures(turn, p);
     if (res.stepBudgetExhausted !== undefined) {
       notifyGasLimitSafely(p, res.stepBudgetExhausted);
     }
@@ -486,6 +444,7 @@ ${personaPrompt}`;
     // turn that recorded it never produced an answer to qualify.
     drainNegationDisclosures();
     drainPointInTimeFacts();
+    throwIfAskStopped(p.signal);
     const typed = agentErrorFromCaughtError(e, undefined, {
       enforceAirGap: p.llmRouter?.enforcesAirGap() === true,
     });

@@ -32,9 +32,6 @@ function ctxFor(
     ensureConnectorSchedulerRegistration: (id: string): void => {
       seq.push(`register:${id}`);
     },
-    markConnectorReauthenticated: (id: string): void => {
-      seq.push(`reauth:${id}`);
-    },
   } as unknown as LocalIndex;
   const ctx: ConnectorRpcHandlerContext = {
     rec: { service: SERVICE, ...fields },
@@ -65,7 +62,6 @@ describe("connector.auth cloud_carbon_footprint (Phase 8 S5a-1)", () => {
     expect(seq).toEqual([
       `egress:${SERVICE}`,
       `probe:${SERVICE}:{"base_url":"https://ccf.example.test"}`,
-      `reauth:${SERVICE}`,
       `write:${SERVICE}.base_url=https://ccf.example.test`,
       `register:${SERVICE}`,
     ]);

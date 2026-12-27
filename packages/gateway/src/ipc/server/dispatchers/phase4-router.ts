@@ -74,6 +74,7 @@ import {
   tryDispatchUpdateSynthesisRpc,
 } from "./ops-rpcs.ts";
 import { tryDispatchPanicRpc } from "./panic-rpcs.ts";
+import { tryDispatchRestartCheckRpc } from "./restart-check-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
 import { tryDispatchSecurityRespondRpc } from "./security-respond-rpcs.ts";
 import { tryDispatchServicesRpc } from "./services-rpcs.ts";
@@ -173,6 +174,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   (ctx: ServerCtx, method: string, params: unknown, clientId: string) => Promise<unknown>
 > = [
   tryDispatchLanRpc,
+  tryDispatchRestartCheckRpc,
   tryDispatchProfileRpc,
   tryDispatchIndexReembedRpc,
   tryDispatchIndexRebodyRpc,

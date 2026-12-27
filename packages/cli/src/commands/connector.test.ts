@@ -36,6 +36,9 @@ describe("runConnector help / dispatcher", () => {
       "nimbus connector writes enable mcp_<id> --door agent [--approve <tool> ...]",
     );
     expect(out.stdout).toContain("user MCP server");
+    expect(out.stdout).toContain(
+      "nimbus connector writes enable mcp_<id> --door model [--approve <tool> ...]",
+    );
   });
 
   it("throws on unknown subcommand", async () => {

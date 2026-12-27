@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { dbRun } from "../db/write.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
+import { throwIfAskStopped } from "../llm/ask-stopped.ts";
 import type { EpisodicMemory } from "./episodic-memory.ts";
 import {
   deleteOrphanedSessionMeta,
@@ -103,37 +104,45 @@ export class SessionMemoryStore {
   }
 
   async append(chunk: SessionChunk): Promise<void> {
+    await this.appendAll([chunk]);
+  }
+
+  /**
+   * Saves the chunks together or not at all. Embedding is the slow part and comes first, so a stop
+   * that arrives during it is seen before anything is written.
+   */
+  async appendAll(chunks: readonly SessionChunk[], signal?: AbortSignal): Promise<void> {
     if (!this.ensureReady()) {
       return;
     }
-    const vec = await this.embedText(chunk.text);
-    const hasVec = vec !== null && vec.length === this.dims;
-    const now = chunk.createdAt;
-    if (!hasVec) {
-      dbRun(
-        this.db,
-        `INSERT INTO session_memory (session_id, chunk_text, vec_rowid, role, created_at)
-         VALUES (?, ?, 0, ?, ?)`,
-        [chunk.sessionId, chunk.text, chunk.role, now],
-      );
-      return;
+    const embedded: { chunk: SessionChunk; vec: Float32Array | null }[] = [];
+    for (const chunk of chunks) {
+      embedded.push({ chunk, vec: await this.embedText(chunk.text) });
     }
+    throwIfAskStopped(signal);
     this.db.transaction(() => {
+      for (const { chunk, vec } of embedded) this.insertChunk(chunk, vec);
+    })();
+  }
+
+  private insertChunk(chunk: SessionChunk, vec: Float32Array | null): void {
+    let rowid = 0;
+    if (vec?.length === this.dims) {
       const maxRow = this.db
         .query(`SELECT COALESCE(MAX(rowid), 0) AS m FROM vec_items_384`)
         .get() as { m: number | bigint };
-      const rowid = Number(maxRow.m) + 1;
+      rowid = Number(maxRow.m) + 1;
       dbRun(this.db, `INSERT INTO vec_items_384(rowid, embedding) VALUES (?, vec_f32(?))`, [
         BigInt(rowid),
         new Float32Array(vec),
       ]);
-      dbRun(
-        this.db,
-        `INSERT INTO session_memory (session_id, chunk_text, vec_rowid, role, created_at)
+    }
+    dbRun(
+      this.db,
+      `INSERT INTO session_memory (session_id, chunk_text, vec_rowid, role, created_at)
          VALUES (?, ?, ?, ?, ?)`,
-        [chunk.sessionId, chunk.text, rowid, chunk.role, now],
-      );
-    })();
+      [chunk.sessionId, chunk.text, rowid, chunk.role, chunk.createdAt],
+    );
   }
 
   async recall(sessionId: string, query: string, topK = 8): Promise<SessionMemoryRecallHit[]> {

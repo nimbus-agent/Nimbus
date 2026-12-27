@@ -25,6 +25,9 @@ export function defaultToml(provider: NimbusEmbeddingToml["provider"]): NimbusEm
 
 function makePaths(dir: string): PlatformPaths {
   return {
+    runtimeDir: dir,
+    baseConfigDir: dir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: dir,
     dataDir: dir,
     logDir: join(dir, "logs"),

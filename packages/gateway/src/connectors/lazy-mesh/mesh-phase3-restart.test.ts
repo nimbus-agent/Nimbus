@@ -29,6 +29,9 @@ afterEach(async () => {
 
 function makePaths(dir: string): PlatformPaths {
   return {
+    runtimeDir: join(dir, "nimbus", "data"),
+    baseConfigDir: join(dir, "nimbus", "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(dir, "nimbus", "config"),
     dataDir: join(dir, "nimbus", "data"),
     logDir: join(dir, "nimbus", "log"),
@@ -41,7 +44,7 @@ function makePaths(dir: string): PlatformPaths {
 
 type Slots = { lazySlots: Map<string, unknown> };
 
-describe("restartPhase3Bundle", () => {
+describe("restartServices for a bundle service", () => {
   test("retires the running slot and bumps its generation so the next use respawns", async () => {
     base = mkdtempSync(join(tmpdir(), "nimbus-phase3-restart-"));
     const m = new LazyConnectorMesh(makePaths(base), createMockVault(), {});
@@ -60,7 +63,7 @@ describe("restartPhase3Bundle", () => {
       drain: new LazyDrainTracker(),
     });
     const epoch = m.getToolsEpoch();
-    m.restartPhase3Bundle();
+    m.restartServices(["iac"]);
     expect(internals.lazySlots.has(LAZY_MESH.phase3Bundle)).toBe(false);
     expect(m.getToolsEpoch()).toBeGreaterThan(epoch);
     for (let i = 0; i < 10 && !disconnected; i++) await Promise.resolve();
@@ -72,7 +75,7 @@ describe("restartPhase3Bundle", () => {
     const m = new LazyConnectorMesh(makePaths(base), createMockVault(), {});
     mesh = m;
     const epoch = m.getToolsEpoch();
-    m.restartPhase3Bundle();
+    m.restartServices(["iac"]);
     expect(m.getToolsEpoch()).toBe(epoch);
   });
   test("a spawn still reading the Vault when the bundle is retired installs nothing", async () => {
@@ -98,7 +101,7 @@ describe("restartPhase3Bundle", () => {
     const internals = m as unknown as { lazySlots: Map<string, { client?: unknown }> };
     const spawn = m.ensurePhase3BundleRunning();
     await started;
-    m.restartPhase3Bundle();
+    m.restartServices(["iac"]);
     release();
     await spawn;
     expect(internals.lazySlots.get(LAZY_MESH.phase3Bundle)?.client).toBeUndefined();

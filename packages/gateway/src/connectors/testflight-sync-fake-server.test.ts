@@ -147,13 +147,14 @@ describeWithFetchRestore("testflight-sync (fake server)", () => {
     expect(JSON.parse(decoded)).toEqual({ pass: 1 });
   });
 
-  test("http error on /v1/apps preserves cursor with zero upserts", async () => {
+  test("an http error on /v1/apps fails the run", async () => {
     globalThis.fetch = (async (_input: Parameters<typeof fetch>[0]) =>
       new Response("nope", { status: 401 })) as typeof fetch;
     const db = createMemoryIndexDb();
     const sync = createTestflightSyncable({ ensureTestflightMcpRunning: async () => {} });
-    const result = await sync.sync(syncTestContext(db, fullVault(), "testflight"), null);
-    expect(result.itemsUpserted).toBe(0);
+    await expect(sync.sync(syncTestContext(db, fullVault(), "testflight"), null)).rejects.toThrow(
+      "testflight apps: HTTP 401, sign in again",
+    );
     expectServiceItemCount(db, "testflight", 0);
   });
 

@@ -236,7 +236,7 @@ it is logged to the audit chain.
 Each watcher poll runs a SQL query against the local SQLite index. Because
 the index is on-device, polls complete in under 10 ms in typical conditions.
 
-The evaluation loop is intended for **tens of watchers per profile**, not
+The evaluation loop is intended for **tens of watchers**, not
 thousands. With a very large number of watchers, each sync cycle will spend
 proportionally longer in the evaluation loop. There is no hard cap enforced
 by the engine, but keeping your active watcher count in the single or double
@@ -261,7 +261,7 @@ entirely. Narrow your filters to keep evaluation fast.
   <LinkCard
     title="Profiles"
     href="/user-guide/profiles/"
-    description="Separate work and personal contexts with named configuration profiles."
+    description="Switch between named sets of settings."
   />
   <LinkCard
     title="HITL & safety"

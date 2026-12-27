@@ -21,6 +21,43 @@ describe("SyncScheduler — error-path + lifecycle branch coverage", () => {
     expect(row?.status).not.toBe("error");
   });
 
+  test("a rate limit is the status's next sync and its reason, over an earlier error", async () => {
+    const db = openMemoryIndexDatabase();
+    const retryAfter = new Date(Date.now() + 3_600_000);
+    const sched = new SyncScheduler(testContext(db), {}, { random: () => 0 });
+    let thrown: Error = new Error("boom");
+    sched.register({
+      serviceId: "rl",
+      defaultIntervalMs: 60_000,
+      initialSyncDepthDays: 30,
+      sync: () => Promise.reject(thrown),
+    });
+    await expect(sched.forceSync("rl")).rejects.toThrow();
+    expect(sched.getStatus("rl")[0]?.lastError).not.toBeNull();
+    thrown = new RateLimitError(retryAfter, "today's calls are used up");
+    await expect(sched.forceSync("rl")).rejects.toThrow("used up");
+    expect(sched.getStatus("rl")[0]).toMatchObject({
+      healthState: "rate_limited",
+      nextSyncAt: retryAfter.getTime(),
+      lastError: "today's calls are used up",
+    });
+    // The bare default says nothing the state does not.
+    thrown = new RateLimitError(retryAfter);
+    await expect(sched.forceSync("rl")).rejects.toThrow("Rate limited");
+    expect(sched.getStatus("rl")[0]?.lastError).toBeNull();
+    await sched.stop();
+  });
+
+  test("a rate limit gives a service that stopped after repeated failures no next sync", async () => {
+    const db = openMemoryIndexDatabase();
+    const sched = new SyncScheduler(testContext(db), {}, { random: () => 0 });
+    sched.register(throwingSyncable("rl", new RateLimitError(new Date(Date.now() + 60_000))));
+    db.run("UPDATE scheduler_state SET status = 'error', next_sync_at = NULL");
+    await expect(sched.forceSync("rl")).rejects.toThrow("Rate limited");
+    await sched.stop();
+    expect(loadSchedulerState(db, "rl")?.next_sync_at).toBeNull();
+  });
+
   test("forceSync on an UnauthenticatedError aborts: transitions health + notifies + rejects", async () => {
     const db = openMemoryIndexDatabase();
     const ctx = testContext(db);

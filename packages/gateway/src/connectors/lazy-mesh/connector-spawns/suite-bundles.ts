@@ -19,7 +19,7 @@ import { manifestForFirstParty } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): ServerSpec {
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), ctx.sandboxCwd);
@@ -37,7 +37,6 @@ function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): Serve
 const GOOGLE_BUNDLE_SPAWNS: Readonly<Record<GoogleConnectorOAuthServiceId, string>> = {
   google_drive: "google-drive",
   gmail: "gmail",
-  google_photos: "google-photos",
   google_meet: "google-meet",
   google_calendar: "google-calendar",
 };
@@ -106,7 +105,7 @@ const REAL_GOOGLE_TOKEN_DEPS: GoogleTokenDeps = {
 };
 
 /**
- * Starts Google Drive / Gmail / Google Photos MCP subprocesses for which a vault
+ * Starts Google Drive / Gmail / Meet / Calendar MCP subprocesses for which a vault
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
  * token exists (per-service keys or legacy `google.oauth`). Each server gets its own access token.
  *
@@ -120,8 +119,8 @@ export async function ensureGoogleDriveMcp(
   ctx: MeshSpawnContext,
   googleToken: GoogleTokenDeps = REAL_GOOGLE_TOKEN_DEPS,
 ): Promise<readonly string[]> {
-  const slotKey = LAZY_MESH.googleBundle;
-  if (reuseLiveClient(ctx, slotKey)) return [];
+  const claim = claimSlot(ctx, LAZY_MESH.googleBundle);
+  if (claim === undefined) return [];
   const googleServers: Record<string, ServerSpec> = {};
   // One service at a time, deliberately. A Vault read that throws (it sits outside the try below)
   // aborts the bundle before any later service's token refresh — a token-endpoint POST — starts,
@@ -170,8 +169,7 @@ export async function ensureGoogleDriveMcp(
   if (registered.length === 0) {
     return registered;
   }
-  occupySlot(ctx, slotKey, "google", googleServers);
-  return registered;
+  return occupySlot(ctx, claim, "google", googleServers) ? registered : [];
 }
 
 /**
@@ -184,15 +182,15 @@ export async function ensureMicrosoftBundleMcp(
   ctx: MeshSpawnContext,
   getMicrosoftToken: typeof getValidMicrosoftAccessToken = getValidMicrosoftAccessToken,
 ): Promise<void> {
-  const slotKey = LAZY_MESH.microsoftBundle;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.microsoftBundle);
+  if (claim === undefined) return;
   const token = await getMicrosoftToken(ctx.vault);
   const outlookScopes = await readMicrosoftOAuthScopesForOutlookEnv(ctx.vault);
   const outlookEnv = extensionProcessEnv({
     MICROSOFT_OAUTH_ACCESS_TOKEN: token,
     ...(outlookScopes === undefined ? {} : { MICROSOFT_OAUTH_SCOPES: outlookScopes }),
   });
-  occupySlot(ctx, slotKey, "ms", {
+  occupySlot(ctx, claim, "ms", {
     onedrive: wrap(
       {
         ...connectorSpawn("onedrive"),

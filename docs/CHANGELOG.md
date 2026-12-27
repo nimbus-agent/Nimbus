@@ -18,6 +18,279 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-26: GitHub pull requests keep their title, link and dates, and closed work no longer stays "open" (gateway; no schema, invariant or IPC change).**
+  What was wrong: GitHub's events feed now carries a pull request as a number and links only. The sync wrote that over the stored row, so pull requests became `PR #<n>` without a link or state, dated at the sync, and were never repaired. Pull requests and issues that somebody else merged or closed stayed open.
+  What changed: such an event keeps every stored fact and adds only what it says for certain (merged, closed, reopened, draft); then the pull request's own record is read once. Events are applied oldest first, and an older record from the feed or a search no longer replaces a newer one.
+  Damaged rows are repaired by themselves, up to ten a minute, only where the index shows that the repository is on the configured instance.
+  Open pull requests and issues are checked again, every hour when changed in the last week and otherwise every day, at most five a sync and within the rate limit.
+  Stated bounds: a record that is stored as open, or without a state, and that GitHub does not show to the token twice, at least a day apart, gets the state `unknown` and leaves the lists of open work; its row is kept. A closed or merged one keeps its state. In an index that has held two instances, a damaged row can stay as it is, and a pull request or issue with the same repository name and number on both is one row: the instance you are connected to replaces it.
+  Who must act: nobody.
+- **2026-12-26: a manual sync of Jira, Linear or PagerDuty refreshes your open work and on-call shifts (gateway; no schema, invariant or IPC change).**
+  What changed: the list of tickets assigned to you is read at most every 15 minutes, and
+  `nimbus connector sync` did not change that for Jira and Linear, so a ticket assigned a minute ago
+  was missing from the briefing. A sync you ask for now reads the list, and Jira's and PagerDuty's
+  on-call shifts and Jira's alerts, as it already did for GitHub. When the briefing has no
+  assigned tickets or reviews to show it now also names a failed refresh as a possible reason.
+  Stated bounds: a refresh that fails waits for the next interval or the next manual sync; after
+  Jira refused the on-call or alert read, that read waits for its retry time (up to 6 hours), also
+  in a manual sync. The
+  briefing's Data freshness line still gives the time of the sync, not of the list.
+  Who must act: nobody.
+- **2026-12-26: a fixed SonarQube issue no longer stays open in Nimbus (gateway; no schema, invariant or IPC change).**
+  What changed: Nimbus asked SonarQube only for open bugs and code smells, so a stored one that was
+  fixed stayed "open" for ever. After a complete read of a project's issues, the stored open ones that
+  were not in it are removed; so are open hotspots, and the open rows of a project that is gone.
+  Resolved vulnerabilities and reviewed hotspots stay. A failed issues request now fails the sync.
+  A project key that holds a colon (`com.acme:service`) is no longer cut at it, in the project or the
+  file path. Bounds: 100 projects, and 2,000 open issues per 50 projects; beyond that nothing is removed.
+  Who must act: nobody. Issues that were fixed earlier disappear at the first sync after the update.
+- **2026-12-26: the Azure sync runs as the app you saved, not as whoever ran `az login` (gateway; no schema, invariant or IPC change).**
+  What changed: the sync ran `az account show` with the saved app's values in the environment, which
+  `az` does not read. So it failed, or acted with the rights of the person signed in to `az`. It now
+  signs in over HTTPS as the saved app and lists its subscriptions from `management.azure.com`; the
+  sync needs no `az` CLI. All subscriptions the app can read are indexed, at most ten pages. Before,
+  only the default one of `az` was.
+  Who must act: only someone whose saved app has no role: give it the Reader role on the
+  subscriptions to index. A refused app is now shown as a failed sync.
+- **2026-12-26: Discord messages carry the date they were sent, and are read once (gateway; no schema, invariant or IPC change).**
+  What changed: every message was stored with the time of its sync as its date, and a channel with
+  nothing new had its newest 50 messages read and dated again on every round. A message now has its
+  sent or edited time, and each channel's position is kept. Messages already stored are corrected
+  once, when the gateway starts, from the time in their Discord id. More than 50 messages between two
+  syncs are all read. A short rate limit is waited for; a longer one is shown as a rate limit, not as
+  Discord's raw answer. A server or channel the bot may not read is counted in the log, and other
+  failures say so.
+  Stated bounds: the first sync still reads only the newest 50 messages of each channel; threads are
+  not read (the documentation said they were); an edit made after a message was read is not followed.
+  Who must act: nobody.
+- **2026-12-26: a sync whose main request failed is shown as failed, never as a successful sync (gateway; no schema, invariant or IPC change).**
+  What changed: a refused request or an unreadable answer used to end as an empty successful run, so
+  the connector stayed `healthy`, its error was cleared and its last sync time moved on. Such a run
+  now fails with a short reason (`HTTP 503`, `AWS error AccessDeniedException`, `could not sign in`).
+  It keeps its cursor and last sync time and is tried again at its usual interval for as long as it
+  takes. `nimbus connector sync <id>` fails with the same reason. One notification is shown after
+  five failures in a row.
+  Stated bounds: a failure on a later page, or in a second pass after the main one, still ends as a
+  success with what was read. A sync made only of parts fails when every part failed. A request that
+  gets no answer at all is retried as before.
+  Who must act: nobody. A connector that was failing quietly now shows `degraded` or `error`.
+- **2026-12-26: a Google "too fast" answer makes the connector wait instead of failing (gateway; no schema, invariant or IPC change).**
+  What changed: Google answers a per-minute quota with 429 or with 403. Gmail, Drive, Meet and
+  Calendar counted both as failures and tried again within seconds, so a large mailbox could stop
+  the connector after five in a row. The connector is now shown as `rate_limited`, waits for the
+  time Google names (one minute without one, an hour for a daily quota) and counts no failure.
+  A 403 for a missing permission is a failure as before. The error text no longer carries Google's
+  message, which names the owner's project number.
+  Who must act: nobody.
+- **2026-12-26: monday.com in the briefs: "my work", opening an item by address, pull request links, pre-mortem, decisions and glossary (no schema change, no new IPC method).**
+  What changed: after each monday.com sync the gateway lists your open items (at most 1,000, soonest
+  due first), so the morning briefing, deadline notices and the on-call handoff read them.
+  Once a UTC day it also asks monday.com which items are assigned to you, paid from the call budget,
+  so an old open item is listed and an archived one leaves. `POST /v1/items/fetch` opens an item from
+  its `https://<account>.monday.com/boards/<id>/pulses/<id>` address in one counted call, and answers
+  `rate_limited` without asking once the day's budget is used. A pull request that names that address
+  links to the item. `nimbus pre-mortem monday:<item id>` compares parent items through their
+  subitems. The decisions and glossary passes read monday.com items, from the beginning once
+  the first ones are there. As with every source, an item indexed after that with a change time older
+  than what the pass has already read is missed until a rebuild. `nimbus index rebody` now counts monday.com among the services it can
+  complete.
+  Jira changes too: a Jira pre-mortem brief now says how many closed epics may not have been mined for
+  themes, as a Linear brief already did.
+  Jira and Linear briefs now say that their own ticket comments are not indexed, since monday.com's are. Briefs that list the trackers Nimbus reads now name monday.com.
+  Stated bounds: against a real account, only the daily "assigned to you" question was checked. An
+  item assigned to your team and not to you is not in your work. The daily question is skipped when it
+  does not fit what a run may spend, so a very large account never gets it and its list comes from the
+  index alone; until the next answer, and after `sync --full`, an archived item can show. An item's
+  address is read from a pull request's title and first 512 characters, never from a bare number, and
+  the link is made when the pull request is stored (`nimbus index regraph` links earlier ones).
+  Pre-mortem reads only the latest five comments of a monday.com item. `nimbus decisions --service`
+  does not find monday.com items.
+  Who must act: nobody.
+- **2026-12-26: monday.com: sign-in and sync (schema V125; `@nimbus-dev/connectors` 0.39.0).**
+  What changed: `nimbus connector auth monday --token <token>` (or a token field in the desktop's
+  onboarding) signs in, and the gateway indexes boards, items, subitems and multi-level boards as
+  `issue` items with the shared status, due date and parent keys, long text columns, the latest five
+  comments and the people in the owner column. It spends at most a fifth of the account's daily API
+  calls (`[monday] daily_calls` changes that), kept in the new `connector_call_budget` table, and
+  `nimbus connector status monday` shows the calls used today and the boards where no status, owner or
+  due column was found (`[monday.boards."<id>"]` names one). `person` gains `monday_user_id`.
+  Stated bounds: monday.com is new; reading was checked against one small real account (one board, three items). Writing is its
+  own entry, monday.com writes. "My work", opening an item by its address, and the decisions and glossary passes are the next entry,
+  monday.com in the briefs. Archived and deleted items stay in the index.
+  A run makes at most 40 calls; a longer board list or board goes on in the next run.
+  `connector remove` and `vault delete` now stop the running process of monday.com, Jira, GitHub,
+  PagerDuty and the bundled connectors, which kept the removed credential until it had been idle;
+  connectors with a process of their own (Linear, Slack, Notion and others) still do.
+  Who must act: nobody.
+- **2026-12-26: monday.com writes: create, comment, edit, set status, assign (`I2` +5 types; no schema change, no new IPC method).**
+  What changed: the connector's five write tools have approval-gated write rows, Wave 2 as Jira's and
+  Linear's: your workflows can use them, and the model or an outside agent only once you enabled
+  the wave for it and approved the tool by name. The prompt shows the item as it is now, with the board and column
+  by name (a create shows the board and group). Before a column is replaced, the status set or people
+  assigned, Nimbus reads the column again after your answer and sends nothing if it is not what the
+  prompt showed. A create or a comment is never resent after a lost reply. A column write monday.com
+  does not confirm (a cell rolled up from subitems) is reported as failed. A comment written by the
+  model or an agent may not load anything from outside. A write's calls count against the day's call
+  total, and an approved write is never refused for it. The sign-in text now says Nimbus writes only
+  what you approve.
+  Stated bounds: not checked against a real account yet. A change made between the second read and
+  the write is not seen. A retry inside the connector, and monday.com tools the model or
+  `nimbus connector call` run outside these writes, are not counted. A column write is refused when
+  the item cannot be read, including an item too large to read whole. No inverse is recorded for undo.
+  Who must act: nobody.
+- **2026-12-26: a sync that is overdue when the gateway starts runs within five minutes (no schema, invariant or IPC change).**
+  What changed: `SyncScheduler.start()` moved every overdue sync a full interval ahead, so a daily
+  sync (every cost source) never ran on a computer that is restarted every day, and nothing said so.
+  It now waits its interval or five minutes, whichever is shorter. At most three syncs run at once, as
+  before, and a sync that is not due keeps its time.
+  Who must act: nobody. Cost data that stopped updating catches up after the next start.
+- **2026-12-26: the documentation and the apps say what a profile really separates (no schema, invariant or IPC change).**
+  What changed: the website, the CLI reference and the desktop app said that each profile has its own
+  credentials, and the website also its own index, watchers and audit log. None of that was ever built:
+  a profile changes settings and role packs only. The texts now say so, `nimbus profile create` and
+  `nimbus profile help` say it too, and the unused `ProfileManager.vaultKeyPrefix()` is gone. The
+  advice to run `nimbus connector remove` before deleting a profile is removed, since it would remove
+  the service for every profile. Truly separate profiles are to be designed.
+  Who must act: anyone who relied on a profile to keep accounts or data apart. Use a separate user
+  account on the computer for each until then.
+- **2026-12-26: a rate-limited connector says why it waits and when it goes on (gateway, CLI, desktop; no schema, invariant or IPC change).**
+  What changed: `nimbus connector list` and `connector status` show the retry time as the next sync, where the old time stayed, and the connector's own reason as the error.
+  An older, unrelated error is no longer shown beside a rate limit, and the desktop tile shows the reason too.
+  Asking for a sync during the wait names the reason in its refusal.
+  A connector can now name the time of its next run (`SyncResult.nextSyncAt`), which wins over its interval and over an unfinished pass; no connector does yet.
+  Stated bounds: a connector that gives no reason of its own shows only the state and the time.
+  Who must act: nobody.
+- **2026-12-26: the Google Photos connector is removed (no schema change, no invariant change; `auth`, `sync`, `resume` and enabling answer with the reason).**
+  What changed: Google withdrew the permission to read a photo library, so the connector could not
+  sync. It is no longer synced, spawned, bundled or listed. Items already indexed stay and are still
+  searchable. A connector you had connected shows as paused with the reason;
+  `nimbus connector remove google_photos` deletes its items, captions, grants and saved sign-in.
+  `nimbus media understand` covers local files, Google Drive and OneDrive; `--renditions`,
+  `--originals` and `prefer_renditions` are accepted and do nothing.
+  Stated bounds: an import of photos you pick yourself (Google's Picker) is on the roadmap only.
+  Removing your last other Google connector now clears the Google keys even while old photo items
+  remain.
+  Who must act: nobody.
+- **2026-12-26: one list of ticket trackers and one writer of their shared metadata (no schema, invariant or IPC change).**
+  What changed: Jira, Linear and GitHub are listed once, in `packages/gateway/src/trackers/`, and the
+  briefing, deadline notices, on-call handoff, "my work", pre-mortem, decisions and glossary sources,
+  embedding routing, item history and `index rebody` read that list. The Jira and Linear sync write the
+  shared ticket keys through one function. A test fails when another gateway file lists trackers of its
+  own. This prepares for another tracker; rows, briefs and messages are the same as before.
+  Who must act: nobody.
+- **2026-12-26: signing in again restarts a stopped connector (gateway and CLI; no schema, invariant or new IPC method).**
+  What changed: a connector stops after five failed runs in a row, and a new sign-in stored the
+  credential but left it stopped. `connector.auth`, `connector.adoptLocalAuth` and an approved
+  `vault.set` of a connector's key now start again what was stopped, backing off, parked as
+  unauthenticated or skipped as not configured. A run still going with the old credential cannot
+  undo this. The reply of `connector.auth` names the services, and the CLI prints `Syncing again:`.
+  `vault.set` also retires the connector processes that read the old value.
+  Who must act: nobody. A connector that is stopped now starts again at your next sign-in.
+- **2026-12-26: a SonarQube issue's link opens the issue (gateway; no schema, invariant or IPC change).**
+  What changed: the link named the organization where SonarCloud wants the project, so it opened no
+  issue; on a self-hosted server it named nothing. It now names the project. Open issues get the
+  right link at the next sync.
+  Who must act: nobody.
+- **2026-12-26: a sync no longer fails with "database is locked" while Nimbus indexes text (gateway; no schema, invariant or IPC change).**
+  What changed: a transaction that read before its first write was refused at once, without the
+  8-second wait, when the embedding worker saved something in between. A OneDrive page with many
+  deleted files failed this way almost every time, and after five failures the connector stopped.
+  The transactions of a sync, the review passes after it and the work snapshots now take the write
+  lock first and wait for it (`dbTransaction` in `db/write.ts`). A lock error that still happens
+  no longer stops a connector: it keeps a next sync, further apart each time.
+  Stated bounds: the other transactions (approvals, captures, memory, extensions, removal) still
+  use the old form and move in a later change.
+  Who must act: nobody. A connector that already stopped starts again when a manual
+  `nimbus connector sync` succeeds, or at your next sign-in.
+- **2026-12-24: `nimbus ask` can say when the last commits were made and what a repository depends on (gateway context building and the CLI's explain reader; no schema, invariant or IPC method change; one new value in the `ask.explainLast` record).**
+  What changed: found in the manual test of v12.18.0, where a local model answered "who wrote the code and when was the last commit?" and "which npm packages does this repository depend on?" with "the provided context does not include" that, with 25 commits and three dependencies in the index. Two causes. The indexed context is found by the question's words, and a commit (its subject line) or a dependency (`name@version`) holds none of them; and a context item carried no time and no author. Now a question that names commits (`commit`, `commits`, `committed`) or dependencies (`dependency`, `dependencies`, or `depend`/`depends` beside `package`, `packages`, `npm`, `library`, `libraries`) gets items of that kind (the newest commits) at the top of the context (`packages/gateway/src/engine/run-ask/item-kinds.ts`): at most half the context, shared between the kinds named, kept apart from the per-service sharing of the keyword results, with the header and the note under the answer saying so when the index holds more than are shown ("this answer was given 4 of the 25 indexed commits"), and only from the sources the question is limited to. A commit in the context carries `date`, its committer time. An item carries `author`, the display name of its author, only on the owner's own terminal or desktop turn, and only when the answer cannot leave the machine: every model route for the turn is local and no remote agent can take over (the check episodic recall uses, `answeringLocally`). `nimbus explain last` shows these items as their own group, "git_commit items (the question named them)" (pass kind `item-kind`). An air-gapped gateway with `prefer_local = false` now gets the indexed context too: the local model answered there with nothing from the index.
+  Not changed: the keyword, quoted-phrase, repository and fallback searches, the context limit (`NIMBUS_ASK_CONTEXT_ITEMS`), and a question that names neither kind.
+  Stated bounds: two kinds, English words, and `commit` as a verb also matches. Commits are those of local repositories; no sync stores a forge's commits as items. A repository with many dependencies is answered from a few of them. With several indexed roots the commits and dependencies of different repositories mix, and no item names its repository. `date` is given only for commits: for most other kinds the stored time is the time of the sync. An author's email is never given (a word holding an `@` is dropped from the name), and no name on a turn that may reach a remote model or on items read as a list of one repository or state. A point-in-time (`--at`) turn gets none of this.
+  Who must act: nobody.
+- **2026-12-23: a user-added MCP server cannot change its tools under your model.** Nimbus records the tools of
+  a `--model` server at the model's first use (I42). A tool whose description or input schema changes later, or
+  that is new, is withheld from the model until you approve it: `nimbus connector writes enable mcp_<id> --door
+  model --approve <tool>`. `nimbus connector tools` marks what is withheld. Servers you already use need no
+  action; they are recorded at their next use. A server that rewrites its descriptions at every start is withheld
+  at every change.
+- **2026-12-26: Deployments recorded with `nimbus deploy annotate` count for lead time and change failure rate, not only for deployment frequency (no schema, setting or IPC change).**
+  What changed: the three deploy metrics read one list, `selectDeployments` in `metrics/dora/deploys.ts`: annotated deployments plus the CI runs no annotation describes. An annotation and its CI run count once: they are matched by run id, then address, then commit within 24 hours (and only a run of the annotation's own provider, when that is known). A deployment recorded as `failure` now counts toward the change failure rate, and `dora_eligible` is true for it.
+  Numbers can move: deployment frequency used to drop every CI run once a single deployment was annotated, and now counts the runs nobody annotated. When every deployment in the window failed, it is 0 instead of having no value. A pull request is measured to the first deployment of its merge commit. An incident is blamed on a deployment when it opens during the rollout or within the window after it finished.
+  The demo data stores its CI runs under the id form the real connector writes.
+  Stated bounds: a failed CI run nobody annotated is not a failed deployment. Lead time needs the deployed commit to be the merge commit. Unmatched Jenkins runs are left out beside an annotated deployment. `nimbus changelog` keeps its own list and can show both.
+  Who must act: nobody.
+- **2026-12-26: `nimbus ask` keeps to the source a question names, and knows what is open.** "What is open in acme/shop
+  on GitLab? Use only GitLab." was answered from GitHub and GitLab together, and called a merged merge request open.
+  What changed, for answers by a local model: "only GitLab" uses nothing else, also when nothing is found; "on GitLab" is
+  searched first, and all sources only when it gives nothing. Nimbus says which of these happened. A question about open,
+  closed or merged items reads them as a list, by source or by repository, on GitHub, GitLab and Bitbucket. The model is
+  given each item's state, and "unknown" for an issue or pull request without one. "How many" questions count inside
+  the source and state named, with either kind of model. `nimbus explain last` shows the sources asked for.
+  Words in quotes are search text, never a source or a state. A question that leaves a state out ("not closed") gets no list
+  and no count.
+  Stated bounds: English only; a source counts by its product name, in lower case only for names that are no English
+  words; an extension's source is not recognised; a remote model still chooses its own searches.
+  Who must act: nobody.
+- **2026-12-25: GitLab activity is indexed (gateway only; no schema, invariant or IPC change).**
+  What changed: a GitLab event names its project only by `project_id`, and the sync waited for a field GitLab
+  never sends, so on a real account no issue and no event-fed merge request was ever stored. The path is now
+  read once per project and sync (`GET /projects/:id`); a project answering 403 or 404 is skipped, and any other
+  failure fails the sync so its position cannot pass the event. GitLab's `after` filter works in whole days, so
+  the sync asks from two days earlier and drops what it has seen: events later on the same day are no longer lost.
+  An empty page that names a next page is followed. An event that appears up to ten minutes late is still stored,
+  each one once, and an event older than what a row already holds never replaces it.
+  A connected account reads its last 30 days again once (sync cursor version 3).
+  A merge request that left your open list is read once more, so one that somebody else merged or closed no longer
+  stays `open`. Issues store `state` (`open` or `closed`). Merge requests and issues are found by the address the
+  browser shows. A refused token (401) marks the connector `unauthenticated`, not `degraded`. The item count of a
+  sync includes the merge requests the review pass wrote.
+  Stated bounds: the feed holds your own activity only, and an issue somebody else closes keeps its stored state.
+  Who must act: nobody.
+- **2026-12-25: `nimbus init` offers to restart a running gateway, and no longer reports a folder the gateway never loaded as indexed (new IPC method `gateway.restartCheck`).**
+  What changed: with a gateway running, `init` in a new repository asks `Restart the gateway now?`, restarts it and carries on with indexing. When an approval is waiting or a task is running it says so and preselects no. Running `init` again after a no asks again; before, it said "Already configured", synced nothing from the folder and exited 0. When the gateway starts without the folder, because a profile has folders of its own, `init` says so and exits 3. A leftover state file no longer counts as a running gateway, and one that runs but does not answer is left alone, with exit code 3.
+  `gateway.restartCheck` answers only `cli` and `ui` connections with counts and yes/no answers, and is refused over the LAN and absent from the desktop's allowlist.
+  Stated bounds: without a terminal, or with the desktop app connected, nothing is restarted and the exit code stays 3. Connector syncs and briefs are not counted as running tasks; a request that waits for an approval counts as both. Work that starts between the answer and the stop is cut off, as with `nimbus stop`.
+  Who must act: nobody.
+- **2026-12-25: a repository of the same name on GitHub and GitLab is no longer one repository (gateway and CLI text; no schema, invariant or IPC change).**
+  What changed: `nimbus changelog --service`, the DORA metrics, the deploy preflight and the binding of merge
+  requests to services now match a configured `repos` entry only on that entry's own host.
+  `nimbus catchup --service` with a name that is no indexed source says so and lists the sources.
+  `nimbus standup`, `nimbus oncall` and the other personal briefs also recognise you by the account the GitHub
+  connector is signed in with (after `[user] me_person_id` and `git config user.email`).
+  The `nimbus expert` hint names the real setting, `git_aware`.
+  Stated bounds: a Vercel deployment records no host for its repository, so it still matches by name.
+  Who must act: nobody.
+- **2026-12-25: A source that is removed and connected again syncs at once, and a removal leaves no names behind (gateway, CLI and desktop; no schema, invariant or IPC method change).**
+  What changed: after `nimbus connector remove` and a new `nimbus connector auth`, the source answered "Unknown
+  service" until the gateway restarted; signing in now puts it and the syncs that use its credentials back on the
+  schedule. A removal also deletes the repositories, channels and people in the relationship graph that only that
+  source led to; their names stayed there before. `nimbus connector sync` during a rate limit says for how long
+  and stops, instead of waiting without a word. `nimbus data export`, `nimbus data import` and the desktop app's
+  backup windows now say that the settings files are not in a backup, and which files to copy.
+  Stated bounds: a source set up with `nimbus vault set` still needs a restart after it was removed. Names left by
+  a removal before this version stay until that source is removed again. A sync can still wait when only a
+  companion of the source (GitHub Actions for GitHub) hit the shared limit.
+  Who must act: nobody.
+- **2026-12-25: Stop ends the model call too (gateway only; no schema, invariant or IPC change).**
+  What changed: `engine.cancelStream` only stopped the text from being sent. The model kept writing to the end, so
+  the next question waited for it, and the whole unseen answer was saved in the session. The stop now closes the
+  request to Ollama, llama.cpp, a cloud model or the agent. No other model is tried, no further planned action
+  starts, and the stopped turn is not saved in the session, also when the stop arrives while it is being saved.
+  Stated bounds: an action already running, or a question already waiting for your approval, is not withdrawn.
+  `agent.invoke` (`nimbus ask` in the terminal) has no stop.
+  Who must act: nobody.
+- **2026-12-25: A watcher that could never fire is refused, and Escape closes the desktop app's windows (gateway + desktop; no schema, invariant or IPC method change).**
+  What changed: `watcher.create` stored any text as the condition, so a typing mistake became an enabled watcher that
+  never fired and never said why. It now refuses a condition that is not JSON or has no `filter` object, a
+  `filter.service` or `filter.affectedService` that is not text (the engine ignored it and watched every service), a
+  broken graph predicate, and an action other than `notify`. The Create Watcher window shows the reason and keeps
+  what was typed. It no longer offers the actions "webhook" and "workflow": nothing ever performed them, and such a
+  watcher only showed a notification.
+  Escape now closes each pop-up window that offers Cancel or Close, also with the cursor in a field, and each is
+  marked as modal for screen readers: focus moves into it, Tab stays inside, and focus returns when it closes. A running export, import or deletion stays open.
+  Stated bounds: watchers saved earlier are left as they are, broken ones included.
+  Who must act: nobody has to. If you saved a watcher with the action "webhook" or "workflow", know that it notifies
+  and does nothing else.
 - **2026-12-25: the Windows desktop installer no longer closes other programs while it removes the headless MSI (installer helper only).**
   What changed: `packages/ui/src-tauri/nsis/nimbus-install-helper.ps1` passes
   `MSIRESTARTMANAGERCONTROL=Disable` to `msiexec /x`. Before, Windows Restart Manager closed any

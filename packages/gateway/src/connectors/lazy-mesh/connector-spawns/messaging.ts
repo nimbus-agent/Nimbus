@@ -8,7 +8,7 @@ import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
 import type { AccessTokenGetter } from "./access-token-types.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): ServerSpec {
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), ctx.sandboxCwd);
@@ -22,8 +22,8 @@ export async function ensureSlackMcp(
   ctx: MeshSpawnContext,
   getToken: AccessTokenGetter = getValidSlackAccessToken,
 ): Promise<void> {
-  const slotKey = LAZY_MESH.slack;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.slack);
+  if (claim === undefined) return;
   let token: string;
   try {
     token = await getToken(ctx.vault);
@@ -33,7 +33,7 @@ export async function ensureSlackMcp(
   if (token === "") {
     return;
   }
-  occupySlot(ctx, slotKey, "slack", {
+  occupySlot(ctx, claim, "slack", {
     slack: wrap(
       {
         ...connectorSpawn("slack"),
@@ -46,14 +46,14 @@ export async function ensureSlackMcp(
 }
 
 export async function ensureDiscordMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.discord;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.discord);
+  if (claim === undefined) return;
   const enabled = await readConnectorSecret(ctx.vault, "discord", "enabled");
   const token = await readConnectorSecret(ctx.vault, "discord", "bot_token");
   if (enabled !== "1" || token === null || token === "") {
     return;
   }
-  occupySlot(ctx, slotKey, "discord", {
+  occupySlot(ctx, claim, "discord", {
     discord: wrap(
       {
         ...connectorSpawn("discord"),

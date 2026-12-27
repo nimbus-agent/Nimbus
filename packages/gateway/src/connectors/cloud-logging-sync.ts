@@ -25,8 +25,7 @@ function pass1Cursor(): string {
  * `gcloud auth login`, no credential variable is set at all). Shells `gcloud logging
  * sinks list --project <p> --format json` and returns the raw stdout. Returns
  * `{ ok: false }` when gcloud is missing or exits non-zero —
- * the caller degrades gracefully (no throw past the Syncable boundary),
- * mirroring gcp-sync's `!res.ok` posture.
+ * the caller then fails the run, as gcp-sync does.
  */
 function gcloudLoggingSinksList(
   auth: GcpAuth,
@@ -59,6 +58,7 @@ export function createCloudLoggingSyncable(options: CloudLoggingSyncableOptions)
     sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       return runGcloudListSync(ctx, cursor, {
         serviceId: SERVICE_ID,
+        what: "gcloud logging sinks list",
         ensureRunning: () => options.ensureCloudLoggingMcpRunning(),
         loadCreds: () => loadGcpProjectCreds(ctx),
         pass1Cursor,

@@ -99,8 +99,17 @@ describe("user-mcp + extension lifecycle (no rows)", () => {
   });
 });
 
+/** Plants `client` as a running built-in slot, the first in slot order. */
+function plantSlot(m: LazyConnectorMesh, client: ReturnType<typeof makeFakeMcpClient>): void {
+  asPrivate(m).lazySlots.set(LAZY_MESH.googleBundle, {
+    client: client as unknown as import("@mastra/mcp").MCPClient,
+    idleTimer: undefined,
+    drain: new LazyDrainTracker(),
+  });
+}
+
 describe("disconnect with no active slots", () => {
-  test("disconnect after construction tears down filesystem MCP cleanly", async () => {
+  test("disconnect after construction is clean, and a second one is too", async () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault());
     await expect(fixture.mesh.disconnect()).resolves.toBeUndefined();
     // Idempotent: a second disconnect on an already-torn-down mesh must also be a no-op.
@@ -109,8 +118,8 @@ describe("disconnect with no active slots", () => {
   });
 });
 
-describe("listToolsForDispatcher merges fs + builtin + user slot tools", () => {
-  test("with only filesystem tools → returns wrapped fs tools, no other entries", async () => {
+describe("listToolsForDispatcher merges builtin and user slot tools", () => {
+  test("with one slot → returns its wrapped tools, no other entries", async () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault());
     const fsClient = makeFakeMcpClient({
       tools: {
@@ -119,7 +128,7 @@ describe("listToolsForDispatcher merges fs + builtin + user slot tools", () => {
         },
       },
     });
-    asPrivate(fixture.mesh).filesystem = fsClient;
+    plantSlot(fixture.mesh, fsClient);
 
     const merged = await fixture.mesh.listToolsForDispatcher();
 
@@ -130,14 +139,14 @@ describe("listToolsForDispatcher merges fs + builtin + user slot tools", () => {
     expect(result.ok).toBe(true);
   });
 
-  test("merges fs + builtin lazy slot tools without collision; refcount wrap applied", async () => {
+  test("merges two builtin lazy slots without collision; refcount wrap applied", async () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault());
     const fsClient = makeFakeMcpClient({
       tools: {
         fs_list: { execute: async (): Promise<unknown> => ({ files: [] }) },
       },
     });
-    asPrivate(fixture.mesh).filesystem = fsClient;
+    plantSlot(fixture.mesh, fsClient);
 
     const ghDrain = new LazyDrainTracker();
     const ghClient = makeFakeMcpClient({
@@ -183,7 +192,7 @@ describe("listToolsForDispatcher merges fs + builtin + user slot tools", () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
       listUserMcpConnectors: () => rows,
     });
-    asPrivate(fixture.mesh).filesystem = makeFakeMcpClient({ tools: {} });
+    plantSlot(fixture.mesh, makeFakeMcpClient({ tools: {} }));
 
     const userClient = makeFakeMcpClient({
       tools: { mcp_custom_ping: { execute: async (): Promise<unknown> => "pong" } },
@@ -201,9 +210,12 @@ describe("listToolsForDispatcher merges fs + builtin + user slot tools", () => {
 
   test("buildSlotForToolMap swallows listTools errors from disappearing slots", async () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault());
-    asPrivate(fixture.mesh).filesystem = makeFakeMcpClient({
-      tools: { fs_ok: { execute: async (): Promise<unknown> => "ok" } },
-    });
+    plantSlot(
+      fixture.mesh,
+      makeFakeMcpClient({
+        tools: { fs_ok: { execute: async (): Promise<unknown> => "ok" } },
+      }),
+    );
 
     const flakyClient = makeFakeMcpClient({ tools: {}, listToolsThrows: false });
     let calls = 0;
@@ -229,13 +241,16 @@ describe("listToolsForDispatcher merges fs + builtin + user slot tools", () => {
 describe("listTools wraps every result in the I11 envelope", () => {
   test("envelope present on the LLM-facing tool result — regression guard for I11", async () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault());
-    asPrivate(fixture.mesh).filesystem = makeFakeMcpClient({
-      tools: {
-        filesystem_read: {
-          execute: async (): Promise<unknown> => ({ data: "hello world" }),
+    plantSlot(
+      fixture.mesh,
+      makeFakeMcpClient({
+        tools: {
+          filesystem_read: {
+            execute: async (): Promise<unknown> => ({ data: "hello world" }),
+          },
         },
-      },
-    });
+      }),
+    );
 
     const merged = await fixture.mesh.listTools();
     const exec = merged["filesystem_read"]?.execute;
@@ -253,15 +268,18 @@ describe("listTools wraps every result in the I11 envelope", () => {
 
   test("envelope wraps a thrown tool error AND re-throws (envelope is forensic-only)", async () => {
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault());
-    asPrivate(fixture.mesh).filesystem = makeFakeMcpClient({
-      tools: {
-        filesystem_boom: {
-          execute: async (): Promise<unknown> => {
-            throw new Error("kaboom");
+    plantSlot(
+      fixture.mesh,
+      makeFakeMcpClient({
+        tools: {
+          filesystem_boom: {
+            execute: async (): Promise<unknown> => {
+              throw new Error("kaboom");
+            },
           },
         },
-      },
-    });
+      }),
+    );
 
     const merged = await fixture.mesh.listTools();
     const exec = merged["filesystem_boom"]?.execute;
@@ -275,18 +293,21 @@ describe("listTools wraps every result in the I11 envelope", () => {
     LocalIndex.ensureSchema(auditDb);
 
     fixture.mesh = new LazyConnectorMesh(makePaths(), createMockVault(), { auditDb });
-    asPrivate(fixture.mesh).filesystem = makeFakeMcpClient({
-      tools: {
-        github_pr_list: {
-          execute: async (): Promise<unknown> => ({ prs: [] }),
-        },
-        github_pr_get: {
-          execute: async (): Promise<unknown> => {
-            throw new Error("not found");
+    plantSlot(
+      fixture.mesh,
+      makeFakeMcpClient({
+        tools: {
+          github_pr_list: {
+            execute: async (): Promise<unknown> => ({ prs: [] }),
+          },
+          github_pr_get: {
+            execute: async (): Promise<unknown> => {
+              throw new Error("not found");
+            },
           },
         },
-      },
-    });
+      }),
+    );
 
     await agentRequestContext.run({ sessionId: "session-xyz" }, async () => {
       const merged = await fixture.mesh!.listTools();

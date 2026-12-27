@@ -158,24 +158,20 @@ describe("hubspot-sync against a fake api.hubapi.com", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 429 (rate-limited) degrades gracefully — no throw, zero upserts, pass-1 cursor", async () => {
+  test("a 429 (rate-limited) fails the run — no throw, zero upserts, pass-1 cursor", async () => {
     h = startHarness({ status: 429 });
     await setOAuth(h);
     const syncable = createHubspotSyncable({ ensureHubspotMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
-    expect(result.cursor?.startsWith("nimbus-hubspot1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("hubspot deals: HTTP 429");
   });
 
-  test("a 401 (auth failure) degrades gracefully — no throw, zero upserts, cursor preserved", async () => {
+  test("a 401 (auth failure) fails the run — no throw, zero upserts, cursor preserved", async () => {
     h = startHarness({ status: 401 });
     await setOAuth(h);
     const syncable = createHubspotSyncable({ ensureHubspotMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, "nimbus-hubspot1:prev");
-    expect(result.itemsUpserted).toBe(0);
-    // First-page http error preserves the incoming cursor.
-    expect(result.cursor).toBe("nimbus-hubspot1:prev");
+    await expect(syncable.sync(h.ctx, "nimbus-hubspot1:prev")).rejects.toThrow(
+      "hubspot deals: HTTP 401, sign in again",
+    );
   });
 
   test("mid-walk error keeps page-1 upserts without throwing", async () => {

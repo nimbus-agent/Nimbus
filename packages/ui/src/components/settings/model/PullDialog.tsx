@@ -1,3 +1,4 @@
+import { useModal } from "../../../hooks/useModal";
 import { ProviderChoice } from "./PullDialog/ProviderChoice";
 import { PullProgressBar } from "./PullDialog/PullProgressBar";
 import { usePull } from "./PullDialog/usePull";
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function PullDialog({ open, onClose }: Props) {
+  const dialogRef = useModal(onClose, open);
   const {
     activePullId,
     pullProgress,
@@ -30,6 +32,7 @@ export function PullDialog({ open, onClose }: Props) {
 
   return (
     <dialog
+      ref={dialogRef}
       open
       aria-modal="true"
       aria-label="Pull model"

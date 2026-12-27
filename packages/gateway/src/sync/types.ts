@@ -91,7 +91,8 @@ export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>
    * Set by the scheduler on a run that answers an owner's `forceSync` (`nimbus connector sync`,
    * the `connector.sync` IPC method behind an editor's or the dashboard's Sync now). Work a
    * connector gates on its own interval and that the owner asking for a sync expects to see —
-   * the forge snapshot searches and review passes (`snapshotDue`'s `forced`) — runs on this run
+   * the "my work" snapshots, forge review passes, on-call shifts and alerts (`snapshotDue`'s
+   * `forced`) — runs on this run
    * instead of waiting the interval out; the shared rate budget still bounds it. Absent on
    * scheduled and continuation runs.
    */
@@ -201,6 +202,13 @@ export interface Syncable {
    * request genuinely left the machine.
    */
   fetchOne?(ctx: SyncContext, url: string): Promise<FetchOneResult>;
+  /**
+   * OPTIONAL, for a connector with a daily call budget: takes the call `fetchOne` is about to make
+   * from the day's budget, or answers false when none is left. Asked before the egress row, so a
+   * fetch that is not made is not recorded as one. Synchronous, so two fetches cannot take the same
+   * last call; a fetch that then ends without a request has still used its call.
+   */
+  reserveFetchOneCall?(ctx: SyncContext): boolean;
 }
 
 export interface SyncResult {
@@ -208,6 +216,11 @@ export interface SyncResult {
   itemsUpserted: number;
   itemsDeleted: number;
   hasMore: boolean;
+  /**
+   * When the next run is due (epoch ms), for a connector that spreads its calls over a day. It
+   * wins over the interval and over `hasMore`: an unfinished pass goes on then, not at once.
+   */
+  nextSyncAt?: number;
   durationMs: number;
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
@@ -239,11 +252,12 @@ export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: 
 }
 
 /**
- * Optional on `RateLimitError` / `UnauthenticatedError`. A syncable that commits work page by page
+ * Optional on `RateLimitError` / `UnauthenticatedError`, and on `SyncRequestFailedError` for a round
+ * that takes several runs (`roundFailed`). A syncable that commits work page by page
  * within one run (the extension syncable) sets `resumeCursor` to the cursor of the LAST page whose
  * rows it committed before the stop; the scheduler persists it before its usual rate-limited /
- * unauthenticated arm, so the next run resumes there instead of re-walking the same pages. Absent —
- * as for every bundled connector — the stored cursor is untouched, exactly as before.
+ * unauthenticated arm, so the next run resumes there instead of re-walking the same pages. Absent,
+ * the stored cursor is untouched.
  */
 export interface SyncStopOptions {
   readonly resumeCursor?: string;
@@ -260,11 +274,16 @@ declare const CREDENTIAL_UNREADABLE: unique symbol;
  */
 export type CredentialUnreadableDetail = string & { readonly [CREDENTIAL_UNREADABLE]: true };
 
+const RATE_LIMITED = "Rate limited";
+
 export class RateLimitError extends Error {
   readonly retryAfter: Date;
   readonly resumeCursor: string | undefined;
-  constructor(retryAfter: Date, message = "Rate limited", options?: SyncStopOptions) {
+  /** What the thrower said beyond "Rate limited", for the connector's status. */
+  readonly reason: string | undefined;
+  constructor(retryAfter: Date, message = RATE_LIMITED, options?: SyncStopOptions) {
     super(message);
+    this.reason = message === RATE_LIMITED ? undefined : message;
     this.name = "RateLimitError";
     this.retryAfter = retryAfter;
     this.resumeCursor = options?.resumeCursor;
@@ -277,6 +296,22 @@ export class UnauthenticatedError extends Error {
     super(message);
     this.name = "UnauthenticatedError";
     this.resumeCursor = options?.resumeCursor;
+  }
+}
+
+/**
+ * The service refused or failed this run and nothing usable came back. The scheduler keeps the
+ * cursor (or stores `resumeCursor`, when a round over several runs names one) and the last sync time, shows the message as the connector's error and tries again at the
+ * connector's own interval, for ever. Build one only through `sync/request-failed.ts`: the message
+ * is shown to the owner and may be read by a model, so it carries no URL, stderr text, account id,
+ * address or response body.
+ */
+export class SyncRequestFailedError extends Error {
+  readonly resumeCursor: string | undefined;
+  constructor(message: string, options?: SyncStopOptions) {
+    super(message);
+    this.resumeCursor = options?.resumeCursor;
+    this.name = "SyncRequestFailedError";
   }
 }
 

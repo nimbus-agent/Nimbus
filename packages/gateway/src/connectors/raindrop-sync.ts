@@ -1,4 +1,10 @@
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type ParsedPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -68,10 +74,8 @@ function parseRaindropPage(parsed: unknown): ParsedPage {
 
 /**
  * `SyncResult.bytesTransferred` is optional on the shared type, but every
- * terminal result {@link runSinglePassPaginatedSync} can return populates it —
- * its one un-populated path (`syncNoopResult`) is unreachable here because
- * `sync()` returns early when the credential is missing. The `?? 0` is a
- * type-level guard, not a live branch.
+ * success {@link runSinglePassPaginatedSync} returns populates it. A failed
+ * collections walk counts as `syncNoopResult`, which does not.
  */
 function bytesOf(result: SyncResult): number {
   return result.bytesTransferred ?? 0;
@@ -81,9 +85,8 @@ function bytesOf(result: SyncResult): number {
  * Two independent single-pass walks over the same credential: bookmarks
  * (`raindrop:bookmark`, page-number paginated) then collections
  * (`raindrop:collection`, one unpaginated call per endpoint). They are separate
- * endpoints with no ordering dependency, so a failure in one degrades that walk
- * only — {@link runSinglePassPaginatedSync} already turns a first-page error
- * into an empty pass-cursor result.
+ * endpoints: a failed bookmarks walk fails the run, a failed collections walk is
+ * logged and the run goes on.
  *
  * `ensureRunning` / `loadCreds` are resolved ONCE in `sync()` rather than once
  * per walk, so the unconfigured case still returns the exact `syncNoopResult`
@@ -105,6 +108,7 @@ export function createRaindropSyncable(options: RaindropSyncableOptions): Syncab
       const alreadyLoaded = (): Promise<RaindropCreds> => Promise.resolve(creds);
 
       const bookmarks = await runSinglePassPaginatedSync(ctx, cursor, {
+        what: "raindrop bookmarks",
         ensureRunning: alreadyRunning,
         loadCreds: alreadyLoaded,
         pass1Cursor,
@@ -115,18 +119,27 @@ export function createRaindropSyncable(options: RaindropSyncableOptions): Syncab
         map: (raw, _c, now) => mapRaindropBookmarkToItem(raw, { syncedAt: now }),
       });
 
-      const walkCollections = (path: string): Promise<SyncResult> =>
-        runSinglePassPaginatedSync(ctx, cursor, {
-          ensureRunning: alreadyRunning,
-          loadCreds: alreadyLoaded,
-          pass1Cursor,
-          // Unpaginated: one request returns every collection for this endpoint.
-          maxPages: 1,
-          startPage: 0,
-          fetchPage: (c) => raindropGet(ctx, c, path),
-          parsePage: (parsed) => ({ items: raindropItems(parsed), hasMore: false }),
-          map: (raw, _c, now) => mapRaindropCollectionToItem(raw, { syncedAt: now }),
-        });
+      // A second list: its failure is logged and the bookmarks read above still count.
+      const walkCollections = async (path: string): Promise<SyncResult> => {
+        try {
+          return await runSinglePassPaginatedSync(ctx, cursor, {
+            what: "raindrop collections",
+            ensureRunning: alreadyRunning,
+            loadCreds: alreadyLoaded,
+            pass1Cursor,
+            // Unpaginated: one request returns every collection for this endpoint.
+            maxPages: 1,
+            startPage: 0,
+            fetchPage: (c) => raindropGet(ctx, c, path),
+            parsePage: (parsed) => ({ items: raindropItems(parsed), hasMore: false }),
+            map: (raw, _c, now) => mapRaindropCollectionToItem(raw, { syncedAt: now }),
+          });
+        } catch (err) {
+          if (!(err instanceof SyncRequestFailedError)) throw err;
+          ctx.logger.warn({ serviceId: SERVICE_ID, path }, "raindrop collections not read");
+          return syncNoopResult(cursor, t0);
+        }
+      };
 
       const rootCollections = await walkCollections(ROOT_COLLECTIONS_PATH);
       const childCollections = await walkCollections(CHILD_COLLECTIONS_PATH);
