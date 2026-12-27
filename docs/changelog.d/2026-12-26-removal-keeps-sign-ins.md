@@ -8,7 +8,8 @@
   says whether it is connected, and the gateway no longer copies the shared key to missing own keys
   at each start. Copies are written before the first delete, a failure puts every key of the provider
   back, and a token refresh that is under way does not write a deleted key again. The last removal
-  leaves no key of the provider.
+  leaves no key of the provider. When a saved sign-in cannot be read for the moment, the removal
+  stops and the next gateway start finishes it.
   Stated bounds: a sign-in with custom `--scopes` that covers several Google connectors still serves
   them all through the shared key, a removed one included. An installation with only
   `microsoft.oauth` and no own keys treats all three Microsoft connectors as connected until the
