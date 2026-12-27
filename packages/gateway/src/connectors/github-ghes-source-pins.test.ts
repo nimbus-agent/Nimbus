@@ -107,10 +107,13 @@ describe("GHES source pins", () => {
   test("the origin filter is a REQUIRED parameter at every signature (no optional filter)", () => {
     const enrich = read("connectors/github-sync.ts");
     expect(enrich).toMatch(
-      /selectPrEnrichCandidates\(\s*db: Database,\s*limit: number,\s*webOrigin: string,\s*\)/,
+      /selectPrEnrichCandidates\(\s*db: Database,\s*limit: number,\s*webOrigin: string,/,
     );
     const caps = read("sync/sync-capabilities.ts");
-    expect(caps).toMatch(/prEnrichCandidates\(limit: number, webOrigin: string\)/);
+    const rows = read("sync/github-row-capabilities.ts");
+    for (const name of ["prEnrichCandidates", "githubOpenRecheckCandidates"]) {
+      expect(rows).toMatch(new RegExp(`${name}\\(\\s*limit: number,\\s*webOrigin: string,`));
+    }
     expect(caps).toMatch(
       /prFileCandidates\(\s*service: string,\s*limit: number,\s*scope: PrCandidateScope,\s*\)/,
     );
