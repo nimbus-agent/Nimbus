@@ -11,8 +11,9 @@
   Stated bounds: a sign-in that records no permissions cannot be judged and is used as before. The
   Teams bot's optional user lookup gets no token from a OneDrive or Outlook sign-in any more. An
   older version started after a new sign-in does not find it under the shared key and asks again.
-  If saving a new sign-in fails after the copies were made, a connector that used the shared token
-  and is being signed in to reads as not signed in until that sign-in is tried again.
+  If a new sign-in fails while the copies are made or it is saved, the connector being signed in to
+  reads as not signed in until that sign-in is tried again; the others go on, and the new try makes
+  the copies that are missing.
   On macOS a sign-in also deletes a `microsoft.oauth` that another build stored and this one cannot
   read, which would otherwise be reported for good.
   Who must act: nobody whose connector works.

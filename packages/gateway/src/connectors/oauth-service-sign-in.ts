@@ -13,8 +13,9 @@ export type MicrosoftConnectorServiceId = "onedrive" | "outlook" | "teams";
 const MICROSOFT_SERVICES = [...MICROSOFT_CONNECTOR_SERVICES] as MicrosoftConnectorServiceId[];
 
 /**
- * Held under a removed connector's own key while the others that used a shared Microsoft key from
- * before own keys get theirs: a removal that was interrupted there must still copy to the rest.
+ * Held under the own key of a connector that is being removed or signed in to, while the others that
+ * used a shared Microsoft key from before own keys get theirs: when that is interrupted, the next
+ * try must still copy to the rest.
  */
 export const COPYING = JSON.stringify({ scopes: [] });
 
@@ -85,7 +86,7 @@ async function sharedMicrosoftKey(
  * The Vault key whose token `service` uses, or null when it is not signed in. Its own key, unless
  * that holds a copy of another connector's sign-in (earlier versions made those) or cannot be read
  * now; then the shared key, if its token serves `service`. With no own key, the shared key serves
- * only an install with no own key at all (or one whose removal is still copying it): otherwise a
+ * only an install with no own key at all (or one that is still copying it): otherwise a
  * missing own key means the connector was removed or never connected.
  */
 export async function resolveMicrosoftKey(

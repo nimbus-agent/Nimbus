@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { MCPClient } from "@mastra/mcp";
 
+import { MICROSOFT_OAUTH_CLIENT_ID_HELP } from "../../auth/oauth-env-help-messages.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { getConnectorHealth } from "../health.ts";
@@ -84,4 +85,18 @@ test("each connector gets its own token; one that fails is left out and marked",
   expect(error).toContain("nimbus connector auth");
   expect(error).not.toContain("PROVIDER TEXT");
   expect(getConnectorHealth(db, "onedrive").lastError ?? "").toBe("");
+});
+
+test("a missing client id is named, and no provider is blamed for it", async () => {
+  const db = openMemoryIndexDatabase();
+  await spawned(
+    { "outlook.oauth": "{}" },
+    async () => {
+      throw new Error(MICROSOFT_OAUTH_CLIENT_ID_HELP);
+    },
+    db,
+  );
+  const error = getConnectorHealth(db, "outlook").lastError ?? "";
+  expect(error).toContain("NIMBUS_OAUTH_MICROSOFT_CLIENT_ID is not set");
+  expect(error).not.toContain("provider");
 });

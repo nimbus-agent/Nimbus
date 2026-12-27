@@ -22,7 +22,9 @@ import {
 } from "../../connectors/connector-vault.ts";
 import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "../../connectors/google-oauth-scopes.ts";
 import {
+  COPYING,
   type MicrosoftConnectorServiceId,
+  readOwnOAuthKey,
   resolveMicrosoftKey,
 } from "../../connectors/oauth-service-sign-in.ts";
 import { inOrder } from "../../util/in-order.ts";
@@ -62,6 +64,8 @@ export async function mirrorSharedOAuthToken(
  * Before the sign-in to `signingIn` is saved: each other Microsoft connector that uses the shared
  * token gets its own copy. With a first own key in the Vault, a connector without one reads as not
  * signed in. All are resolved before the first copy, which would change the answer for the next.
+ * `COPYING` stands in for the new sign-in until it is saved: when a copy fails, the connectors
+ * without one still use the shared token, and signing in again copies to the rest.
  */
 export async function copySharedMicrosoftSignIns(
   vault: NimbusVault,
@@ -72,11 +76,15 @@ export async function copySharedMicrosoftSignIns(
     (s) => s !== signingIn,
   );
   const keys = await Promise.all(others.map((s) => resolveMicrosoftKey(vault, s)));
+  const copyTo = others.filter((_, i) => keys[i] === shared);
+  if (copyTo.length === 0) return;
+  // With an own key of its own already there, none of the others depends on there being no own key.
+  const own = perServiceOAuthVaultKey(signingIn);
+  if (own !== undefined && !(await readOwnOAuthKey(vault, signingIn)).held) {
+    await vault.set(own, COPYING);
+  }
   // One after another: the macOS vault rewrites one key index per set.
-  await inOrder(
-    others.filter((_, i) => keys[i] === shared),
-    (s) => writePerServiceOAuthKey(vault, s, shared),
-  );
+  await inOrder(copyTo, (s) => writePerServiceOAuthKey(vault, s, shared));
 }
 
 /**

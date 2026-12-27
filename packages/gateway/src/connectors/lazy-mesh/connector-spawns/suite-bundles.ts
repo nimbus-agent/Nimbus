@@ -10,6 +10,10 @@ import {
 import { GOOGLE_OAUTH_PARSE_ERRORS } from "../../../auth/google-oauth-parse-errors.ts";
 import { getValidMicrosoftAccessToken } from "../../../auth/microsoft-access-token.ts";
 import {
+  GOOGLE_OAUTH_CLIENT_ID_HELP,
+  MICROSOFT_OAUTH_CLIENT_ID_HELP,
+} from "../../../auth/oauth-env-help-messages.ts";
+import {
   microsoftOAuthAccessFromConfig,
   readGoogleOAuthScopesForSpawnEnv,
   readMicrosoftOAuthScopesForOutlookEnv,
@@ -50,8 +54,9 @@ const GOOGLE_BUNDLE_SPAWNS: Readonly<Record<GoogleConnectorOAuthServiceId, strin
 const GOOGLE_BUNDLE_IDS = Object.keys(GOOGLE_BUNDLE_SPAWNS) as GoogleConnectorOAuthServiceId[];
 
 /**
- * A FIXED classification of why a Google credential could not produce a token — never the
- * error text itself.
+ * A FIXED classification of why a stored credential could not produce a token — never the
+ * error text itself. A client id that is not set is told apart: no provider was asked then, and a
+ * new sign-in would fail too.
  *
  * `postToken` builds its message from `tokenErrorSummary`, which reads `error` and
  * `error_description` straight out of the provider's JSON response. That is remote-controlled
@@ -64,10 +69,16 @@ const GOOGLE_BUNDLE_IDS = Object.keys(GOOGLE_BUNDLE_SPAWNS) as GoogleConnectorOA
  * message through `syncFailureUserMessage` — which is precisely the attribution F11 exists to
  * restore. This line only has to say which connector was skipped and roughly why.
  */
-function classifyGoogleCredentialFailure(err: unknown): string {
+function classifyCredentialFailure(
+  err: unknown,
+  parseErrors: readonly string[],
+  clientId: { readonly help: string; readonly variable: string },
+): string {
   const message = err instanceof Error ? err.message : "";
-  const parseFailure = Object.values(GOOGLE_OAUTH_PARSE_ERRORS).includes(message);
-  return parseFailure
+  if (message === clientId.help) {
+    return `the access token could not be renewed: ${clientId.variable} is not set for the gateway`;
+  }
+  return parseErrors.includes(message)
     ? "the stored credential could not be read (re-run: nimbus connector auth)"
     : "the provider would not exchange the stored refresh token (re-run: nimbus connector auth)";
 }
@@ -86,7 +97,10 @@ function recordGoogleCredentialFailure(
   id: GoogleConnectorOAuthServiceId,
   err: unknown,
 ): void {
-  const reason = classifyGoogleCredentialFailure(err);
+  const reason = classifyCredentialFailure(err, Object.values(GOOGLE_OAUTH_PARSE_ERRORS), {
+    help: GOOGLE_OAUTH_CLIENT_ID_HELP,
+    variable: "NIMBUS_OAUTH_GOOGLE_CLIENT_ID",
+  });
   ctx.logger?.warn(
     { serviceId: id, reason },
     "google credential unusable — skipping this connector, others in the bundle still start",
@@ -188,11 +202,11 @@ function recordMicrosoftCredentialFailure(
   key: string,
   err: unknown,
 ): void {
-  const message = err instanceof Error ? err.message : "";
   const parseErrors = Object.values(microsoftOAuthAccessFromConfig(id, key).parseErrors);
-  const reason = parseErrors.includes(message)
-    ? "the stored credential could not be read (re-run: nimbus connector auth)"
-    : "the provider would not exchange the stored refresh token (re-run: nimbus connector auth)";
+  const reason = classifyCredentialFailure(err, parseErrors, {
+    help: MICROSOFT_OAUTH_CLIENT_ID_HELP,
+    variable: "NIMBUS_OAUTH_MICROSOFT_CLIENT_ID",
+  });
   ctx.logger?.warn(
     { serviceId: id, reason },
     "microsoft credential unusable — skipping this connector, others in the bundle still start",
