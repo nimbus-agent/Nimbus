@@ -1,21 +1,19 @@
 import type { Database } from "bun:sqlite";
-import {
-  type ConnectorServiceId,
-  GOOGLE_CONNECTOR_SERVICES,
-  MICROSOFT_CONNECTOR_SERVICES,
-  normalizeConnectorServiceId,
-} from "../../connectors/connector-catalog.ts";
+import { normalizeConnectorServiceId } from "../../connectors/connector-catalog.ts";
 import {
   clearConnectorVaultSecretKeys,
   clearSnowflakeUsageVaultKeys,
 } from "../../connectors/connector-secrets-manifest.ts";
-import {
-  ALL_GOOGLE_OAUTH_VAULT_KEYS,
-  clearOAuthVaultIfProviderUnused,
-  sharedOAuthKey,
-} from "../../connectors/connector-vault.ts";
 import { removeDoorApprovals } from "../../connectors/connector-writes/door-approval-store.ts";
 import { extensionIdBackingServiceId } from "../../connectors/extension-sync/extension-identity.ts";
+import { COPYING } from "../../connectors/oauth-service-sign-in.ts";
+import {
+  clearOAuthVaultIfProviderUnused,
+  deleteKeys,
+  lookUpKey,
+  oauthFamilyKeys,
+  removalWrites,
+} from "../../connectors/oauth-sign-out.ts";
 import {
   clearRemoveIntent,
   getPendingRemoveIntents,
@@ -29,50 +27,29 @@ import {
 import type { LocalIndex } from "../../index/local-index.ts";
 import { pruneOrphanedMedia } from "../../multimodal/orphan-prune.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
-import {
-  ConnectorRpcError,
-  requireRegisteredSchedulerServiceId,
-  sumItemsSiblingServices,
-} from "../connector-rpc-shared.ts";
+import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
 import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 import { retireChildrenFor } from "./sign-in-restart.ts";
 
-/** Every Google removal is snapshotted: which keys it deletes is decided after the items are gone. */
-async function snapshotGoogleOAuth(
+/**
+ * The provider's OAuth keys before a Google or Microsoft removal, put back when a later step fails.
+ * Always taken: which of them the removal deletes is decided after the items are gone. `null`: the
+ * Vault holds none, so a copy the removal wrote there is deleted again. Another build's key is left
+ * out. A failed lookup stops the removal here: the undo could not tell its own writes later.
+ */
+async function snapshotOAuthKeys(
   vault: NimbusVault,
-  normalizedForFamily: ConnectorServiceId | null,
-): Promise<Record<string, string> | null> {
-  if (normalizedForFamily === null || !GOOGLE_CONNECTOR_SERVICES.has(normalizedForFamily)) {
-    return null;
-  }
-  // Independent per-key lookups over a short fixed key list, so they run concurrently; `snap` is
-  // still filled in key order.
+  serviceId: string,
+): Promise<readonly (readonly [string, string | null])[]> {
+  // Independent per-key lookups over a short fixed key list, so they run concurrently.
   const entries = await Promise.all(
-    ALL_GOOGLE_OAUTH_VAULT_KEYS.map(async (k) => [k, await vault.get(k)] as const),
+    oauthFamilyKeys(serviceId).map(async (k) => {
+      const value = await lookUpKey(vault, k);
+      return value === undefined ? undefined : ([k, value === "" ? null : value] as const);
+    }),
   );
-  const snap: Record<string, string> = {};
-  for (const [k, v] of entries) {
-    if (v !== null && v !== "") {
-      snap[k] = v;
-    }
-  }
-  return Object.keys(snap).length > 0 ? snap : null;
-}
-
-async function snapshotMicrosoftOAuthIfLastFamilyMember(
-  vault: NimbusVault,
-  db: Database,
-  normalizedForFamily: ConnectorServiceId | null,
-): Promise<string | null> {
-  if (
-    normalizedForFamily === null ||
-    !MICROSOFT_CONNECTOR_SERVICES.has(normalizedForFamily) ||
-    sumItemsSiblingServices(db, normalizedForFamily, MICROSOFT_CONNECTOR_SERVICES) !== 0
-  ) {
-    return null;
-  }
-  return await vault.get(sharedOAuthKey("microsoft"));
+  return entries.filter((entry) => entry !== undefined);
 }
 
 /**
@@ -95,23 +72,29 @@ function pruneRetiredMedia(db: Database, serviceId: string): void {
 }
 
 /**
- * Puts back what the failed removal deleted. A key that still holds something was not deleted, and may
- * hold a newer sign-in than the backup.
+ * Undoes what a failed removal did to the sign-ins. A key that holds anything the removal could not
+ * have written has a sign-in made, or a token refreshed, since the snapshot: it is left alone. When a
+ * lookup fails nothing is undone, and the next start finishes the removal from where it stopped.
  */
-async function restoreGoogleAndMicrosoftOAuthBackups(
+async function restoreOAuthKeys(
   vault: NimbusVault,
-  googleOAuthBackup: Record<string, string> | null,
-  microsoftOAuthBackup: string | null,
+  snapshot: readonly (readonly [string, string | null])[],
 ): Promise<void> {
-  if (googleOAuthBackup !== null) {
-    for (const [k, v] of Object.entries(googleOAuthBackup)) {
-      if ((await vault.get(k)) === null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
-    }
+  const written = removalWrites(snapshot.map(([, v]) => v));
+  const now = await Promise.all(snapshot.map(([k]) => lookUpKey(vault, k)));
+  const undo = snapshot.filter(([, v], i) => {
+    const held = now[i];
+    if (held === undefined) return false;
+    return held !== v && (held === null || written.has(held));
+  });
+  // Sign-ins back first, own keys before the shared one (which alone would serve every connector), then
+  // the copies away, and last the mark that says others may still wait for theirs.
+  for (const [k, v] of undo.toReversed()) {
+    if (v !== null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
   }
-  if (microsoftOAuthBackup !== null) {
-    const key = sharedOAuthKey("microsoft");
-    if ((await vault.get(key)) === null) await vault.set(key, microsoftOAuthBackup);
-  }
+  const added = undo.filter(([, v]) => v === null).map(([k]) => k);
+  const isMark = (key: string): boolean => now[snapshot.findIndex(([k]) => k === key)] === COPYING;
+  await deleteKeys(vault, [...added.filter((k) => !isMark(k)), ...added.filter(isMark)]);
 }
 
 /**
@@ -151,6 +134,8 @@ export function refuseExtensionBackedRemoval(ctx: ConnectorRpcHandlerContext): v
   if (refusal !== undefined) throw refusal;
 }
 
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 export async function handleConnectorRemove(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
@@ -164,11 +149,8 @@ export async function handleConnectorRemove(
 
   writeRemoveIntent(db, id);
 
-  const normalizedForFamily = normalizeConnectorServiceId(id);
-  const [googleOAuthBackup, microsoftOAuthBackup] = await Promise.all([
-    snapshotGoogleOAuth(vault, normalizedForFamily),
-    snapshotMicrosoftOAuthIfLastFamilyMember(vault, db, normalizedForFamily),
-  ]);
+  const builtinId = normalizeConnectorServiceId(id);
+  const oauthSnapshot = await snapshotOAuthKeys(vault, id);
 
   // Unregistered first, so the scheduler records nothing for a run that is stopped here. Then a run
   // in flight that writes at its end (Trivy) is stopped, so it cannot write back the items deleted
@@ -194,17 +176,23 @@ export async function handleConnectorRemove(
   let vaultKeys: string[] = [];
   try {
     vaultKeys = await clearOAuthVaultIfProviderUnused(vault, db, id);
-    const normalizedBuiltin = normalizeConnectorServiceId(id);
-    if (normalizedBuiltin !== null) {
-      vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, normalizedBuiltin)));
+    if (builtinId !== null) {
+      vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, builtinId)));
     }
     if (id === "snowflake_usage") vaultKeys.push(...(await clearSnowflakeUsageVaultKeys(vault)));
   } catch (removeErr) {
-    await restoreGoogleAndMicrosoftOAuthBackups(vault, googleOAuthBackup, microsoftOAuthBackup);
+    try {
+      await restoreOAuthKeys(vault, oauthSnapshot);
+    } catch (undoErr) {
+      throw new Error(
+        `${messageOf(removeErr)} (undoing it failed too: ${messageOf(undoErr)} The next gateway start finishes the removal.)`,
+        { cause: removeErr },
+      );
+    }
     throw removeErr;
   } finally {
     // A built-in connector's child read the credential at spawn, and would go on using it.
-    if (normalizedForFamily !== null) retireChildrenFor(ctx.connectorMesh, services);
+    if (builtinId !== null) retireChildrenFor(ctx.connectorMesh, services);
   }
 
   clearRemoveIntent(db, id);

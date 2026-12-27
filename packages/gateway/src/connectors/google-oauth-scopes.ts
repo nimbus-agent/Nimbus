@@ -37,3 +37,18 @@ export const GOOGLE_DEFAULT_SCOPES: Readonly<Record<GoogleOAuthScopedService, re
       "https://www.googleapis.com/auth/calendar",
     ],
   });
+
+/**
+ * Services that resolve ONLY their own per-service key, never the shared legacy `google.oauth`.
+ *
+ * The shared key holds whatever the LAST Google consent produced, so a user who connected only
+ * Gmail has it (with Gmail's scopes). Falling back to it for Calendar would make the sync read
+ * "configured", append a `sync` egress row (I29) every run and send a Gmail token to the Calendar
+ * API (403 each time): calendar access the owner never granted. Calendar's own consent
+ * (`nimbus connector auth google_calendar`) is the only way in. The siblings keep their fallback.
+ * One constant, read by the resolver, so the token lookup, `isConnectorConfigured` and the mesh
+ * bundle agree by construction.
+ */
+export const GOOGLE_OWN_KEY_ONLY_SERVICES: ReadonlySet<GoogleOAuthScopedService> = new Set([
+  "google_calendar",
+]);

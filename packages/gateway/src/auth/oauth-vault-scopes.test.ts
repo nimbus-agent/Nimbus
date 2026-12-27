@@ -42,6 +42,7 @@ describe("readMicrosoftOAuthScopesForOutlookEnv", () => {
 });
 
 describe("readGoogleOAuthScopesForGmailEnv", () => {
+  const SHARED = "https://www.googleapis.com/auth/gmail.modify";
   const payload = (scopes?: unknown): string =>
     JSON.stringify({
       accessToken: "a",
@@ -61,19 +62,25 @@ describe("readGoogleOAuthScopesForGmailEnv", () => {
 
   test("returns the shared credential's scopes, space-separated", async () => {
     const vault = createMemoryVault();
-    await vault.set("google.oauth", payload(["s1", "s2"]));
-    expect(await readGoogleOAuthScopesForGmailEnv(vault)).toBe("s1 s2");
+    await vault.set("google.oauth", payload([SHARED, "s2"]));
+    expect(await readGoogleOAuthScopesForGmailEnv(vault)).toBe(`${SHARED} s2`);
+  });
+
+  test("another connector's shared credential gives Gmail nothing", async () => {
+    const vault = createMemoryVault();
+    await vault.set("google.oauth", payload(["https://www.googleapis.com/auth/drive.readonly"]));
+    expect(await readGoogleOAuthScopesForGmailEnv(vault)).toBeUndefined();
   });
 
   test("Gmail's own credential wins over the shared one; an empty own key falls through", async () => {
     const own = perServiceOAuthVaultKey("gmail");
     if (own === undefined) throw new Error("gmail has no per-service key");
     const vault = createMemoryVault();
-    await vault.set("google.oauth", payload(["shared"]));
+    await vault.set("google.oauth", payload([SHARED]));
     await vault.set(own, payload(["own"]));
     expect(await readGoogleOAuthScopesForGmailEnv(vault)).toBe("own");
     await vault.set(own, "");
-    expect(await readGoogleOAuthScopesForGmailEnv(vault)).toBe("shared");
+    expect(await readGoogleOAuthScopesForGmailEnv(vault)).toBe(SHARED);
   });
 
   test("an unparseable credential, or scopes that are not strings, give nothing", async () => {
@@ -125,11 +132,11 @@ describe("readGoogleOAuthScopesForSpawnEnv", () => {
     const vault = createMemoryVault();
     const stored = (scopes: string[]): string =>
       JSON.stringify({ accessToken: "a", refreshToken: "r", expiresAt: 1, scopes });
-    await vault.set("google.oauth", stored(["shared"]));
+    await vault.set("google.oauth", stored(["https://mail.google.com/"]));
     const calendarKey = perServiceOAuthVaultKey("google_calendar");
     if (calendarKey === undefined) throw new Error("google_calendar has no per-service key");
     await vault.set(calendarKey, stored(["cal"]));
-    expect(await readGoogleOAuthScopesForSpawnEnv(vault, "gmail")).toBe("shared");
+    expect(await readGoogleOAuthScopesForSpawnEnv(vault, "gmail")).toBe("https://mail.google.com/");
     expect(await readGoogleOAuthScopesForSpawnEnv(vault, "google_calendar")).toBe("cal");
     for (const id of ["google_drive", "google_meet"]) {
       expect(await readGoogleOAuthScopesForSpawnEnv(vault, id), id).toBeUndefined();

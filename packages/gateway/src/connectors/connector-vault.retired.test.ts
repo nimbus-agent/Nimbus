@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { dbRun } from "../db/write.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
-import { clearOAuthVaultIfProviderUnused } from "./connector-vault.ts";
+import { clearOAuthVaultIfProviderUnused } from "./oauth-sign-out.ts";
 
 function insertItemRow(
   db: ReturnType<typeof openMemoryIndexDatabase>,
@@ -57,7 +57,7 @@ describe("clearOAuthVaultIfProviderUnused and the retired google_photos", () => 
     expect(await vault.listKeys()).toEqual([]);
   });
 
-  test("a live key that cannot be read keeps the shared key", async () => {
+  test("a live key whose lookup fails stops it, and every key stays for the next start", async () => {
     const vault = createMemoryVault();
     const db = openMemoryIndexDatabase();
     await vault.set("google.oauth", "shared");
@@ -65,10 +65,10 @@ describe("clearOAuthVaultIfProviderUnused and the retired google_photos", () => 
     // Linux: a failed keyring lookup reads as null, and only `holdsNothing` tells it from an absent key.
     const linux = { ...vault, holdsNothing: async (key: string) => key !== "google_gmail.oauth" };
 
-    expect(await clearOAuthVaultIfProviderUnused(linux, db, "google_photos")).toEqual([
-      "google_photos.oauth",
-    ]);
-    expect(await vault.get("google.oauth")).toBe("shared");
+    await expect(clearOAuthVaultIfProviderUnused(linux, db, "google_photos")).rejects.toThrow(
+      "could not be read",
+    );
+    expect((await vault.listKeys()).toSorted()).toEqual(["google.oauth", "google_photos.oauth"]);
   });
 
   test("leftover photos no longer keep the live Google sign-ins when the last one is removed", async () => {

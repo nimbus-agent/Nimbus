@@ -2,7 +2,7 @@ import { validateVaultKeyOrThrow } from "../vault/key-format.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { postToken } from "./oauth-registry/token-exchange.ts";
 import type { OAuthProviderDescriptor, PKCEResult, RegistryFetch } from "./oauth-registry/types.ts";
-import { parseStoredOAuthTokens } from "./oauth-vault-payload.ts";
+import { oauthScopesFromVaultPayload, parseStoredOAuthTokens } from "./oauth-vault-payload.ts";
 
 export { OAUTH_PROVIDERS, standardAuthorizeParams } from "./oauth-registry/providers.ts";
 export {
@@ -46,6 +46,12 @@ export interface RefreshArgs {
   clientSecret?: string;
   fetchFn?: RegistryFetch;
   persistVaultKey?: string;
+  /** The stored payload being refreshed: the result is saved only while the key still holds it. */
+  replaces?: string;
+}
+
+function recordedScopes(payload: string | undefined): string[] {
+  return oauthScopesFromVaultPayload(payload ?? null)?.split(" ") ?? [];
 }
 
 export async function refreshViaRegistry(a: RefreshArgs): Promise<PKCEResult> {
@@ -61,12 +67,17 @@ export async function refreshViaRegistry(a: RefreshArgs): Promise<PKCEResult> {
   const result: PKCEResult = {
     ...partial,
     refreshToken: partial.refreshToken === "" ? a.refreshToken : partial.refreshToken,
+    // An answer without scopes means they are unchanged; they say which connector the token serves.
+    scopes: partial.scopes.length > 0 ? partial.scopes : recordedScopes(a.replaces),
   };
   const key =
     a.persistVaultKey !== undefined && a.persistVaultKey.trim() !== ""
       ? a.persistVaultKey.trim()
       : a.descriptor.vaultKey;
-  await persistTokens(a.vault, key, result);
+  // A sign-out or a new sign-in during the request changed the key: saving now would undo it.
+  if (a.replaces === undefined || (await a.vault.get(key)) === a.replaces) {
+    await persistTokens(a.vault, key, result);
+  }
   return result;
 }
 
@@ -113,6 +124,7 @@ export async function getValidVaultAccessToken(a: GetValidArgs): Promise<string>
     const next = await refreshViaRegistry({
       descriptor: a.descriptor,
       refreshToken: parsed.refreshToken,
+      replaces: raw,
       clientId: a.clientId,
       vault: a.vault,
       ...(a.clientSecret !== undefined && { clientSecret: a.clientSecret }),

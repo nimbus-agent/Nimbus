@@ -54,3 +54,32 @@ export function parseStoredOAuthTokens(
   }
   return { accessToken, refreshToken, expiresAt };
 }
+
+/**
+ * The space-separated `scopes` of a stored OAuth vault payload, or `undefined` when the payload is
+ * absent, not a JSON object, or has no non-empty `scopes` array. Shared by the Outlook, Gmail and
+ * Google Calendar scope reads so they cannot parse a payload differently.
+ */
+export function oauthScopesFromVaultPayload(raw: string | null): string | undefined {
+  if (raw === null || raw === "") {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return undefined;
+  }
+  const scopes = (parsed as Record<string, unknown>)["scopes"];
+  if (!Array.isArray(scopes) || scopes.length === 0) {
+    return undefined;
+  }
+  const strings = scopes.filter((s): s is string => typeof s === "string" && s.trim() !== "");
+  if (strings.length === 0) {
+    return undefined;
+  }
+  return strings.join(" ");
+}
