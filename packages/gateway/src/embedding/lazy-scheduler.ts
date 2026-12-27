@@ -27,7 +27,7 @@ import type { Embedder, IndexedItem } from "./types.ts";
 
 export function createLazyEmbeddingRuntime(
   db: Database,
-  dataDir: string,
+  runtimeDir: string,
   logger: Logger,
   toml: Pick<NimbusEmbeddingToml, "chunkTokens" | "chunkOverlapTokens" | "backfillBatchSize">,
   preloadedEmbedder?: Embedder,
@@ -90,7 +90,7 @@ export function createLazyEmbeddingRuntime(
         const embedder =
           preloadedEmbedder ??
           (await createEmbedder({
-            cacheDir: join(dataDir, "models"),
+            cacheDir: join(runtimeDir, "models"),
             onProgress: (p) => {
               download = p;
             },

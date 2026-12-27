@@ -18,6 +18,9 @@ function freshAuditDb(): Database {
 
 function stubPaths(): PlatformPaths {
   return {
+    runtimeDir: "/tmp/mock-data",
+    baseConfigDir: "/tmp/mock-config",
+    profile: { name: "default", separate: false, source: "default" as const },
     socketPath: "/tmp/mock.sock",
     configDir: "/tmp/mock-config",
     dataDir: "/tmp/mock-data",

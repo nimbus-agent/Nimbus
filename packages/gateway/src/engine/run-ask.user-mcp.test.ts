@@ -22,6 +22,9 @@ import type { ConnectorDispatcher } from "./types.ts";
 
 const stubBase = join(tmpdir(), "nimbus-run-ask-user-mcp-test");
 const stubPaths: PlatformPaths = {
+  runtimeDir: join(stubBase, "data"),
+  baseConfigDir: join(stubBase, "cfg"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(stubBase, "cfg"),
   dataDir: join(stubBase, "data"),
   logDir: join(stubBase, "logs"),

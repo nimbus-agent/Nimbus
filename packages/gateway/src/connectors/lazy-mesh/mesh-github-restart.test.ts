@@ -28,6 +28,9 @@ afterEach(async () => {
 
 function makePaths(dir: string): PlatformPaths {
   return {
+    runtimeDir: join(dir, "nimbus", "data"),
+    baseConfigDir: join(dir, "nimbus", "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(dir, "nimbus", "config"),
     dataDir: join(dir, "nimbus", "data"),
     logDir: join(dir, "nimbus", "log"),

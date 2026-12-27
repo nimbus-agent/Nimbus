@@ -26,7 +26,7 @@ export class IndexReembedRpcError extends Error {
 export type IndexReembedRpcContext = {
   db: Database;
   vault: NimbusVault;
-  paths: Pick<PlatformPaths, "dataDir" | "demo">;
+  paths: Pick<PlatformPaths, "dataDir" | "runtimeDir" | "demo">;
   logger: Logger;
   notify: (method: string, params: unknown) => void;
   /** @internal test seam: override pipeline construction in runReembed */
@@ -102,7 +102,7 @@ export async function resolveEmbedder(
     );
   }
   if (model === "Xenova/all-MiniLM-L6-v2" || model === "local") {
-    return createLocalEmbedder({ cacheDir: join(ctx.paths.dataDir, "models") });
+    return createLocalEmbedder({ cacheDir: join(ctx.paths.runtimeDir, "models") });
   }
   throw new IndexReembedRpcError(-32602, `Unsupported model: ${model}`);
 }

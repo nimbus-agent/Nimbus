@@ -112,7 +112,8 @@ export function createIpcServer(
   const clientKinds = options.clientKinds ?? new ClientKindStore();
   const proofLog = options.proofLog ?? stderrProofLog;
   const proof = createIpcProofServer(
-    options.proofKey ?? defaultProofKeyPublisher(options.dataDir, options.listenPath, proofLog),
+    options.proofKey ??
+      defaultProofKeyPublisher(options.runtimeDir ?? options.dataDir, options.listenPath, proofLog),
     proofLog,
   );
   const consentImpl = new ConsentCoordinatorImpl((clientId) => {

@@ -91,6 +91,9 @@ describe("assemble.ts boot order", () => {
 
 describe("createBootVault", () => {
   const paths = (demo: boolean): PlatformPaths => ({
+    runtimeDir: "data",
+    baseConfigDir: "cfg",
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: "cfg",
     dataDir: "data",
     logDir: "log",
