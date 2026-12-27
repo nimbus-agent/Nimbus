@@ -61,8 +61,8 @@ export interface GuardHookIo {
 export interface GuardHookDeps {
   readonly run: RunTool;
   readonly io: GuardHookIo;
-  /** Test seam: how the new hook file is made executable. */
-  readonly makeExecutable?: (path: string) => void;
+  /** Test seam: how the hook file is created. */
+  readonly createHook?: (path: string) => boolean;
 }
 
 /** One git command's trimmed stdout, or `undefined` (with its stderr printed) when it failed. */
@@ -126,6 +126,10 @@ function readHook(path: string): string | undefined {
 
 const isOurs = (path: string): boolean => readHook(path)?.includes(GUARD_HOOK_MARKER) === true;
 
+/** True for a link whose target is gone: `readHook` finds no file there, but the name is taken. */
+const isBrokenLink = (path: string): boolean =>
+  !existsSync(path) && lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+
 /**
  * Creates the hook file; `false` when something is already there, which is never overwritten. A file that could
  * not be finished is removed again.
@@ -135,8 +139,6 @@ export function createHookFile(
   // The umask may have narrowed the mode the file is created with.
   makeExecutable: (path: string) => void = (p) => chmodSync(p, 0o755),
 ): boolean {
-  // On Windows `wx` follows a broken link and creates its target, so the link is looked for first.
-  if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) return false;
   let fd: number;
   try {
     fd = openSync(path, "wx", 0o755);
@@ -169,6 +171,13 @@ export async function installGuardHook(repo: string, deps: GuardHookDeps): Promi
     deps.io.out(`The customer-data guard's pre-commit hook is already installed in ${dir}.\n`);
     return 0;
   }
+  // Creating the hook would not refuse it everywhere: on Windows `wx` creates the link's target.
+  if (isBrokenLink(hook)) {
+    deps.io.err(
+      `nimbus guard: ${hook} is a broken link; it was left as it is. Repair or remove it and run install again\n`,
+    );
+    return 1;
+  }
   if (current !== undefined) {
     if (existsSync(chained)) {
       deps.io.err(
@@ -181,7 +190,7 @@ export async function installGuardHook(repo: string, deps: GuardHookDeps): Promi
   mkdirSync(dir, { recursive: true });
   let created: boolean;
   try {
-    created = createHookFile(hook, deps.makeExecutable);
+    created = (deps.createHook ?? createHookFile)(hook);
   } catch (err) {
     if (current !== undefined && !existsSync(hook)) renameSync(chained, hook);
     throw err;
@@ -189,7 +198,7 @@ export async function installGuardHook(repo: string, deps: GuardHookDeps): Promi
   if (!created) {
     const kept = current === undefined ? "" : ` Your earlier hook is now ${chained}.`;
     deps.io.err(
-      `nimbus guard: ${hook} appeared while installing, or is a broken link; it was left as it is.${kept} Check it and run install again\n`,
+      `nimbus guard: ${hook} appeared while installing; it was left as it is.${kept} Check it and run install again\n`,
     );
     return 1;
   }

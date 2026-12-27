@@ -70,6 +70,29 @@ describe("nimbus guard install", () => {
   });
 
   test(
+    "a hook that appears while installing is reported, with where the earlier one went",
+    async () => {
+      mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+      const o = captureIo();
+      const createHook = (path: string) => {
+        writeFileSync(path, "#!/bin/sh\necho theirs\n");
+        return createHookFile(path);
+      };
+      const deps = { run: runTool, io: o.io, createHook };
+      expect(await installGuardHook(repo, deps)).toBe(1);
+      expect(o.err()).toContain("appeared while installing; it was left as it is. Check it");
+      expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho theirs\n");
+
+      writeFileSync(hookPath(), "#!/bin/sh\necho mine\n");
+      expect(await installGuardHook(repo, deps)).toBe(1);
+      expect(o.err()).toContain(`Your earlier hook is now ${chainedPath()}.`);
+      expect(readFileSync(chainedPath(), "utf8")).toBe("#!/bin/sh\necho mine\n");
+      expect(o.out()).toBe("");
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
     "a hook that cannot be finished is removed, and the earlier one put back",
     async () => {
       mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
@@ -78,7 +101,8 @@ describe("nimbus guard install", () => {
         throw new Error("disk full");
       };
       const o = captureIo();
-      const deps = { run: runTool, io: o.io, makeExecutable: fail };
+      const createHook = (path: string) => createHookFile(path, fail);
+      const deps = { run: runTool, io: o.io, createHook };
       await expect(installGuardHook(repo, deps)).rejects.toThrow("disk full");
       expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho mine\n");
       expect(existsSync(chainedPath())).toBe(false);
