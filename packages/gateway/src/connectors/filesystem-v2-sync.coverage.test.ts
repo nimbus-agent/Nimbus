@@ -187,7 +187,7 @@ describe("a corrupt code-index cursor re-indexes rather than skipping or throwin
     const db = createMemoryIndexDb();
     // Hand-built JSON: `JSON.stringify(Infinity)` would write `null`, which is a different case.
     const corrupt = cursorFromJsonText(
-      `{"tips":{},"codeMtimes":{${JSON.stringify(rk)}:{"a.ts":${badJson},"b.ts":${JSON.stringify(goodB)}}}}`,
+      `{"tips":{},"codeMtimes":{${JSON.stringify(rk)}:{"a.ts":${badJson},"b.ts":${JSON.stringify(goodB)}}},"codeCounts":{${JSON.stringify(rk)}:{"b.ts":1}}}`,
     );
 
     const run = await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), corrupt);

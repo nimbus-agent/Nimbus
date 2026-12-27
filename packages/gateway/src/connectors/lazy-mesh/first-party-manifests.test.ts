@@ -32,12 +32,6 @@ describe("manifestForFirstParty", () => {
     expect(m.permissions.filesystem.write).toEqual([]);
   });
 
-  test("filesystem connector has default-deny (paths threaded at spawn time)", () => {
-    const m = manifestForFirstParty("filesystem");
-    expect(m.permissions.network).toEqual([]);
-    expect(m.permissions.filesystem.read).toEqual([]);
-  });
-
   test("user-configured connectors (jenkins/grafana/kubernetes) have empty network", () => {
     expect(manifestForFirstParty("jenkins").permissions.network).toEqual([]);
     expect(manifestForFirstParty("grafana").permissions.network).toEqual([]);
@@ -84,7 +78,6 @@ describe("manifestForFirstParty", () => {
 
   test("FIRST_PARTY_MANIFESTS contains the spec's enumerated connectors", () => {
     const expected = [
-      "filesystem",
       "github",
       "github_actions",
       "gitlab",

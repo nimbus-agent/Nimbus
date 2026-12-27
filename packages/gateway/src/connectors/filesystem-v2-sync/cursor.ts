@@ -1,6 +1,7 @@
 // The filesystem sync cursor and its wire form.
 
 import type { CodeMtimeMap } from "../filesystem-v2-symbols.ts";
+import { type CountMaps, decodeCountMaps } from "../folder-counts.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
 
 const CURSOR_PREFIX = "nimbus-fsv2:";
@@ -15,6 +16,11 @@ export type FsCursorV1 = {
   codeMtimes: Record<string, CodeMtimeMap>;
   /** The same shape for the `code_import` pass (slice 6, U10); absent in an older cursor. */
   importMtimes: Record<string, CodeMtimeMap>;
+  /** `rootKey` → what each pass found there; a pass that is off has no entry. */
+  found: CountMaps;
+  /** `rootKey` → per file, the symbols (or the import item) it holds, for a file not read again. */
+  codeCounts: CountMaps;
+  importCounts: CountMaps;
 };
 
 export function encodeCursor(c: FsCursorV1): string {
@@ -22,22 +28,14 @@ export function encodeCursor(c: FsCursorV1): string {
 }
 
 function emptyCursor(): FsCursorV1 {
-  return { tips: {}, codeMtimes: {}, importMtimes: {} };
-}
-
-/** Numbers only, and finite: a corrupt entry must re-index rather than skip. */
-function decodeCodeMtimes(raw: unknown): Record<string, CodeMtimeMap> {
-  const out: Record<string, CodeMtimeMap> = {};
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return out;
-  for (const [key, files] of Object.entries(raw as Record<string, unknown>)) {
-    if (files === null || typeof files !== "object" || Array.isArray(files)) continue;
-    const perRoot: CodeMtimeMap = {};
-    for (const [rel, mtime] of Object.entries(files as Record<string, unknown>)) {
-      if (typeof mtime === "number" && Number.isFinite(mtime)) perRoot[rel] = mtime;
-    }
-    out[key] = perRoot;
-  }
-  return out;
+  return {
+    tips: {},
+    codeMtimes: {},
+    importMtimes: {},
+    found: {},
+    codeCounts: {},
+    importCounts: {},
+  };
 }
 
 export function decodeCursor(raw: string | null): FsCursorV1 {
@@ -56,7 +54,10 @@ export function decodeCursor(raw: string | null): FsCursorV1 {
   }
   return {
     tips,
-    codeMtimes: decodeCodeMtimes(rec["codeMtimes"]),
-    importMtimes: decodeCodeMtimes(rec["importMtimes"]),
+    codeMtimes: decodeCountMaps(rec["codeMtimes"]),
+    importMtimes: decodeCountMaps(rec["importMtimes"]),
+    found: decodeCountMaps(rec["found"]),
+    codeCounts: decodeCountMaps(rec["codeCounts"]),
+    importCounts: decodeCountMaps(rec["importCounts"]),
   };
 }

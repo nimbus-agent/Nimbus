@@ -115,6 +115,14 @@ export function parseNimbusTomlFilesystemRoots(source: string): NimbusFilesystem
       cur = defaultRoot();
       continue;
     }
+    if (trimmed.startsWith("[")) {
+      // Any other table ends the block: its keys are not the folder's.
+      if (cur !== undefined) {
+        pushExpandedRoot(cur, roots);
+      }
+      cur = undefined;
+      continue;
+    }
     if (cur === undefined) {
       continue;
     }

@@ -25,7 +25,7 @@ export abstract class MeshCore {
   protected readonly inactivityMs: number;
   protected readonly healthDb: import("bun:sqlite").Database | undefined;
   protected readonly logger: MeshLogger | undefined;
-  protected readonly filesystemSpawnGate: Promise<void> | undefined;
+  protected readonly dataDirRevokeGate: Promise<void> | undefined;
   protected toolsEpoch = 0;
   /**
    * Per-SLOT generation: bumped whenever that slot's client is set (spawned) or stopped. Unlike the
@@ -42,7 +42,7 @@ export abstract class MeshCore {
     this.paths = paths;
     // Only stored here; `collectBuiltInToolMaps` and `listUserMcpTools` await it (undefined means
     // no gate).
-    this.filesystemSpawnGate = options?.filesystemSpawnGate;
+    this.dataDirRevokeGate = options?.dataDirRevokeGate;
     this.inactivityMs = options?.inactivityMs ?? 300_000;
     this.listUserMcpConnectors = options?.listUserMcpConnectors ?? (() => []);
     this.healthDb = options?.healthDb;

@@ -184,8 +184,7 @@ export async function main(): Promise<void> {
         platform.connectorMesh,
       ),
       userMcpWriteGrants: userMcpWriteGrantsReader(() => platform.localIndex.getDatabase()),
-      // I42 (user-MCP model access): decided at the IPC entry from the live session's kind
-      // (`USER_MCP_OFFER_BY_KIND`); only a literal `true` offers.
+      // I42: decided at the IPC entry from the session's kind (`USER_MCP_OFFER_BY_KIND`); only `true` offers.
       offerUserMcpTools: ctx.offerUserMcpTools === true,
       // The connector-write door: decided at the IPC entry (`CONNECTOR_WRITE_OFFER_BY_KIND`,
       // `cli`/`ui` only); `runAsk` also refuses it on a demo-rooted gateway.
@@ -193,6 +192,7 @@ export async function main(): Promise<void> {
       // I35 (OR-MCU-1): a `cli` turn that named an open session may drive it; resolved by the
       // platform so the binding's approvals go to this connection alone (OR-MCU-2).
       offerComputerUse: ctx.offerComputerUse === true,
+      offerFileSearch: ctx.offerFileSearch === true,
       ...(ctx.computerSessionId === undefined ? {} : { computerSessionId: ctx.computerSessionId }),
       computerUseFor: platform.computerUseFor,
       // B3 (R11): the door's KB-child guards read the same live accessor as the model-write source.
@@ -238,10 +238,10 @@ export async function main(): Promise<void> {
       // not a registered ClientKind and would read as `unknown` (the plain CLI, an OWNER kind)
       // — which is why the decision is never a kind lookup inside runAsk.
       offerUserMcpTools: false,
-      // Never on a ChatOps turn: a shared room is not the local owner.
+      // Never on a ChatOps turn: a shared room is not the local owner (writes, computer use, files).
       offerConnectorWriteTools: false,
-      // Never on a ChatOps turn: a shared room is not the local owner.
       offerComputerUse: false,
+      offerFileSearch: false,
       // Inert here (no model writes on ChatOps), but required so no construction site forgets it.
       getTribalKbConfig: () => platform.tribalKbConfig(),
     })),

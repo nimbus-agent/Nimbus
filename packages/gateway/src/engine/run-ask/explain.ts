@@ -127,9 +127,7 @@ function localContextExplainFields(localContext: LocalIndexedContext): LocalCont
 
 /** A one-line, human-readable summary of a resolved plan for the explain record (spec §4.2). */
 export function describePlan(plan: PlanResult): string {
-  return plan.kind === "reply"
-    ? `reply: ${plan.text}`
-    : `actions: ${plan.actions.map((a) => a.type).join(", ")}`;
+  return `reply: ${plan.text}`;
 }
 
 const CLASSIFIER_NOT_CALLED_DEFAULT: BaseExplainRecord["classifier"] = {

@@ -49,18 +49,11 @@ const stubConsent: ConsentCoordinator = {
   },
 };
 
-function makeStubDispatcher(opts: { throws?: string }): ConnectorDispatcher {
-  return {
-    dispatch(): Promise<unknown> {
-      if (opts.throws !== undefined) {
-        return Promise.reject(new Error(opts.throws));
-      }
-      return Promise.resolve(null);
-    },
-  };
-}
-
-const stubDispatcher = makeStubDispatcher({});
+const stubDispatcher: ConnectorDispatcher = {
+  dispatch(): Promise<unknown> {
+    return Promise.resolve(null);
+  },
+};
 
 function emptyAsyncIterable(): AsyncIterable<unknown> {
   return {
@@ -200,7 +193,7 @@ export type MakeRunAskParamsOptions = {
   /**
    * Overrides the classifier's verdict. Combined with `omitConversationalAgent`, forces the
    * `plan_dispatch` route: `canUseConversation` requires an agent or a local-router preference, so
-   * omitting both makes `runAsk` dispatch the resolved plan regardless of the classifier's
+   * omitting both makes `runAsk` answer with the planner's reply regardless of the classifier's
    * confidence.
    */
   readonly classifyAs?: ClassifiedIntent;
@@ -216,15 +209,6 @@ export type MakeRunAskParamsOptions = {
    * `localRouterSucceeds` / `classifyAs` (this option supersedes them when set).
    */
   readonly realClassifierRouter?: { readonly responseText: string; readonly provider: string };
-  /**
-   * Makes `ConnectorDispatcher.dispatch` throw with this message — the ONLY way to reach the
-   * "dispatch"-stage failed route (fix-wave finding IMPORTANT 3): combined with `classifyAs` +
-   * `omitConversationalAgent` to force `plan_dispatch` into an "actions" plan (`file_search` with
-   * a `pattern` entity, not gated by HITL), the throw happens inside `ToolExecutor.execute`'s
-   * `connectors.dispatch(action)` call — after classification and plan construction ("model"
-   * stage) have already completed, so it must record `stage: "dispatch"`, not `"model"`.
-   */
-  readonly dispatcherThrows?: string;
   /**
    * Threads through to `RunAskParams.stream`, defaulting to `false` (every other option here
    * assumes a one-shot turn). Setting this `true` is the only way to exercise
@@ -275,10 +259,7 @@ export function makeRunAskParams(opts: MakeRunAskParamsOptions): RunAskParams {
     paths: stubPaths,
     consentCoordinator: stubConsent,
     localIndex,
-    dispatcher:
-      opts.dispatcherThrows === undefined
-        ? stubDispatcher
-        : makeStubDispatcher({ throws: opts.dispatcherThrows }),
+    dispatcher: stubDispatcher,
     egressSink: NULL_EGRESS_SINK,
     getTribalKbConfig: () => undefined,
     sendChunk: () => {},
