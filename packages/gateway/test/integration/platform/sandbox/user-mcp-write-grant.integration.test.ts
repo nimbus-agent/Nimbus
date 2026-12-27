@@ -201,7 +201,7 @@ function psStatement(op: Op): string {
       return `[IO.File]::AppendAllText(${psq(op[1])}, '${MARK}')`;
     case "mkdir":
       // Two ways, because .NET also looks at ancestor folders and `cmd` does not. No `New-Item`: the
-      // runner's sandbox has none, and looking for it takes tens of seconds. The claim is about the
+      // runner's sandbox has none, and looking for it seems to take tens of seconds. The claim is about the
       // directory, so the result is whether it EXISTS.
       return [
         `try { [IO.Directory]::CreateDirectory(${psq(op[1])}) | Out-Null } catch { [Console]::Error.WriteLine('mkdir CreateDirectory: ' + $_.Exception.Message) }`,
