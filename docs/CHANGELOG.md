@@ -18,6 +18,32 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-26: GitHub pull requests keep their title, link and dates, and closed work no longer stays "open" (gateway; no schema, invariant or IPC change).**
+  What was wrong: GitHub's events feed now carries a pull request as a number and links only. The sync wrote that over the stored row, so pull requests became `PR #<n>` without a link or state, dated at the sync, and were never repaired. Pull requests and issues that somebody else merged or closed stayed open.
+  What changed: such an event keeps every stored fact and adds only what it says for certain (merged, closed, reopened, draft); then the pull request's own record is read once. Events are applied oldest first, and an older record from the feed or a search no longer replaces a newer one.
+  Damaged rows are repaired by themselves, up to ten a minute, only where the index shows that the repository is on the configured instance.
+  Open pull requests and issues are checked again, every hour when changed in the last week and otherwise every day, at most five a sync and within the rate limit.
+  Stated bounds: a record that is stored as open, or without a state, and that GitHub does not show to the token twice, at least a day apart, gets the state `unknown` and leaves the lists of open work; its row is kept. A closed or merged one keeps its state. In an index that has held two instances, a damaged row can stay as it is, and a pull request or issue with the same repository name and number on both is one row: the instance you are connected to replaces it.
+  Who must act: nobody.
+- **2026-12-26: a manual sync of Jira, Linear or PagerDuty refreshes your open work and on-call shifts (gateway; no schema, invariant or IPC change).**
+  What changed: the list of tickets assigned to you is read at most every 15 minutes, and
+  `nimbus connector sync` did not change that for Jira and Linear, so a ticket assigned a minute ago
+  was missing from the briefing. A sync you ask for now reads the list, and Jira's and PagerDuty's
+  on-call shifts and Jira's alerts, as it already did for GitHub. When the briefing has no
+  assigned tickets or reviews to show it now also names a failed refresh as a possible reason.
+  Stated bounds: a refresh that fails waits for the next interval or the next manual sync; after
+  Jira refused the on-call or alert read, that read waits for its retry time (up to 6 hours), also
+  in a manual sync. The
+  briefing's Data freshness line still gives the time of the sync, not of the list.
+  Who must act: nobody.
+- **2026-12-26: a fixed SonarQube issue no longer stays open in Nimbus (gateway; no schema, invariant or IPC change).**
+  What changed: Nimbus asked SonarQube only for open bugs and code smells, so a stored one that was
+  fixed stayed "open" for ever. After a complete read of a project's issues, the stored open ones that
+  were not in it are removed; so are open hotspots, and the open rows of a project that is gone.
+  Resolved vulnerabilities and reviewed hotspots stay. A failed issues request now fails the sync.
+  A project key that holds a colon (`com.acme:service`) is no longer cut at it, in the project or the
+  file path. Bounds: 100 projects, and 2,000 open issues per 50 projects; beyond that nothing is removed.
+  Who must act: nobody. Issues that were fixed earlier disappear at the first sync after the update.
 - **2026-12-26: the Azure sync runs as the app you saved, not as whoever ran `az login` (gateway; no schema, invariant or IPC change).**
   What changed: the sync ran `az account show` with the saved app's values in the environment, which
   `az` does not read. So it failed, or acted with the rights of the person signed in to `az`. It now
