@@ -95,6 +95,18 @@ describe("stored runs that had not ended", () => {
     expect(b.github.count("/actions/runs/")).toBe(60);
   });
 
+  test("the question whether a repository is readable counts in the 25", async () => {
+    for (let i = 1; i <= 25; i++) running(i, { syncedMs: T0 - DAY + i * MINUTE });
+    b.github.permissions[OWN] = { push: true };
+    b.github.runs = Array.from({ length: 24 }, (_, i) => ({ id: i + 1, full: OWN }));
+    b.github.overrides = [{ match: "/actions/runs?", status: 200, body: { workflow_runs: [] } }];
+    await b.sync();
+    expect(b.github.count(`/repos/${OWN}`) - b.github.count("/actions/runs?")).toBe(25);
+    expect(b.stored(OWN)).toHaveLength(25);
+    await b.sync(T0 + 5 * MINUTE);
+    expect(b.stored(OWN)).toHaveLength(24);
+  });
+
   test("a repository that keeps failing does not hold up another", async () => {
     for (let i = 1; i <= 40; i++) {
       b.store({ id: i, full: "bad/repo", conclusion: "running", syncedMs: T0 - 9 * DAY });

@@ -16,6 +16,8 @@ export interface GhaRun {
   limited: boolean;
   /** An answer came for another login than the one on record: the token was changed. */
   otherAccount: boolean;
+  /** GitHub said in this run whose token it is. */
+  accountConfirmed: boolean;
 }
 
 export interface GithubAnswer {

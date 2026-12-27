@@ -40,6 +40,8 @@ export type GithubActionsSyncableOptions = {
 interface Memory {
   /** Tells a changed token from that of the last run that ended well, without keeping it. */
   token: string;
+  /** The token GitHub last named the account of, told apart the same way. */
+  confirmedToken: string;
   /** The account it belongs to. */
   account: string;
   /** When someone else's repository is next looked at, by lower-case name. */
@@ -51,6 +53,7 @@ interface Memory {
 function newMemory(account: string): Memory {
   return {
     token: "",
+    confirmedToken: "",
     account,
     ownReadAt: new Map(),
     keepLists: new Map(),
@@ -137,9 +140,9 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       if (indexed.length === 0 && stored.length === 0) return syncNoopResult(rawCursor, t0);
 
       const cursor = decodeCursor(rawCursor);
-      // A token not seen by this process can be another person's: ask before anything rests on it.
+      // A token this process has no name for can be another person's: ask before anything rests on it.
       const token = bytesToHex(blake3(new TextEncoder().encode(pat)));
-      if (memory.token !== token && cursor.account !== undefined) {
+      if (memory.confirmedToken !== token && cursor.account !== undefined) {
         cursor.account = { ...cursor.account, nextAt: 0 };
       }
       const named = ctx.githubNamedRepos();
@@ -151,6 +154,7 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         bytes: 0,
         limited: false,
         otherAccount: false,
+        accountConfirmed: false,
       };
 
       // A stored repository that is read no more is asked about only until its removal is over.
@@ -166,6 +170,7 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       const failures: SyncRequestFailedError[] = [];
       const visited: string[] = [];
       for (const full of indexed) {
+        if (run.otherAccount) break;
         // One repository at a time: a rate-limit answer must slow the next request down.
         const read = await readRepo(run, cursor, memory, full, named);
         if (read === null) continue;
@@ -187,6 +192,7 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       if (run.otherAccount) forget(cursor);
       // Only now: the cursor of a run that failed is not kept, and the next one must ask again.
       memory.token = token;
+      if (run.accountConfirmed) memory.confirmedToken = token;
 
       return {
         cursor: encodeCursor(cursor),

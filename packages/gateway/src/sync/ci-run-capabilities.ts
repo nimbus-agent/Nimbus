@@ -32,13 +32,15 @@ export interface CiRunSyncCapabilities {
 }
 
 const NAME_CHAR = /[\w.-]/;
+/** What may follow a whole name: also the `.git` of a clone address, or the dot that ends a sentence. */
+const NAME_END = /^(?:\.git)?\.?(?![\w.-])/;
 
 /** `text` holds `name` as a whole name, not as a part of a longer one. Both are lower case. */
 function mentions(text: string, name: string): boolean {
   for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
     const before = text[at - 1] ?? "";
-    const after = text[at + name.length] ?? "";
-    if (!NAME_CHAR.test(before) && !NAME_CHAR.test(after)) return true;
+    const after = text.slice(at + name.length, at + name.length + 6);
+    if (!NAME_CHAR.test(before) && NAME_END.test(after)) return true;
   }
   return false;
 }

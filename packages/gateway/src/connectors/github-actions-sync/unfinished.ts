@@ -83,13 +83,15 @@ interface Pass {
   readonly readable: Map<string, boolean>;
 }
 
-type Outcome = "written" | "gone" | "unanswered";
+/** `later`: the pass may not send the request that would settle it. */
+type Outcome = "written" | "gone" | "unanswered" | "later";
 
-/** Whether the repository itself is readable now; without that a missing run proves nothing. */
-async function repoAnswers(run: GhaRun, pass: Pass, full: string): Promise<boolean> {
+/** Whether the repository itself is readable now (`null`: no request left to ask); without that a missing run proves nothing. */
+async function repoAnswers(run: GhaRun, pass: Pass, full: string): Promise<boolean | null> {
   const key = full.toLowerCase();
   const known = pass.readable.get(key);
   if (known !== undefined) return known;
+  if (pass.asked >= REQUESTS_PER_PASS) return null;
   pass.asked += 1;
   const readable = (await tryGithubGet(run, repoUrl(run, full))).status === 200;
   pass.readable.set(key, readable);
@@ -100,7 +102,9 @@ async function askFor(run: GhaRun, pass: Pass, due: DueRun): Promise<Outcome> {
   pass.asked += 1;
   const answer = await tryGithubGet(run, repoUrl(run, due.full, `/actions/runs/${String(due.id)}`));
   if (answer.status === 404 || answer.status === 410) {
-    if (!(await repoAnswers(run, pass, due.full))) return "unanswered";
+    const readable = await repoAnswers(run, pass, due.full);
+    if (readable === null) return "later";
+    if (!readable) return "unanswered";
     run.ctx.deleteItemById(due.row.id);
     return "gone";
   }
@@ -142,7 +146,7 @@ export async function refreshUnfinishedRuns(
     if (run.now < (memory.paused.get(key) ?? 0)) continue;
     const outcome = await askFor(run, pass, due);
     // Told to slow down: that says nothing about this run.
-    if (run.limited) break;
+    if (run.limited || outcome === "later") break;
     if (outcome !== "unanswered") {
       memory.waiting.delete(due.row.externalId);
       if (outcome === "written") done.upserted += 1;

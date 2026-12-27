@@ -34,6 +34,7 @@ async function refreshAccount(run: GhaRun, cursor: GhaCursor): Promise<void> {
     }
     return;
   }
+  run.accountConfirmed = true;
   if (cursor.account !== undefined && cursor.account.login !== login) forget(cursor);
   cursor.account = { login, origin: run.base.webOrigin, nextAt: run.now + ASK_AGAIN_MS };
 }
@@ -56,6 +57,15 @@ function mayWrite(answer: GithubAnswer, full: string): boolean | undefined {
   return p["push"] === false ? false : undefined;
 }
 
+/**
+ * A classic token lists its scopes, and one of these may write wherever its owner may, so its "may not
+ * push" is about the person. Without them, or without a list, it can be the token's own limit.
+ */
+function tokenMayWrite(answer: GithubAnswer): boolean {
+  const scopes = (answer.headers.get("x-oauth-scopes") ?? "").split(",").map((s) => s.trim());
+  return scopes.includes("repo") || scopes.includes("public_repo");
+}
+
 /** GitHub's own word on whose repository this is; `null` when it is not enough to act on. */
 async function askRoute(run: GhaRun, full: string, login: string): Promise<Route | null> {
   if (full.split("/")[0]?.toLowerCase() === login) return "all";
@@ -65,11 +75,10 @@ async function askRoute(run: GhaRun, full: string, login: string): Promise<Route
   if (write === undefined) return null;
   if (write) return "all";
   // "May not push" can be the token's limit and not the person's, so GitHub must not contradict it on the
-  // owner's own pull requests. A classic token lists its scopes and has no limit per repository: with one,
-  // no pull requests at all is no contradiction. For any other token it is not enough.
+  // owner's own pull requests. Having none there is no contradiction only for a token that may write.
   const page = await newestOwnPulls(run, full, login);
   if (page === null || !page.pulls.every((p) => OUTSIDER.has(p.association))) return null;
-  return page.pulls.length > 0 || answer.headers.has("x-oauth-scopes") ? "own" : null;
+  return page.pulls.length > 0 || tokenMayWrite(answer) ? "own" : null;
 }
 
 /** Brings the routes of `repos` up to date. Without an answer the last one stays, else all is read. */
@@ -87,6 +96,7 @@ export async function refreshRoutes(
   const login = cursor.account?.login;
   if (login === undefined) return;
   for (const full of repos) {
+    if (run.otherAccount) return;
     const key = full.toLowerCase();
     const last = cursor.routes[key];
     if (named(full) || !isValidRepoId("github", full)) continue;

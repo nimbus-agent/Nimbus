@@ -182,7 +182,7 @@ describe("every run is read as before", () => {
 
 describe("a token that is limited to some repositories", () => {
   beforeEach(() => {
-    b.github.classicToken = false;
+    b.github.scopes = null;
   });
 
   test("may-not-push is believed when the owner is an outsider on every own pull request", async () => {

@@ -88,6 +88,17 @@ describe("the repositories the owner named", () => {
     expect(named?.("me/app")).toBe(false);
   });
 
+  test("a clone address and the end of a sentence count too", () => {
+    writeFileSync(
+      join(dir, "nimbus.toml"),
+      'about = "we run acme/api."\nurl = "https://github.com/acme/app.git"\nx = "acme/lib.github.io"\n',
+    );
+    const named = caps(dir).githubNamedRepos();
+    expect(named?.("acme/api")).toBe(true);
+    expect(named?.("acme/app")).toBe(true);
+    expect(named?.("acme/lib")).toBe(false);
+  });
+
   test("a stored service names its repositories without the config", () => {
     upsertIndexedItem(db, {
       service: "nimbus",

@@ -110,6 +110,17 @@ describe("the one-time removal of other people's runs", () => {
     expect(b.stored()).toEqual([2, 3]);
   });
 
+  test.each(["repo", "read:org,public_repo"])(
+    "a classic token that may write (%s) needs no pull request as a second sign",
+    async (scopes) => {
+      b.store({ id: 1 });
+      b.github.scopes = scopes;
+      b.github.pulls = {};
+      await b.sync();
+      expect(b.stored()).toEqual([]);
+    },
+  );
+
   test("a repository without stored runs has nothing to remove, now or later", async () => {
     await b.sync();
     b.store({ id: 1 });
@@ -141,10 +152,19 @@ describe("nothing is removed", () => {
     [
       "the token is limited and there is no second sign",
       () => {
-        b.github.classicToken = false;
+        b.github.scopes = null;
         b.github.pulls = {};
       },
     ],
+    ...["", "read:org, read:user", "repo:status, public_repo_x"].map(
+      (scopes): [string, () => void] => [
+        `a classic token may write nowhere (scopes "${scopes}") and there is no second sign`,
+        () => {
+          b.github.scopes = scopes;
+          b.github.pulls = {};
+        },
+      ],
+    ),
     [
       "GitHub calls the owner a member on one of their pull requests",
       () => {
@@ -246,6 +266,19 @@ describe("nothing is removed", () => {
     await b.sync(T0 + MINUTE, { ...b.context(), githubNamedRepos: () => null }).catch(() => null);
     await b.sync(T0 + 2 * MINUTE).catch(() => null);
     expect(b.stored()).toEqual([1]);
+  });
+
+  test("a new token is asked about again until GitHub says whose it is", async () => {
+    await b.sync();
+    await b.fixture.vault.set("github.pat", "another-stub-pat");
+    b.github.overrides = [{ match: "/user", status: 500 }];
+    await b.sync(T0 + MINUTE);
+    await b.sync(T0 + 2 * MINUTE);
+    expect(b.github.count("/user")).toBe(3);
+    b.github.overrides = [];
+    await b.sync(T0 + 3 * MINUTE);
+    await b.sync(T0 + 4 * MINUTE);
+    expect(b.github.count("/user")).toBe(4);
   });
 
   test("with another person's token, from its first run on", async () => {

@@ -54,7 +54,8 @@ export class FakeGithub {
     [FOREIGN]: { admin: false, maintain: false, push: false, triage: false, pull: true },
   };
   fullNames: Record<string, string> = {};
-  classicToken = true;
+  /** The scopes a classic token lists; `null` for any other token. */
+  scopes: string | null = "repo";
   pulls: Record<string, FakePull[]> = {};
   /** What the search says there are, when it is not what it gives. */
   pullCount: number | undefined;
@@ -82,7 +83,7 @@ export class FakeGithub {
     const answer = this.answer(url, body);
     if (answer === undefined) return new Response("{}", { status: 404 });
     const headers: Record<string, string> = { "x-ratelimit-remaining": "4000" };
-    if (this.classicToken) headers["x-oauth-scopes"] = "repo";
+    if (this.scopes !== null) headers["x-oauth-scopes"] = this.scopes;
     return new Response(JSON.stringify(answer), { status: 200, headers });
   };
 
