@@ -2040,3 +2040,21 @@ CREATE TABLE IF NOT EXISTS identity_event (
 );
 CREATE INDEX IF NOT EXISTS identity_event_published ON identity_event(published);
 ```
+
+## V125 — the monday.com call budget (2026-12-26)
+
+Authoritative source: `packages/gateway/src/index/connector-call-budget-v125-sql.ts` (`migrateIndexedV124ToV125` in `index/migrations/column-steps.ts`, registered in `steps-v114-plus.ts`). One row for each connector whose limit is per account and per day, today monday.com only: the day, the calls made in it, and what the service last said about its own count. It is read and written by `index/connector-call-budget-store.ts`, and is a table of its own because `sync --full` and `index rebody` clear the sync cursor and would start a new budget. The step also adds `person.monday_user_id`.
+
+```sql
+CREATE TABLE IF NOT EXISTS connector_call_budget (
+  service       TEXT PRIMARY KEY,
+  day           TEXT NOT NULL,
+  calls         INTEGER NOT NULL DEFAULT 0,
+  total         INTEGER,
+  consumption   INTEGER,
+  calls_at_read INTEGER,
+  read_at       INTEGER,
+  small_account INTEGER NOT NULL DEFAULT 0
+);
+ALTER TABLE person ADD COLUMN monday_user_id TEXT;
+```

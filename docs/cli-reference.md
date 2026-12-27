@@ -386,7 +386,7 @@ nimbus status --json | jq -r '.version'
 
 **Folders that add nothing.** `status` names a configured folder when every pass over it found nothing, with the setting that would help (`code_index` is off by default), and names a missing folder as missing. `--json` does not carry this.
 
-**Output includes:** Gateway PID, uptime, active profile, total indexed items, agent limits (`depth=N  tool-calls/session=N`), connector list with health state (`healthy` / `degraded` / `error` / `rate_limited` / `unauthenticated` / `paused`).
+**Output includes:** Gateway PID, uptime, active profile, total indexed items, agent limits (`depth=N  tool-calls/session=N`), connector list with health state (`healthy` / `degraded` / `error` / `rate_limited` / `unauthenticated` / `paused` / `not_configured`).
 
 **`--json` shape.** One object; **every key is always present**, using `null` for absent data, so `jq` never has to guard for existence:
 
@@ -5055,7 +5055,7 @@ nimbus connector resume github
 
 ### `nimbus connector set-interval <name> <duration>`
 
-Override the sync interval for a connector. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
+Override the sync interval for a connector. A sync that is overdue when the gateway starts runs after its interval or five minutes, whichever is shorter. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
 
 ```bash
 nimbus connector set-interval github 5m
@@ -7871,7 +7871,7 @@ Output is JSON in all forms, and `--json` is accepted: pass it in scripts, becau
 
 ### `nimbus watch list` / `pause <id>` / `resume <id>`
 
-Inspect and toggle scheduling on watchers over the IPC `watcher.*` surface. Watcher creation and editing flow through the `nimbus workflow` family (watchers are workflow pipelines with a trigger).
+Inspect and toggle scheduling on watchers over the IPC `watcher.*` surface. A watcher is created and deleted in the desktop app or with the IPC methods `watcher.create` and `watcher.delete`; there is no CLI command for either. A watcher that fires only notifies: it does not run a workflow.
 
 ```bash
 nimbus watch list                # All watchers + enabled state + last-fired time
