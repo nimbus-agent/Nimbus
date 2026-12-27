@@ -71,19 +71,28 @@ function lookupFailed(): Error {
 }
 
 /**
- * Throws when the lookup of a Microsoft own key failed for the moment, as `readSharedKey` does: its
- * scopes decide whether the connector is kept. Another build's key (`unreadable`) stays unreadable.
+ * `service`'s own key. Throws when its lookup failed for the moment, as `readSharedKey` does: a key
+ * taken for present or for useless decides who gets a copy and who is kept. Another build's key
+ * (`unreadable`) stays unreadable.
  */
+async function readOwnKey(
+  vault: NimbusVault,
+  service: ConnectorServiceId,
+): Promise<{ readonly payload: string; readonly held: boolean }> {
+  const own = await readOwnOAuthKey(vault, service);
+  if (own.held && own.payload === "") {
+    const probe = await vault.probeReadable?.(perServiceOAuthVaultKey(service) ?? "");
+    if (probe !== "unreadable") throw lookupFailed();
+  }
+  return own;
+}
+
 async function readSibling(
   vault: NimbusVault,
   db: Database,
   service: ConnectorServiceId,
 ): Promise<Sibling> {
-  const own = await readOwnOAuthKey(vault, service);
-  if (own.held && own.payload === "" && MICROSOFT_CONNECTOR_SERVICES.has(service)) {
-    const probe = await vault.probeReadable?.(perServiceOAuthVaultKey(service) ?? "");
-    if (probe !== "unreadable") throw lookupFailed();
-  }
+  const own = await readOwnKey(vault, service);
   const hasItems = countItemsForService(db, service) > 0;
   return { service, key: perServiceOAuthVaultKey(service) ?? "", ...own, hasItems };
 }
@@ -171,7 +180,7 @@ export async function clearOAuthVaultIfProviderUnused(
   const { provider } = family;
   const sharedKey = sharedOAuthKey(provider);
   const { payload: shared, unreadable } = await readSharedKey(vault, sharedKey);
-  const removedOwn = await readOwnOAuthKey(vault, removed);
+  const removedOwn = await readOwnKey(vault, removed);
   const siblings = await Promise.all(
     family.services
       .filter((s) => s !== removed && !isRetiredConnector(s))

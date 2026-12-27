@@ -6,6 +6,7 @@ import {
 } from "../../connectors/connector-secrets-manifest.ts";
 import { removeDoorApprovals } from "../../connectors/connector-writes/door-approval-store.ts";
 import { extensionIdBackingServiceId } from "../../connectors/extension-sync/extension-identity.ts";
+import { COPYING } from "../../connectors/oauth-service-sign-in.ts";
 import {
   clearOAuthVaultIfProviderUnused,
   deleteKeys,
@@ -90,14 +91,13 @@ async function restoreOAuthKeys(
     return held !== v && (held === null || written.has(held));
   });
   // Sign-ins back first, own keys before the shared one (which alone would serve every connector), then
-  // the copies away.
+  // the copies away, and last the mark that says others may still wait for theirs.
   for (const [k, v] of undo.toReversed()) {
     if (v !== null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
   }
-  await deleteKeys(
-    vault,
-    undo.filter(([, v]) => v === null).map(([k]) => k),
-  );
+  const added = undo.filter(([, v]) => v === null).map(([k]) => k);
+  const isMark = (key: string): boolean => now[snapshot.findIndex(([k]) => k === key)] === COPYING;
+  await deleteKeys(vault, [...added.filter((k) => !isMark(k)), ...added.filter(isMark)]);
 }
 
 /**

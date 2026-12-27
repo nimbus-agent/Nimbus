@@ -38,6 +38,16 @@ async function remove(
   return { vault: inner, cleared, left };
 }
 
+/** A Vault holding `keys` where the lookup of `failing` fails for the moment, and any write is an error. */
+function failingLookup(failing: string, keys: Record<string, string>): Partial<NimbusVault> {
+  return {
+    get: async (k) => (k === failing ? null : (keys[k] ?? null)),
+    holdsNothing: async (k) => k !== failing,
+    set: () => Promise.reject(new Error("written")),
+    delete: () => Promise.reject(new Error("deleted")),
+  };
+}
+
 describe("removing one Google connector", () => {
   test("keeps the others' sign-ins when nothing has been indexed yet", async () => {
     const { cleared, left } = await remove("google_calendar", {
@@ -117,15 +127,17 @@ describe("removing one Google connector", () => {
   });
 
   test("a key this build cannot read still counts as a sign-in", async () => {
-    for (const over of [
-      {
-        probeReadable: async (k: string) => (k === "google_gmail.oauth" ? "unreadable" : "absent"),
-      },
-      { holdsNothing: async (k: string) => k !== "google_gmail.oauth" },
-    ] as Partial<NimbusVault>[]) {
-      const { cleared } = await remove("google_drive", { "google_drive.oauth": DRIVE }, [], over);
-      expect(cleared).toEqual(["google_drive.oauth"]);
-    }
+    const over: Partial<NimbusVault> = {
+      probeReadable: async (k) => (k === "google_gmail.oauth" ? "unreadable" : "absent"),
+    };
+    const { cleared } = await remove("google_drive", { "google_drive.oauth": DRIVE }, [], over);
+    expect(cleared).toEqual(["google_drive.oauth"]);
+  });
+
+  test("a failed lookup of another one's own key stops the removal: it may need a copy", async () => {
+    const both = payload(g("drive.readonly"), g("gmail.readonly"));
+    const over = failingLookup("google_gmail.oauth", { "google.oauth": both });
+    await expect(remove("google_drive", {}, [], over)).rejects.toThrow("could not be read");
   });
 });
 
@@ -237,15 +249,19 @@ describe("removing one Microsoft connector", () => {
 
   test("a failed lookup of a kept one's own key stops the removal, with and without items", async () => {
     const keys = { "microsoft.oauth": MAIL, "outlook.oauth": MAIL, "onedrive.oauth": FILES };
-    const over: Partial<NimbusVault> = {
-      get: async (k) => (k === "onedrive.oauth" ? null : (keys[k as keyof typeof keys] ?? null)),
-      holdsNothing: async (k) => !(k in keys),
-      set: () => Promise.reject(new Error("written")),
-      delete: () => Promise.reject(new Error("deleted")),
-    };
+    const over = failingLookup("onedrive.oauth", keys);
     for (const items of [[], ["onedrive"]]) {
       await expect(remove("outlook", keys, items, over)).rejects.toThrow("could not be read");
     }
+  });
+
+  test("a failed lookup of the removed one's own key stops it: others may still wait for a copy", async () => {
+    const both = payload("Mail.Read", "Files.Read.All");
+    const over = failingLookup("outlook.oauth", {
+      "microsoft.oauth": both,
+      "onedrive.oauth": both,
+    });
+    await expect(remove("outlook", {}, [], over)).rejects.toThrow("could not be read");
   });
 
   test("a removal that stopped while copying: the removed one is out, the others are in", async () => {

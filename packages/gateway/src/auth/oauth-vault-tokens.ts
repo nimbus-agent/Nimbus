@@ -1,5 +1,6 @@
 import { Config } from "../config.ts";
 import { perServiceOAuthVaultKey } from "../connectors/connector-vault.ts";
+import { payloadCovers } from "../connectors/oauth-service-sign-in.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { MICROSOFT_OAUTH_CLIENT_ID_HELP } from "./oauth-env-help-messages.ts";
 import { getValidVaultAccessToken } from "./oauth-registry.ts";
@@ -90,9 +91,10 @@ export async function readGoogleOAuthScopesForGmailEnv(
   const own = perServiceOAuthVaultKey("gmail");
   for (const key of own === undefined ? ["google.oauth"] : [own, "google.oauth"]) {
     const raw = await vault.get(key);
-    if (raw !== null && raw !== "") {
-      return oauthScopesFromVaultPayload(raw);
-    }
+    if (raw === null || raw === "") continue;
+    // The shared key can hold another connector's consent.
+    if (key !== own && payloadCovers("gmail", raw) === false) return undefined;
+    return oauthScopesFromVaultPayload(raw);
   }
   return undefined;
 }

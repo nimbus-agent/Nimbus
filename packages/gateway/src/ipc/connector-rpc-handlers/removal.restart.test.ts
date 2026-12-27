@@ -228,8 +228,8 @@ describe("a removal that stops at any Vault write", () => {
   test.each(cases)(
     "%s: %s stays signed in and the next start finishes it (%o)",
     async (removed, kept, keys) => {
-      // `undo` true: one write fails and the removal puts the keys back. False: the gateway dies there.
-      for (const undo of [true, false]) {
+      // One write fails, and the gateway dies after `undone` writes that put the keys back.
+      for (const undone of [0, 1, 2, 3, 4, Number.POSITIVE_INFINITY]) {
         for (let failAt = 1; ; failAt++) {
           for (const key of await vault.listKeys()) await vault.delete(key);
           for (const [key, services] of Object.entries(keys)) {
@@ -239,7 +239,7 @@ describe("a removal that stops at any Vault write", () => {
           let writes = 0;
           const step = (): void => {
             writes += 1;
-            if (writes === failAt || (!undo && writes > failAt)) throw new Error("vault stopped");
+            if (writes === failAt || writes > failAt + undone) throw new Error("vault stopped");
           };
           const failing: NimbusVault = {
             get: (k) => vault.get(k),
@@ -257,7 +257,7 @@ describe("a removal that stops at any Vault write", () => {
             () => true,
             () => false,
           );
-          if (undo && !done) expect(await stored()).toEqual(before);
+          if (undone === Number.POSITIVE_INFINITY && !done) expect(await stored()).toEqual(before);
           await restart();
           expect(await synced()).toEqual(kept.split(",").filter((s) => s !== ""));
           if (done) {
