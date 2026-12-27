@@ -230,6 +230,7 @@ export async function tryDispatchFilesystemRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId?: string,
 ): Promise<unknown> {
   if (!method.startsWith("filesystem.")) return phase4RpcSkipped;
   if (ctx.options.configDir === undefined) {
@@ -238,6 +239,8 @@ export async function tryDispatchFilesystemRpc(
   try {
     const out = await dispatchFilesystemRpc(method, params, {
       configDir: ctx.options.configDir,
+      db: ctx.options.localIndex?.getDatabase(),
+      clientKind: clientId === undefined ? undefined : ctx.getClientKind(clientId),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

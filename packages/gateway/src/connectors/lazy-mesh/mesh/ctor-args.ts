@@ -42,15 +42,14 @@ export interface LazyConnectorMeshOptions {
   /** Test seam: whether a user MCP sandbox leaf exists. Production: `existsSync`. */
   sandboxDirExists?: (dir: string) => boolean;
   /**
-   * Settles when the boot-time Windows revoke of stale `dataDir` ACEs is done. The filesystem
-   * MCP is the one spawn still granted `dataDir`, and its sandbox grant rewrites that same
-   * DACL with an unlocked read-modify-write, so its first listing (which spawns it) awaits
-   * this. Never rejects in production (`revokeLegacyDataDirGrantsAtBoot`).
+   * Settles when the boot-time Windows revoke of stale `dataDir` ACEs is done. A connector start
+   * waits for it, so no spawn-time grant races the revoke. Never rejects in production
+   * (`revokeLegacyDataDirGrantsAtBoot`).
    */
-  filesystemSpawnGate?: Promise<void>;
+  dataDirRevokeGate?: Promise<void>;
   /** Enabled, approved extensions; each runs in its own lazy `mesh:ext:<serviceId>` slot. */
   extensionSlots?: ExtensionSlotSource;
-  /** Awaited before an extension is prepared, exactly as `filesystemSpawnGate` is for a spawn. */
+  /** Awaited before an extension is prepared, exactly as `dataDirRevokeGate` is for a spawn. */
   extensionSpawnGate?: Promise<void>;
   /** Test seam: builds an extension slot's client. Production: `new MCPClient(...)`. */
   createExtensionClient?: CreateExtensionClient;
