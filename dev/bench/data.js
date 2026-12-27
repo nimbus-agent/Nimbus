@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798330052549,
+  "lastUpdate": 1798330476318,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b098256d9ce27f3429db93e9297d2b0b5cf110f7",
-          "message": "chore: release main (#2037)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.69.0</summary>\n\n##\n[10.69.0](https://github.com/nimbus-agent/Nimbus/compare/v10.68.0...v10.69.0)\n(2026-11-16)\n\n\n### Features\n\n* **gateway:** assemble incident records from the local index, with\nnimbus incident list and show\n([#2030](https://github.com/nimbus-agent/Nimbus/issues/2030))\n([37ad233](https://github.com/nimbus-agent/Nimbus/commit/37ad233467c164c2ba3fd560965b32970139a400))\n* **gateway:** bundle a Developer role pack, installed with nimbus pack\ninstall developer\n([#2033](https://github.com/nimbus-agent/Nimbus/issues/2033))\n([147f362](https://github.com/nimbus-agent/Nimbus/commit/147f3629663795d803c90be10d3c2c132b566630))\n\n\n### Bug Fixes\n\n* **gateway:** the audit append returns its row id, so a standing\napproval records its own audit row\n([#2036](https://github.com/nimbus-agent/Nimbus/issues/2036))\n([e00b979](https://github.com/nimbus-agent/Nimbus/commit/e00b979c320aa40e501a6df060b41d51478d3cf9))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-16T21:17:10+02:00",
-          "tree_id": "b7700c18773d390675977f5eaf4292d25eb4c16b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b098256d9ce27f3429db93e9297d2b0b5cf110f7"
-        },
-        "date": 1794857227714,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 243.49795309999755,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 238.94014175000848,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 221.27445625000365,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a56f2339c23113ef85765452f5d23a73b870703",
+          "message": "chore(nix): nimbus 12.23.0 (#2675)\n\nThe Nix flake now fetches v12.23.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-27T00:00:43Z",
+          "tree_id": "f7b307f9c54cf4902fb56ed0d8670cdc79e198aa",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3a56f2339c23113ef85765452f5d23a73b870703"
+        },
+        "date": 1798330471380,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 192.14635000000072,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 192.92474344999974,
             "unit": "ms"
           }
         ]
