@@ -201,7 +201,9 @@ describe("the whole list", () => {
     const sample = { rest: "a.b", quoted: '"a.b"', digits: '"12"' };
     const text = KNOWN_SETTINGS.map((entry) => {
       const name =
-        entry.match === undefined ? entry.header : entry.header.replace("*", sample[entry.match]);
+        entry.match === undefined
+          ? entry.header
+          : entry.header.replaceAll("*", sample[entry.match]);
       const header = entry.array ? `[[${name}]]` : `[${name}]`;
       const keys = entry.keys === ANY_KEY ? ["my_own"] : entry.keys;
       return [header, ...keys.map((key) => `${key} = "x"`)].join("\n");
