@@ -76,6 +76,7 @@ export function createLeverSyncable(options: LeverSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "lever postings",
         ensureRunning: options.ensureLeverMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

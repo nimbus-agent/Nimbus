@@ -8,6 +8,7 @@ import {
 } from "../../config/nimbus-toml.ts";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
 import type { GatewaySyncableServiceId } from "../../connectors/gateway-syncable-ids.ts";
+import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { buildIdentityBoot } from "../../identity/identity-boot.ts";
@@ -65,7 +66,10 @@ export function bootPolicyGateWithConnectorAllowlist(
   });
   const enforcedConnectorAllow = policyGate.enforced().connectorAllow;
   const { blocked: blockedConnectors } = partitionByAllowlist(
-    [...CONNECTOR_SERVICE_IDS, ...POLICY_GOVERNED_GATEWAY_IDS],
+    [
+      ...CONNECTOR_SERVICE_IDS.filter((id) => !isRetiredConnector(id)),
+      ...POLICY_GOVERNED_GATEWAY_IDS,
+    ],
     enforcedConnectorAllow,
   );
   const blockedAt = Date.now();

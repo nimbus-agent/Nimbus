@@ -236,29 +236,62 @@ describe("mapSonarIssueToItem", () => {
     expect(fallback.modifiedAt).toBe(NOW);
   });
 
-  test("canonical URL embeds organization on SonarCloud, omits it for self-hosted", () => {
-    const saasRow = mapSonarIssueToItem(makeIssue(), {
+  test.each([
+    ["SonarCloud", SAAS_BASE, ORG],
+    ["a self-hosted server", "https://sonar.example.com", ""],
+  ])("the link names the project on %s", (_name, baseUrl, organization) => {
+    const row = mapSonarIssueToItem(makeIssue(), { baseUrl, organization, syncedAt: NOW });
+    const link = `${baseUrl}/project/issues?id=myorg_myproject&issues=AYxr_random_issue_key&open=AYxr_random_issue_key`;
+    expect(row).toMatchObject({ url: link, canonicalUrl: link, metadata: { canonical_url: link } });
+  });
+
+  test.each([
+    ["acme_web", "acme_web:src/a.ts", "acme_web", "src/a.ts"],
+    ["com.acme:service", "com.acme:service:src/a.ts", "com.acme:service", "src/a.ts"],
+    ["com.acme:service", "com.acme:service", "com.acme:service", null],
+    ["com.acme:service", "com.acme:module:src/a.ts", "com.acme:service", "src/a.ts"],
+    [undefined, "acme_web:src/a.ts", "acme_web", "src/a.ts"],
+    ["", "acme_web:src/a.ts", "acme_web", "src/a.ts"],
+    ["", "acme_web", "acme_web", null],
+    [undefined, "com.acme:service:src/a.ts", "com.acme:service", "src/a.ts"],
+    [undefined, "com.acme:service:api:src/a.ts", "com.acme:service:api", "src/a.ts"],
+    [undefined, "com.acme:other:src/a.ts", "", null],
+    ["", ":src/a.ts", "", null],
+  ])("project %p with component %p is %p, file %p", (project, component, expected, file) => {
+    const row = mapSonarIssueToItem(makeIssue({ project, component }), {
+      baseUrl: SAAS_BASE,
+      organization: ORG,
+      syncedAt: NOW,
+      requestedProjectKeys: ["acme_web", "com.acme:service", "com.acme:service:api"],
+    });
+    expect(row?.metadata["project_key"]).toBe(expected);
+    expect(row?.metadata["file_path"]).toBe(file);
+  });
+
+  test("an issue whose project is not known gets no guessed project, link or repository", () => {
+    const issue = makeIssue({ component: "com.acme:service:src/a.ts" });
+    delete issue["project"];
+    const row = mapSonarIssueToItem(issue, {
+      baseUrl: SAAS_BASE,
+      organization: ORG,
+      syncedAt: NOW,
+      scmUrlByProjectKey: new Map([["com.acme", "https://github.com/acme/wrong"]]),
+    });
+    expect(row?.url).not.toContain("id=");
+    expect(row?.metadata).toMatchObject({ project_key: "", scm_url: null });
+  });
+
+  test("an issue without a project gets a link without one", () => {
+    const issue = makeIssue();
+    delete issue["project"];
+    delete issue["component"];
+    const row = mapSonarIssueToItem(issue, {
       baseUrl: SAAS_BASE,
       organization: ORG,
       syncedAt: NOW,
     });
-    if (saasRow === null) {
-      throw new Error("expected mapping to succeed");
-    }
-    expect(saasRow.canonicalUrl).toBe(
-      `${SAAS_BASE}/project/issues?id=myorg&issues=AYxr_random_issue_key&open=AYxr_random_issue_key`,
-    );
-
-    const selfHosted = mapSonarIssueToItem(makeIssue(), {
-      baseUrl: "https://sonar.example.com",
-      organization: "",
-      syncedAt: NOW,
-    });
-    if (selfHosted === null) {
-      throw new Error("expected mapping to succeed");
-    }
-    expect(selfHosted.canonicalUrl).toBe(
-      "https://sonar.example.com/project/issues?issues=AYxr_random_issue_key&open=AYxr_random_issue_key",
+    expect(row?.url).toBe(
+      `${SAAS_BASE}/project/issues?issues=AYxr_random_issue_key&open=AYxr_random_issue_key`,
     );
   });
 

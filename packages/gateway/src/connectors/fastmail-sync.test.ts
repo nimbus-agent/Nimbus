@@ -88,20 +88,20 @@ describeWithFetchRestore("fastmail-sync", () => {
   });
 
   // ─── Session HTTP error → syncPassCursorHttpEmpty ───────────────────────────
-  test("returns http-empty cursor when session endpoint returns HTTP error", async () => {
+  test("fails the run when the session endpoint returns an HTTP error", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("Unauthorized", { status: 401 }))) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail session: HTTP 401, sign in again",
+    );
     expectServiceItemCount(db, "fastmail", 0);
   });
 
   // ─── Session parse error → syncPassCursorParseEmpty ────────────────────────
-  test("returns parse-empty cursor when session response is not JSON", async () => {
+  test("fails the run when the session response is not JSON", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(
@@ -112,25 +112,25 @@ describeWithFetchRestore("fastmail-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail session: the answer was not JSON",
+    );
   });
 
   // ─── Session returns non-object (null JSON) → parse-empty ──────────────────
-  test("returns parse-empty when session body parses to JSON null", async () => {
+  test("fails the run when the session body is JSON null", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (() =>
       Promise.resolve(new Response("null", { status: 200 }))) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail session: the answer had an unexpected shape",
+    );
   });
 
   // ─── Session missing apiUrl → parse-empty ──────────────────────────────────
-  test("returns parse-empty when session has no apiUrl", async () => {
+  test("fails the run when the session has no apiUrl", async () => {
     const db = createMemoryIndexDb();
     // Session without apiUrl
     const badSession = {
@@ -143,13 +143,13 @@ describeWithFetchRestore("fastmail-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail session: the answer had an unexpected shape",
+    );
   });
 
   // ─── Session missing primaryAccounts → parse-empty ─────────────────────────
-  test("returns parse-empty when session has no primaryAccounts", async () => {
+  test("fails the run when the session has no primaryAccounts", async () => {
     const db = createMemoryIndexDb();
     const badSession = { apiUrl: "https://api.fastmail.com/jmap" };
     globalThis.fetch = (() =>
@@ -158,13 +158,13 @@ describeWithFetchRestore("fastmail-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail session: the answer had an unexpected shape",
+    );
   });
 
   // ─── Session missing accountId for mail capability → parse-empty ───────────
-  test("returns parse-empty when session primaryAccounts lacks mail capability key", async () => {
+  test("fails the run when primaryAccounts lacks the mail capability key", async () => {
     const db = createMemoryIndexDb();
     const badSession = {
       apiUrl: "https://api.fastmail.com/jmap",
@@ -178,25 +178,25 @@ describeWithFetchRestore("fastmail-sync", () => {
       )) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail session: the answer had an unexpected shape",
+    );
   });
 
   // ─── Email query HTTP error → syncPassCursorHttpEmpty ──────────────────────
-  test("returns http-empty cursor when email query returns HTTP error", async () => {
+  test("fails the run when the email query returns an HTTP error", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = twoCallFetch(makeSession(), {}, 200, 503);
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail mail query: HTTP 503",
+    );
     expectServiceItemCount(db, "fastmail", 0);
   });
 
   // ─── Email query parse error → syncPassCursorParseEmpty ────────────────────
-  test("returns parse-empty cursor when email query response is not JSON", async () => {
+  test("fails the run when the email query response is not JSON", async () => {
     const db = createMemoryIndexDb();
     let callCount = 0;
     globalThis.fetch = (async (
@@ -214,9 +214,9 @@ describeWithFetchRestore("fastmail-sync", () => {
     }) as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-fastmail1:");
+    await expect(sync.sync(syncTestContext(db, tokenVault(), "fastmail"), null)).rejects.toThrow(
+      "fastmail mail query: the answer was not JSON",
+    );
   });
 
   // ─── Happy path: single email upserted ─────────────────────────────────────

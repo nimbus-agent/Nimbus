@@ -30,7 +30,7 @@ test("the id is service-scoped: the same label in two services is two themes", (
 });
 
 test("confidence rises with corroboration and never reaches 1.0", () => {
-  // No connector indexes ticket comments (#1128 fetches summary/description/
+  // No tracker has all of its comments indexed (Jira: summary/description/
   // status/dates only), so a blocker argued out entirely in a comment thread is
   // invisible to this pass. Presenting a full-marks scale the user cannot reach
   // is the anti-pattern decisions' 0.86 ceiling exists to avoid.

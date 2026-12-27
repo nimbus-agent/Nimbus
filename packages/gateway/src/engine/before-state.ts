@@ -65,6 +65,7 @@ import { waitForConnectors } from "./before-state/connector-ready.ts";
 import {
   guardAllows,
   guardApplies,
+  pinOf,
   type Replies,
   readArgs,
   selectFields,
@@ -397,12 +398,13 @@ function finishRead(
 ): BeforeStateOutcome {
   if (stance.guarded && !guardAllows(reader, replies, stance.ctx)) return stance.refusal;
   const shown = selectFields(row, reader, replies);
-  if (shown === undefined) return stance.fail("failed");
+  const pin = pinOf(reader, replies);
+  if (shown?.status !== "ok" || pin === null) return stance.fail("failed");
   if (onCaptured !== undefined) {
     const captured = validCapture(reader, replies);
     if (captured !== undefined) onCaptured(action, captured);
   }
-  return shown;
+  return pin === undefined ? shown : { ...shown, pin };
 }
 
 export function createBeforeStateRunner(options: BeforeStateRunnerOptions = {}): BeforeStateRunner {

@@ -43,7 +43,6 @@ function ctxWith(
     vault,
     localIndex: {
       ensureConnectorSchedulerRegistration: () => {},
-      markConnectorReauthenticated: () => {},
     } as unknown as LocalIndex,
     openUrl: async () => {},
     syncScheduler: undefined,

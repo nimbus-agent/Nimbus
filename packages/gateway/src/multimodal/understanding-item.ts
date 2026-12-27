@@ -13,19 +13,18 @@ import type { Database } from "bun:sqlite";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import {
   type MediaCandidate,
-  type RenditionMode,
   UNDERSTANDING_VERSION,
   type UnderstandOutcome,
 } from "./media-types.ts";
 
 const SERVICE = "nimbus";
 
-/** What a reader sees in the body for each {@link RenditionMode} (spec § 16.8). */
-const RENDITION_SENTENCE: Readonly<Record<RenditionMode, string>> = {
-  original: "Understood from the original file.",
-  "w2048-h2048": "Understood from a downsized rendition (long edge capped at 2048px).",
-  dv: "Understood from a provider-transcoded video rendition.",
-};
+/**
+ * What a reader sees in the body (spec § 16.8). Every fetch now takes the original file; a row
+ * written while the retired Google Photos connector could fetch a downsized copy names that
+ * instead, and stays true.
+ */
+const RENDITION_SENTENCE = "Understood from the original file.";
 
 export interface UnderstandingRow {
   readonly service: string;
@@ -55,14 +54,6 @@ export function buildUnderstandingRow(
   candidate: MediaCandidate,
   outcome: UnderstandOutcome,
   nowMs: number,
-  /**
-   * REQUIRED, with no default. This field is a DISCLOSURE — it decides whether the body says
-   * "Understood from the original file." or names a downsized rendition — so a default silently
-   * writes the wrong sentence for a caller that simply forgot to thread it, which is the one
-   * failure mode a disclosure must not have. Every other field this arm added for disclosure is
-   * non-optional for the same reason; a missing argument is a compile error, not a wrong claim.
-   */
-  rendition: RenditionMode,
 ): UnderstandingRow {
   const isAv = candidate.modality === "av";
   return {
@@ -85,7 +76,7 @@ export function buildUnderstandingRow(
     // by a differently-worded body. `UNDERSTANDING_VERSION` is deliberately NOT bumped for this —
     // see the constant's own doc comment — so an old row is not reprocessed just to add one
     // sentence; it is left as a distinguishable pre-disclosure row instead.
-    body: `${RENDITION_SENTENCE[rendition]}\n\n${outcome.text}`,
+    body: `${RENDITION_SENTENCE}\n\n${outcome.text}`,
     url: candidate.url,
     modifiedAt: nowMs,
     syncedAt: nowMs,
@@ -102,7 +93,7 @@ export function buildUnderstandingRow(
       // The machine-readable half of the same disclosure the body sentence carries in prose — the
       // same split `framesSampled`/`framesCaptioned` already uses, so a later pass can filter on it
       // without re-parsing the body.
-      rendition,
+      rendition: "original",
       // Conditional spread, not `?? 0`: writing a zero for an artifact that never reached sampling
       // would be indistinguishable from one whose every frame failed.
       ...(outcome.framesSampled === undefined ? {} : { framesSampled: outcome.framesSampled }),
@@ -118,14 +109,9 @@ export function writeUnderstanding(
   candidate: MediaCandidate,
   outcome: UnderstandOutcome,
   nowMs: number,
-  /**
-   * Explicitly `| undefined` rather than optional (`?`), so that `rendition` after it can be
-   * REQUIRED — see {@link buildUnderstandingRow}'s note on why that disclosure takes no default.
-   */
-  scheduleEmbedding: ((itemId: string) => void) | undefined,
-  rendition: RenditionMode,
+  scheduleEmbedding?: (itemId: string) => void,
 ): string {
-  const row = buildUnderstandingRow(candidate, outcome, nowMs, rendition);
+  const row = buildUnderstandingRow(candidate, outcome, nowMs);
   upsertIndexedItem(db, {
     service: row.service,
     type: row.type,

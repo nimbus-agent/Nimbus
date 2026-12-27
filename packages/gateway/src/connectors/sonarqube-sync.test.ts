@@ -196,7 +196,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
   });
 
   // ─── url field reflects organization in canonicalUrl (line 159 branch) ────
-  test("canonical url includes organization when org is set", async () => {
+  test("the link names the project, not the organization", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -213,7 +213,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     const row = db
       .prepare("SELECT url FROM item WHERE service = 'sonarqube' AND external_id = 'AXZ-001'")
       .get() as { url: string | null } | undefined;
-    expect(row?.url).toContain("my-org");
+    expect(row?.url).toContain("?id=my-project&");
   });
 
   // ─── url field without organization ───────────────────────────────────────

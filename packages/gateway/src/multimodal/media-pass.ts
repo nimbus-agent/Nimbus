@@ -64,10 +64,10 @@ function emptyReasons(): Record<SkipReason, number> {
 }
 
 /**
- * A pure fold over `sourceBytes` — no network, no db, no clock. `google_photos` indexes no byte
- * size at all (`media-source-registry.ts`'s `SOURCE_BYTES_KEY` has no entry for it), so folding a
+ * A pure fold over `sourceBytes` — no network, no db, no clock. A provider does not record a byte
+ * size for every item (a Google Drive document has no `size`), so folding a
  * `null` into the total as `0` would present an ESTIMATE as a MEASUREMENT: a batch of ten unsized
- * Photos items would price as "0 bytes", not "unknown". `knownCount`/`unknownCount` are reported
+ * items would price as "0 bytes", not "unknown". `knownCount`/`unknownCount` are reported
  * separately from the byte total for the same reason — a caller must be able to say "priced N of M
  * candidates" rather than silently treating the unpriced ones as free (spec § 16.9).
  */
@@ -211,14 +211,7 @@ export async function runMediaPass(deps: MediaPassDeps): Promise<MediaPassSummar
         continue;
       }
 
-      writeUnderstanding(
-        deps.db,
-        candidate,
-        result.outcome,
-        deps.nowMs(),
-        deps.scheduleEmbedding,
-        resolution.rendition,
-      );
+      writeUnderstanding(deps.db, candidate, result.outcome, deps.nowMs(), deps.scheduleEmbedding);
       acc.understood += 1;
       acc.lastItemId = candidate.itemId;
       advance(deps, acc.lastItemId, acc.understood + acc.skipped);

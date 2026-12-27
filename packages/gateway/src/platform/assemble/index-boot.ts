@@ -15,6 +15,7 @@ import { readBitbucketVaultCredential } from "../../connectors/bitbucket-credent
 import { createBlameIndexSyncable } from "../../connectors/blame-index-sync.ts";
 import { defaultSyncIntervalMsForService } from "../../connectors/connector-catalog.ts";
 import { readConnectorSecret } from "../../connectors/connector-vault.ts";
+import { correctDiscordMessageDates } from "../../connectors/discord-message-dates.ts";
 import { createFilesystemV2Syncable } from "../../connectors/filesystem-v2-sync.ts";
 import { createObsidianSyncable } from "../../connectors/obsidian-sync.ts";
 import {
@@ -89,6 +90,17 @@ export function runSecurityFindingsBackfill(
   }
 }
 
+/** Discord messages dated by their sync get their own date. A failure waits for the next start. */
+function correctDiscordDates(db: Database, logger?: Pick<Logger, "error">): void {
+  try {
+    correctDiscordMessageDates(db);
+  } catch (err) {
+    logger?.error(
+      `Discord message dates were not corrected: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 export function openGatewaySqlite(
   where: string | Pick<PlatformPaths, "dataDir" | "runtimeDir">,
   sidecarStops: Array<() => void>,
@@ -154,6 +166,7 @@ export function openGatewaySqlite(
     throw err;
   }
   runSecurityFindingsBackfill(db, logger);
+  correctDiscordDates(db, logger);
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());

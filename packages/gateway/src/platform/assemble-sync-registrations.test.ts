@@ -23,6 +23,7 @@ function registeredSyncables(): Syncable[] {
     db: new Database(":memory:"),
     pagerdutyMaxPagesPerSync: 1,
     workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
+    discordHistoryDays: 30,
   });
   return out;
 }
@@ -47,6 +48,11 @@ describe("TEAM_CREDENTIAL_SYNC_CONNECTORS", () => {
       expect(TEAM_CREDENTIAL_CONNECTORS as readonly string[]).toContain(id);
     }
   });
+});
+
+test("[connectors.discord] history_days reaches the Discord sync", () => {
+  const discord = registeredSyncables().find((s) => s.serviceId === "discord");
+  expect(discord?.initialSyncDepthDays).toBe(30);
 });
 
 describe("Vantage registration (Phase 10 FO2)", () => {

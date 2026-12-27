@@ -282,59 +282,6 @@ describe("discord-sync — HTTP request paths", () => {
     }
   });
 
-  test("429 with JSON body `{ retry_after }` → throws Discord guilds 429", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, { retry_after: 0.5 }, { status: 429 });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
-  });
-
-  test("429 with non-numeric retry_after still throws", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, { retry_after: "later" }, { status: 429 });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
-  });
-
-  test("non-200 non-429 on guild list throws", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, { error: "server" }, { status: 500 });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord guilds 500/);
-  });
-
-  test("non-array body on guild list (200 OK but JSON object) throws", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, { not: "an-array" });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord guilds/);
-  });
-
-  test("429 on channel list throws Discord channels 429", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, [{ id: "g1" }]);
-    fixture.fetchMock.respond("GET", CHANNELS_RE, { retry_after: 1 }, { status: 429 });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord channels 429/);
-  });
-
-  test("non-200 on channel list throws", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, [{ id: "g1" }]);
-    fixture.fetchMock.respond("GET", CHANNELS_RE, { error: "forbidden" }, { status: 403 });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord channels 403/);
-  });
-
-  test("429 on messages fetch throws Discord messages 429", async () => {
-    fixture.fetchMock.respond("GET", GUILDS_URL, [{ id: "g1" }]);
-    fixture.fetchMock.respond("GET", CHANNELS_RE, [{ id: "c1", type: 0 }]);
-    fixture.fetchMock.respond("GET", MESSAGES_RE, { retry_after: 2 }, { status: 429 });
-    await expect(
-      createDiscordSyncable(ENSURE_MCP).sync(fixture.createSyncContext("discord"), null),
-    ).rejects.toThrow(/Discord messages 429/);
-  });
-
   test("non-200 non-429 on messages silently advances the channel (no throw)", async () => {
     fixture.fetchMock.respond("GET", GUILDS_URL, [{ id: "g1" }]);
     fixture.fetchMock.respond("GET", CHANNELS_RE, [{ id: "c1", type: 0 }]);

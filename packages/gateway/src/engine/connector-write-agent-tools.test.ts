@@ -313,10 +313,10 @@ describe("description and schema", () => {
 // (shared with the agent door). The model door's offered set over the REAL table, with and without the
 // readers and prepare tools listed, must be what it was before the move (pre-move 126 / 84; 0.25.0
 // added the four triage rows to both, 0.28.0 seven AWS rows, 0.29.0 five Azure rows, 0.30.0 six GCP rows (four bare), 0.31.0 two Vantage rows and 0.32.0 two Kubecost rows (none bare), 0.33.0 four CloudZero rows (two bare), 0.36.0 seven Datadog, CloudHealth and Flexera rows (one bare): 142 / 92 before them).
-const SNAP_FULL_COUNT = 163;
-const SNAP_FULL_DIGEST = "2bbdaa771bbe22f01901c07e2a3f4cd82834f8db794e802c7912b0bca0b30002";
-const SNAP_BARE_COUNT = 99;
-const SNAP_BARE_DIGEST = "1496b5a946e102ee3e8c72f14e2070d9e1b3022e2cee681cb8ba0fd16e989779";
+const SNAP_FULL_COUNT = 168;
+const SNAP_FULL_DIGEST = "9131aac319f241ef12f95a65baa56312bac27f79a53259ca42310c82c5f0e2a5";
+const SNAP_BARE_COUNT = 104;
+const SNAP_BARE_DIGEST = "0f53553842d9f4fde5ba261d6013add0fcb53a2761ea39416b2c17121fd6c7da";
 describe("the model door's offered set over the real table (listing-helper extraction snapshot)", () => {
   async function offered(withSupportTools: boolean): Promise<string[]> {
     const offerable = CONNECTOR_WRITE_ROWS.filter(isModelOfferableRow);

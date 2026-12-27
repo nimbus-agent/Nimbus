@@ -2,6 +2,7 @@ import type { SyncContext } from "../sync/types.ts";
 import type { FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapSonarHotspotToItem } from "./sonarqube-hotspot-mapping.ts";
+import { type StrayIds, sweepHotspots, WalkTally } from "./sonarqube-sweep.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const PAGE_SIZE = 100;
@@ -29,12 +30,14 @@ export interface HotspotPassOptions {
   readonly base: string;
   readonly organization: string;
   readonly now: number;
+  readonly strays: StrayIds;
   /** A GET of `<base><path>` with the connector's credentials. */
   readonly get: (path: string) => Promise<FetchOutcome>;
 }
 
 export interface HotspotPassOutcome {
   readonly upserted: number;
+  readonly deleted: number;
   readonly bytes: number;
 }
 
@@ -77,7 +80,8 @@ async function getOrThrown(
  * 400 (SonarQube Cloud refuses a scoped organization token there; an old Server refuses `project`)
  * ends the pass for the rest of the cycle with one log line, as does a request that throws (a network
  * error or timeout), so it never fails the sync; any other failure ends that project's walk.
- * Neither touches the issue walk's result.
+ * Neither touches the issue walk's result. A project read to the end loses its stored hotspots
+ * still to review that were not in the answer.
  */
 export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
   const param = hotspotProjectParam(options.base);
@@ -87,6 +91,7 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
     projectKey: string,
     scmUrlByProjectKey: ReadonlyMap<string, string>,
   ): Promise<ProjectWalk> {
+    const tally = new WalkTally("hotspots");
     let upserted = 0;
     let bytes = 0;
     for (let page = 1; page <= MAX_PAGES_PER_PROJECT; page += 1) {
@@ -98,40 +103,52 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
       const outcome = await getOrThrown(options.get, `/api/hotspots/search?${params.toString()}`);
       bytes += outcome.bytes;
       if (outcome.kind === "thrown") {
-        return { upserted, bytes, ended: `the request failed: ${outcome.message}` };
+        return { upserted, deleted: 0, bytes, ended: `the request failed: ${outcome.message}` };
       }
       if (outcome.kind === "http_error" && (outcome.status === 403 || outcome.status === 400)) {
-        return { upserted, bytes, ended: `api/hotspots/search answered ${outcome.status}` };
+        return {
+          upserted,
+          deleted: 0,
+          bytes,
+          ended: `api/hotspots/search answered ${outcome.status}`,
+        };
       }
       if (outcome.kind !== "ok") {
-        break;
+        return { upserted, deleted: 0, bytes, ended: null };
       }
+      tally.page(outcome.parsed);
       const hotspots = extractHotspots(outcome.parsed);
-      upserted += upsertMapped(options.ctx, hotspots, (h) =>
-        mapSonarHotspotToItem(h, {
+      upserted += upsertMapped(options.ctx, hotspots, (h) => {
+        const row = mapSonarHotspotToItem(h, {
           baseUrl: options.base,
           organization: options.organization,
           syncedAt: options.now,
           scmUrlByProjectKey,
           walkedProjectKey: projectKey,
-        }),
-      );
+        });
+        options.strays.note(options.strays.hotspots, row);
+        return row;
+      });
       if (hotspots.length < PAGE_SIZE || page * PAGE_SIZE >= extractTotal(outcome.parsed)) {
         break;
       }
     }
-    return { upserted, bytes, ended: null };
+    const seen = tally.completeKeys();
+    const deleted = seen === null ? 0 : sweepHotspots(options.ctx, projectKey, seen);
+    return { upserted, deleted, bytes, ended: null };
   }
 
   return {
     async run(projectKeys, scmUrlByProjectKey) {
       let upserted = 0;
+      let deleted = 0;
       let bytes = 0;
       for (const projectKey of projectKeys) {
         if (ended) break;
         // One project at a time: a refusal must stop the projects after it.
         const walk = await walkProject(projectKey, scmUrlByProjectKey);
         upserted += walk.upserted;
+        deleted += walk.deleted;
         bytes += walk.bytes;
         if (walk.ended !== null) {
           ended = true;
@@ -141,7 +158,7 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
           );
         }
       }
-      return { upserted, bytes };
+      return { upserted, deleted, bytes };
     },
   };
 }

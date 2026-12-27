@@ -74,6 +74,15 @@ describe("sonarqube hotspot mapping", () => {
     expect(row.metadata["author"]).toBeUndefined();
   });
 
+  test("a project key with a colon is not taken for part of the path", () => {
+    const m = mapped({
+      ...HOTSPOT,
+      project: "com.acme:service",
+      component: "com.acme:service:src/db/query.ts",
+    }).metadata;
+    expect(m["file_path"]).toBe("src/db/query.ts");
+  });
+
   test("the values", () => {
     const m = mapped(HOTSPOT).metadata;
     expect(m["key"]).toBe("AYx-hot-1");

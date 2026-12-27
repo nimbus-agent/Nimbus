@@ -26,6 +26,7 @@ describe("github-sync — item indexing", () => {
           id: "e10",
           type: "PullRequestEvent",
           repo: { full_name: "acme/app" },
+          created_at: "2026-12-20T10:00:00Z",
           payload: { pull_request: { number: 7 } },
         },
         {

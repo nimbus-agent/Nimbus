@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusItem } from "@nimbus-dev/sdk";
 import { eraseAccessReviewForService } from "../access/store.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
@@ -345,14 +345,14 @@ export function deleteItemByPrimaryKey(
   primaryKey: string,
   nowMs: number = Date.now(),
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const parent = db.query("SELECT service FROM item WHERE id = ?").get(primaryKey) as {
       service: string;
     } | null;
     const children = parent === null ? [] : listDirectChildIds(db, parent.service, primaryKey);
     for (const childId of children) deleteOneItem(db, childId, nowMs);
     deleteOneItem(db, primaryKey, nowMs);
-  })();
+  });
 }
 
 function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
@@ -366,7 +366,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
   } | null;
   // One transaction (a savepoint inside a sync's): a failed item delete must not leave a committed `__deleted`
   // row, or the graph entities of an item that still exists.
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (row !== null) {
       deleteGraphEntitiesForItemKeys(db, [row.id]);
       deleteSecurityFindingsForItems(db, [row.id]);
@@ -376,7 +376,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
       recordItemDeleteHistory(db, row, nowMs);
     }
     dbRun(db, "DELETE FROM item WHERE id = ?", [primaryKey]);
-  })();
+  });
 }
 
 export function deleteItemByServiceExternal(
@@ -391,7 +391,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
   const keys = db.query("SELECT id FROM item WHERE service = ?").all(service) as { id: string }[];
   // An owner erasure, not an upstream deletion: the service's change log goes with it (no __deleted rows).
   // The graph entities go in the same transaction, so a failure leaves the items and their entities together.
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (keys.length > 0) {
       deleteGraphEntitiesForItemKeys(
         db,
@@ -412,7 +412,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     eraseSupplyChainForService(db, service);
     eraseAccessReviewForService(db, service);
     eraseIdentityEventsForService(db, service);
-  })();
+  });
 }
 
 export type ItemBodyFetchState = {

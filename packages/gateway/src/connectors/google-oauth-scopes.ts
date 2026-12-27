@@ -10,12 +10,7 @@
 // (`connector-writes/scope-gated.ts`).
 
 /** The Google services with an OAuth consent of their own. */
-export type GoogleOAuthScopedService =
-  | "google_drive"
-  | "gmail"
-  | "google_photos"
-  | "google_meet"
-  | "google_calendar";
+export type GoogleOAuthScopedService = "google_drive" | "gmail" | "google_meet" | "google_calendar";
 
 /** The default scopes of each Google consent, in the order they are requested. */
 export const GOOGLE_DEFAULT_SCOPES: Readonly<Record<GoogleOAuthScopedService, readonly string[]>> =
@@ -28,10 +23,6 @@ export const GOOGLE_DEFAULT_SCOPES: Readonly<Record<GoogleOAuthScopedService, re
       // deleted). Only a fresh `nimbus connector auth gmail` requests it, and the connector hides
       // the archive tool while the token lacks it.
       "https://www.googleapis.com/auth/gmail.modify",
-    ],
-    google_photos: [
-      "https://www.googleapis.com/auth/photoslibrary.readonly",
-      "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
     ],
     google_meet: ["https://www.googleapis.com/auth/meetings.space.readonly"],
     // Its OWN consent: a user who connected Gmail or Drive is not given calendar access by it, since

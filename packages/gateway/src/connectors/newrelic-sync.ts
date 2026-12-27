@@ -1,9 +1,5 @@
-import {
-  clampSyncTitle,
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { httpFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -49,13 +45,13 @@ export function createNewrelicSyncable(options: NewrelicSyncableOptions): Syncab
           { serviceId: SERVICE_ID, status: res.status },
           "newrelic sync: apps failed",
         );
-        return syncPassCursorHttpEmpty(t0, text.length, cursor, pass1Cursor());
+        throw httpFailed("newrelic applications", res.status);
       }
       let root: unknown;
       try {
         root = JSON.parse(text) as unknown;
       } catch {
-        return syncPassCursorParseEmpty(t0, text.length, pass1Cursor());
+        throw notJson("newrelic applications");
       }
       const rec = asRecord(root);
       const appsRaw = rec?.["applications"];

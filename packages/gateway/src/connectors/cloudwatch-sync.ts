@@ -132,6 +132,7 @@ export function createCloudwatchSyncable(options: CloudwatchSyncableOptions): Sy
     initialSyncDepthDays: 30,
     sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       return runAwsCliPaginatedWalk<LogGroupWalkState>(ctx, cursor, run, {
+        what: "aws logs describe-log-groups",
         ensureRunning: options.ensureCloudwatchMcpRunning,
         // CloudWatch (Tier-3, metadata-only) reuses the existing AWS credentials.
         loadCreds: () => awsCredentialsExtra(ctx),

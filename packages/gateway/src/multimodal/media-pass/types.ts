@@ -3,13 +3,13 @@
 import type { Database } from "bun:sqlite";
 import type { CloudBytesDeps } from "../cloud-bytes.ts";
 import type { MediaGateDeps } from "../media-gate.ts";
-import type { MediaModality, MediaSource, RenditionMode, SkipReason } from "../media-types.ts";
+import type { MediaModality, MediaSource, SkipReason } from "../media-types.ts";
 
 /**
  * The collaborators `resolveCloudByteUrl` and `fetchCloudBytes` need, shared by both since a
  * bearer-carrying URL round-trip and the byte fetch itself both go through the same transport, the
  * same credential resolver and the same `sync`-class ledger appender — two REAL outbound requests
- * per Photos/OneDrive candidate, each of which appends its own row before it fires (I29), under
+ * per OneDrive candidate, each of which appends its own row before it fires (I29), under
  * distinct `method`s (`media.resolveByteUrl` and `media.fetchBytes`).
  * Named for its OWN module rather than re-exporting `CloudBytesDeps`
  * unchanged: `scratchDir`/`maxBytes`/`remainingBudget` vary PER CANDIDATE (the last two per CHUNK,
@@ -45,8 +45,6 @@ export interface MediaPassDeps {
   readonly scratchDir?: string;
   /** Bytes still permitted THIS RUN, across every cloud fetch (spec § 16.9). */
   readonly fetchBudgetBytes: number;
-  /** Ask a cloud provider for a downsized rendition rather than the original (spec § 16.8). */
-  readonly preferRenditions: boolean;
   /** The cloud arm's shared collaborators. See {@link MediaCloudDeps}. */
   readonly cloudBytes: MediaCloudDeps;
 }
@@ -74,7 +72,7 @@ export interface MediaPassSummary {
    *
    * NOT optional, and that is deliberate: the pre-flight refusal is a permanent wedge by design —
    * it touches neither the cursor nor a single byte, so the SAME page is refused on every
-   * subsequent run until a human raises the budget or asks for renditions. The numbers that tell
+   * subsequent run until a human raises the budget. The numbers that tell
    * them which knob to move are exactly `priceRun`'s output, and until this field existed they were
    * computed and thrown away: the CLI printed generic guidance over an all-zero summary, so the one
    * screen a user sees when the pass wedges carried none of the evidence for the decision it was
@@ -122,7 +120,6 @@ export type CloudResolution =
   | {
       readonly kind: "source";
       readonly source: MediaSource;
-      readonly rendition: RenditionMode;
       readonly cloudScratch?: string;
     }
   | { readonly kind: "skip"; readonly reason: SkipReason }

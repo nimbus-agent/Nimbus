@@ -89,6 +89,7 @@ export function createIntercomSyncable(options: IntercomSyncableOptions): Syncab
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "intercom conversations",
         ensureRunning: options.ensureIntercomMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

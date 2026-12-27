@@ -1,8 +1,9 @@
 /** Graph edges for collaboration items: pull requests, reviews, issues, commits, CI runs and messages. */
 
 import type { Database } from "bun:sqlite";
+import { BODY_PREVIEW_MAX } from "../../index/body-caps.ts";
 import { relinkDeploymentsForCiRun, relinkDeploymentsForCommit } from "../deployment-edges.ts";
-import { extractCommitShas, extractIssueRefs } from "../graph-refs.ts";
+import { extractCommitShas, extractIssueRefs, extractMondayItemRefs } from "../graph-refs.ts";
 import {
   ensureGraphEntity,
   upsertGraphEntity,
@@ -17,7 +18,7 @@ import {
   upsertRepoEntityFor,
   upsertWorkspaceEntityFor,
 } from "./entities.ts";
-import { findCommitEntityIds, findIssueEntityIds } from "./ref-lookup.ts";
+import { findCommitEntityIds, findIssueEntityIds, findMondayItemEntityIds } from "./ref-lookup.ts";
 import { clearOutgoingRelationsOfType, clearRelationsTouchingEntity } from "./relations.ts";
 import type { IndexedItemGraphInput } from "./types.ts";
 
@@ -55,8 +56,13 @@ export function syncPrGraph(db: Database, row: IndexedItemGraphInput, now: numbe
   }
 
   clearOutgoingRelationsOfType(db, prEntityId, "resolves");
-  const refs = extractIssueRefs(`${row.title}\n${row.bodyPreview ?? ""}`);
-  for (const issueId of findIssueEntityIds(db, row.service, repoFull, refs)) {
+  const text = `${row.title}\n${row.bodyPreview ?? ""}`;
+  // One short of the cap: a preview never ends inside a surrogate pair.
+  const cut = (row.bodyPreview?.length ?? 0) >= BODY_PREVIEW_MAX - 1;
+  for (const issueId of [
+    ...findIssueEntityIds(db, row.service, repoFull, extractIssueRefs(text)),
+    ...findMondayItemEntityIds(db, extractMondayItemRefs(text, cut)),
+  ]) {
     upsertGraphRelation(db, prEntityId, issueId, "resolves", now);
   }
 }
