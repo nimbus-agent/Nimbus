@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -236,21 +236,18 @@ describe("spawnProgram", () => {
     expect(result.stderr).toContain("err");
   });
 
-  test("feeds stdin and stops at the wanted text although the program stays up", async () => {
-    const marker = join(folder(), "still-running");
+  test("feeds stdin and stops the program at the wanted text", async () => {
+    // The program never ends by itself, so without the stop this test would not end either.
     const script = `
-      process.stdin.once("data", (d) => {
-        process.stdout.write("got " + d);
-        setInterval(() => {}, 1000);
-      });
-      process.on("exit", () => require("node:fs").writeFileSync(process.argv.at(-1), ""));
+      process.stdin.once("data", (d) => process.stdout.write("got " + d));
+      setInterval(() => {}, 1000);
     `;
     const result = await spawnProgram({
-      cmd: [process.execPath, "-e", script, marker],
+      cmd: [process.execPath, "-e", script],
       input: "hello\n",
       until: "got hello",
     });
     expect(result.stdout).toContain("got hello");
-    expect(existsSync(marker)).toBe(false);
+    expect(result.code).not.toBe(0);
   });
 });
