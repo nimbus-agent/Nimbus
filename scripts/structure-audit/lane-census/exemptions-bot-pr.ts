@@ -29,6 +29,14 @@ export const BOT_PR_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     ...skipsBotPrs("connectors/github-sync/stored-rows.ts", "selectOpenRecheckCandidates"),
     reason: `selectOpenRecheckCandidates asks about a bot PR once a day, never hourly. ${WRITER}`,
   },
+  {
+    file: "packages/gateway/src/connectors/github-sync/stored-rows.ts",
+    key: "record_read_at_ms",
+    category: "by-design",
+    reads: 2,
+    reason:
+      "selectOpenRecheckCandidates reads only service = 'github' rows, and only the GitHub writers (upsertPr, upsertFromIssue) keep this clock. A row stored before the key existed falls back to synced_at in the same COALESCE.",
+  },
   // The two marks of github-sync/row-patch.ts: set there on a stored row, so on most rows both are absent.
   ...(
     [

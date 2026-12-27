@@ -181,6 +181,18 @@ export function rowOf(db: FeedDb, externalId: string): StoredRow & { meta: Rec }
   return { ...row, meta: JSON.parse(row.metadata) as Rec };
 }
 
+/** Moves a row's clocks back, as if `ms` had passed since it was written. */
+export function age(db: FeedDb, externalId: string, ms: number): void {
+  db.run("UPDATE item SET synced_at = synced_at - ? WHERE external_id = ?", [ms, externalId]);
+  for (const path of ["$.not_found_at_ms", "$.record_read_at_ms"]) {
+    db.run(
+      `UPDATE item SET metadata = json_set(metadata, ?, json_extract(metadata, ?) - ?)
+        WHERE external_id = ? AND json_extract(metadata, ?) IS NOT NULL`,
+      [path, path, ms, externalId, path],
+    );
+  }
+}
+
 /** A row as v12.20.1 left it after a trimmed event: no link, no title, the sync time as its date. */
 export function seedDamagedPr(db: FeedDb, num: number, syncedAt: number, repo = "acme/app"): void {
   upsertIndexedItem(db, {

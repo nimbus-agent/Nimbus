@@ -3,7 +3,7 @@
 
 import type { SyncContext } from "../../sync/types.ts";
 import { githubPrExternalId, isGithubRepoFull } from "../_lib/github/ids.ts";
-import { hasMadeUpDate } from "../github-stored-age.ts";
+import { hasMadeUpDate, storedOfInstance } from "../github-stored-age.ts";
 import { canonicalEpochMs, PR_META_VERSION } from "../pr-meta.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 import { NOT_SHOWN_RETRY_MS, type StoredGithubItem } from "./stored-rows.ts";
@@ -117,7 +117,7 @@ export function applyTrimmedPrEvent(
   const link =
     facts.webOrigin === null ? null : `${facts.webOrigin}/${repoFull}/pull/${String(num)}`;
   const branch = branchOf(pr);
-  const stored = ctx.storedGithubItem(externalId);
+  const stored = storedOfInstance(ctx, externalId, link);
   if (stored !== null && alreadyKnown(stored, facts, atMs)) return false;
   const before: Meta = stored?.metadata ?? {
     draft: false,
@@ -168,7 +168,7 @@ export function noteRecordNotShown(ctx: SyncContext, externalId: string, now: nu
   if (stored === null) return;
   const first = numberField(stored.metadata, "not_found_at_ms");
   const again = first !== undefined && now - first >= NOT_SHOWN_RETRY_MS;
-  let metadata: Meta = { ...stored.metadata, not_found_at_ms: now };
+  let metadata: Meta = { ...stored.metadata, not_found_at_ms: now, record_read_at_ms: now };
   if (again) {
     metadata = { ...without(metadata, "detail_due"), not_shown: true };
     // lane-census: scope=pr,issue service=github

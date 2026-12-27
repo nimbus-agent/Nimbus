@@ -23,7 +23,6 @@
  * 3 pages of 100; more is `capped`); at most 5 detail requests per repo and 10 per tick. Worst case
  * per tick: 17 searches (a 12-request run started at 5) and 10 details, every one through the limiter.
  */
-import { itemPrimaryKey } from "../index/item-store.ts";
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../sync/types.ts";
 import { githubPrExternalId } from "./_lib/github/ids.ts";
 import type { ValidGithubBase } from "./github-api-base.ts";
@@ -38,7 +37,7 @@ import {
 import { repoFullFromRepositoryUrl } from "./github-issue-meta.ts";
 import { type GithubRecordAnswer, readGithubRecord } from "./github-record-read.ts";
 import { pullDetailUrl } from "./github-rest-support.ts";
-import { isOlderThanStored } from "./github-stored-age.ts";
+import { isOlderThanStored, storedOfInstance } from "./github-stored-age.ts";
 import type { BotPrRun } from "./github-sync-cursor.ts";
 import { canonicalEpochMs } from "./pr-meta.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -274,16 +273,6 @@ async function searchAllPages(
   return "ok";
 }
 
-function storedMetadata(ctx: SyncContext, repoFull: string, num: number): Record<string, unknown> {
-  const raw = ctx.itemMetadata(itemPrimaryKey(SERVICE_ID, githubPrExternalId(repoFull, num)));
-  if (raw === null) return {};
-  try {
-    return asRecord(JSON.parse(raw) as unknown) ?? {};
-  } catch {
-    return {};
-  }
-}
-
 function labelNames(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
@@ -334,9 +323,11 @@ function writeHit(
   const num = numberField(hit, "number");
   if (repoFull === undefined || num === undefined) return undefined;
   if (repoFull.toLowerCase() !== repo.toLowerCase()) return undefined;
+  const externalId = githubPrExternalId(repoFull, num);
   // The search index can lag behind a merge the feed already told of: an older hit says nothing.
-  if (isOlderThanStored(run.ctx, githubPrExternalId(repoFull, num), hit)) return undefined;
-  const stored = storedMetadata(run.ctx, repoFull, num);
+  if (isOlderThanStored(run.ctx, externalId, hit)) return undefined;
+  const stored =
+    storedOfInstance(run.ctx, externalId, stringField(hit, "html_url"))?.metadata ?? {};
   // A search hit has no head ref: the stored `branch` (from an earlier detail or event) stands in.
   const extra = botPrExtra(bot, hit, stringField(stored, "branch"));
   run.input.upsertPr(run.ctx, repoFull, hit, run.nowMs, undefined, extra);

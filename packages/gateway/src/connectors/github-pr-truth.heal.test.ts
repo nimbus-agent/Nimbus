@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { createMemoryIndexDb, describeWithFetchRestore } from "./connector-sync-test-helpers.ts";
 import {
+  age,
   DAY,
   type FeedDb,
   feedSession,
@@ -26,17 +27,6 @@ function start(): { db: FeedDb; world: GithubWorld; tick: () => Promise<void> } 
   const world = new GithubWorld();
   globalThis.fetch = world.fetch;
   return { db, world, tick: feedSession(db).tick };
-}
-
-/** Moves a row's clocks back, as if `ms` had passed since it was written. */
-function age(db: FeedDb, externalId: string, ms: number): void {
-  db.run(
-    `UPDATE item SET synced_at = synced_at - ?,
-       metadata = CASE WHEN json_extract(metadata, '$.not_found_at_ms') IS NULL THEN metadata
-         ELSE json_set(metadata, '$.not_found_at_ms', json_extract(metadata, '$.not_found_at_ms') - ?) END
-     WHERE external_id = ?`,
-    [ms, ms, externalId],
-  );
 }
 
 describeWithFetchRestore("damaged pull request rows", () => {

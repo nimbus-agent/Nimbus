@@ -227,8 +227,8 @@ function issueRef(externalId: string): { repoFull: string; num: number } | null 
 
 /**
  * Open pull requests and issues of this instance whose record was not read for a while, the longest unread
- * first: an hour when changed within a week, else a day (a bot PR always a day). `synced_at` is the clock,
- * because every whole record written moves it. A row with `$.detail_due` belongs to the pass above. The limit
+ * first: an hour when changed within a week, else a day (a bot PR always a day). `$.record_read_at_ms` is the
+ * clock (`recordReadAtMs`), and `synced_at` for a row no version that keeps it has written yet. A row with `$.detail_due` belongs to the pass above. The limit
  * is applied after the names are checked: a row that can never be asked about must not hold a place.
  */
 // lane-census: scope=pr,issue service=github
@@ -249,11 +249,11 @@ export function selectOpenRecheckCandidates(
          AND json_extract(metadata, '$.state') = 'open'
          AND url LIKE ? ESCAPE '\'
          AND json_extract(metadata, '$.detail_due') IS NULL
-         AND synced_at <= CASE
+         AND COALESCE(json_extract(metadata, '$.record_read_at_ms'), synced_at) <= CASE
                WHEN modified_at >= ? AND json_extract(metadata, '$.bot_pr') IS NULL THEN ? ELSE ? END
          AND (json_extract(metadata, '$.not_found_at_ms') IS NULL OR json_extract(metadata, '$.not_found_at_ms') <= ?)
          AND external_id NOT IN (SELECT value FROM json_each(?))
-       ORDER BY synced_at, id`,
+       ORDER BY COALESCE(json_extract(metadata, '$.record_read_at_ms'), synced_at), id`,
     )
     .all(
       webOriginUrlLikePattern(webOrigin),

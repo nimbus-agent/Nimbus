@@ -13,16 +13,16 @@ The GitHub sync handler reads the `/users/{login}/events` feed rather than pagin
 
 ### Pull request events carry a number and links only
 
-**Source:** `packages/gateway/src/connectors/github-sync/row-patch.ts`, `open-recheck.ts`, `stored-rows.ts` — added 2026-12-26
+**Source:** `packages/gateway/src/connectors/github-sync/row-patch.ts`, `packages/gateway/src/connectors/github-sync/open-recheck.ts`, `packages/gateway/src/connectors/github-sync/stored-rows.ts` — added 2026-12-26
 
 github.com sends pull requests in `PullRequestEvent` and `PullRequestReviewEvent` without a title, state, link, author or dates. The sync therefore:
 
 - never writes such a payload as a record. It keeps every stored fact and takes only what the event says for certain: merged, closed, reopened, draft or ready for review. Then it reads the pull request's own record once, normally in the same sync;
 - takes no older record over a newer one. The feed is served whole on every change, and GitHub's search can lag behind a merge by minutes;
-- repairs pull requests that an earlier version stored as `PR #<n>` without a link, ten a minute. The token is only ever sent to the configured instance. A row without a link is repaired only when the other GitHub rows show that its repository is on that instance; in an index that has held two instances, some rows can stay as they are;
-- checks open pull requests and issues again, because the feed holds only your own activity: every hour when they changed in the last week, otherwise every day, at most five a sync and only when the rate limiter has room. A failed request changes nothing.
+- repairs pull requests that an earlier version stored as `PR #<n>` without a link, ten a minute. The token is only ever sent to the configured instance. A row without a link is repaired only when the other GitHub rows show that its repository is on that instance; in an index that has held two instances, some rows can stay as they are. A row id holds no host, so the same repository name and number on two instances is one row: the configured instance's record replaces it whole and takes nothing from it;
+- checks open pull requests and issues again, because the feed holds only your own activity: every hour when they changed in the last week, otherwise every day, at most five a sync and only when the rate limiter has room. The time counts from the last read of the record itself (`record_read_at_ms`): the feed and the searches write the same rows and do not postpone it. A failed request changes nothing.
 
-When GitHub answers that a pull request or issue is not there, or does not show it to your token, twice at least a day apart, its state becomes `unknown`: it leaves the lists of open work and is not counted as merged or closed. The row is kept, and it recovers when GitHub mentions it again.
+When GitHub answers that a pull request or issue is not there, or does not show it to your token, twice at least a day apart, one stored as open, or without a state, becomes `unknown`: it leaves the lists of open work and is not counted as merged or closed. One already stored as closed or merged keeps that state. The row is kept, and it recovers when GitHub mentions it again.
 
 ### Pull-request reviews
 

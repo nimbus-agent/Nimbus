@@ -6,9 +6,11 @@ import type { SyncContext } from "../../sync/types.ts";
 import { resolveGithubActorPersonId } from "../_lib/github/actor.ts";
 import { githubPrExternalId } from "../_lib/github/ids.ts";
 import { BOT_PR_KEYS, carryBotPrKeys } from "../github-bot-prs.ts";
+import { recordReadAtMs, storedOfInstance } from "../github-stored-age.ts";
 import { buildPrMetadata, canonicalEpochMs, normalizeGithubPrState } from "../pr-meta.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 import { modifiedMsFromGithubTimestamps } from "./row-basics.ts";
+import type { StoredGithubItem } from "./stored-rows.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "github";
@@ -151,12 +153,9 @@ const PR_CARRIED_CONTRACT_KEYS = [
  * without new commit/diff counts) until the next detail fetch refreshes them. That is strictly
  * better than losing the stats outright and re-enriching the same PR on every tick.
  *
- * Scope, deliberately: this merges forward the four `PR_STAT_KEYS` and `PR_CARRIED_CONTRACT_KEYS` only. `mergeable`,
- * `mergeable_state`, and `mergeable_state_fetched_at_ms` are subject to the same wholesale
- * `metadata = excluded.metadata` replacement and are NOT merged forward here — left as-is
- * because no re-queue loop results: `shouldRefreshMergeableState` currently has no production
- * caller, so nothing re-derives or re-fetches `mergeable_state` off the back of a cleared value.
- * Not an oversight; revisit together if `shouldRefreshMergeableState` ever gets wired up.
+ * Scope, deliberately: this merges forward the four `PR_STAT_KEYS` and `PR_CARRIED_CONTRACT_KEYS` only.
+ * `mergeable`, `mergeable_state` and `mergeable_state_fetched_at_ms` are kept by `readClock`, and only
+ * while the pull request itself did not change.
  */
 function carryForwardPrKeys(
   itemMetadata: SyncContext["itemMetadata"],
@@ -214,6 +213,23 @@ function mergeForwardPrStats(
   return c["draft"] === undefined ? { ...c, draft: false } : c;
 }
 
+const MERGEABLE_KEYS = ["mergeable", "mergeable_state", "mergeable_state_fetched_at_ms"] as const;
+
+/**
+ * The recheck's clock, and what the last single read said of mergeability while the pull request is
+ * unchanged since: a search hit never carries it, and would otherwise clear it every quarter of an hour.
+ */
+function readClock(
+  stored: StoredGithubItem | null,
+  row: { readonly readByItself: boolean; readonly modifiedAt: number },
+  now: number,
+): Record<string, unknown> {
+  const out = { record_read_at_ms: recordReadAtMs(stored, now, row.readByItself) };
+  if (row.readByItself || stored?.modifiedAt !== row.modifiedAt) return out;
+  const kept = MERGEABLE_KEYS.filter((k) => stored.metadata[k] !== undefined);
+  return { ...out, ...Object.fromEntries(kept.map((k) => [k, stored.metadata[k]])) };
+}
+
 export function upsertPr(
   ctx: SyncContext,
   repoFull: string,
@@ -249,12 +265,18 @@ export function upsertPr(
   const user = asRecord(pr["user"]);
   const authorId = resolveGithubActorPersonId(ctx.resolvePerson, user);
   const externalId = githubPrExternalId(repoFull, num);
+  const stored = storedOfInstance(ctx, externalId, url);
+  const otherInstance = stored === null && ctx.storedGithubItem(externalId) !== null;
   const meta = mergeForwardPrStats(
-    ctx.itemMetadata,
+    otherInstance ? () => null : ctx.itemMetadata,
     extractPrMetadataForIndex(repoFull, pr, now),
     externalId,
     extra,
   );
+  // Only the single-record answer has the sizes.
+  const readByItself = numberField(pr, "additions") !== undefined;
+  // Added to the built object, not spread into a new one: the lane census follows `meta` to its builder.
+  Object.assign(meta, readClock(stored, { readByItself, modifiedAt: modified }, now));
   ctx.upsertItem({
     service: SERVICE_ID,
     type: "pr",

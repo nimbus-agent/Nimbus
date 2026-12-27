@@ -33,14 +33,18 @@ export async function readGithubRecord(
   ctx: SyncContext,
   request: GithubRecordRequest,
 ): Promise<GithubRecordAnswer> {
-  const { res, text } = await fetchText(request);
   const { label } = request;
-  if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
+  // Judged before the body is read: a body that stalls or breaks must not turn a refused token or a
+  // rate limit into an ordinary failure. Only a 403 needs its body to say what it is.
+  const judge = (res: Response): void => {
+    if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
+    if (res.status !== 403) throwGithubRateLimitErrorIfApplicable(ctx, res, label);
+  };
+  const { res, text } = await fetchText(request, judge);
   if (res.status === 403) {
     throwIfGithub403IsRateLimit(ctx, res, text, label);
     return { rec: undefined, status: res.status };
   }
-  throwGithubRateLimitErrorIfApplicable(ctx, res, label);
   if (!res.ok) return { rec: undefined, status: res.status };
   try {
     return { rec: asRecord(JSON.parse(text) as unknown), status: res.status };
@@ -52,9 +56,12 @@ export async function readGithubRecord(
 /**
  * The request and its body read under one deadline, with the snapshot searches' ref'd timer
  * (`AbortSignal.timeout`'s timer does not keep the loop alive) and their race, so a fetch that
- * ignores the signal is bounded too. The timeout throws.
+ * ignores the signal is bounded too. The timeout throws, and so may `judge`, before the body.
  */
-async function fetchText(request: GithubRecordRequest): Promise<{ res: Response; text: string }> {
+async function fetchText(
+  request: GithubRecordRequest,
+  judge: (res: Response) => void,
+): Promise<{ res: Response; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -73,6 +80,7 @@ async function fetchText(request: GithubRecordRequest): Promise<{ res: Response;
       signal: controller.signal,
     };
     const res = await fetchSameOriginOnly(request.url, init, request.fetchImpl);
+    judge(res);
     return { res, text: await res.text() };
   };
   try {

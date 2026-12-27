@@ -49,7 +49,7 @@ async function recheckOne(
   } else if (num !== c.num || rec["pull_request"] !== undefined) {
     noteRecordNotShown(ctx, c.externalId, now); // a transferred issue answers with its new number
   } else {
-    upsertFromIssue(ctx, c.repoFull, rec, now);
+    upsertFromIssue(ctx, c.repoFull, rec, now, true);
   }
 }
 

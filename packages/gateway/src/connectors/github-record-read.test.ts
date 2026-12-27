@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RateLimitError } from "../sync/types.ts";
+import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
 import { createMemoryIndexDb } from "./connector-sync-test-helpers.ts";
 import { isNotShownStatus, readGithubRecord } from "./github-record-read.ts";
 import { RECORD_RETRY_MS, RecordRetryLater } from "./github-sync/record-retry.ts";
@@ -36,6 +36,25 @@ test("a 403 that says rate limit, and a 401, are thrown", async () => {
   await expect(read(limited)).rejects.toBeInstanceOf(RateLimitError);
   await expect(read(answering(() => new Response("", { status: 401 })))).rejects.toThrow(/401/);
 });
+
+test.each([
+  [401, UnauthenticatedError],
+  [429, RateLimitError],
+] as const)(
+  "a %i counts before its body, even when the body breaks or never ends",
+  async (status, kind) => {
+    const broken = new ReadableStream({ start: (c) => c.error(new Error("reset")) });
+    await expect(read(answering(() => new Response(broken, { status })))).rejects.toBeInstanceOf(
+      kind,
+    );
+    const endless = new ReadableStream({ start: () => {} });
+    const answer = read(
+      answering(() => new Response(endless, { status })),
+      200,
+    );
+    await expect(answer).rejects.toBeInstanceOf(kind);
+  },
+);
 
 test("only 404, 410 and 451 mean that GitHub does not show the record", () => {
   expect([404, 410, 451, 200, 403, 500].filter(isNotShownStatus)).toEqual([404, 410, 451]);
