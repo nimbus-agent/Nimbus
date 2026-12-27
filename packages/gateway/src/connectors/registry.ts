@@ -25,19 +25,16 @@ import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { MCP_TOOL_RESULT_MAX_BYTES } from "./_lib/mcp-tool-result.ts";
 import { isConnectorWriteToolId } from "./connector-write-registry.ts";
-import {
-  IAC_DISCARD,
-  IAC_TOOL_TIMEOUTS_MS,
-  type IacDispatchTiming,
-  iacDispatchTimeoutMs,
-} from "./connector-writes/iac-limits.ts";
+import { IAC_DISCARD, type IacDispatchTiming } from "./connector-writes/iac-limits.ts";
 import { CONNECTOR_WRITE_ROWS } from "./connector-writes/index.ts";
 import { isPrepareToolId, PREPARE_TOOL_IDS } from "./connector-writes/prepare-tools.ts";
 import { withAwsCredentialField, withCostField } from "./iac-cost-field.ts";
+import { iacToolTimeoutMs } from "./iac-dispatch-timeout.ts";
 import { capturePlanJson, infracostWanted, withInfracostField } from "./iac-infracost-field.ts";
 import type { IacHost } from "./lazy-mesh/iac-runner.ts";
 import { createLazyConnectorMesh, type LazyConnectorMesh } from "./lazy-mesh/index.ts";
 import { mcpClientToolKey, meshServerForToolKey, resolveServerTool } from "./lazy-mesh/tool-map.ts";
+import { ownConnectorServiceOf } from "./own-connector-service.ts";
 import {
   isOwnerCodeServerToolKey,
   ownerCodeServerToolKeyForActionType,
@@ -93,6 +90,11 @@ export type McpToolListingClient = {
   listFirstPartyServerTools?: (
     service: string,
   ) => Promise<Readonly<Record<string, unknown>> | undefined>;
+  /**
+   * ONE first-party server's tools, to run (a write, its read, its prepare step). `{}` is final: the
+   * service has no such tool now. `undefined` (iac, kubernetes, an unmapped service): list the mesh.
+   */
+  listFirstPartyToolsForDispatcher?: (service: string) => Promise<DispatcherToolMap | undefined>;
   /**
    * The iac runner (D2): when present the dispatcher carries the bound-write capabilities of the
    * plan-bound iac rows. Only this module turns it into {@link BoundWriteCapabilities} (D42(h)).
@@ -187,48 +189,33 @@ type DispatcherToolMap = Record<
 >;
 
 /**
- * The dispatcher client every production mesh dispatcher uses: the whole merged map for a
- * first-party action, the action's OWN server for an owner code server (user MCP or extension).
+ * The dispatcher client every production mesh dispatcher uses: the action's OWN server for an owner
+ * code server (user MCP or extension) and for a connector write, the whole merged map otherwise.
  */
 export function meshDispatcherClient(mesh: {
   listToolsForDispatcher(): Promise<DispatcherToolMap>;
   getToolsEpoch(): number;
   listOwnerCodeServerToolsForDispatcher(serviceId: string): Promise<DispatcherToolMap | undefined>;
+  listFirstPartyToolsForDispatcher?(service: string): Promise<DispatcherToolMap | undefined>;
   iacHost?(): IacHost | undefined;
 }): McpToolListingClient {
   return {
     listTools: () => mesh.listToolsForDispatcher(),
     getToolsEpoch: () => mesh.getToolsEpoch(),
     listUserMcpTools: (serviceId) => mesh.listOwnerCodeServerToolsForDispatcher(serviceId),
+    listFirstPartyToolsForDispatcher: async (s) => await mesh.listFirstPartyToolsForDispatcher?.(s),
     iacHost: () => mesh.iacHost?.(),
   };
 }
 
 export const DEFAULT_TOOL_TIMEOUT_MS = 60_000;
 
-/**
- * The race for the tool the dispatcher resolved: a longer one for the iac tools (a plan or an apply
- * outlives the generic 60 s), otherwise the default. It is the runner's budget PLUS its escalation
- * grace and a margin ({@link iacDispatchTimeoutMs}), so the runner settles first and its message
- * reaches the caller. Matched on the resolved mesh key itself, never on the payload, and only for
- * the `iac` and `kubernetes` servers.
- */
-export function iacToolTimeoutMs(
-  resolvedKey: string,
-  timing?: IacDispatchTiming,
-): number | undefined {
-  for (const id of Object.keys(timing?.budgetsMs ?? IAC_TOOL_TIMEOUTS_MS)) {
-    if (
-      resolvedKey === id ||
-      resolvedKey === mcpClientToolKey("iac", id) ||
-      resolvedKey === mcpClientToolKey("kubernetes", id)
-    ) {
-      return iacDispatchTimeoutMs(id, timing);
-    }
-  }
-  return undefined;
-}
 export const MAX_TOOL_RESULT_BYTES = MCP_TOOL_RESULT_MAX_BYTES;
+
+function toolIdOf(action: PlannedAction): string {
+  const named = action.payload?.["mcpToolId"];
+  return typeof named === "string" && named.length > 0 ? named : action.type;
+}
 
 export function createConnectorDispatcher(
   client: McpToolListingClient,
@@ -271,7 +258,12 @@ export function createConnectorDispatcher(
     const expected = ownerCodeServerToolKeyForActionType(action.type);
     const listOne = client.listUserMcpTools;
     if (expected === undefined || listOne === undefined) {
-      return tools();
+      const service = isPrepareActionType(action.type)
+        ? serviceOf(action.type)
+        : ownConnectorServiceOf(action.type);
+      const own =
+        service === undefined ? undefined : client.listFirstPartyToolsForDispatcher?.(service);
+      return (await own) ?? tools();
     }
     const serviceId = serviceOf(action.type);
     if (toolId !== expected && mcpClientToolKey(serviceId, toolId) !== expected) {
@@ -285,13 +277,11 @@ export function createConnectorDispatcher(
     ...(iacHost === undefined
       ? {}
       : { boundWriteCapabilities: buildBoundWriteCapabilities(iacHost) }),
-    async ready(): Promise<void> {
-      await tools();
+    async ready(action?: PlannedAction): Promise<void> {
+      await (action === undefined ? tools() : toolsFor(action, toolIdOf(action)));
     },
     async dispatch(action: PlannedAction): Promise<unknown> {
-      const fromPayload = action.payload?.["mcpToolId"];
-      const toolId =
-        typeof fromPayload === "string" && fromPayload.length > 0 ? fromPayload : action.type;
+      const toolId = toolIdOf(action);
       const map = await toolsFor(action, toolId);
       // The mesh lists every tool as `<server>_<tool>`, so a bare id (the tribal KB capture's
       // `mcpToolId`) is resolved on the server of the action type the HITL gate approved (I3:

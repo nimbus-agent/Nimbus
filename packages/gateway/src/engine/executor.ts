@@ -1453,7 +1453,7 @@ export class ToolExecutor {
             ...subStepIncident(action, scope, true),
           }),
         dispatch: (a) => this.connectors.dispatch(a),
-        ready: () => this.connectors.ready?.(),
+        ready: (a) => this.connectors.ready?.(a),
       },
       opts?.beforeReaderUnlisted === true ? { readerUnlisted: true } : {},
     );
