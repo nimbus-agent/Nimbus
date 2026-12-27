@@ -5468,6 +5468,14 @@ nimbus config set llm.local_model       llama3.1
 nimbus config set llm.prefer_local      true
 ```
 
+When no setting has that name, the value is still written, the exit code is `0`, and a line on stderr says so, with the nearest known name when there is one:
+
+```text
+Written, but [llm] has no setting "local_modle"; did you mean "local_model"?
+```
+
+The check uses the CLI's own list of settings, so it needs no running Gateway.
+
 Cloud vendors are **not** configured this way — they need a whole `[llm.remote.<vendor>]` table plus a Vault key, so use `nimbus config edit` and `nimbus vault set`. See [Configuration File](#configuration-file) below.
 
 ---
@@ -5515,7 +5523,18 @@ The notes list `pack "<id>" skipped: <reason>` for each pack layer the gateway s
 
 ### `nimbus config validate`
 
-Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error. A file without a root `schema_version` key is valid and gets no warning: nothing reads that key, and the files `nimbus init` and `nimbus config set` write do not carry it.
+Check each existing user layer (`nimbus.toml` and the active profile's file). Exits `0` on success, `1` on error. A file that cannot be read is an error.
+
+A table or key that nothing reads is a warning, not an error, and does not change the exit code. It may be a misspelling, or come from a newer Nimbus. Each warning names the file, the table and the key, never a value, with the nearest known name when there is one:
+
+```text
+warning: nimbus.toml: [llm] has no setting "local_modle"; did you mean "local_model"?
+warning: nimbus.toml: there is no section [lm]; did you mean [llm]?
+```
+
+A line that starts with `[` and is not a section header is reported too, because the lines under it are not read. At most 20 warnings are shown, then a count of the rest. `nimbus doctor` prints the same warnings as `[warn] Config:` lines; they do not change its exit code. Pack and team files are not checked, and a wrong value of a known key is not reported.
+
+`schema_version` and `profile_name` above the first table get no warning: Nimbus writes them itself.
 
 ```bash
 nimbus config validate
@@ -5567,10 +5586,10 @@ provider = "local"              # local | openai
 
 [telemetry]
 enabled = false
-endpoint = "https://telemetry.nimbus-agent.dev/v1/collect"
+endpoint = "https://telemetry.nimbus-agent.dev/v1/ingest"
 
-[filesystem]
-# roots = ["/home/user/projects", "/home/user/documents"]
+# [[filesystem.roots]]           # one block for each folder to index
+# path = "/home/user/projects"
 
 [updater]
 # enabled = true
