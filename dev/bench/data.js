@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798406661059,
+  "lastUpdate": 1798408626219,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6b76bfbb8e0713aefb9d2f943dabb01736efcbf4",
-          "message": "chore: release main (#2061)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.8.0</summary>\n\n##\n[11.8.0](https://github.com/nimbus-agent/Nimbus/compare/v11.7.0...v11.8.0)\n(2026-11-18)\n\n\n### Features\n\n* **docs:** a static catalog of the official registry at /extensions,\nwritten from a verified snapshot (S4 marketplace tile B3)\n([#2065](https://github.com/nimbus-agent/Nimbus/issues/2065))\n([4618aba](https://github.com/nimbus-agent/Nimbus/commit/4618aba1a62dd5e73feebee42654086157f9e60a))\n* **gateway:** incident engine IC6, owner-authored runbooks run one\napproved step at a time with typed-only parameters (I57 (c), D46(g),\nV104) ([#2060](https://github.com/nimbus-agent/Nimbus/issues/2060))\n([3974b4a](https://github.com/nimbus-agent/Nimbus/commit/3974b4aa316bd9468958068981a3fc95979445d2))\n* **gateway:** re-verify a registry version's build provenance offline\nagainst Sigstore roots baked into the release\n([#2066](https://github.com/nimbus-agent/Nimbus/issues/2066))\n([b0fb4fb](https://github.com/nimbus-agent/Nimbus/commit/b0fb4fbdbe8f00cd6e10b4c45d58ebc3437fa3d0))\n* **gateway:** the model can call a saved generated tool the owner\nlists, each call approved over its input (I60, D51)\n([#2067](https://github.com/nimbus-agent/Nimbus/issues/2067))\n([a6f3a5e](https://github.com/nimbus-agent/Nimbus/commit/a6f3a5e2d038be9b9ca9b29f815f8f8a47b840af))\n* **gateway:** the Terraform apply preview shows drift outside Terraform\n(IaC drift D1)\n([#2063](https://github.com/nimbus-agent/Nimbus/issues/2063))\n([5a35d29](https://github.com/nimbus-agent/Nimbus/commit/5a35d295edfd2081d6aa63361100a487a3b352f8))\n* **ui:** the desktop Marketplace page searches registries and shows an\nextension's signed evidence (S4 marketplace tile B1)\n([#2064](https://github.com/nimbus-agent/Nimbus/issues/2064))\n([a9a491d](https://github.com/nimbus-agent/Nimbus/commit/a9a491da1d5058336688d0fcf938b8e7c5b4d7b9))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-18T19:28:51+02:00",
-          "tree_id": "3cdc341c7135a5dc652d72593a6b7c8c65009ac6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6b76bfbb8e0713aefb9d2f943dabb01736efcbf4"
-        },
-        "date": 1795023330363,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 177.4123204000054,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 173.71255944999902,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 281.6666231999974,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "53a050b4d41a0050414cb31883d0548bcdf0567d",
+          "message": "fix(gateway): watchers and the knowledge passes no longer miss items that arrive late (#2695)\n\n## What was wrong\n\nWatchers and the glossary, decisions and pre-mortem passes kept their\nplace in the index by an item's own time.\n\n- **Watchers.** Every sync of any connector counted as a check. An\nincident that PagerDuty delivered after a GitHub sync, but opened before\nit, never fired. Neither did a deployment whose failure was reported\nwhen it ended. With several connectors, most events could be missed.\n- **Passes.** A connector you add later brings items older than\neverything already read, so its whole history was never read.\n\n## What changed\n\n- `item_arrival` (schema V126) gives each new or changed item the next\nnumber. Three triggers on `item` keep it, so no writer can forget to. A\nre-sync that changes nothing gives no new number.\n- Watchers and the three passes remember the last number they read. A\npass that was not in a watcher's scope does not move its place.\n- `watcher_fired_item` holds what a watcher fired for, so the same event\nat the same time of its own fires once.\n- A watcher's check, its new place and the record of a fire are one\ntransaction. The notification comes after the commit.\n\n## Upgrade\n\nThe items are numbered in the order the old cursors walked, and each\ncursor becomes the number of the item it stood on, so nothing is read\ntwice. Watchers start at the newest item, so an upgrade announces\nnothing. On a test index of 250,000 items (1.2 GB) the step took 1.4\nseconds.\n\n## Stated bounds\n\n- A watcher never fires for an item older than itself, or for one whose\nown time is more than 7 days ago when it arrives. A new or resumed\nwatcher starts from now.\n- Items missed before the upgrade are not announced afterwards. `nimbus\nglossary --rebuild` and `nimbus decisions --rebuild` read everything\nagain.\n- `watermark_ms` and `watermark_id` stay in their tables and are no\nlonger read.\n\n## Tests\n\nNew tests cover the triggers, the upgrade (ties, a place whose item is\ngone, an empty index, a pass that never ran), the query plans, the\nwatcher rules, and late items in all three passes. The two reproduced\nlosses fail on `main` and pass here. Existing tests that checked the old\ncursor now check the arrival number.\n\nNo invariant or IPC method change. `watcher.list` rows gain\n`arrival_seq`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Watchers now detect newly indexed items—even when their timestamps are\nolder—while avoiding repeat alerts for unchanged items. Events arriving\nmore than seven days late are not surfaced.\n* Knowledge, decision, and pre-mortem passes now track progress by item\narrival order, helping them process late-arriving items and resume\nconsistently.\n* **Bug Fixes**\n* Updated watchers start from the latest indexed items, preventing\nexisting items from triggering alerts at startup.\n* Rebuilding decisions or glossary data resets pass progress so existing\nitems can be processed again.\n* **Documentation**\n* Updated guidance for watcher behavior, pass progress, and the latest\nschema version.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T21:50:01Z",
+          "tree_id": "f7b162dc986ceab26a1c399209e6bcff6b02290b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/53a050b4d41a0050414cb31883d0548bcdf0567d"
+        },
+        "date": 1798408620187,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.73793165000387,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.54899420000365,
             "unit": "ms"
           }
         ]
