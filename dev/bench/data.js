@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798412580344,
+  "lastUpdate": 1798414801542,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fdaf3c9aafc9a314433b520de7aeec8195ad4c8a",
-          "message": "chore: release main (#2072)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.9.0</summary>\n\n##\n[11.9.0](https://github.com/nimbus-agent/Nimbus/compare/v11.8.0...v11.9.0)\n(2026-11-18)\n\n\n### Features\n\n* **gateway:** the model drives a computer-use session the owner opened;\ncomputer-use prompts go only to that connection and count only a human\nanswer (I35, D26(d))\n([#2069](https://github.com/nimbus-agent/Nimbus/issues/2069))\n([e3ac7a8](https://github.com/nimbus-agent/Nimbus/commit/e3ac7a87d70a08ee97a4a80f14ec6c68b85eb37d))\n\n\n### Bug Fixes\n\n* **deps:** delete the stale picomatch GHSA-fc5q-39xc-vjpf\naccepted-advisory row (bun audit no longer reports it)\n([#2071](https://github.com/nimbus-agent/Nimbus/issues/2071))\n([7901023](https://github.com/nimbus-agent/Nimbus/commit/7901023f8f98210df404ab33773304e73783e2fb))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-18T20:23:51+02:00",
-          "tree_id": "8ddada69c598447f683e77cc8e9f0b61c289b9d3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fdaf3c9aafc9a314433b520de7aeec8195ad4c8a"
-        },
-        "date": 1795027596076,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.5982371499993,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.84496335000057,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 232.9400936999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3c4788f9b178c4ed86b3eb335d49bfa4f08ad2fb",
+          "message": "fix: invalid profile names, desktop approvals and connector history in the terminal (#2698)\n\nThree wrong answers in the terminal, found while testing 12.24.0.\n\n- **A broken profile name.** With `bad name!` in `.nimbus-profile`, the\ngateway stopped with five lines of its own code and \"Ensure all OS\ndependencies are available\". It now prints `Invalid profile name \"bad\nname!\" from .nimbus-profile. Run: nimbus profile switch default` (or\nnames `NIMBUS_PROFILE`). `nimbus doctor` no longer says \"restart to\napply\" for such a name.\n- **Desktop-only approvals.** With `[mcp_sink] approve_in = \"desktop\"`,\n`nimbus approvals list` still ended with \"Approve one with: nimbus\napprovals <id>\", which the gateway then refuses. It names the app\ninstead. `approvals.list` now also answers `approveIn`; an older gateway\nsends none and the line stays as it was.\n- **`nimbus connector history`** refused `filesystem`, `obsidian`,\n`openapi` and `blame`, although `connector list` shows them. It is a\nread, so it now takes every id the list shows. Signing in still takes\nonly connectors.\n\n**Tests:** new ones for each. The broken profile name was also run for\nreal: exit 1 with the one line.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Invalid profile names now produce clearer, source-specific guidance,\nincluding how to switch back to the default profile.\n* Approval listings now show the correct instructions for approvals\nhandled in the Nimbus app.\n* Connector history requests now recognize supported listed services,\nincluding services with no history yet.\n\n* **Documentation**\n* Added a changelog entry covering profile errors, approval\ninstructions, and connector history support.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T01:30:06+02:00",
+          "tree_id": "d218312f103a8d52b62356b7c277748cdfb6dd95",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3c4788f9b178c4ed86b3eb335d49bfa4f08ad2fb"
+        },
+        "date": 1798414792744,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 289.1080344500002,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 284.7276679499984,
             "unit": "ms"
           }
         ]
