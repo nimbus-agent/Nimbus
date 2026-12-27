@@ -187,8 +187,10 @@ describe("an incomplete code walk deletes nothing", () => {
       },
       Date.now(),
       {},
+      { "keep.ts": 1, "gone.ts": 1 },
     );
     expect(r.deleted).toBe(0);
+    expect(r.counts).toEqual({ "keep.ts": 1, "gone.ts": 1 });
     expect(symbols(db)).toEqual(before);
   });
 });

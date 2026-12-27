@@ -229,7 +229,7 @@ describe("listUserMcpToolDefinitions deadline (agent door review, finding 1)", (
     mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
       listUserMcpConnectors: () => [userRow("mcp_a")],
       userMcpListingDeadlineMs: 20,
-      filesystemSpawnGate: gate,
+      dataDirRevokeGate: gate,
     });
     const fake = fakeClient({ mcp_a_x: { description: "late", inputSchema: SCHEMA } });
     install(mesh, "mcp_a", fake);

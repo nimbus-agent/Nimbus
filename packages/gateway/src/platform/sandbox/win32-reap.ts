@@ -165,7 +165,8 @@ export const SANDBOX_CWD_MIGRATION_MARKER = "sandbox-cwd-migration-v1.done";
 
 /**
  * Every policy id that may have left an inheritable ACE on `dataDir` while it was the shared
- * connector cwd. The filesystem MCP is excluded: it is still deliberately granted `dataDir`.
+ * connector cwd. `com.nimbus.filesystem` is excluded: that connector (since removed) was granted
+ * `dataDir` on purpose, not as its working directory.
  */
 export function legacyDataDirGrantIds(userMcpServiceIds: readonly string[]): string[] {
   const ids = new Set<string>();
