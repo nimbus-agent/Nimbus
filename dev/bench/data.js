@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798378492354,
+  "lastUpdate": 1798382854191,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f83ba9a2971b4f26f2f5fa667adf3c106be3649c",
-          "message": "feat(gateway): approve-from-push, run a pushed brief's remediation proposal with nimbus oncall pushed --remediate (incident engine IC5b) (#2051)\n\nIncident engine IC5b, approve-from-push: the CLI door (spec § 5.5, owner\nruling OR-10-16's local substitute).\n\n## What it does\n\n- A pushed incident brief now carries its record's top OPEN remediation\nproposal (highest confidence). The push gets it from\n`remediation.topProposal`, the owner listing, which derives and stores\nproposals and builds no action. The pushed copy of the Markdown gains a\n`## Proposed remediation` block: the reversibility label first\n(`IRREVERSIBLE` in capitals), the kind, the tool, the confidence, the\nexpiry and the exact command. The brief JSON gains `proposal`, which\nholds ids and gateway-set labels and never the input. `oncall.pushedGet`\nreturns it re-validated as `proposal`, or null.\n- `nimbus oncall pushed <incident-id> --remediate` runs that proposal at\na terminal, with no other flag. It calls the SAME `incident.remediate`\nas `nimbus incident remediate --pick`, on this connection, with\nhuman-only consent and the long timeout. The proposal is re-derived and\nclaimed. The executor's own prompt (the typed preview, the target's\ncurrent state, `Proposed by: the incident engine`, the reversibility\nlabel, and the typed confirmation for a Wave 4 row) appears in this\nterminal. A carried id that is stale, or past its 2-hour TTL, is refused\nwith the hint to list again.\n- The push approves nothing.\n\n**No** migration, IPC method, HITL type, invariant, static rule or Tauri\nallowlist change. I57 (b)'s text gains the door.\n`security-invariants.test.ts` I57 (b) test 8 pins it: the push module\nnames no remediate call, executor, action builder or consent;\n`assemble.ts` hands it only `remediation.topProposal`; `topProposal`\nclaims nothing; the CLI calls `incident.remediate` with human-only\nconsent.\n\n## Not built (owner question)\n\nThe spec's ChatOps headline **Remediate** action uses \"the existing\napprove flow\". That flow is the executor's I20 delegation path\n(`answerSource: \"remote\"`), which I57 (b) and the IC4 executor check\nforbid for every incident-linked action, so it needs an owner ruling.\nThe options are:\n- amend I20 / I57 (b) for a ChatOps answer from the resource owner;\n- drop the ChatOps door and show the CLI command only;\n- defer to Phase 11's signed approval.\n\nThe desktop page does not show the proposal yet.\n\n## Docs\n\n- `docs/roadmap.md`: the Approve-from-push row's progress, and the IC5a\nrow.\n- `docs/architecture.md`\n- `docs/cli-reference.md`\n- `docs/SECURITY-INVARIANTS.md`: I57 (b).\n\nPer the batched hot-docs rule, the CLAUDE.md / GEMINI.md status\nsentence, the CHANGELOG top and the README are held for the batch's last\nPR.\n\n## Verification\n\n- `bun run preflight:fast` is green.\n- The touched suites pass: remediation, oncall-push, the oncall-push RPC\nand its contract fixture, `assemble`, and the CLI `oncall pushed` tests.\n- `security-invariants` I57 passes, 19 tests.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Pushed on-call briefs can include the highest-confidence open\nremediation proposal, with key details and human-approval instructions.\n- Added `nimbus oncall pushed <id> --remediate` to review and run a\nbrief’s proposal from a terminal. The command requires a terminal,\nrefuses expired or stale proposals, and does not approve proposals\nautomatically.\n- **Documentation**\n- Updated the CLI reference, architecture, security guidance, and\nroadmap to describe the approval flow and note that ChatOps remediation\nand desktop proposal display remain unavailable.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T06:43:38Z",
-          "tree_id": "98331d508ed1e5b36acb52278958747ea6132bf3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f83ba9a2971b4f26f2f5fa667adf3c106be3649c"
-        },
-        "date": 1794985004723,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 171.26590395000093,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 172.50287720000088,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 289.3572180999996,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57bce937203a4120129e55a86068929b6a670ef1",
+          "message": "ci(security): a named exception for the zbus 5 advisory (#2688)\n\nRUSTSEC-2026-0724 (zbus, medium, published 2026-12-26) turned `cargo\naudit` and `cargo deny` red on `main` and on every pull request that\ntouches Rust.\n\n- The fix is in zbus 6.9.0; no zbus 5 release has it. Only\n`tauri-plugin-single-instance` 2.5.5 (the newest) brings zbus in, and it\nasks for zbus 5. Its move to 6 is written but not merged:\ntauri-apps/plugins-workspace#3759.\n- Affected: the Linux desktop app only. The plugin uses the session bus,\nso only a program already running in the owner's own session can send\nthe message. The effect is that a second start no longer reaches the\nrunning app.\n- This adds the advisory by name to `deny.toml`, with the reason and\nwhen to delete it, and to the `cargo audit` step. Every other advisory\nstill fails.\n\nThe owner accepted the exception on 2026-12-27.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated security-audit settings to reflect the current dependency\nadvisory status. Informational advisories continue to appear as\nnon-failing warnings.\n* No user-facing application features or behavior changed in this\nrelease.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T16:39:04+02:00",
+          "tree_id": "f8832afb7f141c8c57c56376a31128789c141673",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/57bce937203a4120129e55a86068929b6a670ef1"
+        },
+        "date": 1798382847422,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 228.21320965000268,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 234.82916485001005,
             "unit": "ms"
           }
         ]
