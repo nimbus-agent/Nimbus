@@ -2,6 +2,7 @@ import {
   chmodSync,
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -134,6 +135,8 @@ export function createHookFile(
   // The umask may have narrowed the mode the file is created with.
   makeExecutable: (path: string) => void = (p) => chmodSync(p, 0o755),
 ): boolean {
+  // On Windows `wx` follows a broken link and creates its target, so the link is looked for first.
+  if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) return false;
   let fd: number;
   try {
     fd = openSync(path, "wx", 0o755);
