@@ -835,7 +835,7 @@ manifest declares `write`/`delete` in `hitlRequired` must yield a derived regist
 fixtures (`connectors/testing/connector-write-fixtures.ts`) prove an unclassified write is reported
 in every shape it follows, not only the shapes the installed version uses, and the scanner's own
 tests prove each refused shape is refused. **Stated bound, three blind spots:** it sees write
-REGISTRATIONS only, so a tool that mutates while registered as a read — `gdrive_file_trash` today —
+REGISTRATIONS only, so a tool that mutates while registered as a read (`gdrive_file_trash` until connectors 0.6.0, none today)
 is invisible to it and is classified by hand, as a `registeredAs: "read"` row; an object a registrar was handed off into,
 then read by a NON-literal computed key (`regs[key](...)`) or by reflection (`Object.values(regs)`),
 is not followed — the `mutates:` cross-check catches such a call only when it carries a `mutates:`

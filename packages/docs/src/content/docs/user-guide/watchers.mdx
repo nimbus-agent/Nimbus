@@ -144,6 +144,10 @@ index columns. Supported filter keys:
 | `service` | The `service` column on `item` (e.g. `"pagerduty"`, `"jira"`) |
 | `affectedService` | The id of your configured service the event is about; for `incident_opened` and `deploy_failed` only |
 
+For `deploy_failed`, leave `affectedService` out for now: a newly reported
+deployment is not linked to its service until `nimbus index regraph` runs, so a
+watcher with this key does not notice it.
+
 The engine queries for `item` rows of the condition's type where `modified_at`
 is newer than the last check timestamp, optionally filtered by `service`. Up
 to five matching items are returned; the first becomes the fire's summary line,

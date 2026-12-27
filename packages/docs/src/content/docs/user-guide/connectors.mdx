@@ -114,7 +114,7 @@ Every connector reports one of seven health states:
 | `rate_limited` | The service said Nimbus asks too often. Nimbus waits for the time shown and counts no failure. |
 | `unauthenticated` | The stored token is expired or missing; re-auth required. |
 | `paused` | Connector is manually paused or waiting for a scheduled window. |
-| `not_configured` | Nobody has set this connector up: it has no credential and is never synced. |
+| `not_configured` | Nimbus has no credential for this connector, so it does not sync it: nobody has set it up, or its credential was removed. |
 
 When a service refuses a sync, or answers with something Nimbus cannot read, the sync is shown as failed, with the reason (for example `HTTP 401, sign in again`). Nimbus keeps what it already has and tries again at the usual interval. `nimbus connector sync <id>` fails with the same reason.
 
