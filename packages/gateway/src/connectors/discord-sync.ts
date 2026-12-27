@@ -1,4 +1,9 @@
-import { httpFailed, roundFailed } from "../sync/request-failed.ts";
+import {
+  DEFAULT_NIMBUS_DISCORD_TOML,
+  type DiscordHistoryDays,
+  discordHistoryDepthDays,
+} from "../config/nimbus-toml-discord.ts";
+import { httpFailed, roundFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import {
   RateLimitError,
   type Syncable,
@@ -7,12 +12,24 @@ import {
   syncNoopResult,
 } from "../sync/types.ts";
 import { type DiscordList, type DiscordUsage, discordList } from "./discord-api.ts";
+import {
+  type DiscordSyncCursorV1,
+  decodeCursor,
+  encodeCursor,
+  roundOver,
+} from "./discord-cursor.ts";
 import { discordIdAt, discordMessageDate } from "./discord-message-dates.ts";
-import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import {
+  historyEdge,
+  newestId,
+  OLDER_PAGE_SIZE,
+  olderPageDue,
+  olderStart,
+  readOlderPage,
+} from "./discord-older-pages.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "discord";
-const CURSOR_PREFIX = "nimbus-dsc1:";
 const MAX_API_CALLS_PER_SYNC = 8;
 const PAGE_SIZE = 50;
 /** How far before now an empty channel's position is set: more than a clock is likely to be off. */
@@ -20,76 +37,17 @@ const EMPTY_CHANNEL_MARGIN_MS = 10 * 60_000;
 
 const TEXT_CHANNEL_TYPES = new Set([0, 5]);
 
-type DiscordSyncCursorV1 = {
-  guildIds: string[];
-  guildIndex: number;
-  channelIds: string[];
-  channelIndex: number;
-  lastMsgByChannel: Record<string, string>;
-  /**
-   * What this round, which can take several runs, has met so far: whether a channel was read, and
-   * the first failure. A round that read nothing and met a failure has failed.
-   */
-  roundRead: boolean;
-  roundFailure: string | null;
-};
-
 type DiscordAcc = DiscordUsage & {
   upserted: number;
   /** Servers and channels the bot may not read. */
   refused: number;
 };
 
-type StateRef = { s: DiscordSyncCursorV1 };
-
-function encodeCursor(c: DiscordSyncCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
-  const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
-  if (rec === null) return null;
-  const guildIds = rec["guildIds"];
-  const guildIndex = rec["guildIndex"];
-  const channelIds = rec["channelIds"];
-  const channelIndex = rec["channelIndex"];
-  const lastMsgByChannel = rec["lastMsgByChannel"];
-  if (!Array.isArray(guildIds) || guildIds.some((g) => typeof g !== "string")) {
-    return null;
-  }
-  if (typeof guildIndex !== "number" || !Number.isInteger(guildIndex) || guildIndex < 0) {
-    return null;
-  }
-  if (!Array.isArray(channelIds) || channelIds.some((c) => typeof c !== "string")) {
-    return null;
-  }
-  if (typeof channelIndex !== "number" || !Number.isInteger(channelIndex) || channelIndex < 0) {
-    return null;
-  }
-  const lastMap: Record<string, string> = {};
-  if (
-    lastMsgByChannel !== null &&
-    typeof lastMsgByChannel === "object" &&
-    !Array.isArray(lastMsgByChannel)
-  ) {
-    for (const [k, v] of Object.entries(lastMsgByChannel as Record<string, unknown>)) {
-      if (typeof v === "string" && v !== "") {
-        lastMap[k] = v;
-      }
-    }
-  }
-  const roundFailure = rec["roundFailure"];
-  return {
-    guildIds,
-    guildIndex,
-    channelIds,
-    channelIndex,
-    lastMsgByChannel: lastMap,
-    // An older version's cursor does not say, so its round is not judged.
-    roundRead: rec["roundRead"] !== false,
-    roundFailure: typeof roundFailure === "string" ? roundFailure : null,
-  };
-}
+type StateRef = {
+  s: DiscordSyncCursorV1;
+  /** The lowest message id this run reads back to; none for all of them. */
+  readonly edge: bigint | undefined;
+};
 
 function displayNameFromDiscordAuthor(author: Record<string, unknown>): string {
   const gn = stringField(author, "global_name");
@@ -200,7 +158,7 @@ function discordUpsertMessagesFromPage(
   }
 }
 
-/** Starts a round: the servers are read again, and every channel's position is kept. */
+/** Starts a round: the servers are read again, and what each channel has read is kept. */
 async function discordFetchGuildList(
   ctx: SyncContext,
   token: string,
@@ -212,15 +170,7 @@ async function discordFetchGuildList(
   if (read.kind === "failed") throw read.error;
   if (read.kind === "refused") throw httpFailed("discord servers", read.status);
   const ids = discordGuildIdsFromJson(read.list);
-  ref.s = {
-    guildIds: ids,
-    guildIndex: 0,
-    channelIds: [],
-    channelIndex: 0,
-    lastMsgByChannel: ref.s.lastMsgByChannel,
-    roundRead: false,
-    roundFailure: null,
-  };
+  ref.s = roundOver(ids, ref.s);
   return ids.length === 0 ? finish(ref.s, false) : undefined;
 }
 
@@ -252,21 +202,15 @@ function discordFinishIfGuildsExhausted(
   if (ref.s.guildIndex < ref.s.guildIds.length) {
     return undefined;
   }
-  const cleared: DiscordSyncCursorV1 = {
-    guildIds: [],
-    guildIndex: 0,
-    channelIds: [],
-    channelIndex: 0,
-    lastMsgByChannel: ref.s.lastMsgByChannel,
-    roundRead: false,
-    roundFailure: null,
-  };
+  const nextRound = roundOver([], ref.s);
   // The failed run stores the next round's start: kept where it was, it would ask only the same
   // last channels again.
   if (ref.s.roundFailure !== null && !ref.s.roundRead) {
-    throw roundFailed(ref.s.roundFailure, encodeCursor(cleared));
+    throw roundFailed(ref.s.roundFailure, encodeCursor(nextRound));
   }
-  return finish(cleared, false);
+  // An older page is due and this round got nearer to it: the next round comes soon.
+  const hasMore = ref.s.olderStored === true && ref.s.olderDue === true;
+  return finish(nextRound, hasMore);
 }
 
 async function discordFetchChannelList(
@@ -292,20 +236,20 @@ async function discordFetchChannelList(
   };
 }
 
-function newestMessageId(messages: readonly unknown[]): string | undefined {
-  for (const m of messages) {
-    const id = stringField(asRecord(m) ?? {}, "id");
-    if (id !== undefined && id !== "") return id;
-  }
-  return undefined;
+/** The visit to this channel is over; `olderDue` when it still has an older page to read. */
+function leaveChannel(s: DiscordSyncCursorV1, olderDue: boolean): DiscordSyncCursorV1 {
+  const next = { ...s, channelIndex: s.channelIndex + 1 };
+  delete next.phase;
+  return olderDue ? { ...next, olderDue: true } : next;
 }
 
 /**
- * One page of a channel. Discord answers newest first, and with `after` it gives the messages
- * directly after that id, so a full page has more behind it and the channel is asked again. A first
- * read takes the newest page and no older one.
+ * One page of a channel's new messages. Discord answers newest first, and with `after` it gives the
+ * messages directly after that id, so a full page has more behind it and the channel is asked
+ * again. A first read takes the newest page and ends the visit, so every channel has its newest
+ * messages before any has an older page.
  */
-async function discordFetchAndApplyMessages(
+async function discordReadNewMessages(
   ctx: SyncContext,
   token: string,
   guildId: string,
@@ -318,25 +262,71 @@ async function discordFetchAndApplyMessages(
   const from = after === undefined ? "" : `&after=${encodeURIComponent(after)}`;
   const path = `/channels/${encodeURIComponent(channelId)}/messages?limit=${String(PAGE_SIZE)}${from}`;
   const read = await discordList(ctx, token, path, "discord messages", acc);
-  let position = after;
-  let more = false;
-  if (read.kind === "list") {
-    ref.s = { ...ref.s, roundRead: true };
-    discordUpsertMessagesFromPage(ctx, guildId, channelId, read.list, now, acc);
-    // An empty channel gets a position too: more than a page may arrive before the next round.
-    position = newestMessageId(read.list) ?? after ?? discordIdAt(now - EMPTY_CHANNEL_MARGIN_MS);
-    more = after !== undefined && position !== after && read.list.length >= PAGE_SIZE;
-  } else {
+  if (read.kind !== "list") {
     notePartNotRead(ctx, ref, acc, read);
+    ref.s = leaveChannel(ref.s, false);
+    return;
   }
-  ref.s = {
+  ref.s = { ...ref.s, roundRead: true };
+  discordUpsertMessagesFromPage(ctx, guildId, channelId, read.list, now, acc);
+  const known = after === undefined ? undefined : ref.s.olderByChannel[channelId];
+  const older = known ?? olderStart(after, read.list, PAGE_SIZE);
+  // An empty channel gets a position too: more than a page may arrive before the next round.
+  const position =
+    newestId(read.list) ??
+    after ??
+    (read.list.length === 0 ? discordIdAt(now - EMPTY_CHANNEL_MARGIN_MS) : undefined);
+  if (position === undefined || older === undefined) {
+    // No message had a usable id, so nothing says where the channel was read to.
+    ref.s = leaveChannel(ref.s, false);
+    return;
+  }
+  const next: DiscordSyncCursorV1 = {
     ...ref.s,
-    channelIndex: more ? ref.s.channelIndex : ref.s.channelIndex + 1,
-    lastMsgByChannel:
-      position === undefined
-        ? ref.s.lastMsgByChannel
-        : { ...ref.s.lastMsgByChannel, [channelId]: position },
+    lastMsgByChannel: { ...ref.s.lastMsgByChannel, [channelId]: position },
+    olderByChannel: { ...ref.s.olderByChannel, [channelId]: older },
   };
+  const due = olderPageDue(older, ref.edge) !== undefined;
+  if (after === undefined) ref.s = leaveChannel({ ...next, olderStored: true }, due);
+  else if (position !== after && read.list.length >= PAGE_SIZE) ref.s = next;
+  else ref.s = due ? { ...next, phase: "older" } : leaveChannel(next, false);
+}
+
+/** One page of a channel's older messages, at most one a visit. Those before the edge are not stored. */
+async function discordReadOlderMessages(
+  ctx: SyncContext,
+  token: string,
+  guildId: string,
+  channelId: string,
+  ref: StateRef,
+  acc: DiscordAcc,
+  now: number,
+): Promise<void> {
+  // Time, or a lower setting after a restart, may have passed the page since the last run.
+  const before = olderPageDue(ref.s.olderByChannel[channelId], ref.edge);
+  if (before === undefined) {
+    ref.s = leaveChannel(ref.s, false);
+    return;
+  }
+  const path = `/channels/${encodeURIComponent(channelId)}/messages?limit=${String(OLDER_PAGE_SIZE)}&before=${before}`;
+  const read = await discordList(ctx, token, path, "discord older messages", acc);
+  const page = read.kind === "list" ? readOlderPage(read.list, ref.edge) : undefined;
+  if (page === undefined) {
+    const error = unexpectedAnswer("discord older messages");
+    notePartNotRead(ctx, ref, acc, read.kind === "list" ? { kind: "failed", error } : read);
+    ref.s = leaveChannel(ref.s, false);
+    return;
+  }
+  ref.s = { ...ref.s, roundRead: true };
+  discordUpsertMessagesFromPage(ctx, guildId, channelId, page.keep, now, acc);
+  if ("before" in page.next && BigInt(page.next.before) >= BigInt(before)) {
+    // The answer went no further back, so asking again soon would not either.
+    ref.s = leaveChannel(ref.s, false);
+    return;
+  }
+  const olderByChannel = { ...ref.s.olderByChannel, [channelId]: page.next };
+  const due = olderPageDue(page.next, ref.edge) !== undefined;
+  ref.s = leaveChannel({ ...ref.s, olderByChannel, olderStored: true }, due);
 }
 
 /** Moves on to the next server once every channel of this one was visited. */
@@ -382,7 +372,8 @@ async function discordSyncTick(
     return undefined;
   }
 
-  await discordFetchAndApplyMessages(ctx, token, guildId, channelId, ref, acc, now);
+  const readPage = ref.s.phase === "older" ? discordReadOlderMessages : discordReadNewMessages;
+  await readPage(ctx, token, guildId, channelId, ref, acc, now);
   return undefined;
 }
 
@@ -402,14 +393,16 @@ async function tickKeepingProgress(
 
 export type DiscordSyncableOptions = {
   ensureDiscordMcpRunning: () => Promise<void>;
+  /** `[connectors.discord] history_days`; absent means its default. */
+  historyDays?: DiscordHistoryDays;
 };
 
 export function createDiscordSyncable(options: DiscordSyncableOptions): Syncable {
-  const initialSyncDepthDays = 14;
+  const historyDays = options.historyDays ?? DEFAULT_NIMBUS_DISCORD_TOML.historyDays;
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 5 * 60 * 1000,
-    initialSyncDepthDays,
+    initialSyncDepthDays: discordHistoryDepthDays(historyDays),
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureDiscordMcpRunning();
@@ -419,18 +412,10 @@ export function createDiscordSyncable(options: DiscordSyncableOptions): Syncable
         return syncNoopResult(cursor, t0);
       }
 
+      const now = Date.now();
       const ref: StateRef = {
-        s:
-          decodeCursor(cursor) ??
-          ({
-            guildIds: [],
-            guildIndex: 0,
-            channelIds: [],
-            channelIndex: 0,
-            lastMsgByChannel: {},
-            roundRead: false,
-            roundFailure: null,
-          } satisfies DiscordSyncCursorV1),
+        s: decodeCursor(cursor) ?? roundOver([]),
+        edge: historyEdge(historyDays, now),
       };
 
       const acc: DiscordAcc = {
@@ -439,7 +424,6 @@ export function createDiscordSyncable(options: DiscordSyncableOptions): Syncable
         apiCalls: 0,
         refused: 0,
       };
-      const now = Date.now();
 
       const finish = (next: DiscordSyncCursorV1, hasMore: boolean): SyncResult => {
         if (acc.refused > 0) {

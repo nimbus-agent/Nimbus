@@ -35,6 +35,7 @@ describe("a call budget that runs out on the listing that finishes the last guil
     channelIds: string[];
     channelIndex: number;
     lastMsgByChannel: Record<string, string>;
+    olderByChannel: Record<string, unknown>;
     roundRead?: boolean;
     roundFailure?: string | null;
   };
@@ -72,6 +73,7 @@ describe("a call budget that runs out on the listing that finishes the last guil
       channelIds: [],
       channelIndex: 0,
       lastMsgByChannel: {},
+      olderByChannel: {},
       roundRead: false,
       roundFailure: null,
     });
