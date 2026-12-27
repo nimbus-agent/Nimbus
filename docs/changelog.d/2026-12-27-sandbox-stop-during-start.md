@@ -2,6 +2,6 @@
   What changed: the sandbox wrapper registered its SIGTERM, SIGINT and SIGHUP handlers after it had
   started the child. A stop in between ended the process at once, so the network observation file and
   the forwarder's socket folder were not closed. The handlers are now in place before the spawn.
-  Stated bounds: a stop before the child has reported its start still counts no run. Windows runs no
-  handler for these stops, as before.
+  Stated bounds: a stop before the child has reported its start still counts no run. When the gateway
+  stops an extension on Windows no handler runs, as before.
   Who must act: nobody.
