@@ -14,7 +14,7 @@ export function makeComponentsResponse(keys: string[]): string {
 export function makeIssuesResponse(issues: unknown[], total?: number): string {
   return JSON.stringify({
     issues,
-    paging: { total: total ?? issues.length, pageIndex: 1, pageSize: 100 },
+    paging: { total: total ?? issues.length, pageIndex: 1, pageSize: 500 },
   });
 }
 
