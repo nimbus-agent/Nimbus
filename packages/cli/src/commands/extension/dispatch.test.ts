@@ -33,7 +33,10 @@ function gatewayWithReplies(reply: (method: string) => unknown): void {
   });
 }
 
+let savedExit: typeof process.exitCode;
+
 beforeEach(() => {
+  savedExit = process.exitCode;
   cap.stdoutChunks.length = 0;
   cap.stderrChunks.length = 0;
   cap.install();
@@ -41,6 +44,8 @@ beforeEach(() => {
 afterEach(() => {
   cap.restore();
   clearFixture();
+  // Bun ignores `process.exitCode = undefined`, so an unset code is restored as 0.
+  process.exitCode = savedExit ?? 0;
 });
 
 describe("runExtension routing: subcommands that need no gateway", () => {
