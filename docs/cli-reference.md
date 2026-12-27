@@ -2792,7 +2792,7 @@ approve the executor's own prompt (the typed preview where the write has one, ot
 
 | Outcome | Line | Exit |
 | --- | --- | --- |
-| executed | `[ok] executed <actionType> (<link or "no outcome reference">)` | 0 |
+| executed | `[ok] executed <actionType> (<link or "the service gave no link">)` | 0 |
 | you declined | `[rejected] not executed — you declined the approval` | 1 |
 | failed, request may have left | `[failed] ERR_ACTION_TIMEOUT — the action may or may not have reached <service>` (every failure code except `ERR_ACTION_TOOL_NOT_FOUND`, including `ERR_ACTION_DISPATCH`, `ERR_ACTION_INTERRUPTED` and any code this CLI does not know) | 1 |
 | failed, definitely not sent | `[failed] ERR_ACTION_TOOL_NOT_FOUND` | 1 |

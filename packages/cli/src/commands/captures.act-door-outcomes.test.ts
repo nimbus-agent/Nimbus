@@ -31,7 +31,7 @@ describe("captures accept — act door", () => {
 
   test.each([
     [{ id: "cap_1", state: "executed", outcomeRef: "https://x/1" }, 0, "[ok] executed"],
-    [{ id: "cap_1", state: "executed" }, 0, "no outcome reference"],
+    [{ id: "cap_1", state: "executed" }, 0, "the service gave no link"],
     [{ id: "cap_1", state: "rejected" }, 1, "[rejected] not executed — you declined the approval"],
     [
       { id: "cap_1", state: "failed", errorCode: "ERR_ACTION_TIMEOUT" },

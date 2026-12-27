@@ -391,7 +391,7 @@ export function acceptLine(
     }
     case "executed": {
       const ref = v.outcomeRef === undefined ? "" : stripControl(v.outcomeRef);
-      return { line: `[ok] executed ${type} (${ref || "no outcome reference"})\n`, exit: 0 };
+      return { line: `[ok] executed ${type} (${ref || "the service gave no link"})\n`, exit: 0 };
     }
     case "rejected":
       return {

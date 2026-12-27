@@ -3988,8 +3988,10 @@ agent's `capture_status` on a purged id answers `ERR_CAPTURE_NOT_FOUND`.
 **Audit and ledger.** `capture.action.accept`, `capture.action.outcome` and `capture.action.expire` rows are built
 through `redactAuditPayload` (a connector-returned URL may carry a presigned secret) with `hitl_status =
 'not_required'`: the approval is the executor's own `approved` row, and I4 forbids this gate from earning one. The
-capture row's own `outcome_ref` stays raw (a heuristic: the first of `url`/`html_url`/`webUrl`/`permalink` that is an
-`https:` string of at most 512 characters). Dispatch appends its `egress_ledger` row at the executor chokepoint
+capture row's own `outcome_ref` stays raw. It is a heuristic (`mcp-sink/outcome-ref.ts`): the connector's answer is
+taken out of its MCP envelope, and the first link field that holds an `https:` string of at most 512 characters is
+used, also inside one or two single-object wrappers (monday.com, Linear). Jira's is built from the issue's key and
+its site, Confluence's from the two parts of its `_links`. Slack gives no link. Dispatch appends its `egress_ledger` row at the executor chokepoint
 before the connector runs (I29), so a window with no accepted action has no row.
 
 **Expiry and retention.** `[mcp_sink] action_ttl_hours` (default 24, 1..168) and `action_max_pending` (default 10,
